@@ -468,7 +468,7 @@ function resolveSafeSummaryFile(preferredPath, { workflow, runId, attempt, env }
     const resolved = path.resolve(candidate);
     return !avoid.some(root => {
       const rel = path.relative(root, resolved);
-      return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+      return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
     });
   };
   if (usable(preferredPath)) return preferredPath;

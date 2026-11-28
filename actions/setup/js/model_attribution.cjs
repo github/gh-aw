@@ -266,7 +266,7 @@ function readFirewallProxyRecords(ghAwDir, relativePaths, predicate, env = proce
       } catch {
         continue;
       }
-      return records;
+      if (records.length > 0) return records;
     }
   }
   return [];

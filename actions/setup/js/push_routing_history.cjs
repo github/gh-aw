@@ -1278,6 +1278,7 @@ async function main(options = {}) {
   const record = async history => {
     if (history.state.first_write_run === run.number || history.runs.some(entry => entry.run === runId)) {
       recorded = [];
+      committedAnomalies = [];
       return false;
     }
     /** @type {any[]} */
@@ -1345,10 +1346,14 @@ async function main(options = {}) {
     const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
     if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
     for (const [evPair, evKind] of outcomeEvents) anomalies.push(`${evPair} ${evKind}`);
-    committedAnomalies = anomalies;
     recorded = result.lines;
-    if (result.lines.length > 0) commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
-    return result.lines.length > 0;
+    if (result.lines.length > 0) {
+      committedAnomalies = anomalies;
+      commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
+      return true;
+    }
+    committedAnomalies = [];
+    return false;
   };
   if (!(await record(initial))) {
     core.info(`Run ${runId} is already in the routing history`);

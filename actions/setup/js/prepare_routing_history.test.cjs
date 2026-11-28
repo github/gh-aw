@@ -697,7 +697,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
   it("relocates the summary file outside /tmp and GITHUB_WORKSPACE", () => {
     const home = os.homedir();
-    for (const unsafe of ["/tmp/runner/awf-routing-learning-summary.json", "/workspace/awf-routing-learning-summary.json"]) {
+    for (const unsafe of ["/tmp/runner/awf-routing-learning-summary.json", "/tmp/..cache/awf-routing-learning-summary.json", "/workspace/awf-routing-learning-summary.json"]) {
       const relocated = resolveSafeSummaryFile(unsafe, {
         workflow: "triage",
         runId: "99",

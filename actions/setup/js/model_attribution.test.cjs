@@ -569,6 +569,12 @@ describe("resolveRoutingLearningTelemetry and selection_source summary", () => {
         }) + "\n"
       );
 
+      // An empty log file under GH_AW_TMP_DIR must not mask populated protected logs under RUNNER_TEMP/gh-aw.
+      const emptyPrimaryDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(emptyPrimaryDir, { recursive: true });
+      fs.writeFileSync(path.join(emptyPrimaryDir, "model-routing.jsonl"), "");
+      fs.writeFileSync(path.join(emptyPrimaryDir, "adaptive-selection.jsonl"), "");
+
       const summary = resolveModelRoutingSummary({ infoPath, sessionPath: path.join(root, "missing.jsonl"), ghAwDir: root, env: { RUNNER_TEMP: runnerTemp } });
       expect(summary.selection_source).toBe("fallback");
       expect(summary.fallback_reason).toBe("no_route");
