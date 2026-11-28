@@ -19,6 +19,7 @@ describe("safe-output submission tracker", () => {
     expect(tool.inputSchema.properties["depends-on"]).toEqual(dependencySchema);
     expect(dependencySchema.description).toContain("Do not use ledger output IDs as prerequisites");
     expect(dependencySchema.description).toContain("Do not use depends-on to attach create_pull_request_review_comment outputs to submit_pull_request_review");
+    expect(dependencySchema.description).toContain("successfully buffered comments are submitted with the review; failed or skipped prerequisites still fail the review");
     expect(dependencySchema.description).toContain(
       "Not supported by noop, request_continuation, report_incomplete, report_missing_tool, report_missing_data, upload_asset, call_workflow, push_repo_memory, or custom safe jobs: omit depends-on on those calls (they are rejected)"
     );
@@ -27,6 +28,14 @@ describe("safe-output submission tracker", () => {
     for (const reservedName of ["depends-on", "depends_on", "output_id"]) {
       expect(() => addDependencySchema({ name: "conflicting", inputSchema: { properties: { [reservedName]: { type: "string" } } } })).toThrow(/reserved input/);
     }
+  });
+
+  it("keeps review dependency guidance aligned in both tool manifests", () => {
+    const runtimeTools = require("./safe_outputs_tools.json");
+    const compilerTools = require("../../../pkg/workflow/js/safe_outputs_tools.json");
+    const reviewDescription = tools => tools.find(tool => tool.name === "submit_pull_request_review").description;
+    expect(reviewDescription(runtimeTools)).toContain("Do not pass those comments' output_ids in depends-on; they are attached automatically.");
+    expect(reviewDescription(compilerTools)).toBe(reviewDescription(runtimeTools));
   });
 
   it("returns exactly the IDs queued by distinct calls", () => {
