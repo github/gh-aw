@@ -35,9 +35,9 @@ const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
  * @typedef {[number, string, boolean, number | null, number | null, (number | null)[] | null]} HistoryEntry
  * @typedef {{ since_seq: number, pending: number }} Suspension
  * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, streak: number, tests: number, suspended: Suspension | null, seen: string, summary: { runs: number, rate: number, hopeful: number } | null }} PairRecord
- * @typedef {{ incumbent: string | null, last_role: string | null, last_success_seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
+ * @typedef {{ incumbent: string | null, last_role: string | null, last_live_role?: string | null, last_reason?: string, last_success_seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
  * @typedef {{ v: number, workflow: string, seq: number, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, first_write_run?: number, reconciled_through?: number, unresolved_runs?: number[], unresolved_run_ids?: Record<string, string>, unresolved_lookup_cursor?: number, unexplained: number, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
- * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, note: string | null }} RunLine
+ * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, note: string | null, reason?: string, capacity?: number }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null, generation?: string | null, older_definition?: boolean }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], unresolved_ids?: Record<string, string>, unresolved_lookup_cursor?: number, resolved?: number[] }} ReconciliationCoverage
@@ -116,6 +116,38 @@ function averages(entries) {
   return { credits, modelCredits, bills };
 }
 
+/**
+ * Average main-conversation token counts over `entries`, oldest first, using the same 0.9 / 0.1
+ * moving average as `averages`. Returns `null` when no entry has token counts.
+ * @param {HistoryEntry[]} entries
+ * @returns {{ input: number, cache_read: number, cache_write: number, output: number, reasoning: number | null } | null}
+ */
+function tokenAverages(entries) {
+  /** @type {number[] | null} */
+  let tokens = null;
+  /** @type {number | null} */
+  let reasoning = null;
+  for (const entry of entries) {
+    const t = entry[5];
+    if (!Array.isArray(t) || t.length < 4) continue;
+    const t0 = t[0];
+    const t1 = t[1];
+    const t2 = t[2];
+    const t3 = t[3];
+    if (typeof t0 !== "number" || !Number.isFinite(t0) || typeof t1 !== "number" || !Number.isFinite(t1) || typeof t2 !== "number" || !Number.isFinite(t2) || typeof t3 !== "number" || !Number.isFinite(t3)) {
+      continue;
+    }
+    const baseNums = [t0, t1, t2, t3];
+    tokens = tokens === null ? baseNums : tokens.map((old, index) => 0.9 * old + 0.1 * baseNums[index]);
+    const reasoned = t[4];
+    if (typeof reasoned === "number" && Number.isFinite(reasoned)) {
+      reasoning = reasoning === null ? reasoned : 0.9 * reasoning + 0.1 * reasoned;
+    }
+  }
+  if (tokens === null) return null;
+  return { input: tokens[0], cache_read: tokens[1], cache_write: tokens[2], output: tokens[3], reasoning };
+}
+
 /** @param {string} workflow @returns {HistoryState} */
 function emptyState(workflow) {
   return { v: 2, workflow, seq: 0, generation: null, reset_after_run: 0, last_run: 0, unexplained: 0, scopes: {}, updated: null };
@@ -137,6 +169,7 @@ function newScope() {
  * @param {ScopeRecord} scope
  */
 function editScope(scope) {
+  delete scope.last_reason;
   for (const pair of Object.values(scope.pairs)) {
     pair.history = pair.history.filter(entry => entry[2]);
     pair.streak = 0;
@@ -655,10 +688,12 @@ module.exports = {
   applyRun,
   averages,
   counts,
+  editScope,
   emptyState,
   legacyReconciliationFloor,
   memory,
   rate,
   receiptBound,
+  tokenAverages,
   trimRuns,
 };

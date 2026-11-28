@@ -166,7 +166,7 @@ type RepoConfig struct {
 	// Admission overrides admission step generation for all workflows when set.
 	Admission *bool
 
-	// RoutingLearning is the repository default for model-routing.learning: "observe", or "" when
+	// RoutingLearning is the repository default for model-routing.learning: "observe", "live" (from true), or "" when
 	// unset or false. A workflow's own value or an imported one wins.
 	RoutingLearning string
 
@@ -335,7 +335,7 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 	r.GatewayDispatch = raw.GatewayDispatch
 	r.ProtectedFiles = raw.ProtectedFiles
 	r.Admission = raw.Admission
-	r.RoutingLearning = stringFromMap(raw.ModelRouting, "learning") // The schema also accepts false (off).
+	r.RoutingLearning = parseRepoRoutingLearning(raw.ModelRouting) // The schema accepts "observe", true, or false (off).
 	authorization, err := parseRepoSafeOutputAuthorization(raw.SafeOutputAuthorization)
 	if err != nil {
 		return err
@@ -456,6 +456,25 @@ func LoadRepoConfig(gitRoot string) (*RepoConfig, error) {
 	}
 
 	return &cfg, nil
+}
+
+// parseRepoRoutingLearning extracts the repository default for model-routing.learning:
+// "observe", "live" (from boolean true), or "" (false or absent).
+func parseRepoRoutingLearning(modelRouting map[string]any) string {
+	if modelRouting == nil {
+		return ""
+	}
+	switch v := modelRouting["learning"].(type) {
+	case string:
+		if v == routingLearningObserve {
+			return routingLearningObserve
+		}
+	case bool:
+		if v {
+			return routingLearningLive
+		}
+	}
+	return ""
 }
 
 // validateRepoConfigJSON validates raw JSON bytes against the repo config schema.

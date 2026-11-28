@@ -15,7 +15,7 @@ const { resolveAICreditsFailureState } = require("./ai_credits_context.cjs");
 const { collectCodexMixedRecords } = require("./parse_codex_log.cjs");
 const { normalizeCodexSession } = require("./codex_session.cjs");
 const { projectSessionResult, observedSessionModel } = require("./agent_session.cjs");
-const { resolveEffectiveModel, resolveModelRoutingSummary, resolveRoutingObservation } = require("./model_attribution.cjs");
+const { resolveEffectiveModel, resolveModelRoutingSummary, resolveRoutingLearningTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { readEvalsNotEvaluatedStatus } = require("./evals_status.cjs");
@@ -2939,6 +2939,24 @@ async function sendJobConclusionSpan(spanName, options = {}) {
   // which may have downloaded the agent artifact.
   attributes.push(...graderTelemetry.attributes);
   attributes.push(...evalTelemetry.attributes);
+  // Emit selection provenance and routing-learning telemetry exclusively on the agent job's
+  // conclusion span so neither duplicates onto the dedicated agent span and provenance still
+  // lands when optional runner routing status is absent.
+  const selectionProvenance = jobName === "agent" ? resolveRoutingSelectionProvenance({ ghAwDir: getGhAwPath("") }) : null;
+  if (selectionProvenance) {
+    attributes.push(buildAttr("gh-aw.model_routing.selection_source", selectionProvenance.selection_source));
+    if (selectionProvenance.selection_source === "fallback" && selectionProvenance.fallback_reason) {
+      attributes.push(buildAttr("gh-aw.model_routing.fallback_reason", selectionProvenance.fallback_reason));
+    }
+  }
+  const routingLearningTelemetry = jobName === "agent" ? resolveRoutingLearningTelemetry({ ghAwDir: getGhAwPath("") }) : null;
+  if (routingLearningTelemetry) {
+    if (routingLearningTelemetry.mode) attributes.push(buildAttr("gh-aw.model_routing.learning.mode", routingLearningTelemetry.mode));
+    if (routingLearningTelemetry.role) attributes.push(buildAttr("gh-aw.model_routing.learning.role", routingLearningTelemetry.role));
+    if (routingLearningTelemetry.reason) attributes.push(buildAttr("gh-aw.model_routing.learning.reason", routingLearningTelemetry.reason));
+    if (typeof routingLearningTelemetry.selection_differs === "boolean") attributes.push(buildAttr("gh-aw.model_routing.learning.selection_differs", routingLearningTelemetry.selection_differs));
+    if (routingLearningTelemetry.explore_reason) attributes.push(buildAttr("gh-aw.model_routing.learning.explore_reason", routingLearningTelemetry.explore_reason));
+  }
 
   // Only attach token-usage attributes to jobs that actually executed model usage.
   // Most downstream jobs (conclusion, safe_outputs) may have agent_usage.json on

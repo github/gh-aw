@@ -132,8 +132,8 @@ function mergeSessionSources(sources, engine) {
   );
 }
 
-/** @param {"mcp" | "firewall"} component @param {any} record @returns {SessionEvent} */
-function normalizeRuntimeEvent(component, record) {
+/** @param {"mcp" | "firewall"} component @param {any} record @param {string} [relativePath] @returns {SessionEvent} */
+function normalizeRuntimeEvent(component, record, relativePath = "") {
   /** @type {`${string}.${string}`} */
   let type = `${component}.event`;
   const kind = component === "firewall" ? getApiProxyEventName(record).toLowerCase() : (record.event ?? record.type ?? record.event_name ?? record.eventName);
@@ -153,9 +153,14 @@ function normalizeRuntimeEvent(component, record) {
     };
     if (Object.hasOwn(kinds, kind)) type = kinds[kind];
   } else if (component === "firewall") {
+    const normalizedPath = relativePath.split(path.sep).join("/");
+    // Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts;
+    // legacy sibling directories such as sandbox/firewall-audit-logs are agent-writable under /tmp/gh-aw.
+    const isProtectedReceiptPath = normalizedPath === "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" || normalizedPath === "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl";
     if (kind === "http_access" || record.decision !== undefined) type = "firewall.http_access";
     else if (kind === "token_usage") type = "firewall.token_usage";
     else if (kind === "model_routing") type = "firewall.model_routing";
+    else if (kind === "adaptive_selection" && isProtectedReceiptPath) type = "firewall.routing_learning";
     else if (kind === "upstream_error_response") type = "firewall.upstream_error";
     else if (kind === "steering" || kind.endsWith("_steering")) type = "firewall.steering";
   }
@@ -387,7 +392,7 @@ function collectUnifiedSession({
         report(file, "invalid_plugin_installation", line);
       } else if (type) {
         events.push({ type, data: record, ...Object.fromEntries(["timestamp", "ts", "time", "created_at"].filter(key => record[key] !== undefined).map(key => [key, record[key]])) });
-      } else if (component === "mcp" || component === "firewall") events.push(normalizeRuntimeEvent(component, record));
+      } else if (component === "mcp" || component === "firewall") events.push(normalizeRuntimeEvent(component, record, path.relative(rootDir, file)));
       else throw new Error(`${ERR_VALIDATION}: Missing event mapping for ${component}`);
     }
     if (component === "agent" && hasLegacyContent) {
