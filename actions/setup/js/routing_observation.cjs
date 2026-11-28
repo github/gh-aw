@@ -195,8 +195,21 @@ function infrastructure(e) {
 }
 
 /** @param {RunEvidence} e */
+function invocationCapExceeded(e) {
+  return e.execution.categories.includes("invocation_cap_exceeded") || (e.harness?.failureClasses ?? []).includes("invocation_cap_exceeded");
+}
+
+/** @param {RunEvidence} e */
 function rateLimited(e) {
-  return e.execution.categories.some(value => RATE_LIMIT_CATEGORIES.has(value)) || statuses(e).includes(429) || (e.harness?.failureClasses ?? []).some(value => RATE_LIMIT_CLASSES.has(value));
+  // AWF's max-invocations guard rejects with HTTP 429, which harnesses also label as generic
+  // rate_limit_error. Let those yield to invocation_cap_exceeded while keeping explicit
+  // provider/quota rate-limit signals authoritative.
+  const invocationCap = invocationCapExceeded(e);
+  return (
+    e.execution.categories.some(value => RATE_LIMIT_CATEGORIES.has(value)) ||
+    (!invocationCap && statuses(e).includes(429)) ||
+    (e.harness?.failureClasses ?? []).some(value => RATE_LIMIT_CLASSES.has(value) && !(invocationCap && value === "rate_limit_error"))
+  );
 }
 
 /** @param {RunEvidence} e */

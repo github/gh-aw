@@ -19,6 +19,8 @@ const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
 const ERROR_SOURCES = new Set(["upstream", "awf"]);
 const SELECTION_SOURCES = new Set(["router", "fallback"]);
 const FALLBACK_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
+const ROUTING_LEARNING_ROLES = new Set(["observe", "serve", "test", "probe", "ordinary"]);
+const ROUTING_LEARNING_MODES = new Set(["observe", "live"]);
 const AZURE_BROKER_EVENTS = [
   "broker.ready",
   "broker.request",
@@ -450,6 +452,24 @@ const EVENT_FIELDS = {
     fallbackReason: ["fallback_reason", "fallbackReason"],
     fallbackTier: ["fallback_tier", "fallbackTier"],
   },
+  // Selection receipt written by the AWF host before the primary starts (AWF event "adaptive_selection").
+  "firewall.routing_learning": {
+    v: ["v"],
+    workflow: ["workflow"],
+    run: ["run"],
+    generation: ["generation"],
+    mode: ["mode"],
+    scope: ["scope"],
+    role: ["role"],
+    exploreAllowed: ["explore_allowed", "exploreAllowed"],
+    selected: ["selected"],
+    ordinary: ["ordinary"],
+    would: ["would"],
+    incumbent: ["incumbent"],
+    costs: ["costs"],
+    concurrency: ["concurrency"],
+    reason: ["reason"],
+  },
   // Identifier-only projection; response bodies, headers and messages are never copied.
   "firewall.upstream_error": {
     requestId: ["request_id", "requestId"],
@@ -736,6 +756,53 @@ function sanitizeModelRoutingFallbackFields(target) {
 }
 
 /**
+ * Sanitize firewall.routing_learning receipt fields in place to match unified-session.schema.json.
+ * @param {Record<string, any>} data
+ */
+function sanitizeRoutingLearningFields(data) {
+  const isObj = (/** @type {unknown} */ v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (Object.hasOwn(data, "v") && !(Number.isInteger(data.v) && data.v > 0)) delete data.v;
+  if (Object.hasOwn(data, "role") && !ROUTING_LEARNING_ROLES.has(data.role)) delete data.role;
+  if (Object.hasOwn(data, "mode") && data.mode !== null && !ROUTING_LEARNING_MODES.has(data.mode)) delete data.mode;
+  if (Object.hasOwn(data, "exploreAllowed") && typeof data.exploreAllowed !== "boolean") delete data.exploreAllowed;
+  if (Object.hasOwn(data, "reason") && !isErrorIdentifier(data.reason)) delete data.reason;
+  for (const k of ["workflow", "selected", "ordinary"]) if (Object.hasOwn(data, k) && typeof data[k] !== "string") delete data[k];
+  for (const k of ["generation", "scope", "would"]) if (Object.hasOwn(data, k) && data[k] !== null && typeof data[k] !== "string") delete data[k];
+  if (Object.hasOwn(data, "run")) {
+    const r = data.run;
+    if (!isObj(r) || typeof r.id !== "string" || !Number.isInteger(r.attempt) || r.attempt < 1) delete data.run;
+    else data.run = { id: r.id, attempt: r.attempt };
+  }
+  if (Object.hasOwn(data, "incumbent") && data.incumbent !== null) {
+    const inc = data.incumbent;
+    if (!isObj(inc) || (inc.before !== null && typeof inc.before !== "string") || (inc.after !== null && typeof inc.after !== "string")) delete data.incumbent;
+    else data.incumbent = { before: inc.before, after: inc.after };
+  }
+  if (Object.hasOwn(data, "concurrency") && data.concurrency !== null) {
+    const c = data.concurrency;
+    const inFlight = isObj(c) ? (c.in_flight ?? c.inFlight) : undefined;
+    if (!isObj(c) || typeof c.turn !== "boolean" || !Number.isInteger(inFlight) || inFlight < 0 || (c.capacity !== null && (!Number.isInteger(c.capacity) || c.capacity < 0))) {
+      delete data.concurrency;
+    } else {
+      data.concurrency = { turn: c.turn, in_flight: inFlight, capacity: c.capacity };
+    }
+  }
+  if (Object.hasOwn(data, "costs")) {
+    if (!isObj(data.costs)) delete data.costs;
+    else {
+      /** @type {Record<string, { credits: number, basis: "measured" | "estimated" }>} */
+      const clean = {};
+      for (const [pair, e] of Object.entries(data.costs)) {
+        if (pair && isObj(e) && typeof e.credits === "number" && Number.isFinite(e.credits) && e.credits >= 0 && (e.basis === "measured" || e.basis === "estimated")) {
+          clean[pair] = { credits: e.credits, basis: e.basis };
+        }
+      }
+      data.costs = clean;
+    }
+  }
+}
+
+/**
  * Compact known payloads without truncating text or changing native parser traces.
  * Unknown extension data remains opaque for forward compatibility.
  * @param {SessionEvent} event
@@ -833,6 +900,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     if (Object.hasOwn(data, "errorSource") && !ERROR_SOURCES.has(data.errorSource)) delete data.errorSource;
     sanitizeModelRoutingFallbackFields(data);
   }
+  if (event.type === "firewall.routing_learning") sanitizeRoutingLearningFields(data);
   if (event.type === "firewall.upstream_error") {
     for (const key of ["errorCode", "errorType", "errorParam"]) {
       if (Object.hasOwn(data, key) && !isErrorIdentifier(data[key])) delete data[key];

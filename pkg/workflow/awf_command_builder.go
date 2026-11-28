@@ -345,6 +345,11 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	if mkdirScript := buildCloudHypervisorFilesystemMkdirScript(config.WorkflowData); mkdirScript != "" {
 		configFileSetup = mkdirScript + "\n" + configFileSetup
 	}
+	if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+		// Patch adaptiveSummaryFile from the prepare step's verified safe path, or strip it
+		// when no safe summary was written so AWF's stageRoutingConversation never fails.
+		configFileSetup += "\n" + `node -e 'const fs=require("node:fs"),p=process.argv[1],s=(process.env.GH_AW_ROUTING_SUMMARY_FILE||"").trim(),c=JSON.parse(fs.readFileSync(p,"utf8"));if(c.apiProxy&&c.apiProxy.routing){if(s)c.apiProxy.routing.adaptiveSummaryFile=s;else delete c.apiProxy.routing.adaptiveSummaryFile;fs.writeFileSync(p,JSON.stringify(c)+"\n");}' "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+	}
 	if secrets := connectorAzureReaderSecrets(config.WorkflowData); len(secrets) > 0 {
 		var names []string
 		for i := range secrets {
@@ -473,7 +478,7 @@ func buildAWFConfigPrintfArg(awfConfigJSON string, hasMaxAICreditsExport bool) s
 	if hasMaxAICreditsExport {
 		preservedVars = append(preservedVars, awfMaxAICreditsVarName)
 	}
-	if strings.Contains(awfConfigJSON, awfArcDindRootPathExpr) {
+	if strings.Contains(awfConfigJSON, "${RUNNER_TEMP}") {
 		preservedVars = append(preservedVars, "RUNNER_TEMP")
 	}
 	for _, name := range []string{

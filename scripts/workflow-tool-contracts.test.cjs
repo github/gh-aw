@@ -203,6 +203,8 @@ test("API report collection cannot stand in for reporting or a submitted safe ou
   assert.match(prefix, /Use noop only when no reporting action is needed, never for an unfinished report/);
   assert.match(prefix, /safe-output transport itself is unavailable or denied, stop/);
   assert.doesNotMatch(source, /Do NOT call the CLI directly/);
+  assert.match(source, /shared\/aw-logs-24h-fetch-setup\.md/);
+  assert.match(source, /Read `\/tmp\/gh-aw\/aw-mcp\/logs\/summary\.json`/);
   assert.match(source, /report partial coverage and the number of runs analyzed/);
   assert.match(source, /Do not follow continuations, run audits, or backfill history from the API/);
   assert.match(source, /If the summary is missing or unreadable, publish a discussion/);

@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -362,5 +364,69 @@ func TestBuildProcessedRun(t *testing.T) {
 		pr := buildProcessedRun(ctx, result, false, false)
 
 		assert.Equal(t, 2, pr.Run.ErrorCount)
+	})
+
+	t.Run("model routing survives buildProcessedRun and JSON rendering", func(t *testing.T) {
+		stubFetchJobStatusesForProcessedRun(t, func(context.Context, int64, bool) (int, error) { return 0, nil })
+		tmpDir := t.TempDir()
+		awInfoJSON := `{
+			"engine_id": "copilot",
+			"model_routing": {
+				"status": "selected",
+				"endpoint": "https://api.githubcopilot.com",
+				"selected_endpoint": "https://api.githubcopilot.com"
+			}
+		}`
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "aw_info.json"), []byte(awInfoJSON), 0o600))
+
+		routing := &ModelRoutingSummary{
+			Status:          "selected",
+			Mode:            "economy",
+			Labels:          ModelRoutingLabels{TaskType: "triage", Scope: "pr", TaskComplexity: "low"},
+			SelectedModel:   "github-copilot/claude-haiku-5.5",
+			SelectedEffort:  "low",
+			SelectionSource: "router",
+			RouterVersion:   "v2",
+			RoutedCounts:    map[string]int{"as_selected": 11},
+			SelectedModelCost: ModelRoutingCost{
+				Requests:     11,
+				InputTokens:  12000,
+				OutputTokens: 1500,
+				AIC:          0.42,
+			},
+			Observation: &RoutingObservation{Outcome: "success"},
+		}
+		result := DownloadResult{
+			RunAnalysis: RunAnalysis{
+				Run: WorkflowRun{
+					DatabaseID:   46182212592,
+					WorkflowName: "PR Sous Chef",
+					Status:       "completed",
+					Conclusion:   "success",
+				},
+				ModelRouting: routing,
+			},
+			LogsPath: tmpDir,
+		}
+
+		pr := buildProcessedRun(context.Background(), result, false, false)
+		require.Equal(t, routing, pr.ModelRouting)
+
+		logsData := buildLogsData([]ProcessedRun{pr}, tmpDir, nil)
+		require.Len(t, logsData.Runs, 1)
+
+		want := *routing
+		want.EffectiveEndpoint = "https://api.githubcopilot.com"
+		want.SelectedEndpoint = "https://api.githubcopilot.com"
+
+		for _, verbose := range []bool{false, true} {
+			var buf bytes.Buffer
+			require.NoError(t, renderLogsJSONToWriter(&buf, logsData, verbose))
+
+			var decoded LogsData
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &decoded))
+			require.Len(t, decoded.Runs, 1)
+			assert.Equal(t, &want, decoded.Runs[0].ModelRouting, "verbose=%v", verbose)
+		}
 	})
 }
