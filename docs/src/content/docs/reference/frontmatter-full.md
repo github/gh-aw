@@ -5458,8 +5458,8 @@ tools:
     # (optional)
     scope: "workflow"
 
-    # List of allowed file extensions (e.g., [".json", ".txt"]). Default: [".json",
-    # ".jsonl", ".txt", ".md", ".csv"]
+    # List of allowed file extensions (e.g., [".json", ".txt"]). By default, all
+    # extensions are allowed.
     # (optional)
     allowed-extensions: []
       # Array of strings

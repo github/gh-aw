@@ -4287,6 +4287,67 @@ async function isInvalidatedPRMergeCheckout() {
   }
 }
 
+async function isDeletedPRHeadDuringRun() {
+  const eventPR = context.payload?.pull_request;
+  const number = eventPR?.number;
+  const head = eventPR?.head;
+  const headRepo = head?.repo;
+  if (!["pull_request", "pull_request_target"].includes(context.eventName) || typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0 || !head?.ref || !headRepo?.id || !headRepo.owner?.login || !headRepo.name) {
+    core.debug("PR head deletion not confirmed: missing or invalid pull request context");
+    return false;
+  }
+
+  try {
+    const { owner, repo } = context.repo;
+    core.debug(`Checking PR #${number} head deletion during workflow run ${context.runId}`);
+    const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+    const closedAt = Date.parse(pr.closed_at || "");
+    if (pr.state !== "closed" || !Number.isFinite(closedAt) || pr.head?.ref !== head.ref || pr.head?.repo?.id !== headRepo.id) {
+      core.debug("PR head deletion not confirmed: PR is not closed with a valid closure timestamp and matching head");
+      return false;
+    }
+    const { data: run } = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: context.runId });
+    const startedAt = Date.parse(run.run_started_at || "");
+    if (!Number.isFinite(startedAt)) {
+      core.debug("PR head deletion not confirmed: invalid workflow run start timestamp");
+      return false;
+    }
+    const events = await github.paginate(github.rest.issues.listEvents, { owner, repo, issue_number: number, per_page: 100 });
+    if (!Array.isArray(events)) {
+      core.debug("PR head deletion not confirmed: unsupported issue event response");
+      return false;
+    }
+    const headEvents = events.filter(event => event.event === "head_ref_deleted" || event.event === "head_ref_restored");
+    if (headEvents.some(event => !Number.isFinite(Date.parse(event.created_at)))) {
+      core.debug("PR head deletion not confirmed: invalid head lifecycle event timestamp");
+      return false;
+    }
+    const latest = headEvents.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+    const deletedAt = Date.parse(latest?.created_at || "");
+    if (!Number.isFinite(deletedAt)) {
+      core.debug("PR head deletion not confirmed: no head lifecycle event available");
+      return false;
+    }
+    const observedAt = Date.now();
+    const closureWithinRun = Number.isFinite(closedAt) && closedAt >= startedAt && closedAt <= observedAt;
+    const deletionWithinRun = Number.isFinite(deletedAt) && deletedAt >= startedAt && deletedAt <= observedAt;
+    const confirmed =
+      closureWithinRun &&
+      latest?.event === "head_ref_deleted" &&
+      deletionWithinRun &&
+      !headEvents.some(event => {
+        if (event.event !== "head_ref_restored") return false;
+        const restoredAt = Date.parse(event.created_at);
+        return Number.isFinite(restoredAt) && restoredAt >= deletedAt;
+      });
+    core.debug(`PR head deletion ${confirmed ? "confirmed" : "not confirmed"}: ${JSON.stringify({ startedAt, observedAt, closedAt, latestHeadEvent: latest.event, latestHeadEventAt: deletedAt, closureWithinRun, deletionWithinRun })}`);
+    return confirmed;
+  } catch (error) {
+    core.warning(`Could not confirm deleted PR head branch during workflow run: ${getErrorMessage(error)}`);
+    return false;
+  }
+}
+
 async function main() {
   try {
     // Get workflow context
@@ -4648,6 +4709,27 @@ async function main() {
       core.info("Cache-memory is configured but no cache restore match was found; optional state can use the workflow's cold-start fallback, while reported missing required data still activates failure handling");
     }
 
+    let deletedPRHeadMissingCompletion = false;
+    if (
+      agentConclusion === "success" &&
+      collectorEmptyOutputCause === "missing_terminal_safe_output" &&
+      agentOutputResult.collectorFailureCause === "missing_terminal_safe_output" &&
+      agentOutputResult.items?.length === 1 &&
+      reportIncompleteItems.length === 1 &&
+      reportIncompleteItems[0].reason === collectorEmptyOutputCause &&
+      !modelEndpointMismatchError &&
+      !modelNotSupportedError &&
+      (await isDeletedPRHeadDuringRun())
+    ) {
+      failureDiagnostics ??= await getFailedAgentDiagnostics();
+      if (!failureDiagnostics.attributionUnavailable && failureDiagnostics.agentConclusion === "success" && !failureDiagnostics.secretRedactionFailed) {
+        deletedPRHeadMissingCompletion = true;
+        hasReportIncomplete = false;
+        reportIncompleteItems = [];
+        core.info("PR closed and its head branch was deleted during workflow run; skipping missing completion failure");
+      }
+    }
+
     // Only proceed if the agent job actually failed OR timed out OR there are assignment errors OR
     // create_discussion errors OR code-push failures OR push_repo_memory failed OR missing safe outputs
     // OR a GitHub App token minting step failed OR the lockdown check failed OR copilot assignment failed
@@ -4738,12 +4820,16 @@ async function main() {
     const hasModelConfigurationError = hasModelEndpointMismatch || modelNotSupportedError;
     const collectorFailureCause = agentOutputResult.success ? agentOutputResult.collectorFailureCause : undefined;
     const modelConfigurationExplainsEmptyOutput = hasModelConfigurationError && !failureDiagnostics.secretRedactionFailed && !["agent_startup_failure", "driver_crash"].includes(collectorFailureCause);
-    const emptyOutputCause = modelConfigurationExplainsEmptyOutput || isCancelledEmptyOutput ? undefined : collectorEmptyOutputCause;
-    const terminalOutputFailureCause = failureDiagnostics.secretRedactionFailed ? "secret_redaction_failure" : modelConfigurationExplainsEmptyOutput || isCancelledEmptyOutput ? undefined : collectorFailureCause;
+    const emptyOutputCause = modelConfigurationExplainsEmptyOutput || isCancelledEmptyOutput || deletedPRHeadMissingCompletion ? undefined : collectorEmptyOutputCause;
+    const terminalOutputFailureCause = failureDiagnostics.secretRedactionFailed
+      ? "secret_redaction_failure"
+      : modelConfigurationExplainsEmptyOutput || isCancelledEmptyOutput || deletedPRHeadMissingCompletion
+        ? undefined
+        : collectorFailureCause;
     const reportItems = (Array.isArray(agentOutputResult.items) ? agentOutputResult.items : []).filter(
       item =>
         !(modelConfigurationExplainsEmptyOutput && collectorEmptyOutputCause && item?.type === "report_incomplete" && item.reason === collectorEmptyOutputCause && typeof item.failureCause === "string") &&
-        !(isCancelledEmptyOutput && item?.type === "report_incomplete" && item.reason === collectorEmptyOutputCause)
+        !((isCancelledEmptyOutput || deletedPRHeadMissingCompletion) && item?.type === "report_incomplete" && item.reason === collectorEmptyOutputCause)
     );
     const hasReportedIncomplete = hasReportIncomplete && reportItems.some(item => item?.type === "report_incomplete");
     const {

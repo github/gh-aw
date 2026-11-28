@@ -110,7 +110,7 @@ type CacheMemoryEntry struct {
 	RetentionDays     *int                    `yaml:"retention-days,omitempty"`     // retention days for upload-artifact action
 	RestoreOnly       bool                    `yaml:"restore-only,omitempty"`       // if true, only restore cache without saving
 	Scope             string                  `yaml:"scope,omitempty"`              // scope for restore keys: "workflow" (default) or "repo"
-	AllowedExtensions []string                `yaml:"allowed-extensions,omitempty"` // allowed file extensions (default: [".json", ".jsonl", ".txt", ".md", ".csv"])
+	AllowedExtensions []string                `yaml:"allowed-extensions,omitempty"` // allowed file extensions (default: empty, all extensions allowed)
 	Validation        *MemoryValidationConfig `yaml:"validation,omitempty"`         // optional custom JavaScript validation hook
 }
 

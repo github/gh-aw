@@ -5619,7 +5619,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). Default: [\".json\", \".jsonl\", \".txt\", \".md\", \".csv\"]"
+                  "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). By default, all extensions are allowed."
                 },
                 "validation": {
                   "type": "object",
@@ -5706,7 +5706,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). Default: [\".json\", \".jsonl\", \".txt\", \".md\", \".csv\"]"
+                    "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). By default, all extensions are allowed."
                   },
                   "validation": {
                     "type": "object",
