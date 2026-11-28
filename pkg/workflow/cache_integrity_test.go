@@ -536,6 +536,27 @@ func TestCacheMemoryGitCommitSteps_RestoreOnlySkipped(t *testing.T) {
 	assert.Empty(t, output, "Restore-only caches should not generate a git commit step")
 }
 
+func TestCacheMemoryGitCommitSteps_ValidationGating(t *testing.T) {
+	data := &WorkflowData{
+		CacheMemoryConfig: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "filtered", AllowedExtensions: []string{".json"}},
+				{ID: "unrestricted"},
+				{ID: "custom", Validation: &MemoryValidationConfig{}},
+				{ID: "read-only", RestoreOnly: true, AllowedExtensions: []string{".json"}},
+			},
+		},
+	}
+
+	var builder strings.Builder
+	generateCacheMemoryGitCommitSteps(&builder, data)
+	output := builder.String()
+	assert.Contains(t, output, "if: always() && steps."+cacheMemoryValidationStepID("filtered")+".outcome == 'success'")
+	assert.Contains(t, output, "Commit cache-memory changes (unrestricted)\n        if: always()")
+	assert.Contains(t, output, "if: always() && steps."+cacheMemoryValidationStepID("custom")+".outcome == 'success'")
+	assert.NotContains(t, output, "Commit cache-memory changes (read-only)")
+}
+
 // TestCacheMemoryArtifactUploadAddsGitIntegrityCheck verifies that cache-memory artifact uploads
 // run a best-effort git fsck/reseed step before upload to avoid ENOENT failures from corrupt .git stores.
 func TestCacheMemoryArtifactUploadAddsGitIntegrityCheck(t *testing.T) {
