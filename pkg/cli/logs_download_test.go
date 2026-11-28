@@ -78,6 +78,28 @@ func TestListRunArtifactNamesPreservesExplicitPublicHost(t *testing.T) {
 	}, strings.Fields(string(args)))
 }
 
+func TestPlanArtifactDownloadKeepsProductionExperimentArtifactsWhenListingFails(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nexit 1\n"), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	opts := downloadArtifactsOptions{
+		runID:          42,
+		outputDir:      t.TempDir(),
+		owner:          "owner",
+		repo:           "repo",
+		artifactFilter: ResolveArtifactFilter([]string{"experiment"}),
+	}
+
+	names, individual, done, err := planArtifactDownload(context.Background(), opts, false)
+
+	require.NoError(t, err)
+	require.False(t, done)
+	require.True(t, individual)
+	require.Contains(t, names, constants.ExperimentArtifactName.String())
+	require.Contains(t, names, constants.UsageArtifactName.String())
+	require.NotContains(t, names, parallelExperimentArtifactPrefix)
+}
+
 func TestDownloadWorkflowLogs(t *testing.T) {
 	t.Skip("Skipping slow network-dependent test")
 

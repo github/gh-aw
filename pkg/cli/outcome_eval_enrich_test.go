@@ -64,3 +64,15 @@ func TestEnrichItemsFromAgentOutputSkipsItemsWithNumbers(t *testing.T) {
 	enriched := enrichItemsFromAgentOutput(items, tmpDir, "default/repo")
 	assert.Equal(t, 42, enriched[0].Number, "should not overwrite existing number")
 }
+
+func TestEnrichItemsFromAgentOutputExcludesParallelExperiments(t *testing.T) {
+	runDir := testutil.TempDir(t, "test-enrich-parallel-*")
+	parallelDir := filepath.Join(runDir, "parallel-experiment-1-entry-1-agent")
+	require.NoError(t, os.MkdirAll(parallelDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(parallelDir, "safeoutputs.jsonl"), []byte(`{"issue_number":999,"type":"create_issue"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(runDir, "safeoutputs.jsonl"), []byte(`{"issue_number":42,"type":"create_issue"}`), 0o600))
+
+	enriched := enrichItemsFromAgentOutput([]CreatedItemReport{{Type: "create_issue"}}, runDir, "default/repo")
+
+	assert.Equal(t, 42, enriched[0].Number)
+}

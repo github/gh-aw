@@ -10,6 +10,9 @@ import (
 // This is deliberately an allowlist. New host-side capabilities must receive
 // an isolation review before they can run in the secondary pass.
 func (c *Compiler) validateParallelExperimentIsolation(data *WorkflowData) error { //nolint:largefunc // Keep the complete fail-closed capability boundary in one reviewable allowlist.
+	if hasWorkflowCallTrigger(data.On) {
+		return errors.New("experiments.parallel: reusable workflow invocation is not supported; remove experiments.parallel or use a workflow without on.workflow_call")
+	}
 	allowed := []string{
 		"name", "description", "on", "permissions", "network", "engine", "experiments",
 		"safe-outputs", "timeout-minutes", "max-ai-credits",
@@ -105,21 +108,30 @@ func (c *Compiler) validateParallelExperimentIsolation(data *WorkflowData) error
 }
 
 func parallelContainsCredentials(value any) bool {
+	return parallelContainsCredentialsIn(value, false)
+}
+
+func parallelContainsCredentialsIn(value any, experimentDefinition bool) bool {
 	switch value := value.(type) {
 	case map[string]any:
 		for key, child := range value {
-			if key == "observability" {
-				continue // Existing host-only telemetry export is explicitly authorized.
+			if key == "experiments" {
+				if parallelContainsCredentialsIn(child, true) {
+					return true
+				}
+				continue
 			}
-			if slices.Contains([]string{"github-token", "github-app", "token", "secrets", "env", "steps", "post-steps"}, key) ||
-				parallelContainsCredentials(child) {
+			if (!experimentDefinition && slices.Contains([]string{"github-token", "github-app", "token", "secrets", "env", "steps", "post-steps"}, key)) ||
+				parallelContainsCredentialsIn(child, experimentDefinition) {
 				return true
 			}
 		}
 	case []any:
-		return slices.ContainsFunc(value, parallelContainsCredentials)
+		return slices.ContainsFunc(value, func(child any) bool {
+			return parallelContainsCredentialsIn(child, experimentDefinition)
+		})
 	case string:
-		return strings.Contains(value, "secrets.") || strings.Contains(value, "secrets[")
+		return containsExpression(value) && (strings.Contains(value, "secrets.") || strings.Contains(value, "secrets["))
 	}
 	return false
 }

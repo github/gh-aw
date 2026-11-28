@@ -38,15 +38,18 @@ var logsDownloadLog = logger.New("cli:logs_download")
 // verbose enables progress messages; owner, repo, hostname identify the GitHub repository;
 // artifactFilter is an optional list of artifact base names to download (nil means all).
 type downloadArtifactsOptions struct {
-	runID               int64
-	outputDir           string
-	verbose             bool
-	owner               string
-	repo                string
-	hostname            string
-	artifactFilter      []string
-	includeWorkQueue    bool
-	failOnDownloadError bool
+	runID                      int64
+	runAttempt                 int
+	runCompleted               bool
+	includeParallelExperiments bool
+	outputDir                  string
+	verbose                    bool
+	owner                      string
+	repo                       string
+	hostname                   string
+	artifactFilter             []string
+	includeWorkQueue           bool
+	failOnDownloadError        bool
 }
 
 // isUsageOnlyArtifactFilter reports whether the caller requested only the compact
@@ -180,6 +183,7 @@ func downloadRunArtifacts(ctx context.Context, opts downloadArtifactsOptions) er
 	logsDownloadLog.Printf("Downloading run artifacts: run_id=%d, output_dir=%s, owner=%s, repo=%s, artifactFilter=%v", opts.runID, opts.outputDir, opts.owner, opts.repo, opts.artifactFilter)
 	shouldLogProgress := IsRunningInCI() || opts.verbose
 	opts = ensureWorkQueueLogs(ctx, opts)
+	opts.includeParallelExperiments = slices.Contains(opts.artifactFilter, parallelExperimentArtifactPrefix)
 
 	// Check if artifacts already exist on disk (since they're immutable)
 	hasCachedRequestedArtifacts := false
@@ -262,12 +266,30 @@ func planArtifactDownload(ctx context.Context, opts downloadArtifactsOptions, sh
 	// Proactively list artifacts to detect .dockerbuild files that gh run download cannot
 	// extract (they are not zip archives). When found, skip them and download the
 	// remaining artifacts individually so the bulk download never encounters them.
-	downloadableNames, dockerBuildCount, listErr := enumerateDownloadableArtifacts(ctx, opts)
+	var downloadableNames []string
+	var dockerBuildCount int
+	var listErr error
+	if opts.includeParallelExperiments && opts.runCompleted && opts.runAttempt > 0 {
+		if _, cached := readParallelExperimentEnumeration(opts.outputDir, opts.runAttempt); cached {
+			downloadableNames = slices.Clone(opts.artifactFilter)
+		} else {
+			downloadableNames, dockerBuildCount, listErr = enumerateDownloadableArtifacts(ctx, opts)
+		}
+	} else {
+		downloadableNames, dockerBuildCount, listErr = enumerateDownloadableArtifacts(ctx, opts)
+	}
+	parallelNames := slices.Clone(downloadableNames)
+	if slices.Contains(opts.artifactFilter, parallelExperimentArtifactPrefix) &&
+		listErr == nil && opts.runCompleted && opts.runAttempt > 0 {
+		if err := writeParallelExperimentEnumeration(opts.outputDir, opts.runAttempt, parallelNames); err != nil {
+			return nil, false, false, err
+		}
+	}
 	if slices.Contains(opts.artifactFilter, parallelExperimentArtifactPrefix) {
 		if listErr != nil {
-			return nil, false, false, fmt.Errorf("cannot enumerate parallel experiment artifacts: %w", listErr)
-		}
-		if len(downloadableNames) > 0 {
+			logsDownloadLog.Printf("Could not enumerate parallel experiment artifacts; skipping that prefix while retaining named artifact fallback: %v", listErr)
+			downloadableNames = slices.DeleteFunc(downloadableNames, isParallelExperimentArtifact)
+		} else if len(downloadableNames) > 0 {
 			missing := missingParallelDownloadNames(downloadableNames, opts.outputDir)
 			if len(missing) == 0 {
 				return nil, false, true, nil
@@ -335,25 +357,43 @@ func finalizeArtifactDownload(ctx context.Context, opts downloadArtifactsOptions
 // download can be skipped entirely (done=true) or narrowed to the artifacts that are
 // still missing (returned as the new artifact filter).
 func resolveCachedArtifacts(ctx context.Context, opts downloadArtifactsOptions, shouldLogProgress bool) ([]string, bool) {
+	filter := slices.Clone(opts.artifactFilter)
+	var parallelMissing []string
 	if slices.Contains(opts.artifactFilter, parallelExperimentArtifactPrefix) {
-		return opts.artifactFilter, false
+		if !opts.runCompleted || opts.runAttempt < 1 {
+			return opts.artifactFilter, false
+		}
+		parallelNames, enumerated := readParallelExperimentEnumeration(opts.outputDir, opts.runAttempt)
+		if !enumerated {
+			return opts.artifactFilter, false
+		}
+		filter = slices.DeleteFunc(filter, func(name string) bool { return name == parallelExperimentArtifactPrefix })
+		parallelMissing = missingParallelDownloadNames(parallelNames, opts.outputDir)
+		filter = append(filter, parallelMissing...)
 	}
-	if len(opts.artifactFilter) > 0 {
-		if isInfoOnlyArtifactFilter(opts.artifactFilter) && fileutil.FileExists(filepath.Join(opts.outputDir, "aw_info.json")) {
-			return opts.artifactFilter, true
+	if len(filter) > 0 {
+		if isInfoOnlyArtifactFilter(filter) && fileutil.FileExists(filepath.Join(opts.outputDir, "aw_info.json")) {
+			return filter, true
 		}
 		// A specific artifact set is requested. Check whether each requested
 		// artifact base name already has a matching directory on disk so we
 		// can avoid re-downloading artifacts that are already present and only
 		// fetch the ones that are missing.
-		missing := findMissingFilterEntries(opts.artifactFilter, opts.outputDir)
+		missing := findMissingFilterEntries(filter, opts.outputDir)
+		if len(parallelMissing) > 0 {
+			for _, name := range parallelMissing {
+				if !slices.Contains(missing, name) {
+					missing = append(missing, name)
+				}
+			}
+		}
 		if len(missing) == 0 {
 			logsDownloadLog.Printf("All requested artifacts already on disk for run %d", opts.runID)
 			if shouldLogProgress {
 				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("All requested artifacts already present for run %d, skipping download", opts.runID)))
 			}
 			ensureUsageAwInfoFallback(ctx, opts)
-			return opts.artifactFilter, true
+			return filter, true
 		}
 		// Restrict the download to only the artifacts that are not yet on disk.
 		logsDownloadLog.Printf("Downloading missing artifacts for run %d: %v (already have: %v)", opts.runID, missing, opts.artifactFilter)
@@ -372,12 +412,12 @@ func resolveCachedArtifacts(ctx context.Context, opts downloadArtifactsOptions, 
 		if shouldLogProgress {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("All artifacts already present for run %d, skipping download", opts.runID)))
 		}
-		return opts.artifactFilter, true
+		return filter, true
 	}
 	if opts.verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Run folder for %d is missing the complete artifact marker; downloading all artifacts", opts.runID)))
 	}
-	return opts.artifactFilter, false
+	return filter, false
 }
 
 func downloadAwInfoFallback(ctx context.Context, opts downloadArtifactsOptions) error {

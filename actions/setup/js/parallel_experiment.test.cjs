@@ -58,7 +58,7 @@ describe("parallel experiment collection", () => {
       vi.restoreAllMocks();
     });
 
-    it("exports agent usage and metrics with local variant attribution and actual matrix job identity", async () => {
+    it("exports agent usage and metrics without variant metric attributes", async () => {
       for (const [key, value] of Object.entries({
         GH_AW_OTLP_ENDPOINTS: JSON.stringify([{ url: "https://otel.example.test" }]),
         GH_AW_OTEL_METRICS: "true",
@@ -113,8 +113,9 @@ describe("parallel experiment collection", () => {
       const resource = payloads.find(payload => payload.resourceSpans)?.resourceSpans[0].resource.attributes;
       expect(resource).toContainEqual({ key: "cicd.pipeline.task.name", value: { stringValue: "experiments" } });
       const metrics = payloads.flatMap(payload => payload.resourceMetrics?.flatMap(resource => resource.scopeMetrics.flatMap(scope => scope.metrics)) ?? []);
-      expect(payloads.find(payload => payload.resourceMetrics)?.resourceMetrics[0].resource.attributes).toContainEqual({ key: "gh-aw.parallel_experiment.variant", value: { stringValue: "concise" } });
-      expect(payloads.find(payload => payload.resourceMetrics)?.resourceMetrics[0].resource.attributes).toContainEqual({ key: "gh-aw.parallel_experiment.id", value: { stringValue: "local" } });
+      const metricResource = payloads.find(payload => payload.resourceMetrics)?.resourceMetrics[0].resource.attributes;
+      expect(metricResource).not.toContainEqual(expect.objectContaining({ key: "gh-aw.parallel_experiment.variant" }));
+      expect(metricResource).not.toContainEqual(expect.objectContaining({ key: "gh-aw.parallel_experiment.id" }));
       expect(metrics.some(metric => metric.name === "gh_aw.job.duration")).toBe(true);
       expect(metrics.some(metric => metric.name.includes("token"))).toBe(true);
     });

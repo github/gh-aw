@@ -268,9 +268,14 @@ func (cfg auditRunConfig) auditOptions() AuditOptions {
 // cachedAuditArtifactsUsable reports whether the locally cached artifacts cover
 // everything the requested audit needs, invalidating download markers where a
 // re-download is required.
-func cachedAuditArtifactsUsable(cfg auditRunConfig) (bool, error) {
+func cachedAuditArtifactsUsable(cfg auditRunConfig, run WorkflowRun) (bool, error) {
 	if slices.Contains(cfg.artifactFilter, parallelExperimentArtifactPrefix) {
-		return false, nil
+		if run.Status != "completed" || !cachedParallelExperimentArtifactsComplete(cfg.outputDir, run.Attempt) {
+			return false, nil
+		}
+		cfg.artifactFilter = slices.DeleteFunc(slices.Clone(cfg.artifactFilter), func(name string) bool {
+			return name == parallelExperimentArtifactPrefix
+		})
 	}
 	if cfg.models && len(findMissingFilterEntries(ResolveArtifactFilter([]string{"agent", "usage", "info"}), cfg.outputDir)) > 0 {
 		return false, invalidateCompleteArtifactDownloadMarker(cfg.outputDir)
@@ -302,7 +307,7 @@ func renderCachedAuditIfAvailable(ctx context.Context, cfg auditRunConfig) (done
 	if !ok {
 		return false, false, nil
 	}
-	if usable, err := cachedAuditArtifactsUsable(cfg); !usable || err != nil {
+	if usable, err := cachedAuditArtifactsUsable(cfg, summary.Run); !usable || err != nil {
 		return false, false, err
 	}
 	auditLog.Printf("Using cached run summary for run %d (processed at %s)", cfg.runID, summary.ProcessedAt.Format(time.RFC3339))
@@ -516,7 +521,7 @@ func downloadAuditArtifactsIfNeeded(ctx context.Context, cfg auditRunConfig, run
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Run: %s (Status: %s, Conclusion: %s)", run.WorkflowName, run.Status, run.Conclusion)))
 	}
 	auditLog.Printf("Downloading artifacts for run %d", cfg.runID)
-	err := downloadRunArtifacts(ctx, downloadArtifactsOptions{runID: cfg.runID, outputDir: cfg.outputDir, verbose: cfg.verbose, owner: cfg.owner, repo: cfg.repo, hostname: cfg.hostname, artifactFilter: cfg.artifactFilter, includeWorkQueue: cfg.includeWorkQueue})
+	err := downloadRunArtifacts(ctx, downloadArtifactsOptions{runID: cfg.runID, runAttempt: run.Attempt, runCompleted: run.Status == "completed", outputDir: cfg.outputDir, verbose: cfg.verbose, owner: cfg.owner, repo: cfg.repo, hostname: cfg.hostname, artifactFilter: cfg.artifactFilter, includeWorkQueue: cfg.includeWorkQueue})
 	if err == nil || errors.Is(err, ErrNoArtifacts) {
 		downloadLegacyEvalsArtifactIfNeeded(ctx, cfg)
 		if errors.Is(err, ErrNoArtifacts) {

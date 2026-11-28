@@ -26,6 +26,24 @@ func TestRenderAuditOutputConsole(t *testing.T) {
 	assert.Contains(t, output, "Test Workflow")
 }
 
+func TestRenderConsoleExperimentsSanitizesUntrustedFields(t *testing.T) {
+	experiments := &ExperimentData{
+		Assignments: map[string]string{"style\x1b[31m": "concise\x1b[0m"},
+		Parallel: []ParallelExperiment{{
+			Artifact: "parallel-experiment\x1b[2J",
+			Manifest: json.RawMessage(`{"configured":{"experiment":"style\u001b[31m","variant":"concise\u001b[0m"},"state":"completed\u001b[0m"}`),
+		}},
+	}
+
+	output := testutil.CaptureStderr(t, func() {
+		renderConsoleExperiments(experiments)
+	})
+
+	assert.NotContains(t, output, "\x1b")
+	assert.Contains(t, output, "style'\\x1b'[31m=concise'\\x1b'[0m")
+	assert.Contains(t, output, "parallel-experiment'\\x1b'[2J")
+}
+
 func TestRenderAuditReportReusesCompleteCache(t *testing.T) {
 	runDir := t.TempDir()
 	run := WorkflowRun{DatabaseID: 42, Status: "completed", Conclusion: "success", LogsPath: runDir}

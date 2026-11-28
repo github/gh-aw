@@ -3020,13 +3020,6 @@ async function sendJobConclusionSpan(spanName, options = {}) {
         ...(repository ? [buildAttr(OTEL_ATTR_REPOSITORY, repository)] : []),
         ...(workflowName ? [buildAttr(OTEL_ATTR_WORKFLOW_NAME, workflowName)] : []),
         ...(engineId ? [buildAttr(OTEL_ATTR_ENGINE_ID, engineId)] : []),
-        ...(conclusionParallelExperiment
-          ? [
-              buildAttr(OTEL_ATTR_GH_AW_PARALLEL_EXPERIMENT_NAME, conclusionParallelExperiment.experiment),
-              buildAttr(OTEL_ATTR_GH_AW_PARALLEL_EXPERIMENT_VARIANT, conclusionParallelExperiment.variant),
-              ...(conclusionParallelExperiment.id ? [buildAttr(OTEL_ATTR_GH_AW_PARALLEL_EXPERIMENT_ID, conclusionParallelExperiment.id)] : []),
-            ]
-          : []),
       ];
       const metricVersion =
         (typeof awInfo.cli_version === "string" ? awInfo.cli_version : "") ||

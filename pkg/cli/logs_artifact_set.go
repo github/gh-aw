@@ -12,11 +12,13 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -126,6 +128,7 @@ var artifactSetArtifacts = map[ArtifactSet][]string{
 const maxArtifactHintExamples = 2
 
 const downloadedArtifactsMarkerDir = ".downloaded-artifacts"
+const parallelExperimentEnumerationMarkerPrefix = "parallel-experiment-enumeration-attempt-"
 
 func logsHarborArtifactSets(sets []string, harbor bool) []string {
 	if !harbor || len(sets) == 0 || slices.Contains(sets, string(ArtifactSetAll)) {
@@ -391,6 +394,61 @@ func missingParallelDownloadNames(names []string, outputDir string) []string {
 		}
 	}
 	return missing
+}
+
+func writeParallelExperimentEnumeration(outputDir string, attempt int, names []string) error {
+	if attempt < 1 {
+		return nil
+	}
+	var parallelNames []string
+	for _, name := range names {
+		if !isParallelExperimentArtifact(name) {
+			continue
+		}
+		if err := validateArtifactName(name); err != nil {
+			return err
+		}
+		parallelNames = append(parallelNames, name)
+	}
+	encoded, err := json.Marshal(parallelNames)
+	if err != nil {
+		return fmt.Errorf("failed to encode parallel experiment artifact enumeration: %w", err)
+	}
+	markerDir := filepath.Join(outputDir, downloadedArtifactsMarkerDir)
+	if err := os.MkdirAll(markerDir, constants.DirPermPublic); err != nil {
+		return fmt.Errorf("failed to create parallel experiment enumeration marker directory: %w", err)
+	}
+	markerPath := filepath.Join(markerDir, parallelExperimentEnumerationMarkerPrefix+strconv.Itoa(attempt))
+	if err := os.WriteFile(markerPath, encoded, constants.FilePermPublic); err != nil {
+		return fmt.Errorf("failed to save parallel experiment artifact enumeration: %w", err)
+	}
+	return nil
+}
+
+func readParallelExperimentEnumeration(outputDir string, attempt int) ([]string, bool) {
+	if attempt < 1 {
+		return nil, false
+	}
+	markerPath := filepath.Join(outputDir, downloadedArtifactsMarkerDir, parallelExperimentEnumerationMarkerPrefix+strconv.Itoa(attempt))
+	encoded, err := os.ReadFile(markerPath)
+	if err != nil {
+		return nil, false
+	}
+	var names []string
+	if err := json.Unmarshal(encoded, &names); err != nil {
+		return nil, false
+	}
+	for _, name := range names {
+		if !isParallelExperimentArtifact(name) || validateArtifactName(name) != nil {
+			return nil, false
+		}
+	}
+	return names, true
+}
+
+func cachedParallelExperimentArtifactsComplete(outputDir string, attempt int) bool {
+	names, ok := readParallelExperimentEnumeration(outputDir, attempt)
+	return ok && len(missingParallelDownloadNames(names, outputDir)) == 0
 }
 
 func markArtifactDownloaded(outputDir, artifactName string) error {

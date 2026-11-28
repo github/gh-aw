@@ -440,7 +440,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// ensures the file ends with exactly one trailing newline.
 	yamlContent = normalizeBlankLines(yamlContent)
 
-	yamlContent, err = c.appendParallelExperiments(yamlContent, data)
+	yamlContent, err = c.appendParallelExperiments(yamlContent, data, repoConfig)
 	if err != nil {
 		return "", nil, nil, err
 	}

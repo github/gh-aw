@@ -67,6 +67,16 @@ func TestParallelExperimentsCompiledFixture(t *testing.T) {
 	assert.NotContains(t, suffix, "steps.pick-experiment.")
 	assert.Contains(t, suffix, "parallel-experiment-${{ github.run_attempt }}-${{ matrix.id }}-agent")
 	assert.Contains(t, suffix, "redact_parallel_experiment.outcome")
+	assert.Contains(t, suffix, "evidence/agent-stdio.log")
+	assert.Contains(t, suffix, "staged-safe-outputs.json")
+	assert.NotContains(t, suffix, "gh-aw/parallel-experiment/\n")
+	assert.Contains(t, suffix, "Stage parallel experiment prompt")
+	assert.Contains(t, suffix, "cp -R \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/")
+	assert.Less(t, strings.Index(suffix, "Download experiment artifact"), strings.Index(suffix, "Parallel experiment prepare"))
+	assert.Less(t, strings.Index(suffix, "Stage parallel experiment prompt"), strings.Index(suffix, "entry_1_agentic_execution"))
+	assert.Contains(t, suffix, "GH_AW_AGENT_CONCLUSION: ${{ job.status }}")
+	assert.Contains(t, suffix, "job-name: agent")
+	assert.NotContains(t, suffix, "Write agent output placeholder if missing")
 	for line := range strings.SplitSeq(suffix, "\n") {
 		if strings.Contains(line, "secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN") {
 			t.Errorf("unexpected custom credential: %s", line)
@@ -98,23 +108,43 @@ func TestParallelExperimentsAppendPreservesProductionBytes(t *testing.T) {
 	experiments["parallel"] = false
 	production, _, _, err := compiler.generateYAML(data, file)
 	require.NoError(t, err)
-	disabled, err := compiler.appendParallelExperiments(production, data)
+	disabled, err := compiler.appendParallelExperiments(production, data, nil)
 	require.NoError(t, err)
 	require.Equal(t, production, disabled)
 	delete(experiments, "parallel")
-	absent, err := compiler.appendParallelExperiments(production, data)
+	absent, err := compiler.appendParallelExperiments(production, data, nil)
 	require.NoError(t, err)
 	require.Equal(t, production, absent)
 	experiments["parallel"] = true
 	var before, after strings.Builder
 	compiler.jobManager.WriteJobsYAML(&before)
-	enabled, err := compiler.appendParallelExperiments(production, data)
+	enabled, err := compiler.appendParallelExperiments(production, data, nil)
 	require.NoError(t, err)
 	index := strings.Index(enabled, "  parallel_experiments:")
 	require.Positive(t, index)
 	require.Equal(t, production, enabled[:index])
 	compiler.jobManager.WriteJobsYAML(&after)
 	require.Equal(t, before.String(), after.String())
+}
+
+func TestParallelExperimentsSuffixAppliesArtifactPolicies(t *testing.T) {
+	compiler, data, file := parallelExperimentFixture(t)
+	experiments := data.RawFrontmatter["experiments"].(map[string]any)
+	experiments["parallel"] = false
+	data.ActionPinPrefixes = map[string]string{"actions/": "mirror/actions-"}
+	production, _, _, err := compiler.generateYAML(data, file)
+	require.NoError(t, err)
+
+	experiments["parallel"] = true
+	retention := TemplatableInt32("7")
+	generated, err := compiler.appendParallelExperiments(production, data, &RepoConfig{ArtifactRetentionDays: &retention})
+	require.NoError(t, err)
+	suffixStart := strings.Index(generated, "  parallel_experiments:")
+	require.Positive(t, suffixStart)
+	require.Equal(t, production, generated[:suffixStart])
+	suffix := generated[suffixStart:]
+	assert.Contains(t, suffix, "retention-days: 7")
+	assert.Contains(t, suffix, "uses: mirror/actions-upload-artifact@")
 }
 
 func TestParallelExperimentsAdmissionAndValidation(t *testing.T) {
@@ -154,6 +184,16 @@ func TestParallelExperimentsAdmissionAndValidation(t *testing.T) {
 	data.Experiments = map[string][]string{"many": make([]string, 17)}
 	_, err = parseParallelExperiments(data)
 	require.ErrorContains(t, err, "between 1 and 16")
+
+	_, data, _ = parallelExperimentFixture(t)
+	data.Experiments["model"] = []string{"", "other"}
+	_, err = parseParallelExperiments(data)
+	require.ErrorContains(t, err, "experiments.model")
+
+	_, data, _ = parallelExperimentFixture(t)
+	data.ExperimentConfigs["model"].StartDate = "2026-01-01"
+	_, err = parseParallelExperiments(data)
+	require.ErrorContains(t, err, "experiments.model")
 }
 
 func TestParallelExperimentsIsolationRejectsUnsupported(t *testing.T) {
@@ -171,6 +211,8 @@ func TestParallelExperimentsReferenceBoundaries(t *testing.T) {
 	entry := parallelExperimentEntry{Experiment: "foo", Variant: "b"}
 	assert.Equal(t, "${{ 'b' }} ${{ needs.activation.outputs.foobar }}",
 		parallelExperimentReferences("${{ steps.pick-experiment.outputs.foo }} ${{ needs.activation.outputs.foobar }}", entry, experiments))
+	assert.Equal(t, "${{ 'b' == 'experiments.foo' }}",
+		parallelExperimentReferences("${{ experiments.foo == 'experiments.foo' }}", entry, experiments))
 }
 
 func TestParallelExperimentsTelemetryAndBudgetIsolation(t *testing.T) {
@@ -179,15 +221,17 @@ func TestParallelExperimentsTelemetryAndBudgetIsolation(t *testing.T) {
 	text := strings.Replace(string(source), "strict: false", `strict: false
 observability:
   otlp:
-    endpoint: ${{ secrets.EXPERIMENT_OTLP_ENDPOINT }}
-    headers: ${{ secrets.EXPERIMENT_OTLP_HEADERS }}`, 1)
+    endpoint: https://otel.example/v1/traces`, 1)
 	file := filepath.Join(t.TempDir(), "telemetry.md")
 	compiler := NewCompiler(WithVersion("v1.0.0"), WithNoEmit(true))
 	compiler.gitRoot = filepath.Dir(file)
 	data, err := compiler.ParseWorkflowString(text, file)
 	require.NoError(t, err)
 	data.AdmissionEnabled = true
-	data.CachedPermissions = NewPermissionsParser("permissions:\n  contents: write\n").ToPermissions()
+	parsedTimeout := TemplatableInt32("45")
+	data.ParsedFrontmatter.TimeoutMinutes = &parsedTimeout
+	data.TimeoutMinutes = "timeout-minutes: 45"
+	data.CachedPermissions = NewPermissionsParser("permissions:\n  contents: write\n  copilot-requests: write\n").ToPermissions()
 	require.NotEmpty(t, data.Env, "generated telemetry env must not be mistaken for authored host code")
 	config, err := parseParallelExperiments(data)
 	require.NoError(t, err)
@@ -195,14 +239,31 @@ observability:
 	require.NoError(t, err)
 	assert.Contains(t, job.Permissions, "contents: read")
 	assert.NotContains(t, job.Permissions, "contents: write")
+	assert.Contains(t, job.Permissions, "copilot-requests: write")
 	steps := strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "timeout-minutes: 10")
 	assert.NotContains(t, steps, "needs.activation.outputs.admission-max-ai-credits")
 	assert.Contains(t, steps, `GH_AW_MAX_AI_CREDITS="100"`)
 	assert.Contains(t, steps, "Emit OTLP job conclusion before artifacts")
-	assert.Contains(t, steps, "SECRET_EXPERIMENT_OTLP_ENDPOINT")
-	assert.Contains(t, steps, "SECRET_EXPERIMENT_OTLP_HEADERS")
-	assert.Contains(t, steps, "OTEL_EXPORTER_OTLP_HEADERS")
 	assert.True(t, data.AdmissionEnabled)
+}
+
+func TestParallelExperimentsIsolationCredentialDetection(t *testing.T) {
+	compiler, data, _ := parallelExperimentFixture(t)
+	data.RawFrontmatter["description"] = "Audits leaked secrets."
+	data.RawFrontmatter["experiments"].(map[string]any)["token"] = []any{"one", "two"}
+	data.Experiments["token"] = []string{"one", "two"}
+	data.RawFrontmatter["observability"] = map[string]any{"endpoint": "https://otel.example/v1/traces"}
+	require.NoError(t, compiler.validateParallelExperimentIsolation(data))
+
+	data.RawFrontmatter["observability"] = map[string]any{"endpoint": "${{ secrets.OTLP_ENDPOINT }}"}
+	require.ErrorContains(t, compiler.validateParallelExperimentIsolation(data), "custom credentials")
+}
+
+func TestParallelExperimentsRejectsWorkflowCall(t *testing.T) {
+	compiler, data, _ := parallelExperimentFixture(t)
+	data.On = "workflow_call:"
+	require.ErrorContains(t, compiler.validateParallelExperimentIsolation(data), "experiments.parallel")
 }
 
 func TestParallelExperimentsDocumentedExample(t *testing.T) {

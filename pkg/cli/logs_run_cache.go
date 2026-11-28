@@ -61,7 +61,13 @@ func tryLoadCachedRunResult(
 // evidence is invalidated so the fresh download replaces it.
 func cachedRunArtifactsUsable(run WorkflowRun, runOutputDir string, cachedRun WorkflowRun, artifactFilter []string) bool {
 	if slices.Contains(artifactFilter, parallelExperimentArtifactPrefix) {
-		return false
+		if run.Status != "completed" || cachedRun.Status != "completed" || run.Attempt < 1 ||
+			cachedRun.Attempt != run.Attempt || !cachedParallelExperimentArtifactsComplete(runOutputDir, run.Attempt) {
+			return false
+		}
+		artifactFilter = slices.DeleteFunc(slices.Clone(artifactFilter), func(name string) bool {
+			return name == parallelExperimentArtifactPrefix
+		})
 	}
 	if continuationEvidenceIdentityChanged(cachedRun, run) {
 		logsOrchestratorLog.Printf("Cache bypass for run %d: continuation evidence belongs to a different attempt or run revision", run.DatabaseID)

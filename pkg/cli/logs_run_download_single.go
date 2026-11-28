@@ -130,7 +130,7 @@ func downloadAndTimeRunArtifacts(
 		if !shouldDownloadAgenticWorkflowRun(ctx, run, runOutputDir, perRunParams, params.verbose, result) {
 			return nil
 		}
-		if err := downloadRunArtifacts(ctx, downloadArtifactsOptions{runID: run.DatabaseID, outputDir: runOutputDir, verbose: params.verbose, owner: perRunParams.dlOwner, repo: perRunParams.dlRepo, hostname: perRunParams.dlHost, artifactFilter: params.artifactFilter, includeWorkQueue: params.includeWorkQueue}); err != nil {
+		if err := downloadRunArtifacts(ctx, downloadArtifactsOptions{runID: run.DatabaseID, runAttempt: run.Attempt, runCompleted: run.Status == "completed", outputDir: runOutputDir, verbose: params.verbose, owner: perRunParams.dlOwner, repo: perRunParams.dlRepo, hostname: perRunParams.dlHost, artifactFilter: params.artifactFilter, includeWorkQueue: params.includeWorkQueue}); err != nil {
 			return err
 		}
 		// When evals are requested but not found in the usage artifact (older runs

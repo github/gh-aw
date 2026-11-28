@@ -78,7 +78,8 @@ func readRawOutcomeEntries(runDir string) (map[string][]rawOutcomeEntry, error) 
 			}
 			return walkErr
 		}
-		if entry.IsDir() && path != runDir && artifactMatchesFilter(entry.Name(), []string{"agent-output-fallback", "agent", "safe-outputs-items"}) {
+		if entry.IsDir() && path != runDir && (isParallelExperimentArtifact(entry.Name()) ||
+			artifactMatchesFilter(entry.Name(), []string{"agent-output-fallback", "agent", "safe-outputs-items"})) {
 			return filepath.SkipDir
 		}
 		if entry.IsDir() || entry.Name() != "safeoutputs.jsonl" {

@@ -879,7 +879,7 @@ func renderConsoleExperiments(experiments *ExperimentData) {
 	}
 	parts := make([]string, 0, len(experiments.Assignments))
 	for name, variant := range experiments.Assignments {
-		parts = append(parts, name+"="+variant)
+		parts = append(parts, sanitizeControlChars(name)+"="+sanitizeControlChars(variant))
 	}
 	slices.Sort(parts)
 	if len(parts) > 0 {
@@ -894,11 +894,13 @@ func renderConsoleExperiments(experiments *ExperimentData) {
 			State string `json:"state"`
 		}
 		if entry.Error != "" {
-			fmt.Fprintf(os.Stderr, "  parallel experiment %s: %s\n", entry.Artifact, entry.Error)
+			fmt.Fprintf(os.Stderr, "  parallel experiment %s: %s\n", sanitizeControlChars(entry.Artifact), sanitizeControlChars(entry.Error))
 		} else if err := json.Unmarshal(entry.Manifest, &manifest); err != nil {
-			fmt.Fprintf(os.Stderr, "  parallel experiment %s: invalid manifest\n", entry.Artifact)
+			fmt.Fprintf(os.Stderr, "  parallel experiment %s: invalid manifest\n", sanitizeControlChars(entry.Artifact))
 		} else {
-			fmt.Fprintf(os.Stderr, "  parallel experiment %s: %s=%s (%s)\n", entry.Artifact, manifest.Configured.Experiment, manifest.Configured.Variant, manifest.State)
+			fmt.Fprintf(os.Stderr, "  parallel experiment %s: %s=%s (%s)\n",
+				sanitizeControlChars(entry.Artifact), sanitizeControlChars(manifest.Configured.Experiment),
+				sanitizeControlChars(manifest.Configured.Variant), sanitizeControlChars(manifest.State))
 		}
 	}
 }

@@ -90,6 +90,12 @@ func scopeParallelExperimentSteps(steps, branchEnv *yaml.Node, entry parallelExp
 		if name != nil {
 			name.Value = entry.ID + ": " + name.Value
 		}
+		if isSetup {
+			with := artifactMappingValue(step, "with")
+			if with != nil {
+				setParallelNode(with, "job-name", parallelScalar("agent"))
+			}
+		}
 		if uses != nil && (strings.HasPrefix(uses.Value, "actions/cache@") || strings.HasPrefix(uses.Value, "actions/cache/save@")) {
 			return errors.New("parallel-experiments: generated cache writes are not isolated")
 		}
@@ -102,7 +108,7 @@ func scopeParallelExperimentSteps(steps, branchEnv *yaml.Node, entry parallelExp
 			artifactName.Value = "parallel-experiment-${{ github.run_attempt }}-${{ matrix.id }}-" + artifactName.Value
 			// Only the guarded unified upload publishes the independently redacted bundle.
 			if artifactMappingValue(with, "path") != nil && strings.HasSuffix(artifactName.Value, "-agent") {
-				setParallelNode(with, "path", parallelScalar(parallelExperimentDirectory+"/"))
+				setParallelNode(with, "path", parallelScalar(parallelExperimentArtifactPaths()))
 			} else {
 				continue
 			}
@@ -118,6 +124,9 @@ func scopeParallelExperimentSteps(steps, branchEnv *yaml.Node, entry parallelExp
 		}
 		setParallelNode(env, "GH_AW_PARALLEL_EXPERIMENT", parallelScalar("${{ toJSON(matrix) }}"))
 		setParallelNode(env, "GH_AW_PARALLEL_EXPERIMENT_DIR", parallelScalar(parallelExperimentDirectory))
+		if name != nil && strings.HasSuffix(name.Value, "Emit OTLP job conclusion before artifacts") {
+			setParallelNode(env, "GH_AW_AGENT_CONCLUSION", parallelScalar("${{ job.status }}"))
+		}
 		if role := artifactMappingValue(env, "INPUT_JOB_NAME"); role != nil && role.Value == "${{ github.job }}" {
 			setParallelNode(env, "INPUT_JOB_NAME", parallelScalar("agent"))
 		}
@@ -140,4 +149,49 @@ func scopeParallelExperimentSteps(steps, branchEnv *yaml.Node, entry parallelExp
 	}
 	steps.Content = result
 	return nil
+}
+
+func parallelExperimentArtifactPaths() string {
+	paths := []string{
+		"parallel.json",
+		"aw_session.jsonl",
+		"staged-safe-outputs.json",
+		"evidence/agent-stdio.log",
+		"evidence/agent-session.jsonl",
+		"evidence/agent_usage.json",
+		"evidence/agent_usage.jsonl",
+		"evidence/aw_info.json",
+		"evidence/runtime/aw_info.json",
+		"evidence/awf-config.json",
+		"evidence/awf-resolved-config.json",
+		"evidence/sandbox/firewall/audit/awf-resolved-config.json",
+		"evidence/agent/model-resolution.json",
+		"evidence/agent/harness_retry.json",
+		"evidence/aw-prompts/user.txt",
+		"evidence/aw-prompts/system.txt",
+		"evidence/sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl",
+		"evidence/sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl",
+		"evidence/sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl",
+		"evidence/safeoutputs/config.json",
+		"evidence/safeoutputs/validation.json",
+		"evidence/safeoutputs/outputs.jsonl",
+		"evidence/safeoutputs.jsonl",
+		"evidence/safe-outputs.jsonl",
+		"evidence/otel.jsonl",
+		"evidence/otel-metrics.jsonl",
+		"evidence/otlp-export-errors.jsonl",
+		"evidence/otlp-export-errors.txt",
+	}
+	for i := range paths {
+		paths[i] = parallelExperimentDirectory + "/" + paths[i]
+	}
+	return strings.Join(paths, "\n")
+}
+
+func parallelExperimentRuntimePromptStageStep() string {
+	return "      - name: Stage parallel experiment prompt\n" +
+		"        shell: bash\n" +
+		"        run: |\n" +
+		"          mkdir -p /tmp/gh-aw/aw-prompts\n" +
+		"          cp -R \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/\n"
 }

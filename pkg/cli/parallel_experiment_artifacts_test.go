@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -47,21 +48,35 @@ func TestParallelExperimentArtifactsRemainSeparate(t *testing.T) {
 
 func TestParallelExperimentCacheRequiresEnumeration(t *testing.T) {
 	dir := t.TempDir()
+	run := WorkflowRun{Status: "completed", Attempt: 1}
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "parallel-experiment-1-entry-1-agent"), 0700))
 	require.Equal(t, []string{parallelExperimentArtifactPrefix}, findMissingFilterEntries([]string{parallelExperimentArtifactPrefix}, dir))
 	require.False(t, artifactMatchesFilter("parallel-experiment-1-entry-1-agent", []string{"agent"}))
 	require.True(t, artifactMatchesFilter("parallel-experiment-1-entry-1-agent", []string{parallelExperimentArtifactPrefix}))
-	usable, err := cachedAuditArtifactsUsable(auditRunConfig{outputDir: dir, artifactFilter: ResolveArtifactFilter([]string{"experiment"})})
+	usable, err := cachedAuditArtifactsUsable(auditRunConfig{outputDir: dir, artifactFilter: ResolveArtifactFilter([]string{"experiment"})}, run)
 	require.NoError(t, err)
 	require.False(t, usable)
 	require.NoError(t, markArtifactDownloaded(dir, string(ArtifactSetAll)))
-	usable, err = cachedAuditArtifactsUsable(auditRunConfig{outputDir: dir, artifactFilter: ResolveArtifactFilter([]string{"experiment"})})
+	usable, err = cachedAuditArtifactsUsable(auditRunConfig{outputDir: dir, artifactFilter: ResolveArtifactFilter([]string{"experiment"})}, run)
 	require.NoError(t, err)
 	require.False(t, usable)
 	name := "parallel-experiment-1-entry-1-agent"
 	require.Equal(t, []string{name}, missingParallelDownloadNames([]string{name}, dir))
 	require.NoError(t, markArtifactDownloaded(dir, name))
 	require.Empty(t, missingParallelDownloadNames([]string{name}, dir))
+	require.NoError(t, markArtifactDownloaded(dir, "experiment"))
+	require.NoError(t, markArtifactDownloaded(dir, "usage"))
+	require.NoError(t, writeParallelExperimentEnumeration(dir, 1, []string{name}))
+	usable, err = cachedAuditArtifactsUsable(auditRunConfig{outputDir: dir, artifactFilter: ResolveArtifactFilter([]string{"experiment"})}, run)
+	require.NoError(t, err)
+	require.True(t, usable)
+	require.False(t, cachedParallelExperimentArtifactsComplete(dir, 2), "a different run attempt must not reuse the enumeration")
+	filter, done := resolveCachedArtifacts(context.Background(), downloadArtifactsOptions{
+		runAttempt: 1, runCompleted: true, runID: 42, outputDir: dir,
+		artifactFilter: ResolveArtifactFilter([]string{"experiment"}),
+	}, false)
+	require.True(t, done)
+	require.NotContains(t, filter, parallelExperimentArtifactPrefix)
 }
 
 func TestParallelExperimentPartialArtifact(t *testing.T) {
