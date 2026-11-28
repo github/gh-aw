@@ -1,3 +1,7 @@
+---
+description: Guidance for preparing substantial GitHub issues for Squad-based local software development lifecycle bootstrapping.
+---
+
 # Bootstrap Squad from an issue
 
 When a user creates an issue with substantial work and wants to leverage a local,
