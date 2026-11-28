@@ -316,6 +316,12 @@ func loadMetricObservationSetsForAnalysis(
 			return nil, func() {}, errors.New("adoption-backed experiment metrics require --adoption to enable additional GitHub API requests. Example: gh aw experiments analyze <workflow> --adoption")
 		}
 	}
+	nativePrimary, nativeSecondary, nativeGuardrails, nativeCleanup, err := loadNativeMetricObservationSetsForAnalysis(
+		ctx, details, frontmatter.ExperimentConfigs, repoOverride,
+	)
+	if err != nil {
+		return nil, func() {}, err
+	}
 	graderSets, graderGuardrails, cleanup, err := loadGraderObservationSetsForAnalysis(
 		ctx, details, frontmatter, repoOverride,
 		func(baseDir, repoOverride string) graderRunArtifactSource {
@@ -323,24 +329,34 @@ func loadMetricObservationSetsForAnalysis(
 		},
 	)
 	if err != nil {
+		nativeCleanup()
 		return nil, func() {}, err
 	}
 
 	evalSets, evalGuardrails, err := loadEvalObservationSetsForAnalysis(details, frontmatter, repoOverride)
 	if err != nil {
 		cleanup()
+		nativeCleanup()
 		return nil, func() {}, err
 	}
 	if graderSets == nil {
-		graderSets = make(map[string]*graderMetricObservationSet, len(evalSets))
+		graderSets = make(map[string]*graderMetricObservationSet, len(evalSets)+len(nativePrimary))
 	}
 	maps.Copy(graderSets, evalSets)
+	maps.Copy(graderSets, nativePrimary)
 	if graderGuardrails == nil {
-		graderGuardrails = make(map[string]map[string]*graderMetricObservationSet, len(evalGuardrails))
+		graderGuardrails = make(map[string]map[string]*graderMetricObservationSet, len(evalGuardrails)+len(nativeGuardrails))
 	}
 	mergeGuardrailObservationSets(graderGuardrails, evalGuardrails)
+	mergeGuardrailObservationSets(graderGuardrails, nativeGuardrails)
+	secondarySets := mergeSecondaryMetricObservationSets(nil, nativeSecondary)
 	if !outcome {
-		return &experimentMetricObservationSets{Primary: graderSets, Guardrails: graderGuardrails}, cleanup, nil
+		return &experimentMetricObservationSets{
+			Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails,
+		}, func() {
+			cleanup()
+			nativeCleanup()
+		}, nil
 	}
 	outcomeSets, outcomeSecondary, outcomeGuardrails, outcomeCleanup, err := loadOutcomeObservationSetsForAnalysis(
 		ctx, details, frontmatter, repoOverride,
@@ -350,12 +366,15 @@ func loadMetricObservationSetsForAnalysis(
 	)
 	if err != nil {
 		cleanup()
+		nativeCleanup()
 		return nil, func() {}, err
 	}
 	maps.Copy(graderSets, outcomeSets)
 	mergeGuardrailObservationSets(graderGuardrails, outcomeGuardrails)
-	return &experimentMetricObservationSets{Primary: graderSets, Secondary: outcomeSecondary, Guardrails: graderGuardrails}, func() {
+	secondarySets = mergeSecondaryMetricObservationSets(secondarySets, outcomeSecondary)
+	return &experimentMetricObservationSets{Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails}, func() {
 		cleanup()
+		nativeCleanup()
 		outcomeCleanup()
 	}, nil
 }
@@ -479,6 +498,22 @@ func mergeGuardrailObservationSets(
 		}
 		maps.Copy(target[experimentName], sourceSets)
 	}
+}
+
+func mergeSecondaryMetricObservationSets(
+	target map[string]map[string]*graderMetricObservationSet,
+	source map[string]map[string]*graderMetricObservationSet,
+) map[string]map[string]*graderMetricObservationSet {
+	if target == nil {
+		target = make(map[string]map[string]*graderMetricObservationSet, len(source))
+	}
+	for experimentName, sourceSets := range source {
+		if target[experimentName] == nil {
+			target[experimentName] = make(map[string]*graderMetricObservationSet, len(sourceSets))
+		}
+		maps.Copy(target[experimentName], sourceSets)
+	}
+	return target
 }
 
 func observationRunReferences(
