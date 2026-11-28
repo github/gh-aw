@@ -159,7 +159,7 @@ func generateCacheMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 		}
 		// Record partial work after agent failure only if cache validation succeeded.
 		if cacheHasValidationStep(cache) {
-			fmt.Fprintf(builder, "        if: always() && steps.%s.outcome == 'success'\n", cacheMemoryValidationStepID(cache.ID))
+			builder.WriteString("        if: always() && steps." + cacheMemoryValidationStepID(cache.ID) + ".outcome == 'success'\n")
 		} else {
 			builder.WriteString("        if: always()\n")
 		}
