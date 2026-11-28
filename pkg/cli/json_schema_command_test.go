@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -356,36 +357,22 @@ func TestLogsSchemaAICCoverage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data, err := GenerateNamedOutputSchema(tt.schemaName)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err, "generate %s schema", tt.schemaName)
 			var schema jsonschema.Schema
-			if err := json.Unmarshal(data, &schema); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, json.Unmarshal(data, &schema), "unmarshal %s schema", tt.schemaName)
 			resolved, err := schema.Resolve(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err, "resolve %s schema", tt.schemaName)
 			data, err = json.Marshal(tt.output)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err, "marshal %s output", tt.schemaName)
 			var value map[string]any
-			if err := json.Unmarshal(data, &value); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, json.Unmarshal(data, &value), "unmarshal %s output", tt.schemaName)
 			for _, coverage := range tt.valid {
 				tt.mutate(value, coverage)
-				if err := resolved.Validate(value); err != nil {
-					t.Errorf("valid coverage %q rejected: %v", coverage, err)
-				}
+				assert.NoError(t, resolved.Validate(value), "valid coverage %q should be accepted", coverage)
 			}
 			for _, coverage := range tt.invalid {
 				tt.mutate(value, coverage)
-				if err := resolved.Validate(value); err == nil {
-					t.Errorf("invalid coverage %q accepted", coverage)
-				}
+				assert.Error(t, resolved.Validate(value), "invalid coverage %q should be rejected", coverage)
 			}
 		})
 	}

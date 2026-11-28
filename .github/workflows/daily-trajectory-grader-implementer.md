@@ -167,6 +167,44 @@ grader; implement at most one net-new grader per run.
 
 ## Step 3 — Configure the built-in grader as a shared fragment
 
+When the report says `state=ready`, use the
+`grader-fragment-implementation` skill to configure the selected grader.
+
+## Step 4 — Update the catalog
+
+Edit `.github/workflows/shared/graders/README.md`:
+
+- Flip the selected grader's **Status** cell from `Not started` to
+  `Implemented`.
+- Do not change any other row, ranking, or wording.
+
+## Step 5 — Output contract
+
+Emit exactly one `create_pull_request` safe output touching only:
+
+- `.github/workflows/shared/graders/<selected-id>.md` (new file)
+- `.github/workflows/shared/graders/README.md` (status flip)
+
+Title: `[trajectory-grader] Implement <selected-id>`
+
+Body must include:
+
+- Which grader was implemented and its rank/tier.
+- Why it is distinct from existing built-in graders.
+- The required IR fields it depends on.
+- A link back to `shared/graders/README.md` for the full catalog and remaining count (e.g. "6 of 25 implemented").
+
+Do not modify any file outside the two listed above. Do not edit any
+`.lock.yml` file. If you cannot produce a complete, self-contained grader
+file meeting all five required sections in the
+`grader-fragment-implementation` skill, call `noop` with a clear reason
+instead of emitting a partial `create_pull_request`.
+
+## skill: `grader-fragment-implementation`
+---
+description: Configure one selected built-in grader as a self-contained shared workflow fragment.
+---
+
 Create exactly one new file:
 `.github/workflows/shared/graders/<selected-id>.md`
 
@@ -199,32 +237,3 @@ Keep the file focused and grounded: no invented statistics, no references
 to tools or data this grader does not need, and no network calls. Keep it
 consistent with the pure in-memory built-in interface in the
 [Graders Specification](https://githubnext.github.io/gh-aw/specs/graders-specification/).
-
-## Step 4 — Update the catalog
-
-Edit `.github/workflows/shared/graders/README.md`:
-
-- Flip the selected grader's **Status** cell from `Not started` to
-  `Implemented`.
-- Do not change any other row, ranking, or wording.
-
-## Step 5 — Output contract
-
-Emit exactly one `create_pull_request` safe output touching only:
-
-- `.github/workflows/shared/graders/<selected-id>.md` (new file)
-- `.github/workflows/shared/graders/README.md` (status flip)
-
-Title: `[trajectory-grader] Implement <selected-id>`
-
-Body must include:
-
-- Which grader was implemented and its rank/tier.
-- Why it is distinct from existing built-in graders.
-- The required IR fields it depends on.
-- A link back to `shared/graders/README.md` for the full catalog and remaining count (e.g. "6 of 25 implemented").
-
-Do not modify any file outside the two listed above. Do not edit any
-`.lock.yml` file. If you cannot produce a complete, self-contained grader
-file meeting all five required sections above, call `noop` with a clear
-reason instead of emitting a partial `create_pull_request`.
