@@ -354,6 +354,8 @@ describe("handle_agent_failure", () => {
       expect(global.core.setFailed).not.toHaveBeenCalled();
       expect(global.github.rest.issues.create).not.toHaveBeenCalled();
       expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.debug).toHaveBeenCalledWith(expect.stringContaining('PR head deletion confirmed: {"startedAt":'));
+      expect(global.core.debug).toHaveBeenCalledWith(expect.stringContaining('"closureWithinRun":true,"deletionWithinRun":true'));
       expect(global.core.warning).not.toHaveBeenCalledWith(expect.stringContaining("Error in handle_agent_failure"));
     });
 
@@ -396,6 +398,11 @@ describe("handle_agent_failure", () => {
       await main();
       expect(global.core.setFailed).toHaveBeenCalled();
       expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      if (scenario === "event access denied") {
+        expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Could not confirm deleted PR head branch during workflow run: Forbidden"));
+      } else if (!["driver crash", "agent-authored report", "mixed reports"].includes(scenario)) {
+        expect(global.core.debug).toHaveBeenCalledWith(expect.stringContaining("PR head deletion not confirmed:"));
+      }
     });
 
     it("still reports independent failures", async () => {
