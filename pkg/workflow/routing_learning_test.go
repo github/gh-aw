@@ -22,9 +22,11 @@ func routingLearningSource(on, extra string) string {
 }
 
 type routingLearningCompilation struct {
-	lock string
-	data *WorkflowData
-	err  error
+	lock     string
+	data     *WorkflowData
+	err      error
+	stderr   string
+	warnings int
 }
 
 // compileRoutingLearning compiles source as .github/workflows/triage.md with an
@@ -46,11 +48,12 @@ func compileRoutingLearning(t *testing.T, source, repoConfig string, files map[s
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
 	var result routingLearningCompilation
-	testutil.CaptureStderr(t, func() {
+	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
 			result.lock, result.err = compiler.CompileToYAML(result.data, workflowPath)
 		}
+		result.warnings = compiler.GetWarningCount()
 	})
 	return result
 }
@@ -243,8 +246,10 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 			})
 			require.ErrorContains(t, explicit.err, tt.reason)
 			defaulted := compileRoutingLearning(t, routingLearningSource(on, tt.frontmatter), `{"model_routing": {"learning": "observe"}}`, nil)
-			require.NoError(t, defaulted.err, "a repository default skips the workflow silently")
+			require.NoError(t, defaulted.err, "a repository default skips the workflow with a warning")
 			assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
+			assert.Equal(t, 1, defaulted.warnings)
+			assert.Contains(t, defaulted.stderr, "model-routing.learning: repository default skipped for triage: "+tt.reason)
 		})
 	}
 
@@ -406,7 +411,7 @@ func TestRoutingLearningPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 	)
 	require.ErrorContains(t, compileRoutingLearning(t, deniedLive, "", nil).err, "permissions.actions: none conflicts with routing learning")
 
-	// Inherited aw.json default skips a workflow with explicit permissions: {} silently without widening.
+	// Inherited aw.json default skips a workflow with explicit permissions: {} without widening.
 	deniedDefault := strings.Replace(
 		routingLearningSource(" workflow_dispatch", ""),
 		"permissions:\n  contents: read\n",
@@ -417,6 +422,8 @@ func TestRoutingLearningPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 	require.NoError(t, got.err)
 	assert.Empty(t, got.data.RoutingLearningMode)
 	assert.NotContains(t, got.lock, prepareRoutingHistoryStepID)
+	assert.Equal(t, 1, got.warnings)
+	assert.Contains(t, got.stderr, "model-routing.learning: repository default skipped for triage: permissions: {} denies contents: read required by routing learning")
 
 	// Inherited aw.json default skips a workflow with explicit jobs.agent.permissions.actions: none without widening.
 	agentDenied := routingLearningSource(" workflow_dispatch", "jobs:\n  agent:\n    permissions:\n      actions: none\n")
@@ -424,6 +431,8 @@ func TestRoutingLearningPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 	require.NoError(t, agentDeniedGot.err)
 	assert.Empty(t, agentDeniedGot.data.RoutingLearningMode)
 	assert.NotContains(t, agentDeniedGot.lock, prepareRoutingHistoryStepID)
+	assert.Equal(t, 1, agentDeniedGot.warnings)
+	assert.Contains(t, agentDeniedGot.stderr, "model-routing.learning: repository default skipped for triage: jobs.agent.permissions.actions: none conflicts with routing learning")
 
 	// Runtime-guarded implicit routing wires GH_AW_ROUTING_ENABLED to both prepare and writer steps.
 	guarded := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)

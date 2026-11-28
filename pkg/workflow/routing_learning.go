@@ -195,7 +195,7 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 	data := ctx.workflowData
 	if reason := routingLearningIneligibility(data); reason != "" {
 		if !setting.explicit {
-			routingLearningLog.Printf("Repository default model-routing.learning skipped for %s: %s", data.WorkflowID, reason)
+			c.warnRepositoryDefaultRoutingLearningSkip(data.WorkflowID, reason)
 			return nil
 		}
 		err := NewValidationError("model-routing.learning", setting.mode, "cannot record routing history: "+reason,
@@ -212,7 +212,7 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 	}
 	if reason := routingLearningPermissionConflict(data, mode); reason != "" {
 		if !setting.explicit {
-			routingLearningLog.Printf("Repository default model-routing.learning skipped for %s: %s", data.WorkflowID, reason)
+			c.warnRepositoryDefaultRoutingLearningSkip(data.WorkflowID, reason)
 			return nil
 		}
 		err := NewValidationError("model-routing.learning", mode, "cannot enable routing learning: "+reason,
@@ -222,6 +222,12 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 	data.RoutingLearningMode = mode
 	routingLearningLog.Printf("model-routing.learning set to %s for %s", mode, data.WorkflowID)
 	return nil
+}
+
+func (c *Compiler) warnRepositoryDefaultRoutingLearningSkip(workflowID, reason string) {
+	warning := fmt.Sprintf("model-routing.learning: repository default skipped for %s: %s", workflowID, reason)
+	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
+	c.IncrementWarningCount()
 }
 
 // routingLearningConcurrencyMode classifies the workflow's run-level concurrency as
