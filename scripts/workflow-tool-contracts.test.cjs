@@ -197,16 +197,17 @@ test("API report collection cannot stand in for reporting or a submitted safe ou
   const prefix = instructionPrefix(source);
   assert.match(prefix, /Use the shared 24-hour\s+prefetch from \*\*Step 1\*\*/);
   assert.match(prefix, /complete\s+\*\*Steps 2–6\*\*/);
+  assert.match(prefix, /Do not query GitHub for more runs or artifacts/);
   assert.match(prefix, /`safeoutputs create_discussion`.*JSON payload\s+\(`title` and `body`\) and wait for its response/);
   assert.match(prefix, /final text response is not evidence/);
   assert.match(prefix, /Use noop only when no reporting action is needed, never for an unfinished report/);
   assert.match(prefix, /safe-output transport itself is unavailable or denied, stop/);
   assert.doesNotMatch(source, /Do NOT call the CLI directly/);
-  assert.match(prefix, /Do not query GitHub for more runs or artifacts/);
   assert.match(source, /shared\/aw-logs-24h-fetch-setup\.md/);
   assert.match(source, /Read `\/tmp\/gh-aw\/aw-mcp\/logs\/summary\.json`/);
   assert.match(source, /report partial coverage and the number of runs analyzed/);
   assert.match(source, /Do not follow continuations, run audits, or backfill history from the API/);
+  assert.match(source, /If the summary is missing or unreadable, publish a discussion/);
 
   const examples = [...source.matchAll(/safeoutputs (report_incomplete|noop) '([^']+)'/g)];
   assert.equal(examples.length, 2);
