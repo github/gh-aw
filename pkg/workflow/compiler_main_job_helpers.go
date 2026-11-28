@@ -284,7 +284,9 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	c.addMainJobEngineErrorOutputs(outputs, data)
 	addRepoMemoryBaseCommitOutputs(outputs, data)
 	if c.shouldPrepareRoutingLearning(data) {
-		outputs["routing_learning_explore_allowed"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_allowed }}"
+		// Default to 'false' only when prepare was skipped (earlier agent step failed before AWF ran),
+		// while preserving empty output on a prepare failure so push_routing_history fails closed.
+		outputs["routing_learning_explore_allowed"] = "${{ steps." + prepareRoutingHistoryStepID + ".outcome == 'skipped' && 'false' || steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_allowed }}"
 		outputs["routing_learning_explore_reason"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_reason }}"
 	}
 	return outputs

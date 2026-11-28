@@ -599,9 +599,10 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	if len(status.Scopes) == 0 {
 		line("\nNo evidence recorded yet.")
 	}
+	liveActive := status.Recommendation != nil
 	for _, scope := range status.Scopes {
 		text.WriteString("\n")
-		text.WriteString(routingScopeTable(scope))
+		text.WriteString(routingScopeTable(scope, liveActive))
 		if scope.NextAction != "" {
 			line("  Next action: ", scope.NextAction)
 		}
@@ -636,12 +637,12 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 	return summary + "; did not count: " + strings.Join(reasons, ", ")
 }
 
-func routingScopeTable(scope RoutingScopeStatus) string {
+func routingScopeTable(scope RoutingScopeStatus, liveActive bool) string {
 	title := scope.Scope
 	switch {
 	case scope.AllSuspended:
 		title += " [ALL SUSPENDED]"
-	case scope.LastRole != nil && *scope.LastRole == "observe":
+	case !liveActive && scope.LastRole != nil && *scope.LastRole == "observe":
 		title += " (observe: ordinary pick)"
 	case scope.Incumbent != nil:
 		title += " (incumbent " + *scope.Incumbent + ")"

@@ -146,22 +146,32 @@ function isProtectedReceiptPath(p) {
 const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : provider);
 
 /**
- * Derive the actual observed primary pair from served (non-rejected) deviated request telemetry so
- * pair_mismatch summaries show what actually ran without misreporting guard-rejected attempts.
+ * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
+ * and whether at least one main request was served as selected. Requires a matching usage requestId
+ * so guard-rejected or unserved requests are never reported as the model that ran.
  * @param {Record<string, any>[]} routing
  * @param {Record<string, any>[]} usage
  * @param {unknown} subAgentModels
  */
-function findServedDeviatedPair(routing, usage, subAgentModels) {
+function servedPrimaryEvidence(routing, usage, subAgentModels) {
   const served = new Set(usage.flatMap(u => (typeof u.requestId === "string" && u.requestId ? [u.requestId] : [])));
-  const hit = routing.find(r => {
-    if (r.stage !== "request" || r.purpose === CLASSIFIER_PURPOSE || attributeRequest(r, r.provider, subAgentModels) !== "deviated") return false;
-    if (r.errorSource === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) return false;
-    return !(served.size > 0 && typeof r.requestId === "string" && r.requestId && !served.has(r.requestId));
-  });
-  if (!hit || typeof hit.requestedModel !== "string" || !hit.requestedModel) return null;
-  const effort = typeof hit.requestedEffort === "string" && hit.requestedEffort ? hit.requestedEffort : "none";
-  return typeof hit.provider === "string" && hit.provider ? `${mapProviderName(hit.provider)}/${hit.requestedModel}@${effort}` : `${hit.requestedModel}@${effort}`;
+  if (served.size === 0) return { actualPair: null, servedMain: false };
+  let servedMain = false;
+  /** @type {string | null} */
+  let actualPair = null;
+  for (const r of routing) {
+    if (r.stage !== "request" || r.purpose === CLASSIFIER_PURPOSE) continue;
+    if (typeof r.requestId !== "string" || !served.has(r.requestId)) continue;
+    if (r.errorSource === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
+    const role = attributeRequest(r, r.provider, subAgentModels);
+    if (role === "main") {
+      servedMain = true;
+    } else if (role === "deviated" && actualPair === null && typeof r.requestedModel === "string" && r.requestedModel) {
+      const effort = typeof r.requestedEffort === "string" && r.requestedEffort ? r.requestedEffort : "none";
+      actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requestedModel}@${effort}` : `${r.requestedModel}@${effort}`;
+    }
+  }
+  return { actualPair, servedMain };
 }
 
 /**
@@ -202,7 +212,7 @@ function sessionEvidence(events, subAgentModels) {
   const selection = routing.filter(record => record.stage === "selection").at(-1);
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
-  const actualPair = findServedDeviatedPair(routing, usage, subAgentModels);
+  const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
   // A verdict on a pair the records do not name cannot count for any pair.
   if (observation && !pair) observation = { outcome: "skip", reason: "unknown_evidence" };
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
@@ -213,6 +223,7 @@ function sessionEvidence(events, subAgentModels) {
     pair,
     cost: runCost(usage, routing, subAgentModels),
     ...(actualPair ? { actualPair } : {}),
+    ...(receipt && servedMain ? { servedMain: true } : {}),
     ...(receipt ? { receipt } : {}),
     ...(selectionSource ? { selectionSource } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
@@ -1400,8 +1411,8 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     const details = [];
     if (typeof receipt.ordinary === "string") details.push(`ordinary: \`${receipt.ordinary}\``);
     if (typeof receipt.selected === "string") details.push(`selected: \`${receipt.selected}\``);
-    const observedPair = evidence.actualPair || (own?.pair && own.pair !== receipt.selected ? own.pair : null);
-    if (observedPair) details.push(`actual: \`${observedPair}\``);
+    const observedPair = evidence.actualPair || (evidence.servedMain && own?.pair ? own.pair : null);
+    details.push(`actual: ${observedPair ? `\`${observedPair}\`` : "unknown"}`);
     if (typeof receipt.would === "string" && receipt.would) details.push(`would: \`${receipt.would}\``);
     if (typeof receipt.role === "string") details.push(`role: \`${receipt.role}\``);
     if (typeof receipt.reason === "string") details.push(`reason: \`${receipt.reason}\``);

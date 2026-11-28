@@ -505,3 +505,12 @@ func TestRoutingStatusSurfacesReconciliationCoverage(t *testing.T) {
 	require.NoError(t, printRoutingStatus(&text, status))
 	assert.Contains(t, text.String(), "Reconciled:  through run 105 (1 unresolved)")
 }
+
+func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
+	obsRole := "observe"
+	inc := "github-copilot/model-b@high"
+	scope := RoutingScopeStatus{Scope: "copilot/cost/economy", Incumbent: &inc, LastRole: &obsRole}
+	assert.Contains(t, routingScopeTable(scope, false), "(observe: ordinary pick)")
+	assert.Contains(t, routingScopeTable(scope, true), "(incumbent github-copilot/model-b@high)")
+	assert.NotContains(t, routingScopeTable(scope, true), "(observe: ordinary pick)")
+}

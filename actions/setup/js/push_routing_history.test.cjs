@@ -2902,6 +2902,8 @@ describe("routing history writer parity between full agent artifact and fallback
       anomalies: ["incumbent switched github-copilot/model-b@high -> github-copilot/model-a@high"],
     });
     expect(summary).toContain("ordinary: `github-copilot/model-b@high`");
+    expect(summary).toContain("selected: `github-copilot/model-a@high`");
+    expect(summary).toContain("actual: `github-copilot/model-a@high`");
     expect(summary).toContain("estimated 12 credits at selection");
     expect(summary).toContain("15.3 actually spent");
     expect(summary).toContain("Transitions and anomalies:");
@@ -2975,6 +2977,29 @@ describe("routing history writer parity between full agent artifact and fallback
       { type: "routing.observation", data: { outcome: "success" }, provenance: { component: "collector", phase: "conclusion" } },
     ];
     expect(sessionEvidence(rejectedDevEvents).actualPair).toBeUndefined();
+
+    // A deviated request with no matching token_usage (empty usage) must NOT be reported as served.
+    const unservedDevEvents = [
+      { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r-unserved", provider: "copilot", routed: "deviated", deviations: ["model"], requestedModel: "model-b", requestedEffort: "low" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      { type: "routing.observation", data: { outcome: "skip", reason: "pair_mismatch" }, provenance: { component: "collector", phase: "conclusion" } },
+    ];
+    expect(sessionEvidence(unservedDevEvents).actualPair).toBeUndefined();
+    expect(sessionEvidence(unservedDevEvents).servedMain).toBeUndefined();
+    const unknownActualSummary = formatRunSummary({
+      runId: "9042",
+      branch: BRANCH,
+      mode: "live",
+      own: { pair: "github-copilot/model-a@high", outcome: "skip", counted: false, note: "pair_mismatch" },
+      evidence: { ...sessionEvidence(unservedDevEvents), receipt: { ordinary: "github-copilot/model-a@high", selected: "github-copilot/model-a@high", role: "serve", reason: "no_challenger", costs: {} } },
+      config: { exploreReason: "clear" },
+      anomalies: [],
+    });
+    expect(unknownActualSummary).toContain("actual: unknown");
 
     // A local AWF effort rejection (outcome: "failed", status: 400, errorSource: "awf") with no usage
     // records must NOT be reported as the actual model that ran.

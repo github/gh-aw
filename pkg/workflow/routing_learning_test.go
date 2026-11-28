@@ -113,7 +113,7 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	require.True(t, foundFallback, "observe must emit the fallback artifact upload when no explicit safe-outputs are declared")
 	onJobs["agent"]["steps"] = filteredSteps
 	onAgentOutputs := onJobs["agent"]["outputs"].(map[string]any)
-	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_explore_allowed }}", onAgentOutputs["routing_learning_explore_allowed"])
+	assert.Equal(t, "${{ steps.prepare_routing_history.outcome == 'skipped' && 'false' || steps.prepare_routing_history.outputs.routing_learning_explore_allowed }}", onAgentOutputs["routing_learning_explore_allowed"])
 	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_explore_reason }}", onAgentOutputs["routing_learning_explore_reason"])
 	delete(onAgentOutputs, "routing_learning_explore_allowed")
 	delete(onAgentOutputs, "routing_learning_explore_reason")
