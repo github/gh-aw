@@ -53,7 +53,30 @@ type TokenUsageEntry struct {
 	// SteeringDelivery is the AWF steering notice delivery recorded on this
 	// request, written once per conversation per notice. AWF v0.29.11 and older
 	// never record it, so nil means "no delivery recorded".
-	SteeringDelivery *TokenUsageSteeringDelivery `json:"steering_delivery,omitempty"`
+	SteeringDelivery    *TokenUsageSteeringDelivery `json:"steering_delivery,omitempty"`
+	inputTokensPresent  bool
+	outputTokensPresent bool
+}
+
+func (entry *TokenUsageEntry) UnmarshalJSON(data []byte) error {
+	type tokenUsageEntryAlias TokenUsageEntry
+	var decoded tokenUsageEntryAlias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	*entry = TokenUsageEntry(decoded)
+	entry.inputTokensPresent = jsonFieldWasRecorded(fields, "input_tokens")
+	entry.outputTokensPresent = jsonFieldWasRecorded(fields, "output_tokens")
+	return nil
+}
+
+func jsonFieldWasRecorded(fields map[string]json.RawMessage, field string) bool {
+	raw, found := fields[field]
+	return found && !bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
 }
 
 // TokenUsageSteering is the steering notice AWF attached to a model request.
@@ -300,6 +323,8 @@ type TokenUsageSummary struct {
 	Warnings                   []string `json:"warnings,omitempty"`
 	agentModels                map[string]*ModelTokenUsage
 	endpoint                   string
+	inputTokensFound           bool
+	outputTokensFound          bool
 }
 
 // ModelTokenUsage contains per-model token usage statistics
@@ -425,8 +450,26 @@ type agentUsageEntry struct {
 	// When present and valid it is used directly so we don't need per-model pricing.
 	AICredits json.RawMessage `json:"ai_credits"`
 	// Native engines may report USD costs instead of credits.
-	CostUSD      json.RawMessage `json:"cost_usd"`
-	TotalCostUSD json.RawMessage `json:"total_cost_usd"`
+	CostUSD             json.RawMessage `json:"cost_usd"`
+	TotalCostUSD        json.RawMessage `json:"total_cost_usd"`
+	inputTokensPresent  bool
+	outputTokensPresent bool
+}
+
+func (entry *agentUsageEntry) UnmarshalJSON(data []byte) error {
+	type agentUsageEntryAlias agentUsageEntry
+	var decoded agentUsageEntryAlias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	*entry = agentUsageEntry(decoded)
+	entry.inputTokensPresent = jsonFieldWasRecorded(fields, "input_tokens")
+	entry.outputTokensPresent = jsonFieldWasRecorded(fields, "output_tokens")
+	return nil
 }
 
 // proxyEventsEntry is a JSONL record from api-proxy-logs/events.jsonl.

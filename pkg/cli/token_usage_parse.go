@@ -37,6 +37,8 @@ func buildTokenUsageSummary(entries []TokenUsageEntry, duplicateRecordCount int)
 		return nil
 	}
 
+	summary.inputTokensFound = true
+	summary.outputTokensFound = true
 	for _, entry := range entries {
 		if summary.endpoint == "" {
 			summary.endpoint = entry.Path
@@ -44,6 +46,8 @@ func buildTokenUsageSummary(entries []TokenUsageEntry, duplicateRecordCount int)
 		// Aggregate totals
 		summary.TotalInputTokens += entry.InputTokens
 		summary.TotalOutputTokens += entry.OutputTokens
+		summary.inputTokensFound = summary.inputTokensFound && (entry.inputTokensPresent || entry.InputTokens > 0)
+		summary.outputTokensFound = summary.outputTokensFound && (entry.outputTokensPresent || entry.OutputTokens > 0)
 		summary.TotalCacheReadTokens += entry.CacheReadTokens
 		summary.TotalCacheWriteTokens += entry.CacheWriteTokens
 		summary.TotalRequests++

@@ -378,12 +378,12 @@ func nativeExperimentMetricValue(metric string, data nativeMetricRunData) (float
 		}
 		return data.Usage.TotalAIC, true
 	case "input_token_count":
-		if data.Usage == nil {
+		if data.Usage == nil || !data.Usage.inputTokensFound {
 			return 0, false
 		}
 		return float64(data.Usage.TotalInputTokens), true
 	case "token_count_per_run":
-		if data.Usage == nil {
+		if data.Usage == nil || !data.Usage.inputTokensFound || !data.Usage.outputTokensFound {
 			return 0, false
 		}
 		return float64(data.Usage.TotalInputTokens + data.Usage.TotalOutputTokens), true

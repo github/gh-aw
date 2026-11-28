@@ -290,8 +290,8 @@ func reconcileExperimentDetailsWithConfigs(details *ExperimentDetails, configs m
 	}
 }
 
-// loadMetricObservationSetsForAnalysis resolves grader-, eval-, and adoption-backed experiment
-// metrics and attributes their per-run measurements to variants using the persisted
+// loadMetricObservationSetsForAnalysis resolves native, grader-, eval-, and adoption-backed
+// experiment metrics and attributes their per-run measurements to variants using the persisted
 // assignment history, returning one merged map of observation sets and a single cleanup
 // closure. Each metric references exactly one source, so the resolved maps never collide.
 type experimentMetricObservationSets struct {

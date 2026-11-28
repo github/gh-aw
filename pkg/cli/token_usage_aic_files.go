@@ -64,6 +64,17 @@ func summarizeUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map[
 }
 
 func mergeTokenUsageSummary(combined, summary *TokenUsageSummary) {
+	hadRequests := combined.TotalRequests > 0
+	hasRequests := summary.TotalRequests > 0
+	if hasRequests {
+		if hadRequests {
+			combined.inputTokensFound = combined.inputTokensFound && summary.inputTokensFound
+			combined.outputTokensFound = combined.outputTokensFound && summary.outputTokensFound
+		} else {
+			combined.inputTokensFound = summary.inputTokensFound
+			combined.outputTokensFound = summary.outputTokensFound
+		}
+	}
 	combined.TotalInputTokens += summary.TotalInputTokens
 	combined.TotalOutputTokens += summary.TotalOutputTokens
 	combined.TotalCacheReadTokens += summary.TotalCacheReadTokens

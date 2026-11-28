@@ -43,8 +43,12 @@ func buildAgentUsageSummary(entry agentUsageEntry) *TokenUsageSummary {
 		TotalCacheReadTokens:  entry.CacheReadTokens,
 		TotalCacheWriteTokens: entry.CacheWriteTokens,
 		ByModel:               make(map[string]*ModelTokenUsage),
+		inputTokensFound:      entry.inputTokensPresent || entry.InputTokens > 0,
+		outputTokensFound:     entry.outputTokensPresent || entry.OutputTokens > 0,
 	}
-	hasRawTokenData := entry.InputTokens > 0 ||
+	hasRawTokenData := entry.inputTokensPresent ||
+		entry.outputTokensPresent ||
+		entry.InputTokens > 0 ||
 		entry.OutputTokens > 0 ||
 		entry.CacheReadTokens > 0 ||
 		entry.CacheWriteTokens > 0 ||
