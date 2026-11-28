@@ -17,8 +17,6 @@ env:
   TARGET_REPOSITORY: ${{ vars.TARGET_REPOSITORY || github.repository }}
 
 model: router/economy
-model-routing:
-  learning: observe
 engine:
   id: copilot
   # GPT delegates need Responses while the auto-selected Claude main uses Chat Completions.
@@ -31,7 +29,6 @@ imports:
   - shared/reporting.md
 tools:
   cli-proxy: true
-  repo-memory: true
   bash: ["cat", "ls", "find", "grep", "head", "tail", "wc", "git", "jq *"]
   github:
     mode: gh-proxy
