@@ -217,6 +217,7 @@ func runExperimentsAnalyze(ctx context.Context, config ExperimentsAnalyzeConfig)
 		metricEvalResults,
 		metricObservationSets,
 	)
+	applyExperimentInteractions(details.Analyses, frontmatterResult.ExperimentConfigs, details.Runs)
 
 	if config.JSONOutput {
 		jsonBytes, err := marshalIndentJSONOrWrap(details, "experiment details")

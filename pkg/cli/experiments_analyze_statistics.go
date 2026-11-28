@@ -94,6 +94,7 @@ type ExperimentAnalysis struct {
 	Comparisons      []MetricComparison        `json:"comparisons,omitempty"`
 	SecondaryMetrics []SecondaryMetricAnalysis `json:"secondary_metrics,omitempty"`
 	OutcomeWindow    *OutcomeWindowInfo        `json:"adoption_window,omitempty"`
+	Interactions     []ExperimentInteraction   `json:"interactions,omitempty"`
 
 	// MetricDirection is the normalized primary metric direction: max or min.
 	MetricDirection string `json:"metric_direction,omitempty"`
