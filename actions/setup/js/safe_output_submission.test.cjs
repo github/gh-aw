@@ -18,6 +18,7 @@ describe("safe-output submission tracker", () => {
     addDependencySchema(tool);
     expect(tool.inputSchema.properties["depends-on"]).toEqual(dependencySchema);
     expect(dependencySchema.description).toContain("Do not use ledger output IDs as prerequisites");
+    expect(dependencySchema.description).toContain("Do not use depends-on to attach create_pull_request_review_comment outputs to submit_pull_request_review");
     expect(dependencySchema.description).toContain(
       "Not supported by noop, request_continuation, report_incomplete, report_missing_tool, report_missing_data, upload_asset, call_workflow, push_repo_memory, or custom safe jobs: omit depends-on on those calls (they are rejected)"
     );
