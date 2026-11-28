@@ -4722,7 +4722,7 @@ async function main() {
       (await isDeletedPRHeadDuringRun())
     ) {
       failureDiagnostics ??= await getFailedAgentDiagnostics();
-      if (!failureDiagnostics.secretRedactionFailed) {
+      if (!failureDiagnostics.attributionUnavailable && failureDiagnostics.agentConclusion === "success" && !failureDiagnostics.secretRedactionFailed) {
         deletedPRHeadMissingCompletion = true;
         hasReportIncomplete = false;
         reportIncompleteItems = [];

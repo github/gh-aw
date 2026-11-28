@@ -306,6 +306,7 @@ describe("handle_agent_failure", () => {
     let run;
     let events;
     let output;
+    let jobs;
 
     beforeEach(() => {
       const head = { ref: "feature/branch", repo: { id: 17, name: "fork", owner: { login: "contributor" } } };
@@ -315,11 +316,13 @@ describe("handle_agent_failure", () => {
       events = [{ event: "head_ref_deleted", created_at: "2026-10-03T12:00:01Z" }];
       vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-03T12:00:05Z"));
       const listEvents = vi.fn();
+      const listJobsForWorkflowRun = vi.fn();
+      jobs = [{ id: 456, name: "agent", conclusion: "success" }];
       global.github = {
-        paginate: vi.fn(async () => events),
+        paginate: vi.fn(async request => (request === listJobsForWorkflowRun ? jobs : events)),
         rest: {
           pulls: { get: vi.fn(async () => ({ data: pr })) },
-          actions: { getWorkflowRun: vi.fn(async () => ({ data: run })) },
+          actions: { getWorkflowRun: vi.fn(async () => ({ data: run })), listJobsForWorkflowRun },
           search: { issuesAndPullRequests: vi.fn().mockResolvedValue({ data: { total_count: 0, items: [] } }) },
           issues: { listEvents, create: vi.fn().mockRejectedValue(new Error("stop after capturing issue")) },
         },
@@ -393,7 +396,10 @@ describe("handle_agent_failure", () => {
         });
       if (scenario === "not a PR") global.context.eventName = "push";
       if (scenario === "driver crash") output.collectorFailureCause = "driver_crash";
-      if (scenario === "agent-authored report") delete output.collectorEmptyOutputCause;
+      if (scenario === "agent-authored report") {
+        delete output.collectorEmptyOutputCause;
+        delete output.collectorFailureCause;
+      }
       if (scenario === "mixed reports") output.items.push({ type: "report_incomplete", reason: "mcp_crash" });
       await main();
       expect(global.core.setFailed).toHaveBeenCalled();
@@ -412,6 +418,30 @@ describe("handle_agent_failure", () => {
       expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping failure handling"));
       expect(global.core.warning).not.toHaveBeenCalledWith(expect.stringContaining("Error in handle_agent_failure"));
       expect(global.github.rest.issues.create).toHaveBeenCalledOnce();
+    });
+
+    it("preserves the failure when the jobs API is unavailable", async () => {
+      global.github.paginate.mockImplementation(async request => {
+        if (request === global.github.rest.actions.listJobsForWorkflowRun) throw Object.assign(new Error("Forbidden"), { status: 403 });
+        return events;
+      });
+      await main();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.setFailed).toHaveBeenCalled();
+    });
+
+    it("preserves the failure when secret redaction fails", async () => {
+      jobs = [{ id: 456, name: "agent", conclusion: "failure", steps: [{ name: "Redact secrets in logs", conclusion: "failure" }] }];
+      await main();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.setFailed).toHaveBeenCalled();
+    });
+
+    it("preserves the failure when job diagnostics disagree with the agent conclusion", async () => {
+      jobs = [{ id: 456, name: "agent", conclusion: "failure", steps: [{ name: "Execute agent", conclusion: "failure" }] }];
+      await main();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.setFailed).toHaveBeenCalled();
     });
   });
 
