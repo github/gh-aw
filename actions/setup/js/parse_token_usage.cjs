@@ -429,18 +429,26 @@ function extractTokenUsageDedupeKey(line) {
  * @returns {string}
  */
 function readDedupedTokenUsage(paths) {
-  const uniqueLineKeys = new Set();
-  const dedupedLines = [];
-
+  const contents = [];
   for (const path of paths) {
-    let fileContent = "";
     try {
-      fileContent = fs.readFileSync(path, "utf8");
+      contents.push(fs.readFileSync(path, "utf8"));
     } catch (error) {
       core.warning(`Skipping unreadable token usage file ${path}: ${getErrorMessage(error)}`);
-      continue;
     }
+  }
+  return dedupeTokenUsageContents(contents);
+}
 
+/**
+ * Deduplicates overlapping token-usage records from already-read files.
+ * @param {string[]} contents
+ * @returns {string}
+ */
+function dedupeTokenUsageContents(contents) {
+  const uniqueLineKeys = new Set();
+  const dedupedLines = [];
+  for (const fileContent of contents) {
     for (const event of iterateJsonlEvents(fileContent)) {
       if (event.type === "invalid" && event.reason === "blank") continue;
       const trimmed = event.rawLine.trim();
@@ -771,6 +779,7 @@ if (typeof module !== "undefined" && module.exports) {
     extractRequestId,
     extractTokenUsageDedupeKey,
     readDedupedTokenUsage,
+    dedupeTokenUsageContents,
     getSummaryTitle,
     buildStepSummarySection,
     buildWorkingSetDetailsSection,

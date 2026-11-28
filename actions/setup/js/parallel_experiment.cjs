@@ -6,8 +6,9 @@ const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const { readExperimentAssignments, readParallelExperimentAssignment } = require("./experiment_helpers.cjs");
 const { collectUnifiedSession, writeUnifiedSession } = require("./unified_session.cjs");
 const { parseTokenUsageJsonl } = require("./parse_mcp_gateway_log.cjs");
+const { dedupeTokenUsageContents } = require("./parse_token_usage.cjs");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
-const { collectAddMaskedValues, redactMaskedValues } = require("./add_mask_redaction.cjs");
+const { collectAddMaskedValues } = require("./add_mask_redaction.cjs");
 const { redactArtifactContent } = require("./redact_secrets.cjs");
 const { redactSensitiveConfig } = require("./safe_outputs_config_redact.cjs");
 
@@ -80,7 +81,7 @@ function ensureOutput(file) {
 /** Every newly generated artifact is independently redacted before publication. */
 function writeJSON(file, value, masks = []) {
   const redacted = redactManifestValue(value, artifactSecretValues());
-  const content = JSON.stringify(redacted, (_key, item) => (typeof item === "string" ? redactMaskedValues(item, masks) : item), 2) + "\n";
+  const content = redactArtifactContent(JSON.stringify(redacted, null, 2) + "\n", artifactSecretValues(), masks).content;
   writeContent(file, content);
 }
 
@@ -111,12 +112,13 @@ function removeOutput(file) {
 }
 
 /** Bundle only known local files; apply the same artifact and config redactors. */
-function collectEvidence(root, output, masks) {
+function collectEvidence(root, output, masks, runnerTempRoot = root) {
   const evidence = {};
   const secretValues = artifactSecretValues();
   for (const source of EVIDENCE_PATHS) {
     const destination = path.join("evidence", source + (source.endsWith(".ndjson") ? ".jsonl" : source.endsWith(".count") ? ".txt" : ""));
-    let raw = readEvidence(root, source);
+    const sourceRoot = source === "safeoutputs/config.json" || source === "safeoutputs/validation.json" ? runnerTempRoot : root;
+    let raw = readEvidence(sourceRoot, source);
     if (raw === null) {
       removeOutput(path.join(output, destination));
       evidence[source] = null;
@@ -144,18 +146,20 @@ function measurement(value) {
 /** Reuse proxy accounting (including deduplication and unknown-counter semantics). */
 function collectUsage(root) {
   const missingSources = [];
+  const sources = [];
+  const contents = [];
   for (const source of ["sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl", "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl"]) {
     const raw = readEvidence(root, source);
     if (raw === null) continue;
-    const summary = parseTokenUsageJsonl(raw);
-    if (!summary) {
-      missingSources.push(source);
-      continue;
-    }
+    sources.push(source);
+    contents.push(raw);
+  }
+  const summary = contents.length ? parseTokenUsageJsonl(dedupeTokenUsageContents(contents)) : null;
+  if (summary) {
     const costAvailable =
       summary.aiCreditsAvailable && (summary.aiCreditsSource === "awf_reported" || ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"].every(key => measurement(summary.tokenUsage[key]) !== null));
     return {
-      source,
+      source: sources.join(","),
       aic: costAvailable ? measurement(summary.totalAIC) : null,
       input_tokens: measurement(summary?.tokenUsage.input_tokens),
       output_tokens: measurement(summary?.tokenUsage.output_tokens),
@@ -165,6 +169,7 @@ function collectUsage(root) {
       warnings: [...missingSources.map(source => `No usage evidence in ${source}`), ...(summary?.aiCreditsWarnings ?? [])],
     };
   }
+  if (contents.length) missingSources.push(...sources);
   const usage = readJSON(root, "agent_usage.json");
   return {
     source: usage ? "agent_usage.json" : null,
@@ -253,7 +258,7 @@ function main(mode, { env = process.env, rootDir = env.GH_AW_TMP_DIR || "/tmp/gh
       writeJSON(path.join(rootDir, "aw_info.json"), {
         ...info,
         engine_id: config.engine ?? info.engine_id,
-        model: config.model ?? info.model,
+        model: config.model || info.model,
         engine_harness: config.harness ?? info.engine_harness,
         parallel_experiment: { id: config.id, experiment: config.experiment, variant: config.variant },
       });
@@ -278,9 +283,10 @@ function main(mode, { env = process.env, rootDir = env.GH_AW_TMP_DIR || "/tmp/gh
     const steps = JSON.parse(env.GH_AW_PARALLEL_STEPS || "{}");
     const outcomes = Object.fromEntries(Object.entries(steps).map(([id, step]) => [id, { outcome: step?.outcome ?? null, conclusion: step?.conclusion ?? null }]));
     manifest.outcomes = outcomes;
-    manifest.failed = Object.values(outcomes).some(step => step.outcome === "failure" || step.outcome === "cancelled");
     const executionId = `${config.id.replace(/-/g, "_")}_agentic_execution`;
     const executedSteps = Object.entries(outcomes).filter(([id]) => id === executionId || (!config.id.startsWith("entry-") && /execute.*agent|agent.*execute|agentic_execution$/.test(id)));
+    const executionStepIDs = new Set(executedSteps.map(([id]) => id));
+    manifest.failed = Object.entries(outcomes).some(([id, step]) => (executionStepIDs.has(id) ? step.outcome === "failure" || step.outcome === "cancelled" : step.conclusion === "failure" || step.conclusion === "cancelled"));
     manifest.executed ||= executedSteps.some(([, step]) => ["success", "failure", "cancelled"].includes(step.outcome));
     manifest.completed = manifest.executed && !manifest.failed && executedSteps.some(([, step]) => step.outcome === "success");
     manifest.skipped = !manifest.executed && (manifest.admitted === false || executedSteps.some(([, step]) => step.outcome === "skipped"));
@@ -352,7 +358,8 @@ function main(mode, { env = process.env, rootDir = env.GH_AW_TMP_DIR || "/tmp/gh
       removeOutput(path.join(outputDir, "staged-safe-outputs.json"));
       manifest.missing_evidence.push("staged_safe_outputs");
     }
-    manifest.evidence = collectEvidence(rootDir, outputDir, masks);
+    const runnerTempRoot = env.RUNNER_TEMP ? path.join(env.RUNNER_TEMP, "gh-aw") : rootDir;
+    manifest.evidence = collectEvidence(rootDir, outputDir, masks, runnerTempRoot);
     manifest.configuration_evidence = {
       configured: manifest.evidence["awf-config.json"],
       resolved: manifest.evidence["awf-resolved-config.json"] ?? manifest.evidence["sandbox/firewall/audit/awf-resolved-config.json"],

@@ -17,6 +17,11 @@ describe("parallel experiment collection", () => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
   };
+  const writeRunnerTemp = (name, value) => {
+    const file = path.join(env.RUNNER_TEMP, "gh-aw", name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+  };
   const run = mode => main(mode, { rootDir: root, outputDir: path.join(root, "parallel"), env, now: () => new Date(clock) });
   const steps = (outcome, conclusion = outcome) => {
     env.GH_AW_PARALLEL_STEPS = JSON.stringify({ execute_agent: { outcome, conclusion, outputs: { token: "private-step-output" } } });
@@ -41,6 +46,7 @@ describe("parallel experiment collection", () => {
       GITHUB_RUN_ATTEMPT: "2",
       GITHUB_JOB: "parallel_experiments",
       GITHUB_ENV: path.join(root, "github-env"),
+      RUNNER_TEMP: path.join(root, "runner-temp"),
     };
     clock = "2026-11-28T10:00:00.000Z";
   });
@@ -145,6 +151,19 @@ describe("parallel experiment collection", () => {
     expect(JSON.stringify(result.outcomes)).not.toContain("private-step-output");
   });
 
+  it("uses effective auxiliary conclusions while preserving raw step outcomes", () => {
+    run("prepare");
+    env.GH_AW_PARALLEL_STEPS = JSON.stringify({
+      execute_agent: { outcome: "success", conclusion: "success" },
+      diagnostics: { outcome: "failure", conclusion: "success" },
+    });
+    expect(run("finalize")).toMatchObject({
+      state: "completed",
+      failed: false,
+      outcomes: { diagnostics: { outcome: "failure", conclusion: "success" } },
+    });
+  });
+
   it("retains failed job partial usage and nullable missing counters", () => {
     run("prepare");
     run("start");
@@ -165,11 +184,12 @@ describe("parallel experiment collection", () => {
 
   it("reuses AWF accounting once rather than summing mirrored logs or aggregate totals", () => {
     const entry = { event: "token_usage", request_id: "one", provider: "openai", model: "gpt-4o", input_tokens: 20, output_tokens: 5, cache_read_tokens: 0, cache_write_tokens: 0, ai_credits_this_response: 0.75, ai_credits_total: 0.75 };
+    const other = { ...entry, request_id: "two", input_tokens: 8, output_tokens: 2, ai_credits_this_response: 0.25, ai_credits_total: 1 };
     const raw = JSON.stringify(entry) + "\n";
     write("sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", raw + raw);
-    write("sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl", raw);
+    write("sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl", JSON.stringify(other) + "\n" + raw);
     write("agent_usage.json", { ai_credits: 999 });
-    expect(collectUsage(root)).toMatchObject({ aic: 0.75, input_tokens: 20, output_tokens: 5, cache_read_tokens: 0, cache_write_tokens: 0, aic_source: "awf_reported" });
+    expect(collectUsage(root)).toMatchObject({ aic: 1, input_tokens: 28, output_tokens: 7, cache_read_tokens: 0, cache_write_tokens: 0, aic_source: "awf_reported" });
   });
 
   it("does not turn empty proxy evidence into zero and uses available partial fallback", () => {
@@ -188,8 +208,8 @@ describe("parallel experiment collection", () => {
     vi.stubEnv("GH_AW_SECRET_NAMES", "EXAMPLE");
     vi.stubEnv("SECRET_EXAMPLE", "synthetic-private-secret");
     vi.stubEnv("GH_AW_DYNAMIC_SECRET_VALUE_1", "dynamic-private-secret");
-    write("agent-stdio.log", "::add-mask::masked-body-value\n");
-    write("agent_output.json", { items: [{ type: "create_issue", title: "preserve title", body: "synthetic-private-secret masked-body-value dynamic-private-secret" }] });
+    write("agent-stdio.log", "::add-mask::masked-body-value\n::add-mask::masked-key\n");
+    write("agent_output.json", { items: [{ type: "create_issue", title: "preserve title", body: "synthetic-private-secret masked-body-value dynamic-private-secret", "masked-key": "masked-key" }] });
     write("agent-session.jsonl", '{"type":"assistant.message","data":{"content":"synthetic-private-secret masked-body-value dynamic-private-secret"}}\n');
     run("prepare");
     run("start");
@@ -200,6 +220,8 @@ describe("parallel experiment collection", () => {
     const session = fs.readFileSync(path.join(root, "parallel", result.session), "utf8");
     const staged = fs.readFileSync(path.join(root, "parallel", result.staged_safe_outputs), "utf8");
     expect(staged).toContain("preserve title");
+    expect(JSON.parse(staged).items[0]["***"]).toBe("***");
+    expect(staged).not.toContain("masked-key");
     for (const content of [session, staged]) {
       expect(content).not.toContain("synthetic-private-secret");
       expect(content).not.toContain("masked-body-value");
@@ -216,6 +238,8 @@ describe("parallel experiment collection", () => {
     write("aw_info.json", { engine_id: "old-engine", model: "old-model", engine_harness: "old-harness" });
     write("awf-config.json", { network: { allowDomains: ["example.test"] }, env: { API_KEY: "not-in-secret-registry" }, token: "sensitive" });
     write("awf-resolved-config.json", { sandbox: { mode: "container" }, network: { allowDomains: ["example.test"] }, headers: { Authorization: "not-in-secret-registry" } });
+    writeRunnerTemp("safeoutputs/config.json", { issue_limit: 2 });
+    writeRunnerTemp("safeoutputs/validation.json", { valid: true });
     write("agent-stdio.log", "::add-mask::masked-value\nexecution log synthetic-private-secret masked-value dynamic-private-secret\n");
     write("otel.jsonl", '{"resourceSpans":[],"value":"synthetic\\u002dprivate-secret"}\n');
     write("otel-metrics.jsonl", '{"resourceMetrics":[],"value":"dynamic-private-secret"}\n');
@@ -228,7 +252,12 @@ describe("parallel experiment collection", () => {
     const localInfo = JSON.parse(fs.readFileSync(path.join(root, "aw_info.json"), "utf8"));
     expect(localInfo).toMatchObject({ engine_id: "copilot", model: "configured-model", engine_harness: "copilot-cli", parallel_experiment: { variant: "concise" } });
     const result = run("finalize");
-    expect(result.configuration_evidence).toMatchObject({ configured: "evidence/awf-config.json", resolved: "evidence/awf-resolved-config.json" });
+    expect(result.configuration_evidence).toMatchObject({
+      configured: "evidence/awf-config.json",
+      resolved: "evidence/awf-resolved-config.json",
+      tools: "evidence/safeoutputs/config.json",
+      validation: "evidence/safeoutputs/validation.json",
+    });
     expect(result.evidence["otlp-export-errors.count"]).toBe("evidence/otlp-export-errors.count.txt");
     expect(result.evidence["agent/model-resolution.json"]).toBeNull();
     const bundled = Object.values(result.evidence)
@@ -269,6 +298,13 @@ describe("parallel experiment collection", () => {
     expect(run("finalize").resolved.model).toBe("resolved-alias");
     write("agent/model-resolution.json", [{ engine: "copilot", role: "main", configured_model: "alias", resolved_model: null, provider: null, status: "failed", cause: "model_unavailable" }]);
     expect(run("finalize").resolved.model).toBeNull();
+  });
+
+  it("preserves activation model attribution when the matrix has an empty model", () => {
+    env.GH_AW_PARALLEL_EXPERIMENT = JSON.stringify({ ...JSON.parse(env.GH_AW_PARALLEL_EXPERIMENT), model: "" });
+    write("aw_info.json", { engine_id: "copilot", model: "activation-model" });
+    run("prepare");
+    expect(JSON.parse(fs.readFileSync(path.join(root, "aw_info.json"), "utf8")).model).toBe("activation-model");
   });
 
   it("selects the current compiler branch, not another skipped or executed branch", () => {
