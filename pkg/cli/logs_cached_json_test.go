@@ -1045,6 +1045,59 @@ func TestBuildLogsDataPreservesCachedRunRecord(t *testing.T) {
 	assert.False(t, data.Episodes[0].Coverage.CollectionTruncated, "coverage is recomputed from this selection, not cached globally")
 }
 
+func TestProcessedRunFromCachedDataPreservesModelRouting(t *testing.T) {
+	routing := &ModelRoutingSummary{
+		Status:          "selected",
+		Mode:            "economy",
+		Labels:          ModelRoutingLabels{TaskType: "triage", Scope: "pr", TaskComplexity: "low"},
+		SelectedModel:   "github-copilot/claude-haiku-5.5",
+		SelectedEffort:  "low",
+		SelectionSource: "router",
+		RouterVersion:   "v2",
+		RoutedCounts:    map[string]int{"as_selected": 11},
+		SelectedModelCost: ModelRoutingCost{
+			Requests:     11,
+			InputTokens:  12000,
+			OutputTokens: 1500,
+			AIC:          0.42,
+		},
+		Observation: &RoutingObservation{Outcome: "success"},
+	}
+	cached := RunData{
+		RunID:        46182212592,
+		WorkflowName: "PR Sous Chef",
+		Status:       "completed",
+		Conclusion:   "success",
+		ModelRouting: routing,
+	}
+
+	outputDir := t.TempDir()
+	processedRun := processedRunFromCachedData(cached, nil, outputDir)
+	require.Equal(t, routing, processedRun.ModelRouting)
+
+	data := buildLogsData([]ProcessedRun{processedRun}, outputDir, nil)
+	require.Len(t, data.Runs, 1)
+	require.Equal(t, routing, data.Runs[0].ModelRouting)
+	require.NotNil(t, data.ModelRouting)
+	assert.Equal(t, 11, data.ModelRouting.TotalRequests)
+	require.Len(t, data.ModelRouting.Routes, 1)
+	assert.Equal(t, "github-copilot/claude-haiku-5.5", data.ModelRouting.Routes[0].Model)
+	assert.Equal(t, "router", data.ModelRouting.Routes[0].SelectionSource)
+	assert.InDelta(t, 0.42, data.ModelRouting.Routes[0].TotalAIC, 0.0001)
+
+	for _, verbose := range []bool{false, true} {
+		var buf bytes.Buffer
+		require.NoError(t, renderLogsJSONToWriter(&buf, data, verbose))
+
+		var decoded LogsData
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &decoded))
+		require.Len(t, decoded.Runs, 1)
+		require.Equal(t, routing, decoded.Runs[0].ModelRouting)
+		require.NotNil(t, decoded.ModelRouting)
+		assert.Equal(t, 11, decoded.ModelRouting.TotalRequests)
+	}
+}
+
 func TestHydrateProcessedRunWithCachedAuditLedger(t *testing.T) {
 	t.Parallel()
 
