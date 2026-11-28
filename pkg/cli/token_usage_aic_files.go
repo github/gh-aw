@@ -64,17 +64,7 @@ func summarizeUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map[
 }
 
 func mergeTokenUsageSummary(combined, summary *TokenUsageSummary) {
-	hadRequests := combined.TotalRequests > 0
-	hasRequests := summary.TotalRequests > 0
-	if hasRequests {
-		if hadRequests {
-			combined.inputTokensFound = combined.inputTokensFound && summary.inputTokensFound
-			combined.outputTokensFound = combined.outputTokensFound && summary.outputTokensFound
-		} else {
-			combined.inputTokensFound = summary.inputTokensFound
-			combined.outputTokensFound = summary.outputTokensFound
-		}
-	}
+	mergeTokenUsageRecordCompleteness(combined, summary)
 	combined.TotalInputTokens += summary.TotalInputTokens
 	combined.TotalOutputTokens += summary.TotalOutputTokens
 	combined.TotalCacheReadTokens += summary.TotalCacheReadTokens
@@ -125,6 +115,21 @@ func mergeTokenUsageSummary(combined, summary *TokenUsageSummary) {
 			combined.agentModels[model] = &ModelTokenUsage{Provider: usage.Provider}
 		}
 		combined.agentModels[model].Requests += usage.Requests
+	}
+}
+
+func mergeTokenUsageRecordCompleteness(combined, summary *TokenUsageSummary) {
+	hadRequests := combined.TotalRequests > 0
+	hasRequests := summary.TotalRequests > 0
+	if !hasRequests {
+		return
+	}
+	if hadRequests {
+		combined.inputTokensFound = combined.inputTokensFound && summary.inputTokensFound
+		combined.outputTokensFound = combined.outputTokensFound && summary.outputTokensFound
+	} else {
+		combined.inputTokensFound = summary.inputTokensFound
+		combined.outputTokensFound = summary.outputTokensFound
 	}
 }
 

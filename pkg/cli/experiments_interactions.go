@@ -36,14 +36,14 @@ func applyExperimentInteractions(
 	configs map[string]*workflow.ExperimentConfig,
 	runs []ExperimentRunRecord,
 ) {
-	analysisIndices := make(map[string]int, len(analyses))
+	analysisByName := make(map[string]*ExperimentAnalysis, len(analyses))
 	for i := range analyses {
-		analysisIndices[analyses[i].ExperimentName] = i
+		analysisByName[analyses[i].ExperimentName] = &analyses[i]
 	}
 	experimentNames := make([]string, 0, len(configs))
 	for name, cfg := range configs {
 		if cfg != nil && len(cfg.Variants) >= 2 {
-			if _, ok := analysisIndices[name]; ok {
+			if _, ok := analysisByName[name]; ok {
 				experimentNames = append(experimentNames, name)
 			}
 		}
@@ -53,12 +53,8 @@ func applyExperimentInteractions(
 	for i, experimentA := range experimentNames {
 		for _, experimentB := range experimentNames[i+1:] {
 			interaction := analyzeExperimentInteraction(experimentA, experimentB, configs, runs)
-			analyses[analysisIndices[experimentA]].Interactions = append(
-				analyses[analysisIndices[experimentA]].Interactions, interaction,
-			)
-			analyses[analysisIndices[experimentB]].Interactions = append(
-				analyses[analysisIndices[experimentB]].Interactions, interaction,
-			)
+			analysisByName[experimentA].Interactions = append(analysisByName[experimentA].Interactions, interaction)
+			analysisByName[experimentB].Interactions = append(analysisByName[experimentB].Interactions, interaction)
 		}
 	}
 	for i := range analyses {

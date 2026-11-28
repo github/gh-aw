@@ -57,9 +57,9 @@ func TestApplyExperimentInteractionsPublishesCoreSignals(t *testing.T) {
 
 	for _, analysis := range analyses {
 		require.Len(t, analysis.Interactions, 1)
-		assert.Equal(t, interactionRiskBounded, analysis.ExperimentDecisionResult.InteractionRiskStatus)
+		assert.Equal(t, interactionRiskBounded, analysis.InteractionRiskStatus)
 		require.NotNil(t, analysis.Interactions[0].InteractionPValue)
-		assert.Equal(t, 1.0, *analysis.Interactions[0].InteractionPValue)
+		assert.InDelta(t, 1.0, *analysis.Interactions[0].InteractionPValue, 1e-12)
 	}
 }
 

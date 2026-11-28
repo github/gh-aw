@@ -40,19 +40,7 @@ func buildTokenUsageSummary(entries []TokenUsageEntry, duplicateRecordCount int)
 	summary.inputTokensFound = true
 	summary.outputTokensFound = true
 	for _, entry := range entries {
-		if summary.endpoint == "" {
-			summary.endpoint = entry.Path
-		}
-		// Aggregate totals
-		summary.TotalInputTokens += entry.InputTokens
-		summary.TotalOutputTokens += entry.OutputTokens
-		summary.inputTokensFound = summary.inputTokensFound && (entry.inputTokensPresent || entry.InputTokens > 0)
-		summary.outputTokensFound = summary.outputTokensFound && (entry.outputTokensPresent || entry.OutputTokens > 0)
-		summary.TotalCacheReadTokens += entry.CacheReadTokens
-		summary.TotalCacheWriteTokens += entry.CacheWriteTokens
-		summary.TotalRequests++
-		summary.TotalDurationMs += entry.DurationMs
-		summary.TotalResponseBytes += entry.ResponseBytes
+		aggregateTokenUsageEntryTotals(summary, entry)
 
 		// Aggregate by model
 		model := entry.Model
@@ -92,6 +80,21 @@ func buildTokenUsageSummary(entries []TokenUsageEntry, duplicateRecordCount int)
 	summary.AmbientContext = extractAmbientContextMetrics(entries)
 
 	return summary
+}
+
+func aggregateTokenUsageEntryTotals(summary *TokenUsageSummary, entry TokenUsageEntry) {
+	if summary.endpoint == "" {
+		summary.endpoint = entry.Path
+	}
+	summary.TotalInputTokens += entry.InputTokens
+	summary.TotalOutputTokens += entry.OutputTokens
+	summary.inputTokensFound = summary.inputTokensFound && (entry.inputTokensPresent || entry.InputTokens > 0)
+	summary.outputTokensFound = summary.outputTokensFound && (entry.outputTokensPresent || entry.OutputTokens > 0)
+	summary.TotalCacheReadTokens += entry.CacheReadTokens
+	summary.TotalCacheWriteTokens += entry.CacheWriteTokens
+	summary.TotalRequests++
+	summary.TotalDurationMs += entry.DurationMs
+	summary.TotalResponseBytes += entry.ResponseBytes
 }
 
 func scanTokenUsageEntries(filePath string) ([]TokenUsageEntry, int, error) {

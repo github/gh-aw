@@ -129,12 +129,7 @@ func DecideExperiment(analysis ExperimentAnalysis) ExperimentDecisionResult {
 			"candidate materially regresses the primary metric with sufficient evidence")
 	}
 	if result.Evidence.Significant && improvementMaterial {
-		if result.InteractionRiskStatus == interactionRiskSparseCell {
-			return result.withDecision(ExperimentDecisionExtend, ExperimentDecisionReasonInteractionUnderpowered,
-				"one or more simultaneous-experiment interaction cells are below min_samples")
-		}
-		return result.withDecision(ExperimentDecisionPromote, ExperimentDecisionReasonCandidateImproved,
-			"candidate materially improves the primary metric with sufficient evidence and all guardrails pass")
+		return decidePromotion(result)
 	}
 	if !result.Evidence.Significant {
 		return result.withDecision(ExperimentDecisionInconclusive, ExperimentDecisionReasonEvidenceInsufficient,
@@ -142,6 +137,15 @@ func DecideExperiment(analysis ExperimentAnalysis) ExperimentDecisionResult {
 	}
 	return result.withDecision(ExperimentDecisionInconclusive, ExperimentDecisionReasonEffectBelowThreshold,
 		"the primary metric effect does not exceed the configured practical threshold")
+}
+
+func decidePromotion(result ExperimentDecisionResult) ExperimentDecisionResult {
+	if result.InteractionRiskStatus == interactionRiskSparseCell {
+		return result.withDecision(ExperimentDecisionExtend, ExperimentDecisionReasonInteractionUnderpowered,
+			"one or more simultaneous-experiment interaction cells are below min_samples")
+	}
+	return result.withDecision(ExperimentDecisionPromote, ExperimentDecisionReasonCandidateImproved,
+		"candidate materially improves the primary metric with sufficient evidence and all guardrails pass")
 }
 
 func decideGuardrails(result ExperimentDecisionResult, guardrails []GuardrailStatus) (ExperimentDecisionResult, bool) {

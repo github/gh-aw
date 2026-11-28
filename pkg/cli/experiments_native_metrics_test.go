@@ -69,7 +69,7 @@ func TestNativeExperimentMetricValue(t *testing.T) {
 		t.Run(test.metric, func(t *testing.T) {
 			got, measured := nativeExperimentMetricValue(test.metric, data)
 			require.True(t, measured)
-			assert.Equal(t, test.want, got)
+			assert.InDelta(t, test.want, got, 1e-12)
 		})
 	}
 
@@ -152,9 +152,9 @@ func TestBuildNativeMetricObservationSets(t *testing.T) {
 	sets := buildNativeMetricObservationSetGroups(experiments, runs, refs, data)
 
 	require.Len(t, sets["style"]["run_success_rate"].ByVariant["concise"], 2)
-	assert.Equal(t, 0.5, meanGraderObservations(sets["style"]["run_success_rate"].ByVariant["concise"]))
+	assert.InDelta(t, 0.5, meanGraderObservations(sets["style"]["run_success_rate"].ByVariant["concise"]), 1e-12)
 	assert.Equal(t, "higher_is_better", sets["style"]["run_success_rate"].Direction)
-	assert.Equal(t, 90_000.0, meanGraderObservations(sets["style"]["run_duration_ms"].ByVariant["concise"]))
+	assert.InDelta(t, 90_000.0, meanGraderObservations(sets["style"]["run_duration_ms"].ByVariant["concise"]), 1e-12)
 	assert.Equal(t, "lower_is_better", sets["style"]["run_duration_ms"].Direction)
 }
 

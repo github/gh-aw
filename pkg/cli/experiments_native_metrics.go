@@ -90,7 +90,11 @@ func loadNativeMetricObservationSetsForAnalysis(
 	if err != nil {
 		return nil, nil, nil, func() {}, fmt.Errorf("failed to prepare native metric artifact cache: %w", err)
 	}
-	cleanup := func() { _ = os.RemoveAll(cacheDir) }
+	cleanup := func() {
+		if err := os.RemoveAll(cacheDir); err != nil {
+			experimentsLog.Printf("Failed to remove native metric artifact cache: %v", err)
+		}
+	}
 	needsUsage := false
 	for _, metric := range refs.Primary {
 		needsUsage = needsUsage || nativeMetricNeedsUsage(metric)
@@ -294,6 +298,17 @@ func buildNativeMetricObservationSetGroups(
 			result[experimentName][metric] = set
 		}
 	}
+	recordNativeMetricObservations(result, variantCounts, runs, refs, data)
+	return result
+}
+
+func recordNativeMetricObservations(
+	result map[string]map[string]*graderMetricObservationSet,
+	variantCounts map[string]map[string]int,
+	runs []ExperimentRunRecord,
+	refs map[string]map[string]struct{},
+	data map[string]nativeMetricRunData,
+) {
 	seen := make(map[string]map[string]map[string]struct{})
 	recorded := make(map[string]map[string]map[string]int)
 	for _, run := range runs {
@@ -350,7 +365,6 @@ func buildNativeMetricObservationSetGroups(
 			}
 		}
 	}
-	return result
 }
 
 func nativeMetricDirection(metric string) string {

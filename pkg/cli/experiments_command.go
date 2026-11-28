@@ -358,23 +358,47 @@ func loadMetricObservationSetsForAnalysis(
 			nativeCleanup()
 		}, nil
 	}
+	return loadOutcomeMetricObservationSetsForAnalysis(outcomeMetricObservationSetInput{
+		ctx: ctx, details: details, frontmatter: frontmatter, repoOverride: repoOverride,
+		primary: graderSets, guardrails: graderGuardrails, secondary: secondarySets,
+		graderCleanup: cleanup, nativeCleanup: nativeCleanup,
+	})
+}
+
+type outcomeMetricObservationSetInput struct {
+	ctx           context.Context
+	details       *ExperimentDetails
+	frontmatter   experimentFrontmatterResult
+	repoOverride  string
+	primary       map[string]*graderMetricObservationSet
+	guardrails    map[string]map[string]*graderMetricObservationSet
+	secondary     map[string]map[string]*graderMetricObservationSet
+	graderCleanup func()
+	nativeCleanup func()
+}
+
+func loadOutcomeMetricObservationSetsForAnalysis(
+	input outcomeMetricObservationSetInput,
+) (*experimentMetricObservationSets, func(), error) {
 	outcomeSets, outcomeSecondary, outcomeGuardrails, outcomeCleanup, err := loadOutcomeObservationSetsForAnalysis(
-		ctx, details, frontmatter, repoOverride,
+		input.ctx, input.details, input.frontmatter, input.repoOverride,
 		func(baseDir, repoOverride string) outcomeRunSource {
 			return &githubOutcomeRunSource{artifacts: newGitHubGraderRunArtifactSource(baseDir, repoOverride)}
 		},
 	)
 	if err != nil {
-		cleanup()
-		nativeCleanup()
+		input.graderCleanup()
+		input.nativeCleanup()
 		return nil, func() {}, err
 	}
-	maps.Copy(graderSets, outcomeSets)
-	mergeGuardrailObservationSets(graderGuardrails, outcomeGuardrails)
-	secondarySets = mergeSecondaryMetricObservationSets(secondarySets, outcomeSecondary)
-	return &experimentMetricObservationSets{Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails}, func() {
-		cleanup()
-		nativeCleanup()
+	maps.Copy(input.primary, outcomeSets)
+	mergeGuardrailObservationSets(input.guardrails, outcomeGuardrails)
+	input.secondary = mergeSecondaryMetricObservationSets(input.secondary, outcomeSecondary)
+	return &experimentMetricObservationSets{
+		Primary: input.primary, Secondary: input.secondary, Guardrails: input.guardrails,
+	}, func() {
+		input.graderCleanup()
+		input.nativeCleanup()
 		outcomeCleanup()
 	}, nil
 }
@@ -403,7 +427,9 @@ func loadGraderObservationSetsForAnalysis(
 		return nil, nil, func() {}, fmt.Errorf("failed to prepare grader artifact cache: %w", err)
 	}
 	cleanup := func() {
-		_ = os.RemoveAll(tempDir)
+		if err := os.RemoveAll(tempDir); err != nil {
+			experimentsLog.Printf("Failed to remove grader artifact cache: %v", err)
+		}
 	}
 	source := sourceFactory(tempDir, repoOverride)
 	runData := loadGraderRunData(ctx, details.Runs, runRefs, source)
