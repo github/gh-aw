@@ -9,7 +9,7 @@ const req = require;
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { fetchStreamWindow, ineligibility, listRuns, main, readConfig, runCost, sessionEvidence } = req("./push_routing_history.cjs");
+const { fetchStreamWindow, ineligibility, listRuns, main, readConfig, readHistory, runCost, sessionEvidence } = req("./push_routing_history.cjs");
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
@@ -358,6 +358,8 @@ describe("push_routing_history configuration", () => {
     expect(ineligibility({ attempt: 2, workflowRef: ref("refs/heads/main"), defaultBranch: "main" })).toMatch(/re-run/);
     expect(ineligibility({ attempt: 1, workflowRef: ref("refs/pull/7/merge"), defaultBranch: "main" })).toMatch(/refs\/pull\/7\/merge/);
     expect(ineligibility({ attempt: 1, workflowRef: ref("refs/heads/feature"), defaultBranch: "main" })).toMatch(/not the default branch/);
+    expect(ineligibility({ attempt: 1, workflowRef: ref("refs/heads/main"), defaultBranch: "main", eventName: "pull_request" })).toMatch(/not eligible/);
+    expect(ineligibility({ attempt: 1, workflowRef: ref("refs/heads/main"), defaultBranch: "main", eventName: "pull_request_target" })).toBe("");
   });
 
   it("builds the scope from the compiled engine, goal and level, sharing records unless the level is chosen at run time", () => {
@@ -365,7 +367,12 @@ describe("push_routing_history configuration", () => {
     expect(readConfig(env)).toMatchObject({ scope: "claude/cost/shared", branch: "memory/adaptive-routing/triage" });
     expect(readConfig({ ...env, GH_AW_ROUTING_LEVEL: "robust" }).scope).toBe("claude/cost/robust");
     expect(readConfig({ ...env, GH_AW_ROUTING_LEVEL: "auto" }).scope).toBe("claude/cost/shared");
-    expect(() => readConfig({ ...env, GH_AW_ROUTING_MODE: "live" })).toThrow(/observe/);
+    expect(readConfig({ ...env, GH_AW_ROUTING_MODE: "live", GH_AW_ROUTING_EXPLORE_ALLOWED: "true", GH_AW_ROUTING_EXPLORE_REASON: "clear" })).toMatchObject({
+      mode: "live",
+      prepare: { explore_allowed: true },
+      exploreReason: "clear",
+    });
+    expect(() => readConfig({ ...env, GH_AW_ROUTING_MODE: "shadow" })).toThrow(/observe or live/);
     expect(() => readConfig({ ...env, GH_AW_ROUTING_WORKFLOW: "../main" })).toThrow(/workflow ID/);
   });
 });
@@ -2833,5 +2840,259 @@ describe("routing history writer parity between full agent artifact and fallback
     });
     expect(missing.lines[0]).toMatchObject({ counted: false, note: "receipt_missing" });
     expect(missing.state.unexplained).toBe(1);
+  });
+
+  it("extracts firewall.routing_learning receipts from unified sessions and formats live run summaries", () => {
+    const { formatRunSummary } = req("./push_routing_history.cjs");
+    const events = [
+      {
+        type: "firewall.model_routing",
+        data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high", selectionSource: "router" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.token_usage",
+        data: { requestId: "r1", provider: "copilot", aic: 15.3, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.routing_learning",
+        data: {
+          v: 2,
+          workflow: "triage",
+          run: { id: "9042", attempt: 1 },
+          generation: GENERATION,
+          mode: "live",
+          scope: "copilot/cost/shared",
+          role: "test",
+          exploreAllowed: true,
+          selected: "github-copilot/model-a@high",
+          ordinary: "github-copilot/model-b@high",
+          would: null,
+          incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
+          costs: {
+            "github-copilot/model-b@high": { credits: 28, basis: "measured" },
+            "github-copilot/model-a@high": { credits: 12, basis: "estimated" },
+          },
+          concurrency: { turn: true, in_flight: 0, capacity: 1 },
+          reason: "challenger_hopeful_clears_need",
+        },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" },
+      },
+      {
+        type: "routing.observation",
+        data: { outcome: "success" },
+        provenance: { component: "collector", phase: "conclusion" },
+      },
+    ];
+    const ev = sessionEvidence(events);
+    expect(ev.receipt).toMatchObject({ role: "test", explore_allowed: true, reason: "challenger_hopeful_clears_need" });
+    const summary = formatRunSummary({
+      runId: "9042",
+      branch: BRANCH,
+      mode: "live",
+      own: { pair: "github-copilot/model-a@high", outcome: "success", counted: true, note: null },
+      evidence: ev,
+      config: { exploreReason: "clear" },
+      anomalies: ["incumbent switched github-copilot/model-b@high -> github-copilot/model-a@high"],
+    });
+    expect(summary).toContain("ordinary: `github-copilot/model-b@high`");
+    expect(summary).toContain("estimated 12 credits at selection");
+    expect(summary).toContain("15.3 actually spent");
+    expect(summary).toContain("Transitions and anomalies:");
+
+    // Rejects spoofed receipt from agent-writable sandbox/firewall-audit-logs and displays actual pair & bill on pair_mismatch with empty costs.
+    const mismatchEvents = [
+      { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r1", provider: "copilot", routed: "deviated", deviations: ["model"], requestedModel: "model-b", requestedEffort: "low" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.token_usage",
+        data: { requestId: "r1", provider: "copilot", aic: 15.3, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.routing_learning",
+        data: { v: 2, workflow: "triage", run: { id: "9042", attempt: 1 }, mode: "live", role: "test", selected: "github-copilot/model-a@high" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
+      },
+      { type: "routing.observation", data: { outcome: "skip", reason: "pair_mismatch" }, provenance: { component: "collector", phase: "conclusion" } },
+    ];
+    const mismatchEv = sessionEvidence(mismatchEvents);
+    expect(mismatchEv.receipt).toBeUndefined();
+    expect(mismatchEv.actualPair).toBe("github-copilot/model-b@low");
+    const mismatchSummary = formatRunSummary({
+      runId: "9042",
+      branch: BRANCH,
+      mode: "live",
+      own: { pair: "github-copilot/model-a@high", outcome: "skip", counted: false, note: "pair_mismatch" },
+      evidence: { ...mismatchEv, receipt: { ordinary: "github-copilot/model-a@high", selected: "github-copilot/model-a@high", role: "ordinary", reason: "router_fallback", costs: {} } },
+      config: { exploreReason: "clear" },
+      anomalies: [],
+    });
+    expect(mismatchSummary).toContain("actual: `github-copilot/model-b@low`");
+    expect(mismatchSummary).toContain("Actual bill: 15.3 actually spent.");
+
+    const noReceiptSummary = formatRunSummary({
+      runId: "9042",
+      branch: BRANCH,
+      mode: "live",
+      own: { pair: "github-copilot/model-a@high", outcome: "success", counted: false, note: "receipt_missing" },
+      evidence: { observation: { outcome: "success" }, pair: "github-copilot/model-a@high", cost: { credits: 4.5, model_credits: 4.5, tokens: null } },
+      config: { exploreReason: "state_unreadable" },
+      anomalies: [],
+    });
+    expect(noReceiptSummary).toContain("Prepare exploration: `state_unreadable`.");
+    expect(noReceiptSummary).toContain("Actual bill: 4.5 actually spent.");
+
+    // A guard-rejected deviated request (no token_usage entry) followed by a served selected request
+    // must NOT be reported as the actual model that ran.
+    const rejectedDevEvents = [
+      { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r-rej", provider: "copilot", routed: "deviated", deviations: ["model"], requestedModel: "model-b", requestedEffort: "low" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r-ok", provider: "copilot", routed: "as_selected", requestedModel: "model-a", requestedEffort: "high" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      {
+        type: "firewall.token_usage",
+        data: { requestId: "r-ok", provider: "copilot", aic: 9.0, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      { type: "routing.observation", data: { outcome: "success" }, provenance: { component: "collector", phase: "conclusion" } },
+    ];
+    expect(sessionEvidence(rejectedDevEvents).actualPair).toBeUndefined();
+
+    // A local AWF effort rejection (outcome: "failed", status: 400, errorSource: "awf") with no usage
+    // records must NOT be reported as the actual model that ran.
+    const localFailEvents = [
+      { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "low" }, provenance: { component: "firewall", phase: "agent" } },
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r-local", provider: "copilot", routed: "deviated", deviations: ["effort"], requestedModel: "model-a", requestedEffort: "high", outcome: "failed", status: 400, errorSource: "awf" },
+        provenance: { component: "firewall", phase: "agent" },
+      },
+      { type: "routing.observation", data: { outcome: "skip", reason: "pair_mismatch" }, provenance: { component: "collector", phase: "conclusion" } },
+    ];
+    expect(sessionEvidence(localFailEvents).actualPair).toBeUndefined();
+  });
+
+  it("returns cleanly without writing when GH_AW_ROUTING_ENABLED=false", async () => {
+    const githubClient = { rest: { repos: { get: vi.fn() }, git: { createCommit: vi.fn() } } };
+    await main({
+      github: githubClient,
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9042, runNumber: 42, payload: { repository: { default_branch: "main" } } },
+      env: {
+        GH_AW_ROUTING_WORKFLOW: "triage",
+        GH_AW_ROUTING_GENERATION: GENERATION,
+        GH_AW_ROUTING_MODE: "live",
+        GH_AW_ROUTING_ENGINE: "copilot",
+        GH_AW_ROUTING_GOAL: "cost",
+        GH_AW_ROUTING_ENABLED: "false",
+      },
+    });
+    expect(githubClient.rest.git.createCommit).not.toHaveBeenCalled();
+  });
+
+  it("rejects a persisted state.json with a malformed generation hash", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-badgen-"));
+    try {
+      fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ ...emptyState("triage"), generation: { hash: "", since_run: 1 }, unexplained: 2 }));
+      expect(() => readHistory(dir, "triage")).toThrow(/invalid generation fence/i);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("persists last_live_role on live saves and preserves it across delayed observe saves", async () => {
+    const remote = bareRemote();
+    const receipt = {
+      v: 2,
+      workflow: "triage",
+      run: { id: "9021", attempt: 1 },
+      generation: GENERATION,
+      mode: "live",
+      scope: "copilot/cost/shared",
+      role: "test",
+      selected: PAIR,
+      ordinary: "github-copilot/model-b@high",
+      would: null,
+      incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
+      reason: "challenger_hopeful_clears_need",
+    };
+    const liveSession = path.join(root, "live-21.jsonl");
+    fs.writeFileSync(
+      liveSession,
+      [
+        { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+        { type: "firewall.routing_learning", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
+        { type: "routing.observation", data: { outcome: "success" }, provenance: { component: "collector", phase: "conclusion" } },
+      ]
+        .map(e => `${JSON.stringify(e)}\n`)
+        .join("")
+    );
+    await main({
+      github: fakeGitHub(remote),
+      pushSignedCommitsFn: signedPush(remote),
+      execGetExecOutput: lsRemote,
+      sleepFn: async () => {},
+      workspaceDir: fs.mkdtempSync(path.join(root, "ws-21-")),
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9021, runNumber: 21, payload: { repository: { default_branch: "main" } } },
+      env: {
+        GH_AW_ROUTING_WORKFLOW: "triage",
+        GH_AW_ROUTING_GENERATION: GENERATION,
+        GH_AW_ROUTING_MODE: "live",
+        GH_AW_ROUTING_ENGINE: "copilot",
+        GH_AW_ROUTING_GOAL: "cost",
+        GH_AW_ROUTING_SESSION_FILE: liveSession,
+        GH_AW_ROUTING_EXPLORE_ALLOWED: "true",
+        GH_AW_ROUTING_EXPLORE_REASON: "clear",
+        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
+        GH_TOKEN: "test-token",
+        GITHUB_SERVER_URL: "https://github.com",
+      },
+      remoteUrl: remote,
+    });
+    const afterLiveState = remoteState(remote);
+    expect(afterLiveState.unexplained).toBe(0);
+    expect(afterLiveState.scopes["copilot/cost/shared"]).toMatchObject({ last_role: "test", last_live_role: "test" });
+    expect(remoteRuns(remote)[0]).toMatchObject({ role: "test", counted: true, note: null });
+
+    // A delayed observe save updates last_role="observe" without clearing last_live_role="test".
+    const observeSession = sessionFile("obs-20", "success", { model: "model-b" });
+    await main({
+      github: fakeGitHub(remote),
+      pushSignedCommitsFn: signedPush(remote),
+      execGetExecOutput: lsRemote,
+      sleepFn: async () => {},
+      workspaceDir: fs.mkdtempSync(path.join(root, "ws-20-")),
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9020, runNumber: 20, payload: { repository: { default_branch: "main" } } },
+      env: {
+        GH_AW_ROUTING_WORKFLOW: "triage",
+        GH_AW_ROUTING_GENERATION: GENERATION,
+        GH_AW_ROUTING_MODE: "observe",
+        GH_AW_ROUTING_ENGINE: "copilot",
+        GH_AW_ROUTING_GOAL: "cost",
+        GH_AW_ROUTING_SESSION_FILE: observeSession,
+        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
+        GH_TOKEN: "test-token",
+        GITHUB_SERVER_URL: "https://github.com",
+      },
+      remoteUrl: remote,
+    });
+    expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
   });
 });

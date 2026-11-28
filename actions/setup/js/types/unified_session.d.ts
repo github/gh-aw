@@ -246,6 +246,50 @@ export interface ModelRoutingData {
   fallbackTier?: "standard" | "premium" | "unclassified" | "lightweight" | "none" | null;
 }
 
+/** Measured or estimated per-pair credits recorded in a routing-learning selection receipt. */
+export interface FirewallRoutingLearningCost {
+  credits: number;
+  basis: "measured" | "estimated";
+}
+
+/** Incumbent transition recorded in a routing-learning selection receipt. */
+export interface FirewallRoutingLearningIncumbent {
+  before: string | null;
+  after: string | null;
+}
+
+/** Concurrency turn, in-flight count, and challenger capacity recorded in a routing-learning receipt. */
+export interface FirewallRoutingLearningConcurrency {
+  turn: boolean;
+  /** @asType integer */
+  in_flight: number;
+  capacity: number | null;
+}
+
+/** Routing-learning selection receipt written by the AWF host before the primary starts. */
+export interface FirewallRoutingLearningData {
+  /** @asType integer */
+  v?: number;
+  workflow?: string;
+  run?: {
+    id: string;
+    /** @asType integer */
+    attempt: number;
+  };
+  generation?: string | null;
+  mode?: "observe" | "live" | null;
+  scope?: string | null;
+  role?: "observe" | "serve" | "test" | "probe" | "ordinary";
+  exploreAllowed?: boolean;
+  selected?: string;
+  ordinary?: string;
+  would?: string | null;
+  incumbent?: FirewallRoutingLearningIncumbent | null;
+  costs?: Record<string, FirewallRoutingLearningCost>;
+  concurrency?: FirewallRoutingLearningConcurrency | null;
+  reason?: string;
+}
+
 /** Proxy-written upstream error response, projected without bodies, headers or messages. */
 export interface FirewallUpstreamErrorData {
   requestId?: string;
@@ -1002,6 +1046,7 @@ export interface UnifiedSessionEventDataMap {
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;
   "firewall.model_routing": ModelRoutingData;
+  "firewall.routing_learning": FirewallRoutingLearningData;
   "firewall.upstream_error": FirewallUpstreamErrorData;
   "model_routing.outcome": ModelRoutingOutcomeData;
   "model_endpoint.mismatch": ModelEndpointMismatchData;

@@ -530,3 +530,171 @@ describe("recordModelRouting fallback provenance allowlist", () => {
     }
   });
 });
+
+describe("resolveRoutingLearningTelemetry and selection_source summary", () => {
+  const { resolveModelRoutingSummary, resolveRoutingLearningTelemetry } = require("./model_attribution.cjs");
+
+  it("exposes selection_source and fallback_reason on resolveModelRoutingSummary and reads ARC/DinD RUNNER_TEMP logs", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "model-attr-learning-"));
+    const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "runner-temp-arc-"));
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      fs.writeFileSync(
+        infoPath,
+        JSON.stringify({
+          run_id: "44156334376",
+          run_attempt: "1",
+          model_routing: { status: "selected", wire_model: "gpt-5.6-luna", provider: "copilot", effort: "high", selection_source: "fallback", fallback_reason: "no_route" },
+        })
+      );
+      const arcProxyDir = path.join(runnerTemp, "gh-aw", "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(arcProxyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(arcProxyDir, "model-routing.jsonl"),
+        JSON.stringify({ _schema: "model-routing/v0.29.21", stage: "selection", selected_provider: "copilot", wire_model: "gpt-5.6-luna", selected_effort: "high", selection_source: "fallback", fallback_reason: "no_route" }) + "\n"
+      );
+      fs.writeFileSync(
+        path.join(arcProxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({
+          event: "adaptive_selection",
+          v: 2,
+          workflow: "triage",
+          run: { id: "44156334376", attempt: 1 },
+          mode: "live",
+          role: "test",
+          selected: "github-copilot/gpt-5.6-luna@high",
+          ordinary: "github-copilot/model-b@high",
+          would: null,
+          reason: "challenger_hopeful_clears_need",
+        }) + "\n"
+      );
+
+      const summary = resolveModelRoutingSummary({ infoPath, sessionPath: path.join(root, "missing.jsonl"), ghAwDir: root, env: { RUNNER_TEMP: runnerTemp } });
+      expect(summary.selection_source).toBe("fallback");
+      expect(summary.fallback_reason).toBe("no_route");
+
+      const telemetry = resolveRoutingLearningTelemetry({
+        infoPath,
+        sessionPath: path.join(root, "missing.jsonl"),
+        ghAwDir: root,
+        env: { RUNNER_TEMP: runnerTemp, GITHUB_RUN_ID: "44156334376", GITHUB_RUN_ATTEMPT: "1", GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" },
+      });
+      expect(telemetry).toEqual({
+        mode: "live",
+        role: "test",
+        reason: "challenger_hopeful_clears_need",
+        selection_differs: true,
+        explore_reason: "clear",
+      });
+
+      // Without a protected model-routing.jsonl selection, bound mode/selection_differs are omitted even if aw_info has model_routing.
+      fs.rmSync(path.join(arcProxyDir, "model-routing.jsonl"));
+      const unbound = resolveRoutingLearningTelemetry({
+        infoPath,
+        ghAwDir: root,
+        env: { RUNNER_TEMP: runnerTemp, GITHUB_RUN_ID: "44156334376", GITHUB_RUN_ATTEMPT: "1", GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" },
+      });
+      expect(unbound).toEqual({ explore_reason: "clear" });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(runnerTemp, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts observe-mode controller fallback receipts without emitting selection_differs and omits telemetry when inactive", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "model-attr-learning-obs-"));
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      expect(resolveRoutingLearningTelemetry({ infoPath, ghAwDir: root, env: {} })).toBeNull();
+      const proxyDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(proxyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(proxyDir, "model-routing.jsonl"),
+        JSON.stringify({ _schema: "model-routing/v0.29.21", stage: "selection", selected_provider: "copilot", wire_model: "model-a", selected_effort: "high", selection_source: "fallback", fallback_reason: "no_route" }) + "\n"
+      );
+      fs.writeFileSync(
+        path.join(proxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({
+          event: "adaptive_selection",
+          v: 2,
+          workflow: "triage",
+          run: { id: "9001", attempt: 1 },
+          mode: "observe",
+          role: "ordinary",
+          selected: "github-copilot/model-a@high",
+          ordinary: "github-copilot/model-a@high",
+          would: null,
+          reason: "router_fallback",
+        }) + "\n"
+      );
+      // Without trusted opt-in env, an ambient receipt file does not activate telemetry.
+      expect(resolveRoutingLearningTelemetry({ infoPath, ghAwDir: root, env: { GITHUB_RUN_ID: "9001", GITHUB_RUN_ATTEMPT: "1" } })).toBeNull();
+
+      const telemetry = resolveRoutingLearningTelemetry({
+        infoPath,
+        ghAwDir: root,
+        env: { GITHUB_RUN_ID: "9001", GITHUB_RUN_ATTEMPT: "1", GH_AW_ROUTING_LEARNING_MODE: "observe", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "observe" },
+      });
+      expect(telemetry).toEqual({
+        mode: "observe",
+        role: "ordinary",
+        reason: "router_fallback",
+        explore_reason: "observe",
+      });
+      expect(telemetry).not.toHaveProperty("selection_differs");
+
+      // Bound live ordinary fallback reports selection_differs=false.
+      fs.writeFileSync(
+        path.join(proxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({
+          event: "adaptive_selection",
+          v: 2,
+          workflow: "triage",
+          run: { id: "9001", attempt: 1 },
+          mode: "live",
+          role: "ordinary",
+          selected: "github-copilot/model-a@high",
+          ordinary: "github-copilot/model-a@high",
+          would: null,
+          reason: "selection_rejected",
+        }) + "\n"
+      );
+      const liveFallback = resolveRoutingLearningTelemetry({
+        infoPath,
+        ghAwDir: root,
+        env: { GITHUB_RUN_ID: "9001", GITHUB_RUN_ATTEMPT: "1", GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" },
+      });
+      expect(liveFallback).toEqual({
+        mode: "live",
+        role: "ordinary",
+        reason: "selection_rejected",
+        selection_differs: false,
+        explore_reason: "clear",
+      });
+
+      // Pair-mismatched router_fallback ordinary receipt must not emit role/reason.
+      fs.writeFileSync(
+        path.join(proxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({
+          event: "adaptive_selection",
+          v: 2,
+          workflow: "triage",
+          run: { id: "9001", attempt: 1 },
+          mode: "observe",
+          role: "ordinary",
+          selected: "github-copilot/other-model@high",
+          ordinary: "github-copilot/other-model@high",
+          would: null,
+          reason: "router_fallback",
+        }) + "\n"
+      );
+      const mismatchedFallback = resolveRoutingLearningTelemetry({
+        ghAwDir: root,
+        env: { GITHUB_RUN_ID: "9001", GITHUB_RUN_ATTEMPT: "1", GH_AW_ROUTING_LEARNING_MODE: "observe", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "observe" },
+      });
+      expect(mismatchedFallback).toEqual({ explore_reason: "observe" });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -218,6 +218,16 @@ func applyEngineAndAgentEnv(env map[string]string, workflowData *WorkflowData, l
 		}
 	}
 	applySkipIfDecisionEnv(env, workflowData)
+	if shouldEmitRoutingLearningSummaryFile(workflowData) {
+		// Remove any case-insensitive collision (e.g. gh_aw_routing_summary_file from engine.env)
+		// before binding the canonical trusted prepare output so actionlint never sees duplicates.
+		for k := range env {
+			if strings.EqualFold(k, "GH_AW_ROUTING_SUMMARY_FILE") {
+				delete(env, k)
+			}
+		}
+		env["GH_AW_ROUTING_SUMMARY_FILE"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_summary_file }}"
+	}
 }
 
 func applyPlaywrightBrowserEnv(env map[string]string, workflowData *WorkflowData) {

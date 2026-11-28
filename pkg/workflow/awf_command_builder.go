@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -58,31 +57,12 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	toolCacheMountProbe, toolCacheMountRef := buildToolCacheMountSettings(isCloudHypervisor || isNVXRuntime(config.WorkflowData))
 	var expandableArgs string
 	expandableArgs, arcDindDockerHostProbe = buildExpandableAWFArgs(config, isCloudHypervisor, isArcDind, arcDindDockerHostProbe)
-	var configFileSetup string
-	awfConfigJSON, err := BuildAWFConfigJSON(config)
-	if err != nil {
-		if enclavesEnabled(config.WorkflowData) {
-			return "echo " + shellEscapeArg(err.Error()) + " >&2; exit 1"
-		}
-		awfHelpersLog.Printf("Warning: failed to build AWF config JSON: %v", err)
-	} else {
-		configFileSetup = buildAWFConfigFileSetup(config, awfConfigJSON)
-		if isModelRoutingRuntimeGuarded(config.WorkflowData) {
-			configFileSetup = buildGuardedAWFConfigFileSetup(config, awfConfigJSON)
-		}
-		expandableArgs = fmt.Sprintf("--config %q ", awfConfigRuntimePathExpr) + expandableArgs
-		awfHelpersLog.Print("Using AWF config file (--config flag)")
+	configFileSetup, configArg, errCmd := prepareAWFConfigFileSection(config)
+	if errCmd != "" {
+		return errCmd
 	}
-	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
-	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
-	if isNVXRuntime(config.WorkflowData) {
-		engineCommand = rewriteNVXEngineCommand(engineCommand)
-		modelsJSONPathExport += "\n" + buildNVXAssetSetup()
-	}
-	if !awfSupportsExcludeEnv(firewallConfig) {
-		// Older AWF needs the host environment itself, but must not pass these paths to the engine.
-		engineCommand = "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; " + engineCommand
-	}
+	expandableArgs = configArg + expandableArgs
+	modelsJSONPathExport, engineCommand := prepareAWFEngineCommand(config, firewallConfig, isArcDind)
 	shellWrappedCommand := WrapCommandInShell(engineCommand)
 	preCreateLog := fmt.Sprintf("(umask 177 && touch %s)", shellEscapeArg(config.LogFile))
 	if config.ProtectLogCapture {
@@ -112,6 +92,37 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 
 	awfHelpersLog.Print("Successfully built AWF command")
 	return prependHostGitHubTokenCheck(command, config.WorkflowData)
+}
+
+func prepareAWFConfigFileSection(config AWFCommandConfig) (setup, arg, errCmd string) {
+	awfConfigJSON, err := BuildAWFConfigJSON(config)
+	if err != nil {
+		if enclavesEnabled(config.WorkflowData) {
+			return "", "", "echo " + shellEscapeArg(err.Error()) + " >&2; exit 1"
+		}
+		awfHelpersLog.Printf("Warning: failed to build AWF config JSON: %v", err)
+		return "", "", ""
+	}
+	setup = buildAWFConfigFileSetup(config, awfConfigJSON)
+	if isModelRoutingRuntimeGuarded(config.WorkflowData) {
+		setup = buildGuardedAWFConfigFileSetup(config, awfConfigJSON)
+	}
+	awfHelpersLog.Print("Using AWF config file (--config flag)")
+	return setup, fmt.Sprintf("--config %q ", awfConfigRuntimePathExpr), ""
+}
+
+func prepareAWFEngineCommand(config AWFCommandConfig, firewallConfig *FirewallConfig, isArcDind bool) (string, string) {
+	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
+	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
+	if isNVXRuntime(config.WorkflowData) {
+		engineCommand = rewriteNVXEngineCommand(engineCommand)
+		modelsJSONPathExport += "\n" + buildNVXAssetSetup()
+	}
+	if !awfSupportsExcludeEnv(firewallConfig) {
+		// Older AWF needs the host environment itself, but must not pass these paths to the engine.
+		engineCommand = "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; " + engineCommand
+	}
+	return modelsJSONPathExport, engineCommand
 }
 
 func validateAWFCommandConfig(config AWFCommandConfig) error {
@@ -338,6 +349,11 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	if mkdirScript := buildCloudHypervisorFilesystemMkdirScript(config.WorkflowData); mkdirScript != "" {
 		configFileSetup = mkdirScript + "\n" + configFileSetup
 	}
+	if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+		// Patch adaptiveSummaryFile from the prepare step's verified safe path, or strip it
+		// when no safe summary was written so AWF's stageRoutingConversation never fails.
+		configFileSetup += "\n" + `node -e 'const fs=require("node:fs"),p=process.argv[1],s=(process.env.GH_AW_ROUTING_SUMMARY_FILE||"").trim(),c=JSON.parse(fs.readFileSync(p,"utf8"));if(c.apiProxy&&c.apiProxy.routing){if(s)c.apiProxy.routing.adaptiveSummaryFile=s;else delete c.apiProxy.routing.adaptiveSummaryFile;fs.writeFileSync(p,JSON.stringify(c)+"\n");}' "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+	}
 	return configFileSetup + fmt.Sprintf("\ncp %q %s", awfConfigRuntimePathExpr, constants.AWFConfigFilePath)
 }
 
@@ -374,7 +390,7 @@ func buildCloudHypervisorFilesystemMkdirScript(workflowData *WorkflowData) strin
 	if len(targets) == 0 {
 		return ""
 	}
-	sort.Strings(targets)
+	slices.Sort(targets)
 	quoted := make([]string, 0, len(targets))
 	for _, target := range targets {
 		quoted = append(quoted, shellEscapeArgWithVarsPreserved(target, "GITHUB_WORKSPACE"))
@@ -459,7 +475,7 @@ func buildAWFConfigPrintfArg(awfConfigJSON string, hasMaxAICreditsExport bool) s
 	if hasMaxAICreditsExport {
 		preservedVars = append(preservedVars, awfMaxAICreditsVarName)
 	}
-	if strings.Contains(awfConfigJSON, awfArcDindRootPathExpr) {
+	if strings.Contains(awfConfigJSON, "${RUNNER_TEMP}") {
 		preservedVars = append(preservedVars, "RUNNER_TEMP")
 	}
 	for _, name := range []string{
@@ -711,7 +727,7 @@ func appendCustomMountArgs(workflowData *WorkflowData, agentConfig *AgentSandbox
 	}
 	sortedMounts := make([]string, len(agentConfig.Mounts))
 	copy(sortedMounts, agentConfig.Mounts)
-	sort.Strings(sortedMounts)
+	slices.Sort(sortedMounts)
 	for _, mount := range sortedMounts {
 		if usesArcDindDetectionMount(workflowData) && mount == threatDetectionRWMount {
 			continue // Emitted with shell expansion by buildExpandableAWFArgs.
@@ -853,7 +869,7 @@ func collectAllowedHostPorts(workflowData *WorkflowData, agentConfig *AgentSandb
 	for port := range ports {
 		result = append(result, port)
 	}
-	sort.Ints(result)
+	slices.Sort(result)
 	return result
 }
 
