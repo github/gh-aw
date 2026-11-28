@@ -532,7 +532,7 @@ describe("recordModelRouting fallback provenance allowlist", () => {
 });
 
 describe("resolveRoutingLearningTelemetry and selection_source summary", () => {
-  const { resolveModelRoutingSummary, resolveRoutingLearningTelemetry } = require("./model_attribution.cjs");
+  const { resolveModelRoutingSummary, resolveRoutingLearningTelemetry, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
 
   it("exposes selection_source and fallback_reason on resolveModelRoutingSummary and reads ARC/DinD RUNNER_TEMP logs", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "model-attr-learning-"));
@@ -593,8 +593,16 @@ describe("resolveRoutingLearningTelemetry and selection_source summary", () => {
         explore_reason: "clear",
       });
 
-      // Without a protected model-routing.jsonl selection, bound mode/selection_differs are omitted even if aw_info has model_routing.
+      // Without a protected model-routing.jsonl selection, bound mode/selection_differs and
+      // protected selection provenance are omitted even if aw_info or legacy firewall-audit-logs has records.
+      const legacyDir = path.join(root, "sandbox/firewall-audit-logs/api-proxy-logs");
+      fs.mkdirSync(legacyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(legacyDir, "model-routing.jsonl"),
+        JSON.stringify({ _schema: "model-routing/v0.29.21", stage: "selection", selected_provider: "copilot", wire_model: "spoofed", selected_effort: "high", selection_source: "fallback", fallback_reason: "spoofed" }) + "\n"
+      );
       fs.rmSync(path.join(arcProxyDir, "model-routing.jsonl"));
+      expect(resolveRoutingSelectionProvenance({ ghAwDir: root, env: { RUNNER_TEMP: runnerTemp } })).toBeNull();
       const unbound = resolveRoutingLearningTelemetry({
         infoPath,
         ghAwDir: root,

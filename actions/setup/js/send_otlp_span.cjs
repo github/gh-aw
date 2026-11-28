@@ -2942,7 +2942,7 @@ async function sendJobConclusionSpan(spanName, options = {}) {
   // Emit selection provenance and routing-learning telemetry exclusively on the agent job's
   // conclusion span so neither duplicates onto the dedicated agent span and provenance still
   // lands when optional runner routing status is absent.
-  const selectionProvenance = jobName === "agent" ? resolveRoutingSelectionProvenance({ infoPath: getGhAwPath("aw_info.json"), ghAwDir: getGhAwPath("") }) : null;
+  const selectionProvenance = jobName === "agent" ? resolveRoutingSelectionProvenance({ ghAwDir: getGhAwPath("") }) : null;
   if (selectionProvenance) {
     attributes.push(buildAttr("gh-aw.model_routing.selection_source", selectionProvenance.selection_source));
     if (selectionProvenance.selection_source === "fallback" && selectionProvenance.fallback_reason) {

@@ -51,7 +51,6 @@ const ROUTING_LEARNING_EXPLORE_REASONS = new Set([
 ]);
 // Same candidates as ai_credits_context.cjs; these files ship in the agent artifact.
 const TOKEN_USAGE_LOG_PATHS = ["sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl"];
-const MODEL_ROUTING_LOG_PATHS = ["sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", "sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl", "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl"];
 // AWF writes routing-learning selection receipts to adaptive-selection.jsonl inside
 // its masked logs/audit directories; legacy firewall-audit-logs is agent-writable and excluded.
 const PROTECTED_RECEIPT_PATHS = ["sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl"];
@@ -256,8 +255,9 @@ function readAgentTokenUsageModels(ghAwDir) {
 
 function readFirewallProxyRecords(ghAwDir, relativePaths, predicate, env = process.env) {
   const path = require("path");
-  for (const root of firewallLogRoots(ghAwDir, env)) {
-    for (const relativePath of relativePaths) {
+  const roots = firewallLogRoots(ghAwDir, env);
+  for (const relativePath of relativePaths) {
+    for (const root of roots) {
       const records = [];
       try {
         for (const record of readJsonlFile(path.join(root, relativePath))) {
@@ -275,7 +275,15 @@ function readFirewallProxyRecords(ghAwDir, relativePaths, predicate, env = proce
 const isModelRoutingRecord = record => typeof record?._schema === "string" && record._schema.startsWith("model-routing/");
 
 function readModelRoutingProxyRecords(ghAwDir, env = process.env) {
-  return readFirewallProxyRecords(ghAwDir, MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env);
+  const protectedRecords = readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env);
+  if (protectedRecords.length > 0) return protectedRecords;
+  const path = require("path");
+  const fs = require("fs");
+  const roots = firewallLogRoots(ghAwDir, env);
+  if (PROTECTED_MODEL_ROUTING_LOG_PATHS.some(rel => roots.some(root => fs.existsSync(path.join(root, rel))))) {
+    return [];
+  }
+  return readFirewallProxyRecords(ghAwDir, ["sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl"], isModelRoutingRecord, env);
 }
 
 function isLegacyEndpointOnlyDeviation(schema) {
@@ -398,20 +406,19 @@ function selectionPairFromRecord(selection) {
 }
 
 /**
- * Resolve selection_source and fallback_reason from protected AWF selection records
- * (or aw_info.json fallback), independently of whether runner routing status is set.
+ * Resolve selection_source and fallback_reason strictly from protected AWF selection records
+ * (never aw_info.json or agent-writable firewall-audit-logs), matching §10.3.2.
  *
- * @param {{ infoPath?: string, ghAwDir?: string, env?: Record<string, string | undefined> }} [options]
+ * @param {{ ghAwDir?: string, env?: Record<string, string | undefined> }} [options]
  * @returns {{ selection_source: string, fallback_reason?: string } | null}
  */
-function resolveRoutingSelectionProvenance({ infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp/gh-aw"}/aw_info.json`, ghAwDir = process.env.GH_AW_TMP_DIR || "/tmp/gh-aw", env = process.env } = {}) {
+function resolveRoutingSelectionProvenance({ ghAwDir = process.env.GH_AW_TMP_DIR || "/tmp/gh-aw", env = process.env } = {}) {
   const proxySelection = readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env)
     .filter(record => record.stage === "selection")
     .at(-1);
-  const runnerRouting = resolveEffectiveModel(infoPath, "agent", env).routing ?? {};
-  const selectionSource = firstAllowed(ROUTING_SELECTION_SOURCES, proxySelection?.selection_source, proxySelection?.selectionSource, runnerRouting.selection_source);
+  const selectionSource = firstAllowed(ROUTING_SELECTION_SOURCES, proxySelection?.selection_source, proxySelection?.selectionSource);
   if (!selectionSource) return null;
-  const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(proxySelection?.fallback_reason, proxySelection?.fallbackReason, runnerRouting.fallback_reason) : "";
+  const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(proxySelection?.fallback_reason, proxySelection?.fallbackReason) : "";
   return { selection_source: selectionSource, ...(fallbackReason ? { fallback_reason: fallbackReason } : {}) };
 }
 
