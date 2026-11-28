@@ -157,8 +157,12 @@ func generateCacheMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 		} else {
 			fmt.Fprintf(builder, "      - name: Commit cache-memory changes (%s)\n", cache.ID)
 		}
-		// Run even when agent fails so that partial work is still recorded.
-		builder.WriteString("        if: always()\n")
+		// Record partial work after agent failure only if cache validation succeeded.
+		if cacheHasValidationStep(cache) {
+			builder.WriteString("        if: always() && steps." + cacheMemoryValidationStepID(cache.ID) + ".outcome == 'success'\n")
+		} else {
+			builder.WriteString("        if: always()\n")
+		}
 		builder.WriteString("        env:\n")
 		fmt.Fprintf(builder, "          GH_AW_CACHE_DIR: %s\n", cacheDir)
 		builder.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh\"\n")

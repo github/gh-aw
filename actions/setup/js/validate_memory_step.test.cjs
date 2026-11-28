@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { execFileSync } from "child_process";
 import { getRepoMemoryBaselinePath, getValidationMarkerPath } from "./memory_custom_validation.cjs";
 import { checkRepoMemoryBaseline, validateMemoryStep, validateRepoMemoryBaseline } from "./validate_memory_step.cjs";
 
@@ -217,5 +218,37 @@ describe("validateMemoryStep", () => {
     expect(messages).toContain('warning: Ignored 1 ineligible file(s) before validation/upload:\n  - notes.json.new (disallowed extension ".new")');
     expect(fs.existsSync(path.join(tempDir, "notes.json"))).toBe(true);
     expect(fs.existsSync(path.join(tempDir, "notes.json.new"))).toBe(false);
+  });
+
+  it.each([
+    ['[".json"]', false],
+    ["[]", true],
+  ])("commits the filtered cache with allowed extensions %s", (extensions, keepText) => {
+    delete process.env.VALIDATION_SCRIPT_B64;
+    process.env.ALLOWED_EXTENSIONS = extensions;
+    const git = (...args) => execFileSync("git", ["-C", tempDir, ...args], { encoding: "utf8" });
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    fs.writeFileSync(path.join(tempDir, "old.txt"), "old");
+    git("add", "old.txt");
+    git("commit", "-qm", "initial");
+    fs.writeFileSync(path.join(tempDir, "old.txt"), "changed");
+    fs.writeFileSync(path.join(tempDir, "new.txt"), "new");
+    fs.writeFileSync(path.join(tempDir, "state.json"), "{}");
+    const core = { info: () => {}, warning: () => {}, error: () => {}, setFailed: () => {} };
+
+    expect(validateMemoryStep(core, { kind: "cache" })).toBe(true);
+    execFileSync("bash", [path.join(__dirname, "../sh/commit_cache_memory_git.sh")], {
+      env: { ...process.env, GH_AW_CACHE_DIR: tempDir, GITHUB_RUN_ID: "test" },
+    });
+
+    const files = git("ls-tree", "-r", "--name-only", "HEAD").trim().split("\n");
+    expect(files).toContain("state.json");
+    expect(files.includes("old.txt")).toBe(keepText);
+    expect(files.includes("new.txt")).toBe(keepText);
+    expect(git("show", "HEAD^:old.txt")).toBe("old");
+    expect(git("log", "--all", "--format=%s", "-Schanged", "--", "old.txt").trim()).toBe(keepText ? "run-test" : "");
+    expect(git("log", "--all", "--format=%s", "-Snew", "--", "new.txt").trim()).toBe(keepText ? "run-test" : "");
   });
 });

@@ -14,7 +14,9 @@ The cache-memory system restores files from a prior agent run into a working dir
 
 ### Decision
 
-We will extend the existing `setup_cache_memory_git.sh` shell script—which already runs in the correct position (after cache restore, before agent execution)—to perform two sanitization steps: (1) unconditionally strip execute bits from every working-tree file so planted executables cannot run, and (2) when `GH_AW_ALLOWED_EXTENSIONS` is configured (a colon-separated list passed by the Go code in `generateCacheMemoryGitSetupStep`), remove any file whose extension is not on the allowed list. This approach adds a zero-new-step security gate without restructuring workflow templates.
+We will extend the existing `setup_cache_memory_git.sh` shell script—which already runs in the correct position (after cache restore, before agent execution)—to perform two sanitization steps: (1) unconditionally strip execute bits from every working-tree file to prevent direct execution via execute permissions, and (2) when `GH_AW_ALLOWED_EXTENSIONS` is configured (a colon-separated list passed by the Go code in `generateCacheMemoryGitSetupStep`), remove any file whose extension is not on the allowed list. Stripping execute bits does not prevent execution through an interpreter. This approach adds a zero-new-step security gate without restructuring workflow templates.
+
+The permissive default is intentional and remains unchanged for compatibility with existing caches and workflows. `cache-memory: true`, configurations without `allowed-extensions`, and an explicit empty list all allow every file extension. Users must configure a nonempty allowlist to enable extension-based filtering.
 
 ### Alternatives Considered
 
@@ -37,7 +39,7 @@ The existing integrity and threat-detection pipeline could be trusted to catch m
 ### Consequences
 
 #### Positive
-- Eliminates a class of supply-chain-style attacks where a compromised prior run plants executable files in cache-memory.
+- Reduces the risk of direct execution of files planted in cache-memory by a compromised prior run.
 - The execute-bit strip provides unconditional defence even when no `allowed-extensions` list is configured.
 - Extension filtering allows teams to explicitly declare a minimal allowed surface area for cached files.
 - No additional workflow step is emitted; existing generated workflows are not structurally changed.
@@ -80,6 +82,8 @@ The existing integrity and threat-detection pipeline could be trusted to catch m
 5. If `GH_AW_ALLOWED_EXTENSIONS` contains any non-empty entry without a leading dot, implementations **SHOULD** emit a warning identifying the malformed entry before continuing with any fallback or filtering behavior.
 
 ### Go-to-Shell Configuration Contract
+
+The default `allowed-extensions` list **MUST** be empty (all extensions allowed), including for `cache-memory: true` and configurations that omit the field or explicitly set `allowed-extensions: []`.
 
 1. The Go code in `generateCacheMemoryGitSetupStep` **MUST** emit `GH_AW_ALLOWED_EXTENSIONS` as an environment variable to the git-setup step when `cache.AllowedExtensions` is non-empty.
 2. The env-var value **MUST** be the `AllowedExtensions` slice joined with `:` as separator.
