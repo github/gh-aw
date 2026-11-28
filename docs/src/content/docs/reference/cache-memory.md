@@ -60,7 +60,7 @@ tools:
 ---
 ```
 
-When a nonempty allowlist is configured, files with disallowed extensions are removed with a warning before persistence; they do not cause validation failures.
+When a nonempty allowlist is configured, files with disallowed extensions are removed from the working tree with a warning before persistence; they do not cause validation failures. The post-agent Git commit happens before this removal, so disallowed file contents can still be retained in the persisted Git history. The allowlist does not scrub existing history or guarantee that disallowed contents are absent from the cache or its artifacts.
 
 When a cache is restored for agent execution, gh-aw strips execute bits from restored working-tree files regardless of the allowlist. It removes disallowed file types before the agent can read them only when a nonempty allowlist is configured; otherwise, files of any extension remain available. Stripping execute bits does not prevent an interpreter from executing a cached script. See [ADR-26587](https://github.com/github/gh-aw/blob/main/docs/adr/26587-pre-agent-cache-memory-working-tree-sanitization.md) for the pre-agent sanitization contract behind `allowed-extensions`.
 
