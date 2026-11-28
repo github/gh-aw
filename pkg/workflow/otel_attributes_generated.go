@@ -3,427 +3,441 @@
 package workflow
 
 const (
-	OTelAttrGhAwSessionEventType                    = "gh-aw.session.event_type"
-	OTelAttrGhAwSessionCompactVersion               = "gh-aw.session.compact.version"
-	OTelAttrGhAwSessionOversizedLines               = "gh-aw.session.oversized_lines"
-	OTelAttrGhAwSessionScanTruncated                = "gh-aw.session.scan_truncated"
-	OTelAttrGhAwSessionIncludedEvents               = "gh-aw.session.included_events"
-	OTelAttrGhAwSessionOmittedEvents                = "gh-aw.session.omitted_events"
-	OTelAttrGhAwSessionTruncated                    = "gh-aw.session.truncated"
-	OTelAttrGhAwSessionUntimedEvents                = "gh-aw.session.untimed_events"
-	OTelAttrGhAwDurableParentRunID                  = "gh-aw.durable.parent_run_id"
-	OTelAttrGhAwWorkingSetCumulativeInputTokens     = "gh-aw.working_set.cumulative_input_tokens"
-	OTelAttrGhAwWorkingSetInvocations               = "gh-aw.working_set.invocations"
-	OTelAttrGhAwWorkingSetPeakInputTokens           = "gh-aw.working_set.peak_input_tokens"
-	OTelAttrGhAwWorkingSetRebuildExcessTokens       = "gh-aw.working_set.rebuild_excess_tokens"
-	OTelAttrGhAwSafeOutputGatePhase                 = "gh-aw.safe_output.gate.phase"
-	OTelAttrGhAwSafeOutputGateState                 = "gh-aw.safe_output.gate.state"
-	OTelAttrGhAwSafeOutputGateReasonCode            = "gh-aw.safe_output.gate.reason_code"
-	OTelAttrGhAwSafeOutputGateExecutor              = "gh-aw.safe_output.gate.executor"
-	OTelAttrGhAwSafeOutputGateBinding               = "gh-aw.safe_output.gate.binding"
-	OTelAttrGhAwSafeOutputGateRequirementSource     = "gh-aw.safe_output.gate.requirement_source"
-	OTelAttrGhAwWorkQueueOperation                  = "gh-aw.work_queue.operation"
-	OTelAttrGhAwWorkQueuePublicationAttempts        = "gh-aw.work_queue.publication.attempts"
-	OTelAttrGhAwWorkQueuePublicationConflict        = "gh-aw.work_queue.publication.conflict"
-	OTelAttrGhAwWorkQueuePublicationAmbiguous       = "gh-aw.work_queue.publication.ambiguous"
-	OTelAttrGhAwWorkQueuePublicationCommits         = "gh-aw.work_queue.publication.commits"
-	OTelAttrGhAwWorkQueuePublicationRecovered       = "gh-aw.work_queue.publication.recovered"
-	OTelAttrGhAwWorkQueueRequestKind                = "gh-aw.work_queue.request.kind"
-	OTelAttrGhAwWorkQueueReason                     = "gh-aw.work_queue.reason"
-	OTelAttrGhAwWorkQueueOutcome                    = "gh-aw.work_queue.outcome"
-	OTelAttrGhAwWorkQueueErrorType                  = "gh-aw.work_queue.error.type"
-	OTelAttrGhAwWorkQueueQueueID                    = "gh-aw.work_queue.queue.id"
-	OTelAttrGhAwWorkQueueSnapshotPresent            = "gh-aw.work_queue.snapshot.present"
-	OTelAttrGhAwWorkQueueWorkTotal                  = "gh-aw.work_queue.work.total"
-	OTelAttrGhAwWorkQueueWorkAvailable              = "gh-aw.work_queue.work.available"
-	OTelAttrGhAwWorkQueueWorkClaimed                = "gh-aw.work_queue.work.claimed"
-	OTelAttrGhAwWorkQueueWorkCompleted              = "gh-aw.work_queue.work.completed"
-	OTelAttrGhAwWorkQueueWorkCancelled              = "gh-aw.work_queue.work.cancelled"
-	OTelAttrGhAwWorkQueueClaimsOpen                 = "gh-aw.work_queue.claims.open"
-	OTelAttrGhAwWorkQueueDispatchesReserved         = "gh-aw.work_queue.dispatches.reserved"
-	OTelAttrGhAwWorkQueueDispatchesStarted          = "gh-aw.work_queue.dispatches.started"
-	OTelAttrGhAwWorkQueueDispatchesBound            = "gh-aw.work_queue.dispatches.bound"
-	OTelAttrGhAwWorkQueueCommittedWork              = "gh-aw.work_queue.committed.Work"
-	OTelAttrGhAwWorkQueueCommittedClaim             = "gh-aw.work_queue.committed.Claim"
-	OTelAttrGhAwWorkQueueCommittedDispatch          = "gh-aw.work_queue.committed.Dispatch"
-	OTelAttrGhAwWorkQueueCommittedBound             = "gh-aw.work_queue.committed.Bound"
-	OTelAttrGhAwWorkQueueCommittedCompletion        = "gh-aw.work_queue.committed.Completion"
-	OTelAttrGhAwWorkQueueCommittedClaimCancellation = "gh-aw.work_queue.committed.ClaimCancellation"
-	OTelAttrGhAwWorkQueueCommittedWorkCancellation  = "gh-aw.work_queue.committed.WorkCancellation"
-	OTelAttrGhAwWorkQueueCommittedRelease           = "gh-aw.work_queue.committed.Release"
-	OTelAttrDeploymentEnvironment                   = "deployment.environment"
-	OTelAttrCicdPipelineName                        = "cicd.pipeline.name"
-	OTelAttrCicdPipelineRunID                       = "cicd.pipeline.run.id"
-	OTelAttrCicdPipelineRunUrlFull                  = "cicd.pipeline.run.url.full"
-	OTelAttrCicdPipelineTaskName                    = "cicd.pipeline.task.name"
-	OTelAttrDeploymentEnvironmentName               = "deployment.environment.name"
-	OTelAttrErrorType                               = "error.type"
-	OTelAttrExceptionMessage                        = "exception.message"
-	OTelAttrExceptionType                           = "exception.type"
-	OTelAttrGenAiAgentName                          = "gen_ai.agent.name"
-	OTelAttrGenAiOperationName                      = "gen_ai.operation.name"
-	OTelAttrGenAiProviderName                       = "gen_ai.provider.name"
-	OTelAttrGenAiRequestModel                       = "gen_ai.request.model"
-	OTelAttrGenAiResponseFinishReasons              = "gen_ai.response.finish_reasons"
-	OTelAttrGenAiResponseModel                      = "gen_ai.response.model"
-	OTelAttrGenAiSystem                             = "gen_ai.system"
-	OTelAttrGenAiUsageCacheCreationInputTokens      = "gen_ai.usage.cache_creation.input_tokens"
-	OTelAttrGenAiUsageCacheReadInputTokens          = "gen_ai.usage.cache_read.input_tokens"
-	OTelAttrGenAiUsageCacheWriteInputTokens         = "gen_ai.usage.cache_write.input_tokens"
-	OTelAttrGenAiUsageInputTokens                   = "gen_ai.usage.input_tokens"
-	OTelAttrGenAiUsageOutputTokens                  = "gen_ai.usage.output_tokens"
-	OTelAttrGenAiUsageTotalTokens                   = "gen_ai.usage.total_tokens"
-	OTelAttrGenAiTokenModality                      = "gen_ai.token.modality"
-	OTelAttrGenAiWorkflowName                       = "gen_ai.workflow.name"
-	OTelAttrServerAddress                           = "server.address"
-	OTelAttrVcsProviderName                         = "vcs.provider.name"
-	OTelAttrVcsRefHeadName                          = "vcs.ref.head.name"
-	OTelAttrVcsRefHeadRevision                      = "vcs.ref.head.revision"
-	OTelAttrVcsRepositoryUrlFull                    = "vcs.repository.url.full"
-	OTelAttrGhAwActionMinutes                       = "gh-aw.action_minutes"
-	OTelAttrGhAwAgentConclusion                     = "gh-aw.agent.conclusion"
-	OTelAttrGhAwAgentExecutionExitCode              = "gh-aw.agent.execution.exit_code"
-	OTelAttrGhAwAiCreditsRateLimitError             = "gh-aw.ai_credits_rate_limit_error"
-	OTelAttrGhAwAic                                 = "gh-aw.aic"
-	OTelAttrGhAwAwfVersion                          = "gh-aw.awf.version"
-	OTelAttrGhAwAwmgVersion                         = "gh-aw.awmg.version"
-	OTelAttrGhAwCliVersion                          = "gh-aw.cli.version"
-	OTelAttrGhAwDeploymentState                     = "gh-aw.deployment.state"
-	OTelAttrGhAwDetectionConclusion                 = "gh-aw.detection.conclusion"
-	OTelAttrGhAwDetectionReason                     = "gh-aw.detection.reason"
-	OTelAttrGhAwEpisodeID                           = "gh-aw.episode.id"
-	OTelAttrGhAwEpisodeKind                         = "gh-aw.episode.kind"
-	OTelAttrGhAwErrorNestedCount                    = "gh-aw.error.count"
-	OTelAttrGhAwErrorMessages                       = "gh-aw.error.messages"
-	OTelAttrGhAwErrorCount                          = "gh-aw.error_count"
-	OTelAttrGhAwEvalAnswer                          = "gh-aw.eval.answer"
-	OTelAttrGhAwEvalID                              = "gh-aw.eval.id"
-	OTelAttrGhAwEvalModel                           = "gh-aw.eval.model"
-	OTelAttrGhAwEvalsCount                          = "gh-aw.evals.count"
-	OTelAttrGhAwEvalsNo                             = "gh-aw.evals.no"
-	OTelAttrGhAwEvalsReasonCode                     = "gh-aw.evals.reason_code"
-	OTelAttrGhAwEvalsStatus                         = "gh-aw.evals.status"
-	OTelAttrGhAwEvalsUnknown                        = "gh-aw.evals.unknown"
-	OTelAttrGhAwEvalsYes                            = "gh-aw.evals.yes"
-	OTelAttrGhAwEventName                           = "gh-aw.event_name"
-	OTelAttrGhAwExperiments                         = "gh-aw.experiments"
-	OTelAttrGhAwParallelExperimentID                = "gh-aw.parallel_experiment.id"
-	OTelAttrGhAwParallelExperimentName              = "gh-aw.parallel_experiment.name"
-	OTelAttrGhAwParallelExperimentVariant           = "gh-aw.parallel_experiment.variant"
-	OTelAttrGhAwFailureCategories                   = "gh-aw.failure.categories"
-	OTelAttrGhAwFirewallAllowedRequests             = "gh-aw.firewall.allowed_requests"
-	OTelAttrGhAwFirewallBlockedRequests             = "gh-aw.firewall.blocked_requests"
-	OTelAttrGhAwFirewallRequests                    = "gh-aw.firewall.requests"
-	OTelAttrGhAwFrontmatterBodyModified             = "gh-aw.frontmatter.body_modified"
-	OTelAttrGhAwFrontmatterEmoji                    = "gh-aw.frontmatter.emoji"
-	OTelAttrGhAwFrontmatterSource                   = "gh-aw.frontmatter.source"
-	OTelAttrGhAwGitHubRateLimitLimit                = "gh-aw.github.rate_limit.limit"
-	OTelAttrGhAwGitHubRateLimitRemaining            = "gh-aw.github.rate_limit.remaining"
-	OTelAttrGhAwGitHubRateLimitReset                = "gh-aw.github.rate_limit.reset"
-	OTelAttrGhAwGitHubRateLimitResource             = "gh-aw.github.rate_limit.resource"
-	OTelAttrGhAwGitHubRateLimitUsed                 = "gh-aw.github.rate_limit.used"
-	OTelAttrGhAwGraderID                            = "gh-aw.grader.id"
-	OTelAttrGhAwGraderName                          = "gh-aw.grader.name"
-	OTelAttrGhAwGraderPassed                        = "gh-aw.grader.passed"
-	OTelAttrGhAwGraderSeverity                      = "gh-aw.grader.severity"
-	OTelAttrGhAwGraderSource                        = "gh-aw.grader.source"
-	OTelAttrGhAwGraderStatus                        = "gh-aw.grader.status"
-	OTelAttrGhAwGraderUnit                          = "gh-aw.grader.unit"
-	OTelAttrGhAwGraderValue                         = "gh-aw.grader.value"
-	OTelAttrGhAwGradersCount                        = "gh-aw.graders.count"
-	OTelAttrGhAwGradersErrors                       = "gh-aw.graders.errors"
-	OTelAttrGhAwGradersFailed                       = "gh-aw.graders.failed"
-	OTelAttrGhAwGradersOther                        = "gh-aw.graders.other"
-	OTelAttrGhAwGradersPassed                       = "gh-aw.graders.passed"
-	OTelAttrGhAwGradersUnavailable                  = "gh-aw.graders.unavailable"
-	OTelAttrGhAwHarnessAttempts                     = "gh-aw.harness.attempts"
-	OTelAttrGhAwHarnessRetryReasons                 = "gh-aw.harness.retry_reasons"
-	OTelAttrGhAwHopID                               = "gh-aw.hop.id"
-	OTelAttrGhAwHopParentID                         = "gh-aw.hop.parent_id"
-	OTelAttrGhAwIntegrityFilteredEvents             = "gh-aw.integrity.filtered_events"
-	OTelAttrGhAwJobName                             = "gh-aw.job.name"
-	OTelAttrGhAwMaxAiCredits                        = "gh-aw.max_ai_credits"
-	OTelAttrGhAwMaxAiCreditsExceeded                = "gh-aw.max_ai_credits_exceeded"
-	OTelAttrGhAwMcpFailedToolCalls                  = "gh-aw.mcp.failed_tool_calls"
-	OTelAttrGhAwMcpInputBytes                       = "gh-aw.mcp.input_bytes"
-	OTelAttrGhAwMcpMaxInputBytes                    = "gh-aw.mcp.max_input_bytes"
-	OTelAttrGhAwMcpMaxOutputBytes                   = "gh-aw.mcp.max_output_bytes"
-	OTelAttrGhAwMcpOutputBytes                      = "gh-aw.mcp.output_bytes"
-	OTelAttrGhAwMcpToolCalls                        = "gh-aw.mcp.tool_calls"
-	OTelAttrGhAwModelEffort                         = "gh-aw.model.effort"
-	OTelAttrGhAwModelRequested                      = "gh-aw.model.requested"
-	OTelAttrGhAwModelRoutingClassifierAic           = "gh-aw.model_routing.classifier_aic"
-	OTelAttrGhAwModelRoutingComplexity              = "gh-aw.model_routing.complexity"
-	OTelAttrGhAwModelRoutingDegraded                = "gh-aw.model_routing.degraded"
-	OTelAttrGhAwModelRoutingDeviatedRequests        = "gh-aw.model_routing.deviated_requests"
-	OTelAttrGhAwModelRoutingFailureCode             = "gh-aw.model_routing.failure_code"
-	OTelAttrGhAwModelRoutingMode                    = "gh-aw.model_routing.mode"
-	OTelAttrGhAwModelRoutingObjective               = "gh-aw.model_routing.objective"
-	OTelAttrGhAwModelRoutingObservationOutcome      = "gh-aw.model_routing.observation.outcome"
-	OTelAttrGhAwModelRoutingObservationSkipReason   = "gh-aw.model_routing.observation.skip_reason"
-	OTelAttrGhAwModelRoutingRouterVersion           = "gh-aw.model_routing.router_version"
-	OTelAttrGhAwModelRoutingScope                   = "gh-aw.model_routing.scope"
-	OTelAttrGhAwModelRoutingStatus                  = "gh-aw.model_routing.status"
-	OTelAttrGhAwModelRoutingTaskType                = "gh-aw.model_routing.task_type"
-	OTelAttrGhAwOriginEvent                         = "gh-aw.origin.event"
-	OTelAttrGhAwOtlpExportErrorDetails              = "gh-aw.otlp.export_error_details"
-	OTelAttrGhAwOtlpExportErrors                    = "gh-aw.otlp.export_errors"
-	OTelAttrGhAwOutputItemCount                     = "gh-aw.output.item_count"
-	OTelAttrGhAwOutputItemTypes                     = "gh-aw.output.item_types"
-	OTelAttrGhAwPermissionDeniedCount               = "gh-aw.permission_denied_count"
-	OTelAttrGhAwRootRepo                            = "gh-aw.root.repo"
-	OTelAttrGhAwRootWorkflowID                      = "gh-aw.root.workflow_id"
-	OTelAttrGhAwRunActor                            = "gh-aw.run.actor"
-	OTelAttrGhAwRunAttempt                          = "gh-aw.run.attempt"
-	OTelAttrGhAwRunStatus                           = "gh-aw.run.status"
-	OTelAttrGhAwStaged                              = "gh-aw.staged"
-	OTelAttrGhAwSteeringEventCount                  = "gh-aw.steering_event_count"
-	OTelAttrGhAwTrackerID                           = "gh-aw.tracker.id"
-	OTelAttrGhAwTriggerCommentID                    = "gh-aw.trigger.comment_id"
-	OTelAttrGhAwTriggerItemNumber                   = "gh-aw.trigger.item_number"
-	OTelAttrGhAwTriggerItemType                     = "gh-aw.trigger.item_type"
-	OTelAttrGhAwTriggerLabel                        = "gh-aw.trigger.label"
-	OTelAttrGhAwTurns                               = "gh-aw.turns"
-	OTelAttrGhAwWarningCount                        = "gh-aw.warning_count"
-	OTelAttrGhAwWorkflowCallID                      = "gh-aw.workflow_call.id"
-	OTelAttrGhAwWorkflowCallParentID                = "gh-aw.workflow_call.parent_id"
-	OTelAttrGhAwWorkflowRunConclusion               = "gh-aw.workflow_run.conclusion"
-	OTelAttrGhAwWorkingSetMeasurementState          = "gh-aw.working_set.measurement_state"
-	OTelAttrGhAwWorkingSetRebuildFactor             = "gh-aw.working_set.rebuild_factor"
-	OTelAttrGitHubActionsRunUrl                     = "github.actions.run_url"
-	OTelAttrGitHubActorID                           = "github.actor_id"
-	OTelAttrGitHubEventName                         = "github.event_name"
-	OTelAttrGitHubHeadRef                           = "github.head_ref"
-	OTelAttrGitHubJob                               = "github.job"
-	OTelAttrGitHubRef                               = "github.ref"
-	OTelAttrGitHubRefName                           = "github.ref_name"
-	OTelAttrGitHubRepository                        = "github.repository"
-	OTelAttrGitHubRunAttempt                        = "github.run_attempt"
-	OTelAttrGitHubSha                               = "github.sha"
-	OTelAttrGitHubWorkflowRef                       = "github.workflow_ref"
-	OTelAttrRunnerArch                              = "runner.arch"
-	OTelAttrRunnerEnvironment                       = "runner.environment"
-	OTelAttrRunnerName                              = "runner.name"
-	OTelAttrRunnerOs                                = "runner.os"
-	OTelAttrServiceName                             = "service.name"
-	OTelAttrServiceVersion                          = "service.version"
-	OTelAttrWorkflowName                            = "gh-aw.workflow.name"
-	OTelAttrRepository                              = "gh-aw.repository"
-	OTelAttrRunID                                   = "gh-aw.run.id"
-	OTelAttrGitHubRunID                             = "github.run_id"
-	OTelAttrEngineID                                = "gh-aw.engine.id"
+	OTelAttrGhAwSessionEventType                     = "gh-aw.session.event_type"
+	OTelAttrGhAwSessionCompactVersion                = "gh-aw.session.compact.version"
+	OTelAttrGhAwSessionOversizedLines                = "gh-aw.session.oversized_lines"
+	OTelAttrGhAwSessionScanTruncated                 = "gh-aw.session.scan_truncated"
+	OTelAttrGhAwSessionIncludedEvents                = "gh-aw.session.included_events"
+	OTelAttrGhAwSessionOmittedEvents                 = "gh-aw.session.omitted_events"
+	OTelAttrGhAwSessionTruncated                     = "gh-aw.session.truncated"
+	OTelAttrGhAwSessionUntimedEvents                 = "gh-aw.session.untimed_events"
+	OTelAttrGhAwDurableParentRunID                   = "gh-aw.durable.parent_run_id"
+	OTelAttrGhAwWorkingSetCumulativeInputTokens      = "gh-aw.working_set.cumulative_input_tokens"
+	OTelAttrGhAwWorkingSetInvocations                = "gh-aw.working_set.invocations"
+	OTelAttrGhAwWorkingSetPeakInputTokens            = "gh-aw.working_set.peak_input_tokens"
+	OTelAttrGhAwWorkingSetRebuildExcessTokens        = "gh-aw.working_set.rebuild_excess_tokens"
+	OTelAttrGhAwSafeOutputGatePhase                  = "gh-aw.safe_output.gate.phase"
+	OTelAttrGhAwSafeOutputGateState                  = "gh-aw.safe_output.gate.state"
+	OTelAttrGhAwSafeOutputGateReasonCode             = "gh-aw.safe_output.gate.reason_code"
+	OTelAttrGhAwSafeOutputGateExecutor               = "gh-aw.safe_output.gate.executor"
+	OTelAttrGhAwSafeOutputGateBinding                = "gh-aw.safe_output.gate.binding"
+	OTelAttrGhAwSafeOutputGateRequirementSource      = "gh-aw.safe_output.gate.requirement_source"
+	OTelAttrGhAwWorkQueueOperation                   = "gh-aw.work_queue.operation"
+	OTelAttrGhAwWorkQueuePublicationAttempts         = "gh-aw.work_queue.publication.attempts"
+	OTelAttrGhAwWorkQueuePublicationConflict         = "gh-aw.work_queue.publication.conflict"
+	OTelAttrGhAwWorkQueuePublicationAmbiguous        = "gh-aw.work_queue.publication.ambiguous"
+	OTelAttrGhAwWorkQueuePublicationCommits          = "gh-aw.work_queue.publication.commits"
+	OTelAttrGhAwWorkQueuePublicationRecovered        = "gh-aw.work_queue.publication.recovered"
+	OTelAttrGhAwWorkQueueRequestKind                 = "gh-aw.work_queue.request.kind"
+	OTelAttrGhAwWorkQueueReason                      = "gh-aw.work_queue.reason"
+	OTelAttrGhAwWorkQueueOutcome                     = "gh-aw.work_queue.outcome"
+	OTelAttrGhAwWorkQueueErrorType                   = "gh-aw.work_queue.error.type"
+	OTelAttrGhAwWorkQueueQueueID                     = "gh-aw.work_queue.queue.id"
+	OTelAttrGhAwWorkQueueSnapshotPresent             = "gh-aw.work_queue.snapshot.present"
+	OTelAttrGhAwWorkQueueWorkTotal                   = "gh-aw.work_queue.work.total"
+	OTelAttrGhAwWorkQueueWorkAvailable               = "gh-aw.work_queue.work.available"
+	OTelAttrGhAwWorkQueueWorkClaimed                 = "gh-aw.work_queue.work.claimed"
+	OTelAttrGhAwWorkQueueWorkCompleted               = "gh-aw.work_queue.work.completed"
+	OTelAttrGhAwWorkQueueWorkCancelled               = "gh-aw.work_queue.work.cancelled"
+	OTelAttrGhAwWorkQueueClaimsOpen                  = "gh-aw.work_queue.claims.open"
+	OTelAttrGhAwWorkQueueDispatchesReserved          = "gh-aw.work_queue.dispatches.reserved"
+	OTelAttrGhAwWorkQueueDispatchesStarted           = "gh-aw.work_queue.dispatches.started"
+	OTelAttrGhAwWorkQueueDispatchesBound             = "gh-aw.work_queue.dispatches.bound"
+	OTelAttrGhAwWorkQueueCommittedWork               = "gh-aw.work_queue.committed.Work"
+	OTelAttrGhAwWorkQueueCommittedClaim              = "gh-aw.work_queue.committed.Claim"
+	OTelAttrGhAwWorkQueueCommittedDispatch           = "gh-aw.work_queue.committed.Dispatch"
+	OTelAttrGhAwWorkQueueCommittedBound              = "gh-aw.work_queue.committed.Bound"
+	OTelAttrGhAwWorkQueueCommittedCompletion         = "gh-aw.work_queue.committed.Completion"
+	OTelAttrGhAwWorkQueueCommittedClaimCancellation  = "gh-aw.work_queue.committed.ClaimCancellation"
+	OTelAttrGhAwWorkQueueCommittedWorkCancellation   = "gh-aw.work_queue.committed.WorkCancellation"
+	OTelAttrGhAwWorkQueueCommittedRelease            = "gh-aw.work_queue.committed.Release"
+	OTelAttrDeploymentEnvironment                    = "deployment.environment"
+	OTelAttrCicdPipelineName                         = "cicd.pipeline.name"
+	OTelAttrCicdPipelineRunID                        = "cicd.pipeline.run.id"
+	OTelAttrCicdPipelineRunUrlFull                   = "cicd.pipeline.run.url.full"
+	OTelAttrCicdPipelineTaskName                     = "cicd.pipeline.task.name"
+	OTelAttrDeploymentEnvironmentName                = "deployment.environment.name"
+	OTelAttrErrorType                                = "error.type"
+	OTelAttrExceptionMessage                         = "exception.message"
+	OTelAttrExceptionType                            = "exception.type"
+	OTelAttrGenAiAgentName                           = "gen_ai.agent.name"
+	OTelAttrGenAiOperationName                       = "gen_ai.operation.name"
+	OTelAttrGenAiProviderName                        = "gen_ai.provider.name"
+	OTelAttrGenAiRequestModel                        = "gen_ai.request.model"
+	OTelAttrGenAiResponseFinishReasons               = "gen_ai.response.finish_reasons"
+	OTelAttrGenAiResponseModel                       = "gen_ai.response.model"
+	OTelAttrGenAiSystem                              = "gen_ai.system"
+	OTelAttrGenAiUsageCacheCreationInputTokens       = "gen_ai.usage.cache_creation.input_tokens"
+	OTelAttrGenAiUsageCacheReadInputTokens           = "gen_ai.usage.cache_read.input_tokens"
+	OTelAttrGenAiUsageCacheWriteInputTokens          = "gen_ai.usage.cache_write.input_tokens"
+	OTelAttrGenAiUsageInputTokens                    = "gen_ai.usage.input_tokens"
+	OTelAttrGenAiUsageOutputTokens                   = "gen_ai.usage.output_tokens"
+	OTelAttrGenAiUsageTotalTokens                    = "gen_ai.usage.total_tokens"
+	OTelAttrGenAiTokenModality                       = "gen_ai.token.modality"
+	OTelAttrGenAiWorkflowName                        = "gen_ai.workflow.name"
+	OTelAttrServerAddress                            = "server.address"
+	OTelAttrVcsProviderName                          = "vcs.provider.name"
+	OTelAttrVcsRefHeadName                           = "vcs.ref.head.name"
+	OTelAttrVcsRefHeadRevision                       = "vcs.ref.head.revision"
+	OTelAttrVcsRepositoryUrlFull                     = "vcs.repository.url.full"
+	OTelAttrGhAwActionMinutes                        = "gh-aw.action_minutes"
+	OTelAttrGhAwAgentConclusion                      = "gh-aw.agent.conclusion"
+	OTelAttrGhAwAgentExecutionExitCode               = "gh-aw.agent.execution.exit_code"
+	OTelAttrGhAwAiCreditsRateLimitError              = "gh-aw.ai_credits_rate_limit_error"
+	OTelAttrGhAwAic                                  = "gh-aw.aic"
+	OTelAttrGhAwAwfVersion                           = "gh-aw.awf.version"
+	OTelAttrGhAwAwmgVersion                          = "gh-aw.awmg.version"
+	OTelAttrGhAwCliVersion                           = "gh-aw.cli.version"
+	OTelAttrGhAwDeploymentState                      = "gh-aw.deployment.state"
+	OTelAttrGhAwDetectionConclusion                  = "gh-aw.detection.conclusion"
+	OTelAttrGhAwDetectionReason                      = "gh-aw.detection.reason"
+	OTelAttrGhAwEpisodeID                            = "gh-aw.episode.id"
+	OTelAttrGhAwEpisodeKind                          = "gh-aw.episode.kind"
+	OTelAttrGhAwErrorNestedCount                     = "gh-aw.error.count"
+	OTelAttrGhAwErrorMessages                        = "gh-aw.error.messages"
+	OTelAttrGhAwErrorCount                           = "gh-aw.error_count"
+	OTelAttrGhAwEvalAnswer                           = "gh-aw.eval.answer"
+	OTelAttrGhAwEvalID                               = "gh-aw.eval.id"
+	OTelAttrGhAwEvalModel                            = "gh-aw.eval.model"
+	OTelAttrGhAwEvalsCount                           = "gh-aw.evals.count"
+	OTelAttrGhAwEvalsNo                              = "gh-aw.evals.no"
+	OTelAttrGhAwEvalsReasonCode                      = "gh-aw.evals.reason_code"
+	OTelAttrGhAwEvalsStatus                          = "gh-aw.evals.status"
+	OTelAttrGhAwEvalsUnknown                         = "gh-aw.evals.unknown"
+	OTelAttrGhAwEvalsYes                             = "gh-aw.evals.yes"
+	OTelAttrGhAwEventName                            = "gh-aw.event_name"
+	OTelAttrGhAwExperiments                          = "gh-aw.experiments"
+	OTelAttrGhAwParallelExperimentID                 = "gh-aw.parallel_experiment.id"
+	OTelAttrGhAwParallelExperimentName               = "gh-aw.parallel_experiment.name"
+	OTelAttrGhAwParallelExperimentVariant            = "gh-aw.parallel_experiment.variant"
+	OTelAttrGhAwFailureCategories                    = "gh-aw.failure.categories"
+	OTelAttrGhAwFirewallAllowedRequests              = "gh-aw.firewall.allowed_requests"
+	OTelAttrGhAwFirewallBlockedRequests              = "gh-aw.firewall.blocked_requests"
+	OTelAttrGhAwFirewallRequests                     = "gh-aw.firewall.requests"
+	OTelAttrGhAwFrontmatterBodyModified              = "gh-aw.frontmatter.body_modified"
+	OTelAttrGhAwFrontmatterEmoji                     = "gh-aw.frontmatter.emoji"
+	OTelAttrGhAwFrontmatterSource                    = "gh-aw.frontmatter.source"
+	OTelAttrGhAwGitHubRateLimitLimit                 = "gh-aw.github.rate_limit.limit"
+	OTelAttrGhAwGitHubRateLimitRemaining             = "gh-aw.github.rate_limit.remaining"
+	OTelAttrGhAwGitHubRateLimitReset                 = "gh-aw.github.rate_limit.reset"
+	OTelAttrGhAwGitHubRateLimitResource              = "gh-aw.github.rate_limit.resource"
+	OTelAttrGhAwGitHubRateLimitUsed                  = "gh-aw.github.rate_limit.used"
+	OTelAttrGhAwGraderID                             = "gh-aw.grader.id"
+	OTelAttrGhAwGraderName                           = "gh-aw.grader.name"
+	OTelAttrGhAwGraderPassed                         = "gh-aw.grader.passed"
+	OTelAttrGhAwGraderSeverity                       = "gh-aw.grader.severity"
+	OTelAttrGhAwGraderSource                         = "gh-aw.grader.source"
+	OTelAttrGhAwGraderStatus                         = "gh-aw.grader.status"
+	OTelAttrGhAwGraderUnit                           = "gh-aw.grader.unit"
+	OTelAttrGhAwGraderValue                          = "gh-aw.grader.value"
+	OTelAttrGhAwGradersCount                         = "gh-aw.graders.count"
+	OTelAttrGhAwGradersErrors                        = "gh-aw.graders.errors"
+	OTelAttrGhAwGradersFailed                        = "gh-aw.graders.failed"
+	OTelAttrGhAwGradersOther                         = "gh-aw.graders.other"
+	OTelAttrGhAwGradersPassed                        = "gh-aw.graders.passed"
+	OTelAttrGhAwGradersUnavailable                   = "gh-aw.graders.unavailable"
+	OTelAttrGhAwHarnessAttempts                      = "gh-aw.harness.attempts"
+	OTelAttrGhAwHarnessRetryReasons                  = "gh-aw.harness.retry_reasons"
+	OTelAttrGhAwHopID                                = "gh-aw.hop.id"
+	OTelAttrGhAwHopParentID                          = "gh-aw.hop.parent_id"
+	OTelAttrGhAwIntegrityFilteredEvents              = "gh-aw.integrity.filtered_events"
+	OTelAttrGhAwJobName                              = "gh-aw.job.name"
+	OTelAttrGhAwMaxAiCredits                         = "gh-aw.max_ai_credits"
+	OTelAttrGhAwMaxAiCreditsExceeded                 = "gh-aw.max_ai_credits_exceeded"
+	OTelAttrGhAwMcpFailedToolCalls                   = "gh-aw.mcp.failed_tool_calls"
+	OTelAttrGhAwMcpInputBytes                        = "gh-aw.mcp.input_bytes"
+	OTelAttrGhAwMcpMaxInputBytes                     = "gh-aw.mcp.max_input_bytes"
+	OTelAttrGhAwMcpMaxOutputBytes                    = "gh-aw.mcp.max_output_bytes"
+	OTelAttrGhAwMcpOutputBytes                       = "gh-aw.mcp.output_bytes"
+	OTelAttrGhAwMcpToolCalls                         = "gh-aw.mcp.tool_calls"
+	OTelAttrGhAwModelEffort                          = "gh-aw.model.effort"
+	OTelAttrGhAwModelRequested                       = "gh-aw.model.requested"
+	OTelAttrGhAwModelRoutingClassifierAic            = "gh-aw.model_routing.classifier_aic"
+	OTelAttrGhAwModelRoutingComplexity               = "gh-aw.model_routing.complexity"
+	OTelAttrGhAwModelRoutingDegraded                 = "gh-aw.model_routing.degraded"
+	OTelAttrGhAwModelRoutingDeviatedRequests         = "gh-aw.model_routing.deviated_requests"
+	OTelAttrGhAwModelRoutingFailureCode              = "gh-aw.model_routing.failure_code"
+	OTelAttrGhAwModelRoutingFallbackReason           = "gh-aw.model_routing.fallback_reason"
+	OTelAttrGhAwModelRoutingLearningExploreReason    = "gh-aw.model_routing.learning.explore_reason"
+	OTelAttrGhAwModelRoutingLearningMode             = "gh-aw.model_routing.learning.mode"
+	OTelAttrGhAwModelRoutingLearningReason           = "gh-aw.model_routing.learning.reason"
+	OTelAttrGhAwModelRoutingLearningRole             = "gh-aw.model_routing.learning.role"
+	OTelAttrGhAwModelRoutingLearningSelectionDiffers = "gh-aw.model_routing.learning.selection_differs"
+	OTelAttrGhAwModelRoutingMode                     = "gh-aw.model_routing.mode"
+	OTelAttrGhAwModelRoutingObjective                = "gh-aw.model_routing.objective"
+	OTelAttrGhAwModelRoutingObservationOutcome       = "gh-aw.model_routing.observation.outcome"
+	OTelAttrGhAwModelRoutingObservationSkipReason    = "gh-aw.model_routing.observation.skip_reason"
+	OTelAttrGhAwModelRoutingRouterVersion            = "gh-aw.model_routing.router_version"
+	OTelAttrGhAwModelRoutingScope                    = "gh-aw.model_routing.scope"
+	OTelAttrGhAwModelRoutingSelectionSource          = "gh-aw.model_routing.selection_source"
+	OTelAttrGhAwModelRoutingStatus                   = "gh-aw.model_routing.status"
+	OTelAttrGhAwModelRoutingTaskType                 = "gh-aw.model_routing.task_type"
+	OTelAttrGhAwOriginEvent                          = "gh-aw.origin.event"
+	OTelAttrGhAwOtlpExportErrorDetails               = "gh-aw.otlp.export_error_details"
+	OTelAttrGhAwOtlpExportErrors                     = "gh-aw.otlp.export_errors"
+	OTelAttrGhAwOutputItemCount                      = "gh-aw.output.item_count"
+	OTelAttrGhAwOutputItemTypes                      = "gh-aw.output.item_types"
+	OTelAttrGhAwPermissionDeniedCount                = "gh-aw.permission_denied_count"
+	OTelAttrGhAwRootRepo                             = "gh-aw.root.repo"
+	OTelAttrGhAwRootWorkflowID                       = "gh-aw.root.workflow_id"
+	OTelAttrGhAwRunActor                             = "gh-aw.run.actor"
+	OTelAttrGhAwRunAttempt                           = "gh-aw.run.attempt"
+	OTelAttrGhAwRunStatus                            = "gh-aw.run.status"
+	OTelAttrGhAwStaged                               = "gh-aw.staged"
+	OTelAttrGhAwSteeringEventCount                   = "gh-aw.steering_event_count"
+	OTelAttrGhAwTrackerID                            = "gh-aw.tracker.id"
+	OTelAttrGhAwTriggerCommentID                     = "gh-aw.trigger.comment_id"
+	OTelAttrGhAwTriggerItemNumber                    = "gh-aw.trigger.item_number"
+	OTelAttrGhAwTriggerItemType                      = "gh-aw.trigger.item_type"
+	OTelAttrGhAwTriggerLabel                         = "gh-aw.trigger.label"
+	OTelAttrGhAwTurns                                = "gh-aw.turns"
+	OTelAttrGhAwWarningCount                         = "gh-aw.warning_count"
+	OTelAttrGhAwWorkflowCallID                       = "gh-aw.workflow_call.id"
+	OTelAttrGhAwWorkflowCallParentID                 = "gh-aw.workflow_call.parent_id"
+	OTelAttrGhAwWorkflowRunConclusion                = "gh-aw.workflow_run.conclusion"
+	OTelAttrGhAwWorkingSetMeasurementState           = "gh-aw.working_set.measurement_state"
+	OTelAttrGhAwWorkingSetRebuildFactor              = "gh-aw.working_set.rebuild_factor"
+	OTelAttrGitHubActionsRunUrl                      = "github.actions.run_url"
+	OTelAttrGitHubActorID                            = "github.actor_id"
+	OTelAttrGitHubEventName                          = "github.event_name"
+	OTelAttrGitHubHeadRef                            = "github.head_ref"
+	OTelAttrGitHubJob                                = "github.job"
+	OTelAttrGitHubRef                                = "github.ref"
+	OTelAttrGitHubRefName                            = "github.ref_name"
+	OTelAttrGitHubRepository                         = "github.repository"
+	OTelAttrGitHubRunAttempt                         = "github.run_attempt"
+	OTelAttrGitHubSha                                = "github.sha"
+	OTelAttrGitHubWorkflowRef                        = "github.workflow_ref"
+	OTelAttrRunnerArch                               = "runner.arch"
+	OTelAttrRunnerEnvironment                        = "runner.environment"
+	OTelAttrRunnerName                               = "runner.name"
+	OTelAttrRunnerOs                                 = "runner.os"
+	OTelAttrServiceName                              = "service.name"
+	OTelAttrServiceVersion                           = "service.version"
+	OTelAttrWorkflowName                             = "gh-aw.workflow.name"
+	OTelAttrRepository                               = "gh-aw.repository"
+	OTelAttrRunID                                    = "gh-aw.run.id"
+	OTelAttrGitHubRunID                              = "github.run_id"
+	OTelAttrEngineID                                 = "gh-aw.engine.id"
 )
 
 var otelAttributeNamesByValue = map[string]string{
-	"gh-aw.session.event_type":                     "gh-aw.session.event_type",
-	"gh-aw.session.compact.version":                "gh-aw.session.compact.version",
-	"gh-aw.session.oversized_lines":                "gh-aw.session.oversized_lines",
-	"gh-aw.session.scan_truncated":                 "gh-aw.session.scan_truncated",
-	"gh-aw.session.included_events":                "gh-aw.session.included_events",
-	"gh-aw.session.omitted_events":                 "gh-aw.session.omitted_events",
-	"gh-aw.session.truncated":                      "gh-aw.session.truncated",
-	"gh-aw.session.untimed_events":                 "gh-aw.session.untimed_events",
-	"gh-aw.durable.parent_run_id":                  "gh-aw.durable.parent_run_id",
-	"gh-aw.working_set.cumulative_input_tokens":    "gh-aw.working_set.cumulative_input_tokens",
-	"gh-aw.working_set.invocations":                "gh-aw.working_set.invocations",
-	"gh-aw.working_set.peak_input_tokens":          "gh-aw.working_set.peak_input_tokens",
-	"gh-aw.working_set.rebuild_excess_tokens":      "gh-aw.working_set.rebuild_excess_tokens",
-	"gh-aw.safe_output.gate.phase":                 "gh-aw.safe_output.gate.phase",
-	"gh-aw.safe_output.gate.state":                 "gh-aw.safe_output.gate.state",
-	"gh-aw.safe_output.gate.reason_code":           "gh-aw.safe_output.gate.reason_code",
-	"gh-aw.safe_output.gate.executor":              "gh-aw.safe_output.gate.executor",
-	"gh-aw.safe_output.gate.binding":               "gh-aw.safe_output.gate.binding",
-	"gh-aw.safe_output.gate.requirement_source":    "gh-aw.safe_output.gate.requirement_source",
-	"gh-aw.work_queue.operation":                   "gh-aw.work_queue.operation",
-	"gh-aw.work_queue.publication.attempts":        "gh-aw.work_queue.publication.attempts",
-	"gh-aw.work_queue.publication.conflict":        "gh-aw.work_queue.publication.conflict",
-	"gh-aw.work_queue.publication.ambiguous":       "gh-aw.work_queue.publication.ambiguous",
-	"gh-aw.work_queue.publication.commits":         "gh-aw.work_queue.publication.commits",
-	"gh-aw.work_queue.publication.recovered":       "gh-aw.work_queue.publication.recovered",
-	"gh-aw.work_queue.request.kind":                "gh-aw.work_queue.request.kind",
-	"gh-aw.work_queue.reason":                      "gh-aw.work_queue.reason",
-	"gh-aw.work_queue.outcome":                     "gh-aw.work_queue.outcome",
-	"gh-aw.work_queue.error.type":                  "gh-aw.work_queue.error.type",
-	"gh-aw.work_queue.queue.id":                    "gh-aw.work_queue.queue.id",
-	"gh-aw.work_queue.snapshot.present":            "gh-aw.work_queue.snapshot.present",
-	"gh-aw.work_queue.work.total":                  "gh-aw.work_queue.work.total",
-	"gh-aw.work_queue.work.available":              "gh-aw.work_queue.work.available",
-	"gh-aw.work_queue.work.claimed":                "gh-aw.work_queue.work.claimed",
-	"gh-aw.work_queue.work.completed":              "gh-aw.work_queue.work.completed",
-	"gh-aw.work_queue.work.cancelled":              "gh-aw.work_queue.work.cancelled",
-	"gh-aw.work_queue.claims.open":                 "gh-aw.work_queue.claims.open",
-	"gh-aw.work_queue.dispatches.reserved":         "gh-aw.work_queue.dispatches.reserved",
-	"gh-aw.work_queue.dispatches.started":          "gh-aw.work_queue.dispatches.started",
-	"gh-aw.work_queue.dispatches.bound":            "gh-aw.work_queue.dispatches.bound",
-	"gh-aw.work_queue.committed.Work":              "gh-aw.work_queue.committed.Work",
-	"gh-aw.work_queue.committed.Claim":             "gh-aw.work_queue.committed.Claim",
-	"gh-aw.work_queue.committed.Dispatch":          "gh-aw.work_queue.committed.Dispatch",
-	"gh-aw.work_queue.committed.Bound":             "gh-aw.work_queue.committed.Bound",
-	"gh-aw.work_queue.committed.Completion":        "gh-aw.work_queue.committed.Completion",
-	"gh-aw.work_queue.committed.ClaimCancellation": "gh-aw.work_queue.committed.ClaimCancellation",
-	"gh-aw.work_queue.committed.WorkCancellation":  "gh-aw.work_queue.committed.WorkCancellation",
-	"gh-aw.work_queue.committed.Release":           "gh-aw.work_queue.committed.Release",
-	"deployment.environment":                       "deployment.environment",
-	"cicd.pipeline.name":                           "cicd.pipeline.name",
-	"cicd.pipeline.run.id":                         "cicd.pipeline.run.id",
-	"cicd.pipeline.run.url.full":                   "cicd.pipeline.run.url.full",
-	"cicd.pipeline.task.name":                      "cicd.pipeline.task.name",
-	"deployment.environment.name":                  "deployment.environment.name",
-	"error.type":                                   "error.type",
-	"exception.message":                            "exception.message",
-	"exception.type":                               "exception.type",
-	"gen_ai.agent.name":                            "gen_ai.agent.name",
-	"gen_ai.operation.name":                        "gen_ai.operation.name",
-	"gen_ai.provider.name":                         "gen_ai.provider.name",
-	"gen_ai.request.model":                         "gen_ai.request.model",
-	"gen_ai.response.finish_reasons":               "gen_ai.response.finish_reasons",
-	"gen_ai.response.model":                        "gen_ai.response.model",
-	"gen_ai.system":                                "gen_ai.system",
-	"gen_ai.usage.cache_creation.input_tokens":     "gen_ai.usage.cache_creation.input_tokens",
-	"gen_ai.usage.cache_read.input_tokens":         "gen_ai.usage.cache_read.input_tokens",
-	"gen_ai.usage.cache_write.input_tokens":        "gen_ai.usage.cache_write.input_tokens",
-	"gen_ai.usage.input_tokens":                    "gen_ai.usage.input_tokens",
-	"gen_ai.usage.output_tokens":                   "gen_ai.usage.output_tokens",
-	"gen_ai.usage.total_tokens":                    "gen_ai.usage.total_tokens",
-	"gen_ai.token.modality":                        "gen_ai.token.modality",
-	"gen_ai.workflow.name":                         "gen_ai.workflow.name",
-	"server.address":                               "server.address",
-	"vcs.provider.name":                            "vcs.provider.name",
-	"vcs.ref.head.name":                            "vcs.ref.head.name",
-	"vcs.ref.head.revision":                        "vcs.ref.head.revision",
-	"vcs.repository.url.full":                      "vcs.repository.url.full",
-	"gh-aw.action_minutes":                         "gh-aw.action_minutes",
-	"gh-aw.agent.conclusion":                       "gh-aw.agent.conclusion",
-	"gh-aw.agent.execution.exit_code":              "gh-aw.agent.execution.exit_code",
-	"gh-aw.ai_credits_rate_limit_error":            "gh-aw.ai_credits_rate_limit_error",
-	"gh-aw.aic":                                    "gh-aw.aic",
-	"gh-aw.awf.version":                            "gh-aw.awf.version",
-	"gh-aw.awmg.version":                           "gh-aw.awmg.version",
-	"gh-aw.cli.version":                            "gh-aw.cli.version",
-	"gh-aw.deployment.state":                       "gh-aw.deployment.state",
-	"gh-aw.detection.conclusion":                   "gh-aw.detection.conclusion",
-	"gh-aw.detection.reason":                       "gh-aw.detection.reason",
-	"gh-aw.episode.id":                             "gh-aw.episode.id",
-	"gh-aw.episode.kind":                           "gh-aw.episode.kind",
-	"gh-aw.error.count":                            "gh-aw.error.count",
-	"gh-aw.error.messages":                         "gh-aw.error.messages",
-	"gh-aw.error_count":                            "gh-aw.error_count",
-	"gh-aw.eval.answer":                            "gh-aw.eval.answer",
-	"gh-aw.eval.id":                                "gh-aw.eval.id",
-	"gh-aw.eval.model":                             "gh-aw.eval.model",
-	"gh-aw.evals.count":                            "gh-aw.evals.count",
-	"gh-aw.evals.no":                               "gh-aw.evals.no",
-	"gh-aw.evals.reason_code":                      "gh-aw.evals.reason_code",
-	"gh-aw.evals.status":                           "gh-aw.evals.status",
-	"gh-aw.evals.unknown":                          "gh-aw.evals.unknown",
-	"gh-aw.evals.yes":                              "gh-aw.evals.yes",
-	"gh-aw.event_name":                             "gh-aw.event_name",
-	"gh-aw.experiments":                            "gh-aw.experiments",
-	"gh-aw.parallel_experiment.id":                 "gh-aw.parallel_experiment.id",
-	"gh-aw.parallel_experiment.name":               "gh-aw.parallel_experiment.name",
-	"gh-aw.parallel_experiment.variant":            "gh-aw.parallel_experiment.variant",
-	"gh-aw.failure.categories":                     "gh-aw.failure.categories",
-	"gh-aw.firewall.allowed_requests":              "gh-aw.firewall.allowed_requests",
-	"gh-aw.firewall.blocked_requests":              "gh-aw.firewall.blocked_requests",
-	"gh-aw.firewall.requests":                      "gh-aw.firewall.requests",
-	"gh-aw.frontmatter.body_modified":              "gh-aw.frontmatter.body_modified",
-	"gh-aw.frontmatter.emoji":                      "gh-aw.frontmatter.emoji",
-	"gh-aw.frontmatter.source":                     "gh-aw.frontmatter.source",
-	"gh-aw.github.rate_limit.limit":                "gh-aw.github.rate_limit.limit",
-	"gh-aw.github.rate_limit.remaining":            "gh-aw.github.rate_limit.remaining",
-	"gh-aw.github.rate_limit.reset":                "gh-aw.github.rate_limit.reset",
-	"gh-aw.github.rate_limit.resource":             "gh-aw.github.rate_limit.resource",
-	"gh-aw.github.rate_limit.used":                 "gh-aw.github.rate_limit.used",
-	"gh-aw.grader.id":                              "gh-aw.grader.id",
-	"gh-aw.grader.name":                            "gh-aw.grader.name",
-	"gh-aw.grader.passed":                          "gh-aw.grader.passed",
-	"gh-aw.grader.severity":                        "gh-aw.grader.severity",
-	"gh-aw.grader.source":                          "gh-aw.grader.source",
-	"gh-aw.grader.status":                          "gh-aw.grader.status",
-	"gh-aw.grader.unit":                            "gh-aw.grader.unit",
-	"gh-aw.grader.value":                           "gh-aw.grader.value",
-	"gh-aw.graders.count":                          "gh-aw.graders.count",
-	"gh-aw.graders.errors":                         "gh-aw.graders.errors",
-	"gh-aw.graders.failed":                         "gh-aw.graders.failed",
-	"gh-aw.graders.other":                          "gh-aw.graders.other",
-	"gh-aw.graders.passed":                         "gh-aw.graders.passed",
-	"gh-aw.graders.unavailable":                    "gh-aw.graders.unavailable",
-	"gh-aw.harness.attempts":                       "gh-aw.harness.attempts",
-	"gh-aw.harness.retry_reasons":                  "gh-aw.harness.retry_reasons",
-	"gh-aw.hop.id":                                 "gh-aw.hop.id",
-	"gh-aw.hop.parent_id":                          "gh-aw.hop.parent_id",
-	"gh-aw.integrity.filtered_events":              "gh-aw.integrity.filtered_events",
-	"gh-aw.job.name":                               "gh-aw.job.name",
-	"gh-aw.max_ai_credits":                         "gh-aw.max_ai_credits",
-	"gh-aw.max_ai_credits_exceeded":                "gh-aw.max_ai_credits_exceeded",
-	"gh-aw.mcp.failed_tool_calls":                  "gh-aw.mcp.failed_tool_calls",
-	"gh-aw.mcp.input_bytes":                        "gh-aw.mcp.input_bytes",
-	"gh-aw.mcp.max_input_bytes":                    "gh-aw.mcp.max_input_bytes",
-	"gh-aw.mcp.max_output_bytes":                   "gh-aw.mcp.max_output_bytes",
-	"gh-aw.mcp.output_bytes":                       "gh-aw.mcp.output_bytes",
-	"gh-aw.mcp.tool_calls":                         "gh-aw.mcp.tool_calls",
-	"gh-aw.model.effort":                           "gh-aw.model.effort",
-	"gh-aw.model.requested":                        "gh-aw.model.requested",
-	"gh-aw.model_routing.classifier_aic":           "gh-aw.model_routing.classifier_aic",
-	"gh-aw.model_routing.complexity":               "gh-aw.model_routing.complexity",
-	"gh-aw.model_routing.degraded":                 "gh-aw.model_routing.degraded",
-	"gh-aw.model_routing.deviated_requests":        "gh-aw.model_routing.deviated_requests",
-	"gh-aw.model_routing.failure_code":             "gh-aw.model_routing.failure_code",
-	"gh-aw.model_routing.mode":                     "gh-aw.model_routing.mode",
-	"gh-aw.model_routing.objective":                "gh-aw.model_routing.objective",
-	"gh-aw.model_routing.observation.outcome":      "gh-aw.model_routing.observation.outcome",
-	"gh-aw.model_routing.observation.skip_reason":  "gh-aw.model_routing.observation.skip_reason",
-	"gh-aw.model_routing.router_version":           "gh-aw.model_routing.router_version",
-	"gh-aw.model_routing.scope":                    "gh-aw.model_routing.scope",
-	"gh-aw.model_routing.status":                   "gh-aw.model_routing.status",
-	"gh-aw.model_routing.task_type":                "gh-aw.model_routing.task_type",
-	"gh-aw.origin.event":                           "gh-aw.origin.event",
-	"gh-aw.otlp.export_error_details":              "gh-aw.otlp.export_error_details",
-	"gh-aw.otlp.export_errors":                     "gh-aw.otlp.export_errors",
-	"gh-aw.output.item_count":                      "gh-aw.output.item_count",
-	"gh-aw.output.item_types":                      "gh-aw.output.item_types",
-	"gh-aw.permission_denied_count":                "gh-aw.permission_denied_count",
-	"gh-aw.root.repo":                              "gh-aw.root.repo",
-	"gh-aw.root.workflow_id":                       "gh-aw.root.workflow_id",
-	"gh-aw.run.actor":                              "gh-aw.run.actor",
-	"gh-aw.run.attempt":                            "gh-aw.run.attempt",
-	"gh-aw.run.status":                             "gh-aw.run.status",
-	"gh-aw.staged":                                 "gh-aw.staged",
-	"gh-aw.steering_event_count":                   "gh-aw.steering_event_count",
-	"gh-aw.tracker.id":                             "gh-aw.tracker.id",
-	"gh-aw.trigger.comment_id":                     "gh-aw.trigger.comment_id",
-	"gh-aw.trigger.item_number":                    "gh-aw.trigger.item_number",
-	"gh-aw.trigger.item_type":                      "gh-aw.trigger.item_type",
-	"gh-aw.trigger.label":                          "gh-aw.trigger.label",
-	"gh-aw.turns":                                  "gh-aw.turns",
-	"gh-aw.warning_count":                          "gh-aw.warning_count",
-	"gh-aw.workflow_call.id":                       "gh-aw.workflow_call.id",
-	"gh-aw.workflow_call.parent_id":                "gh-aw.workflow_call.parent_id",
-	"gh-aw.workflow_run.conclusion":                "gh-aw.workflow_run.conclusion",
-	"gh-aw.working_set.measurement_state":          "gh-aw.working_set.measurement_state",
-	"gh-aw.working_set.rebuild_factor":             "gh-aw.working_set.rebuild_factor",
-	"github.actions.run_url":                       "github.actions.run_url",
-	"github.actor_id":                              "github.actor_id",
-	"github.event_name":                            "github.event_name",
-	"github.head_ref":                              "github.head_ref",
-	"github.job":                                   "github.job",
-	"github.ref":                                   "github.ref",
-	"github.ref_name":                              "github.ref_name",
-	"github.repository":                            "github.repository",
-	"github.run_attempt":                           "github.run_attempt",
-	"github.sha":                                   "github.sha",
-	"github.workflow_ref":                          "github.workflow_ref",
-	"runner.arch":                                  "runner.arch",
-	"runner.environment":                           "runner.environment",
-	"runner.name":                                  "runner.name",
-	"runner.os":                                    "runner.os",
-	"service.name":                                 "service.name",
-	"service.version":                              "service.version",
-	"gh-aw.workflow.name":                          "gh-aw.workflow.name",
-	"gh-aw.repository":                             "gh-aw.repository",
-	"gh-aw.run.id":                                 "gh-aw.run.id",
-	"github.run_id":                                "github.run_id",
-	"gh-aw.engine.id":                              "gh-aw.engine.id",
+	"gh-aw.session.event_type":                       "gh-aw.session.event_type",
+	"gh-aw.session.compact.version":                  "gh-aw.session.compact.version",
+	"gh-aw.session.oversized_lines":                  "gh-aw.session.oversized_lines",
+	"gh-aw.session.scan_truncated":                   "gh-aw.session.scan_truncated",
+	"gh-aw.session.included_events":                  "gh-aw.session.included_events",
+	"gh-aw.session.omitted_events":                   "gh-aw.session.omitted_events",
+	"gh-aw.session.truncated":                        "gh-aw.session.truncated",
+	"gh-aw.session.untimed_events":                   "gh-aw.session.untimed_events",
+	"gh-aw.durable.parent_run_id":                    "gh-aw.durable.parent_run_id",
+	"gh-aw.working_set.cumulative_input_tokens":      "gh-aw.working_set.cumulative_input_tokens",
+	"gh-aw.working_set.invocations":                  "gh-aw.working_set.invocations",
+	"gh-aw.working_set.peak_input_tokens":            "gh-aw.working_set.peak_input_tokens",
+	"gh-aw.working_set.rebuild_excess_tokens":        "gh-aw.working_set.rebuild_excess_tokens",
+	"gh-aw.safe_output.gate.phase":                   "gh-aw.safe_output.gate.phase",
+	"gh-aw.safe_output.gate.state":                   "gh-aw.safe_output.gate.state",
+	"gh-aw.safe_output.gate.reason_code":             "gh-aw.safe_output.gate.reason_code",
+	"gh-aw.safe_output.gate.executor":                "gh-aw.safe_output.gate.executor",
+	"gh-aw.safe_output.gate.binding":                 "gh-aw.safe_output.gate.binding",
+	"gh-aw.safe_output.gate.requirement_source":      "gh-aw.safe_output.gate.requirement_source",
+	"gh-aw.work_queue.operation":                     "gh-aw.work_queue.operation",
+	"gh-aw.work_queue.publication.attempts":          "gh-aw.work_queue.publication.attempts",
+	"gh-aw.work_queue.publication.conflict":          "gh-aw.work_queue.publication.conflict",
+	"gh-aw.work_queue.publication.ambiguous":         "gh-aw.work_queue.publication.ambiguous",
+	"gh-aw.work_queue.publication.commits":           "gh-aw.work_queue.publication.commits",
+	"gh-aw.work_queue.publication.recovered":         "gh-aw.work_queue.publication.recovered",
+	"gh-aw.work_queue.request.kind":                  "gh-aw.work_queue.request.kind",
+	"gh-aw.work_queue.reason":                        "gh-aw.work_queue.reason",
+	"gh-aw.work_queue.outcome":                       "gh-aw.work_queue.outcome",
+	"gh-aw.work_queue.error.type":                    "gh-aw.work_queue.error.type",
+	"gh-aw.work_queue.queue.id":                      "gh-aw.work_queue.queue.id",
+	"gh-aw.work_queue.snapshot.present":              "gh-aw.work_queue.snapshot.present",
+	"gh-aw.work_queue.work.total":                    "gh-aw.work_queue.work.total",
+	"gh-aw.work_queue.work.available":                "gh-aw.work_queue.work.available",
+	"gh-aw.work_queue.work.claimed":                  "gh-aw.work_queue.work.claimed",
+	"gh-aw.work_queue.work.completed":                "gh-aw.work_queue.work.completed",
+	"gh-aw.work_queue.work.cancelled":                "gh-aw.work_queue.work.cancelled",
+	"gh-aw.work_queue.claims.open":                   "gh-aw.work_queue.claims.open",
+	"gh-aw.work_queue.dispatches.reserved":           "gh-aw.work_queue.dispatches.reserved",
+	"gh-aw.work_queue.dispatches.started":            "gh-aw.work_queue.dispatches.started",
+	"gh-aw.work_queue.dispatches.bound":              "gh-aw.work_queue.dispatches.bound",
+	"gh-aw.work_queue.committed.Work":                "gh-aw.work_queue.committed.Work",
+	"gh-aw.work_queue.committed.Claim":               "gh-aw.work_queue.committed.Claim",
+	"gh-aw.work_queue.committed.Dispatch":            "gh-aw.work_queue.committed.Dispatch",
+	"gh-aw.work_queue.committed.Bound":               "gh-aw.work_queue.committed.Bound",
+	"gh-aw.work_queue.committed.Completion":          "gh-aw.work_queue.committed.Completion",
+	"gh-aw.work_queue.committed.ClaimCancellation":   "gh-aw.work_queue.committed.ClaimCancellation",
+	"gh-aw.work_queue.committed.WorkCancellation":    "gh-aw.work_queue.committed.WorkCancellation",
+	"gh-aw.work_queue.committed.Release":             "gh-aw.work_queue.committed.Release",
+	"deployment.environment":                         "deployment.environment",
+	"cicd.pipeline.name":                             "cicd.pipeline.name",
+	"cicd.pipeline.run.id":                           "cicd.pipeline.run.id",
+	"cicd.pipeline.run.url.full":                     "cicd.pipeline.run.url.full",
+	"cicd.pipeline.task.name":                        "cicd.pipeline.task.name",
+	"deployment.environment.name":                    "deployment.environment.name",
+	"error.type":                                     "error.type",
+	"exception.message":                              "exception.message",
+	"exception.type":                                 "exception.type",
+	"gen_ai.agent.name":                              "gen_ai.agent.name",
+	"gen_ai.operation.name":                          "gen_ai.operation.name",
+	"gen_ai.provider.name":                           "gen_ai.provider.name",
+	"gen_ai.request.model":                           "gen_ai.request.model",
+	"gen_ai.response.finish_reasons":                 "gen_ai.response.finish_reasons",
+	"gen_ai.response.model":                          "gen_ai.response.model",
+	"gen_ai.system":                                  "gen_ai.system",
+	"gen_ai.usage.cache_creation.input_tokens":       "gen_ai.usage.cache_creation.input_tokens",
+	"gen_ai.usage.cache_read.input_tokens":           "gen_ai.usage.cache_read.input_tokens",
+	"gen_ai.usage.cache_write.input_tokens":          "gen_ai.usage.cache_write.input_tokens",
+	"gen_ai.usage.input_tokens":                      "gen_ai.usage.input_tokens",
+	"gen_ai.usage.output_tokens":                     "gen_ai.usage.output_tokens",
+	"gen_ai.usage.total_tokens":                      "gen_ai.usage.total_tokens",
+	"gen_ai.token.modality":                          "gen_ai.token.modality",
+	"gen_ai.workflow.name":                           "gen_ai.workflow.name",
+	"server.address":                                 "server.address",
+	"vcs.provider.name":                              "vcs.provider.name",
+	"vcs.ref.head.name":                              "vcs.ref.head.name",
+	"vcs.ref.head.revision":                          "vcs.ref.head.revision",
+	"vcs.repository.url.full":                        "vcs.repository.url.full",
+	"gh-aw.action_minutes":                           "gh-aw.action_minutes",
+	"gh-aw.agent.conclusion":                         "gh-aw.agent.conclusion",
+	"gh-aw.agent.execution.exit_code":                "gh-aw.agent.execution.exit_code",
+	"gh-aw.ai_credits_rate_limit_error":              "gh-aw.ai_credits_rate_limit_error",
+	"gh-aw.aic":                                      "gh-aw.aic",
+	"gh-aw.awf.version":                              "gh-aw.awf.version",
+	"gh-aw.awmg.version":                             "gh-aw.awmg.version",
+	"gh-aw.cli.version":                              "gh-aw.cli.version",
+	"gh-aw.deployment.state":                         "gh-aw.deployment.state",
+	"gh-aw.detection.conclusion":                     "gh-aw.detection.conclusion",
+	"gh-aw.detection.reason":                         "gh-aw.detection.reason",
+	"gh-aw.episode.id":                               "gh-aw.episode.id",
+	"gh-aw.episode.kind":                             "gh-aw.episode.kind",
+	"gh-aw.error.count":                              "gh-aw.error.count",
+	"gh-aw.error.messages":                           "gh-aw.error.messages",
+	"gh-aw.error_count":                              "gh-aw.error_count",
+	"gh-aw.eval.answer":                              "gh-aw.eval.answer",
+	"gh-aw.eval.id":                                  "gh-aw.eval.id",
+	"gh-aw.eval.model":                               "gh-aw.eval.model",
+	"gh-aw.evals.count":                              "gh-aw.evals.count",
+	"gh-aw.evals.no":                                 "gh-aw.evals.no",
+	"gh-aw.evals.reason_code":                        "gh-aw.evals.reason_code",
+	"gh-aw.evals.status":                             "gh-aw.evals.status",
+	"gh-aw.evals.unknown":                            "gh-aw.evals.unknown",
+	"gh-aw.evals.yes":                                "gh-aw.evals.yes",
+	"gh-aw.event_name":                               "gh-aw.event_name",
+	"gh-aw.experiments":                              "gh-aw.experiments",
+	"gh-aw.parallel_experiment.id":                   "gh-aw.parallel_experiment.id",
+	"gh-aw.parallel_experiment.name":                 "gh-aw.parallel_experiment.name",
+	"gh-aw.parallel_experiment.variant":              "gh-aw.parallel_experiment.variant",
+	"gh-aw.failure.categories":                       "gh-aw.failure.categories",
+	"gh-aw.firewall.allowed_requests":                "gh-aw.firewall.allowed_requests",
+	"gh-aw.firewall.blocked_requests":                "gh-aw.firewall.blocked_requests",
+	"gh-aw.firewall.requests":                        "gh-aw.firewall.requests",
+	"gh-aw.frontmatter.body_modified":                "gh-aw.frontmatter.body_modified",
+	"gh-aw.frontmatter.emoji":                        "gh-aw.frontmatter.emoji",
+	"gh-aw.frontmatter.source":                       "gh-aw.frontmatter.source",
+	"gh-aw.github.rate_limit.limit":                  "gh-aw.github.rate_limit.limit",
+	"gh-aw.github.rate_limit.remaining":              "gh-aw.github.rate_limit.remaining",
+	"gh-aw.github.rate_limit.reset":                  "gh-aw.github.rate_limit.reset",
+	"gh-aw.github.rate_limit.resource":               "gh-aw.github.rate_limit.resource",
+	"gh-aw.github.rate_limit.used":                   "gh-aw.github.rate_limit.used",
+	"gh-aw.grader.id":                                "gh-aw.grader.id",
+	"gh-aw.grader.name":                              "gh-aw.grader.name",
+	"gh-aw.grader.passed":                            "gh-aw.grader.passed",
+	"gh-aw.grader.severity":                          "gh-aw.grader.severity",
+	"gh-aw.grader.source":                            "gh-aw.grader.source",
+	"gh-aw.grader.status":                            "gh-aw.grader.status",
+	"gh-aw.grader.unit":                              "gh-aw.grader.unit",
+	"gh-aw.grader.value":                             "gh-aw.grader.value",
+	"gh-aw.graders.count":                            "gh-aw.graders.count",
+	"gh-aw.graders.errors":                           "gh-aw.graders.errors",
+	"gh-aw.graders.failed":                           "gh-aw.graders.failed",
+	"gh-aw.graders.other":                            "gh-aw.graders.other",
+	"gh-aw.graders.passed":                           "gh-aw.graders.passed",
+	"gh-aw.graders.unavailable":                      "gh-aw.graders.unavailable",
+	"gh-aw.harness.attempts":                         "gh-aw.harness.attempts",
+	"gh-aw.harness.retry_reasons":                    "gh-aw.harness.retry_reasons",
+	"gh-aw.hop.id":                                   "gh-aw.hop.id",
+	"gh-aw.hop.parent_id":                            "gh-aw.hop.parent_id",
+	"gh-aw.integrity.filtered_events":                "gh-aw.integrity.filtered_events",
+	"gh-aw.job.name":                                 "gh-aw.job.name",
+	"gh-aw.max_ai_credits":                           "gh-aw.max_ai_credits",
+	"gh-aw.max_ai_credits_exceeded":                  "gh-aw.max_ai_credits_exceeded",
+	"gh-aw.mcp.failed_tool_calls":                    "gh-aw.mcp.failed_tool_calls",
+	"gh-aw.mcp.input_bytes":                          "gh-aw.mcp.input_bytes",
+	"gh-aw.mcp.max_input_bytes":                      "gh-aw.mcp.max_input_bytes",
+	"gh-aw.mcp.max_output_bytes":                     "gh-aw.mcp.max_output_bytes",
+	"gh-aw.mcp.output_bytes":                         "gh-aw.mcp.output_bytes",
+	"gh-aw.mcp.tool_calls":                           "gh-aw.mcp.tool_calls",
+	"gh-aw.model.effort":                             "gh-aw.model.effort",
+	"gh-aw.model.requested":                          "gh-aw.model.requested",
+	"gh-aw.model_routing.classifier_aic":             "gh-aw.model_routing.classifier_aic",
+	"gh-aw.model_routing.complexity":                 "gh-aw.model_routing.complexity",
+	"gh-aw.model_routing.degraded":                   "gh-aw.model_routing.degraded",
+	"gh-aw.model_routing.deviated_requests":          "gh-aw.model_routing.deviated_requests",
+	"gh-aw.model_routing.failure_code":               "gh-aw.model_routing.failure_code",
+	"gh-aw.model_routing.fallback_reason":            "gh-aw.model_routing.fallback_reason",
+	"gh-aw.model_routing.learning.explore_reason":    "gh-aw.model_routing.learning.explore_reason",
+	"gh-aw.model_routing.learning.mode":              "gh-aw.model_routing.learning.mode",
+	"gh-aw.model_routing.learning.reason":            "gh-aw.model_routing.learning.reason",
+	"gh-aw.model_routing.learning.role":              "gh-aw.model_routing.learning.role",
+	"gh-aw.model_routing.learning.selection_differs": "gh-aw.model_routing.learning.selection_differs",
+	"gh-aw.model_routing.mode":                       "gh-aw.model_routing.mode",
+	"gh-aw.model_routing.objective":                  "gh-aw.model_routing.objective",
+	"gh-aw.model_routing.observation.outcome":        "gh-aw.model_routing.observation.outcome",
+	"gh-aw.model_routing.observation.skip_reason":    "gh-aw.model_routing.observation.skip_reason",
+	"gh-aw.model_routing.router_version":             "gh-aw.model_routing.router_version",
+	"gh-aw.model_routing.scope":                      "gh-aw.model_routing.scope",
+	"gh-aw.model_routing.selection_source":           "gh-aw.model_routing.selection_source",
+	"gh-aw.model_routing.status":                     "gh-aw.model_routing.status",
+	"gh-aw.model_routing.task_type":                  "gh-aw.model_routing.task_type",
+	"gh-aw.origin.event":                             "gh-aw.origin.event",
+	"gh-aw.otlp.export_error_details":                "gh-aw.otlp.export_error_details",
+	"gh-aw.otlp.export_errors":                       "gh-aw.otlp.export_errors",
+	"gh-aw.output.item_count":                        "gh-aw.output.item_count",
+	"gh-aw.output.item_types":                        "gh-aw.output.item_types",
+	"gh-aw.permission_denied_count":                  "gh-aw.permission_denied_count",
+	"gh-aw.root.repo":                                "gh-aw.root.repo",
+	"gh-aw.root.workflow_id":                         "gh-aw.root.workflow_id",
+	"gh-aw.run.actor":                                "gh-aw.run.actor",
+	"gh-aw.run.attempt":                              "gh-aw.run.attempt",
+	"gh-aw.run.status":                               "gh-aw.run.status",
+	"gh-aw.staged":                                   "gh-aw.staged",
+	"gh-aw.steering_event_count":                     "gh-aw.steering_event_count",
+	"gh-aw.tracker.id":                               "gh-aw.tracker.id",
+	"gh-aw.trigger.comment_id":                       "gh-aw.trigger.comment_id",
+	"gh-aw.trigger.item_number":                      "gh-aw.trigger.item_number",
+	"gh-aw.trigger.item_type":                        "gh-aw.trigger.item_type",
+	"gh-aw.trigger.label":                            "gh-aw.trigger.label",
+	"gh-aw.turns":                                    "gh-aw.turns",
+	"gh-aw.warning_count":                            "gh-aw.warning_count",
+	"gh-aw.workflow_call.id":                         "gh-aw.workflow_call.id",
+	"gh-aw.workflow_call.parent_id":                  "gh-aw.workflow_call.parent_id",
+	"gh-aw.workflow_run.conclusion":                  "gh-aw.workflow_run.conclusion",
+	"gh-aw.working_set.measurement_state":            "gh-aw.working_set.measurement_state",
+	"gh-aw.working_set.rebuild_factor":               "gh-aw.working_set.rebuild_factor",
+	"github.actions.run_url":                         "github.actions.run_url",
+	"github.actor_id":                                "github.actor_id",
+	"github.event_name":                              "github.event_name",
+	"github.head_ref":                                "github.head_ref",
+	"github.job":                                     "github.job",
+	"github.ref":                                     "github.ref",
+	"github.ref_name":                                "github.ref_name",
+	"github.repository":                              "github.repository",
+	"github.run_attempt":                             "github.run_attempt",
+	"github.sha":                                     "github.sha",
+	"github.workflow_ref":                            "github.workflow_ref",
+	"runner.arch":                                    "runner.arch",
+	"runner.environment":                             "runner.environment",
+	"runner.name":                                    "runner.name",
+	"runner.os":                                      "runner.os",
+	"service.name":                                   "service.name",
+	"service.version":                                "service.version",
+	"gh-aw.workflow.name":                            "gh-aw.workflow.name",
+	"gh-aw.repository":                               "gh-aw.repository",
+	"gh-aw.run.id":                                   "gh-aw.run.id",
+	"github.run_id":                                  "github.run_id",
+	"gh-aw.engine.id":                                "gh-aw.engine.id",
 }
 
 func canonicalOTelAttributeName(name string) string {

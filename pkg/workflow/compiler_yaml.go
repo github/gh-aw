@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,7 +96,7 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 	result := &GHAWMarkdownMetadata{Version: metadata.Version, Records: make([]GHAWMarkdownMetadataRecord, 0, len(metadata.Records))}
 	for _, record := range metadata.Records {
 		if record.Error == "" && len(record.References) == 0 {
-			switch strings.TrimSpace(string(record.Value)) { //nolint:trimspacestringbytes // Preserve the existing production metadata path in this additive compiler change.
+			switch string(bytes.TrimSpace(record.Value)) {
 			case "{}", "null", "":
 				continue
 			}
@@ -160,6 +161,8 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	if err := c.resolveJobRunnerTimeouts(data); err != nil {
 		return err
 	}
+
+	c.finalizeRoutingLearningMaxRunTime(data)
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := c.jobManager.ValidateDuplicateSteps(); err != nil {

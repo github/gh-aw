@@ -175,11 +175,16 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		if apiProxySupportsRoutingEndpoints(config.WorkflowData) {
 			endpoints = modelRoutingEngineEndpoints(config.EngineName)
 		}
+		var adaptiveSummaryFile string
+		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+			adaptiveSummaryFile = awfRoutingLearningSummaryRuntimePathExpr
+		}
 		apiProxy.Routing = &AWFModelRoutingConfig{
-			Provider:  modelRoutingNativeProvider(config.EngineName, config.WorkflowData),
-			Objective: AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
-			Task:      AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
-			Endpoints: endpoints,
+			Provider:            modelRoutingNativeProvider(config.EngineName, config.WorkflowData),
+			Objective:           AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
+			Task:                AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
+			Endpoints:           endpoints,
+			AdaptiveSummaryFile: adaptiveSummaryFile,
 		}
 	}
 	if hostedWeb := buildHostedWebConfig(config.EngineName, config.EngineRuntimeID, config.WorkflowData, firewallConfig); hostedWeb != nil {

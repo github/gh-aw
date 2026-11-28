@@ -3698,6 +3698,38 @@
                       "type": "integer"
                     }
                   }
+                },
+                "parallel": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "artifact": {
+                        "type": "string"
+                      },
+                      "manifest": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        }
+                      },
+                      "error": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "artifact"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
@@ -8614,6 +8646,38 @@
                         "additionalProperties": {
                           "type": "integer"
                         }
+                      }
+                    },
+                    "parallel": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "artifact": {
+                            "type": "string"
+                          },
+                          "manifest": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            }
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "artifact"
+                        ],
+                        "additionalProperties": false
                       }
                     }
                   },

@@ -1,17 +1,17 @@
 ---
-title: Adaptive Routing
-description: Record which model and effort each routed run used, whether it completed its task, and what it cost, without changing which model runs.
+title: Routing Learning
+description: Record routed workflow outcomes and let opted-in workflows test and switch models using their own history.
 sidebar:
   order: 606
 ---
 
-[Model routing](/gh-aw/reference/model-routing/) chooses a model and reasoning effort for each run from the task in front of it. Set `learning: observe` under `model-routing` to record which model and effort ran, whether the workflow completed its task, and what it cost. The router keeps making its ordinary pick.
+[Model routing](/gh-aw/reference/model-routing/) chooses a model and reasoning effort for each run from the task in front of it. Set `learning: observe` under `model-routing` to record which model and effort ran, whether the workflow completed its task, and what it cost without changing which model runs. Set `learning: true` to enable live routing learning, letting the firewall keep a reliable incumbent, test promising rivals, suspend failing models, and switch when the workflow's own evidence warrants it.
 
-For example, if the router's pick for an issue triage workflow moves from model B to model A, observe mode keeps running A as today and records each run. A week later, `gh aw routing status` might show B with 40 runs, all successful, at 28 credits a run, and A with 9 runs, one of them a failure, at 12 credits a run. That is the evidence a later live mode would act on. Observe mode makes no recommendation of its own.
+For example, if the router's pick for an issue triage workflow moves from model B to model A, `learning: observe` keeps running A as today while recording what live learning would have chosen. With `learning: true`, once model B has a strong record on that workflow, the firewall serves B, tests cheaper eligible rivals within strict exposure limits (at most every other eligible run for queued workflows, or quarter-hour test turns bounded by each rival's concurrency capacity for overlapping workflows), and switches incumbents only when a rival's measured record clears its need.
 
 ## Turn it on
 
-Add `learning: observe` to the top-level `model-routing` block of a routed workflow that uses [repo-memory](/gh-aw/reference/repo-memory/):
+Add `learning: observe` (or `learning: true` for live routing learning) to the top-level `model-routing` block of a routed workflow that uses [repo-memory](/gh-aw/reference/repo-memory/):
 
 ```aw wrap
 ---
@@ -22,9 +22,9 @@ permissions:
   contents: read
   issues: read
 engine: copilot
-model: router
+model: router/balanced
 model-routing:
-  learning: observe
+  learning: true
 tools:
   repo-memory: true
 safe-outputs:
@@ -41,7 +41,9 @@ To turn it on for every eligible workflow in a repository, set the default in `.
 }
 ```
 
-A workflow's own `learning` value wins, then the first import that sets `learning`, then the repository default. The default is off. Set `learning: false` to stop recording without disabling routing or deleting history. Only `observe` and `false` are supported.
+A workflow's own `learning` value wins, then the first import that sets `learning`, then the repository default. The default is off. Supported values are `observe`, `true`, and `false`. Set `learning: false` to stop learning and recording without disabling routing or deleting history. To roll back from live routing learning, set `learning: observe` (keeps recording evidence while restoring ordinary routing) or `learning: false`, and recompile the workflow.
+
+Live routing learning requires AWF `v0.29.21` or newer (the default pin) and a matching `apiProxy` image. If a workflow explicitly pins an older firewall version or `apiProxy` image, compilation emits a warning, keeps the explicit pin unchanged, runs the workflow in `observe` mode, and omits the pre-run summary file.
 
 Learning does not enable routing or require a shortlist. If you also use `allowed-models`, declare the list once, alongside `learning` or in a separate import, and use a literal router model value as usual.
 
@@ -83,7 +85,7 @@ The agent never sees or writes the history. The branch is not checked out for th
 
 Opting in adds one job, `push_routing_history`. It runs after `conclusion` whenever the agent job ran, with `contents: write` to save the history and `actions: read` to list the workflow's runs. It has no concurrency group. When several runs finish together, each save is committed only on the branch head it read; if another run saved first, the save reads the newer files and applies its run again, so every run lands once. If the save still cannot land, the job fails and the run shows the failure. Dry-run compilations (`--dry-run`) omit `push_routing_history` completely so dry-run executions are neither recorded nor charged as `unsaved`.
 
-Opting in also ensures the agent job uploads the small `agent-output-fallback` artifact even when the workflow declares no explicit `safe-outputs:` (or relies on auto-injected issue creation), gated on the same secret redaction and recovery-envelope validation steps. Alongside safe outputs, usage totals, and classified execution error categories (`agent-errors.jsonl`), that fallback artifact preserves `token-usage.jsonl`, `model-routing.jsonl`, and `adaptive-selection.jsonl` (when present) across all three firewall log layouts, an allowlisted upstream-error status file (`agent/upstream-errors-fallback.jsonl`, containing only the event discriminator, `request_id`, and HTTP `status` without headers or response bodies), and a content-free main-agent refusal indicator (`agent/routing-refusal.json`). If the large `agent` artifact upload times out, `conclusion` recovers the same `routing.observation` verdict and adaptive receipt from `agent-output-fallback` alone, without altering the full `agent` artifact when both are present. The agent's prompt, permissions, and model selection are unchanged.
+Opting in also adds a trusted `prepare_routing_history` step in the `agent` job (on AWF `v0.29.21+`) that needs `contents: read` (plus `actions: read` for live or overlapping workflows); explicit denials such as `permissions: {}` or `contents: none` / `actions: none` are never widened. The agent's prompt and non-learning behavior are unchanged. Opting in also ensures the agent job uploads the small `agent-output-fallback` artifact even when the workflow declares no explicit `safe-outputs:` (or relies on auto-injected issue creation), gated on the same secret redaction and recovery-envelope validation steps. Alongside safe outputs, usage totals, and classified execution error categories (`agent-errors.jsonl`), that fallback artifact preserves `token-usage.jsonl`, `model-routing.jsonl`, and `adaptive-selection.jsonl` (when present) across AWF's firewall log layouts, an allowlisted upstream-error status file (`agent/upstream-errors-fallback.jsonl`, containing only the event discriminator, `request_id`, and HTTP `status` without headers or response bodies), and a content-free main-agent refusal indicator (`agent/routing-refusal.json`). If the large `agent` artifact upload times out, `conclusion` recovers the same `routing.observation` verdict and selection receipt from `agent-output-fallback` alone, without altering the full `agent` artifact when both are present.
 
 ## Branch rulesets
 
@@ -95,7 +97,7 @@ The history keeps the model and effort, the verdict, the credits and the token c
 
 ## Status and reset
 
-`gh aw routing status` lists the routing histories in the repository. Give it a workflow to see that workflow's evidence: for each scope, every model and effort with its runs, expected and hopeful success rates as of the last save, average credits, streak, tests and suspension, and the reasons recent runs did not count. Add `--json` for machine-readable output.
+`gh aw routing status` lists the routing histories in the repository. Give it a workflow to see that workflow's evidence: for each scope, the incumbent, next intended action, whether `all_suspended` was triggered, and every model and effort with its runs, expected and hopeful success rates as of the last save, average credits, streak, tests and suspension. It also reports `no_turn` skip counts with capacities used and the reasons recent runs did not count. Add `--json` for machine-readable output.
 
 ```bash
 gh aw routing status issue-triage

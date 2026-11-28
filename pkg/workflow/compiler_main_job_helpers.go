@@ -283,6 +283,12 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 
 	c.addMainJobEngineErrorOutputs(outputs, data)
 	addRepoMemoryBaseCommitOutputs(outputs, data)
+	if c.shouldPrepareRoutingLearning(data) {
+		// Default to 'false' only when prepare was skipped (earlier agent step failed before AWF ran),
+		// while preserving empty output on a prepare failure so push_routing_history fails closed.
+		outputs["routing_learning_explore_allowed"] = "${{ steps." + prepareRoutingHistoryStepID + ".outcome == 'skipped' && 'false' || steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_allowed }}"
+		outputs["routing_learning_explore_reason"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_reason }}"
+	}
 	return outputs
 }
 
@@ -389,6 +395,7 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (string, error) {
 	permissions := augmentPermissionsForDevMode(c, data, filterJobLevelPermissions(data.Permissions, data.CachedPermissions))
 	permissions = augmentPermissionsForLedger(data, permissions)
+	permissions = c.augmentPermissionsForRoutingLearning(data, permissions)
 	if isWorkQueueParticipant(data) {
 		perms := NewPermissionsParser(permissions).ToPermissions()
 		perms.Set(PermissionActions, PermissionRead)

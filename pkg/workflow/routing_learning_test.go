@@ -87,25 +87,50 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	writer, added := onJobs[pushRoutingHistoryJobName]
 	require.True(t, added)
 	delete(onJobs, pushRoutingHistoryJobName)
-	// Opting in without explicit safe-outputs also emits the small fallback artifact upload
-	// on the agent job so routing observations survive an agent artifact upload timeout.
+	// Opting in emits the prepare step (with its explore outputs and AWF adaptiveSummaryFile)
+	// and the fallback artifact upload on the agent job; nothing else in the workflow changes.
 	onAgentSteps := onJobs["agent"]["steps"].([]any)
-	fallbackStepIdx := -1
-	for i, raw := range onAgentSteps {
-		if step, ok := raw.(map[string]any); ok && step["name"] == "Upload agent output fallback artifact" {
-			fallbackStepIdx = i
-			break
+	filteredSteps := make([]any, 0, len(onAgentSteps))
+	foundPrepare := false
+	foundFallback := false
+	for _, raw := range onAgentSteps {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			filteredSteps = append(filteredSteps, raw)
+			continue
 		}
+		if step["id"] == prepareRoutingHistoryStepID {
+			foundPrepare = true
+			continue
+		}
+		if step["name"] == "Upload agent output fallback artifact" {
+			foundFallback = true
+			continue
+		}
+		filteredSteps = append(filteredSteps, raw)
 	}
-	require.GreaterOrEqual(t, fallbackStepIdx, 0, "observe must emit the fallback artifact upload when no explicit safe-outputs are declared")
-	onJobs["agent"]["steps"] = append(append([]any{}, onAgentSteps[:fallbackStepIdx]...), onAgentSteps[fallbackStepIdx+1:]...)
-	// Only conclusion's job inventory names the added job.
+	require.True(t, foundPrepare, "observe on AWF v0.29.21+ must emit the prepare_routing_history step")
+	require.True(t, foundFallback, "observe must emit the fallback artifact upload when no explicit safe-outputs are declared")
+	onJobs["agent"]["steps"] = filteredSteps
+	onAgentOutputs := onJobs["agent"]["outputs"].(map[string]any)
+	assert.Equal(t, "${{ steps.prepare_routing_history.outcome == 'skipped' && 'false' || steps.prepare_routing_history.outputs.routing_learning_explore_allowed }}", onAgentOutputs["routing_learning_explore_allowed"])
+	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_explore_reason }}", onAgentOutputs["routing_learning_explore_reason"])
+	delete(onAgentOutputs, "routing_learning_explore_allowed")
+	delete(onAgentOutputs, "routing_learning_explore_reason")
+	// The agent execution step adds adaptiveSummaryFile inside awf-config.json (and preserves ${RUNNER_TEMP} expansion).
+	assert.Contains(t, on.lock, "adaptiveSummaryFile")
+	assert.Contains(t, on.lock, "awf-routing-learning-summary.json")
+	assert.NotContains(t, off.lock, "adaptiveSummaryFile")
+	assert.NotContains(t, off.lock, prepareRoutingHistoryStepID)
+	// Compare all non-agent jobs directly (ignoring conclusion's job inventory, which names push_routing_history).
 	for _, jobs := range []map[string]map[string]any{offJobs, onJobs} {
 		env := jobs["conclusion"]["env"].(map[string]any)
 		delete(env, "GH_AW_JOB_DISPLAY_NAMES")
 		delete(env, "GH_AW_JOB_TIMING_ELIGIBLE")
 	}
-	assert.Equal(t, offJobs, onJobs, "observe must not change the agent prompt, permissions, model selection, or any other job")
+	delete(offJobs, "agent")
+	delete(onJobs, "agent")
+	assert.Equal(t, offJobs, onJobs, "observe must not change any other job")
 
 	assert.Equal(t, []any{"activation", "agent", "conclusion"}, writer["needs"])
 	assert.Equal(t, "always() && needs.agent.result != 'skipped'", writer["if"])
@@ -116,6 +141,8 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	assert.Equal(t, "observe", env["GH_AW_ROUTING_MODE"])
 	assert.Equal(t, "copilot", env["GH_AW_ROUTING_ENGINE"])
 	assert.Equal(t, "cost", env["GH_AW_ROUTING_GOAL"])
+	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_allowed }}", env["GH_AW_ROUTING_EXPLORE_ALLOWED"])
+	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_reason }}", env["GH_AW_ROUTING_EXPLORE_REASON"])
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
@@ -228,7 +255,6 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 func TestRoutingLearningRejectsUnsupportedSyntax(t *testing.T) {
 	for _, tt := range []struct{ config, diagnostic string }{
 		{"adaptive-routing: observe", "Unknown property: adaptive-routing"},
-		{"model-routing: {learning: true}", "'learning': value must be one of"},
 		{"model-routing: {learning: live}", "'learning': value must be one of"},
 		{"model-routing: {learning: {mode: live, tests: shadow}}", "'learning': value must be one of"},
 		{"model-routing: {}", "minProperties: got 0, want 1"},
@@ -271,16 +297,229 @@ func TestLoadRepoConfig_RoutingLearning(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "observe", config.RoutingLearning)
 
+	writeAWJSON(t, root, `{"model_routing": {"learning": true}}`)
+	config, err = LoadRepoConfig(root)
+	require.NoError(t, err)
+	assert.Equal(t, "live", config.RoutingLearning)
+
 	writeAWJSON(t, root, `{"model_routing": {"learning": false}}`)
 	config, err = LoadRepoConfig(root)
 	require.NoError(t, err)
 	assert.Empty(t, config.RoutingLearning)
 
-	for _, invalid := range []string{`{"adaptive_routing":"observe"}`, `{"model_routing":{"learning":true}}`, `{"model_routing":{"learning":"live"}}`, `{"model_routing":{"allowed-models":["small"]}}`} {
+	for _, invalid := range []string{`{"adaptive_routing":"observe"}`, `{"model_routing":{"learning":"live"}}`, `{"model_routing":{"allowed-models":["small"]}}`} {
 		writeAWJSON(t, root, invalid)
 		_, err = LoadRepoConfig(root)
 		require.Error(t, err, invalid)
 	}
+}
+
+func TestRoutingLearningLiveCompileAndPrepare(t *testing.T) {
+	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+	require.NoError(t, compiled.err)
+	require.Equal(t, "live", compiled.data.RoutingLearningMode)
+
+	jobs := lockJobs(t, compiled.lock)
+	agentJob := jobs["agent"]
+	require.NotNil(t, agentJob)
+	perms := agentJob["permissions"].(map[string]any)
+	assert.Equal(t, "read", perms["contents"])
+	assert.Equal(t, "read", perms["actions"])
+
+	prepEnv := stepEnv(t, agentJob, prepareRoutingHistoryStepID)
+	assert.Equal(t, "triage", prepEnv["GH_AW_ROUTING_WORKFLOW"])
+	assert.Equal(t, "live", prepEnv["GH_AW_ROUTING_MODE"])
+	assert.Equal(t, "balanced", prepEnv["GH_AW_ROUTING_LEVEL"])
+	assert.Equal(t, "queued", prepEnv["GH_AW_ROUTING_CONCURRENCY_MODE"])
+	assert.NotContains(t, prepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"], routingLearningMaxRunTimePlaceholder)
+	assert.Equal(t, "${{ runner.temp }}/awf-routing-learning-summary.json", prepEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+	assert.NotContains(t, prepEnv, "GH_AW_ROUTING_DYNAMIC_LEVEL")
+
+	writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
+	assert.Equal(t, "live", writerEnv["GH_AW_ROUTING_MODE"])
+	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_allowed }}", writerEnv["GH_AW_ROUTING_EXPLORE_ALLOWED"])
+	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_reason }}", writerEnv["GH_AW_ROUTING_EXPLORE_REASON"])
+
+	// Overlapping trigger (issues) classifies concurrency as overlapping.
+	overlapping := compileRoutingLearning(t, routingLearningSource("\n  issues:\n    types: [opened]", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+	require.NoError(t, overlapping.err)
+	overlapPrep := stepEnv(t, lockJobs(t, overlapping.lock)["agent"], prepareRoutingHistoryStepID)
+	assert.Equal(t, "overlapping", overlapPrep["GH_AW_ROUTING_CONCURRENCY_MODE"])
+}
+
+func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T) {
+	source := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: v0.29.20\n")
+	root := t.TempDir()
+	workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
+	require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+
+	compiler := NewCompiler(WithNoEmit(true))
+	compiler.gitRoot = root
+	var (
+		data *WorkflowData
+		lock string
+		err  error
+	)
+	stderr := testutil.CaptureStderr(t, func() {
+		data, err = compiler.ParseWorkflowFile(workflowPath)
+		if err == nil {
+			lock, err = compiler.CompileToYAML(data, workflowPath)
+		}
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "observe", data.RoutingLearningMode, "older AWF pin must downgrade live learning to observe")
+	assert.Contains(t, stderr, "running triage in observe mode without overriding the pinned firewall version")
+	assert.NotContains(t, lock, prepareRoutingHistoryStepID)
+	assert.NotContains(t, lock, "adaptiveSummaryFile")
+	assert.Contains(t, lock, "v0.29.20", "explicit older AWF pin must never be overridden")
+}
+
+func TestRoutingLearningMaxRunTimeMinutes(t *testing.T) {
+	// Standard chain with literal TimeoutMinutesExpression ("60", "10") as the compiler emits:
+	// agent (60) -> detection (10) -> safe_outputs (45) -> conclusion (default 360) -> push_routing_history (10) = 485.
+	standard := map[string]*Job{
+		"activation":           {Name: "activation", TimeoutMinutes: 5},
+		"agent":                {Name: "agent", Needs: []string{"activation"}, TimeoutMinutesExpression: "60"},
+		"detection":            {Name: "detection", Needs: []string{"agent"}, TimeoutMinutesExpression: "10"},
+		"safe_outputs":         {Name: "safe_outputs", Needs: []string{"agent", "detection"}, TimeoutMinutes: 45},
+		"conclusion":           {Name: "conclusion", Needs: []string{"agent", "detection", "safe_outputs"}},
+		"push_routing_history": {Name: "push_routing_history", Needs: []string{"activation", "agent", "conclusion"}, TimeoutMinutes: 10},
+	}
+	assert.Equal(t, 485, routingLearningMaxRunTimeMinutes(standard))
+
+	// With untimeouted evals -> push_evals_state -> conclusion: 60 + 10 + 360 + 360 + 360 + 10 = 1160.
+	withEvals := maps.Clone(standard)
+	withEvals["evals"] = &Job{Name: "evals", Needs: []string{"agent", "detection"}}
+	withEvals["push_evals_state"] = &Job{Name: "push_evals_state", Needs: []string{"evals"}}
+	withEvals["conclusion"] = &Job{Name: "conclusion", Needs: []string{"agent", "detection", "safe_outputs", "push_evals_state"}}
+	assert.Equal(t, 1160, routingLearningMaxRunTimeMinutes(withEvals))
+}
+
+func TestRoutingLearningPreservesExplicitPermissionDenialsAndRuntimeBypass(t *testing.T) {
+	// Explicit actions: none on live learning must fail compilation rather than widening the agent token.
+	deniedLive := strings.Replace(
+		routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+		"permissions:\n  contents: read\n",
+		"permissions:\n  contents: read\n  actions: none\n",
+		1,
+	)
+	require.ErrorContains(t, compileRoutingLearning(t, deniedLive, "", nil).err, "permissions.actions: none conflicts with routing learning")
+
+	// Inherited aw.json default skips a workflow with explicit permissions: {} silently without widening.
+	deniedDefault := strings.Replace(
+		routingLearningSource(" workflow_dispatch", ""),
+		"permissions:\n  contents: read\n",
+		"permissions: {}\n",
+		1,
+	)
+	got := compileRoutingLearning(t, deniedDefault, `{"model_routing":{"learning":true}}`, nil)
+	require.NoError(t, got.err)
+	assert.Empty(t, got.data.RoutingLearningMode)
+	assert.NotContains(t, got.lock, prepareRoutingHistoryStepID)
+
+	// Inherited aw.json default skips a workflow with explicit jobs.agent.permissions.actions: none without widening.
+	agentDenied := routingLearningSource(" workflow_dispatch", "jobs:\n  agent:\n    permissions:\n      actions: none\n")
+	agentDeniedGot := compileRoutingLearning(t, agentDenied, `{"model_routing":{"learning":true}}`, nil)
+	require.NoError(t, agentDeniedGot.err)
+	assert.Empty(t, agentDeniedGot.data.RoutingLearningMode)
+	assert.NotContains(t, agentDeniedGot.lock, prepareRoutingHistoryStepID)
+
+	// Runtime-guarded implicit routing wires GH_AW_ROUTING_ENABLED to both prepare and writer steps.
+	guarded := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)
+	require.NoError(t, guarded.err)
+	jobs := lockJobs(t, guarded.lock)
+	assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && 'true' || 'false' }}", stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)["GH_AW_ROUTING_ENABLED"])
+	assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && 'true' || 'false' }}", stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_ENABLED"])
+}
+
+func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(t *testing.T) {
+	// Windows prepare step must resolve setup_globals and prepare_routing_history via process.env.RUNNER_TEMP
+	// and gh-aw-setup/actions rather than interpolating ${{ runner.temp }} inside a JS string literal.
+	winSrc := routingLearningSource(" workflow_dispatch", "runs-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  learning: true\n")
+	winCompiled := compileRoutingLearning(t, winSrc, "", nil)
+	require.NoError(t, winCompiled.err)
+	winJobs := lockJobs(t, winCompiled.lock)
+	var prepScript string
+	for _, raw := range winJobs["agent"]["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == prepareRoutingHistoryStepID {
+			prepScript = step["with"].(map[string]any)["script"].(string)
+			break
+		}
+	}
+	require.NotEmpty(t, prepScript)
+	assert.Contains(t, prepScript, "path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions')")
+	assert.NotContains(t, prepScript, "${{ runner.temp }}")
+
+	// Finalized max run time must reflect runner-capped timeouts (e.g. ubuntu-slim safe_outputs = 15m)
+	// and post-finalize detection edges on custom jobs.
+	withSafeOutputs := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsafe-outputs:\n  add-comment: {}\n")
+	soCompiled := compileRoutingLearning(t, withSafeOutputs, "", nil)
+	require.NoError(t, soCompiled.err)
+	soJobs := lockJobs(t, soCompiled.lock)
+	soPrepEnv := stepEnv(t, soJobs["agent"], prepareRoutingHistoryStepID)
+	safeOutputsTimeout := soJobs["safe_outputs"]["timeout-minutes"]
+	require.EqualValues(t, 15, safeOutputsTimeout, "API-only safe_outputs on ubuntu-slim should be capped at 15 minutes")
+	// agent (60) -> detection (10) -> safe_outputs (15, capped from 45) -> push_repo_memory (10) -> conclusion (360) -> push_routing_history (10) = 465.
+	assert.Equal(t, "465", soPrepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
+
+	withCustom := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsafe-outputs:\n  add-comment: {}\njobs:\n  follow_up:\n    runs-on: ubuntu-latest\n    needs: [agent]\n    timeout-minutes: 90\n    steps:\n      - run: echo ok\n")
+	customCompiled := compileRoutingLearning(t, withCustom, "", nil)
+	require.NoError(t, customCompiled.err)
+	customJobs := lockJobs(t, customCompiled.lock)
+	assert.Contains(t, customJobs["follow_up"]["needs"], "detection")
+	customPrepEnv := stepEnv(t, customJobs["agent"], prepareRoutingHistoryStepID)
+	// guardCustomJobDetection wires follow_up behind detection, so critical path includes detection (10) + follow_up (90):
+	// agent (60) -> detection (10) -> follow_up (90) -> conclusion (360) -> push_routing_history (10) = 530.
+	assert.Equal(t, "530", customPrepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
+
+	// Execution step binds GH_AW_ROUTING_SUMMARY_FILE from the trusted prepare output,
+	// ignoring any spoofed value (including case variants) in sandbox.agent.env.
+	spoofSrc := routingLearningSource(" workflow_dispatch", "strict: false\nruns-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/spoofed.json\n      gh_aw_routing_summary_file: /tmp/lower-spoofed.json\n")
+	spoofCompiled := compileRoutingLearning(t, spoofSrc, "", nil)
+	require.NoError(t, spoofCompiled.err)
+	assert.Contains(t, spoofCompiled.lock, "GH_AW_ROUTING_SUMMARY_FILE: ${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}")
+	assert.NotContains(t, spoofCompiled.lock, "/tmp/spoofed.json")
+	assert.NotContains(t, spoofCompiled.lock, "gh_aw_routing_summary_file")
+
+	// --use-samples replays omit both live prepare and push_routing_history so replays never increment unexplained.
+	samplesRoot := t.TempDir()
+	samplesPath := filepath.Join(samplesRoot, ".github", "workflows", "triage.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(samplesPath), 0o755))
+	require.NoError(t, os.WriteFile(samplesPath, []byte(routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n")), 0o600))
+	samplesCompiler := NewCompiler(WithNoEmit(true))
+	samplesCompiler.gitRoot = samplesRoot
+	samplesCompiler.SetUseSamples(true)
+	var (
+		samplesData *WorkflowData
+		samplesLock string
+		samplesErr  error
+	)
+	testutil.CaptureStderr(t, func() {
+		samplesData, samplesErr = samplesCompiler.ParseWorkflowFile(samplesPath)
+		if samplesErr == nil {
+			samplesLock, samplesErr = samplesCompiler.CompileToYAML(samplesData, samplesPath)
+		}
+	})
+	require.NoError(t, samplesErr)
+	assert.NotContains(t, samplesLock, prepareRoutingHistoryStepID)
+	assert.NotContains(t, samplesLock, "adaptiveSummaryFile")
+	assert.NotContains(t, lockJobs(t, samplesLock), pushRoutingHistoryJobName)
+
+	// Scalar concurrency form (`concurrency: gh-aw-${{ github.workflow }}`) classifies as queued,
+	// allowing queued observe even with explicit actions: none.
+	scalarConc := &WorkflowData{Concurrency: "concurrency: gh-aw-${{ github.workflow }}"}
+	assert.Equal(t, "queued", routingLearningConcurrencyMode(scalarConc))
+	scalarObserve := strings.Replace(
+		routingLearningSource(" workflow_dispatch", "concurrency: gh-aw-${{ github.workflow }}\nmodel: router/balanced\nmodel-routing:\n  learning: observe\n"),
+		"permissions:\n  contents: read\n",
+		"permissions:\n  contents: read\n  actions: none\n",
+		1,
+	)
+	scalarCompiled := compileRoutingLearning(t, scalarObserve, "", nil)
+	require.NoError(t, scalarCompiled.err)
+	assert.Equal(t, "queued", stepEnv(t, lockJobs(t, scalarCompiled.lock)["agent"], prepareRoutingHistoryStepID)["GH_AW_ROUTING_CONCURRENCY_MODE"])
 }
 
 func TestRoutingLearningDryRunOmitsWriterJob(t *testing.T) {

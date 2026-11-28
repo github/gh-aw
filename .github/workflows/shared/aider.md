@@ -793,6 +793,7 @@ engine:
           "mcp.rpc.request", "mcp.rpc.response", "mcp.difc.filtered",
           "mcp.guard.blocked", "mcp.tool_call", "mcp.event", "mcp.configuration",
           "firewall.http_access", "firewall.token_usage", "firewall.model_routing",
+          "firewall.routing_learning",
           "firewall.upstream_error", "firewall.steering", "firewall.event", "model_routing.outcome",
           "model_endpoint.mismatch", "model.resolution", "model.config", "model.baseline_estimate",
           "safe_output.request", "safe_output.result", "safe_output.execution", "safe_output.error",

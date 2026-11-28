@@ -908,6 +908,7 @@ func processedRunFromCachedData(data RunData, audit *AuditData, outputDir string
 		BehaviorFingerprint:  data.BehaviorFingerprint,
 		AgenticAssessments:   data.AgenticAssessments,
 		TokenUsage:           data.TokenUsageSummary,
+		ModelRouting:         data.ModelRouting,
 		WorkingSet:           data.WorkingSet,
 		ContinuationRequests: data.ContinuationRequests,
 		Ledger:               data.Ledger,

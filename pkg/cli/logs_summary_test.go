@@ -259,6 +259,7 @@ func TestLoadRunSummaryRejectsOlderSchema(t *testing.T) {
 }
 
 func TestLoadRunSummaryMissingFile(t *testing.T) {
+	t.Parallel()
 	// Create a temporary directory for testing
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-12345")
@@ -277,6 +278,7 @@ func TestLoadRunSummaryMissingFile(t *testing.T) {
 }
 
 func TestLoadRunSummaryInvalidJSON(t *testing.T) {
+	t.Parallel()
 	// Create a temporary directory for testing
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-12345")
@@ -301,6 +303,7 @@ func TestLoadRunSummaryInvalidJSON(t *testing.T) {
 }
 
 func TestListArtifacts(t *testing.T) {
+	t.Parallel()
 	// Create a temporary directory structure for testing
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-12345")
