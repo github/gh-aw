@@ -1,11 +1,10 @@
 ### Overview
 
 - Repository: `github/gh-aw`
-- Run ID: `46144024277`
-- Scanned open PRs: 30
-- Eligible open Copilot PRs: 0
+- Run: [§46174939403](https://github.com/github/gh-aw/actions/runs/46174939403)
+- Scanned open PRs: 20
+- Eligible open app/github-copilot PRs: 0
 - After author + cooldown filters: 0 eligible PRs
-- Result: no triage actions required; all open PRs were excluded by author or recency filters.
 
 ### Executive totals
 
@@ -15,23 +14,31 @@
 - Categorized by priority: low=0, medium=0, high=0
 - Recommended actions: auto_merge=0, fast_track=0, batch_review=0, defer=0, close=0
 
-### Key findings
+### Top-priority PRs
 
-- No eligible `app/github-copilot` pull requests remained after applying the 1-hour cooldown and author gate.
-- This run therefore produced no PR comments, no label changes, and no batch recommendations.
-- The repository currently has a fresh PR backlog, but none were safe to triage under the active guardrails.
+- None. All visible PRs were excluded by the author gate and/or the 1-hour cool-down rule.
 
-### Details
+### Auto-merge candidates
 
-<details>
-<summary>Scanned PR set</summary>
+- None.
 
-- 30 open PRs were scanned.
-- 0 were authored by `app/github-copilot`.
-- 30 were skipped because they were either authored by a different user or opened/updated within the last hour.
-</details>
+### Fast-track items
 
-### Next actions
+- None.
 
-- Re-run this triage workflow once the cooldown window has passed for active Copilot PRs.
-- Keep the process gated on author + freshness checks to avoid commenting on in-flight agent work.
+### Batch opportunities
+
+- None.
+
+### Close candidates
+
+- None.
+
+### Key trends and next actions
+
+- The repository currently has an active PR backlog, but none match the `app/github-copilot` author requirement.
+- No eligible Copilot-authored PRs remained after the freshness gate, so the run produced no labels or comments.
+- Re-run after the one-hour cooldown window has passed for active Copilot PRs.
+
+**References:**
+- [§46174939403](https://github.com/github/gh-aw/actions/runs/46174939403)
