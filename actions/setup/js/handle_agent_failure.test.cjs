@@ -301,6 +301,103 @@ describe("handle_agent_failure", () => {
     });
   });
 
+  describe("deleted PR head during agent execution", () => {
+    let pr;
+    let jobs;
+    let events;
+    let output;
+
+    beforeEach(() => {
+      const head = { ref: "feature/branch", repo: { id: 17, name: "fork", owner: { login: "contributor" } } };
+      global.context = { repo: { owner: "owner", repo: "repo" }, eventName: "pull_request", runId: 123, payload: { pull_request: { number: 42, head } } };
+      pr = { state: "closed", closed_at: "2026-10-03T12:00:01Z", head };
+      jobs = [{ name: "agent", conclusion: "success", started_at: "2026-10-03T12:00:00Z", completed_at: "2026-10-03T12:00:02Z" }];
+      events = [{ event: "head_ref_deleted", created_at: "2026-10-03T12:00:01Z" }];
+      const listEvents = vi.fn();
+      global.github = {
+        paginate: vi.fn(async request => (request === listEvents ? events : jobs)),
+        rest: {
+          pulls: { get: vi.fn(async () => ({ data: pr })) },
+          actions: { listJobsForWorkflowRun: vi.fn() },
+          search: { issuesAndPullRequests: vi.fn().mockResolvedValue({ data: { total_count: 0, items: [] } }) },
+          issues: { listEvents, create: vi.fn().mockRejectedValue(new Error("stop after capturing issue")) },
+        },
+      };
+      output = {
+        success: true,
+        items: [{ type: "report_incomplete", reason: "missing_terminal_safe_output" }],
+        collectorEmptyOutputCause: "missing_terminal_safe_output",
+        collectorFailureCause: "missing_terminal_safe_output",
+      };
+      vi.spyOn(require("./load_agent_output.cjs"), "loadAgentOutput").mockImplementation(() => output);
+      vi.stubEnv("GH_AW_AGENT_CONCLUSION", "success");
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    });
+
+    it("does not fail or create an issue for a confirmed deleted fork head", async () => {
+      await main();
+      expect(global.github.paginate).toHaveBeenCalledWith(global.github.rest.issues.listEvents, { owner: "owner", repo: "repo", issue_number: 42, per_page: 100 });
+      expect(global.core.setFailed).not.toHaveBeenCalled();
+      expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+      expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.warning).not.toHaveBeenCalledWith(expect.stringContaining("Error in handle_agent_failure"));
+    });
+
+    it.each([
+      "open PR",
+      "closed before agent",
+      "closed after agent",
+      "missing timing",
+      "different head",
+      "deletion before agent",
+      "deletion after agent",
+      "restored branch",
+      "missing deletion event",
+      "invalid event time",
+      "event access denied",
+      "not a PR",
+      "driver crash",
+      "agent-authored report",
+      "mixed reports",
+    ])("preserves missing completion failure for %s", async scenario => {
+      if (scenario === "open PR") pr.state = "open";
+      if (scenario === "closed before agent") pr.closed_at = "2026-10-03T11:59:59Z";
+      if (scenario === "closed after agent") pr.closed_at = "2026-10-03T12:00:03Z";
+      if (scenario === "missing timing") delete jobs[0].completed_at;
+      if (scenario === "different head") pr.head = { ...pr.head, ref: "other" };
+      if (scenario === "deletion before agent") events[0].created_at = "2026-10-03T11:59:59Z";
+      if (scenario === "deletion after agent") events[0].created_at = "2026-10-03T12:00:03Z";
+      if (scenario === "restored branch") events.push({ event: "head_ref_restored", created_at: "2026-10-03T12:00:02Z" });
+      if (scenario === "missing deletion event") events = [];
+      if (scenario === "invalid event time") events[0].created_at = "invalid";
+      if (scenario === "event access denied")
+        global.github.paginate.mockImplementation(async request => {
+          if (request === global.github.rest.issues.listEvents) throw new Error("Forbidden");
+          return jobs;
+        });
+      if (scenario === "not a PR") global.context.eventName = "push";
+      if (scenario === "driver crash") output.collectorFailureCause = "driver_crash";
+      if (scenario === "agent-authored report") delete output.collectorEmptyOutputCause;
+      if (scenario === "mixed reports") output.items.push({ type: "report_incomplete", reason: "mcp_crash" });
+      await main();
+      expect(global.core.setFailed).toHaveBeenCalled();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+    });
+
+    it("still reports independent failures", async () => {
+      vi.stubEnv("GH_AW_SECRET_VERIFICATION_RESULT", "failed");
+      await main();
+      expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping failure handling"));
+      expect(global.core.warning).not.toHaveBeenCalledWith(expect.stringContaining("Error in handle_agent_failure"));
+      expect(global.github.rest.issues.create).toHaveBeenCalledOnce();
+    });
+  });
+
   describe("invalidated PR merge-ref checkout", () => {
     const closedAt = "2026-10-03T12:00:00Z";
     const checkoutCompletedAt = "2026-10-03T12:00:01Z";
