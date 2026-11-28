@@ -26,7 +26,7 @@ tools:
   cache-memory:
     key: custom-memory-${{ github.repository_owner }}
     retention-days: 30  # 1-90 days; controls uploaded artifact retention only
-    allowed-extensions: [".json", ".txt", ".md"]  # Restrict file types (default: .json, .jsonl, .txt, .md, .csv)
+    allowed-extensions: [".json", ".txt", ".md"]  # Restrict file types (default: all extensions allowed)
     validation:
       timeout-minutes: 1
       json-schemas:
@@ -50,7 +50,7 @@ tools:
 
 ### File Type Restrictions
 
-The `allowed-extensions` field restricts which file types can be written to cache-memory (default: `.json`, `.jsonl`, `.txt`, `.md`, `.csv`).
+The `allowed-extensions` field defaults to an empty list, allowing all file extensions. This applies to `cache-memory: true`, configurations that omit the field, and `allowed-extensions: []`. Extension-based filtering requires an explicit nonempty allowlist.
 
 ```aw wrap
 ---
@@ -60,9 +60,9 @@ tools:
 ---
 ```
 
-If files with disallowed extensions are found, the workflow will report validation failures.
+When a nonempty allowlist is configured, files with disallowed extensions cause validation failures before the cache is saved.
 
-When a cache is restored for agent execution, gh-aw also strips execute bits from restored working-tree files and removes disallowed file types before the agent can read them. See [ADR-26587](https://github.com/github/gh-aw/blob/main/docs/adr/26587-pre-agent-cache-memory-working-tree-sanitization.md) for the pre-agent sanitization contract behind `allowed-extensions`.
+When a cache is restored for agent execution, gh-aw strips execute bits from restored working-tree files regardless of the allowlist. It removes disallowed file types before the agent can read them only when a nonempty allowlist is configured; otherwise, files of any extension remain available. Stripping execute bits does not prevent an interpreter from executing a cached script. See [ADR-26587](https://github.com/github/gh-aw/blob/main/docs/adr/26587-pre-agent-cache-memory-working-tree-sanitization.md) for the pre-agent sanitization contract behind `allowed-extensions`.
 
 ### Custom validation
 
@@ -99,7 +99,7 @@ Mounts at `/tmp/gh-aw/cache-memory/` (default) or `/tmp/gh-aw/cache-memory-<id>/
 
 With `tools.cache-memory` enabled, MCP servers can persist temporary state under `/tmp/gh-aw/cache-memory/`. Configure the server in the workflow and point it at a subdirectory such as `/tmp/gh-aw/cache-memory/<server-name>/`.
 
-For [QMD's index/search pattern](/gh-aw/experimental/qmd/#indexsearch-pattern), a separate custom job restores prior memory and incrementally builds a documentation index. Pass its current-run snapshot to the agent through an artifact, then let cache-memory persist that snapshot. `jobs.<id>.restore-memory: true` restores memory read-only; it does not publish custom-job changes or transfer files between runners. SQLite snapshots require an explicit `.sqlite` entry in `allowed-extensions`.
+For [QMD's index/search pattern](/gh-aw/experimental/qmd/#indexsearch-pattern), a separate custom job restores prior memory and incrementally builds a documentation index. Pass its current-run snapshot to the agent through an artifact, then let cache-memory persist that snapshot. `jobs.<id>.restore-memory: true` restores memory read-only; it does not publish custom-job changes or transfer files between runners. If a nonempty `allowed-extensions` list is configured, it must include `.sqlite` to allow SQLite snapshots.
 
 ## Behavior
 

@@ -655,29 +655,54 @@ func TestCacheMemorySteps_PreAgentSanitizationEnvVar(t *testing.T) {
 
 // TestCacheMemorySteps_NoExtensionsNoSanitizationEnvVar verifies that the default
 // empty extensions list (all allowed) does NOT emit GH_AW_ALLOWED_EXTENSIONS,
-// so the sanitization step does not remove any files.
+// so pre-agent sanitization does not remove files based on extension.
 func TestCacheMemorySteps_NoExtensionsNoSanitizationEnvVar(t *testing.T) {
-	toolsMap := map[string]any{
-		"cache-memory": true,
+	tests := []struct {
+		name        string
+		cacheMemory any
+	}{
+		{name: "boolean true", cacheMemory: true},
+		{name: "omitted extensions", cacheMemory: map[string]any{}},
+		{name: "explicit empty extensions", cacheMemory: map[string]any{
+			"allowed-extensions": []any{},
+		}},
+		{name: "named cache with omitted extensions", cacheMemory: []any{
+			map[string]any{"id": "session"},
+		}},
+		{name: "named cache with explicit empty extensions", cacheMemory: []any{
+			map[string]any{"id": "session", "allowed-extensions": []any{}},
+		}},
 	}
 
-	toolsConfig, err := ParseToolsConfig(toolsMap)
-	require.NoError(t, err, "Should parse tools config")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			toolsConfig, err := ParseToolsConfig(map[string]any{
+				"cache-memory": tt.cacheMemory,
+			})
+			require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
-	require.NoError(t, err, "Should extract cache-memory config")
+			compiler := NewCompiler()
+			cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+			require.NoError(t, err, "Should extract cache-memory config")
+			require.NotNil(t, cacheMemoryConfig)
+			require.Len(t, cacheMemoryConfig.Caches, 1)
+			assert.Empty(t, cacheMemoryConfig.Caches[0].AllowedExtensions,
+				"Default and explicit empty lists should allow all extensions")
 
-	data := &WorkflowData{
-		CacheMemoryConfig: cacheMemoryConfig,
+			data := &WorkflowData{
+				CacheMemoryConfig: cacheMemoryConfig,
+			}
+
+			var builder strings.Builder
+			generateCacheMemorySteps(&builder, data)
+			output := builder.String()
+
+			assert.Contains(t, output, "Setup cache-memory git repository",
+				"Should still run pre-agent sanitization with all extensions allowed")
+			assert.NotContains(t, output, "GH_AW_ALLOWED_EXTENSIONS",
+				"Should NOT pass GH_AW_ALLOWED_EXTENSIONS when all extensions are allowed (empty list)")
+		})
 	}
-
-	var builder strings.Builder
-	generateCacheMemorySteps(&builder, data)
-	output := builder.String()
-
-	assert.NotContains(t, output, "GH_AW_ALLOWED_EXTENSIONS",
-		"Should NOT pass GH_AW_ALLOWED_EXTENSIONS when all extensions are allowed (empty list)")
 }
 
 // TestCacheMemoryAllowedExtensions_ValidationAndEscaping verifies that:
