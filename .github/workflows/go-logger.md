@@ -147,6 +147,8 @@ steps:
 description: Analyzes and enhances Go logging practices across the codebase for improved debugging and observability
 emoji: 📝
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github
@@ -165,6 +167,7 @@ tools:
   cache-memory: null
   cli-proxy: true
   edit: null
+  repo-memory: true
   github:
     mode: gh-proxy
     toolsets:

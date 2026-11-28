@@ -12,6 +12,8 @@ permissions:
   issues: read
   pull-requests: read
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: codex
   env:
@@ -35,6 +37,7 @@ network:
     - node
 tools:
   cli-proxy: true
+  repo-memory: true
   github:
     mode: gh-proxy
   cache-memory:

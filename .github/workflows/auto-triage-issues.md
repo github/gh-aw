@@ -17,6 +17,8 @@ permissions:
   issues: read
   copilot-requests: write
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: codex
   model-provider: github
@@ -33,6 +35,7 @@ imports:
   - shared/graders.md
 tools:
   cli-proxy: true
+  repo-memory: true
   github:
     mode: local
     toolsets:
