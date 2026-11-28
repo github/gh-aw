@@ -255,12 +255,11 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(outputs).toEqual({
       routing_learning_explore_allowed: "false",
       routing_learning_explore_reason: "observe",
-      routing_learning_summary_file: exported.GH_AW_ROUTING_SUMMARY_FILE,
+      routing_learning_summary_file: outputs.routing_learning_summary_file,
     });
-    expect(exported.GH_AW_ROUTING_LEARNING_MODE).toBe("observe");
-    expect(exported.GH_AW_ROUTING_LEARNING_EXPLORE_REASON).toBe("observe");
-    expect(exported.GH_AW_ROUTING_SUMMARY_FILE).toBeTruthy();
-    expect(fs.existsSync(exported.GH_AW_ROUTING_SUMMARY_FILE)).toBe(false);
+    expect(outputs.routing_learning_summary_file).toBeTruthy();
+    expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
+    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "observe", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "observe" });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -326,7 +325,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(outputs).toEqual({ routing_learning_explore_allowed: "true", routing_learning_explore_reason: "clear", routing_learning_summary_file: outputs.routing_learning_summary_file });
     expect(outputs.routing_learning_summary_file).toBeTruthy();
-    expect(exported).toEqual({ GH_AW_ROUTING_SUMMARY_FILE: outputs.routing_learning_summary_file, GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" });
+    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" });
     const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
     expect(written.v).toBe(2);
     expect(written.workflow).toBe("triage");
@@ -446,7 +445,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(fs.existsSync(summaryFile)).toBe(false);
     expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "ineligible", routing_learning_summary_file: "" });
-    expect(exported).toEqual({ GH_AW_ROUTING_SUMMARY_FILE: "" });
+    expect(exported).toEqual({});
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -493,7 +492,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(fs.existsSync(summaryFile)).toBe(false);
     expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "routing_disabled", routing_learning_summary_file: "" });
-    expect(exported).toEqual({ GH_AW_ROUTING_SUMMARY_FILE: "" });
+    expect(exported).toEqual({});
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -696,10 +695,9 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(fetched.listing.pages_verified).toBe(false);
   });
 
-  it("relocates the summary file outside /tmp, .azure, .anthropic, or tool cache mounts", () => {
-    const { resolveSafeSummaryFile, isValidPersistedState } = req("./prepare_routing_history.cjs");
+  it("relocates the summary file outside /tmp and GITHUB_WORKSPACE", () => {
     const home = os.homedir();
-    for (const unsafe of ["/tmp/runner/awf-routing-learning-summary.json", path.join(home, ".azure", "awf-routing-learning-summary.json"), path.join(home, ".anthropic", "awf-routing-learning-summary.json")]) {
+    for (const unsafe of ["/tmp/runner/awf-routing-learning-summary.json", "/workspace/awf-routing-learning-summary.json"]) {
       const relocated = resolveSafeSummaryFile(unsafe, {
         workflow: "triage",
         runId: "99",
@@ -715,59 +713,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: { HOME: home, GITHUB_WORKSPACE: home },
     });
     expect(blocked).toBeNull();
-
-    // Non-boolean outcome ("false") or negative token counts in history tuples must be rejected.
-    const badOutcome = {
-      ...emptyState("triage"),
-      scopes: {
-        "copilot/cost/shared": {
-          incumbent: null,
-          last_role: "serve",
-          last_success_seq: 1,
-          pairs: { "github-copilot/model-a@high": { history: [[1, "2026-11-27T00:00:00Z", "false", 1, 1, null]], streak: 0, tests: 0, suspended: null } },
-        },
-      },
-    };
-    expect(isValidPersistedState(badOutcome, "triage")).toBe(false);
-    const badTokens = {
-      ...emptyState("triage"),
-      scopes: {
-        "copilot/cost/shared": {
-          incumbent: null,
-          last_role: "serve",
-          last_success_seq: 1,
-          pairs: { "github-copilot/model-a@high": { history: [[1, "2026-11-27T00:00:00Z", true, 1, 1, [-1, 0, 0, 30, null]]], streak: 0, tests: 0, suspended: null } },
-        },
-      },
-    };
-    expect(isValidPersistedState(badTokens, "triage")).toBe(false);
-
-    // /opt system mount and ${RUNNER_TEMP} custom mounts must relocate the summary cleanly.
-    const optRelocated = resolveSafeSummaryFile("/opt/actions-runner/_work/_temp/awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      env: { HOME: home, GITHUB_WORKSPACE: "/workspace" },
-    });
-    expect(optRelocated).toBe(path.join(home, ".gh-aw-routing-learning", "triage-99-1.json"));
-
-    const unresolvedForbidden = resolveSafeSummaryFile("/var/runner-temp/awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      platform: "linux",
-      env: { HOME: "/home/runner", GITHUB_WORKSPACE: "/workspace", RUNNER_TEMP: "/var/runner-temp", GH_AW_ROUTING_FORBIDDEN_PATHS: "$UNRESOLVED_AWF_MOUNT" },
-    });
-    expect(unresolvedForbidden).toBeNull();
-
-    // Windows drive paths compare in WSL /mnt/<drive> namespace against POSIX custom mounts.
-    const wslOverlap = resolveSafeSummaryFile("D:\\a\\_temp\\awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      env: { HOME: home, GITHUB_WORKSPACE: "/workspace", GH_AW_ROUTING_FORBIDDEN_PATHS: "/mnt/d/a/_temp" },
-    });
-    expect(wslOverlap).toBe(path.join(home, ".gh-aw-routing-learning", "triage-99-1.json"));
   });
 
   it("treats pull_request events as ineligible even when GITHUB_WORKFLOW_REF ends in default branch", async () => {
@@ -852,8 +797,9 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(overCore.outputs).toEqual({
       routing_learning_explore_allowed: "false",
       routing_learning_explore_reason: "summary_too_large",
-      routing_learning_summary_file: overCore.exported.GH_AW_ROUTING_SUMMARY_FILE,
+      routing_learning_summary_file: overCore.outputs.routing_learning_summary_file,
     });
+    expect(overCore.outputs.routing_learning_summary_file).toBeTruthy();
     expect(fs.existsSync(overCore.outputs.routing_learning_summary_file)).toBe(false);
     fs.rmSync(tmp, { recursive: true, force: true });
   });
@@ -938,208 +884,23 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(decision).toMatchObject({ allowed: false, reason: "earlier_run_unsaved" });
   });
 
-  it("keeps RUNNER_TEMP sibling summary path when RUNNER_TEMP/gh-aw is visible and handles native win32 POSIX mounts", () => {
-    // Sibling file in RUNNER_TEMP must NOT be rejected just because RUNNER_TEMP/gh-aw is visible.
-    const preferredPosix = "/var/runner-temp/awf-routing-learning-summary.json";
-    const resolvedPosix = resolveSafeSummaryFile(preferredPosix, {
+  it("keeps RUNNER_TEMP sibling summary path when outside /tmp and GITHUB_WORKSPACE", () => {
+    const preferred = "/var/runner-temp/awf-routing-learning-summary.json";
+    const resolved = resolveSafeSummaryFile(preferred, {
       workflow: "triage",
       runId: "99",
       attempt: 1,
-      platform: "linux",
       env: {
         RUNNER_TEMP: "/var/runner-temp",
-        HOME: "/opt/ci-home",
+        HOME: "/home/runner",
         GITHUB_WORKSPACE: "/var/work/repo",
       },
     });
-    expect(resolvedPosix).toBe(preferredPosix);
-
-    // Native Windows (win32) path resolution must compare POSIX WSL mount paths without prepending C:\.
-    const relocatedWin = resolveSafeSummaryFile("D:\\a\\_temp\\awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      platform: "win32",
-      env: {
-        RUNNER_TEMP: "D:\\a\\_temp",
-        USERPROFILE: "C:\\Users\\runneradmin",
-        GITHUB_WORKSPACE: "D:\\a\\repo\\repo",
-        GH_AW_ROUTING_FORBIDDEN_PATHS: "/mnt/d/a/_temp",
-      },
-    });
-    expect(relocatedWin).toBe("C:\\Users\\runneradmin\\.gh-aw-routing-learning\\triage-99-1.json");
-
-    // When both RUNNER_TEMP and USERPROFILE are covered by WSL POSIX mounts, return null.
-    const blockedWin = resolveSafeSummaryFile("D:\\a\\_temp\\awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      platform: "win32",
-      env: {
-        RUNNER_TEMP: "D:\\a\\_temp",
-        USERPROFILE: "C:\\Users\\runneradmin",
-        GITHUB_WORKSPACE: "D:\\a\\repo\\repo",
-        GH_AW_ROUTING_FORBIDDEN_PATHS: "/mnt/d/a/_temp\n/mnt/c/Users/runneradmin",
-      },
-    });
-    expect(blockedWin).toBeNull();
-
-    // Root /mnt covers every Windows drive.
-    const allMntBlocked = resolveSafeSummaryFile("D:\\a\\_temp\\awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      platform: "win32",
-      env: {
-        RUNNER_TEMP: "D:\\a\\_temp",
-        USERPROFILE: "C:\\Users\\runneradmin",
-        GITHUB_WORKSPACE: "D:\\a\\repo\\repo",
-        GH_AW_ROUTING_FORBIDDEN_PATHS: "/mnt",
-      },
-    });
-    expect(allMntBlocked).toBeNull();
-
-    // Newline-delimited GH_AW_ROUTING_FORBIDDEN_PATHS preserves Windows backslashes without JSON escaping.
-    const newlineWin = resolveSafeSummaryFile("D:\\a\\_temp\\awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      platform: "win32",
-      env: {
-        RUNNER_TEMP: "D:\\a\\_temp",
-        USERPROFILE: "C:\\Users\\runneradmin",
-        GITHUB_WORKSPACE: "D:\\a\\repo\\repo",
-        GH_AW_ROUTING_FORBIDDEN_PATHS: "D:\\a\\_temp/gh-aw/scratch\n/mnt/e/custom",
-      },
-    });
-    expect(newlineWin).toBe("D:\\a\\_temp\\awf-routing-learning-summary.json");
-
-    // On Windows, a custom POSIX mount outside /mnt/<drive> (including /tmp descendants such as
-    // /tmp/runner-cache that could be a WSL-internal symlink) fails closed.
-    for (const unverifiable of ["/srv/wsl-alias", "/tmp/runner-cache"]) {
-      const opaqueWslMount = resolveSafeSummaryFile("D:\\a\\_temp\\awf-routing-learning-summary.json", {
-        workflow: "triage",
-        runId: "99",
-        attempt: 1,
-        platform: "win32",
-        env: {
-          RUNNER_TEMP: "D:\\a\\_temp",
-          USERPROFILE: "C:\\Users\\runneradmin",
-          GITHUB_WORKSPACE: "D:\\a\\repo\\repo",
-          GH_AW_ROUTING_FORBIDDEN_PATHS: unverifiable,
-        },
-      });
-      expect(opaqueWslMount).toBeNull();
-    }
-
-    // Symlinked tool subdirectory (e.g. $HOME/.cache -> /srv/ci) and nested narrow bind
-    // ($HOME/.local/share -> /srv/share) must resolve their symlink targets so a summary under
-    // either target is relocated just as AWF's bootstrap overlap check requires.
-    if (process.platform !== "win32") {
-      const symBase = fs.mkdtempSync(path.join(os.homedir(), ".aw3-symcache-"));
-      try {
-        const fakeHome = path.join(symBase, "home");
-        const target = path.join(symBase, "srv-ci");
-        const tempDir = path.join(target, "_temp");
-        fs.mkdirSync(path.join(fakeHome, ".local"), { recursive: true });
-        fs.mkdirSync(tempDir, { recursive: true });
-        fs.symlinkSync(target, path.join(fakeHome, ".cache"));
-        const relocated = resolveSafeSummaryFile(path.join(tempDir, "awf-routing-learning-summary.json"), {
-          workflow: "triage",
-          runId: "99",
-          attempt: 1,
-          env: {
-            HOME: fakeHome,
-            RUNNER_TEMP: tempDir,
-            GITHUB_WORKSPACE: path.join(symBase, "work"),
-          },
-        });
-        expect(relocated).toBe(path.join(fakeHome, ".gh-aw-routing-learning", "triage-99-1.json"));
-
-        const shareTarget = path.join(symBase, "srv-share");
-        const shareTemp = path.join(shareTarget, "_temp");
-        fs.mkdirSync(shareTemp, { recursive: true });
-        fs.symlinkSync(shareTarget, path.join(fakeHome, ".local", "share"));
-        const relocatedNarrow = resolveSafeSummaryFile(path.join(shareTemp, "awf-routing-learning-summary.json"), {
-          workflow: "triage",
-          runId: "99",
-          attempt: 1,
-          env: {
-            HOME: fakeHome,
-            RUNNER_TEMP: shareTemp,
-            GITHUB_WORKSPACE: path.join(symBase, "work"),
-          },
-        });
-        expect(relocatedNarrow).toBe(path.join(fakeHome, ".gh-aw-routing-learning", "triage-99-1.json"));
-      } finally {
-        fs.rmSync(symBase, { recursive: true, force: true });
-      }
-    }
-
-    // Native Windows WSL mount alias (e.g. /mnt/c/Users/All Users -> C:\ProgramData) must canonicalize
-    // through Windows realpath so overlap checks match C:\ProgramData paths.
-    if (process.platform === "win32" && fs.existsSync("C:\\Users\\All Users") && fs.existsSync("C:\\ProgramData")) {
-      const aliasRelocated = resolveSafeSummaryFile("C:\\ProgramData\\awf-routing-learning-summary.json", {
-        workflow: "triage",
-        runId: "99",
-        attempt: 1,
-        platform: "win32",
-        env: {
-          USERPROFILE: "C:\\Users\\runneradmin",
-          RUNNER_TEMP: "C:\\ProgramData",
-          GITHUB_WORKSPACE: "D:\\a\\repo\\repo",
-          GH_AW_ROUTING_FORBIDDEN_PATHS: "/mnt/c/Users/All Users",
-        },
-      });
-      expect(aliasRelocated).toBe("C:\\Users\\runneradmin\\.gh-aw-routing-learning\\triage-99-1.json");
-    }
-
-    // Copilot always passes --session-state-dir, so ambient AWF_SESSION_STATE_DIR is ignored for it.
-    const copilotSessionEnv = resolveSafeSummaryFile("/home/runner/work/_temp/awf-routing-learning-summary.json", {
-      workflow: "triage",
-      runId: "99",
-      attempt: 1,
-      platform: "linux",
-      env: {
-        HOME: "/home/runner",
-        RUNNER_TEMP: "/home/runner/work/_temp",
-        GITHUB_WORKSPACE: "/home/runner/work/repo/repo",
-        GH_AW_ROUTING_ENGINE: "copilot",
-        AWF_SESSION_STATE_DIR: "/home/runner",
-      },
-    });
-    expect(copilotSessionEnv).toBe("/home/runner/work/_temp/awf-routing-learning-summary.json");
+    expect(resolved).toBe(preferred);
   });
 
-  it("counts active prior-generation runs across a concurrency edit, merges page-2 re-runs, and rejects malformed generation hashes", async () => {
-    // 1. Concurrency edit (queued -> overlapping): #51 completed at 10:01, #52 active at 10:10 under old gen,
-    //    #53 decides at 10:16 under new gen -> unknown_turn_rule_before=53 counts #52 so in_flight=1.
-    const editDecision = computeTurns({
-      listing: {
-        pages_verified: true,
-        reaches_start: true,
-        runs: [
-          { id: 1053, run_number: 53, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-27T10:16:00Z" },
-          { id: 1052, run_number: 52, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-27T10:10:00Z" },
-          { id: 1051, run_number: 51, run_attempt: 1, event: "issues", head_branch: "main", status: "completed", conclusion: "success", created_at: "2026-11-27T10:01:00Z" },
-        ],
-      },
-      this_run: { run_number: 53, run_attempt: 1, created_at: "2026-11-27T10:16:00Z" },
-      concurrency_mode: "overlapping",
-      max_run_time_minutes: 30,
-      mode: "live",
-      last_run: 51,
-      default_branch: "main",
-      now: "2026-11-27T10:16:30Z",
-      reset_after_run: 0,
-      reconciled_through: 51,
-      unresolved_runs: [],
-      active_runs: [],
-      unknown_turn_rule_before: 53,
-    });
-    expect(editDecision).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
-
-    // 2. Page-2 active re-run sighting supersedes page-1 completed attempt 1 for in_flight in both modes.
+  it("merges page-2 re-runs, rejects malformed generation hashes, preserves last_live_role, and preserves page-1 unsaved failures on page-2 errors", async () => {
+    // 1. Page-2 active re-run sighting supersedes page-1 completed attempt 1 for in_flight in both modes.
     for (const cm of ["queued", "overlapping"]) {
       const page2Decision = computeTurns({
         listing: {
@@ -1166,7 +927,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       expect(page2Decision).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
     }
 
-    // 3. Malformed generation.hash ("") is rejected as unreadable rather than clearing unexplained/suspensions.
+    // 2. Malformed generation.hash ("") is rejected as unreadable rather than clearing unexplained/suspensions.
     const badGenState = {
       ...emptyState("triage"),
       generation: { hash: "", since_run: 1 },
@@ -1174,22 +935,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       reconciled_through: 10,
       unresolved_runs: [],
       unexplained: 2,
-      scopes: {
-        "copilot/cost/shared": {
-          incumbent: null,
-          last_role: "serve",
-          last_success_seq: 1,
-          pairs: {
-            "github-copilot/model-a@high": {
-              history: [[1, "2026-11-26T10:00:00Z", false, 5, 5, null]],
-              streak: 3,
-              tests: 3,
-              suspended: { since_seq: 1, pending: 3 },
-              seen: "2026-11-26T10:00:00Z",
-            },
-          },
-        },
-      },
     };
     const readBad = await readStateFromBranch({
       githubClient: {
@@ -1204,7 +949,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(readBad.status).toBe("unreadable");
 
-    // 4. An older active turn-holder transitioning queued -> in_progress between status queries
+    // 3. An older active turn-holder transitioning queued -> in_progress between status queries
     //    is still caught because pre-start statuses are queried before in_progress.
     let transitionedToInProgress = false;
     const seenOrder = [];
@@ -1212,7 +957,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       if (status) {
         seenOrder.push(status);
         if (status === "queued") {
-          // Run #50 transitions to in_progress right before queued finishes.
           transitionedToInProgress = true;
           return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
         }
@@ -1277,65 +1021,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(transDecision).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
 
-    // 5. Shifted page 2 where total_count grew (199 -> 200) while run #198 is absent from the
-    //    covered span must fail closed as listing_incomplete rather than accepting in_flight: 0.
-    const shiftedList = vi.fn().mockImplementation(({ page, status }) => {
-      if (status) return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
-      if (page === 1) {
-        // 100 runs: #200, #199, #197..#100 (#198 missing due to lag), total_count = 199.
-        const nums = [200, 199, ...Array.from({ length: 98 }, (_, i) => 197 - i)];
-        return Promise.resolve({
-          data: {
-            total_count: 199,
-            workflow_runs: nums.map(n => ({
-              id: 2000 + n,
-              run_number: n,
-              run_attempt: 1,
-              event: "issues",
-              head_branch: "main",
-              status: n === 200 ? "in_progress" : "completed",
-              conclusion: n === 200 ? null : "success",
-              created_at: new Date(Date.parse("2026-11-27T10:00:00Z") - (200 - n) * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-            })),
-          },
-        });
-      }
-      // Page 2 after #198 appeared on page 1: total_count = 200, #100..#1 (1 boundary duplicate #100).
-      const nums = Array.from({ length: 100 }, (_, i) => 100 - i);
-      return Promise.resolve({
-        data: {
-          total_count: 200,
-          workflow_runs: nums.map(n => ({
-            id: 2000 + n,
-            run_number: n,
-            run_attempt: 1,
-            event: "issues",
-            head_branch: "main",
-            status: "completed",
-            conclusion: "success",
-            created_at: new Date(Date.parse("2026-11-27T10:00:00Z") - (200 - n) * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-          })),
-        },
-      });
-    });
-    const shiftedFetched = await fetchRunsForPrepare({
-      githubClient: { rest: { actions: { listWorkflowRuns: shiftedList } } },
-      owner: "octo",
-      repo: "repo",
-      workflowFile: "triage.lock.yml",
-      defaultBranch: "main",
-      runId: "2196",
-      runNumber: 196,
-      attempt: 1,
-      mode: "live",
-      concurrencyMode: "overlapping",
-      maxRunTimeMinutes: 120,
-      nowIso: "2026-11-27T10:01:00Z",
-      state: { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 195, reconciled_through: 195, unresolved_runs: [] },
-    });
-    expect(shiftedFetched.listing?.pages_verified).toBe(false);
-
-    // 6. A delayed observe save that overwrote last_role="observe" must not release a live test's share,
+    // 4. A delayed observe save that overwrote last_role="observe" must not release a live test's share,
     //    even across a definition edit (GEN_A -> GEN_B).
     const delayedObserveState = {
       ...emptyState("triage"),
@@ -1362,7 +1048,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       expect(delayedSummary.explore.share).toBe(false);
     }
 
-    // 7. When page 1 sees a completed failed save (#199) and page 2 throws, preserve page 1 so
+    // 5. When page 1 sees a completed failed save (#199) and page 2 throws, preserve page 1 so
     //    computeTurns reports Contract 2's higher-priority earlier_run_unsaved (with turn=false, in_flight=0).
     const page2ThrowsList = vi.fn().mockImplementation(({ page, status }) => {
       if (status) return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
@@ -1421,7 +1107,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(page2Decision).toMatchObject({ allowed: false, turn: false, in_flight: 0, reason: "earlier_run_unsaved" });
 
-    // 8. Failed current-run getWorkflowRun lookup AND inconsistent total_count/length both preserve
+    // 6. Failed current-run getWorkflowRun lookup AND inconsistent total_count/length both preserve
     //    readable rows so a visible eligible failed save (#11 above floor 10) still wins as earlier_run_unsaved.
     for (const badPageMode of ["missing_own", "bad_total"]) {
       const failedLookupList = vi.fn().mockImplementation(({ status }) => {
@@ -1476,67 +1162,5 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       expect(decision).toMatchObject({ allowed: false, turn: false, in_flight: 0, reason: "earlier_run_unsaved" });
       expect(decision.used.map(u => u.run_number)).toContain(11);
     }
-
-    // 9. Short listing (reaches_start=true) with a recent gap at #10 still runs ACTIVE_STATUSES
-    //    so active holder #10 from the previous quarter hour is counted in in_flight=1.
-    const shortGapList = vi.fn().mockImplementation(({ status }) => {
-      if (status === "in_progress") {
-        return Promise.resolve({
-          data: {
-            total_count: 1,
-            workflow_runs: [{ id: 5010, run_number: 10, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-27T10:12:00Z" }],
-          },
-        });
-      }
-      if (status) return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
-      // Runs 1..9, 11, 12 (missing #10), total_count = 11 -> reaches_start = true.
-      const nums = [12, 11, 9, 8, 7, 6, 5, 4, 3, 2, 1];
-      return Promise.resolve({
-        data: {
-          total_count: nums.length,
-          workflow_runs: nums.map(n => ({
-            id: 5000 + n,
-            run_number: n,
-            run_attempt: 1,
-            event: "issues",
-            head_branch: "main",
-            status: n === 12 ? "in_progress" : "completed",
-            conclusion: n === 12 ? null : "success",
-            created_at: n === 12 ? "2026-11-27T10:15:00Z" : n === 11 ? "2026-11-27T10:14:00Z" : `2026-11-27T09:0${n}:00Z`,
-          })),
-        },
-      });
-    });
-    const shortGapFetched = await fetchRunsForPrepare({
-      githubClient: { rest: { actions: { listWorkflowRuns: shortGapList } } },
-      owner: "octo",
-      repo: "repo",
-      workflowFile: "triage.lock.yml",
-      defaultBranch: "main",
-      runId: "5012",
-      runNumber: 12,
-      attempt: 1,
-      mode: "live",
-      concurrencyMode: "overlapping",
-      maxRunTimeMinutes: 30,
-      nowIso: "2026-11-27T10:15:30Z",
-      state: { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 9, reconciled_through: 9, unresolved_runs: [] },
-    });
-    const shortGapDecision = computeTurns({
-      listing: shortGapFetched.listing,
-      this_run: shortGapFetched.thisRun,
-      concurrency_mode: "overlapping",
-      max_run_time_minutes: 30,
-      mode: "live",
-      last_run: 9,
-      default_branch: "main",
-      now: "2026-11-27T10:15:30Z",
-      reset_after_run: 0,
-      reconciled_through: 9,
-      unresolved_runs: [],
-      active_runs: shortGapFetched.activeRuns,
-      older_active_unknown: shortGapFetched.olderActiveUnknown,
-    });
-    expect(shortGapDecision).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
   });
 });

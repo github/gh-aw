@@ -474,52 +474,14 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 	// agent (60) -> detection (10) -> follow_up (90) -> conclusion (360) -> push_routing_history (10) = 530.
 	assert.Equal(t, "530", customPrepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
 
-	// Literal AWF mounts, flags (--mount, attached -v, --work-dir, --session-state-dir), and Windows
-	// /tmp/gh-aw mounts populate newline-delimited GH_AW_ROUTING_FORBIDDEN_PATHS, while the execution
-	// step binds GH_AW_ROUTING_SUMMARY_FILE from the trusted prepare output regardless of env spoofing.
-	rawArgsSrc := routingLearningSource(" workflow_dispatch", "strict: false\nruns-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    mounts:\n      - /tmp/gh-aw/scratch:/scratch:rw\n      - /tmp/gh-aw-cache:/cache:rw\n      - /mnt/d/tmp/gh-aw/archive:/archive:ro\n    env:\n      AWF_SESSION_STATE_DIR: /home/runner\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/spoofed.json\n      gh_aw_routing_summary_file: /tmp/lower-spoofed.json\n    args:\n      - --mount\n      - /var/runner-temp:/mnt/rtemp:rw\n      - -v/var/short-mount:/mnt/short:ro\n      - --work-dir=/var/awf-work\n      - --session-state-dir\n      - /var/awf-session\n")
-	rawCompiled := compileRoutingLearning(t, rawArgsSrc, "", nil)
-	require.NoError(t, rawCompiled.err)
-	rawAgentJob := lockJobs(t, rawCompiled.lock)["agent"]
-	rawPrepEnv := stepEnv(t, rawAgentJob, prepareRoutingHistoryStepID)
-	rawForbidden, ok := rawPrepEnv["GH_AW_ROUTING_FORBIDDEN_PATHS"].(string)
-	require.True(t, ok, "GH_AW_ROUTING_FORBIDDEN_PATHS must be emitted as a newline-delimited string")
-	assert.False(t, strings.HasPrefix(strings.TrimSpace(rawForbidden), "["), "must not JSON-encode paths rewritten on Windows")
-	assert.Contains(t, rawForbidden, "${{ runner.temp }}/gh-aw/scratch")
-	assert.Contains(t, rawForbidden, "/tmp/gh-aw-cache")
-	assert.NotContains(t, rawForbidden, "${{ runner.temp }}/gh-aw-cache")
-	assert.Contains(t, rawForbidden, "/mnt/d/tmp/gh-aw/archive")
-	assert.NotContains(t, rawForbidden, "/mnt/d${{ runner.temp }}")
-	assert.Contains(t, rawForbidden, "/var/runner-temp")
-	assert.Contains(t, rawForbidden, "/var/short-mount")
-	assert.Contains(t, rawForbidden, "/var/awf-work")
-	assert.Contains(t, rawForbidden, "/var/awf-work-chroot-home")
-	assert.Contains(t, rawForbidden, "/var/awf-session")
-	assert.NotContains(t, rawForbidden, "/home/runner")
-	assert.Contains(t, rawCompiled.lock, "GH_AW_ROUTING_SUMMARY_FILE: ${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}")
-	assert.NotContains(t, rawCompiled.lock, "/tmp/spoofed.json")
-	assert.NotContains(t, rawCompiled.lock, "gh_aw_routing_summary_file")
-
-	// Non-Copilot engines without CLI --session-state-dir forward literal AWF_SESSION_STATE_DIR.
-	claudePaths := routingLearningForbiddenPaths(&WorkflowData{
-		EngineConfig:  &EngineConfig{ID: "claude", Env: map[string]string{"AWF_SESSION_STATE_DIR": "/var/claude-session"}},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/var/data:/data:ro"}}},
-	})
-	assert.Equal(t, []string{"/var/data", "/var/claude-session"}, claudePaths)
-
-	// Dynamic mounts/expressions ($VAR, ${{ ... }}) and AWF path-layout escape hatches
-	// (--home, --container-workdir, --config, HOME env override) fail closed with the sentinel.
-	for name, tc := range map[string]*WorkflowData{
-		"actions expr mount":      {SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"${{ format('{0}:/inputs:ro', github.workspace) }}"}}}},
-		"shell var mount":         {SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"${INPUT_ROOT}:/inputs:ro"}}}},
-		"raw --home":              {NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Args: []string{"--home", "/srv/home"}}}},
-		"raw --container-workdir": {SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--container-workdir=/var/work"}}}},
-		"raw --config":            {SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--config", "/srv/awf.json"}}}},
-		"HOME env override":       {EngineConfig: &EngineConfig{ID: "claude", Env: map[string]string{"HOME": "/srv/home"}}},
-		"dynamic session dir":     {EngineConfig: &EngineConfig{ID: "claude", Env: map[string]string{"AWF_SESSION_STATE_DIR": "${{ env.ROOT }}"}}},
-	} {
-		assert.Equal(t, []string{unresolvedAWFMountSentinel}, routingLearningForbiddenPaths(tc), name)
-	}
+	// Execution step binds GH_AW_ROUTING_SUMMARY_FILE from the trusted prepare output,
+	// ignoring any spoofed value (including case variants) in sandbox.agent.env.
+	spoofSrc := routingLearningSource(" workflow_dispatch", "strict: false\nruns-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/spoofed.json\n      gh_aw_routing_summary_file: /tmp/lower-spoofed.json\n")
+	spoofCompiled := compileRoutingLearning(t, spoofSrc, "", nil)
+	require.NoError(t, spoofCompiled.err)
+	assert.Contains(t, spoofCompiled.lock, "GH_AW_ROUTING_SUMMARY_FILE: ${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}")
+	assert.NotContains(t, spoofCompiled.lock, "/tmp/spoofed.json")
+	assert.NotContains(t, spoofCompiled.lock, "gh_aw_routing_summary_file")
 
 	// --use-samples replays omit both live prepare and push_routing_history so replays never increment unexplained.
 	samplesRoot := t.TempDir()

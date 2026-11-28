@@ -9,7 +9,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"go.yaml.in/yaml/v3"
@@ -322,37 +321,10 @@ func rewriteWindowsActionEnvironmentLine(line string, environmentIndent *int) st
 		if trimmed != "" && indent <= *environmentIndent {
 			*environmentIndent = -1
 		} else {
-			line = replaceTmpGhAwPath(line)
+			line = strings.ReplaceAll(line, constants.TmpGhAwDir, constants.GhAwRootDir)
 		}
 	}
 	return line
-}
-
-// replaceTmpGhAwPath rewrites only the exact `/tmp/gh-aw` directory and its descendants
-// (`/tmp/gh-aw/...`), never sibling paths that merely share the prefix (such as `/tmp/gh-aw-cache`).
-func replaceTmpGhAwPath(line string) string {
-	target := constants.TmpGhAwDir
-	if !strings.Contains(line, target) {
-		return line
-	}
-	var out strings.Builder
-	for rest := line; ; {
-		before, after, found := strings.Cut(rest, target)
-		out.WriteString(before)
-		if !found {
-			break
-		}
-		prev, _ := utf8.DecodeLastRuneInString(before)
-		next, _ := utf8.DecodeRuneInString(after)
-		if (before == "" || strings.ContainsRune(" \t\"'=:", prev)) &&
-			(after == "" || strings.ContainsRune("/\\ \t\r\n\"':", next)) {
-			out.WriteString(constants.GhAwRootDir)
-		} else {
-			out.WriteString(target)
-		}
-		rest = after
-	}
-	return out.String()
 }
 
 func rewriteWindowsSetupActionPath(step string) string {
@@ -554,53 +526,47 @@ func encodeWindowsWSLRunScript(script string) (string, error) {
 	return base64.StdEncoding.EncodeToString(compressedScript.Bytes()), nil
 }
 
-var windowsWSLDefaultAllowedEnvVars = []string{
-	"CI",
-	"GITHUB_ACTION",
-	"GITHUB_ACTIONS",
-	"GITHUB_API_URL",
-	"GITHUB_BASE_REF",
-	"GITHUB_EVENT_NAME",
-	"GITHUB_EVENT_PATH",
-	"GITHUB_JOB",
-	"GITHUB_REF",
-	"GITHUB_REF_NAME",
-	"GITHUB_REF_TYPE",
-	"GITHUB_REPOSITORY",
-	"GITHUB_REPOSITORY_OWNER",
-	"GITHUB_RUN_ATTEMPT",
-	"GITHUB_RUN_ID",
-	"GITHUB_RUN_NUMBER",
-	"GITHUB_SERVER_URL",
-	"GITHUB_SHA",
-	"GITHUB_WORKFLOW",
-	"GITHUB_WORKFLOW_REF",
-	"GITHUB_WORKSPACE",
-	"RUNNER_ARCH",
-	"RUNNER_NAME",
-	"RUNNER_OS",
-	"RUNNER_TEMP",
-	"RUNNER_TOOL_CACHE",
-	"GITHUB_ENV",
-	"GITHUB_OUTPUT",
-	"GITHUB_PATH",
-	"GITHUB_STEP_SUMMARY",
-	"GH_AW_AGENT_OUTPUT",
-	"GH_AW_ROUTING_LEARNING_EXPLORE_REASON",
-	"GH_AW_ROUTING_LEARNING_MODE",
-	"GH_AW_ROUTING_SUMMARY_FILE",
-	"GH_AW_SAFE_OUTPUTS",
-	"GH_AW_SAFE_OUTPUTS_CONFIG_PATH",
-	"GH_AW_SAFE_OUTPUTS_TOOLS_PATH",
-	"GH_AW_WSL_WORKING_DIRECTORY",
-	"HOME",
-	"TEMP",
-	"TMP",
-	"TMPDIR",
-}
-
 func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
-	allowedEnvironmentVariables := append(slices.Clone(windowsWSLDefaultAllowedEnvVars), environmentVariables...)
+	allowedEnvironmentVariables := append([]string{
+		"CI",
+		"GITHUB_ACTION",
+		"GITHUB_ACTIONS",
+		"GITHUB_API_URL",
+		"GITHUB_BASE_REF",
+		"GITHUB_EVENT_NAME",
+		"GITHUB_EVENT_PATH",
+		"GITHUB_JOB",
+		"GITHUB_REF",
+		"GITHUB_REF_NAME",
+		"GITHUB_REF_TYPE",
+		"GITHUB_REPOSITORY",
+		"GITHUB_REPOSITORY_OWNER",
+		"GITHUB_RUN_ATTEMPT",
+		"GITHUB_RUN_ID",
+		"GITHUB_RUN_NUMBER",
+		"GITHUB_SERVER_URL",
+		"GITHUB_SHA",
+		"GITHUB_WORKFLOW",
+		"GITHUB_WORKSPACE",
+		"RUNNER_ARCH",
+		"RUNNER_NAME",
+		"RUNNER_OS",
+		"RUNNER_TEMP",
+		"RUNNER_TOOL_CACHE",
+		"GITHUB_ENV",
+		"GITHUB_OUTPUT",
+		"GITHUB_PATH",
+		"GITHUB_STEP_SUMMARY",
+		"GH_AW_AGENT_OUTPUT",
+		"GH_AW_SAFE_OUTPUTS",
+		"GH_AW_SAFE_OUTPUTS_CONFIG_PATH",
+		"GH_AW_SAFE_OUTPUTS_TOOLS_PATH",
+		"GH_AW_WSL_WORKING_DIRECTORY",
+		"HOME",
+		"TEMP",
+		"TMP",
+		"TMPDIR",
+	}, environmentVariables...)
 	slices.Sort(allowedEnvironmentVariables)
 	allowedEnvironmentVariables = slices.Compact(allowedEnvironmentVariables)
 	powerShellAllowedVariables := make([]string, 0, len(allowedEnvironmentVariables))
@@ -609,7 +575,7 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 	}
 	return []string{
 		"$ErrorActionPreference = 'Stop'",
-		"$pathVariables = @('GITHUB_WORKSPACE', 'RUNNER_TEMP', 'RUNNER_TOOL_CACHE', 'GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH', 'GITHUB_STEP_SUMMARY', 'GITHUB_EVENT_PATH', 'GH_AW_AGENT_OUTPUT', 'GH_AW_ROUTING_SUMMARY_FILE', 'GH_AW_SAFE_OUTPUTS', 'GH_AW_SAFE_OUTPUTS_CONFIG_PATH', 'GH_AW_SAFE_OUTPUTS_TOOLS_PATH', 'GH_AW_WSL_WORKING_DIRECTORY', 'HOME', 'NPM_CONFIG_USERCONFIG', 'TEMP', 'TMP', 'TMPDIR')",
+		"$pathVariables = @('GITHUB_WORKSPACE', 'RUNNER_TEMP', 'RUNNER_TOOL_CACHE', 'GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH', 'GITHUB_STEP_SUMMARY', 'GITHUB_EVENT_PATH', 'GH_AW_AGENT_OUTPUT', 'GH_AW_SAFE_OUTPUTS', 'GH_AW_SAFE_OUTPUTS_CONFIG_PATH', 'GH_AW_SAFE_OUTPUTS_TOOLS_PATH', 'GH_AW_WSL_WORKING_DIRECTORY', 'HOME', 'NPM_CONFIG_USERCONFIG', 'TEMP', 'TMP', 'TMPDIR')",
 		"$pathVariableSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)",
 		"foreach ($name in $pathVariables) { [void]$pathVariableSet.Add($name) }",
 		"$allowedEnvironmentVariables = @(" + strings.Join(powerShellAllowedVariables, ", ") + ")",

@@ -54,10 +54,8 @@ const TOKEN_USAGE_LOG_PATHS = ["sandbox/firewall/logs/api-proxy-logs/token-usage
 const MODEL_ROUTING_LOG_PATHS = ["sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", "sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl", "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl"];
 // AWF writes routing-learning selection receipts to adaptive-selection.jsonl inside
 // its masked logs/audit directories; legacy firewall-audit-logs is agent-writable and excluded.
-const PROTECTED_RECEIPT_PATHS = new Set(["sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl"]);
-const ROUTING_LEARNING_LOG_PATHS = [...PROTECTED_RECEIPT_PATHS];
+const PROTECTED_RECEIPT_PATHS = ["sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl"];
 const PROTECTED_MODEL_ROUTING_LOG_PATHS = ["sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", "sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl"];
-const ROUTING_LEARNING_PROVIDER_NAMES = Object.assign(Object.create(null), { copilot: "github-copilot" });
 
 /** @typedef {{ status: string, mode: string, router_version: string, failure_code?: string, objective: string, task_type: string, scope: string, complexity: string, degraded?: boolean, classifier_aic?: number, deviated_requests?: number, selection_source?: string, fallback_reason?: string }} ModelRoutingSummary */
 
@@ -280,14 +278,6 @@ function readModelRoutingProxyRecords(ghAwDir, env = process.env) {
   return readFirewallProxyRecords(ghAwDir, MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env);
 }
 
-function readProtectedModelRoutingProxyRecords(ghAwDir, env = process.env) {
-  return readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env);
-}
-
-function readRoutingLearningProxyRecords(ghAwDir, env = process.env) {
-  return readFirewallProxyRecords(ghAwDir, ROUTING_LEARNING_LOG_PATHS, record => record && typeof record === "object" && !Array.isArray(record) && record.event === "adaptive_selection", env);
-}
-
 function isLegacyEndpointOnlyDeviation(schema) {
   const match = /^model-routing\/v?(\d+)\.(\d+)\.(\d+)/.exec(schema || "");
   if (!match) return false;
@@ -404,8 +394,7 @@ function selectionPairFromRecord(selection) {
   const wireModel = selection.wireModel || selection.wire_model || "";
   if (typeof provider !== "string" || !provider || typeof wireModel !== "string" || !wireModel) return "";
   const effort = selection.selectedEffort || selection.selected_effort || selection.applied_effort || selection.effort || "none";
-  const mappedProvider = ROUTING_LEARNING_PROVIDER_NAMES[provider] || provider;
-  return `${mappedProvider}/${wireModel}@${typeof effort === "string" && effort ? effort : "none"}`;
+  return `${provider === "copilot" ? "github-copilot" : provider}/${wireModel}@${typeof effort === "string" && effort ? effort : "none"}`;
 }
 
 /**
@@ -416,77 +405,56 @@ function selectionPairFromRecord(selection) {
  * @returns {{ selection_source: string, fallback_reason?: string } | null}
  */
 function resolveRoutingSelectionProvenance({ infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp/gh-aw"}/aw_info.json`, ghAwDir = process.env.GH_AW_TMP_DIR || "/tmp/gh-aw", env = process.env } = {}) {
-  const proxySelection = readProtectedModelRoutingProxyRecords(ghAwDir, env)
+  const proxySelection = readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env)
     .filter(record => record.stage === "selection")
     .at(-1);
   const runnerRouting = resolveEffectiveModel(infoPath, "agent", env).routing ?? {};
   const selectionSource = firstAllowed(ROUTING_SELECTION_SOURCES, proxySelection?.selection_source, proxySelection?.selectionSource, runnerRouting.selection_source);
   if (!selectionSource) return null;
   const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(proxySelection?.fallback_reason, proxySelection?.fallbackReason, runnerRouting.fallback_reason) : "";
-  return {
-    selection_source: selectionSource,
-    ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
-  };
+  return { selection_source: selectionSource, ...(fallbackReason ? { fallback_reason: fallbackReason } : {}) };
 }
 
 /**
  * Resolve bounded routing-learning telemetry for the agent job's conclusion OTLP span.
  * Reads ONLY AWF-protected proxy logs (never agent-writable aw_session.jsonl or
  * sandbox/firewall-audit-logs) across GH_AW_TMP_DIR and ARC/DinD RUNNER_TEMP/gh-aw.
- * Returns null when routing learning is inactive for the run.
  *
- * Accepts identity- and pair-matched observe-mode controller fallback receipts
- * (`mode: "observe"`, `role: "ordinary"`, `would: null`, omitting `selection_differs`)
- * without altering the writer's strict `receiptBound` check.
- *
- * @param {{ infoPath?: string, ghAwDir?: string, env?: Record<string, string | undefined> }} [options]
+ * @param {{ ghAwDir?: string, env?: Record<string, string | undefined> }} [options]
  * @returns {{ mode?: string, role?: string, reason?: string, selection_differs?: boolean, explore_reason?: string } | null}
  */
 function resolveRoutingLearningTelemetry({ ghAwDir = process.env.GH_AW_TMP_DIR || "/tmp/gh-aw", env = process.env } = {}) {
   const exploreReason = firstAllowed(ROUTING_LEARNING_EXPLORE_REASONS, env.GH_AW_ROUTING_LEARNING_EXPLORE_REASON);
   const envMode = firstAllowed(ROUTING_LEARNING_MODES, env.GH_AW_ROUTING_LEARNING_MODE);
-
-  // Require trusted prepare-step opt-in markers so an ambient file cannot activate learning telemetry.
   if (!envMode && !exploreReason) return null;
 
-  const receipt = readRoutingLearningProxyRecords(ghAwDir, env).at(-1) || null;
-  const rawRunId = String(env.GITHUB_RUN_ID || "").trim();
-  const expectedRunId = /^[1-9]\d*$/.test(rawRunId) ? rawRunId : "";
-  const expectedAttempt = Number(env.GITHUB_RUN_ATTEMPT || 1);
-  // Require protected AWF model-routing selection records for pair binding; never fall back to aw_info.json.
-  const proxySelection = readProtectedModelRoutingProxyRecords(ghAwDir, env)
-    .filter(record => record.stage === "selection")
-    .at(-1);
-  const selectedPair = selectionPairFromRecord(proxySelection);
-
   /** @type {{ mode?: string, role?: string, reason?: string, selection_differs?: boolean, explore_reason?: string }} */
-  const out = {};
-  if (exploreReason) out.explore_reason = exploreReason;
+  const out = exploreReason ? { explore_reason: exploreReason } : {};
+  const receipt = readFirewallProxyRecords(ghAwDir, PROTECTED_RECEIPT_PATHS, r => r && typeof r === "object" && !Array.isArray(r) && r.event === "adaptive_selection", env).at(-1);
+  const rawRunId = String(env.GITHUB_RUN_ID || "").trim();
+  const expectedAttempt = Number(env.GITHUB_RUN_ATTEMPT || 1);
+  const role = firstAllowed(ROUTING_LEARNING_ROLES, receipt?.role);
 
-  if (receipt && typeof receipt === "object" && !Array.isArray(receipt)) {
-    const idOk = expectedRunId !== "" && String(receipt.run?.id || "") === expectedRunId;
-    const attemptOk = Number.isInteger(expectedAttempt) && expectedAttempt >= 1 && Number(receipt.run?.attempt) === expectedAttempt;
-    const pairOk = selectedPair !== "" && receipt.selected === selectedPair;
-    const role = firstAllowed(ROUTING_LEARNING_ROLES, receipt.role);
+  if (receipt && role && /^[1-9]\d*$/.test(rawRunId) && String(receipt.run?.id || "") === rawRunId && Number.isInteger(expectedAttempt) && expectedAttempt >= 1 && Number(receipt.run?.attempt) === expectedAttempt) {
     const mode = firstAllowed(ROUTING_LEARNING_MODES, receipt.mode);
     const reason = firstAllowed(ROUTING_LEARNING_REASONS, receipt.reason);
-
-    if (idOk && attemptOk && role) {
-      const boundForTelemetry = pairOk && mode !== "" && ((mode === "live" && role !== "observe") || (mode === "observe" && (role === "observe" || role === "ordinary")));
-      if (boundForTelemetry) {
-        out.mode = mode;
-        out.role = role;
-        if (reason) out.reason = reason;
-        if (mode === "live" && typeof receipt.selected === "string" && typeof receipt.ordinary === "string") {
-          out.selection_differs = receipt.selected !== receipt.ordinary;
-        } else if (mode === "observe" && role === "observe" && typeof receipt.would === "string" && receipt.would.length > 0 && typeof receipt.ordinary === "string") {
-          out.selection_differs = receipt.would !== receipt.ordinary;
-        }
-      } else if (role === "ordinary" && (reason === "summary_missing" || reason === "invalid_evidence")) {
-        // Unbound controller fallback without a valid summary: omit mode and selection_differs.
-        out.role = role;
-        out.reason = reason;
+    const proxySelection = readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env)
+      .filter(record => record.stage === "selection")
+      .at(-1);
+    const selectedPair = selectionPairFromRecord(proxySelection);
+    const bound = selectedPair !== "" && receipt.selected === selectedPair && mode !== "" && ((mode === "live" && role !== "observe") || (mode === "observe" && (role === "observe" || role === "ordinary")));
+    if (bound) {
+      out.mode = mode;
+      out.role = role;
+      if (reason) out.reason = reason;
+      if (mode === "live" && typeof receipt.selected === "string" && typeof receipt.ordinary === "string") {
+        out.selection_differs = receipt.selected !== receipt.ordinary;
+      } else if (mode === "observe" && role === "observe" && typeof receipt.would === "string" && receipt.would && typeof receipt.ordinary === "string") {
+        out.selection_differs = receipt.would !== receipt.ordinary;
       }
+    } else if (role === "ordinary" && (reason === "summary_missing" || reason === "invalid_evidence")) {
+      out.role = role;
+      out.reason = reason;
     }
   }
 

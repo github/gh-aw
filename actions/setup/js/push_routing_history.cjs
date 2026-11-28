@@ -153,29 +153,15 @@ const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? P
  * @param {unknown} subAgentModels
  */
 function findServedDeviatedPair(routing, usage, subAgentModels) {
-  const servedRequestIds = new Set(usage.flatMap(u => (typeof u.requestId === "string" && u.requestId ? [u.requestId] : [])));
-  const mismatched = routing.find(record => {
-    if (record.stage !== "request" || record.purpose === CLASSIFIER_PURPOSE) return false;
-    if (attributeRequest(record, record.provider, subAgentModels) !== "deviated") return false;
-    if (
-      record.rejected === true ||
-      record.blocked === true ||
-      record.errorSource === "awf" ||
-      record.status === "rejected" ||
-      record.decision === "rejected" ||
-      record.outcome === "rejected" ||
-      record.outcome === "failed" ||
-      record.outcome === "blocked" ||
-      (typeof record.status === "number" && record.status >= 400)
-    ) {
-      return false;
-    }
-    return !(servedRequestIds.size > 0 && typeof record.requestId === "string" && record.requestId && !servedRequestIds.has(record.requestId));
+  const served = new Set(usage.flatMap(u => (typeof u.requestId === "string" && u.requestId ? [u.requestId] : [])));
+  const hit = routing.find(r => {
+    if (r.stage !== "request" || r.purpose === CLASSIFIER_PURPOSE || attributeRequest(r, r.provider, subAgentModels) !== "deviated") return false;
+    if (r.errorSource === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) return false;
+    return !(served.size > 0 && typeof r.requestId === "string" && r.requestId && !served.has(r.requestId));
   });
-  if (!mismatched || typeof mismatched.requestedModel !== "string" || !mismatched.requestedModel) return null;
-  const effort = typeof mismatched.requestedEffort === "string" && mismatched.requestedEffort ? mismatched.requestedEffort : "none";
-  const provider = typeof mismatched.provider === "string" && mismatched.provider ? mapProviderName(mismatched.provider) : null;
-  return provider ? `${provider}/${mismatched.requestedModel}@${effort}` : `${mismatched.requestedModel}@${effort}`;
+  if (!hit || typeof hit.requestedModel !== "string" || !hit.requestedModel) return null;
+  const effort = typeof hit.requestedEffort === "string" && hit.requestedEffort ? hit.requestedEffort : "none";
+  return typeof hit.provider === "string" && hit.provider ? `${mapProviderName(hit.provider)}/${hit.requestedModel}@${effort}` : `${hit.requestedModel}@${effort}`;
 }
 
 /**
@@ -1286,8 +1272,8 @@ async function main(options = {}) {
   const inspectionBudget = { remaining: MAX_EARLY_INSPECTION_REQUESTS };
   /** @type {any[]} */
   let recorded = [];
-  /** @type {{ anomalies: string[], receipt: Record<string, any> | null, reconciliationVerified: boolean, prevIncumbent: string | null, nextIncumbent: string | null }} */
-  let committedMeta = { anomalies: [], receipt: null, reconciliationVerified: true, prevIncumbent: null, nextIncumbent: null };
+  /** @type {string[]} */
+  let committedAnomalies = [];
   /** @param {{state: HistoryState, runs: any[]}} history */
   const record = async history => {
     if (history.state.first_write_run === run.number || history.runs.some(entry => entry.run === runId)) {
@@ -1337,53 +1323,29 @@ async function main(options = {}) {
     const result = applyRun(history.state, history.runs, runEvidence, { events: outcomeEvents });
     const ownLine = result.lines.find(entry => entry.run === runId);
     const receipt = evidence.receipt ?? null;
-    // Attach optional selection reason/capacity metadata only when the receipt is fully bound to
-    // this run (or is a fully identity- and pair-matched observe-mode controller fallback receipt).
     if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
-      const observeFallbackBound =
-        config.mode === "observe" &&
-        isRecord(receipt) &&
-        receipt.workflow === config.workflow &&
-        receipt.run?.id === run.id &&
-        receipt.run?.attempt === run.attempt &&
-        receipt.generation === config.generation &&
-        receipt.mode === "observe" &&
-        receipt.scope === config.scope &&
-        receipt.role === "ordinary" &&
-        typeof receipt.selected === "string" &&
-        receipt.selected.length > 0 &&
-        receipt.selected === evidence.pair;
-      const isBound = receiptBound(receipt, runEvidence) || observeFallbackBound;
+      const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
       const scopeRecord = result.state.scopes[config.scope];
-      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null) {
-        scopeRecord.last_live_role = scopeRecord.last_role;
-      }
+      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null) scopeRecord.last_live_role = scopeRecord.last_role;
       if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
         ownLine.reason = receipt.reason;
         const cap = receipt.concurrency?.capacity;
-        if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) {
-          ownLine.capacity = cap;
-        }
+        if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) ownLine.capacity = cap;
         if (scopeRecord) scopeRecord.last_reason = receipt.reason;
       } else if (scopeRecord) {
-        // Clear any prior last_reason so stale all_suspended cannot outlive a newer run without a bound receipt.
         delete scopeRecord.last_reason;
       }
     }
     const anomalies = [];
     if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
-    const unsavedRows = result.lines.filter(entry => entry.note === "unsaved");
-    if (unsavedRows.length > 0) anomalies.push(`charged ${unsavedRows.length} unsaved run(s)`);
+    const unsavedCount = result.lines.filter(entry => entry.note === "unsaved").length;
+    if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
     if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
     const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
     const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
-    if (prevIncumbent !== null && nextIncumbent !== null && prevIncumbent !== nextIncumbent) {
-      anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
-    }
-    for (const [evPair, evKind] of outcomeEvents) {
-      anomalies.push(`${evPair} ${evKind}`);
-    }
-    committedMeta = { anomalies, receipt, reconciliationVerified: reconciliation.verified === true, prevIncumbent, nextIncumbent };
+    if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
+    for (const [evPair, evKind] of outcomeEvents) anomalies.push(`${evPair} ${evKind}`);
+    committedAnomalies = anomalies;
     recorded = result.lines;
     if (result.lines.length > 0) commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
     return result.lines.length > 0;
@@ -1415,9 +1377,9 @@ async function main(options = {}) {
   }
   const own = recorded.find(line => line.run === runId);
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
-  const anomalySuffix = committedMeta.anomalies.length > 0 ? `; transitions/anomalies: ${committedMeta.anomalies.join(", ")}` : "";
+  const anomalySuffix = committedAnomalies.length > 0 ? `; transitions/anomalies: ${committedAnomalies.join(", ")}` : "";
   core.info(`Recorded run ${runId} in ${config.branch}: ${own?.pair ?? "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}${anomalySuffix}`);
-  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, mode: config.mode, own, evidence, config, anomalies: committedMeta.anomalies })).write();
+  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, mode: config.mode, own, evidence, config, anomalies: committedAnomalies })).write();
 }
 
 /**

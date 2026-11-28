@@ -12,7 +12,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -102,13 +101,7 @@ func shouldEmitRoutingLearningSummaryFile(data *WorkflowData) bool {
 // shouldPrepareRoutingLearning reports whether the agent job should run the pre-AWF
 // routing-learning prepare step and expose its trusted explore outputs.
 func (c *Compiler) shouldPrepareRoutingLearning(data *WorkflowData) bool {
-	return data != nil &&
-		data.RoutingLearningMode != "" &&
-		!data.DryRun &&
-		!c.dryRun &&
-		!data.UseSamples &&
-		!c.useSamples &&
-		apiProxySupportsRoutingLearning(data)
+	return !c.dryRun && !c.useSamples && shouldEmitRoutingLearningSummaryFile(data)
 }
 
 // routingLearningIneligibility returns why the workflow cannot keep a routing history,
@@ -275,43 +268,43 @@ func routingLearningConcurrencyMode(data *WorkflowData) string {
 // 360-minute default for any job without a static positive `timeout-minutes`.
 func routingLearningMaxRunTimeMinutes(byName map[string]*Job) int {
 	agentName := string(constants.AgentJobName)
-	if _, ok := byName[agentName]; !ok {
+	if byName[agentName] == nil || byName[pushRoutingHistoryJobName] == nil {
 		return githubActionsDefaultJobTimeout
 	}
-	if _, ok := byName[pushRoutingHistoryJobName]; !ok {
-		return githubActionsDefaultJobTimeout
+	type result struct {
+		minutes int
+		ok      bool
 	}
-	reachable := jobsReachableFrom(byName, agentName)
-	if _, ok := reachable[pushRoutingHistoryJobName]; !ok {
-		return githubActionsDefaultJobTimeout
-	}
-	memo := map[string]int{agentName: effectiveJobTimeoutMinutes(byName[agentName])}
+	memo := map[string]result{agentName: {minutes: effectiveJobTimeoutMinutes(byName[agentName]), ok: true}}
 	visiting := map[string]struct{}{}
-	var longest func(string) int
-	longest = func(name string) int {
-		if v, ok := memo[name]; ok {
-			return v
+	var longest func(string) result
+	longest = func(name string) result {
+		if r, ok := memo[name]; ok {
+			return r
 		}
 		if _, active := visiting[name]; active {
-			return 0
+			return result{}
 		}
 		visiting[name] = struct{}{}
-		bestPred := 0
+		best := result{}
 		if job := byName[name]; job != nil {
 			for _, dep := range job.Needs {
-				if _, ok := reachable[dep]; ok {
-					if candidate := longest(dep); candidate > bestPred {
-						bestPred = candidate
-					}
+				if cand := longest(dep); cand.ok && (!best.ok || cand.minutes > best.minutes) {
+					best = cand
 				}
+			}
+			if best.ok {
+				best.minutes += effectiveJobTimeoutMinutes(job)
 			}
 		}
 		delete(visiting, name)
-		total := bestPred + effectiveJobTimeoutMinutes(byName[name])
-		memo[name] = total
-		return total
+		memo[name] = best
+		return best
 	}
-	return longest(pushRoutingHistoryJobName)
+	if r := longest(pushRoutingHistoryJobName); r.ok {
+		return r.minutes
+	}
+	return githubActionsDefaultJobTimeout
 }
 
 func effectiveJobTimeoutMinutes(job *Job) int {
@@ -330,32 +323,6 @@ func effectiveJobTimeoutMinutes(job *Job) int {
 		return job.TimeoutMinutes
 	}
 	return githubActionsDefaultJobTimeout
-}
-
-func jobsReachableFrom(byName map[string]*Job, start string) map[string]struct{} {
-	dependents := make(map[string][]string, len(byName))
-	for _, job := range byName {
-		if job == nil {
-			continue
-		}
-		for _, dep := range job.Needs {
-			dependents[dep] = append(dependents[dep], job.Name)
-		}
-	}
-	reachable := map[string]struct{}{start: {}}
-	for frontier := []string{start}; len(frontier) > 0; {
-		var nextFrontier []string
-		for _, cur := range frontier {
-			for _, next := range dependents[cur] {
-				if _, seen := reachable[next]; !seen {
-					reachable[next] = struct{}{}
-					nextFrontier = append(nextFrontier, next)
-				}
-			}
-		}
-		frontier = nextFrontier
-	}
-	return reachable
 }
 
 // generatePrepareRoutingLearningStep emits the trusted pre-AWF step in the agent job
@@ -386,12 +353,6 @@ func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, dat
 	if isModelRoutingRuntimeGuarded(data) {
 		yaml.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
 	}
-	if forbidden := routingLearningForbiddenPaths(data); len(forbidden) > 0 {
-		yaml.WriteString("          GH_AW_ROUTING_FORBIDDEN_PATHS: |\n")
-		for _, p := range forbidden {
-			yaml.WriteString("            " + p + "\n")
-		}
-	}
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const path = require('node:path');\n")
@@ -418,156 +379,6 @@ func (c *Compiler) finalizeRoutingLearningMaxRunTime(data *WorkflowData) {
 			agentJob.Steps[i] = strings.ReplaceAll(step, routingLearningMaxRunTimePlaceholder, maxMinutes)
 		}
 	}
-}
-
-const unresolvedAWFMountSentinel = "$UNRESOLVED_AWF_MOUNT"
-
-// routingLearningForbiddenPaths collects literal host paths exposed to the agent via custom
-// AWF mounts, flags, or env overrides. Dynamic expressions ($VAR, ${{ ... }}) and AWF
-// path-layout escape hatches (--home, --container-workdir, --config, HOME override) fail
-// closed with unresolvedAWFMountSentinel so prepare omits the summary instead of guessing.
-func routingLearningForbiddenPaths(data *WorkflowData) []string {
-	if data == nil {
-		return nil
-	}
-	var paths []string
-	// Copilot always passes --session-state-dir on AWF v0.25.15+ (taking precedence over env).
-	hasCLISessionDir := data.EngineConfig != nil && strings.EqualFold(data.EngineConfig.ID, "copilot")
-	if data.NetworkPermissions != nil && data.NetworkPermissions.Firewall != nil {
-		if !collectAWFArgForbiddenPaths(data.NetworkPermissions.Firewall.Args, &paths, &hasCLISessionDir) {
-			return []string{unresolvedAWFMountSentinel}
-		}
-	}
-	if data.SandboxConfig != nil && data.SandboxConfig.Agent != nil {
-		for _, mount := range data.SandboxConfig.Agent.Mounts {
-			if !appendLiteralMountSource(mount, &paths) {
-				return []string{unresolvedAWFMountSentinel}
-			}
-		}
-		if !collectAWFArgForbiddenPaths(data.SandboxConfig.Agent.Args, &paths, &hasCLISessionDir) {
-			return []string{unresolvedAWFMountSentinel}
-		}
-	}
-	if !collectAWFEnvForbiddenPaths(data, hasCLISessionDir, &paths) {
-		return []string{unresolvedAWFMountSentinel}
-	}
-	return deduplicateForbiddenPaths(paths)
-}
-
-func isLiteralHostPath(val string) bool {
-	return val != "" && !strings.ContainsAny(val, "$\r\n")
-}
-
-func appendLiteralMountSource(mount string, out *[]string) bool {
-	if strings.ContainsAny(mount, "$\r\n") {
-		return false
-	}
-	src, _, hasColon := strings.Cut(mount, ":")
-	src = strings.TrimSpace(src)
-	if !hasColon || src == "" {
-		return false
-	}
-	*out = append(*out, src)
-	return true
-}
-
-func collectAWFArgForbiddenPaths(args []string, out *[]string, hasCLISessionDir *bool) bool {
-	pending := ""
-	apply := func(flag, val string) bool {
-		switch flag {
-		case "--mount", "-v":
-			return appendLiteralMountSource(val, out)
-		case "--work-dir":
-			if !isLiteralHostPath(val) {
-				return false
-			}
-			*out = append(*out, val, val+"-chroot-home")
-			return true
-		case "--session-state-dir":
-			if !isLiteralHostPath(val) {
-				return false
-			}
-			*hasCLISessionDir = true
-			*out = append(*out, val)
-			return true
-		case "--home", "--container-workdir", "--config":
-			return false
-		}
-		return true
-	}
-	for _, raw := range args {
-		arg := strings.TrimSpace(raw)
-		if pending != "" {
-			if !apply(pending, arg) {
-				return false
-			}
-			pending = ""
-			continue
-		}
-		if arg == "--" {
-			break
-		}
-		if rest, ok := strings.CutPrefix(arg, "-v"); ok && rest != "" {
-			if !apply("-v", strings.TrimSpace(strings.TrimPrefix(rest, "="))) {
-				return false
-			}
-			continue
-		}
-		flag, val, hasEq := strings.Cut(arg, "=")
-		switch flag {
-		case "--mount", "-v", "--work-dir", "--session-state-dir", "--home", "--container-workdir", "--config":
-			if hasEq {
-				if !apply(flag, strings.TrimSpace(val)) {
-					return false
-				}
-			} else {
-				pending = flag
-			}
-		}
-	}
-	return pending == ""
-}
-
-func collectAWFEnvForbiddenPaths(data *WorkflowData, hasCLISessionDir bool, out *[]string) bool {
-	merged := map[string]string{}
-	if data.EngineConfig != nil {
-		maps.Copy(merged, data.EngineConfig.Env)
-	}
-	if agentConfig := getAgentConfig(data); agentConfig != nil {
-		maps.Copy(merged, agentConfig.Env)
-	}
-	for k, v := range merged {
-		if strings.EqualFold(k, "HOME") {
-			return false
-		}
-		if !hasCLISessionDir && strings.EqualFold(k, "AWF_SESSION_STATE_DIR") {
-			sessionDir := strings.TrimSpace(v)
-			if sessionDir == "" {
-				continue
-			}
-			if !isLiteralHostPath(sessionDir) {
-				return false
-			}
-			*out = append(*out, sessionDir)
-		}
-	}
-	return true
-}
-
-func deduplicateForbiddenPaths(paths []string) []string {
-	if len(paths) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(paths))
-	result := make([]string, 0, len(paths))
-	for _, p := range paths {
-		if _, ok := seen[p]; ok {
-			continue
-		}
-		seen[p] = struct{}{}
-		result = append(result, p)
-	}
-	return result
 }
 
 // augmentPermissionsForRoutingLearning grants the agent job missing read permissions

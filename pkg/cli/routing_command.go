@@ -470,19 +470,17 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
 		view := buildRoutingScopeStatus(name, state.Scopes[name], currentMode, state.Unexplained)
-		if view.AllSuspended {
-			hasAllSuspended = true
-		}
-		if view.LastRole != nil && *view.LastRole != "observe" {
+		hasAllSuspended = hasAllSuspended || view.AllSuspended
+		scopeLive := currentMode == "live" || (currentMode == "" && view.LastRole != nil && *view.LastRole != "observe")
+		if scopeLive {
 			hasLiveScope = true
-		}
-		if primaryRecommendation == "" && (currentMode == "live" || (currentMode == "" && view.LastRole != nil && *view.LastRole != "observe")) {
-			primaryRecommendation = fmt.Sprintf("%s: %s", name, view.NextAction)
+			if primaryRecommendation == "" {
+				primaryRecommendation = fmt.Sprintf("%s: %s", name, view.NextAction)
+			}
 		}
 		status.Scopes = append(status.Scopes, view)
 	}
-	liveActive := currentMode == "live" || (currentMode == "" && hasLiveScope)
-	if liveActive {
+	if currentMode == "live" || hasLiveScope {
 		if primaryRecommendation != "" {
 			status.Recommendation = &primaryRecommendation
 		}

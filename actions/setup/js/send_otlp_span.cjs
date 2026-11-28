@@ -2949,7 +2949,7 @@ async function sendJobConclusionSpan(spanName, options = {}) {
       attributes.push(buildAttr("gh-aw.model_routing.fallback_reason", selectionProvenance.fallback_reason));
     }
   }
-  const routingLearningTelemetry = jobName === "agent" ? resolveRoutingLearningTelemetry({ infoPath: getGhAwPath("aw_info.json"), ghAwDir: getGhAwPath("") }) : null;
+  const routingLearningTelemetry = jobName === "agent" ? resolveRoutingLearningTelemetry({ ghAwDir: getGhAwPath("") }) : null;
   if (routingLearningTelemetry) {
     if (routingLearningTelemetry.mode) attributes.push(buildAttr("gh-aw.model_routing.learning.mode", routingLearningTelemetry.mode));
     if (routingLearningTelemetry.role) attributes.push(buildAttr("gh-aw.model_routing.learning.role", routingLearningTelemetry.role));
