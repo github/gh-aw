@@ -95,7 +95,7 @@ async function fixture(t, options = {}) {
             throw new Error("Rate limit unavailable");
           }
           return {
-            data: { resources: { core: { remaining: 1000, used, reset: 9999 } } },
+            data: { resources: { core: { remaining: 1000, used, reset: (options.rateResetCalls || []).includes(rateLimitCalls) ? 10000 : 9999 } } },
           };
         },
       },
@@ -588,6 +588,54 @@ test("shared API budget interruption checkpoints a resumable evidence batch", as
   assert.equal(state.seen.length, 6);
   assert.deepEqual(state.pending, []);
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.data, "manifest.json"))).clusters[0].count, 6);
+});
+
+test("near-exhausted API budget defers audits and resumes from cached reports", async t => {
+  const f = await fixture(t, {
+    runs: Array.from({ length: 5 }, (_, n) => run(n + 1)),
+    logCost: 25,
+  });
+  await f.execute();
+  let state = JSON.parse(fs.readFileSync(path.join(f.cache, "checkpoint.json")));
+  let manifest = JSON.parse(fs.readFileSync(path.join(f.data, "manifest.json")));
+  assert.deepEqual(state.seen, []);
+  assert.deepEqual(state.pending, [1, 2, 3, 4, 5]);
+  assert.equal(state.backlog.length, 5);
+  assert.equal(manifest.evidence_complete, false);
+  assert.equal(manifest.deferred_failures, 5);
+  assert.equal(f.outputs.has_new_failures, "false");
+  assert.equal(f.calls.filter(call => call.includes("--audit")).length, 0);
+  assert.ok(f.warnings.some(message => message.includes("deferring audits")));
+
+  await f.execute();
+  state = JSON.parse(fs.readFileSync(path.join(f.cache, "checkpoint.json")));
+  manifest = JSON.parse(fs.readFileSync(path.join(f.data, "manifest.json")));
+  assert.equal(state.seen.length, 5);
+  assert.deepEqual(state.pending, []);
+  assert.equal(manifest.evidence_complete, true);
+  assert.equal(f.outputs.has_new_failures, "true");
+  assert.equal(f.calls.filter(call => call[1] === "logs" && !call.includes("--audit")).length, 5);
+  assert.equal(f.calls.filter(call => call.includes("--audit")).length, 1);
+});
+
+test("exceeded API budget or reset during audit leaves the checkpoint unchanged", async t => {
+  for (const options of [{ logCost: 151 }, { rateResetCalls: [3] }]) {
+    await t.test(JSON.stringify(options), async t => {
+      const state = {
+        version: 1,
+        repository: "example/repo",
+        checkpoint: new Date(Date.parse(now) - 3600000).toISOString(),
+        seen: [],
+        backlog: [],
+        pending: [],
+      };
+      const f = await fixture(t, { state, runs: [run(42)], ...options });
+      await assert.rejects(f.execute(), /API (budget exceeded or reset|rate window reset)/);
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.cache, "checkpoint.json"))), state);
+      assert.equal(f.outputs.has_new_failures, "false");
+      assert.equal(f.calls.filter(call => call.includes("--audit")).length, 0);
+    });
+  }
 });
 
 test("initial rate-limit lookup failure does not advance the checkpoint", async t => {
