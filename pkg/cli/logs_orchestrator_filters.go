@@ -288,6 +288,7 @@ func buildProcessedRun(ctx context.Context, result DownloadResult, verbose, logF
 		MCPToolUsage:            result.MCPToolUsage,
 		SkillActivations:        result.SkillActivations,
 		TokenUsage:              result.TokenUsage,
+		ModelRouting:            result.ModelRouting,
 		WorkingSet:              result.WorkingSet,
 		Ledger:                  result.Ledger,
 		WorkQueue:               result.WorkQueue,
