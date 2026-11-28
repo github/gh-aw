@@ -23,6 +23,25 @@ func mustParseRemoteOrigin(t *testing.T, spec string) *remoteImportOrigin {
 	return origin
 }
 
+func TestStableRemoteImportPathsDetectCycles(t *testing.T) {
+	dir := t.TempDir()
+	cache := NewImportCache(dir)
+	cache.SetRequireStablePaths(true)
+	sha := strings.Repeat("a", 40)
+	for name, content := range map[string]string{
+		"path/a.md": "---\nimports: [b.md]\n---\n",
+		"path/b.md": "---\nimports: [a.md]\n---\n",
+	} {
+		_, err := cache.Set("owner", "repo", name, sha, []byte(content))
+		require.NoError(t, err)
+	}
+	_, err := ProcessImportsFromFrontmatterWithSource(
+		map[string]any{"imports": []string{"owner/repo/path/a.md@" + sha}}, dir, cache, "", "",
+	)
+	var cycle *ImportCycleError
+	require.ErrorAs(t, err, &cycle)
+}
+
 func TestParseRemoteOrigin(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -185,6 +204,31 @@ func TestLocalImportResolutionBaseline(t *testing.T) {
 	result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, workflowsDir, cache, "", "")
 	require.NoError(t, err, "Local import resolution should succeed")
 	assert.NotNil(t, result, "Result should not be nil")
+}
+
+func TestRemoteWrapperImportsBuiltinConnector(t *testing.T) {
+	dir := t.TempDir()
+	cache := NewImportCache(dir)
+	const sha = "0123456789012345678901234567890123456789"
+	const alias = "connector:remote-wrapper-test"
+	const builtinPath = BuiltinPathPrefix + "connectors/remote-wrapper-test.md"
+	RegisterBuiltinVirtualFile(builtinPath, []byte("---\ntools:\n  edit:\n---\n"))
+	_, err := cache.Set("owner", "repo", "wrapper.md", sha, []byte("---\nimports:\n  - "+alias+"\n---\n"))
+	require.NoError(t, err)
+
+	result, err := ProcessImportsFromFrontmatterWithSource(
+		map[string]any{"imports": []any{"owner/repo/wrapper.md@" + sha}}, dir, cache, "", "")
+	require.NoError(t, err)
+	require.Contains(t, result.MergedTools, "edit")
+
+	resolved, origin, err := resolveNestedImportPathAndOrigin(importQueueItem{remoteOrigin: &remoteImportOrigin{Owner: "owner", Repo: "repo", Ref: sha}}, alias)
+	require.NoError(t, err)
+	require.Equal(t, alias, resolved)
+	require.Nil(t, origin)
+
+	_, origin, err = resolveNestedImportPathAndOrigin(importQueueItem{remoteOrigin: &remoteImportOrigin{Owner: "owner", Repo: "repo", Ref: sha}}, "connector:Missing")
+	require.ErrorContains(t, err, "invalid built-in connector import")
+	require.Nil(t, origin)
 }
 
 // TestSiblingImportResolution verifies that a file in a subdirectory (e.g.

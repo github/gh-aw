@@ -57,12 +57,23 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	toolCacheMountProbe, toolCacheMountRef := buildToolCacheMountSettings(isCloudHypervisor || isNVXRuntime(config.WorkflowData))
 	var expandableArgs string
 	expandableArgs, arcDindDockerHostProbe = buildExpandableAWFArgs(config, isCloudHypervisor, isArcDind, arcDindDockerHostProbe)
-	configFileSetup, configArg, errCmd := prepareAWFConfigFileSection(config)
-	if errCmd != "" {
-		return errCmd
+	configFileSetup, err := buildAWFCommandConfigSetup(config)
+	if err != nil {
+		return "echo " + shellEscapeArg(err.Error()) + " >&2; exit 1"
 	}
-	expandableArgs = configArg + expandableArgs
-	modelsJSONPathExport, engineCommand := prepareAWFEngineCommand(config, firewallConfig, isArcDind)
+	if configFileSetup != "" {
+		expandableArgs = fmt.Sprintf("--config %q ", awfConfigRuntimePathExpr) + expandableArgs
+	}
+	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
+	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
+	if isNVXRuntime(config.WorkflowData) {
+		engineCommand = rewriteNVXEngineCommand(engineCommand)
+		modelsJSONPathExport += "\n" + buildNVXAssetSetup()
+	}
+	if !awfSupportsExcludeEnv(firewallConfig) {
+		// Older AWF needs the host environment itself, but must not pass these paths to the engine.
+		engineCommand = "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; " + engineCommand
+	}
 	shellWrappedCommand := WrapCommandInShell(engineCommand)
 	preCreateLog := fmt.Sprintf("(umask 177 && touch %s)", shellEscapeArg(config.LogFile))
 	if config.ProtectLogCapture {
@@ -94,35 +105,20 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	return prependHostGitHubTokenCheck(command, config.WorkflowData)
 }
 
-func prepareAWFConfigFileSection(config AWFCommandConfig) (setup, arg, errCmd string) {
+func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
-		if enclavesEnabled(config.WorkflowData) {
-			return "", "", "echo " + shellEscapeArg(err.Error()) + " >&2; exit 1"
+		if enclavesEnabled(config.WorkflowData) || len(connectorAzureReaderSecrets(config.WorkflowData)) > 0 {
+			return "", err
 		}
 		awfHelpersLog.Printf("Warning: failed to build AWF config JSON: %v", err)
-		return "", "", ""
-	}
-	setup = buildAWFConfigFileSetup(config, awfConfigJSON)
-	if isModelRoutingRuntimeGuarded(config.WorkflowData) {
-		setup = buildGuardedAWFConfigFileSetup(config, awfConfigJSON)
+		return "", nil
 	}
 	awfHelpersLog.Print("Using AWF config file (--config flag)")
-	return setup, fmt.Sprintf("--config %q ", awfConfigRuntimePathExpr), ""
-}
-
-func prepareAWFEngineCommand(config AWFCommandConfig, firewallConfig *FirewallConfig, isArcDind bool) (string, string) {
-	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
-	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
-	if isNVXRuntime(config.WorkflowData) {
-		engineCommand = rewriteNVXEngineCommand(engineCommand)
-		modelsJSONPathExport += "\n" + buildNVXAssetSetup()
+	if isModelRoutingRuntimeGuarded(config.WorkflowData) {
+		return buildGuardedAWFConfigFileSetup(config, awfConfigJSON), nil
 	}
-	if !awfSupportsExcludeEnv(firewallConfig) {
-		// Older AWF needs the host environment itself, but must not pass these paths to the engine.
-		engineCommand = "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; " + engineCommand
-	}
-	return modelsJSONPathExport, engineCommand
+	return buildAWFConfigFileSetup(config, awfConfigJSON), nil
 }
 
 func validateAWFCommandConfig(config AWFCommandConfig) error {
@@ -353,6 +349,13 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 		// Patch adaptiveSummaryFile from the prepare step's verified safe path, or strip it
 		// when no safe summary was written so AWF's stageRoutingConversation never fails.
 		configFileSetup += "\n" + `node -e 'const fs=require("node:fs"),p=process.argv[1],s=(process.env.GH_AW_ROUTING_SUMMARY_FILE||"").trim(),c=JSON.parse(fs.readFileSync(p,"utf8"));if(c.apiProxy&&c.apiProxy.routing){if(s)c.apiProxy.routing.adaptiveSummaryFile=s;else delete c.apiProxy.routing.adaptiveSummaryFile;fs.writeFileSync(p,JSON.stringify(c)+"\n");}' "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+	}
+	if secrets := connectorAzureReaderSecrets(config.WorkflowData); len(secrets) > 0 {
+		var names []string
+		for i := range secrets {
+			names = append(names, shellEscapeArg(connectorAzurePrivateDirEnv(i)))
+		}
+		configFileSetup += "\nnode -e " + shellEscapeArg(`const fs = require("node:fs"); const path = require("node:path"); const file = process.argv[1]; const dirs = process.argv.slice(2).map(name => process.env[name]); if (process.platform !== "linux" || dirs.some(dir => !dir || !path.isAbsolute(dir) || !fs.lstatSync(dir).isDirectory() || !fs.lstatSync(path.join(dir, "token.sock")).isSocket()) || new Set(dirs).size !== dirs.length) throw new Error("Invalid private connector socket directory"); const config = JSON.parse(fs.readFileSync(file, "utf8")); config.filesystem ??= {}; config.filesystem.privateHostSocketDirs = dirs; fs.writeFileSync(file, JSON.stringify(config));`) + fmt.Sprintf(" %q ", awfConfigRuntimePathExpr) + strings.Join(names, " ") + " || exit 1"
 	}
 	return configFileSetup + fmt.Sprintf("\ncp %q %s", awfConfigRuntimePathExpr, constants.AWFConfigFilePath)
 }
@@ -903,6 +906,9 @@ func GetAWFCommandPrefix(workflowData *WorkflowData) string {
 	if agentConfig != nil && agentConfig.Command != "" {
 		awfHelpersLog.Printf("Using custom AWF command: %s", agentConfig.Command)
 		return agentConfig.Command
+	}
+	if len(connectorAzureReaderSecrets(workflowData)) > 0 {
+		return constants.AWFPrivilegedCommand
 	}
 	if hasCloudHypervisorEnclaves(workflowData) {
 		return constants.AWFCloudHypervisorCommand
