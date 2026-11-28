@@ -301,9 +301,9 @@ describe("handle_agent_failure", () => {
     });
   });
 
-  describe("deleted PR head during agent execution", () => {
+  describe("deleted PR head during workflow run", () => {
     let pr;
-    let jobs;
+    let run;
     let events;
     let output;
 
@@ -311,14 +311,15 @@ describe("handle_agent_failure", () => {
       const head = { ref: "feature/branch", repo: { id: 17, name: "fork", owner: { login: "contributor" } } };
       global.context = { repo: { owner: "owner", repo: "repo" }, eventName: "pull_request", runId: 123, payload: { pull_request: { number: 42, head } } };
       pr = { state: "closed", closed_at: "2026-10-03T12:00:01Z", head };
-      jobs = [{ name: "agent", conclusion: "success", started_at: "2026-10-03T12:00:00Z", completed_at: "2026-10-03T12:00:02Z" }];
+      run = { run_started_at: "2026-10-03T11:59:58Z" };
       events = [{ event: "head_ref_deleted", created_at: "2026-10-03T12:00:01Z" }];
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-03T12:00:05Z"));
       const listEvents = vi.fn();
       global.github = {
-        paginate: vi.fn(async request => (request === listEvents ? events : jobs)),
+        paginate: vi.fn(async () => events),
         rest: {
           pulls: { get: vi.fn(async () => ({ data: pr })) },
-          actions: { listJobsForWorkflowRun: vi.fn() },
+          actions: { getWorkflowRun: vi.fn(async () => ({ data: run })) },
           search: { issuesAndPullRequests: vi.fn().mockResolvedValue({ data: { total_count: 0, items: [] } }) },
           issues: { listEvents, create: vi.fn().mockRejectedValue(new Error("stop after capturing issue")) },
         },
@@ -338,9 +339,18 @@ describe("handle_agent_failure", () => {
       vi.unstubAllEnvs();
     });
 
-    it("does not fail or create an issue for a confirmed deleted fork head", async () => {
+    it.each(["during agent", "before agent", "after agent"])("does not fail for a confirmed deleted fork head %s", async timing => {
+      if (timing === "before agent") {
+        pr.closed_at = "2026-10-03T11:59:59Z";
+        events[0].created_at = "2026-10-03T11:59:59Z";
+      }
+      if (timing === "after agent") {
+        pr.closed_at = "2026-10-03T12:00:03Z";
+        events[0].created_at = "2026-10-03T12:00:03Z";
+      }
       await main();
       expect(global.github.paginate).toHaveBeenCalledWith(global.github.rest.issues.listEvents, { owner: "owner", repo: "repo", issue_number: 42, per_page: 100 });
+      expect(global.github.rest.actions.getWorkflowRun).toHaveBeenCalledWith({ owner: "owner", repo: "repo", run_id: 123 });
       expect(global.core.setFailed).not.toHaveBeenCalled();
       expect(global.github.rest.issues.create).not.toHaveBeenCalled();
       expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
@@ -349,12 +359,12 @@ describe("handle_agent_failure", () => {
 
     it.each([
       "open PR",
-      "closed before agent",
-      "closed after agent",
-      "missing timing",
+      "closed before run",
+      "closed after run",
+      "missing run timing",
       "different head",
-      "deletion before agent",
-      "deletion after agent",
+      "deletion before run",
+      "deletion after run",
       "restored branch",
       "missing deletion event",
       "invalid event time",
@@ -365,19 +375,19 @@ describe("handle_agent_failure", () => {
       "mixed reports",
     ])("preserves missing completion failure for %s", async scenario => {
       if (scenario === "open PR") pr.state = "open";
-      if (scenario === "closed before agent") pr.closed_at = "2026-10-03T11:59:59Z";
-      if (scenario === "closed after agent") pr.closed_at = "2026-10-03T12:00:03Z";
-      if (scenario === "missing timing") delete jobs[0].completed_at;
+      if (scenario === "closed before run") pr.closed_at = "2026-10-03T11:59:57Z";
+      if (scenario === "closed after run") pr.closed_at = "2026-10-03T12:00:06Z";
+      if (scenario === "missing run timing") delete run.run_started_at;
       if (scenario === "different head") pr.head = { ...pr.head, ref: "other" };
-      if (scenario === "deletion before agent") events[0].created_at = "2026-10-03T11:59:59Z";
-      if (scenario === "deletion after agent") events[0].created_at = "2026-10-03T12:00:03Z";
+      if (scenario === "deletion before run") events[0].created_at = "2026-10-03T11:59:57Z";
+      if (scenario === "deletion after run") events[0].created_at = "2026-10-03T12:00:06Z";
       if (scenario === "restored branch") events.push({ event: "head_ref_restored", created_at: "2026-10-03T12:00:02Z" });
       if (scenario === "missing deletion event") events = [];
       if (scenario === "invalid event time") events[0].created_at = "invalid";
       if (scenario === "event access denied")
         global.github.paginate.mockImplementation(async request => {
           if (request === global.github.rest.issues.listEvents) throw new Error("Forbidden");
-          return jobs;
+          return events;
         });
       if (scenario === "not a PR") global.context.eventName = "push";
       if (scenario === "driver crash") output.collectorFailureCause = "driver_crash";

@@ -4287,7 +4287,7 @@ async function isInvalidatedPRMergeCheckout() {
   }
 }
 
-async function isDeletedPRHeadDuringAgent() {
+async function isDeletedPRHeadDuringRun() {
   const eventPR = context.payload?.pull_request;
   const number = eventPR?.number;
   const head = eventPR?.head;
@@ -4303,24 +4303,31 @@ async function isDeletedPRHeadDuringAgent() {
     if (pr.state !== "closed" || !Number.isFinite(closedAt) || pr.head?.ref !== head.ref || pr.head?.repo?.id !== headRepo.id) {
       return false;
     }
-    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: context.runId, per_page: 100 });
-    const agent = jobs.find(job => job.name === "agent");
-    const startedAt = Date.parse(agent?.started_at || "");
-    const completedAt = Date.parse(agent?.completed_at || "");
-    if (!Number.isFinite(startedAt) || !Number.isFinite(completedAt) || closedAt < startedAt || closedAt > completedAt) {
-      return false;
-    }
+    const { data: run } = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: context.runId });
+    const startedAt = Date.parse(run.run_started_at || "");
+    if (!Number.isFinite(startedAt)) return false;
     const events = await github.paginate(github.rest.issues.listEvents, { owner, repo, issue_number: number, per_page: 100 });
     if (!Array.isArray(events)) return false;
     const headEvents = events.filter(event => event.event === "head_ref_deleted" || event.event === "head_ref_restored");
     if (headEvents.some(event => !Number.isFinite(Date.parse(event.created_at)))) return false;
     const latest = headEvents.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
     const deletedAt = Date.parse(latest?.created_at || "");
+    if (!Number.isFinite(deletedAt)) return false;
+    const observedAt = Date.now();
+    const closureWithinRun = Number.isFinite(closedAt) && closedAt >= startedAt && closedAt <= observedAt;
+    const deletionWithinRun = Number.isFinite(deletedAt) && deletedAt >= startedAt && deletedAt <= observedAt;
     return (
-      latest?.event === "head_ref_deleted" && Number.isFinite(deletedAt) && deletedAt >= startedAt && deletedAt <= completedAt && !headEvents.some(event => event.event === "head_ref_restored" && Date.parse(event.created_at) >= deletedAt)
+      closureWithinRun &&
+      latest?.event === "head_ref_deleted" &&
+      deletionWithinRun &&
+      !headEvents.some(event => {
+        if (event.event !== "head_ref_restored") return false;
+        const restoredAt = Date.parse(event.created_at);
+        return Number.isFinite(restoredAt) && restoredAt >= deletedAt;
+      })
     );
   } catch (error) {
-    core.warning(`Could not confirm deleted PR head branch: ${getErrorMessage(error)}`);
+    core.warning(`Could not confirm deleted PR head branch during workflow run: ${getErrorMessage(error)}`);
     return false;
   }
 }
@@ -4696,7 +4703,7 @@ async function main() {
       reportIncompleteItems[0].reason === collectorEmptyOutputCause &&
       !modelEndpointMismatchError &&
       !modelNotSupportedError &&
-      (await isDeletedPRHeadDuringAgent())
+      (await isDeletedPRHeadDuringRun())
     ) {
       failureDiagnostics ??= await getFailedAgentDiagnostics();
       if (!failureDiagnostics.secretRedactionFailed) {
