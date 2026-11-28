@@ -79,7 +79,12 @@ jobs:
           trap 'rm -f "$ncu_output"' EXIT
           npx --yes npm-check-updates --jsonUpgraded --cooldown 3 >"$ncu_output"
 
-          if [ -s "$ncu_output" ] && [ "$(tr -d '[:space:]' <"$ncu_output")" != "{}" ]; then
+          if [ -z "$(tr -d '[:space:]' <"$ncu_output")" ]; then
+            echo "npm-check-updates returned empty output" >&2
+            exit 1
+          fi
+
+          if [ "$(tr -d '[:space:]' <"$ncu_output")" != "{}" ]; then
             echo "has_updates=true" >> "$GITHUB_OUTPUT"
             echo "Updates available:"
             cat "$ncu_output"
@@ -89,6 +94,45 @@ jobs:
             echo "has_updates=false" >> "$GITHUB_OUTPUT"
             echo "No npm updates available in docs folder, skipping agent job"
           fi
+
+  report_check_failure:
+    runs-on: ubuntu-latest
+    needs: [check_updates]
+    if: always() && !cancelled()
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout actions
+        if: success() && needs.check_updates.result == 'failure'
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: actions
+          persist-credentials: false
+      - name: Setup Scripts
+        if: success() && needs.check_updates.result == 'failure'
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+      - name: Report failed update check
+        if: success() && needs.check_updates.result == 'failure'
+        uses: actions/github-script@v9.0.0
+        env:
+          GH_AW_JOB_RESULTS: '{"check_updates":{"result":"failure"}}'
+          GH_AW_JOB_DISPLAY_NAMES: '{"check_updates":"check_updates"}'
+          GH_AW_WORKFLOW_NAME: "Update Astro"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/update-astro.md
+          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'report_failed_jobs.cjs'));
+            await main();
 
 sandbox:
   agent:

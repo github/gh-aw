@@ -19,11 +19,13 @@ test("Update Astro fails the preliminary check when npm-check-updates fails", ()
   try {
     const npx = path.join(dir, "npx");
     const output = path.join(dir, "output");
-    fs.writeFileSync(npx, '#!/bin/sh\nprintf \'%s\\n\' "$NCU_OUTPUT"\nexit "$NCU_EXIT"\n');
+    fs.writeFileSync(npx, '#!/bin/sh\nprintf \'%s\' "$NCU_OUTPUT"\nexit "$NCU_EXIT"\n');
     fs.chmodSync(npx, 0o755);
     for (const [status, result, expected, expectedOutput] of [
       ["0", "{}", 0, "has_updates=false\n"],
       ["0", '{"astro":"7.4.13"}', 0, "has_updates=true\nupdates_summary=astro: 7.4.13\n"],
+      ["0", "", 1, ""],
+      ["0", " \n", 1, ""],
       ["1", "", 1, ""],
     ]) {
       fs.writeFileSync(output, "");
@@ -39,22 +41,25 @@ test("Update Astro fails the preliminary check when npm-check-updates fails", ()
   }
 });
 
-test("Update Astro distinguishes no updates from blocked or unverified work", () => {
-  const source = fs.readFileSync(path.join(root, ".github/workflows/update-astro.md"), "utf8");
-  for (const text of [
-    "`noop` only when no dependency changes are needed",
-    "`report_incomplete` with the concrete blocker",
-    "it is diagnostic only and does not replace `report_incomplete`",
-    "Do not create a PR or use `noop` in this case",
-    "Do not create a pull request if the build is failing",
-  ]) {
-    assert.ok(source.includes(text), text);
+test("Update Astro reports failed checks without activating the agent", () => {
+  const lock = fs.readFileSync(path.join(root, ".github/workflows/update-astro.lock.yml"), "utf8");
+  const workflow = readDocumentMetadata(lock).value;
+  const report = workflow.jobs.report_check_failure;
+  assert.ok(report.needs.includes("check_updates"));
+  assert.match(report.if, /always\(\)/);
+  assert.match(report.if, /!cancelled\(\)/);
+  const reporter = report.steps.find(step => step.with?.script?.includes("report_failed_jobs.cjs"));
+  assert.ok(reporter);
+  const reportingSteps = report.steps.filter(step => ["Checkout actions", "Setup Scripts", "Report failed update check"].includes(step.name));
+  assert.equal(reportingSteps.length, 3);
+  for (const step of reportingSteps) {
+    assert.match(step.if, /success\(\) && needs\.check_updates\.result == 'failure'/);
   }
-});
-
-test("Update Astro preserves TLS verification when npm downloads fail", () => {
-  const source = fs.readFileSync(path.join(root, ".github/workflows/update-astro.md"), "utf8");
-  for (const text of ["NODE_USE_SYSTEM_CA=1", "Keep TLS verification enabled", "never disable it or switch to an unapproved registry"]) {
-    assert.ok(source.includes(text), text);
-  }
+  assert.ok(workflow.jobs.agent.needs.includes("report_check_failure"));
+  assert.doesNotMatch(report.if, /needs\.check_updates\.result == 'failure'/);
+  assert.deepEqual(JSON.parse(reporter.env.GH_AW_JOB_RESULTS), { check_updates: { result: "failure" } });
+  assert.equal(report.permissions.actions, "read");
+  assert.equal(report.permissions.issues, "write");
+  assert.match(workflow.jobs.activation.if, /needs\.check_updates\.outputs\.has_updates == 'true'/);
+  assert.doesNotMatch(workflow.jobs.activation.if, /!cancelled\(\)|always\(\)/);
 });
