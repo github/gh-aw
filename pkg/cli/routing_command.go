@@ -42,20 +42,17 @@ var routingWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:
 
 // routingHistoryState is state.json, version 2. Fields keep the history's order.
 type routingHistoryState struct {
-	V                      int                             `json:"v"`
-	Workflow               string                          `json:"workflow"`
-	Seq                    int64                           `json:"seq"`
-	Generation             *routingGeneration              `json:"generation"`
-	ResetAfterRun          int64                           `json:"reset_after_run"`
-	LastRun                int64                           `json:"last_run"`
-	FirstWriteRun          int64                           `json:"first_write_run,omitempty"`
-	ReconciledThrough      *int64                          `json:"reconciled_through,omitempty"`
-	UnresolvedRuns         *[]int64                        `json:"unresolved_runs,omitempty"`
-	UnresolvedRunIDs       map[string]string               `json:"unresolved_run_ids,omitempty"`
-	UnresolvedLookupCursor *int64                          `json:"unresolved_lookup_cursor,omitempty"`
-	Unexplained            int64                           `json:"unexplained"`
-	Scopes                 map[string]*routingHistoryScope `json:"scopes"`
-	Updated                *routingUpdated                 `json:"updated"`
+	V                 int                             `json:"v"`
+	Workflow          string                          `json:"workflow"`
+	Seq               int64                           `json:"seq"`
+	Generation        *routingGeneration              `json:"generation"`
+	ResetAfterRun     int64                           `json:"reset_after_run"`
+	LastRun           int64                           `json:"last_run"`
+	ReconciledThrough *int64                          `json:"reconciled_through,omitempty"`
+	UnresolvedRuns    *[]int64                        `json:"unresolved_runs,omitempty"`
+	Unexplained       int64                           `json:"unexplained"`
+	Scopes            map[string]*routingHistoryScope `json:"scopes"`
+	Updated           *routingUpdated                 `json:"updated"`
 }
 
 type routingGeneration struct {
@@ -728,9 +725,6 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 // fields are preserved, clearing only obligations at or below latestRun.
 func resetRoutingState(state routingHistoryState, latestRun int64, at string) routingHistoryState {
 	state.ResetAfterRun = latestRun
-	if state.LastRun <= latestRun {
-		state.FirstWriteRun = 0
-	}
 	if state.ReconciledThrough != nil {
 		reconciled := max(*state.ReconciledThrough, latestRun)
 		state.ReconciledThrough = &reconciled
@@ -745,23 +739,6 @@ func resetRoutingState(state routingHistoryState, latestRun int64, at string) ro
 		slices.Sort(kept)
 		kept = slices.Compact(kept)
 		state.UnresolvedRuns = &kept
-	}
-	if len(state.UnresolvedRunIDs) > 0 {
-		keptIDs := map[string]string{}
-		for key, runID := range state.UnresolvedRunIDs {
-			runNum, err := strconv.ParseInt(key, 10, 64)
-			if err == nil && runNum > latestRun && runID != "" {
-				keptIDs[key] = runID
-			}
-		}
-		if len(keptIDs) > 0 {
-			state.UnresolvedRunIDs = keptIDs
-		} else {
-			state.UnresolvedRunIDs = nil
-		}
-	}
-	if len(state.UnresolvedRunIDs) == 0 || (state.UnresolvedLookupCursor != nil && *state.UnresolvedLookupCursor <= latestRun) {
-		state.UnresolvedLookupCursor = nil
 	}
 	state.Scopes = map[string]*routingHistoryScope{}
 	state.Unexplained = 0

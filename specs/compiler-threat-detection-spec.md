@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.117
+**Version**: 1.0.118
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -958,7 +958,7 @@ Setting `model-routing.learning` to `observe` adds a post-conclusion `push_routi
 - Reject explicit use for the tested ineligible cases: a fixed or non-routed primary model, `workflow_call`, and workflows without a `conclusion` job (such as `tools.comment-memory` without `safe-outputs`). A repository default silently skips those ineligible cases. Routing learning does not require `tools.repo-memory`, and workflows that do not opt in compile unchanged.
 - `gh aw compile --dry-run` is an explicit compiler preview mode. It MUST validate `model-routing.learning` and check workflow eligibility without mutating the parsed `WorkflowData`. The emitted dry-run workflow MUST omit the compiler-managed `push_routing_history` job and its associated `contents: write` and `actions: read` permissions. A dry-run compilation MUST NOT charge the run as unsaved.
 - For a real run, when the agent has started and an existing `push_routing_history` writer concludes with anything other than success, including skipped or cancelled conclusions, a confirmed missing save MUST be recorded as `unsaved`. A job failure after its write landed is not a missing save. The dry-run omission does not weaken this real-run accounting requirement.
-- This accounting MUST apply to eligible first attempts before the first successful history write as well. A writer MAY save its own observation without verifying the backlog, but MUST NOT advance coverage over unchecked early runs or charge a missing save as a model outcome. While first-write coverage is incomplete, `first_write_run` identifies that writer across workflow edits; the field is removed once verified coverage or a deliberate reset reaches the newest saved run.
+- On an empty history, the first writer records its own run and sets `reconciled_through` to its own run number with `unresolved_runs: []` without scanning pre-opt-in runs (`first_write_run` is removed and any legacy `first_write_run`, `unresolved_run_ids`, or `unresolved_lookup_cursor` fields are stripped on write). To prevent an out-of-order earlier run from running a live test after a higher-numbered first writer has established coverage, `prepare_routing_history` MUST deny live exploration whenever `run_number <= reconciled_through` unless `run_number` is listed in `unresolved_runs`. Once history exists, missing-save reconciliation checks at most 2 unfiltered pages (200 runs) per save invocation; gaps beyond 200 runs leave `reconciled_through` unchanged, and aged-out `unresolved_runs` entries stay pending, pausing live exploration until `gh aw routing reset <workflow>`.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
