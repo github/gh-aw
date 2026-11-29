@@ -401,7 +401,20 @@ function stripUrlUserinfo(s) {
   const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)((?:${URL_AUTHORITY_ATOM})*)`, "gi");
   return s.replace(schemeUserinfoRegex, (match, scheme, authority) => {
     const cleaned = cleanUrlAuthority(authority);
-    return cleaned === null ? match : scheme + cleaned;
+    if (cleaned === null) return match;
+
+    // If no userinfo was removed, avoid consuming past a line break/tab/CR into
+    // a subsequent absolute URL's scheme, which would make the global scan skip
+    // that next URL.
+    if (cleaned === authority) {
+      const nextSchemeAfterIgnorableWs = /[\t\r\n]\s*[a-z][a-z0-9+.-]{0,30}:\/\//i;
+      const boundaryIndex = cleaned.search(nextSchemeAfterIgnorableWs);
+      if (boundaryIndex !== -1) {
+        return scheme + cleaned.slice(0, boundaryIndex);
+      }
+    }
+
+    return scheme + cleaned;
   });
 }
 
