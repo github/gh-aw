@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.35.0<br>
+**Version**: 1.36.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-11-26<br>
+**Publication Date**: 2026-11-28<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -7164,6 +7164,8 @@ The YAML configuration key is `report-missing-data`. The legacy tool/output type
 3. **No Side Effects** (unless `create-issue: true`): Records reason and details in workflow logs; optionally creates/updates a tracking issue.
 4. **Co-emission Handling**: When emitted alongside other safe outputs (e.g., `add_comment`), those outputs are treated as describing the failure state, not a successfully completed action.
 
+The collector can synthesize a `report_incomplete` item when no terminal safe output was recorded; this is not an agent invocation. Conclusion MAY suppress that item only when it is the sole output, trusted collector metadata identifies both its reason and failure cause as `missing_terminal_safe_output`, the agent job succeeded, and PR closure and head deletion are confirmed within the workflow run. Actions job diagnostics MUST confirm the agent job succeeded and MUST NOT indicate a redaction failure. Missing or ambiguous evidence MUST preserve failure handling. Suppression does not establish task completion; independent failures and agent-emitted `report_incomplete` signals MUST continue to activate failure handling.
+
 **Configuration Parameters**:
 
 - `create-issue`: When `true`, creates/updates a GitHub tracking issue when `report_incomplete` is emitted (default: `true`)
@@ -7176,7 +7178,7 @@ The YAML configuration key is `report-missing-data`. The legacy tool/output type
 - The `reason` field MUST undergo content sanitization (max 1024 characters)
 - The `details` field MUST undergo content sanitization (max 65000 characters)
 - The handler MUST NOT make any GitHub API calls unless `create-issue: true` is configured
-- The handler MUST activate failure handling in the conclusion job regardless of agent exit code
+- The handler MUST activate failure handling for agent-emitted `report_incomplete` in the conclusion job regardless of agent exit code
 - Co-emitted safe outputs (e.g., `add_comment`) MUST be treated as describing the failure state, not a completed action
 
 **Required Permissions**:
@@ -8647,6 +8649,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.36.0** (2026-11-28):
+
+- **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
 
 **Version 1.35.0** (2026-11-26):
 

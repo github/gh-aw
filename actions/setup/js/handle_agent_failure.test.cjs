@@ -301,6 +301,150 @@ describe("handle_agent_failure", () => {
     });
   });
 
+  describe("deleted PR head during workflow run", () => {
+    let pr;
+    let run;
+    let events;
+    let output;
+    let jobs;
+
+    beforeEach(() => {
+      const head = { ref: "feature/branch", repo: { id: 17, name: "fork", owner: { login: "contributor" } } };
+      global.context = { repo: { owner: "owner", repo: "repo" }, eventName: "pull_request", runId: 123, payload: { pull_request: { number: 42, head } } };
+      pr = { state: "closed", closed_at: "2026-10-03T12:00:01Z", head };
+      run = { run_started_at: "2026-10-03T11:59:58Z" };
+      events = [{ event: "head_ref_deleted", created_at: "2026-10-03T12:00:01Z" }];
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-03T12:00:05Z"));
+      const listEvents = vi.fn();
+      const listJobsForWorkflowRun = vi.fn();
+      jobs = [{ id: 456, name: "agent", conclusion: "success" }];
+      global.github = {
+        paginate: vi.fn(async request => (request === listJobsForWorkflowRun ? jobs : events)),
+        rest: {
+          pulls: { get: vi.fn(async () => ({ data: pr })) },
+          actions: { getWorkflowRun: vi.fn(async () => ({ data: run })), listJobsForWorkflowRun },
+          search: { issuesAndPullRequests: vi.fn().mockResolvedValue({ data: { total_count: 0, items: [] } }) },
+          issues: { listEvents, create: vi.fn().mockRejectedValue(new Error("stop after capturing issue")) },
+        },
+      };
+      output = {
+        success: true,
+        items: [{ type: "report_incomplete", reason: "missing_terminal_safe_output" }],
+        collectorEmptyOutputCause: "missing_terminal_safe_output",
+        collectorFailureCause: "missing_terminal_safe_output",
+      };
+      vi.spyOn(require("./load_agent_output.cjs"), "loadAgentOutput").mockImplementation(() => output);
+      vi.stubEnv("GH_AW_AGENT_CONCLUSION", "success");
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    });
+
+    it.each(["during agent", "before agent", "after agent"])("does not fail for a confirmed deleted fork head %s", async timing => {
+      if (timing === "before agent") {
+        pr.closed_at = "2026-10-03T11:59:59Z";
+        events[0].created_at = "2026-10-03T11:59:59Z";
+      }
+      if (timing === "after agent") {
+        pr.closed_at = "2026-10-03T12:00:03Z";
+        events[0].created_at = "2026-10-03T12:00:03Z";
+      }
+      await main();
+      expect(global.github.paginate).toHaveBeenCalledWith(global.github.rest.issues.listEvents, { owner: "owner", repo: "repo", issue_number: 42, per_page: 100 });
+      expect(global.github.rest.actions.getWorkflowRun).toHaveBeenCalledWith({ owner: "owner", repo: "repo", run_id: 123 });
+      expect(global.core.setFailed).not.toHaveBeenCalled();
+      expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+      expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.debug).toHaveBeenCalledWith(expect.stringContaining('PR head deletion confirmed: {"startedAt":'));
+      expect(global.core.debug).toHaveBeenCalledWith(expect.stringContaining('"closureWithinRun":true,"deletionWithinRun":true'));
+      expect(global.core.warning).not.toHaveBeenCalledWith(expect.stringContaining("Error in handle_agent_failure"));
+    });
+
+    it.each([
+      "open PR",
+      "closed before run",
+      "closed after run",
+      "missing run timing",
+      "different head",
+      "deletion before run",
+      "deletion after run",
+      "restored branch",
+      "missing deletion event",
+      "invalid event time",
+      "event access denied",
+      "not a PR",
+      "driver crash",
+      "agent-authored report",
+      "mixed reports",
+    ])("preserves missing completion failure for %s", async scenario => {
+      if (scenario === "open PR") pr.state = "open";
+      if (scenario === "closed before run") pr.closed_at = "2026-10-03T11:59:57Z";
+      if (scenario === "closed after run") pr.closed_at = "2026-10-03T12:00:06Z";
+      if (scenario === "missing run timing") delete run.run_started_at;
+      if (scenario === "different head") pr.head = { ...pr.head, ref: "other" };
+      if (scenario === "deletion before run") events[0].created_at = "2026-10-03T11:59:57Z";
+      if (scenario === "deletion after run") events[0].created_at = "2026-10-03T12:00:06Z";
+      if (scenario === "restored branch") events.push({ event: "head_ref_restored", created_at: "2026-10-03T12:00:02Z" });
+      if (scenario === "missing deletion event") events = [];
+      if (scenario === "invalid event time") events[0].created_at = "invalid";
+      if (scenario === "event access denied")
+        global.github.paginate.mockImplementation(async request => {
+          if (request === global.github.rest.issues.listEvents) throw new Error("Forbidden");
+          return events;
+        });
+      if (scenario === "not a PR") global.context.eventName = "push";
+      if (scenario === "driver crash") output.collectorFailureCause = "driver_crash";
+      if (scenario === "agent-authored report") {
+        delete output.collectorEmptyOutputCause;
+        delete output.collectorFailureCause;
+      }
+      if (scenario === "mixed reports") output.items.push({ type: "report_incomplete", reason: "mcp_crash" });
+      await main();
+      expect(global.core.setFailed).toHaveBeenCalled();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      if (scenario === "event access denied") {
+        expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Could not confirm deleted PR head branch during workflow run: Forbidden"));
+      } else if (!["driver crash", "agent-authored report", "mixed reports"].includes(scenario)) {
+        expect(global.core.debug).toHaveBeenCalledWith(expect.stringContaining("PR head deletion not confirmed:"));
+      }
+    });
+
+    it("still reports independent failures", async () => {
+      vi.stubEnv("GH_AW_SECRET_VERIFICATION_RESULT", "failed");
+      await main();
+      expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping failure handling"));
+      expect(global.core.warning).not.toHaveBeenCalledWith(expect.stringContaining("Error in handle_agent_failure"));
+      expect(global.github.rest.issues.create).toHaveBeenCalledOnce();
+    });
+
+    it("preserves the failure when the jobs API is unavailable", async () => {
+      global.github.paginate.mockImplementation(async request => {
+        if (request === global.github.rest.actions.listJobsForWorkflowRun) throw Object.assign(new Error("Forbidden"), { status: 403 });
+        return events;
+      });
+      await main();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.setFailed).toHaveBeenCalled();
+    });
+
+    it("preserves the failure when secret redaction fails", async () => {
+      jobs = [{ id: 456, name: "agent", conclusion: "failure", steps: [{ name: "Redact secrets in logs", conclusion: "failure" }] }];
+      await main();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.setFailed).toHaveBeenCalled();
+    });
+
+    it("preserves the failure when job diagnostics disagree with the agent conclusion", async () => {
+      jobs = [{ id: 456, name: "agent", conclusion: "failure", steps: [{ name: "Execute agent", conclusion: "failure" }] }];
+      await main();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringContaining("skipping missing completion failure"));
+      expect(global.core.setFailed).toHaveBeenCalled();
+    });
+  });
+
   describe("invalidated PR merge-ref checkout", () => {
     const closedAt = "2026-10-03T12:00:00Z";
     const checkoutCompletedAt = "2026-10-03T12:00:01Z";

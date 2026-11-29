@@ -520,8 +520,13 @@ jobs:
                 deferAudits();
                 break;
               }
-              if (currentRate.used >= ceiling - 25 || currentRate.reset !== rate.reset) {
-                throw new Error('Shared API budget exhausted or reset; checkpoint unchanged');
+              if (currentRate.reset !== rate.reset) {
+                throw new Error('API rate window reset; checkpoint unchanged');
+              }
+              if (currentRate.used >= ceiling - 25) {
+                core.warning('Shared API budget nearly exhausted; deferring audits.');
+                deferAudits();
+                break;
               }
               // Native --audit generates audit.json LOCALLY from these downloaded
               // runs, without automatic baseline or extra remote audit downloads.

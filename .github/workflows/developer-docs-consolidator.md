@@ -32,6 +32,8 @@ safe-outputs:
 description: Consolidates and organizes developer documentation from multiple sources into a unified, searchable knowledge base
 emoji: 📝
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github

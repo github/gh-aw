@@ -1429,11 +1429,6 @@ jobs:
           if [ ! -f /tmp/gh-aw/agent_output.json ]; then
             echo '{"items":[]}' > /tmp/gh-aw/agent_output.json
           fi
-      - name: Commit cache-memory changes
-        if: always()
-        env:
-          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh"
       - name: Validate cache-memory file types
         id: validate_cache_memory_64656661756c74
         if: always()
@@ -1450,6 +1445,11 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { validateMemoryStep } = require(path.join(actionsDir, 'validate_memory_step.cjs'));
             validateMemoryStep(core, { kind: 'cache', writeMarker: true });
+      - name: Commit cache-memory changes
+        if: always() && steps.validate_cache_memory_64656661756c74.outcome == 'success'
+        env:
+          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh"
       - name: Check cache-memory git integrity
         if: always()
         continue-on-error: true

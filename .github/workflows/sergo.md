@@ -36,6 +36,8 @@ safe-outputs:
 description: Daily Go code quality analysis using Serena MCP language service protocol expert
 emoji: 🤖
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github
