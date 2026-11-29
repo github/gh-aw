@@ -15,6 +15,8 @@ permissions:
   copilot-requests: write
 tracker-id: daily-storify
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: codex
   model-provider: github
