@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/gitutil"
@@ -23,6 +24,32 @@ func TestCLIVersionCheckerUsesCopilotModel(t *testing.T) {
 	content, err := os.ReadFile(workflowPath)
 	require.NoError(t, err)
 	require.Contains(t, string(content), "\nmodel: copilot/gpt-5\n")
+}
+
+func TestCLIVersionCheckerProvisionsGoLinter(t *testing.T) {
+	t.Parallel()
+
+	repoRoot, err := gitutil.FindGitRoot()
+	if err != nil {
+		t.Skipf("Skipping test: not in a git repository: %v", err)
+	}
+
+	source, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "cli-version-checker.md"))
+	require.NoError(t, err)
+	workflow := string(source)
+	require.Contains(t, workflow, "GOPATH: /tmp/gh-aw/agent/gopath")
+	require.Contains(t, workflow, "make install-golangci-lint")
+	require.Contains(t, workflow, `test -x "$GOPATH/bin/golangci-lint"`)
+	require.Contains(t, workflow, `echo "$GOPATH/bin" >> "$GITHUB_PATH"`)
+
+	lock, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "cli-version-checker.lock.yml"))
+	require.NoError(t, err)
+	compiled := string(lock)
+	install := strings.Index(compiled, "name: Install golangci-lint")
+	agent := strings.Index(compiled, "- name: Execute Pi CLI")
+	require.NotEqual(t, -1, install)
+	require.NotEqual(t, -1, agent)
+	require.Less(t, install, agent)
 }
 
 func TestCLIVersionCheckerReleaseResolutionContract(t *testing.T) {

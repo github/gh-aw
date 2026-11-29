@@ -28,6 +28,21 @@ imports:
 sandbox:
   agent:
     id: awf
+steps:
+  - name: Setup Go
+    uses: actions/setup-go@v7.0.0
+    with:
+      go-version-file: go.mod
+      cache: false
+  - name: Install golangci-lint
+    env:
+      GOPATH: /tmp/gh-aw/agent/gopath
+    run: |
+      set -euo pipefail
+      make install-golangci-lint
+      test -x "$GOPATH/bin/golangci-lint"
+      "$GOPATH/bin/golangci-lint" version
+      echo "$GOPATH/bin" >> "$GITHUB_PATH"
 tools:
   cli-proxy: true
   web-fetch:
