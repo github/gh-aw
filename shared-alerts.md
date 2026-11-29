@@ -385,3 +385,4 @@
 - **Expiry decision still open:** `expires: 1d` closes trackers at 24h as NOT_PLANNED (#80001, #79418, #79421). Needs a maintainer decision.
 - **Compile gap:** compile-validate.txt holds only an install log. Compile status rests on the 371/371 lock-file count.
 - **Dashboard filed:** "Workflow Health Dashboard - 2026-11-25" (scored basis 2026-11-17 complete snapshot; live findings unscored).
+- **Agent Performance 2026-11-29 (corrections):** #81792 is CLOSED (11-28) and #82078 is CLOSED (11-29 04:48Z), so neither is an open candidate. Matt Pocock has Success Criteria and Investigation Budget (its only gap is an explicit self-check). Design Decision Gate has Mandatory Stopping Criteria, so the "no criteria" note is stale. #81203 (Auditor), #82039, #82029, and #82024 remain OPEN.

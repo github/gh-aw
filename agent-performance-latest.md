@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-11-27)
+# Agent Performance Analyzer - Latest Run (2026-11-29)
+
+## 2026-11-29 run (weekly discussion)
+- Data basis: `latest.json` (2026-11-29T03:12Z) is partial for logs, but the 24h run-count window is complete: 22 workflows with executed >= 3 (879 executed, 819 successful, 93.2%). Ecosystem: 1,023 executed, 906 successful (88.6%). Compared with the 11-17 scored snapshot, which remains the last complete one.
+- Bottom 10 (24h): code-scanning-dispatcher 1/6 (16.7%); daily-go-test-parallelizer 8/12 (66.7%); auto-triage-issues 10/12; contribution-check 5/6; auditor 21/24 (#81203 OPEN); ai-moderator 84/95 (88.4%, avg 227s vs `timeout-minutes: 5`); pr-specification-reviewer 144/159; design-decision-gate 39/43 (90.7%); mattpocock-skills-reviewer 35/38 (92.1%); pr-sous-chef 119/126 (94.4%).
+- Prompt audit: corrects two stale notes. Matt Pocock has Success Criteria (~L103), Investigation Budget (~L113), and Completion Contract (~L85). It lacks an explicit self-check step, which is the only gap. Design Decision Gate has Mandatory Stopping Criteria (~L165) and evals (~L125). Verdict for both: KEEP. Both are above the ecosystem average, so this is not an underperformance case.
+- code-scanning-dispatcher: 168 lines, no success criteria or self-check. Failures at activation/snapshot steps look like infrastructure, not prompt logic. Routed to Workflow Health; root cause unverified (logs return HTTP 403 DIFC).
+- DGTP: budget and HTTP 429 failures. It already has a self-check (L116). Not a prompt-logic defect; tracked in #82039 and #82024.
+- ai-moderator: avg 227s now, so the 5-minute timeout is no longer the clear cause. Earlier 860s and 1222s figures were from earlier windows.
+- Tracker states verified with `github issue_read`: #81203 OPEN; #82039 OPEN; #82029 OPEN; #82024 OPEN; #82078 CLOSED 11-29 04:48Z; #81792 CLOSED 11-28.
+- Decision: weekly discussion published (due 2026-11-29). No new issue: the Matt Pocock self-check gap is low priority at 92.1%, and the other findings duplicate open trackers or belong to Workflow Health. Duplicate search for Matt Pocock reviewer issues returned nothing open.
 
 ## 2026-11-28 run (noop)
 - Data basis: `latest.json` and `daily/2026-11-28.json` are partial for logs (7 batches; oldest log run 2026-11-27T20:44Z), but the 24h API window is complete (39 pages). Ecosystem: 371 workflows, 253 active, overall success 85.0%. Not a trend; 11-17 remains the last complete scored snapshot.
