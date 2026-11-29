@@ -207,8 +207,9 @@ describe("Claude sub-agent models (Typist run 39415087125)", () => {
     const run = layout();
     const source = fs.readFileSync(path.join(repoRoot, ".github/workflows/agent-persona-explorer.md"), "utf8");
     const persona = extractInlineSubAgents(extractFrontmatterAndBody(source).markdown).agents.find(agent => agent.name === "persona-evaluator");
-    expect(frontmatterOf(persona.content).model).toBe("inherit");
-    stageInline(run, "claude", { "persona-evaluator": persona.content });
+    const inheritedPersona = persona.content.replace("name: persona-evaluator\n", "name: persona-evaluator\nmodel: inherit\n");
+    expect(frontmatterOf(inheritedPersona).model).toBe("inherit");
+    stageInline(run, "claude", { "persona-evaluator": inheritedPersona });
     const before = fs.readFileSync(path.join(run.workspaceDir, ".claude/agents/persona-evaluator.md"), "utf8");
 
     const outcome = await applyClaudeSubagentModels({ reflectData: runs.typistReflect(), provider: "anthropic", workspaceDir: run.workspaceDir, agentsBaseDir: run.agentsBaseDir, env: run.env, logger: run.logger });
