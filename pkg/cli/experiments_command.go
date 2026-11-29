@@ -317,6 +317,38 @@ func loadMetricObservationSetsForAnalysis(
 			return nil, func() {}, errors.New("adoption-backed experiment metrics require --adoption to enable additional GitHub API requests. Example: gh aw experiments analyze <workflow> --adoption")
 		}
 	}
+	baseSets, cleanup, err := loadBaseMetricObservationSetsForAnalysis(ctx, details, frontmatter, repoOverride)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	if !outcome {
+		return baseSets, cleanup, nil
+	}
+	outcomeSets, outcomeSecondary, outcomeGuardrails, outcomeCleanup, err := loadOutcomeObservationSetsForAnalysis(
+		ctx, details, frontmatter, repoOverride,
+		func(baseDir, repoOverride string) outcomeRunSource {
+			return &githubOutcomeRunSource{artifacts: newGitHubGraderRunArtifactSource(baseDir, repoOverride)}
+		},
+	)
+	if err != nil {
+		cleanup()
+		return nil, func() {}, err
+	}
+	maps.Copy(baseSets.Primary, outcomeSets)
+	mergeGuardrailObservationSets(baseSets.Guardrails, outcomeGuardrails)
+	baseSets.Secondary = mergeSecondaryMetricObservationSets(baseSets.Secondary, outcomeSecondary)
+	return baseSets, func() {
+		cleanup()
+		outcomeCleanup()
+	}, nil
+}
+
+func loadBaseMetricObservationSetsForAnalysis(
+	ctx context.Context,
+	details *ExperimentDetails,
+	frontmatter experimentFrontmatterResult,
+	repoOverride string,
+) (*experimentMetricObservationSets, func(), error) {
 	nativePrimary, nativeSecondary, nativeGuardrails, nativeCleanup, err := loadNativeMetricObservationSetsForAnalysis(
 		ctx, details, frontmatter.ExperimentConfigs, repoOverride,
 	)
@@ -351,34 +383,11 @@ func loadMetricObservationSetsForAnalysis(
 	mergeGuardrailObservationSets(graderGuardrails, evalGuardrails)
 	mergeGuardrailObservationSets(graderGuardrails, nativeGuardrails)
 	secondarySets := mergeSecondaryMetricObservationSets(nil, nativeSecondary)
-	if !outcome {
-		return &experimentMetricObservationSets{
-			Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails,
-		}, func() {
-			cleanup()
-			nativeCleanup()
-		}, nil
-	}
-	outcomeSets, outcomeSecondary, outcomeGuardrails, outcomeCleanup, err := loadOutcomeObservationSetsForAnalysis(
-		ctx, details, frontmatter, repoOverride,
-		func(baseDir, repoOverride string) outcomeRunSource {
-			return &githubOutcomeRunSource{artifacts: newGitHubGraderRunArtifactSource(baseDir, repoOverride)}
-		},
-	)
-	if err != nil {
-		cleanup()
-		nativeCleanup()
-		return nil, func() {}, err
-	}
-	maps.Copy(graderSets, outcomeSets)
-	mergeGuardrailObservationSets(graderGuardrails, outcomeGuardrails)
-	secondarySets = mergeSecondaryMetricObservationSets(secondarySets, outcomeSecondary)
 	return &experimentMetricObservationSets{
 		Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails,
 	}, func() {
 		cleanup()
 		nativeCleanup()
-		outcomeCleanup()
 	}, nil
 }
 

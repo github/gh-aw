@@ -48,124 +48,19 @@ func applyExperimentInteractions(
 	for i := range analyses {
 		analysisByName[analyses[i].ExperimentName] = &analyses[i]
 	}
-	experimentNames := make([]string, 0, len(configs))
-	for name, cfg := range configs {
-		if cfg != nil && len(cfg.Variants) >= 2 {
-			if _, ok := analysisByName[name]; ok {
-				experimentNames = append(experimentNames, name)
-			}
-		}
+	experimentNames := interactionExperimentNames(configs, analysisByName)
+	accumulator := &experimentInteractionAccumulator{
+		configs: configs, pairCells: make(map[experimentInteractionPair]map[string]experimentInteractionCounts),
 	}
-	slices.Sort(experimentNames)
-	activeExperiments := make(map[string]struct{}, len(experimentNames))
-	for _, name := range experimentNames {
-		activeExperiments[name] = struct{}{}
+	if !accumulator.addBaselineCounts(experimentNames, baselineCounts) ||
+		!accumulator.addRunCounts(experimentNames, runs, experimentPrimaryObservationIDs(analyses)) {
+		markExperimentInteractionsUnavailable(analyses)
+		return
 	}
-
-	pairCells := make(map[experimentInteractionPair]map[string]experimentInteractionCounts)
-	primaryObservationIDs := experimentPrimaryObservationIDs(analyses)
-	allocatedCells := 0
-	ensurePair := func(pair experimentInteractionPair) (map[string]experimentInteractionCounts, bool) {
-		if cells, exists := pairCells[pair]; exists {
-			return cells, true
-		}
-		cellCount, ok := interactionCellAllocationCost(configs[pair.experimentA].Variants, configs[pair.experimentB].Variants)
-		if !ok || cellCount > maxInteractionCells-allocatedCells {
-			for index := range analyses {
-				analyses[index].InteractionRiskStatus = interactionRiskUnavailable
-				analyses[index].ExperimentDecisionResult = DecideExperiment(analyses[index])
-			}
-			return nil, false
-		}
-		allocatedCells += cellCount
-		cells := make(map[string]experimentInteractionCounts)
-		pairCells[pair] = cells
-		return cells, true
-	}
-
-	for _, entry := range baselineCounts {
-		if entry.Count <= 0 || entry.ExperimentA >= entry.ExperimentB {
-			continue
-		}
-		configA, existsA := configs[entry.ExperimentA]
-		configB, existsB := configs[entry.ExperimentB]
-		_, activeA := activeExperiments[entry.ExperimentA]
-		_, activeB := activeExperiments[entry.ExperimentB]
-		if !existsA || !existsB || configA == nil || configB == nil ||
-			!activeA || !activeB ||
-			!slices.Contains(configA.Variants, entry.VariantA) ||
-			!slices.Contains(configB.Variants, entry.VariantB) ||
-			!experimentDateInWindow(entry.Date, configA) ||
-			!experimentDateInWindow(entry.Date, configB) {
-			continue
-		}
-		pair := experimentInteractionPair{entry.ExperimentA, entry.ExperimentB}
-		cells, ok := ensurePair(pair)
-		if !ok {
-			return
-		}
-		key := interactionCellKey(entry.VariantA, entry.VariantB)
-		counts := cells[key]
-		if entry.Count > int(^uint(0)>>1)-counts.Assignments {
-			for index := range analyses {
-				analyses[index].InteractionRiskStatus = interactionRiskUnavailable
-				analyses[index].ExperimentDecisionResult = DecideExperiment(analyses[index])
-			}
-			return
-		}
-		counts.Assignments += entry.Count
-		cells[key] = counts
-	}
-
-	seenRuns := make(map[string]struct{}, len(runs))
-	for _, run := range runs {
-		if run.RunID == "" {
-			continue
-		}
-		if _, seen := seenRuns[run.RunID]; seen {
-			continue
-		}
-		seenRuns[run.RunID] = struct{}{}
-		active := make([]string, 0)
-		assignments := run.ActiveAssignments
-		if assignments == nil {
-			assignments = run.Assignments
-		}
-		for _, name := range experimentNames {
-			variant, assigned := assignments[name]
-			if assigned && slices.Contains(configs[name].Variants, variant) && experimentRunInDateWindow(run, configs[name]) {
-				active = append(active, name)
-			}
-		}
-		for i, experimentA := range active {
-			for _, experimentB := range active[i+1:] {
-				pair := experimentInteractionPair{experimentA, experimentB}
-				cells, ok := ensurePair(pair)
-				if !ok {
-					return
-				}
-				variantA := assignments[experimentA]
-				variantB := assignments[experimentB]
-				key := interactionCellKey(variantA, variantB)
-				counts := cells[key]
-				if counts.Assignments < int(^uint(0)>>1) {
-					counts.Assignments++
-				}
-				if observedVariant, observed := primaryObservationIDs[experimentA][run.RunID]; observed && observedVariant == variantA {
-					counts.ObservationsA++
-				}
-				if observedVariant, observed := primaryObservationIDs[experimentB][run.RunID]; observed && observedVariant == variantB {
-					counts.ObservationsB++
-				}
-				cells[key] = counts
-			}
-		}
-	}
-
 	for i, experimentA := range experimentNames {
 		for _, experimentB := range experimentNames[i+1:] {
 			pair := experimentInteractionPair{experimentA, experimentB}
-			cellCounts, coActive := pairCells[pair]
+			cellCounts, coActive := accumulator.pairCells[pair]
 			if !coActive {
 				continue
 			}
@@ -178,6 +73,160 @@ func applyExperimentInteractions(
 		analyses[i].InteractionRiskStatus = interactionRiskStatus(analyses[i].Interactions, analyses[i].ExperimentName)
 		analyses[i].ExperimentDecisionResult = DecideExperiment(analyses[i])
 	}
+}
+
+func interactionExperimentNames(
+	configs map[string]*workflow.ExperimentConfig,
+	analyses map[string]*ExperimentAnalysis,
+) []string {
+	names := make([]string, 0, len(configs))
+	for name, config := range configs {
+		if config != nil && len(config.Variants) >= 2 && analyses[name] != nil {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func markExperimentInteractionsUnavailable(analyses []ExperimentAnalysis) {
+	for index := range analyses {
+		analyses[index].InteractionRiskStatus = interactionRiskUnavailable
+		analyses[index].ExperimentDecisionResult = DecideExperiment(analyses[index])
+	}
+}
+
+type experimentInteractionAccumulator struct {
+	configs        map[string]*workflow.ExperimentConfig
+	pairCells      map[experimentInteractionPair]map[string]experimentInteractionCounts
+	allocatedCells int
+}
+
+func (a *experimentInteractionAccumulator) ensurePair(pair experimentInteractionPair) (map[string]experimentInteractionCounts, bool) {
+	if cells, exists := a.pairCells[pair]; exists {
+		return cells, true
+	}
+	cellCount, ok := interactionCellAllocationCost(a.configs[pair.experimentA].Variants, a.configs[pair.experimentB].Variants)
+	if !ok || cellCount > maxInteractionCells-a.allocatedCells {
+		return nil, false
+	}
+	a.allocatedCells += cellCount
+	cells := make(map[string]experimentInteractionCounts)
+	a.pairCells[pair] = cells
+	return cells, true
+}
+
+func (a *experimentInteractionAccumulator) addBaselineCounts(
+	experimentNames []string,
+	baselineCounts []ExperimentInteractionCount,
+) bool {
+	activeExperiments := make(map[string]struct{}, len(experimentNames))
+	for _, name := range experimentNames {
+		activeExperiments[name] = struct{}{}
+	}
+	for _, entry := range baselineCounts {
+		if entry.Count <= 0 || entry.ExperimentA >= entry.ExperimentB {
+			continue
+		}
+		configA, existsA := a.configs[entry.ExperimentA]
+		configB, existsB := a.configs[entry.ExperimentB]
+		_, activeA := activeExperiments[entry.ExperimentA]
+		_, activeB := activeExperiments[entry.ExperimentB]
+		if !existsA || !existsB || configA == nil || configB == nil || !activeA || !activeB ||
+			!slices.Contains(configA.Variants, entry.VariantA) ||
+			!slices.Contains(configB.Variants, entry.VariantB) ||
+			!experimentDateInWindow(entry.Date, configA) ||
+			!experimentDateInWindow(entry.Date, configB) {
+			continue
+		}
+		pair := experimentInteractionPair{entry.ExperimentA, entry.ExperimentB}
+		cells, ok := a.ensurePair(pair)
+		if !ok {
+			return false
+		}
+		key := interactionCellKey(entry.VariantA, entry.VariantB)
+		counts := cells[key]
+		if entry.Count > int(^uint(0)>>1)-counts.Assignments {
+			return false
+		}
+		counts.Assignments += entry.Count
+		cells[key] = counts
+	}
+	return true
+}
+
+func (a *experimentInteractionAccumulator) addRunCounts(
+	experimentNames []string,
+	runs []ExperimentRunRecord,
+	primaryObservationIDs map[string]map[string]string,
+) bool {
+	seenRuns := make(map[string]struct{}, len(runs))
+	for _, run := range runs {
+		if run.RunID == "" {
+			continue
+		}
+		if _, seen := seenRuns[run.RunID]; seen {
+			continue
+		}
+		seenRuns[run.RunID] = struct{}{}
+		assignments := run.ActiveAssignments
+		if assignments == nil {
+			assignments = run.Assignments
+		}
+		active := activeInteractionExperiments(experimentNames, run, assignments, a.configs)
+		for i, experimentA := range active {
+			for _, experimentB := range active[i+1:] {
+				if !a.addRunCell(experimentA, experimentB, run, assignments, primaryObservationIDs) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func activeInteractionExperiments(
+	names []string,
+	run ExperimentRunRecord,
+	assignments map[string]string,
+	configs map[string]*workflow.ExperimentConfig,
+) []string {
+	active := make([]string, 0, len(names))
+	for _, name := range names {
+		variant, assigned := assignments[name]
+		if assigned && slices.Contains(configs[name].Variants, variant) && experimentRunInDateWindow(run, configs[name]) {
+			active = append(active, name)
+		}
+	}
+	return active
+}
+
+func (a *experimentInteractionAccumulator) addRunCell(
+	experimentA, experimentB string,
+	run ExperimentRunRecord,
+	assignments map[string]string,
+	primaryObservationIDs map[string]map[string]string,
+) bool {
+	pair := experimentInteractionPair{experimentA, experimentB}
+	cells, ok := a.ensurePair(pair)
+	if !ok {
+		return false
+	}
+	variantA := assignments[experimentA]
+	variantB := assignments[experimentB]
+	key := interactionCellKey(variantA, variantB)
+	counts := cells[key]
+	if counts.Assignments < int(^uint(0)>>1) {
+		counts.Assignments++
+	}
+	if observedVariant, observed := primaryObservationIDs[experimentA][run.RunID]; observed && observedVariant == variantA {
+		counts.ObservationsA++
+	}
+	if observedVariant, observed := primaryObservationIDs[experimentB][run.RunID]; observed && observedVariant == variantB {
+		counts.ObservationsB++
+	}
+	cells[key] = counts
+	return true
 }
 
 type experimentInteractionPair struct {

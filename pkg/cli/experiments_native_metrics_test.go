@@ -146,7 +146,7 @@ func TestAICUsageFallbackSuppliesCompleteCreditsWithoutLosingTokenEvidence(t *te
 
 	require.NoError(t, err)
 	require.NotNil(t, aicUsage)
-	assert.Equal(t, 2.5, aicUsage.TotalAIC)
+	assert.InDelta(t, 2.5, aicUsage.TotalAIC, 1e-12)
 	assert.True(t, aicUsage.aicComplete, "the complete aggregate fallback replaces the partial agent stream")
 	assert.NotEmpty(t, aicUsage.Warnings, "source warnings remain visible")
 

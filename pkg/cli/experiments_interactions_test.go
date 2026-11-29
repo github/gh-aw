@@ -189,8 +189,8 @@ func TestApplyExperimentInteractionsStopsAtCellBudget(t *testing.T) {
 
 	for _, analysis := range analyses {
 		assert.Equal(t, interactionRiskUnavailable, analysis.InteractionRiskStatus)
-		assert.Equal(t, ExperimentDecisionExtend, analysis.ExperimentDecisionResult.Decision)
-		assert.NotEqual(t, ExperimentDecisionPromote, analysis.ExperimentDecisionResult.Decision)
+		assert.Equal(t, ExperimentDecisionExtend, analysis.Decision)
+		assert.NotEqual(t, ExperimentDecisionPromote, analysis.Decision)
 	}
 }
 

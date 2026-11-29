@@ -362,56 +362,79 @@ func recordNativeMetricObservations(
 	recorded := make(map[string]map[string]map[string]int)
 	for _, run := range runs {
 		for experimentName, metrics := range refs {
-			variant, assigned := run.Assignments[experimentName]
-			if !assigned || !experimentRunInDateWindow(run, configs[experimentName]) {
-				continue
-			}
 			for metric := range metrics {
-				set := result[experimentName][metric]
-				if seen[experimentName] == nil {
-					seen[experimentName] = make(map[string]map[string]struct{})
-					recorded[experimentName] = make(map[string]map[string]int)
-				}
-				if seen[experimentName][metric] == nil {
-					seen[experimentName][metric] = make(map[string]struct{})
-					recorded[experimentName][metric] = make(map[string]int)
-				}
-				if _, duplicate := seen[experimentName][metric][run.RunID]; duplicate {
-					addObservationExclusion(set, variant, exclusionDuplicateAssignment, run.RunID, 1)
-					continue
-				}
-				if run.RunID == "" {
-					addObservationExclusion(set, variant, exclusionRunUnavailable, run.RunID, 1)
-					continue
-				}
-				seen[experimentName][metric][run.RunID] = struct{}{}
-				recorded[experimentName][metric][variant]++
-				runData, found := data[run.RunID]
-				if !found || runData.ExclusionReason != "" {
-					reason := runData.ExclusionReason
-					if reason == "" {
-						reason = exclusionRunUnavailable
-					}
-					addObservationExclusion(set, variant, reason, run.RunID, 1)
-					continue
-				}
-				if runData.Run.Status != "completed" {
-					addObservationExclusion(set, variant, exclusionRunIncomplete, run.RunID, 1)
-					continue
-				}
-				value, measured := nativeExperimentMetricValue(metric, runData)
-				if !measured {
-					addObservationExclusion(set, variant, exclusionArtifactUnavailable, run.RunID, 1)
-					continue
-				}
-				set.ByVariant[variant] = append(set.ByVariant[variant], GraderMetricObservation{
-					RunID: run.RunID, Variant: variant, GraderID: metric,
-					GraderStatus: "measured", Value: value,
-					Binary: metric == "run_success_rate" || metric == "success_rate",
-				})
+				recordNativeMetricObservation(
+					run, experimentName, metric, result, data, configs, seen, recorded,
+				)
 			}
 		}
 	}
+	addNativeMetricHistoryExclusions(result, variantCounts, refs, recorded)
+}
+
+func recordNativeMetricObservation(
+	run ExperimentRunRecord,
+	experimentName, metric string,
+	result map[string]map[string]*graderMetricObservationSet,
+	data map[string]nativeMetricRunData,
+	configs map[string]*workflow.ExperimentConfig,
+	seen map[string]map[string]map[string]struct{},
+	recorded map[string]map[string]map[string]int,
+) {
+	variant, assigned := run.Assignments[experimentName]
+	if !assigned || !experimentRunInDateWindow(run, configs[experimentName]) {
+		return
+	}
+	set := result[experimentName][metric]
+	if seen[experimentName] == nil {
+		seen[experimentName] = make(map[string]map[string]struct{})
+		recorded[experimentName] = make(map[string]map[string]int)
+	}
+	if seen[experimentName][metric] == nil {
+		seen[experimentName][metric] = make(map[string]struct{})
+		recorded[experimentName][metric] = make(map[string]int)
+	}
+	if _, duplicate := seen[experimentName][metric][run.RunID]; duplicate {
+		addObservationExclusion(set, variant, exclusionDuplicateAssignment, run.RunID, 1)
+		return
+	}
+	if run.RunID == "" {
+		addObservationExclusion(set, variant, exclusionRunUnavailable, run.RunID, 1)
+		return
+	}
+	seen[experimentName][metric][run.RunID] = struct{}{}
+	recorded[experimentName][metric][variant]++
+	runData, found := data[run.RunID]
+	if !found || runData.ExclusionReason != "" {
+		reason := runData.ExclusionReason
+		if reason == "" {
+			reason = exclusionRunUnavailable
+		}
+		addObservationExclusion(set, variant, reason, run.RunID, 1)
+		return
+	}
+	if runData.Run.Status != "completed" {
+		addObservationExclusion(set, variant, exclusionRunIncomplete, run.RunID, 1)
+		return
+	}
+	value, measured := nativeExperimentMetricValue(metric, runData)
+	if !measured {
+		addObservationExclusion(set, variant, exclusionArtifactUnavailable, run.RunID, 1)
+		return
+	}
+	set.ByVariant[variant] = append(set.ByVariant[variant], GraderMetricObservation{
+		RunID: run.RunID, Variant: variant, GraderID: metric,
+		GraderStatus: "measured", Value: value,
+		Binary: metric == "run_success_rate" || metric == "success_rate",
+	})
+}
+
+func addNativeMetricHistoryExclusions(
+	result map[string]map[string]*graderMetricObservationSet,
+	variantCounts map[string]map[string]int,
+	refs map[string]map[string]struct{},
+	recorded map[string]map[string]map[string]int,
+) {
 	for experimentName, metrics := range refs {
 		for metric := range metrics {
 			set := result[experimentName][metric]
