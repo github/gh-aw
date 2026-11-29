@@ -42,7 +42,11 @@ function isModelEndpointMismatchData(data) {
 }
 
 const MODEL_RESOLUTION_STATUSES = ["resolved", "exact", "failed"];
-const MODEL_RESOLUTION_CAUSES = ["model_unavailable", "catalog_unavailable", "unsupported_endpoint"];
+const MODEL_RESOLUTION_CAUSES = ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", "no_eligible_candidate"];
+const MODEL_RESOLUTION_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const MODEL_RESOLUTION_TIERS = ["standard", "premium", "unclassified", "lightweight", "none"];
+const MODEL_RESOLUTION_SOURCES = ["tier_fallback"];
+const MODEL_RESOLUTION_OPTIONAL_KEYS = ["effort", "tier", "selection_source"];
 
 /**
  * Validate one entry of agent/model-resolution.json, written by the shared
@@ -52,11 +56,17 @@ const MODEL_RESOLUTION_CAUSES = ["model_unavailable", "catalog_unavailable", "un
  */
 function isModelResolutionData(data) {
   if (data === null || typeof data !== "object" || Array.isArray(data)) return false;
-  if (!["engine", "role", "configured_model"].every(key => typeof data[key] === "string" && data[key] !== "")) return false;
+  if (!["engine", "role"].every(key => typeof data[key] === "string" && data[key] !== "")) return false;
+  if (typeof data.configured_model !== "string") return false;
   if (!["resolved_model", "provider"].every(key => data[key] === null || typeof data[key] === "string")) return false;
   if (!MODEL_RESOLUTION_STATUSES.includes(data.status)) return false;
-  if (data.status === "failed") return MODEL_RESOLUTION_CAUSES.includes(data.cause) && data.resolved_model === null;
-  return data.cause === null && typeof data.resolved_model === "string";
+  if (data.effort !== undefined && data.effort !== null && !MODEL_RESOLUTION_EFFORTS.includes(data.effort)) return false;
+  if (data.tier !== undefined && data.tier !== null && !MODEL_RESOLUTION_TIERS.includes(data.tier)) return false;
+  if (data.selection_source !== undefined && data.selection_source !== null && !MODEL_RESOLUTION_SOURCES.includes(data.selection_source)) return false;
+  if (data.status === "failed") {
+    return MODEL_RESOLUTION_CAUSES.includes(data.cause) && data.resolved_model === null && (data.effort === undefined || data.effort === null) && (data.tier === undefined || data.tier === null);
+  }
+  return data.cause === null && typeof data.resolved_model === "string" && data.resolved_model !== "";
 }
 
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
@@ -866,7 +876,15 @@ function collectUnifiedSession({
         report(resolutionFile, "invalid_model_resolution", undefined);
       } else {
         const keys = ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"];
-        const events = records.map(record => /** @type {SessionEvent} */ ({ type: "model.resolution", data: Object.fromEntries(keys.map(key => [key, record[key]])) }));
+        const events = records.map(record => {
+          const data = Object.fromEntries(keys.map(key => [key, record[key]]));
+          for (const key of MODEL_RESOLUTION_OPTIONAL_KEYS) {
+            if (record[key] !== undefined) data[key] = record[key];
+          }
+          /** @type {SessionEvent} */
+          const event = /** @type {any} */ { type: "model.resolution", data };
+          return event;
+        });
         sources.push({ component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", events });
       }
     } catch (error) {

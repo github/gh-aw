@@ -746,7 +746,7 @@ function loadModelAliasMap(options = {}) {
 /**
  * Append (or replace, per engine and role) one entry in agent/model-resolution.json.
  * Best effort: recording never changes the run outcome.
- * @param {{ engine: string, role: string, configured_model: string, resolved_model: string|null, provider: string|null, status: "resolved"|"exact"|"failed", cause: "model_unavailable"|"catalog_unavailable"|"unsupported_endpoint"|null }} record
+ * @param {{ engine: string, role: string, configured_model: string, resolved_model: string|null, provider: string|null, status: "resolved"|"exact"|"failed", cause: "model_unavailable"|"catalog_unavailable"|"unsupported_endpoint"|"no_eligible_candidate"|null, effort?: "none"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max"|null, tier?: "standard"|"premium"|"unclassified"|"lightweight"|"none"|null, selection_source?: "tier_fallback"|null }} record
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {boolean}
  */
@@ -763,6 +763,7 @@ function recordModelResolution(record, env = process.env) {
       records = [];
     }
     const bound = value => (typeof value === "string" ? value.slice(0, 200) : null);
+    /** @type {Record<string, any>} */
     const entry = {
       engine: bound(record.engine) || "unknown",
       role: bound(record.role) || "main",
@@ -772,6 +773,11 @@ function recordModelResolution(record, env = process.env) {
       status: record.status,
       cause: record.cause || null,
     };
+    for (const key of ["effort", "tier", "selection_source"]) {
+      if (record[key] !== undefined) {
+        entry[key] = record[key] === null ? null : bound(record[key]);
+      }
+    }
     records = records.filter(existing => !(existing?.engine === entry.engine && existing?.role === entry.role));
     records.push(entry);
     fs.mkdirSync(path.dirname(file), { recursive: true });

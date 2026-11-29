@@ -1093,15 +1093,24 @@ malformed JSON, and arrays with any record that violates the following contract
 MUST produce a collection warning rather than model-resolution events.
 
 Each payload has required non-empty strings `engine` and `role` (`main` or the
-sub-agent name) and `configured_model`; `resolved_model` and `provider` are
-strings or `null`; `status` is `resolved` (an alias resolved against the live
-catalogue), `exact` (an exact id passed through unchanged), or `failed`; and
-`cause` is `null` unless `status` is `failed`, when it is `model_unavailable`,
-`catalog_unavailable`, or `unsupported_endpoint` and `resolved_model` is `null`.
+sub-agent name), and required string `configured_model` (which may be empty `""`
+for omitted-model defaults); `resolved_model` and `provider` are strings or
+`null`; `status` is `resolved` (an alias or tier-fallback selection resolved
+against the live catalogue), `exact` (an exact id passed through unchanged), or
+`failed`; and `cause` is `null` unless `status` is `failed`, when it is
+`model_unavailable`, `catalog_unavailable`, `unsupported_endpoint`, or
+`no_eligible_candidate` and `resolved_model` is `null`. Optional provenance
+fields `effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or
+`null`), `tier` (`standard`, `premium`, `unclassified`, `lightweight`, `none`,
+or `null`), and `selection_source` (`tier_fallback` or `null`) record non-routed
+tier-fallback selections when present and are omitted on legacy records; on
+`failed` records `effort` and `tier` MUST be omitted or `null`.
 `unsupported_endpoint` means the model is live, but its `/reflect`
 `supported_endpoints` on the configured provider do not include the endpoint the
 engine calls (for example `/responses` for Codex sub-agents), or the alias
-resolves only to such models. Unknown source fields are
+resolves only to such models. `no_eligible_candidate` means the provider's model
+catalogue is ready, but no available model satisfies the engine, policy,
+endpoint, effort, and preflight constraints. Unknown source fields are
 excluded; an absent record does not imply that a model was or was not resolved.
 
 #### Routing analytics

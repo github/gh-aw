@@ -192,12 +192,14 @@ func MergeImportedModelAliases(importedModels []map[string][]string, frontmatter
 
 	merged := BuiltinModelAliases()
 
-	// Layer 2 — imported models (first import to define a key wins among imports).
+	// Layer 2 — imported models override builtins (first import to define a key wins among imports).
 	addedFromImports := 0
+	seenFromImports := make(map[string]struct{})
 	for _, importedMap := range importedModels {
 		for k, v := range importedMap {
-			if _, exists := merged[k]; !exists {
-				merged[k] = v
+			if _, seen := seenFromImports[k]; !seen {
+				seenFromImports[k] = struct{}{}
+				merged[k] = append([]string(nil), v...)
 				addedFromImports++
 			}
 		}

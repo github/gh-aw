@@ -582,6 +582,9 @@ func buildCachedLogsJSONLRunData(run ProcessedRun, runData RunData) *cachedLogsJ
 		data.GatewayVersion = info.AwmgVersion
 		data.RunData.Model = attribution.Model
 		data.ModelEffort = attribution.Effort
+		data.ModelTier = attribution.Tier
+		data.ModelSelectionSource = attribution.SelectionSource
+		data.ModelResolutionCause = attribution.ResolutionCause
 		data.ModelRoutingStatus = attribution.RoutingStatus
 		data.RequestedModel = attribution.RequestedModel
 	}

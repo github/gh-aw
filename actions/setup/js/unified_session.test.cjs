@@ -1172,6 +1172,40 @@ describe("Unified conclusion session", () => {
       { engine: "pi", role: "main", configured_model: "copilot/opus", resolved_model: "claude-opus-5.5", provider: "copilot", status: "resolved", cause: null },
       { engine: "pi", role: "reader", configured_model: "copilot/claude-opus-5", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" },
       { engine: "pi", role: "writer", configured_model: "claude-sonnet-5.5", resolved_model: null, provider: "copilot", status: "failed", cause: "unsupported_endpoint" },
+      {
+        engine: "copilot",
+        role: "main",
+        configured_model: "",
+        resolved_model: "gpt-5.3-codex",
+        provider: "copilot",
+        status: "resolved",
+        cause: null,
+        effort: "medium",
+        tier: "standard",
+        selection_source: "tier_fallback",
+      },
+      {
+        engine: "copilot",
+        role: "helper",
+        configured_model: "",
+        resolved_model: "claude-haiku-4.5",
+        provider: "copilot",
+        status: "resolved",
+        cause: null,
+        effort: null,
+        tier: "lightweight",
+        selection_source: "tier_fallback",
+      },
+      {
+        engine: "codex",
+        role: "main",
+        configured_model: "",
+        resolved_model: null,
+        provider: "openai",
+        status: "failed",
+        cause: "no_eligible_candidate",
+        selection_source: "tier_fallback",
+      },
     ];
     write(
       "agent/model-resolution.json",
@@ -1182,7 +1216,73 @@ describe("Unified conclusion session", () => {
       records.map((data, index) => ({ type: "model.resolution", data, provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index } }))
     );
     expect(writeUnifiedSession({ rootDir: root })).toEqual(events);
-    expect(events.at(-1).data.sources).toContainEqual({ component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", events: 3 });
+    expect(events.at(-1).data.sources).toContainEqual({ component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", events: 6 });
+  });
+
+  it("round-trips recordModelResolution optional tier-fallback fields into unified session events", () => {
+    const { recordModelResolution } = require("./resolve_model_alias.cjs");
+    const env = { GH_AW_TMP_DIR: root };
+    expect(
+      recordModelResolution(
+        {
+          engine: "copilot",
+          role: "main",
+          configured_model: "",
+          resolved_model: "gpt-5.3-codex",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: "medium",
+          tier: "standard",
+          selection_source: "tier_fallback",
+        },
+        env
+      )
+    ).toBe(true);
+    expect(
+      recordModelResolution(
+        {
+          engine: "copilot",
+          role: "helper",
+          configured_model: "",
+          resolved_model: "claude-haiku-4.5",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: null,
+          tier: "lightweight",
+          selection_source: "tier_fallback",
+        },
+        env
+      )
+    ).toBe(true);
+    const events = writeUnifiedSession({ rootDir: root }).filter(event => event.type === "model.resolution");
+    expect(events.map(event => event.data)).toEqual([
+      {
+        engine: "copilot",
+        role: "main",
+        configured_model: "",
+        resolved_model: "gpt-5.3-codex",
+        provider: "copilot",
+        status: "resolved",
+        cause: null,
+        effort: "medium",
+        tier: "standard",
+        selection_source: "tier_fallback",
+      },
+      {
+        engine: "copilot",
+        role: "helper",
+        configured_model: "",
+        resolved_model: "claude-haiku-4.5",
+        provider: "copilot",
+        status: "resolved",
+        cause: null,
+        effort: null,
+        tier: "lightweight",
+        selection_source: "tier_fallback",
+      },
+    ]);
   });
 
   it.each([
@@ -1190,7 +1290,13 @@ describe("Unified conclusion session", () => {
     "[]",
     "{}",
     JSON.stringify([{ engine: "pi", role: "main", configured_model: "opus", resolved_model: null, provider: null, status: "resolved", cause: null }]),
+    JSON.stringify([{ engine: "pi", role: "main", configured_model: "opus", resolved_model: "", provider: null, status: "resolved", cause: null }]),
     JSON.stringify([{ engine: "pi", role: "main", configured_model: "opus", resolved_model: null, provider: null, status: "failed", cause: "other" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, effort: "bogus" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, tier: "bogus" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, selection_source: "router" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", tier: "standard" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", effort: "medium" }]),
   ])("warns rather than collecting an invalid model resolution record: %s", record => {
     write("agent/model-resolution.json", record);
     const warn = vi.fn();

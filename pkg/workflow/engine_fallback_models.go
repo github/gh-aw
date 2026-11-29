@@ -21,6 +21,26 @@ func fallbackModelProvider(model string, primary LLMProvider) LLMProvider {
 	return primary
 }
 
+func automaticFallbackModelProvider(model string, primary LLMProvider) (LLMProvider, bool) {
+	base, _, _ := strings.Cut(strings.TrimSpace(model), "?")
+	switch strings.ToLower(base) {
+	case "auto":
+		return primary, true
+	case "copilot/auto", "github-copilot/auto":
+		return LLMProviderGitHub, true
+	default:
+		return "", false
+	}
+}
+
+func isUnshadowedAutoAlias(mappings map[string][]string) bool {
+	entries, exists := mappings["auto"]
+	if !exists {
+		return true
+	}
+	return slices.Equal(entries, getBuiltinOnlyAliasMap()["auto"])
+}
+
 func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
@@ -44,18 +64,27 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 		return nil
 	}
 	providers := []LLMProvider{primary}
-	for _, model := range append([]string{data.Model}, data.EngineConfig.FallbackModels...) {
+	appendProviders := func(model string) {
 		entries := expandModelPatterns(model, data.ModelMappings, string(primary))
 		if len(entries) == 0 {
 			entries = []string{model}
 		}
-
 		for _, entry := range entries {
 			provider := fallbackModelProvider(entry, primary)
 			if !slices.Contains(providers, provider) {
 				providers = append(providers, provider)
 			}
 		}
+	}
+	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.ModelMappings) {
+		if !slices.Contains(providers, provider) {
+			providers = append(providers, provider)
+		}
+	} else {
+		appendProviders(data.Model)
+	}
+	for _, model := range data.EngineConfig.FallbackModels {
+		appendProviders(model)
 	}
 	return providers
 }
@@ -123,6 +152,17 @@ func buildFallbackProviderValidationSteps(data *WorkflowData) []GitHubActionStep
 	return steps
 }
 
+// isAutomaticFallbackRetryModel reports whether a fallback-models retry entry
+// would emit an automatic selector ("auto") after stripping query parameters
+// and any known provider prefix (matching nativeAWFFallbackModels).
+func isAutomaticFallbackRetryModel(model string) bool {
+	base, _, _ := strings.Cut(strings.TrimSpace(model), "?")
+	if _, name, qualified := strings.Cut(base, "/"); qualified && fallbackModelProvider(base, "") != "" {
+		base = name
+	}
+	return strings.EqualFold(base, "auto")
+}
+
 func validateEngineFallbackModels(data *WorkflowData) error {
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
@@ -134,6 +174,9 @@ func validateEngineFallbackModels(data *WorkflowData) error {
 	for _, model := range cfg.FallbackModels {
 		if containsExpression(model) || strings.TrimSpace(model) == "" || strings.Contains(model, "*") {
 			return fmt.Errorf("engine.fallback-models must contain non-empty literal model identifiers, got %q", model)
+		}
+		if isAutomaticFallbackRetryModel(model) {
+			return fmt.Errorf("engine.fallback-models requires concrete model identifiers, got automatic selector %q; replace it with a concrete model ID supported by the configured provider", model)
 		}
 		if errs := validateModelIdentifierStrings([]string{model}, "engine.fallback-models"); len(errs) > 0 {
 			return fmt.Errorf("%s", errs[0])

@@ -557,6 +557,7 @@ const EVENT_FIELDS = {
     mcpgVersion: ["mcpgVersion", "mcpg_version", "awmg_version"],
     model: ["model"],
     requestedModel: ["requested_model", "requestedModel", "model"],
+    fallbackModel: ["fallback_model", "fallbackModel"],
     modelRouting: ["modelRouting", "model_routing"],
     modelSelection: ["modelSelection", "model_selection"],
     triggerType: ["triggerType", "event_name"],
@@ -924,6 +925,11 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     const modelSelection = source.modelSelection ?? source.model_selection;
     if (modelSelection && typeof modelSelection === "object" && !Array.isArray(modelSelection)) {
       data.modelSelection = selectFields(modelSelection, MODEL_SELECTION_FIELDS);
+      // When configured_model is explicitly empty (omitted-model default) and no requested_model
+      // was recorded, do not fall back to copying the effective model as an authored pin.
+      if (data.modelSelection.configuredModel === "" && source.requested_model === undefined && source.requestedModel === undefined) {
+        delete data.requestedModel;
+      }
     }
     const episode = Object.hasOwn(source, "episode") ? source.episode : awContext;
     if (episode && typeof episode === "object" && !Array.isArray(episode)) {

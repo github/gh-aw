@@ -400,4 +400,41 @@ runWithCopilotSDK({
     expect(readCopilotModelSubstitution()).toContain("Refusing silent model substitution");
     expect(logger.mock.calls.flat().some(message => message.includes("Refusing silent model substitution"))).toBe(true);
   });
+
+  it("sdk_verifies_concrete_selected_model_when_configured_model_is_empty", () => {
+    const infoPath = path.join(root, "aw_info.json");
+    fs.writeFileSync(infoPath, JSON.stringify({ engine_id: "copilot" }));
+
+    const matchWatch = observer("", "copilot-responses/gpt-5.6-luna");
+    expect(matchWatch.observe({ type: "assistant.message", data: { model: "gpt-5.6-luna" } })).toBe("");
+    expect(selection()).toEqual({
+      status: "observed",
+      configured_model: "",
+      resolved_model: "gpt-5.6-luna",
+      effective_model: "gpt-5.6-luna",
+    });
+    persistCopilotModelSelection();
+    const persisted = JSON.parse(fs.readFileSync(infoPath, "utf8"));
+    expect(persisted.requested_model).toBeUndefined();
+    expect(persisted.model).toBe("gpt-5.6-luna");
+    expect(persisted.model_selection).toEqual({
+      status: "observed",
+      configured_model: "",
+      resolved_model: "gpt-5.6-luna",
+      effective_model: "gpt-5.6-luna",
+    });
+
+    const mismatchWatch = observer("", "copilot-responses/gpt-5.6-luna");
+    expect(mismatchWatch.observe({ type: "assistant.message", data: { model: "gpt-5.6-sol" } })).toContain("Copilot substituted 'gpt-5.6-sol'");
+    expect(selection()).toMatchObject({
+      status: "substituted",
+      configured_model: "",
+      resolved_model: "gpt-5.6-luna",
+      effective_model: "gpt-5.6-sol",
+    });
+
+    // Empty configuredModel with no concrete expectedModel remains a no-op without fabricating an authored pin.
+    const noopWatch = observer("", "");
+    expect(noopWatch.observe({ type: "assistant.message", data: { model: "gpt-5.6-sol" } })).toBe("");
+  });
 });
