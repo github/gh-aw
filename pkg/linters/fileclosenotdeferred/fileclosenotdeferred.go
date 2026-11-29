@@ -1,5 +1,5 @@
-// Package fileclosenotdeferred implements a Go analysis linter that flags
-// file operations where Close() is not immediately deferred.
+// Package fileclosenotdeferred implements a Go analysis linter that reports
+// manually closed files without a matching deferred Close().
 package fileclosenotdeferred
 
 import (
@@ -15,8 +15,8 @@ import (
 // Analyzer is the file-close-not-deferred analysis pass.
 var Analyzer = resourcetracker.NewAnalyzer(resourcetracker.Config[types.Object]{
 	Name:         "fileclosenotdeferred",
-	Doc:          "reports file operations where Close() is not immediately deferred, which can lead to resource leaks",
-	Message:      "file Close() should be deferred immediately after successful open to prevent resource leaks",
+	Doc:          "reports manually closed files without a matching deferred Close(), which can lead to resource leaks",
+	Message:      "manual file Close() should also have a deferred Close() to prevent resource leaks",
 	Acquisitions: fileOpenAcquisitions,
 	CleanupKey:   closeCallKey,
 })

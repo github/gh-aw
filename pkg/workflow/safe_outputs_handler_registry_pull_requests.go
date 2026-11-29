@@ -308,6 +308,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddIfTrue("preserve_branch_name", c.PreserveBranchName).
 		AddIfTrue("recreate_ref", c.RecreateRef).
 		AddIfNotEmpty("patch_format", c.PatchFormat).
+		AddIfNotEmpty("initial_commit", c.InitialCommit).
 		AddBoolPtr("signed_commits", c.SignedCommits).
 		// entity-specific env key name per shared CloseOlderConfig field (see the create_issue handler in safe_outputs_handler_registry_issues.go)
 		AddTemplatableBool("close_older_pull_requests", c.Enabled).

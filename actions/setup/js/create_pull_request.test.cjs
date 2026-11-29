@@ -678,7 +678,11 @@ index 0000000..abc1234
     expect(unshallowCall).toBeUndefined();
   });
 
-  it("should pass signed_commits false to bundle pushes", async () => {
+  it.each([
+    [false, undefined],
+    [true, "graphql"],
+    [true, "rest"],
+  ])("passes signing options to bundle pushes (signed=%s, initial=%s)", async (signedCommits, initialCommit) => {
     const patchPath = canonicalPatchPath("feature/test");
     fs.writeFileSync(
       patchPath,
@@ -702,11 +706,11 @@ index 0000000..abc1234
     fs.writeFileSync(bundlePath, "bundle content");
 
     const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ base_branch: "main", preserve_branch_name: true, signed_commits: false });
+    const handler = await main({ base_branch: "main", preserve_branch_name: true, signed_commits: signedCommits, initial_commit: initialCommit });
     const result = await handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {});
 
     expect(result.success).toBe(true);
-    expect(pushSignedSpy).toHaveBeenCalledWith(expect.objectContaining({ signedCommits: false }));
+    expect(pushSignedSpy).toHaveBeenCalledWith(expect.objectContaining({ signedCommits, initialCommit }));
     expect(result.execution_trace).toBe("init_bund_push_publ_capt_done");
   });
 

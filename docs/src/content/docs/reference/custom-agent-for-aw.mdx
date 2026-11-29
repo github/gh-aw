@@ -5,7 +5,9 @@ sidebar:
   order: 1
 ---
 
+import { Image } from 'astro:assets';
 import CopyEntireFileButton from '../../../components/CopyEntireFileButton.astro';
+import skillCreationFlow from '../../../assets/diagrams/custom-agent-for-aw-2026-11-29.svg';
 
 "Custom Skills" are added prompts that can be used with Copilot, Copilot CLI and VSCode Agent Mode to provide specialized behavior for specific tasks.
 
@@ -49,6 +51,8 @@ agentic-workflows create a workflow that triages issues
 ```
 
 The skill will generate a workflow file in `.github/workflows/`, write the frontmatter and prompt, configure tools and permissions, and compile to `.lock.yml`.
+
+<Image src={skillCreationFlow} alt="A creation prompt directs the skill to write a workflow Markdown file and compile it into a lock file." />
 
 ### Updating Existing Workflows
 

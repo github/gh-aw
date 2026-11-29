@@ -19,6 +19,7 @@ import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
 import os from "os";
+import { fileURLToPath } from "url";
 
 const require = createRequire(import.meta.url);
 
@@ -309,6 +310,7 @@ describe("push_signed_commits integration tests", () => {
   }
 
   beforeEach(() => {
+    vi.stubEnv("GH_AW_PROMPTS_DIR", fileURLToPath(new URL("../md/", import.meta.url)));
     bareDir = createBareRepo();
     workDir = createWorkingRepo(bareDir);
     capturedGraphQLCalls = [];
@@ -329,11 +331,20 @@ describe("push_signed_commits integration tests", () => {
     delete global.core;
     delete global.exec;
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
   // ──────────────────────────────────────────────────────
   // Happy path – GraphQL succeeds
   // ──────────────────────────────────────────────────────
+
+  it("rejects an invalid initial commit API before any remote write", async () => {
+    const githubClient = makeMockGithubClient();
+    await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "invalid-mode", baseRef: "origin/main", cwd: workDir, initialCommit: "invalid" })).rejects.toThrow("initial-commit must be");
+    expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+    expect(githubClient.rest.git.createCommit).not.toHaveBeenCalled();
+    expect(githubClient.graphql).not.toHaveBeenCalled();
+  });
 
   describe("Claim-scoped signed replay", () => {
     const repository = { repository: REPOSITORY, host: "github.com", repository_id: "7" };
@@ -352,7 +363,16 @@ describe("push_signed_commits integration tests", () => {
       if (!authorized) scope.authorize.mockImplementation(async request => ({ claim_handle: request.claim_handle, authorized: false, state: "unbound" }));
       const replay = () =>
         withClaimExecution(scope, () =>
-          pushSignedCommits({ githubClient: wrapClaimEffectClient(source, { claim_handle: scope.claim_handle }), owner: "owner", repo: "repo", branch, baseRef: "origin/main", cwd: workDir, allowGitPushFallback: false })
+          pushSignedCommits({
+            githubClient: wrapClaimEffectClient(source, { claim_handle: scope.claim_handle }),
+            owner: "owner",
+            repo: "repo",
+            branch,
+            baseRef: "origin/main",
+            cwd: workDir,
+            allowGitPushFallback: false,
+            initialCommit: "rest",
+          })
         );
       if (authorized) {
         await expect(replay()).resolves.toBe("signed-oid-abc123");
@@ -848,6 +868,26 @@ describe("push_signed_commits integration tests", () => {
       expect(execGit(["ls-remote", "origin", "refs/heads/deleted-pr-branch"], { cwd: workDir }).stdout.trim()).toBe("");
     });
 
+    it.each([undefined, "graphql"])("creates a new branch at the base before its first GraphQL commit (%s)", async initialCommit => {
+      execGit(["checkout", "-b", "graphql-initial"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "new-file.txt"), "New file content\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "Add new-file.txt"], { cwd: workDir });
+      const baseOid = execGit(["rev-parse", "origin/main"], { cwd: workDir }).stdout.trim();
+      global.exec = makeRealExec(workDir);
+      const githubClient = makeMockGithubClient();
+
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "graphql-initial", baseRef: "origin/main", cwd: workDir, initialCommit })).resolves.toBe("signed-oid-abc123");
+
+      expect(githubClient.rest.git.createRef).toHaveBeenCalledExactlyOnceWith({ owner: "test-owner", repo: "test-repo", ref: "refs/heads/graphql-initial", sha: baseOid });
+      expect(githubClient.rest.git.createCommit).not.toHaveBeenCalled();
+      expect(githubClient.rest.git.createTree).not.toHaveBeenCalled();
+      expect(githubClient.rest.git.createBlob).not.toHaveBeenCalled();
+      expect(githubClient.graphql).toHaveBeenCalledOnce();
+      expect(githubClient.graphql.mock.calls[0][1].input.expectedHeadOid).toBe(baseOid);
+      expect(githubClient.rest.git.createRef.mock.invocationCallOrder[0]).toBeLessThan(githubClient.graphql.mock.invocationCallOrder[0]);
+    });
+
     it("creates the first signed commit before publishing a new branch (single commit)", async () => {
       // Create a local branch with one commit but do NOT push it
       execGit(["checkout", "-b", "new-unpushed-branch"], { cwd: workDir });
@@ -866,6 +906,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "new-unpushed-branch",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -933,6 +974,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "new-boundary-branch",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -985,6 +1027,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "new-boundary-multi-branch",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -1033,6 +1076,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "new-base-ref-failure-branch",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -1076,6 +1120,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "new-multi-commit-branch",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -1096,7 +1141,13 @@ describe("push_signed_commits integration tests", () => {
       expect(secondCallArg.message.headline).toBe("Add beta.txt");
     });
 
-    it.each(["base", "initial"])("handles concurrent branch creation at the %s commit without overwriting the ref", async concurrentHead => {
+    it.each([
+      ["base", "rest"],
+      ["initial", "rest"],
+      ["base", "graphql"],
+      ["initial", "graphql"],
+    ])("handles concurrent branch creation at the %s commit in %s mode without overwriting the ref", async (concurrentHead, initialCommit) => {
+      const initialOid = "a".repeat(40);
       execGit(["checkout", "-b", "race-condition-branch"], { cwd: workDir });
       fs.writeFileSync(path.join(workDir, "race.txt"), "Race content\n");
       execGit(["add", "race.txt"], { cwd: workDir });
@@ -1114,7 +1165,7 @@ describe("push_signed_commits integration tests", () => {
             if (lsRemoteCallCount <= 2) {
               return { exitCode: 0, stdout: "", stderr: "" };
             }
-            const oid = concurrentHead === "base" ? expectedParentOid : "signed-oid-abc123";
+            const oid = concurrentHead === "base" ? expectedParentOid : initialOid;
             return { exitCode: 0, stdout: `${oid}\trefs/heads/race-condition-branch\n`, stderr: "" };
           }
           return realExec.getExecOutput(program, args, opts);
@@ -1123,7 +1174,7 @@ describe("push_signed_commits integration tests", () => {
 
       // Simulate concurrent branch creation: createRef throws 422 (GitHub API exact format)
       const concurrentError = Object.assign(new Error("Reference refs/heads/race-condition-branch already exists"), { status: 422 });
-      const githubClient = makeMockGithubClient();
+      const githubClient = makeMockGithubClient({ oid: initialOid });
       githubClient.rest.git.createRef.mockRejectedValue(concurrentError);
 
       await pushSignedCommits({
@@ -1131,6 +1182,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "race-condition-branch",
+        initialCommit,
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -1139,12 +1191,12 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         ref: "refs/heads/race-condition-branch",
-        sha: "signed-oid-abc123",
+        sha: initialCommit === "rest" ? initialOid : expectedParentOid,
       });
-      if (concurrentHead === "base") {
+      if (concurrentHead === "base" || initialCommit === "graphql") {
         expect(githubClient.graphql).toHaveBeenCalledTimes(1);
         const callArg = githubClient.graphql.mock.calls[0][1].input;
-        expect(callArg.expectedHeadOid).toBe(expectedParentOid);
+        expect(callArg.expectedHeadOid).toBe(concurrentHead === "base" ? expectedParentOid : initialOid);
         expect(callArg.message.headline).toBe("Race commit");
       } else {
         expect(githubClient.graphql).not.toHaveBeenCalled();
@@ -1188,6 +1240,7 @@ describe("push_signed_commits integration tests", () => {
             owner: "owner",
             repo: "repo",
             branch: "claim-race-branch",
+            initialCommit: "rest",
             baseRef: "origin/main",
             cwd: workDir,
             allowGitPushFallback: false,
@@ -1208,11 +1261,48 @@ describe("push_signed_commits integration tests", () => {
       const githubClient = makeMockGithubClient();
       githubClient.rest.git.createCommit.mockResolvedValue({ data: { sha: "unsigned-oid", verification: { verified } } });
 
-      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-initial", baseRef: "origin/main", cwd: workDir })).rejects.toThrow("did not verify the initial commit signature");
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-initial", baseRef: "origin/main", cwd: workDir, initialCommit: "rest" })).rejects.toThrow(
+        "did not verify the initial commit signature"
+      );
       expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
       expect(githubClient.graphql).not.toHaveBeenCalled();
       expect(execGit(["ls-remote", "origin", "refs/heads/unverified-initial"], { cwd: workDir }).stdout.trim()).toBe("");
       expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("falling back to git push"));
+    });
+
+    it.each([
+      ["unsigned", "unsigned"],
+      ["gpgverify_unavailable", "gpgverify_unavailable"],
+      [undefined, "missing"],
+      ["ghp_secret value\nwith newline", "unrecognized"],
+      ["ghp_" + "a".repeat(36), "unrecognized"],
+      ["a".repeat(40), "unrecognized"],
+    ])("reports sanitized verification reason %s and credential guidance without suggesting an unsigned push", async (reason, expected) => {
+      execGit(["checkout", "-b", "unverified-reason"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "New file"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const githubClient = makeMockGithubClient();
+      githubClient.rest.git.createCommit.mockResolvedValue({ data: { sha: "unsigned-oid", verification: { verified: false, reason } } });
+
+      const error = await pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-reason", baseRef: "origin/main", cwd: workDir, initialCommit: "rest" }).catch(err => err);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toContain(`verified=false, reason=${expected}`);
+      expect(error.message).toContain("refusing to publish branch 'unverified-reason'");
+      expect(error.message).toContain("GitHub App installation token");
+      expect(error.message).toContain("head-github-token or head-github-app");
+      expect(error.message).toContain("may not trigger follow-up CI");
+      expect(error.message).not.toContain("ghp_secret");
+      if (typeof reason === "string" && expected === "unrecognized") {
+        expect(error.message).not.toContain(reason);
+        expect(JSON.stringify(mockCore.warning.mock.calls)).not.toContain(reason);
+      }
+      expect(error.message).not.toContain("signed-commits: false");
+      expect(error.message).not.toContain("merge commit");
+      expect(mockCore.warning).toHaveBeenCalledWith(`pushSignedCommits: initial commit signature check: verified=false reason=${expected}`);
+      expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+      expect(githubClient.graphql).not.toHaveBeenCalled();
     });
 
     it.each(["createBlob", "createTree", "createCommit", "createRef"])("surfaces initial %s failures without publishing an unsigned fallback", async method => {
@@ -1225,7 +1315,9 @@ describe("push_signed_commits integration tests", () => {
       const githubClient = makeMockGithubClient();
       githubClient.rest.git[method].mockRejectedValue(new Error("API unavailable"));
 
-      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "initial-failure", baseRef: "origin/main", cwd: workDir, allowGitPushFallback: false })).rejects.toThrow("API unavailable");
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "initial-failure", baseRef: "origin/main", cwd: workDir, allowGitPushFallback: false, initialCommit: "rest" })).rejects.toThrow(
+        "API unavailable"
+      );
       if (method === "createRef") expect(githubClient.rest.git.createRef).toHaveBeenCalledOnce();
       else expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
       expect(githubClient.graphql).not.toHaveBeenCalled();
@@ -1247,6 +1339,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "initial-payload",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
         resolvedTemporaryIds: { aw_issue1: { repo: "test-owner/test-repo", number: 42 } },
@@ -1265,7 +1358,7 @@ describe("push_signed_commits integration tests", () => {
       execGit(["commit", "--allow-empty", "-m", "Empty change"], { cwd: workDir });
       global.exec = makeRealExec(workDir);
       const githubClient = makeMockGithubClient();
-      await pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "initial-empty", baseRef: "origin/main", cwd: workDir });
+      await pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "initial-empty", baseRef: "origin/main", cwd: workDir, initialCommit: "rest" });
       expect(githubClient.rest.git.createTree).not.toHaveBeenCalled();
       expect(githubClient.rest.git.createCommit).toHaveBeenCalledWith(expect.objectContaining({ tree: execGit(["rev-parse", "HEAD^{tree}"], { cwd: workDir }).stdout.trim() }));
       expect(githubClient.rest.git.createRef).toHaveBeenCalled();
@@ -2479,6 +2572,7 @@ describe("push_signed_commits integration tests", () => {
         baseRef: "origin/main",
         cwd: workDir,
         allowGitPushFallback: true,
+        initialCommit: "rest",
       });
 
       const rebasedTip = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
@@ -2598,6 +2692,7 @@ describe("push_signed_commits integration tests", () => {
         owner: "test-owner",
         repo: "test-repo",
         branch: "promisor-recover-branch",
+        initialCommit: "rest",
         baseRef: "origin/main",
         cwd: workDir,
       });
@@ -2919,7 +3014,7 @@ describe("push_signed_commits integration tests", () => {
         })
       ).resolves.toBe("signed-oid-abc123");
 
-      expect(githubClient.rest.git.createCommit).toHaveBeenCalledTimes(1);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(1);
     });
 
     it("should allow fallback-to-issue protected-files policy against synthesized GraphQL payload", async () => {
@@ -2946,7 +3041,7 @@ describe("push_signed_commits integration tests", () => {
         })
       ).resolves.toBe("signed-oid-abc123");
 
-      expect(githubClient.rest.git.createCommit).toHaveBeenCalledTimes(1);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(1);
     });
 
     it("should enforce max-patch-files against synthesized GraphQL payload", async () => {
