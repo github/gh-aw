@@ -29,7 +29,7 @@ func cancelFuncAcquisitions(pass *analysis.Pass, node ast.Node) []resourcetracke
 		return nil
 	}
 	call, ok := astutil.UnwrapParenExpr(assign.Rhs[0]).(*ast.CallExpr) //nolint:uncheckedsliceindex // len(assign.Rhs) is checked above
-	if !ok || !isContextWithCancelCall(pass, call) {
+	if !ok || !astutil.IsContextWithCancelCall(pass, call) {
 		return nil
 	}
 	ident, ok := assign.Lhs[1].(*ast.Ident) //nolint:uncheckedsliceindex // len(assign.Lhs) is checked above
@@ -41,24 +41,6 @@ func cancelFuncAcquisitions(pass *analysis.Pass, node ast.Node) []resourcetracke
 		return nil
 	}
 	return []resourcetracker.Acquisition[types.Object]{{Key: obj, Pos: call.Pos()}}
-}
-
-// isContextWithCancelCall returns true if the call is context.WithCancel,
-// context.WithTimeout, or context.WithDeadline.
-func isContextWithCancelCall(pass *analysis.Pass, call *ast.CallExpr) bool {
-	sel, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-	if !astutil.IsPkgSelector(pass, sel, "context") {
-		return false
-	}
-	switch sel.Sel.Name {
-	case "WithCancel", "WithTimeout", "WithDeadline":
-		return true
-	default:
-		return false
-	}
 }
 
 // cancelCallKey returns the object for the function invoked by call, enabling
