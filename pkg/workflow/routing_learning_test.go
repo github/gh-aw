@@ -467,6 +467,54 @@ func TestRoutingLearningPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 	assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && 'true' || 'false' }}", stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_ENABLED"])
 }
 
+func TestModelRoutingRuntimeGuardedProductionCallers(t *testing.T) {
+	tests := []struct {
+		name        string
+		frontmatter string
+		guarded     bool
+	}{
+		{
+			name:        "implicit routing",
+			frontmatter: "model-routing:\n  learning: true\n",
+			guarded:     true,
+		},
+		{
+			name:        "explicit routing",
+			frontmatter: "model: router/balanced\nmodel-routing:\n  learning: true\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", tt.frontmatter), "", nil)
+			require.NoError(t, compiled.err)
+			require.Equal(t, tt.guarded, isModelRoutingRuntimeGuarded(compiled.data))
+
+			agentEnv := agentExecutionEnv(t, compiled.lock)
+			infoEnv := awInfoStepEnv(t, compiled.lock)
+			jobs := lockJobs(t, compiled.lock)
+			prepareEnv := stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)
+			writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
+
+			if tt.guarded {
+				assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && '1' || '0' }}", agentEnv["GH_AW_MODEL_ROUTING"])
+				assert.Contains(t, compiled.lock, `if [ "${GH_AW_MODEL_ROUTING:-}" = "1" ]; then`)
+				assert.Contains(t, infoEnv["GH_AW_INFO_MODEL_CONFIG"], modelRoutingActiveInActivation)
+				assert.Equal(t, "${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}", prepareEnv["GH_AW_ROUTING_ENABLED"])
+				assert.Equal(t, "${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}", writerEnv["GH_AW_ROUTING_ENABLED"])
+				assert.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING_ENABLED: ${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}")
+			} else {
+				assert.Equal(t, "1", agentEnv["GH_AW_MODEL_ROUTING"])
+				assert.NotContains(t, compiled.lock, `if [ "${GH_AW_MODEL_ROUTING:-}" = "1" ]; then`)
+				assert.NotContains(t, infoEnv["GH_AW_INFO_MODEL_CONFIG"], modelRoutingActiveInActivation)
+				assert.NotContains(t, prepareEnv, "GH_AW_ROUTING_ENABLED")
+				assert.NotContains(t, writerEnv, "GH_AW_ROUTING_ENABLED")
+				assert.Contains(t, compiled.lock, `GH_AW_MODEL_ROUTING_ENABLED: "true"`)
+			}
+		})
+	}
+}
+
 func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(t *testing.T) {
 	// Windows prepare step must resolve setup_globals and prepare_routing_history via process.env.RUNNER_TEMP
 	// and gh-aw-setup/actions rather than interpolating ${{ runner.temp }} inside a JS string literal.
