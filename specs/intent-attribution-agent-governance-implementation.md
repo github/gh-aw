@@ -56,18 +56,19 @@ keys, the first-detected date, and the on-call maintainer as the default assigne
 ensures that aspirational migration language does not mask persistent, unaddressed
 configuration drift.
 
-**Status (2026-11-15)**: The escalation norm remains in force, but enforcement is not implemented
-or verified in this repository.
+**Status (2026-11-29)**: The escalation norm is **planned, not implemented or verified** in this
+repository. **Owner:** Intent Attribution maintainers.
 
 ### Operations
 
 **Owner:** Intent Attribution maintainers.
 
-**Enforcement path (planned, not implemented):** Add a CI check in
+**Deferred implementation:** The CI check in
 `.github/workflows/intent-attribution-drift.yml` that invokes a `pkg/intent` drift comparison,
 tracks consecutive warnings by affected key, fails on the third consecutive run, and opens or
 updates the tracking issue with affected keys, first-detected date, and the on-call maintainer
-as assignee. Until that check exists and is verified, the escalation norm is not enforced.
+as assignee is deferred. **Owner:** Intent Attribution maintainers. Until that check exists and
+is verified, the escalation norm is not enforced. The workflow file does not currently exist.
 
 ## Runtime enforcement map
 
@@ -89,4 +90,7 @@ as assignee. Until that check exists and is verified, the escalation norm is not
 
 **Risk**: Policy constraints defined in `.github/intent-policy.json` (or the equivalent `rules` array) have no runtime effect until the orchestrator calls `Authorizer.AuthorizeTool` and enforces `WriteScope`, `HumanApprovalRequired`, and `RequiredChecks`. Any policy compiled by `PolicyCompiler.Compile()` today is purely advisory.
 
-**Required follow-up**: Wire the now-implemented `Authorizer.AuthorizeTool` (in `pkg/intent`) into the execution path. Gate enforcement behind a feature flag until the policy model is validated in production.
+**Status (2026-11-29)**: Orchestrator wiring for `Authorizer.AuthorizeTool` is **deferred**; no
+feature-flagged call path is implemented. **Owner:** Intent Attribution maintainers. Until the
+policy model, enforcement boundary, and feature-flag behavior are validated, `ExecutionPolicy`
+remains advisory and the risk described above remains.

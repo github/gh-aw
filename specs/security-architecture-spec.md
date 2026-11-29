@@ -1240,6 +1240,12 @@ A conforming implementation MUST provide a compliance test suite covering all MU
 - **T-RS-010**: Verify cancel-in-progress behavior
 - **T-RS-011**: Verify dynamic group identifier generation
 
+These `T-RS-*` IDs belong to this specification's Runtime Security test namespace. They are
+not part of the Compiler Threat Detection compliance map in
+[`compiler-threat-detection-compliance/README.md`](compiler-threat-detection-compliance/README.md),
+which maps `CTR-*` rules and Section 6 norms to `T-CTR-*` IDs. The two ranges are separate;
+the README does not define or crosswalk `T-RS-009` through `T-RS-011`.
+
 #### 12.2.9 Companion GitHub MCP Access-Control Tests
 
 GitHub-tool-specific runtime access-control behaviors are tracked in the companion specifications `scratchpad/github-mcp-access-control-specification.md` and `scratchpad/guard-policies-specification.md`.
