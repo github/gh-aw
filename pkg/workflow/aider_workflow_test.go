@@ -125,6 +125,58 @@ func TestAiderHarnessPreservesProcessFailureDetails(t *testing.T) {
 	})
 }
 
+func TestAiderCommandOutputBoundedForModel(t *testing.T) {
+	args := loadAiderSample(t).Behaviors.Execution.Args
+	require.GreaterOrEqual(t, len(args), 2)
+	source := args[1]
+	start := strings.Index(source, "def workflow_run_cmd(")
+	end := strings.Index(source, "\naider_main.InputOutput =")
+	require.GreaterOrEqual(t, start, 0)
+	require.Greater(t, end, start)
+
+	script := `import time
+from uuid import uuid4
+
+events = []
+command_results = []
+def emit(kind, data):
+    events.append((kind, data))
+
+result = None
+def original_run_cmd(*args, **kwargs):
+    return result
+` + source[start:end] + `
+result = (0, "")
+assert workflow_run_cmd("empty") == result
+assert command_results[-1].endswith("Output: (empty)")
+
+result = (0, "short output")
+assert workflow_run_cmd("short") == result
+assert events[-1][1]["output"] == result[1]
+
+result = (0, "x" * 4096)
+assert workflow_run_cmd("at limit") == result
+result = (0, "x" * 4097)
+assert "command output truncated" in workflow_run_cmd("over limit")[1]
+
+full = "α" * 2048 + "middle" * 10000 + "ω" * 2048
+result = (7, full)
+code, output = workflow_run_cmd("large")
+assert code == 7
+assert output.startswith("α" * 2048)
+assert output.endswith("ω" * 2048)
+assert "command output truncated" in output
+assert "do not treat as complete" in output
+assert str(len(full)) in output
+assert len(output) < 4200
+assert events[-1][1]["output"] == full
+assert events[-1][1]["exitCode"] == 7
+assert events[-1][1]["success"] is False
+`
+	output, err := exec.Command("python3", "-c", script).CombinedOutput()
+	require.NoError(t, err, "%s", output)
+}
+
 func TestAiderCompiledHarnesses(t *testing.T) {
 	for _, path := range []string{
 		"../../.github/workflows/shared/aider.md",

@@ -559,7 +559,7 @@ engine:
                           "No editable files have been added yet. This is expected for this unattended workflow, "
                           "not a request to wait for files. Follow the workflow request: first run its repository "
                           "discovery commands in fenced bash blocks, then use their results to choose the next step. "
-                          "You can create new files with SEARCH/REPLACE blocks with an empty SEARCH section. "
+                          "When the workflow permits creating files, use SEARCH/REPLACE blocks with an empty SEARCH section. "
                           "Do not stop or ask the user to supply files merely because the initial file list is empty. "
                           "Emit the appropriate safeoutputs command only after evaluating the actual task results."
                       )
@@ -604,12 +604,21 @@ engine:
                       "durationMs": int((time.monotonic() - tool_started_at) * 1000),
                   })
                   raise
-              command_results.append(f"Command: {command}\nExit code: {exit_code}")
+              command_results.append(
+                  f"Command: {command}\nExit code: {exit_code}"
+                  + ("\nOutput: (empty)" if output == "" else "")
+              )
               emit("tool.execution_complete", {
                   "toolCallId": tool_id, "toolName": "bash", "success": exit_code == 0,
                   "exitCode": exit_code, "output": output,
                   "durationMs": int((time.monotonic() - tool_started_at) * 1000),
               })
+              if isinstance(output, str) and len(output) > 4096:
+                  output = (
+                      output[:2048]
+                      + f"\n... [command output truncated; {len(output)} characters total; do not treat as complete] ...\n"
+                      + output[-2048:]
+                  )
               return exit_code, output
 
           aider_main.InputOutput = WorkflowInputOutput
