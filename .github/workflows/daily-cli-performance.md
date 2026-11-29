@@ -55,6 +55,8 @@ tools:
     mode: local
     toolsets: [default, issues]
 safe-outputs:
+  request-continuation:
+    max: 1
   steer: false
   create-pull-request:
     draft: true

@@ -45,6 +45,8 @@ tools:
 timeout-minutes: 20
 strict: true
 safe-outputs:
+  request-continuation:
+    max: 1
   create-issue:
     title-prefix: "[repository-quality] "
     max: 5

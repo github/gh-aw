@@ -100,6 +100,8 @@ imports:
   - shared/otlp.md
   - shared/graders.md
 safe-outputs:
+  request-continuation:
+    max: 1
   messages:
     footer: "> ⚠️ *Compatibility report by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
     footer-workflow-recompile: "> 🛠️ *Workflow maintenance by [{workflow_name}]({run_url}) for {repository}*"

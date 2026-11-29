@@ -87,6 +87,8 @@ tools:
       max-patch-kb: 10
   timeout: 300
 safe-outputs:
+  request-continuation:
+    max: 1
   upload-asset:
     max: 3
     allowed-exts: [.png, .jpg, .jpeg, .svg]

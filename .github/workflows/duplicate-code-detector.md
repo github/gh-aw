@@ -39,6 +39,8 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 safe-outputs:
+  request-continuation:
+    max: 1
   steer: false
   create-pull-request:
     draft: true

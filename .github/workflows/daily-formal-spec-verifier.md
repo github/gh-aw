@@ -92,6 +92,8 @@ post-steps:
       if-no-files-found: ignore
 
 safe-outputs:
+  request-continuation:
+    max: 1
   create-pull-request:
     exclude-lock-yml: true
     title-prefix: "[formal-spec] "
