@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// routingLearningSource is a routed Copilot workflow (the implicit cost/auto default)
-// with repo-memory, triggered as on gives and with extra frontmatter.
+// routingLearningSource is a routed Copilot workflow (the implicit cost/auto default),
+// triggered as on gives and with extra frontmatter.
 func routingLearningSource(on, extra string) string {
-	return "---\non:" + on + "\npermissions:\n  contents: read\nengine: copilot\ntools:\n  repo-memory: true\n" + extra + "---\nTriage the newest issue.\n"
+	return "---\non:" + on + "\npermissions:\n  contents: read\nengine: copilot\n" + extra + "---\nTriage the newest issue.\n"
 }
 
 type routingLearningCompilation struct {
@@ -81,7 +81,11 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	on := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", ""), `{"model_routing": {"learning": "observe"}}`, nil)
 	require.NoError(t, on.err)
 	require.Equal(t, "observe", on.data.RoutingLearningMode)
+	require.Nil(t, on.data.RepoMemoryConfig)
 	require.NotContains(t, off.lock, "push_routing_history")
+	assert.NotContains(t, on.lock, "push_repo_memory")
+	assert.NotContains(t, on.lock, "repo_memory_prompt")
+	assert.NotContains(t, on.lock, "/tmp/gh-aw/repo-memory")
 
 	offJobs, onJobs := lockJobs(t, off.lock), lockJobs(t, on.lock)
 	writer, added := onJobs[pushRoutingHistoryJobName]
@@ -231,6 +235,8 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 		{name: "routing turned off", frontmatter: "model-routing: false\n", reason: "its primary model is not chosen by model routing"},
 		// Each caller numbers its own runs, so their runs cannot share one history.
 		{name: "reusable workflow", on: " workflow_call", reason: "reusable workflows (on: workflow_call) are not supported"},
+		// Comment-memory without explicit safe-outputs leaves SafeOutputs nil, so no conclusion job is emitted.
+		{name: "no conclusion job", frontmatter: "tools:\n  comment-memory: true\n", reason: "the workflow has no conclusion job to publish the run's unified session"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -247,9 +253,24 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 			assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
 		})
 	}
+}
 
-	withoutMemory := strings.Replace(routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: observe\n"), "tools:\n  repo-memory: true\n", "", 1)
-	require.ErrorContains(t, compileRoutingLearning(t, withoutMemory, "", nil).err, "tools.repo-memory is required")
+func TestRoutingLearningObserveWithoutRepoMemory(t *testing.T) {
+	source := "---\non: workflow_dispatch\npermissions:\n  issues: read\nengine: copilot\nmodel: router/balanced\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue.\n"
+	compiled := compileRoutingLearning(t, source, "", nil)
+	require.NoError(t, compiled.err)
+	require.Equal(t, "observe", compiled.data.RoutingLearningMode)
+	require.Nil(t, compiled.data.RepoMemoryConfig)
+
+	jobs := lockJobs(t, compiled.lock)
+	require.Contains(t, jobs, pushRoutingHistoryJobName)
+	assert.NotContains(t, jobs, "push_repo_memory")
+	assert.NotContains(t, compiled.lock, "repo_memory_prompt")
+	assert.NotContains(t, compiled.lock, "/tmp/gh-aw/repo-memory")
+
+	agentPerms := jobs["agent"]["permissions"].(map[string]any)
+	assert.Equal(t, "read", agentPerms["contents"])
+	assert.NotContains(t, agentPerms, "actions", "queued observe does not need actions: read")
 }
 
 func TestRoutingLearningRejectsUnsupportedSyntax(t *testing.T) {
@@ -281,11 +302,11 @@ func TestRoutingLearningRejectsRemovedOptOutInMarkdownImport(t *testing.T) {
 
 func TestRepoMemoryCannotWriteTheRoutingHistories(t *testing.T) {
 	for _, memory := range []string{
-		"  repo-memory:\n    branch-name: memory/adaptive-routing/triage\n",
+		"tools:\n  repo-memory:\n    branch-name: memory/adaptive-routing/triage\n",
 		// The root itself would block every history branch.
-		"  repo-memory:\n    branch-name: memory/adaptive-routing\n",
+		"tools:\n  repo-memory:\n    branch-name: memory/adaptive-routing\n",
 	} {
-		source := strings.Replace(routingLearningSource(" workflow_dispatch", ""), "  repo-memory: true\n", memory, 1)
+		source := routingLearningSource(" workflow_dispatch", memory)
 		require.ErrorContains(t, compileRoutingLearning(t, source, "", nil).err, "memory/adaptive-routing/ is reserved for adaptive routing histories")
 	}
 }
@@ -315,11 +336,21 @@ func TestLoadRepoConfig_RoutingLearning(t *testing.T) {
 }
 
 func TestRoutingLearningLiveCompileAndPrepare(t *testing.T) {
-	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+	source := strings.Replace(
+		routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+		"permissions:\n  contents: read\n",
+		"permissions:\n  issues: read\n",
+		1,
+	)
+	compiled := compileRoutingLearning(t, source, "", nil)
 	require.NoError(t, compiled.err)
 	require.Equal(t, "live", compiled.data.RoutingLearningMode)
+	require.Nil(t, compiled.data.RepoMemoryConfig)
 
 	jobs := lockJobs(t, compiled.lock)
+	assert.NotContains(t, jobs, "push_repo_memory")
+	assert.NotContains(t, compiled.lock, "repo_memory_prompt")
+	assert.NotContains(t, compiled.lock, "/tmp/gh-aw/repo-memory")
 	agentJob := jobs["agent"]
 	require.NotNil(t, agentJob)
 	perms := agentJob["permissions"].(map[string]any)
@@ -454,10 +485,12 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 
 	// Finalized max run time must reflect runner-capped timeouts (e.g. ubuntu-slim safe_outputs = 15m)
 	// and post-finalize detection edges on custom jobs.
-	withSafeOutputs := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsafe-outputs:\n  add-comment: {}\n")
+	withSafeOutputs := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\ntools:\n  repo-memory: true\nsafe-outputs:\n  add-comment: {}\n")
 	soCompiled := compileRoutingLearning(t, withSafeOutputs, "", nil)
 	require.NoError(t, soCompiled.err)
 	soJobs := lockJobs(t, soCompiled.lock)
+	assert.Contains(t, soJobs, "push_repo_memory")
+	assert.Contains(t, soJobs, pushRoutingHistoryJobName)
 	soPrepEnv := stepEnv(t, soJobs["agent"], prepareRoutingHistoryStepID)
 	safeOutputsTimeout := soJobs["safe_outputs"]["timeout-minutes"]
 	require.EqualValues(t, 15, safeOutputsTimeout, "API-only safe_outputs on ubuntu-slim should be capped at 15 minutes")
@@ -580,13 +613,13 @@ func TestRoutingLearningDryRunOmitsWriterJob(t *testing.T) {
 
 	// Validation of ineligible explicit learning settings still runs under --dry-run.
 	invalidPath := filepath.Join(root, ".github", "workflows", "invalid.md")
-	invalidSource := strings.Replace(routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: observe\n"), "tools:\n  repo-memory: true\n", "", 1)
+	invalidSource := routingLearningSource(" workflow_dispatch", "model: gpt-5.4\nmodel-routing:\n  learning: observe\n")
 	require.NoError(t, os.WriteFile(invalidPath, []byte(invalidSource), 0o600))
 	compiler.SetDryRun(true)
 	testutil.CaptureStderr(t, func() {
 		_, err = compiler.ParseWorkflowFile(invalidPath)
 	})
-	require.ErrorContains(t, err, "tools.repo-memory is required")
+	require.ErrorContains(t, err, "its primary model is not chosen by model routing")
 }
 
 func TestPushRoutingHistoryOTLPConclusionWiring(t *testing.T) {

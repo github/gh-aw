@@ -983,8 +983,6 @@ engine: copilot
 model: router
 model-routing:
   learning: observe
-tools:
-  repo-memory: true
 strict: false
 ---
 
