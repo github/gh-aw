@@ -101,6 +101,7 @@ func TestWorkQueueCurrentArtifactErrorsAreReported(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			writeWorkQueueFixture(t, dir)
 			mutate(t, dir)
