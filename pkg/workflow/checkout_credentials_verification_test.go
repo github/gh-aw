@@ -31,9 +31,12 @@ func TestVerifyGitCredentials(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			config := filepath.Join(t.TempDir(), "config")
+			dir := t.TempDir()
+			config := filepath.Join(dir, "config")
 			require.NoError(t, os.WriteFile(config, []byte(tc.config), 0600))
-			output, err := exec.Command("bash", script, config).CombinedOutput()
+			cmd := exec.Command("bash", script, config)
+			cmd.Env = append(os.Environ(), "RUNNER_TEMP="+dir)
+			output, err := cmd.CombinedOutput()
 			if tc.wantError {
 				require.Error(t, err, "must reject residual credentials or unverifiable configuration")
 				require.Contains(t, string(output), "ERROR:")
@@ -51,7 +54,9 @@ func TestVerifyGitCredentialsIncludes(t *testing.T) {
 	require.NoError(t, os.WriteFile(included, []byte("[credential]\nhelper = store\n"), 0600))
 	config := filepath.Join(dir, "config")
 	require.NoError(t, os.WriteFile(config, []byte("[include]\npath = "+included+"\n"), 0600))
-	output, err := exec.Command("bash", "../../actions/setup/sh/verify_git_credentials.sh", config).CombinedOutput()
+	cmd := exec.Command("bash", "../../actions/setup/sh/verify_git_credentials.sh", config)
+	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+dir)
+	output, err := cmd.CombinedOutput()
 	require.Error(t, err)
 	require.Contains(t, string(output), "Git credentials remain")
 }
