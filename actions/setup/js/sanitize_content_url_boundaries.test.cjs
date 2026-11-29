@@ -154,6 +154,24 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       expect(sanitize("//[::1],//github.com@outside.invalid/x")).toBe("//[::1],(outside.invalid/redacted)");
     });
 
+    it("filters userinfo after whitespace-separated URLs without hiding the next URL", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com,[::1]");
+      for (const first of ["https://github.com", "//github.com", "https://[::1]", "//[::1]"]) {
+        for (const separator of ["\n", "\t", "\r\n", "\n\t"]) {
+          for (const prefix of ["https://", "//", "\\\\"]) {
+            expect(sanitize(`${first}${separator}${prefix}github.com@outside.invalid/x`)).toBe(`${first}${separator.replace(/\r\n/g, "\n")}(outside.invalid/redacted)`);
+          }
+        }
+      }
+      expect(sanitize("![a][r]\n\nhttps://github.com\n\n[r]:\nhttps://github.com@outside.invalid/p.gif")).toBe("![a][r]\n\nhttps://github.com\n\n[r]:\n(outside.invalid/redacted)");
+      expect(sanitize("https://github.com\n[r]:https://github.com@outside.invalid/x")).toBe("https://github.com\n[r]:(outside.invalid/redacted)");
+      for (const prefix of ["https://", "//"]) {
+        expect(sanitize(`${prefix}github.com!@outside.invalid/x`)).toBe("(outside.invalid/redacted)");
+        expect(sanitize(`${prefix}github.com\tA@outside.invalid/x`)).toBe("(outside.invalid/redacted)");
+      }
+    });
+
     it("strips userinfo before checking IPv6 hosts without exposing credentials", () => {
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       for (const prefix of ["https://", "//"]) {
