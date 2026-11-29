@@ -572,11 +572,18 @@ function sanitizeUrlDomains(s, allowed) {
    */
   function applyDomainFilter(match) {
     let hostname = "";
-    try {
-      const parsed = new URL(match.startsWith("//") ? `https:${match}` : match);
-      hostname = parsed.hostname.toLowerCase();
-    } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
+
+    // Fail closed on backslashes in authority to avoid parser/rendering mismatches
+    // (e.g. host confusion via "\@"), which can bypass allowlist checks.
+    const authorityMatch = match.match(/^(?:https:\/\/|\/\/)([^\/?#\s<>`]+)/i);
+    const authority = authorityMatch ? authorityMatch[1] : "";
+    if (!authority.includes("\\")) {
+      try {
+        const parsed = new URL(match.startsWith("//") ? `https:${match}` : match);
+        hostname = parsed.hostname.toLowerCase();
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+      }
     }
 
     // Check if domain is in the allowed list or is a subdomain of an allowed domain
