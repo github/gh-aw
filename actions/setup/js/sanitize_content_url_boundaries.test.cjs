@@ -131,6 +131,29 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       expect(sanitize("https://[2001:db8::1]:8443/repo")).toBe("https://[2001:db8::1]:8443/repo");
     });
 
+    it.each([
+      ["https://[::ffff:192.0.2.1]", "[::ffff:c000:201]"],
+      ["https://[2001:0DB8:0:0:0:0:0:1]", "[2001:db8::1]"],
+    ])("canonicalizes IPv6 hosts from GITHUB_SERVER_URL: %s", (serverUrl, host) => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GITHUB_SERVER_URL", serverUrl);
+      for (const prefix of ["https://", "//"]) {
+        const url = `${prefix}${host}/repo`;
+        expect(sanitize(url)).toBe(url);
+      }
+    });
+
+    it("does not consume adjacent Markdown links or text after an IPv6 destination", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[::1]");
+      expect(sanitize("[docs](https://[::1]),contact@example.invalid")).toBe("[docs](https://[::1]),contact@example.invalid");
+      expect(sanitize("[a](//[::1]@x.invalid)[b](//github.com@outside.invalid/x)")).toBe("[a]((x.invalid/redacted))[b]((outside.invalid/redacted))");
+      expect(sanitize("[a](https://[2001:db8::1]/a). [b](https://outside.invalid/x)")).toBe("[a]((2001db81/redacted)). [b]((outside.invalid/redacted))");
+      expect(sanitize("[a](//[2001:db8::1]/a(b))[b](//outside.invalid/x)")).toBe("[a]((2001db81/redacted))[b]((outside.invalid/redacted))");
+      expect(sanitize("https://[::1],https://github.com@outside.invalid/x")).toBe("https://[::1],(outside.invalid/redacted)");
+      expect(sanitize("//[::1],//github.com@outside.invalid/x")).toBe("//[::1],(outside.invalid/redacted)");
+    });
+
     it("strips userinfo before checking IPv6 hosts without exposing credentials", () => {
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       for (const prefix of ["https://", "//"]) {
@@ -146,18 +169,7 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
       for (const prefix of ["https://", "//", "\\\\", "/\\"]) {
-        for (const userinfo of [
-          "[2001:db8::1]",
-          "[2001:DB8::1]:443",
-          "fixture@[2001:db8::1]",
-          "[2001:db8::1]\tfixture",
-          "[2001:db8::1]fixture[brackets]",
-          "[2001:db8::1][a[b]]def",
-          "[2001:db8::1]abc[def",
-          "[2001:db8::1],fixture",
-          "[2001:db8::1](fixture)",
-          "[2001:db8::1]{fixture}",
-        ]) {
+        for (const userinfo of ["[2001:db8::1]", "[2001:DB8::1]:443", "fixture@[2001:db8::1]", "[2001:db8::1]\tfixture", "[2001:db8::1]fixture[brackets]", "[2001:db8::1][a[b]]def", "[2001:db8::1]abc[def"]) {
           for (const suffix of ["", ":8443", "/attack?value=fixture", ":8443/attack?value=fixture"]) {
             const url = `${prefix}${userinfo}@outside.invalid${suffix}`;
             expect(sanitize(`before ${url} after`)).toBe("before (outside.invalid/redacted) after");

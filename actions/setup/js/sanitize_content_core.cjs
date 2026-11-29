@@ -241,12 +241,11 @@ const URL_START_DELIMITERS = "[\\s([{\"'<=,>|`]";
  * global scan resumed past the second URL's scheme and never stripped its
  * userinfo — leaving the spoofed host to be read as the allowlisted github.com.
  * The same applied to adjacent markdown images "![a](//x.com)![b](//host@evil)".
- * Square brackets remain part of the authority for IPv6 and arbitrary userinfo.
+ * Bracketed authority tokens are handled separately for IPv6 and userinfo.
  */
-const URL_AUTHORITY_CHAR = "[^\\s/?#,()<>{}\"'`|\\\\]";
-
-// IPv6-looking userinfo may include prose delimiters; validate its complete authority.
-const IPV6_USERINFO_AUTHORITY_PATTERN = "\\[[a-f0-9:.\\t\\r\\n]+\\](?:[^\\s/?#\"'<>\\\\]|[\\t\\r\\n])*@(?:[^\\s/?#\"'<>\\\\]|[\\t\\r\\n])+";
+// Keep bracketed authority tokens intact while still stopping at URL
+// delimiters. An unmatched opening bracket can occur in malformed userinfo.
+const URL_AUTHORITY_ATOM = "(?:[^\\s/?#,()<>{}\\[\\]!\"'`|\\\\]|[\\t\\r\\n]|\\[[a-f0-9:.\\t\\r\\n]+\\]|\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|\\[(?![a-f0-9:.]*\\]))";
 
 /**
  * Remove the ASCII tab, CR and LF characters that URL parsers discard.
@@ -262,6 +261,70 @@ const IPV6_USERINFO_AUTHORITY_PATTERN = "\\[[a-f0-9:.\\t\\r\\n]+\\](?:[^\\s/?#\"
  */
 function stripUrlIgnorableWhitespace(authority) {
   return authority.replace(/[\t\r\n]/g, "");
+}
+
+/**
+ * Keep URL matches inside their enclosing Markdown destination.
+ * @param {string} match
+ * @param {number} offset
+ * @param {string} text
+ * @returns {string}
+ */
+function boundMarkdownDestination(match, offset, text) {
+  let depth = 0;
+  let opening = -1;
+  for (let i = offset - 1; i >= 0; i--) {
+    if (text[i] === ")") depth++;
+    else if (text[i] === "(") {
+      if (depth === 0) {
+        opening = i;
+        break;
+      }
+      depth--;
+    }
+  }
+  if (opening < 1 || text[opening - 1] !== "]" || !/^\s*<?$/.test(text.slice(opening + 1, offset))) {
+    return match;
+  }
+
+  depth = 1;
+  for (let i = opening + 1; i < text.length; i++) {
+    if (text[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")" && --depth === 0) {
+      return match.slice(0, Math.max(0, Math.min(match.length, i - offset)));
+    }
+  }
+  return match;
+}
+
+/**
+ * Replace regex matches while advancing only past the bounded URL, allowing
+ * later URLs inside text the original regex would otherwise have consumed.
+ * @param {string} text
+ * @param {RegExp} regex
+ * @param {(match: RegExpExecArray, text: string) => { consumed: string, replacement: string }} replaceMatch
+ * @returns {string}
+ */
+function replaceBoundedUrlMatches(text, regex, replaceMatch) {
+  let output = "";
+  let cursor = 0;
+  regex.lastIndex = 0;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const { consumed, replacement } = replaceMatch(match, text);
+    if (!consumed) {
+      regex.lastIndex = match.index + match[0].length;
+      continue;
+    }
+    output += text.slice(cursor, match.index) + replacement;
+    cursor = match.index + consumed.length;
+    regex.lastIndex = cursor;
+  }
+  return output + text.slice(cursor);
 }
 
 /**
@@ -331,7 +394,8 @@ function stripUrlUserinfo(s) {
   // filter while a browser fetches evil.com. Rewrite userinfo and complete
   // bracketed IPv6 authorities, but leave an ordinary host followed by a
   // newline and more prose untouched.
-  const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)(${IPV6_USERINFO_AUTHORITY_PATTERN}|(?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
+  // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- URL_AUTHORITY_ATOM is a fixed regular-expression fragment.
+  const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)((?:${URL_AUTHORITY_ATOM})*)`, "gi");
   return s.replace(schemeUserinfoRegex, (match, scheme, authority) => {
     const cleaned = cleanUrlAuthority(authority);
     return cleaned === null ? match : scheme + cleaned;
@@ -361,7 +425,8 @@ function stripUrlUserinfo(s) {
  * @returns {string} The string with userinfo removed from protocol-relative URLs
  */
 function stripProtocolRelativeUserinfo(s) {
-  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
+  // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- URL_AUTHORITY_ATOM is a fixed regular-expression fragment.
+  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:${URL_AUTHORITY_ATOM})*)`, "gi");
   return s.replace(protoRelativeUserinfoRegex, (match, prefix, _slashes, authority) => {
     const cleaned = cleanUrlAuthority(authority);
     return cleaned === null ? match : prefix + "//" + cleaned;
@@ -487,7 +552,7 @@ function sanitizeUrlDomains(s, allowed) {
 
   /**
    * Shared domain-allowlist check and redaction logic.
-   * @param {string} match - The full matched URL string
+   * @param {string} match - The bounded matched URL string
    * @param {string} hostnameWithPort - The hostname (and optional port) portion
    * @returns {string} The original match if allowed, or a redacted replacement
    */
@@ -503,9 +568,11 @@ function sanitizeUrlDomains(s, allowed) {
       const opening = (match.match(/\(/g) || []).length;
       let closing = (match.match(/\)/g) || []).length;
       let end = match.length;
-      while (closing > opening && match[end - 1] === ")") {
+      while (end > 0) {
+        const last = match[end - 1];
+        if (last === ")" && closing > opening) closing--;
+        else if (!/[.,?!:;]/.test(last)) break;
         end--;
-        closing--;
       }
       const suffix = match.slice(end);
 
@@ -525,23 +592,38 @@ function sanitizeUrlDomains(s, allowed) {
    * @returns {boolean}
    */
   function isHostnameAllowed(hostname) {
+    const normalizedHostname = normalizeIPv6Hostname(hostname);
     return allowed.some(allowedDomain => {
-      const normalizedAllowed = allowedDomain.toLowerCase();
+      const normalizedAllowed = normalizeIPv6Hostname(allowedDomain.toLowerCase());
 
       // Exact match
-      if (hostname === normalizedAllowed) {
+      if (normalizedHostname === normalizedAllowed) {
         return true;
       }
 
       // Wildcard match (*.example.com matches subdomain.example.com)
       if (normalizedAllowed.startsWith("*.")) {
         const baseDomain = normalizedAllowed.substring(2); // Remove *.
-        return hostname.endsWith("." + baseDomain) || hostname === baseDomain;
+        return normalizedHostname.endsWith("." + baseDomain) || normalizedHostname === baseDomain;
       }
 
       // Subdomain match (example.com matches subdomain.example.com)
-      return hostname.endsWith("." + normalizedAllowed);
+      return normalizedHostname.endsWith("." + normalizedAllowed);
     });
+  }
+
+  /**
+   * @param {string} hostname
+   * @returns {string}
+   */
+  function normalizeIPv6Hostname(hostname) {
+    if (!hostname.startsWith("[") || !hostname.endsWith("]")) return hostname;
+    try {
+      return new URL(`https://${hostname}`).hostname.toLowerCase();
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return hostname;
+    }
   }
 
   // Pass 1: handle angle-bracket autolinks and Slack mrkdwn links as a unit so
@@ -564,7 +646,11 @@ function sanitizeUrlDomains(s, allowed) {
   });
 
   // Pass 2: handle remaining explicit https:// URLs
-  s = s.replace(httpsUrlRegex, (match, hostnameWithPort) => applyDomainFilter(match, hostnameWithPort));
+  s = replaceBoundedUrlMatches(s, httpsUrlRegex, (captures, text) => {
+    const [match, hostnameWithPort] = captures;
+    const consumed = boundMarkdownDestination(match, captures.index, text);
+    return { consumed, replacement: applyDomainFilter(consumed, hostnameWithPort) };
+  });
 
   // Second pass: handle protocol-relative URLs (//hostname/path).
   // Browsers on HTTPS pages resolve these to https://, so they must be subject
@@ -596,11 +682,14 @@ function sanitizeUrlDomains(s, allowed) {
   //   4: optional path
   const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:\\[[a-f0-9:.]+\\]|[\\w.-]+)(?::\\d*)?)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
-  s = s.replace(protoRelativeUrlRegex, (match, prefix, _separator, hostnameWithPort, path = "") => {
+  s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
+    const [match, prefix, _separator, hostnameWithPort, path = ""] = captures;
     // Normalize the separator to "//" so a backslash form can never survive as
     // an allowed URL in a shape the regex would not re-examine.
     const url = `//${hostnameWithPort}${path}`;
-    return prefix + applyDomainFilter(url, hostnameWithPort);
+    const boundedUrl = boundMarkdownDestination(url, captures.index + prefix.length, text);
+    const consumed = match.slice(0, prefix.length + boundedUrl.length);
+    return { consumed, replacement: prefix + applyDomainFilter(boundedUrl, hostnameWithPort) };
   });
 
   /**
