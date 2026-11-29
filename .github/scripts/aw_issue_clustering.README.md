@@ -25,7 +25,11 @@ which do not count toward eligible backlog coverage.
 AW discussions updated in the last 14 days, including closed reports and every
 deep-report briefing, supplement the issue evidence. Older discussions explicitly
 linked from open AW issues are also fetched. Full dossiers stay on disk; the
-agent starts from excerpts, references, and 30 deterministic TF-IDF/medoid seeds.
+collector produces deterministic TF-IDF/medoid seeds and four compact review
+shards, collapsing exact repeated title/body evidence while retaining every issue
+number. Inline readers write bounded shard results; full dossiers remain available
+for ambiguous evidence and deep reports. Seeds and repeated text are hypotheses,
+not proof that issues share a fix.
 Nonexistent linked discussions generate an explicit warning and cannot be cited;
 authentication, rate-limit, or other collection errors fail the run.
 Semantic synthesis may split or merge seeds, but every eligible issue must appear
