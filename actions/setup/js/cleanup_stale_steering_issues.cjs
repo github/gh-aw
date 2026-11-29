@@ -177,13 +177,14 @@ async function main() {
         core.warning(message);
         failures.push(message);
       }
+      const title = getClosedSteeringIssueTitle(current.title, succeeded ? "completed" : run.conclusion === "cancelled" ? "cancelled" : "failed");
       await withRetry(
         () =>
           github.rest.issues.update({
             owner,
             repo,
             issue_number: candidate.number,
-            title: getClosedSteeringIssueTitle(current.title, succeeded ? "completed" : run.conclusion === "cancelled" ? "cancelled" : "failed"),
+            ...(title === undefined ? {} : { title }),
             state: "closed",
             state_reason: succeeded ? "completed" : "not_planned",
           }),

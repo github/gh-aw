@@ -7,7 +7,8 @@ const MAX_STEERING_WORKFLOW_NAME_LENGTH = MAX_ISSUE_TITLE_LENGTH - STEERING_ISSU
 
 /** @param {string} sanitizedWorkflowName */
 function buildWipSteeringIssueTitle(sanitizedWorkflowName) {
-  return `${STEERING_ISSUE_TITLE_PREFIX}${sanitizedWorkflowName || "Agentic workflow"}${WIP_SUFFIX}`;
+  const name = sanitizedWorkflowName.replace(/[\uD800-\uDBFF]$/, "");
+  return `${STEERING_ISSUE_TITLE_PREFIX}${name || "Agentic workflow"}${WIP_SUFFIX}`;
 }
 
 /**
@@ -23,7 +24,12 @@ function getClosedSteeringIssueTitle(title, status) {
 
   const suffix = `: ${status}`;
   const name = title.slice(STEERING_ISSUE_TITLE_PREFIX.length, title.endsWith(WIP_SUFFIX) ? -WIP_SUFFIX.length : undefined).trim();
-  return `${name.slice(0, MAX_ISSUE_TITLE_LENGTH - suffix.length).trimEnd() || "Agentic workflow"}${suffix}`;
+  return `${
+    name
+      .slice(0, MAX_ISSUE_TITLE_LENGTH - suffix.length)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trimEnd() || "Agentic workflow"
+  }${suffix}`;
 }
 
 module.exports = {
