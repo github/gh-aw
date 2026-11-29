@@ -24,7 +24,7 @@
 //   - excessivefuncparams — flags function declarations with too many positional parameters
 //   - execcommandoutputerrdiscard — reports exec.Cmd output calls whose failures discard stderr diagnostics
 //   - execcommandwithoutcontext — flags exec.Command calls inside functions that already receive context.Context
-//   - fileclosenotdeferred — flags file Close() calls that are not deferred
+//   - fileclosenotdeferred — reports manually closed files without a matching deferred Close()
 //   - filepathwalkpreferwalkdir — reports filepath.Walk calls and recommends filepath.WalkDir
 //   - fmterrorfnoverbs — flags fmt.Errorf calls with no format verbs, recommending errors.New
 //   - formatintitoa — flags strconv.FormatInt(int64(x), 10) for int arguments that should use strconv.Itoa
@@ -33,7 +33,7 @@
 //   - generatedyamlheredoc — flags shell heredocs embedded in generated workflow YAML and directs callers to JavaScript rendering
 //   - globwalkignorederror — flags filepath.Glob and os.ReadDir calls where the error return is discarded with _
 //   - goroutinemissingrecover — flags goroutines started via a function literal whose body does not install a top-level defer/recover guard
-//   - goroutineresourceleak — flags goroutine resource acquisitions without immediate deferred cleanup, channels without a close or safely buffered send/receive pair, and loop-launched goroutines without WaitGroup synchronization
+//   - goroutineresourceleak — flags goroutine resource acquisitions without deferred cleanup before a possible exit, channels without a close or safely buffered send/receive pair, and loop-launched goroutines without WaitGroup synchronization
 //   - hardcodedfilepath — flags hard-coded file path string literals that match known path constants or should be extracted as named constants
 //   - hasprefixdotdotpathescape — reports path-like strings.HasPrefix(value, "..") checks that also match legitimate names like "..foo"
 //   - httpclientnotimeout — reports net/http.Client composite literals without a Timeout field

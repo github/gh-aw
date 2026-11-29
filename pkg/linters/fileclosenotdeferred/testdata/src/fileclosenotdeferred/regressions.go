@@ -3,7 +3,7 @@ package fileclosenotdeferred
 import "os"
 
 func parenthesizedAcquisition() {
-	f, err := ((os.Open)("test.txt")) // want `file Close\(\) should be deferred`
+	f, err := ((os.Open)("test.txt")) // want `manual file Close\(\) should also have a deferred Close\(\) to prevent resource leaks`
 	if err != nil {
 		return
 	}
