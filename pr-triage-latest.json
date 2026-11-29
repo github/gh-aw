@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-29T12:25:42.116920Z",
-  "run_id": "46261651958",
+  "generated_at": "2026-11-29T18:23:46Z",
+  "run_id": "46294304582",
   "source": "pr-triage",
   "open_copilot_prs": 0,
-  "scanned_open_prs": 28,
+  "scanned_open_prs": 20,
   "eligible_total": 0,
   "cooldown_skipped": 0,
   "category_counts": {
