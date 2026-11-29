@@ -244,6 +244,34 @@ describe("pick_experiment", () => {
       expect(reloaded.counts).toEqual({ f: { A: 2, B: 1 } });
     });
 
+    it("preserves pairwise interaction totals across run-history trimming", () => {
+      const file = path.join(tmpDir, "state.jsonl");
+      const baseMs = Date.UTC(2026, 0, 1);
+      const runs = Array.from({ length: 513 }, (_, i) => {
+        const assignments = { f: i % 2 === 0 ? "A" : "B", g: Math.floor(i / 2) % 2 === 0 ? "X" : "Y" };
+        return {
+          run_id: `run-${i}`,
+          timestamp: new Date(baseMs + i * 60000).toISOString(),
+          assignments,
+          active_assignments: assignments,
+        };
+      });
+      fs.writeFileSync(file, `${runs.map(run => JSON.stringify(run)).join("\n")}\n`, "utf8");
+
+      const state = loadState(file);
+      expect(state.runs).toHaveLength(512);
+      saveState(file, state);
+
+      const lines = fs
+        .readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      expect(lines[0].baseline_interaction_counts.reduce((sum, entry) => sum + entry.count, 0)).toBe(1);
+      const reloaded = loadState(file);
+      expect(Object.values(reloaded.interactionCounts).reduce((sum, entry) => sum + entry.count, 0)).toBe(513);
+    });
+
     it("saveState overwrites the file (bounded) instead of appending on normal JSONL writes", () => {
       const file = path.join(tmpDir, "state.jsonl");
       const run1 = { run_id: "r1", timestamp: "2026-01-01T00:00:00.000Z", assignments: { x: "A" } };
@@ -497,6 +525,8 @@ describe("pick_experiment", () => {
       // Counter for 'style' should NOT have been incremented.
       const state = loadState(stateFile);
       expect(state.counts["style"]).toBeUndefined();
+      expect(state.runs[0].assignments.style).toBe("concise");
+      expect(state.runs[0].active_assignments).toEqual({});
     });
 
     it("uses control variant when today is after end_date", async () => {

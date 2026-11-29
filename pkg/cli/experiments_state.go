@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 )
@@ -16,16 +17,31 @@ const experimentsBranchPrefix = "experiments/"
 const evalsBranchPrefix = constants.EvalsBranchPrefix + "/"
 
 type ExperimentState struct {
-	Counts map[string]map[string]int `json:"counts"` // experiment name → variant → count
-	Runs   []ExperimentRunRecord     `json:"runs,omitempty"`
+	Counts                    map[string]map[string]int    `json:"counts"` // experiment name → variant → count
+	Runs                      []ExperimentRunRecord        `json:"runs,omitempty"`
+	InteractionCounts         []ExperimentInteractionCount `json:"interaction_counts,omitempty"`
+	BaselineInteractionCounts []ExperimentInteractionCount `json:"baseline_interaction_counts,omitempty"`
 }
 
 // ExperimentRunRecord represents a single workflow run in the JSONL ledger.
 type ExperimentRunRecord struct {
-	RunID          string                    `json:"run_id"`
-	Timestamp      string                    `json:"timestamp"`
-	Assignments    map[string]string         `json:"assignments"`
-	BaselineCounts map[string]map[string]int `json:"baseline_counts,omitempty"`
+	RunID                     string                       `json:"run_id"`
+	Timestamp                 string                       `json:"timestamp"`
+	Assignments               map[string]string            `json:"assignments"`
+	ActiveAssignments         map[string]string            `json:"active_assignments,omitempty"`
+	BaselineCounts            map[string]map[string]int    `json:"baseline_counts,omitempty"`
+	BaselineInteractionCounts []ExperimentInteractionCount `json:"baseline_interaction_counts,omitempty"`
+}
+
+// ExperimentInteractionCount preserves a dated joint assignment count across
+// run-ledger compaction.
+type ExperimentInteractionCount struct {
+	Date        string `json:"date"`
+	ExperimentA string `json:"experiment_a"`
+	ExperimentB string `json:"experiment_b"`
+	VariantA    string `json:"variant_a"`
+	VariantB    string `json:"variant_b"`
+	Count       int    `json:"count"`
 }
 
 // ExperimentVariantStats holds counts for all variants of one named A/B experiment.
@@ -47,12 +63,13 @@ type ExperimentInfo struct {
 
 // ExperimentDetails represents detailed information about a specific experiment workflow.
 type ExperimentDetails struct {
-	WorkflowID  string                   `json:"workflow_id"`
-	Branch      string                   `json:"branch"`
-	TotalRuns   int                      `json:"total_runs"`
-	Experiments []ExperimentVariantStats `json:"experiments"`
-	RecentRuns  []ExperimentRunRecord    `json:"recent_runs,omitempty"`
-	Runs        []ExperimentRunRecord    `json:"-"`
+	WorkflowID                string                       `json:"workflow_id"`
+	Branch                    string                       `json:"branch"`
+	TotalRuns                 int                          `json:"total_runs"`
+	Experiments               []ExperimentVariantStats     `json:"experiments"`
+	RecentRuns                []ExperimentRunRecord        `json:"recent_runs,omitempty"`
+	Runs                      []ExperimentRunRecord        `json:"-"`
+	BaselineInteractionCounts []ExperimentInteractionCount `json:"-"`
 	// Analyses holds the statistical analysis for each named experiment.
 	// Populated by RunExperimentsAnalyze; absent in list output.
 	Analyses []ExperimentAnalysis `json:"analyses,omitempty"`
@@ -115,7 +132,50 @@ func appendExperimentRun(state *ExperimentState, run ExperimentRunRecord) {
 		// variant is intentionally added as the current run.
 		state.Counts[name][variant]++
 	}
+	state.BaselineInteractionCounts = mergeExperimentInteractionCounts(
+		state.BaselineInteractionCounts, run.BaselineInteractionCounts,
+	)
 	state.Runs = append(state.Runs, run)
+}
+
+func mergeExperimentInteractionCounts(
+	target, source []ExperimentInteractionCount,
+) []ExperimentInteractionCount {
+	counts := make(map[string]ExperimentInteractionCount, len(target)+len(source))
+	for _, entry := range append(slices.Clone(target), source...) {
+		if entry.Count <= 0 {
+			continue
+		}
+		key := experimentInteractionCountKey(entry)
+		combined := counts[key]
+		if combined.Count == 0 {
+			combined = entry
+		} else {
+			maxInt := int(^uint(0) >> 1)
+			if entry.Count > maxInt-combined.Count {
+				combined.Count = maxInt
+			} else {
+				combined.Count += entry.Count
+			}
+		}
+		counts[key] = combined
+	}
+	merged := make([]ExperimentInteractionCount, 0, len(counts))
+	for _, entry := range counts {
+		if entry.Count > 0 {
+			merged = append(merged, entry)
+		}
+	}
+	slices.SortFunc(merged, func(a, b ExperimentInteractionCount) int {
+		return strings.Compare(experimentInteractionCountKey(a), experimentInteractionCountKey(b))
+	})
+	return merged
+}
+
+func experimentInteractionCountKey(count ExperimentInteractionCount) string {
+	return strings.Join([]string{
+		count.Date, count.ExperimentA, count.ExperimentB, count.VariantA, count.VariantB,
+	}, "\x00")
 }
 
 func parseExperimentStateJSONL(data []byte) *ExperimentState {
@@ -130,6 +190,7 @@ func parseExperimentStateJSONL(data []byte) *ExperimentState {
 		if err := json.Unmarshal([]byte(line), &snapshot); err == nil && snapshot.Counts != nil {
 			// A snapshot is a cumulative checkpoint, so it discards preceding run records.
 			state = &snapshot
+			normalizeExperimentInteractionCounts(state)
 			continue
 		}
 
@@ -140,6 +201,7 @@ func parseExperimentStateJSONL(data []byte) *ExperimentState {
 		}
 		appendExperimentRun(state, run)
 	}
+	normalizeExperimentInteractionCounts(state)
 	return state
 }
 
@@ -148,9 +210,63 @@ func parseExperimentStateJSONL(data []byte) *ExperimentState {
 func parseExperimentState(data []byte) *ExperimentState {
 	var state ExperimentState
 	if err := json.Unmarshal(data, &state); err == nil && state.Counts != nil {
+		normalizeExperimentInteractionCounts(&state)
 		return &state
 	}
 	return parseExperimentStateJSONL(data)
+}
+
+func normalizeExperimentInteractionCounts(state *ExperimentState) {
+	if state == nil || len(state.InteractionCounts) == 0 {
+		return
+	}
+	represented := make(map[string]int)
+	seenRuns := make(map[string]struct{}, len(state.Runs))
+	for _, run := range state.Runs {
+		if run.RunID != "" {
+			if _, seen := seenRuns[run.RunID]; seen {
+				continue
+			}
+			seenRuns[run.RunID] = struct{}{}
+		}
+		assignments := run.ActiveAssignments
+		if assignments == nil {
+			assignments = run.Assignments
+		}
+		timestamp, err := time.Parse(time.RFC3339Nano, run.Timestamp)
+		if err != nil {
+			continue
+		}
+		names := make([]string, 0, len(assignments))
+		for name := range assignments {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		for i, nameA := range names {
+			for _, nameB := range names[i+1:] {
+				entry := ExperimentInteractionCount{
+					Date:        timestamp.UTC().Format("2006-01-02"),
+					ExperimentA: nameA,
+					ExperimentB: nameB,
+					VariantA:    assignments[nameA],
+					VariantB:    assignments[nameB],
+				}
+				represented[experimentInteractionCountKey(entry)]++
+			}
+		}
+	}
+	baseline := make([]ExperimentInteractionCount, 0, len(state.InteractionCounts))
+	for _, entry := range state.InteractionCounts {
+		if entry.Count <= 0 {
+			continue
+		}
+		if recent := represented[experimentInteractionCountKey(entry)]; entry.Count > recent {
+			entry.Count -= recent
+			baseline = append(baseline, entry)
+		}
+	}
+	state.BaselineInteractionCounts = baseline
+	state.InteractionCounts = nil
 }
 
 // emptyExperimentState returns a zero-value ExperimentState with an initialised Counts map.
@@ -194,12 +310,13 @@ func experimentDetailsFromState(workflowID, branchName string, state *Experiment
 	}
 
 	return &ExperimentDetails{
-		WorkflowID:  workflowID,
-		Branch:      branchName,
-		TotalRuns:   experimentTotalRuns(state),
-		Experiments: experiments,
-		RecentRuns:  recentRuns,
-		Runs:        state.Runs,
+		WorkflowID:                workflowID,
+		Branch:                    branchName,
+		TotalRuns:                 experimentTotalRuns(state),
+		Experiments:               experiments,
+		RecentRuns:                recentRuns,
+		Runs:                      state.Runs,
+		BaselineInteractionCounts: state.BaselineInteractionCounts,
 	}
 }
 

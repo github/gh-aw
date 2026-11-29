@@ -8,7 +8,7 @@ sidebar:
 
 # A/B Experiments Specification
 
-**Version**: 1.2.1<br />
+**Version**: 1.2.2<br />
 **Status**: Draft  
 **Latest Version**: [experiments-specification](/gh-aw/specs/experiments-specification/)  
 **Editors**: gh-aw maintainers
@@ -881,6 +881,7 @@ decision values. `READY_FOR_ANALYSIS` MAY be retained only in the legacy readine
 | `evidence_insufficient` | The configured evidence threshold is not satisfied. |
 | `unsupported_multi_variant` | Automatic adjudication requires exactly two variants. |
 | `analysis_unavailable` | Required statistical effect or evidence cannot be computed. |
+| `interaction_underpowered` | A simultaneous-experiment factorial cell is below the required sample count, so a candidate promotion is held. |
 
 **R-STAT-021**: Each structured analysis entry MUST emit `readiness`, `decision`, `reason_code`,
 `reason`, `samples`, `decision_guardrails`, and `decision_policy`. It MUST emit `control`,
@@ -889,6 +890,21 @@ path. The enclosing analysis contract also exposes the configured `metric`, `ana
 `min_samples`, per-variant assignment and observation counts, comparisons, and detailed guardrail
 statuses. Consumers SHOULD depend on structured readiness, decision, and reason fields rather than
 human-readable prose.
+
+**R-STAT-022**: The analyzer MUST resolve the following native run metrics from GitHub Actions
+run metadata or usage artifacts: `aic` and `ai_credits_total` (recorded total AI credits),
+`input_token_count` (total input tokens), `token_count_per_run` (total input and output tokens),
+`run_duration_ms` (elapsed time from run start to completion), and `run_success_rate` or its
+`success_rate` alias (1 for a successful completed run, 0 for another completed conclusion).
+For duration, implementations MUST prefer a dedicated duration or completion timestamp when
+available. If neither is available, they MAY estimate elapsed time using the run's
+`updated_at - run_started_at` metadata and MUST treat that estimate as a fallback, not an exact
+completion time. Incomplete runs and missing metric evidence MUST be excluded rather than treated
+as zero.
+
+**R-STAT-023**: `empty_output_rate` and `discussion_engagement_score` are not native metric
+sources. An analyzer MUST require a declared eval or grader observation source for these
+workflow-specific measurements and MUST NOT infer values from missing artifacts.
 
 The `effect` object reports the raw absolute candidate-minus-control effect, an optional relative
 effect when the control mean is non-zero, and a direction-normalized absolute effect. The `evidence`
@@ -937,15 +953,22 @@ GitHub Actions run metrics.
 
 **R-MULTI-005**: When two or more experiments are simultaneously active in the same analysis
 window, reporting tools **MUST** detect and bound interaction risk by preserving the full
-assignment vector per run and evaluating whether each observed combination cell has sufficient
-sample coverage. If interaction effects cannot be bounded (for example, sparse cells below
-`min_samples`), the report **MUST** emit an explicit interaction-risk status and **MUST NOT**
-recommend PROMOTE for affected variants.
+assignment vector per run and evaluating each jointly active experiment pair. Pairs without a
+jointly active run **MUST** be omitted. For each pair, the report **MUST** expose assignment
+counts and usable primary-observation counts per experiment for every cell in the full Cartesian
+product, including zero-count cells. If any cell has fewer than `min_samples` usable primary
+observations for either experiment, the report **MUST** emit an explicit interaction-risk status
+and **MUST NOT** recommend PROMOTE for affected variants. Implementations **MUST** bound
+interaction-cell allocation; if the bound is exceeded, analysis **MUST** be reported unavailable
+and promotion **MUST NOT** be recommended. Structured analysis **MUST** include an
+`interaction_p_value` when it is computable. The p-value is the Pearson chi-square test of
+independence between the two assignment factors; it is not an outcome-level treatment-interaction
+test. The core decision **MUST** return `EXTEND` with reason code `interaction_underpowered`
+instead of `PROMOTE` when any jointly active pair has a sparse usable-observation cell.
+Human-readable reports **MUST** emit the interaction-risk status and the pair's cell counts.
 
-The core decision engine does not currently consume interaction diagnostics. The bundled daily
-experiment report preserves a core `PROMOTE` decision but sets its presentation-level
-`report_action` to `EXTEND` with `interaction_underpowered` when this safety hold applies.
-`interaction_underpowered` is not a core decision reason code.
+The interaction safety hold applies when the primary analysis would otherwise promote; it does
+not override a `REJECT`, `INCONCLUSIVE`, or existing `EXTEND` decision.
 
 ### 12.1 Conflict Resolution Norms
 
@@ -1115,6 +1138,18 @@ Conformance at each level is verified by the following test categories.
 | T-STAT-003 | R-STAT-007 | PROMOTE withheld until all variants reach `min_samples` |
 | T-STAT-004 | R-STAT-009 | A failed mandatory guardrail forces a REJECT decision |
 | T-STAT-005 | R-STAT-011 | Reporting workflow declares `issues: write` |
+| T-STAT-006 | R-STAT-022 | Native run metrics produce observations from run metadata and usage artifacts |
+| T-STAT-007 | R-STAT-023 | Missing native sources do not become zero-valued observations |
+
+#### 14.1.7 Simultaneous Experiment Tests (Level 3)
+
+| Test ID | Requirement | Description |
+|---|---|---|
+| T-MULTI-001 | R-MULTI-005 | Co-active pair cells, usable primary coverage, and assignment-independence p-value are reported |
+| T-MULTI-002 | R-MULTI-005 | A sparse usable-primary cell prevents an otherwise eligible PROMOTE |
+| T-MULTI-003 | R-MULTI-005 | Pairs without overlapping active windows are omitted |
+| T-MULTI-004 | R-MULTI-005 | Cell-allocation budget exhaustion reports unavailable and prevents promotion |
+| T-MULTI-005 | R-MULTI-005 | Compaction preserves dated joint assignment counts beyond the run ledger cap |
 
 ### 14.2 Compliance Checklist
 
@@ -1139,6 +1174,9 @@ Conformance at each level is verified by the following test categories.
 | R-STAT-005 | T-STAT-002 | 3 | Recommended |
 | R-STAT-007 | T-STAT-003 | 3 | Required |
 | R-STAT-011 | T-STAT-005 | 3 | Required |
+| R-STAT-022 | T-STAT-006 | 3 | Required |
+| R-STAT-023 | T-STAT-007 | 3 | Required |
+| R-MULTI-005 | T-MULTI-001–T-MULTI-005 | 3 | Required |
 
 ---
 
@@ -1183,13 +1221,10 @@ experiments:
     description: "Test whether verbosity level affects output quality"
     hypothesis: "H0: no change in aic. H1: concise reduces by >=15%"
     metric: aic
-    secondary_metrics: [duration_ms, discussion_word_count]
+    secondary_metrics: [run_duration_ms, token_count_per_run]
     guardrail_metrics:
-      - name: success_rate
+      - name: run_success_rate
         threshold: ">=0.95"
-      - name: empty_output_rate
-        direction: min
-        threshold: 0.0
     weight: [40, 40, 20]
     min_samples: 30
     start_date: "2026-05-01"
@@ -1400,6 +1435,13 @@ This appendix itemizes corrective follow-ups referenced in the abstract.
 ---
 
 ## Change Log
+
+### Version 1.2.2 (Draft) — 2026-11-28
+
+- **Clarified**: `state.jsonl` is the canonical experiment-state filename; `state.json` remains a supported legacy fallback (§§3, 7.2, 7.3, 7.5, 11.1, Appendix B).
+- **Clarified**: Repository loading tries `state.jsonl` before `state.json`; only 404 permits fallback, while other errors propagate.
+- **Added**: Native run metric resolution, explicit factorial-cell analysis, and a core promotion hold for sparse interaction cells (§§11, 12).
+- **Preserved**: Existing state requirements, identifiers, 404-as-empty semantics, and artifact obligations.
 
 ### Version 1.2.1 (Draft) — 2026-11-28
 
