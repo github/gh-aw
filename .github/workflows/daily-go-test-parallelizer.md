@@ -12,6 +12,8 @@ permissions:
   issues: read
   pull-requests: read
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: codex
   env:
