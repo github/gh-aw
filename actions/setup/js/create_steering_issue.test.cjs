@@ -113,5 +113,14 @@ describe("create_steering_issue", () => {
     const title = global.github.rest.issues.create.mock.calls[0][0].title;
     expect(title).toHaveLength(256);
     expect(title).toMatch(/^\[WIP\] `@team` A+/);
+    expect(title).toMatch(/: work in progress$/);
+  });
+
+  it("does not split an emoji at the workflow name limit", async () => {
+    process.env.GH_AW_WORKFLOW_NAME = `${"a".repeat(231)}😀`;
+    const { main } = await import("./create_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.create.mock.calls[0][0].title).toBe(`[WIP] ${"a".repeat(231)}: work in progress`);
   });
 });

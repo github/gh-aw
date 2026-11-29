@@ -4,10 +4,11 @@
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
+const { getClosedSteeringIssueTitle } = require("./steering_issue_title.cjs");
 
 async function main() {
   const issueNumber = Number.parseInt(process.env.GH_AW_STEERING_ISSUE_NUMBER || "", 10);
-  if (!Number.isFinite(issueNumber) || issueNumber <= 0) {
+  if (!Number.isSafeInteger(issueNumber) || issueNumber <= 0) {
     core.info("No steering issue to complete");
     return;
   }
@@ -43,25 +44,34 @@ async function main() {
   children.push({ type: "text", value: ".", agentTainted: false });
   const body = renderSizedReport({ type: "report", title: "Workflow completed", children: [{ type: "paragraph", children }] }).body;
   try {
-    await github.rest.issues.createComment({
-      owner: context.repo.owner,
-      repo: context.repo.repo,
-      issue_number: issueNumber,
-      body,
-    });
-  } catch (error) {
-    core.warning(`Failed to comment on steering issue #${issueNumber}: ${getErrorMessage(error)}`);
-  }
-  try {
+    const issueParams = { ...context.repo, issue_number: issueNumber };
+    let commented = false;
     await withRetry(
-      () =>
-        github.rest.issues.update({
-          owner: context.repo.owner,
-          repo: context.repo.repo,
-          issue_number: issueNumber,
+      async () => {
+        let { data: issue } = await github.rest.issues.get(issueParams);
+        if (issue.state !== "open" || issue.pull_request) {
+          throw new Error("Target is not an open issue");
+        }
+        if (!commented) {
+          commented = true;
+          try {
+            await github.rest.issues.createComment({ ...issueParams, body });
+          } catch (error) {
+            core.warning(`Failed to comment on steering issue #${issueNumber}: ${getErrorMessage(error)}`);
+          }
+          ({ data: issue } = await github.rest.issues.get(issueParams));
+          if (issue.state !== "open" || issue.pull_request) {
+            throw new Error("Target is not an open issue");
+          }
+        }
+        const title = getClosedSteeringIssueTitle(issue.title, "completed");
+        return github.rest.issues.update({
+          ...issueParams,
+          ...(title === undefined ? {} : { title }),
           state: "closed",
           state_reason: "completed",
-        }),
+        });
+      },
       { ...RATE_LIMIT_RETRY_CONFIG, maxRetries: 3 },
       `close steering issue #${issueNumber}`
     );
