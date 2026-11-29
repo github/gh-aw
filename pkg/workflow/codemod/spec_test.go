@@ -234,6 +234,139 @@ func TestSpec_PublicAPI_Comment(t *testing.T) {
 	require.NoError(t, err, "annotated frontmatter should remain readable")
 }
 
+// TestSpec_PublicAPI_TransferInlineComment checks README / Public API:
+// comments on source keys and values are appended to a field under a sequence.
+// SPEC_AMBIGUITY: Comment ordering, separators, and retention at the source
+// are unspecified; only preservation at the destination is asserted.
+func TestSpec_PublicAPI_TransferInlineComment(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name     string
+		source   string
+		comments []string
+	}{
+		{
+			name:     "value comment",
+			source:   "source: before # source value annotation\n",
+			comments: []string{"source value annotation"},
+		},
+		{
+			name:     "key comment",
+			source:   "? source # source key annotation\n: before\n",
+			comments: []string{"source key annotation"},
+		},
+		{
+			name:     "key and value comments",
+			source:   "? source # source key annotation\n: before # source value annotation\n",
+			comments: []string{"source key annotation", "source value annotation"},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			content := "---\n" + tt.source +
+				"keep: \"quoted\" # unrelated comment\n" +
+				"jobs:\n  steps:\n" +
+				"    - run: first # untouched step\n" +
+				"    - run: command # destination annotation\n" +
+				"---\n" + specMarkdown
+
+			result, _, err := codemod.Apply(content, func(frontmatter *codemod.Frontmatter) error {
+				return frontmatter.TransferInlineComment(
+					[]string{"source"},
+					[]any{"jobs", "steps", 1, "run"},
+				)
+			})
+			require.NoError(t, err, "transferring a documented %s should succeed", tt.name)
+
+			var destinationLine string
+			for line := range strings.SplitSeq(result, "\n") {
+				if strings.Contains(line, "run: command") {
+					destinationLine = line
+					break
+				}
+			}
+			require.NotEmpty(t, destinationLine, "the destination field should remain in the edited source")
+			assert.Contains(t, destinationLine, "destination annotation", "transferring comments should retain existing destination comments")
+			for _, comment := range tt.comments {
+				assert.Contains(t, destinationLine, comment, "the source comment should be appended to the destination field")
+			}
+			assert.Contains(t, result, "keep: \"quoted\" # unrelated comment\n", "transferring comments should preserve unrelated syntax")
+			assert.Contains(t, result, "    - run: first # untouched step\n", "the destination index should select only the requested sequence entry")
+			assert.True(t, strings.HasSuffix(result, "---\n"+specMarkdown), "transferring comments should preserve the Markdown body")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_TransferInlineCommentNoComment checks README / Public API:
+// a source without inline comments succeeds, and Apply preserves a no-op.
+func TestSpec_PublicAPI_TransferInlineCommentNoComment(t *testing.T) {
+	t.Parallel()
+	content := "---\nsource: before\nsteps:\n  - run: command # existing annotation\n---\n" + specMarkdown
+
+	result, _, err := codemod.Apply(content, func(frontmatter *codemod.Frontmatter) error {
+		return frontmatter.TransferInlineComment([]string{"source"}, []any{"steps", 0, "run"})
+	})
+	require.NoError(t, err, "a source with no inline comments should return nil")
+	assert.Equal(t, content, result, "transferring no comment should leave the source byte-identical")
+}
+
+// TestSpec_PublicAPI_TransferInlineCommentErrors checks README / Public API:
+// empty paths, missing entries, and invalid destinations error atomically.
+func TestSpec_PublicAPI_TransferInlineCommentErrors(t *testing.T) {
+	t.Parallel()
+	content := "---\nsource: before # source annotation\nsteps:\n  - run: command\n---\n" + specMarkdown
+
+	for _, tt := range []struct {
+		name        string
+		source      []string
+		destination []any
+	}{
+		{name: "empty source", destination: []any{"steps", 0, "run"}},
+		{name: "empty destination", source: []string{"source"}},
+		{name: "missing source", source: []string{"missing"}, destination: []any{"steps", 0, "run"}},
+		{name: "missing destination", source: []string{"source"}, destination: []any{"steps", 0, "missing"}},
+		{name: "negative index", source: []string{"source"}, destination: []any{"steps", -1, "run"}},
+		{name: "out of range index", source: []string{"source"}, destination: []any{"steps", 1, "run"}},
+		{name: "key instead of index", source: []string{"source"}, destination: []any{"steps", "run"}},
+		{name: "index instead of key", source: []string{"source"}, destination: []any{0, "steps"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result, _, err := codemod.Apply(content, func(frontmatter *codemod.Frontmatter) error {
+				if err := frontmatter.Set([]string{"source"}, "after"); err != nil {
+					t.Errorf("the valid edit preceding the failing transfer should succeed: %v", err)
+					return err
+				}
+				err := frontmatter.TransferInlineComment(tt.source, tt.destination)
+				assert.Error(t, err, "%s should be rejected by TransferInlineComment", tt.name)
+				return err
+			})
+			require.Error(t, err, "%s should fail the transformation", tt.name)
+			assert.Equal(t, content, result, "a failed transfer should roll back all preceding edits")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ValidationRollback checks README / Public API:
+// edits that fail validation leave the original content unchanged.
+func TestSpec_PublicAPI_ValidationRollback(t *testing.T) {
+	t.Parallel()
+	content := specFrontmatter + specMarkdown
+
+	result, _, err := codemod.Apply(content, func(frontmatter *codemod.Frontmatter) error {
+		if err := frontmatter.Set([]string{"source"}, "after"); err != nil {
+			t.Errorf("the valid edit preceding validation failure should succeed: %v", err)
+			return err
+		}
+		return frontmatter.RewriteText(func(string) string {
+			return "source: [\n"
+		})
+	})
+	require.Error(t, err, "an edit producing invalid YAML should fail validation")
+	assert.Equal(t, content, result, "failed validation should roll back all edits and preserve the original bytes")
+}
+
 // TestSpec_PublicAPI_RewriteText checks README / Public API: lexical
 // transformations affect frontmatter while leaving Markdown outside the edit.
 func TestSpec_PublicAPI_RewriteText(t *testing.T) {

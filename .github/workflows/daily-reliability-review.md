@@ -16,6 +16,8 @@ sandbox:
     id: awf
 tracker-id: daily-reliability-review
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: copilot
   copilot-sdk: true

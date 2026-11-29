@@ -6,6 +6,40 @@ import (
 	"testing"
 )
 
+func TestMainWorkflowSchema_PullRequestInitialCommit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value any
+		valid bool
+	}{
+		{"default", nil, true},
+		{"graphql", "graphql", true},
+		{"rest", "rest", true},
+		{"invalid", "git", false},
+		{"uppercase", "REST", false},
+		{"empty", "", false},
+		{"boolean", true, false},
+		{"expression", "${{ inputs.initial_commit }}", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			options := map[string]any{}
+			if tc.value != nil {
+				options["initial-commit"] = tc.value
+			}
+			frontmatter := map[string]any{
+				"on": "push",
+				"safe-outputs": map[string]any{
+					"create-pull-request": options,
+				},
+			}
+			err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "initial-commit.md")
+			if (err == nil) != tc.valid {
+				t.Fatalf("schema validity = %v, want %v: %v", err == nil, tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestMainWorkflowSchema_RequireAgentSuccess(t *testing.T) {
 	t.Parallel()
 	keys, err := GetSafeOutputTypeKeys()

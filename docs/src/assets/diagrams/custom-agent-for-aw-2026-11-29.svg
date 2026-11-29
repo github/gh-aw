@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 160" role="img" aria-labelledby="custom-agent-flow-title custom-agent-flow-desc">
+  <title id="custom-agent-flow-title">Creating a workflow with the skill</title>
+  <desc id="custom-agent-flow-desc">A creation prompt directs the agentic-workflows skill to write a workflow Markdown file, which is compiled into a lock file.</desc>
+  <defs>
+    <marker id="custom-agent-arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#59636e"/></marker>
+    <marker id="custom-agent-arrow-blue" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#0969da"/></marker>
+  </defs>
+  <rect width="760" height="160" fill="#ffffff"/>
+  <g fill="none" stroke-width="1">
+    <path d="M176 88 H204" stroke="#59636e" marker-end="url(#custom-agent-arrow)"/>
+    <path d="M372 88 H400" stroke="#59636e" marker-end="url(#custom-agent-arrow)"/>
+    <path d="M552 88 H584" stroke="#0969da" marker-end="url(#custom-agent-arrow-blue)"/>
+  </g>
+  <g font-family="Mona Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" text-anchor="middle">
+    <text x="568" y="32" font-size="12" fill="#0969da">compile</text>
+    <rect x="24" y="56" width="152" height="64" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="100" y="80" font-size="16" font-weight="600" fill="#1f2328">Creation prompt</text>
+    <text x="100" y="104" font-size="12" fill="#59636e">Describe the task</text>
+    <rect x="204" y="56" width="168" height="64" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="288" y="80" font-size="16" font-weight="600" fill="#1f2328">Skill</text>
+    <text x="288" y="104" font-size="12" fill="#59636e">agentic-workflows</text>
+    <rect x="400" y="56" width="152" height="64" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="476" y="80" font-size="16" font-weight="600" fill="#1f2328">Workflow .md</text>
+    <text x="476" y="104" font-size="12" fill="#59636e">Frontmatter + prompt</text>
+    <rect x="584" y="56" width="152" height="64" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="660" y="80" font-size="16" font-weight="600" fill="#1f2328">Lock file</text>
+    <text x="660" y="104" font-size="12" fill="#59636e">.lock.yml</text>
+  </g>
+</svg>

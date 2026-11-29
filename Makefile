@@ -326,7 +326,7 @@ check-cjs-syntax:
 
 .PHONY: test-js
 test-js: build-js test-workflow-tool-contracts
-	node --test scripts/pr-sous-chef.test.mjs
+	node --test scripts/pr-sous-chef.test.mjs scripts/probe-commit-signing.test.cjs
 	cd actions/setup/js && npm run test:js -- --no-file-parallelism
 	cd eslint-factory && npm test
 

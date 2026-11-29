@@ -139,10 +139,7 @@ The following workflow lock files have changes:
           update: vi.fn(),
         },
         git: {
-          getCommit: vi.fn(async () => ({ data: { tree: { sha: "base-tree-sha" } } })),
-          createBlob: vi.fn(async () => ({ data: { sha: "new-blob-sha" } })),
-          createTree: vi.fn(async () => ({ data: { sha: "new-tree-sha" } })),
-          createCommit: vi.fn(async () => ({ data: { sha: "verified-initial-commit", verification: { verified: true } } })),
+          createCommit: vi.fn(),
           createRef: vi.fn(),
         },
         repos: {
@@ -455,8 +452,17 @@ The following workflow lock files have changes:
       owner: "testowner",
       repo: "testrepo",
       ref: "refs/heads/aw/recompile-workflows",
-      sha: "verified-initial-commit",
+      sha: "base-head-sha",
     });
+    expect(mockGithub.graphql).toHaveBeenCalledWith(expect.stringContaining("createCommitOnBranch"), {
+      input: expect.objectContaining({
+        branch: { repositoryNameWithOwner: "testowner/testrepo", branchName: "aw/recompile-workflows" },
+        expectedHeadOid: "base-head-sha",
+      }),
+    });
+    expect(mockGithub.rest.git.createRef).toHaveBeenCalledBefore(mockGithub.graphql);
+    expect(mockGithub.graphql).toHaveBeenCalledBefore(mockGithub.rest.pulls.create);
+    expect(mockGithub.rest.git.createCommit).not.toHaveBeenCalled();
     expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
   });
 

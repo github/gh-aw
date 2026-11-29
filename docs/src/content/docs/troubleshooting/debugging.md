@@ -227,11 +227,11 @@ diagnosis; use the shared strategy's authorization and live gates before either.
 
 ### Inspecting Firewall Logs
 
-Workflow run artifacts include `sandbox/firewall/logs/access.log`. Each line shows allowed (`TCP_TUNNEL`) or blocked (`DENIED`) traffic:
+In workflow run artifacts, inspect `sandbox/firewall/logs/squid-logs/access.log`, or `sandbox/firewall/logs/access.log` when AWF writes directly to the configured proxy logs directory (including ARC DinD with the pinned AWF version). Each line shows allowed (`TCP_TUNNEL` or `TCP_MISS`) or blocked (`TCP_DENIED`) traffic:
 
 ```text
-TCP_TUNNEL/200 api.github.com:443
-DENIED CONNECT blocked-domain.com:443
+1760987995.312 172.30.0.20:55952 api.github.com:443 140.82.116.3:443 1.1 CONNECT 200 TCP_TUNNEL:HIER_DIRECT api.github.com:443 "-"
+1760987995.318 172.30.0.20:55960 blocked-domain.com:443 -:- 1.1 CONNECT 403 TCP_DENIED:HIER_NONE blocked-domain.com:443 "-"
 ```
 
 Or use the CLI: `gh aw logs my-workflow --firewall`, or `gh aw audit <run-id>` for combined firewall analysis.
