@@ -289,8 +289,6 @@ To record outcomes and cost without changing the router's pick, set `learning: o
 model: router
 model-routing:
   learning: observe
-tools:
-  repo-memory: true
 ```
 
 ### Engine Driver (`engine.driver:`)
