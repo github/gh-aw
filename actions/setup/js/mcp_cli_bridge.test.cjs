@@ -945,7 +945,7 @@ describe("mcp_cli_bridge.cjs", () => {
     const output = stdoutChunks.join("");
     expect(output).toContain("Stdin is also supported");
     expect(output).toContain("reads a JSON object");
-    expect(output).toContain("\\u0027");
+    expect(output).toContain("apostrophes as \\u0027, typed as exactly six characters: backslash, u, 0, 0, 2, 7");
     expect(output).not.toMatch(/\bjq\b|\bnode\b|printf|<<|payload\.json/);
     expect(output).toMatch(/Recommended:\nsafeoutputs add_comment '\{/);
   });
