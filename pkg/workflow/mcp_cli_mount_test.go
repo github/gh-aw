@@ -594,6 +594,10 @@ func TestDailyReadWorkflowsExposeCLITransport(t *testing.T) {
 				assert.Equal(t, "approved", data.Tools["github"].(map[string]any)["min-integrity"])
 				assert.Contains(t, data.Tools["github"].(map[string]any)["approval-labels"], "cookie")
 				assert.Contains(t, data.Tools["github"].(map[string]any)["approval-labels"], "community")
+				source, err := os.ReadFile(filepath.Join(workflowsDir, name+".md"))
+				require.NoError(t, err)
+				assert.Contains(t, string(source), "Omit the `fields` parameter from all four searches")
+				assert.Contains(t, string(source), "Report mandatory unreadable activity or steering comments with `report_incomplete`, not `noop`")
 			}
 		})
 	}
