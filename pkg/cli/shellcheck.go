@@ -464,7 +464,7 @@ func runShellcheckOnLockFilesAndResources(ctx context.Context, lockFiles []strin
 
 	allSteps, extractionErrors := collectShellcheckSteps(lockFiles, resources)
 	if len(allSteps) == 0 && len(extractionErrors) == 0 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running shellcheck on run steps (0 run steps found in lock files)"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running shellcheck on run steps (0 run steps found in lock files)"))
 		return nil
 	}
 
@@ -509,7 +509,7 @@ func collectShellcheckSteps(lockFiles []string, resources []workflow.ShellScript
 		lockSteps, err := extractRunStepsFromLockFile(lockFile)
 		if err != nil {
 			shellcheckLog.Printf("Failed to extract run steps from %s: %v", lockFile, err)
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage("shellcheck: could not parse "+filepath.Base(lockFile)+": "+err.Error()))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("shellcheck: could not parse "+filepath.Base(lockFile)+": "+err.Error()))
 			extractionErrors = append(extractionErrors, fmt.Errorf("shellcheck could not parse %s: %w", filepath.Base(lockFile), err))
 			continue
 		}
@@ -532,9 +532,9 @@ func collectShellcheckSteps(lockFiles []string, resources []workflow.ShellScript
 func runShellcheckOnSteps(ctx context.Context, allSteps []runStepInfo, lockFiles []string, verbose bool, strict bool, useDocker bool, extractionErrors []error) error {
 	shellcheckLog.Printf("Running shellcheck on %d run step resource(s) from %d lock file(s) (strict=%t, docker=%t)", len(allSteps), len(lockFiles), strict, useDocker)
 	if len(lockFiles) == 1 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running shellcheck on run steps in "+filepath.Base(lockFiles[0])))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running shellcheck on run steps in "+filepath.Base(lockFiles[0])))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("Running shellcheck on %d run step resources", len(allSteps))))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Running shellcheck on %d run step resources", len(allSteps))))
 	}
 	results := runShellcheckWorkers(ctx, allSteps, verbose, useDocker)
 	return reportShellcheckResultsWithErrors(ctx, allSteps, results, strict, extractionErrors)

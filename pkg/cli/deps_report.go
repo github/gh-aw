@@ -107,8 +107,8 @@ func DisplayDependencyReport(report *DependencyReport) {
 	fmt.Fprintln(os.Stderr, "")
 
 	// Summary section
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Summary"))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("-------"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Summary"))
+	fmt.Fprintln(os.Stderr, "-------")
 	fmt.Fprintf(os.Stderr, "Total dependencies: %d (%d direct, %d indirect)\n", report.TotalDeps, report.DirectDeps, report.IndirectDeps)
 
 	outdatedPercentage := 0.0

@@ -519,56 +519,59 @@ func displayDetailedToolInfo(info *parser.MCPServerInfo, toolName string) {
 	}
 
 	fmt.Fprintln(os.Stderr)
-	console.PrintSectionHeader("🛠️  Tool Details: " + foundTool.Name)
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("🛠️  Tool Details: "+foundTool.Name))
+	printField := func(label, value string) {
+		fmt.Fprintf(os.Stderr, "%s %s\n", console.FormatSectionHeader(label+":"), value)
+	}
 
 	// Display basic information
-	fmt.Fprintf(os.Stderr, "📋 **Name:** %s\n", foundTool.Name)
+	printField("📋 Name", foundTool.Name)
 
 	// Show title if available and different from name
 	if foundTool.Title != "" && foundTool.Title != foundTool.Name {
-		fmt.Fprintf(os.Stderr, "📄 **Title:** %s\n", foundTool.Title)
+		printField("📄 Title", foundTool.Title)
 	}
 	if foundTool.Annotations != nil && foundTool.Annotations.Title != "" && foundTool.Annotations.Title != foundTool.Name && foundTool.Annotations.Title != foundTool.Title {
-		fmt.Fprintf(os.Stderr, "📄 **Annotation Title:** %s\n", foundTool.Annotations.Title)
+		printField("📄 Annotation Title", foundTool.Annotations.Title)
 	}
 
-	fmt.Fprintf(os.Stderr, "📝 **Description:** %s\n", foundTool.Description)
+	printField("📝 Description", foundTool.Description)
 
 	// Display allowance status
 	if isAllowed {
-		fmt.Fprintf(os.Stderr, "✅ **Status:** Allowed\n")
+		printField("✅ Status", "Allowed")
 	} else {
-		fmt.Fprintf(os.Stderr, "🚫 **Status:** Not allowed (add to 'allowed' list in workflow frontmatter)\n")
+		printField("🚫 Status", "Not allowed (add to 'allowed' list in workflow frontmatter)")
 	}
 
 	// Display annotations if available
 	if foundTool.Annotations != nil {
 		fmt.Fprintln(os.Stderr)
-		console.PrintSectionHeader("⚙️  Tool Attributes")
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("⚙️  Tool Attributes"))
 
 		if foundTool.Annotations.ReadOnlyHint {
-			fmt.Fprintf(os.Stderr, "🔒 **Read-only:** This tool does not modify its environment\n")
+			printField("🔒 Read-only", "This tool does not modify its environment")
 		} else {
-			fmt.Fprintf(os.Stderr, "🔓 **Modifies environment:** This tool can make changes\n")
+			printField("🔓 Modifies environment", "This tool can make changes")
 		}
 
 		if foundTool.Annotations.IdempotentHint {
-			fmt.Fprintf(os.Stderr, "🔄 **Idempotent:** Calling with same arguments has no additional effect\n")
+			printField("🔄 Idempotent", "Calling with same arguments has no additional effect")
 		}
 
 		if foundTool.Annotations.DestructiveHint != nil {
 			if *foundTool.Annotations.DestructiveHint {
-				fmt.Fprintf(os.Stderr, "⚠️  **Destructive:** May perform destructive updates\n")
+				printField("⚠️  Destructive", "May perform destructive updates")
 			} else {
-				fmt.Fprintf(os.Stderr, "➕ **Additive:** Performs only additive updates\n")
+				printField("➕ Additive", "Performs only additive updates")
 			}
 		}
 
 		if foundTool.Annotations.OpenWorldHint != nil {
 			if *foundTool.Annotations.OpenWorldHint {
-				fmt.Fprintf(os.Stderr, "🌐 **Open world:** Interacts with external entities\n")
+				printField("🌐 Open world", "Interacts with external entities")
 			} else {
-				fmt.Fprintf(os.Stderr, "🏠 **Closed world:** Domain of interaction is closed\n")
+				printField("🏠 Closed world", "Domain of interaction is closed")
 			}
 		}
 	}
@@ -576,29 +579,29 @@ func displayDetailedToolInfo(info *parser.MCPServerInfo, toolName string) {
 	// Display input schema
 	if foundTool.InputSchema != nil {
 		fmt.Fprintln(os.Stderr)
-		console.PrintSectionHeader("📥 Input Schema")
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("📥 Input Schema"))
 		if schemaJSON, err := json.MarshalIndent(foundTool.InputSchema, "", "  "); err == nil {
-			fmt.Fprintf(os.Stderr, "```json\n%s\n```\n", string(schemaJSON))
+			fmt.Fprintln(os.Stderr, string(schemaJSON))
 		} else {
-			fmt.Fprintf(os.Stderr, "Error displaying input schema: %v\n", err)
+			fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("displaying input schema: %v", err)))
 		}
 	} else {
 		fmt.Fprintln(os.Stderr)
-		console.PrintInfoMessage("📥 No input schema defined")
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📥 No input schema defined"))
 	}
 
 	// Display output schema
 	if foundTool.OutputSchema != nil {
 		fmt.Fprintln(os.Stderr)
-		console.PrintSectionHeader("📤 Output Schema")
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("📤 Output Schema"))
 		if schemaJSON, err := json.MarshalIndent(foundTool.OutputSchema, "", "  "); err == nil {
-			fmt.Fprintf(os.Stderr, "```json\n%s\n```\n", string(schemaJSON))
+			fmt.Fprintln(os.Stderr, string(schemaJSON))
 		} else {
-			fmt.Fprintf(os.Stderr, "Error displaying output schema: %v\n", err)
+			fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("displaying output schema: %v", err)))
 		}
 	} else {
 		fmt.Fprintln(os.Stderr)
-		console.PrintInfoMessage("📤 No output schema defined")
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📤 No output schema defined"))
 	}
 
 	fmt.Fprintln(os.Stderr)

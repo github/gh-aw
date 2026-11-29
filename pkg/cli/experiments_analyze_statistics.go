@@ -815,7 +815,7 @@ func printExperimentMetadata(a ExperimentAnalysis) {
 func printVariantProgress(a ExperimentAnalysis) {
 	if a.MetricType != "" {
 		fmt.Fprintf(os.Stderr, "\n  %-20s %8s  %8s  %10s  %s\n", "Variant", "Assigned", "Observed", "Mean", "Progress")
-		fmt.Fprintf(os.Stderr, "  %s\n", strings.Repeat("─", 66))
+		fmt.Fprintln(os.Stderr, "  "+console.RenderRule("─", 66))
 		for _, v := range a.Variants {
 			progressStr := fmt.Sprintf("%d/%d", v.ObservationCount, v.MinSamples)
 			if v.BelowMinSamples {
@@ -830,7 +830,7 @@ func printVariantProgress(a ExperimentAnalysis) {
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "\n  %-20s %6s  %7s  %7s  %s\n", "Variant", "Count", "Obs%", "Exp%", "Progress")
-		fmt.Fprintf(os.Stderr, "  %s\n", strings.Repeat("─", 62))
+		fmt.Fprintln(os.Stderr, "  "+console.RenderRule("─", 62))
 		for _, v := range a.Variants {
 			progressStr := fmt.Sprintf("%d/%d", v.Count, v.MinSamples)
 			if v.BelowMinSamples {
