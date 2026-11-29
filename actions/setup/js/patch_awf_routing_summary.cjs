@@ -51,7 +51,7 @@ if (require.main === module) {
   try {
     patchAWFRoutingSummary(process.argv[2]);
   } catch (error) {
-    throw new Error(`routing summary config patch failed: ${getErrorMessage(error)}`);
+    throw new Error(`routing summary config patch failed: ${getErrorMessage(error)}`, { cause: error });
   }
 }
 
