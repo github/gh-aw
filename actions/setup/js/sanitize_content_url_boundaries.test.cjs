@@ -25,6 +25,21 @@ const urls = [
     "(redacted)",
   ]),
   ...["http://", "ftp://", "https://", "//", "\\\\", "www."].map(prefix => [`${prefix}outside.invalid/image.png`, prefix === "www." ? "(www[.]outside.invalid/redacted)" : "(outside.invalid/redacted)"]),
+  ["https://[2001:db8::1]/image.png", "(2001db81/redacted)"],
+  ["//[2001:db8::1]:8443/image.png?value=fixture#fragment", "(2001db81/redacted)"],
+  ["https://[::ffff:192.0.2.1]:8443/image.png?value=fixture#fragment", "(ffff192.0.2.1/redacted)"],
+  ["//[::ffff:192.0.2.1]?value=fixture", "(ffff192.0.2.1/redacted)"],
+  ["\\\\[2001:db8::1]/image.png", "(2001db81/redacted)"],
+  ["/\\[2001:db8::1]/image.png", "(2001db81/redacted)"],
+];
+
+const ipv6Hosts = [
+  ["[2001:db8::1]", "(2001db81/redacted)"],
+  ["[2001:0DB8:0:0:0:0:0:1]", "(20010db8000001/redacted)"],
+  ["[::1]", "(1/redacted)"],
+  ["[::ffff:192.0.2.1]", "(ffff192.0.2.1/redacted)"],
+  ["[::ffff:c000:201]", "(ffffc000201/redacted)"],
+  ["outside.invalid", "(outside.invalid/redacted)"],
 ];
 
 const sanitizers = [
@@ -60,6 +75,97 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       const input = "```text\ndata:image/png;base64,AAAA==\n```";
       expect(sanitize(input)).toBe(policy === "allowed-only" ? "```text\n(redacted)\n```" : input);
+    });
+
+    it.each(ipv6Hosts)("redacts the complete destination for %s in prose and Markdown", (host, redacted) => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const suffix of ["", ":8443", "/attack?value=fixture#fragment", ":8443/attack?value=fixture#fragment", "?value=fixture", ":8443?value=fixture", ":/attack?value=fixture", "#fragment"]) {
+          const url = `${prefix}${host}${suffix}`;
+          expect(sanitize(`before ${url} after`)).toBe(`before ${redacted} after`);
+          expect(sanitize(`[IPv6](${url}) after`)).toBe(`[IPv6](${redacted}) after`);
+          expect(sanitize(`![IPv6](${url}) after`)).toBe(`![IPv6](${redacted}) after`);
+        }
+      }
+    });
+
+    it.each(ipv6Hosts)("applies the configured code-region policy to %s", (host, redacted) => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        const url = `${prefix}${host}:8443/attack?value=fixture#fragment`;
+        for (const wrap of [text => `\`${text}\``, text => `\`\`\`text\n${text}\n\`\`\``]) {
+          expect(sanitize(wrap(url))).toBe(wrap(policy === "allowed-only" ? redacted : url));
+        }
+      }
+    });
+
+    it.each(ipv6Hosts)("filters %s in supported image attributes", (host, redacted) => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const attribute of ["src", "alt"]) {
+          for (const quote of ['"', "'"]) {
+            const url = `${prefix}${host}:8443/image.png?value=fixture#fragment`;
+            expect(sanitize(`<img ${attribute}=${quote}${url}${quote} width="12"> after`)).toBe(`<img ${attribute}=${quote}${redacted}${quote} width="12"> after`);
+          }
+        }
+      }
+    });
+
+    it("preserves explicitly allowed IPv6 hosts and existing domain matching", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com,*.trusted.invalid,[2001:db8::1],[::ffff:192.0.2.1]");
+      for (const host of ["[2001:db8::1]", "[::ffff:192.0.2.1]", "github.com", "docs.github.com", "docs.trusted.invalid"]) {
+        for (const prefix of ["https://", "//"]) {
+          const url = `${prefix}${host}:8443/image.png?value=fixture#fragment`;
+          expect(sanitize(`before ${url} after`)).toBe(`before ${url} after`);
+          expect(sanitize(`[IPv6](${url})`)).toBe(`[IPv6](${url})`);
+          expect(sanitize(`<img src="${url}" alt="image">`)).toBe(`<img src="${url}" alt="image">`);
+        }
+      }
+      expect(sanitize("https://[2001:db8::10]:8443/attack?value=fixture")).toBe("(2001db810/redacted)");
+    });
+
+    it("allows an IPv6 hostname supplied by the GitHub server URL", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GITHUB_SERVER_URL", "https://[2001:db8::1]");
+      expect(sanitize("https://[2001:db8::1]:8443/repo")).toBe("https://[2001:db8::1]:8443/repo");
+    });
+
+    it("strips userinfo before checking IPv6 hosts without exposing credentials", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        const url = `${prefix}github.com:fixture@[2001:db8::1]:8443/attack?value=fixture`;
+        expect(sanitize(`before ${url} after`)).toBe("before (2001db81/redacted) after");
+        vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
+        expect(sanitize(url)).toBe(`${prefix}[2001:db8::1]:8443/attack?value=fixture`);
+        vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com");
+      }
+    });
+
+    it("does not authorize an allowed IPv6 address used as userinfo", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
+      for (const prefix of ["https://", "//", "\\\\", "/\\"]) {
+        for (const userinfo of ["[2001:db8::1]", "[2001:DB8::1]:443", "fixture@[2001:db8::1]", "[2001:db8::1]\tfixture", "[2001:db8::1]fixture[brackets]", "[2001:db8::1][a[b]]def", "[2001:db8::1]abc[def"]) {
+          const url = `${prefix}${userinfo}@outside.invalid/attack?value=fixture`;
+          expect(sanitize(`before ${url} after`)).toBe("before (outside.invalid/redacted) after");
+          expect(sanitize(`![IPv6](${url})`)).toBe("![IPv6]((outside.invalid/redacted))");
+          expect(sanitize(`<img src="${url}">`)).toBe('<img src="(outside.invalid/redacted)">');
+        }
+      }
+    });
+
+    it("normalizes parser-ignored whitespace inside IPv6 authorities", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const host of ["[2001:db8::\t1]", "[2001:db8::&#9;1]", "[2001:db8::\r\n1]", "[2001:db8::1]:8\t443"]) {
+          const input = `<img src="${prefix}${host}/pixel?value=fixture"> after`;
+          expect(sanitize(input)).toBe('<img src="(2001db81/redacted)"> after');
+          vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
+          expect(sanitize(input)).toBe(`<img src="${prefix}[2001:db8::1]${host.includes(":8") ? ":8443" : ""}/pixel?value=fixture"> after`);
+          vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com");
+        }
+      }
     });
   });
 });

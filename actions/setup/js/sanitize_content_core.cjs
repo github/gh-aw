@@ -241,8 +241,9 @@ const URL_START_DELIMITERS = "[\\s([{\"'<=,>|`]";
  * global scan resumed past the second URL's scheme and never stripped its
  * userinfo — leaving the spoofed host to be read as the allowlisted github.com.
  * The same applied to adjacent markdown images "![a](//x.com)![b](//host@evil)".
+ * Square brackets remain part of the authority for IPv6 and arbitrary userinfo.
  */
-const URL_AUTHORITY_CHAR = "[^\\s/?#,()<>[\\]{}\"'`|\\\\]";
+const URL_AUTHORITY_CHAR = "[^\\s/?#,()<>{}\"'`|\\\\]";
 
 /**
  * Remove the ASCII tab, CR and LF characters that URL parsers discard.
@@ -297,15 +298,14 @@ function stripUrlUserinfo(s) {
   // Tab/CR/LF are allowed *inside* the authority and then discarded, because
   // URL parsers discard them too: without this, "https://github.com\tA@evil.com/"
   // would present an authority of just the allowlisted "github.com" to the
-  // filter while a browser fetches evil.com. Tolerating them is safe because a
-  // rewrite only happens when the cleaned authority contains "@" — so an
-  // ordinary host that merely happens to be followed by a newline and more
-  // prose is left untouched.
+  // filter while a browser fetches evil.com. Rewrite userinfo and complete
+  // bracketed IPv6 authorities, but leave an ordinary host followed by a
+  // newline and more prose untouched.
   const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)((?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
   return s.replace(schemeUserinfoRegex, (match, scheme, authority) => {
     const cleaned = stripUrlIgnorableWhitespace(authority);
     const at = cleaned.lastIndexOf("@");
-    if (at === -1) return match;
+    if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? scheme + cleaned : match;
     return scheme + cleaned.slice(at + 1);
   });
 }
@@ -337,7 +337,7 @@ function stripProtocolRelativeUserinfo(s) {
   return s.replace(protoRelativeUserinfoRegex, (match, prefix, _slashes, authority) => {
     const cleaned = stripUrlIgnorableWhitespace(authority);
     const at = cleaned.lastIndexOf("@");
-    if (at === -1) return match;
+    if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? prefix + "//" + cleaned : match;
     return prefix + "//" + cleaned.slice(at + 1);
   });
 }
@@ -457,7 +457,7 @@ function sanitizeUrlDomains(s, allowed) {
   // 3. Allow optional port (:8080)
   // 4. Allow optional path and query string (but not trailing commas/periods)
   // 5. Stop before another https:// URL in query params (using negative lookahead)
-  const httpsUrlRegex = /https:\/\/([\w.-]+(?::\d+)?)(\/(?:(?!https:\/\/)[^\s,"'<>])*)?/gi;
+  const httpsUrlRegex = /https:\/\/((?:\[[a-f0-9:.]+\]|[\w.-]+)(?::\d*)?)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
 
   /**
    * Shared domain-allowlist check and redaction logic.
@@ -467,12 +467,22 @@ function sanitizeUrlDomains(s, allowed) {
    */
   function applyDomainFilter(match, hostnameWithPort) {
     // Extract just the hostname (remove port if present)
-    const hostname = hostnameWithPort.split(":")[0].toLowerCase();
+    const hostname = hostnameWithPort.replace(/:\d*$/, "").toLowerCase();
 
     // Check if domain is in the allowed list or is a subdomain of an allowed domain
     if (isHostnameAllowed(hostname)) {
       return match; // Keep the full URL as-is
     } else {
+      // Keep unbalanced closing Markdown parentheses outside the redacted URL.
+      const opening = (match.match(/\(/g) || []).length;
+      let closing = (match.match(/\)/g) || []).length;
+      let end = match.length;
+      while (closing > opening && match[end - 1] === ")") {
+        end--;
+        closing--;
+      }
+      const suffix = match.slice(end);
+
       // Redact the domain but preserve the protocol and structure for debugging
       // A redacted www. hostname must not itself become a GFM autolink.
       const sanitized = sanitizeDomainName(hostname).replace(/^www\./i, "www[.]");
@@ -480,7 +490,7 @@ function sanitizeUrlDomains(s, allowed) {
       core.info(`Redacted URL: ${truncated}`);
       addRedactedDomain(hostname);
       // Return sanitized domain format
-      return sanitized ? `(${sanitized}/redacted)` : "(redacted)";
+      return (sanitized ? `(${sanitized}/redacted)` : "(redacted)") + suffix;
     }
   }
 
@@ -558,7 +568,7 @@ function sanitizeUrlDomains(s, allowed) {
   //   2: separator (// or a backslash variant)
   //   3: hostname (and optional port)
   //   4: optional path
-  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})([\\w.-]+(?::\\d+)?)((?:/(?:(?![/\\\\]{2})[^\\s,"'<>])*)?)`, "gi");
+  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:\\[[a-f0-9:.]+\\]|[\\w.-]+)(?::\\d*)?)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
   s = s.replace(protoRelativeUrlRegex, (match, prefix, _separator, hostnameWithPort, path = "") => {
     // Normalize the separator to "//" so a backslash form can never survive as
