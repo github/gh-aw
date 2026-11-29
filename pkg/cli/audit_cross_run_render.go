@@ -398,7 +398,7 @@ func renderPrettyErrorTrend(report *CrossRunAuditReport) {
 	if et.TotalErrors == 0 && et.TotalWarnings == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Error Trend"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Error Trend"))
 	fmt.Fprintf(os.Stderr, "  Runs with errors:  %d/%d (%.0f%%)\n",
 		et.RunsWithErrors, report.RunsAnalyzed,
 		safePercent(et.RunsWithErrors, report.RunsAnalyzed))

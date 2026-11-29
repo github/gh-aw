@@ -107,7 +107,7 @@ func (c *Compiler) validatePythonPackagesWithPip(packages []string, packageType 
 		} else {
 			pipValidationLog.Printf("Package validated successfully: %s", pkg)
 			if c.verbose {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("✓ %s package validated: %s", packageType, pkg)))
+				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("%s package validated: %s", packageType, pkg)))
 			}
 		}
 	}
@@ -265,7 +265,7 @@ func (c *Compiler) validateUvPackagesWithExecutable(packages []string, uvPath st
 			// Package not installed, try to check if it's available
 			errors = append(errors, fmt.Sprintf("uv package '%s' validation requires network access or local cache", pkg))
 		} else if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("✓ uv package validated: "+pkg))
+			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("uv package validated: "+pkg))
 		}
 	}
 

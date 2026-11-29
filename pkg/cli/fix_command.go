@@ -184,7 +184,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 
 		fixed, appliedFixes, err := processWorkflowFileWithInfo(file, codemods, write, verbose)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatErrorMessage(fmt.Sprintf("Error processing %s: %v", filepath.Base(file), err)))
+			fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("Error processing %s: %v", filepath.Base(file), err)))
 			var guidedErr *GuidedError
 			if errors.As(err, &guidedErr) {
 				totalGuidedErrors++
@@ -221,11 +221,11 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 
 		if err := ensureAgenticWorkflowsDispatcher(ctx, verbose, false, write); err != nil {
 			fixLog.Printf("Failed to update dispatcher skill: %v", err)
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(fmt.Sprintf("Failed to update dispatcher skill: %v", err)))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to update dispatcher skill: %v", err)))
 		}
 		if err := ensureAgenticWorkflowsAgent(verbose, write); err != nil {
 			fixLog.Printf("Failed to update agentic workflows custom agent: %v", err)
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(fmt.Sprintf("Failed to update agentic workflows custom agent: %v", err)))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to update agentic workflows custom agent: %v", err)))
 		}
 	}
 
@@ -234,7 +234,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 		fixLog.Print("Cleaning up old template files")
 		if err := deleteOldTemplateFiles(verbose); err != nil {
 			fixLog.Printf("Failed to delete old template files: %v", err)
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(fmt.Sprintf("Failed to delete old template files: %v", err)))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to delete old template files: %v", err)))
 		}
 	}
 
@@ -243,7 +243,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 		fixLog.Print("Deleting old agent files")
 		if err := deleteLegacyAgentFiles(verbose); err != nil {
 			fixLog.Printf("Failed to delete old agent files: %v", err)
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(fmt.Sprintf("Failed to delete old agent files: %v", err)))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to delete old agent files: %v", err)))
 		}
 	}
 
@@ -254,15 +254,15 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 		if write {
 			if err := os.Remove(schemaPath); err != nil {
 				fixLog.Printf("Failed to delete schema file: %v", err)
-				fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(fmt.Sprintf("Failed to delete deprecated schema file: %v", err)))
+				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to delete deprecated schema file: %v", err)))
 			} else {
 				fixLog.Print("Deleted deprecated schema file")
 				if verbose {
-					fmt.Fprintf(os.Stderr, "%s\n", console.FormatSuccessMessage("Deleted deprecated .github/aw/schemas/agentic-workflow.json"))
+					fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Deleted deprecated .github/aw/schemas/agentic-workflow.json"))
 				}
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Would delete deprecated .github/aw/schemas/agentic-workflow.json"))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Would delete deprecated .github/aw/schemas/agentic-workflow.json"))
 		}
 	}
 
@@ -270,14 +270,14 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 	fmt.Fprintln(os.Stderr, "")
 	if write {
 		if totalFixed > 0 {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatSuccessMessage(fmt.Sprintf("Applied fixes to %d of %d workflow files", totalFixed, totalFiles)))
+			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("Applied fixes to %d of %d workflow files", totalFixed, totalFiles)))
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Run gh aw compile --strict to check for remaining errors."))
 		} else if totalGuidedErrors == 0 && totalProcessingErrors == 0 {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("No fixes needed"))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No fixes needed"))
 		}
 	} else {
 		if totalFixed > 0 {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("Would fix %d of %d workflow files", totalFixed, totalFiles)))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Would fix %d of %d workflow files", totalFixed, totalFiles)))
 			fmt.Fprintln(os.Stderr, "")
 
 			// Output as agent prompt
@@ -291,7 +291,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 				fmt.Fprintf(os.Stderr, "  gh aw fix %s --write\n", strings.TrimSuffix(filepath.ToSlash(wf.File), ".md"))
 			}
 		} else if totalGuidedErrors == 0 && totalProcessingErrors == 0 {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("No workflow fixes needed"))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No workflow fixes needed"))
 		}
 	}
 
@@ -300,7 +300,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 		if totalGuidedErrors > 1 {
 			pluralSuffix = "files need"
 		}
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatErrorMessage(fmt.Sprintf("%d %s a manual fix", totalGuidedErrors, pluralSuffix)))
+		fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("%d %s a manual fix", totalGuidedErrors, pluralSuffix)))
 		return &ExitCodeError{Code: 2}
 	}
 
@@ -335,7 +335,7 @@ func processWorkflowFileWithInfo(filePath string, codemods []Codemod, write bool
 	// If no changes, report and return
 	if len(appliedCodemods) == 0 {
 		if verbose {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("  %s - no fixes needed", filepath.Base(filePath))))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("  %s - no fixes needed", filepath.Base(filePath))))
 		}
 		return false, nil, nil
 	}
@@ -352,14 +352,14 @@ func processWorkflowFileWithInfo(filePath string, codemods []Codemod, write bool
 			return false, nil, fmt.Errorf("failed to scaffold shared Serena workflow: %w", err)
 		}
 
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatSuccessMessage(fileName))
+		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fileName))
 		for _, codemodName := range appliedCodemods {
-			fmt.Fprintf(os.Stderr, "    • %s\n", codemodName)
+			fmt.Fprintln(os.Stderr, "  "+console.FormatListItem(codemodName))
 		}
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(""+fileName))
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(""+fileName))
 		for _, codemodName := range appliedCodemods {
-			fmt.Fprintf(os.Stderr, "    • %s\n", codemodName)
+			fmt.Fprintln(os.Stderr, "  "+console.FormatListItem(codemodName))
 		}
 	}
 
@@ -469,7 +469,7 @@ func scaffoldSerenaSharedWorkflowIfNeeded(filePath string, appliedCodemods []str
 	}
 
 	if verbose {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Scaffolded "+serenaPath))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Scaffolded "+serenaPath))
 	}
 
 	return nil

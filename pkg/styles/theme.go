@@ -34,17 +34,13 @@
 //
 // # Usage Example
 //
-//	import "github.com/github/gh-aw/pkg/styles"
+//	import "github.com/github/gh-aw/pkg/console"
 //
-//	// Using pre-configured styles
-//	fmt.Println(styles.Error.Render("Something went wrong"))
-//	fmt.Println(styles.Success.Render("Operation completed"))
+//	// Console formatters respect the destination terminal and color settings.
+//	fmt.Fprintln(os.Stderr, console.FormatErrorMessage("Something went wrong"))
+//	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Operation completed"))
 //
-//	// Using color constants for custom styles
-//	customStyle := lipgloss.NewStyle().
-//		Foreground(styles.ColorInfo).
-//		Bold(true)
-//	fmt.Println(customStyle.Render("Custom styled text"))
+// Use the color constants for custom styles only with destination-aware rendering.
 package styles
 
 import (

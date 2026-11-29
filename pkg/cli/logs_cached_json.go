@@ -141,7 +141,7 @@ func loadCachedLogsJSONL(path string) (*cachedLogsJSONLCache, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf(
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf(
 		"Found cached logs JSONL file: %s (lines=%d, runs=%d, workflow_run_lists=%d)",
 		path, recordCount, len(cache.runs), len(cache.workflowRunLists),
 	)))

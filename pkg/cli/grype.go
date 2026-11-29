@@ -177,14 +177,14 @@ func runGrypeOnLockFiles(lockFiles []string, verbose bool, strict bool) error {
 	images := collectContainerImagesFromLockFiles(lockFiles)
 	if len(images) == 0 {
 		grypeLog.Print("No container images found in lock files")
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running grype vulnerability scanner (0 container images found in lock files)"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running grype vulnerability scanner (0 container images found in lock files)"))
 		return nil
 	}
 
 	if len(images) == 1 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running grype vulnerability scanner on 1 container image"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running grype vulnerability scanner on 1 container image"))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(
 			fmt.Sprintf("Running grype vulnerability scanner on %d container images", len(images))))
 	}
 

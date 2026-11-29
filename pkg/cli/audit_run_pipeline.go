@@ -589,7 +589,7 @@ func shouldSkipForEvals(ctx context.Context, cfg auditRunConfig, run WorkflowRun
 	}
 	auditLog.Printf("Skipping run %d: no evals results found (filtered by --evals)", cfg.runID)
 	if cfg.verbose {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("Skipping run %d: workflow does not have evals results (filtered by --evals)", cfg.runID)))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Skipping run %d: workflow does not have evals results (filtered by --evals)", cfg.runID)))
 	}
 	return true
 }
