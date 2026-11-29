@@ -694,12 +694,12 @@ describe("parse_token_usage", () => {
         fs.writeFileSync(selectionPath, selectionContent);
       }
 
-      function expectRoutingAndUsage() {
+      function expectRoutingAndUsage(requestedModel = "auto") {
         for (const relative of ["aw_info.json", "agent/aw_info.json", "runtime/aw_info.json"]) {
           expect(JSON.parse(originalReadFileSync(path.join(tmpDir, relative), "utf8"))).toMatchObject({
             engine_id: "copilot",
             model: "gpt-5.6-luna",
-            requested_model: "auto",
+            requested_model: requestedModel,
             model_routing: { status: "selected", wire_model: "gpt-5.6-luna", effort: "max", endpoint: "/responses" },
           });
         }
@@ -717,7 +717,7 @@ describe("parse_token_usage", () => {
       }
 
       test.each([
-        ["the real empty configured_model record", realSelection, "Invalid Copilot model selection"],
+        ["a malformed configured_model", JSON.stringify({ ...JSON.parse(realSelection), configured_model: "model -->" }), "Invalid Copilot model selection"],
         ["an empty file", "", "Unexpected end of JSON input"],
         ["malformed JSON", "{", "JSON"],
       ])("records routing and usage when Copilot model selection persistence fails (%s)", async (_name, selectionContent, diagnostic) => {
@@ -734,17 +734,20 @@ describe("parse_token_usage", () => {
         }
       });
 
-      test("persists the corrected routed selection with routing and usage", async () => {
-        setupRoutedRun(JSON.stringify({ ...JSON.parse(realSelection), configured_model: "auto" }));
+      test.each([
+        ["the real empty configured_model record", realSelection, "", "gpt-5.6-luna"],
+        ["a configured model", JSON.stringify({ ...JSON.parse(realSelection), configured_model: "auto" }), "auto", "auto"],
+      ])("persists %s with routing and usage", async (_name, selectionContent, configuredModel, requestedModel) => {
+        setupRoutedRun(selectionContent);
 
         await main();
 
         expect(mockCore.setFailed).not.toHaveBeenCalled();
-        expectRoutingAndUsage();
+        expectRoutingAndUsage(requestedModel);
         for (const relative of ["aw_info.json", "agent/aw_info.json", "runtime/aw_info.json"]) {
           expect(JSON.parse(originalReadFileSync(path.join(tmpDir, relative), "utf8")).model_selection).toEqual({
             status: "observed",
-            configured_model: "auto",
+            configured_model: configuredModel,
             resolved_model: "gpt-5.6-luna",
             effective_model: "gpt-5.6-luna",
           });
