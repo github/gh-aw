@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -9,7 +10,7 @@ import (
 
 var copilotInstallerLog = logger.New("workflow:copilot_installer")
 
-func generateCopilotInstallerSteps(version, stepName string, rootless bool, compiledVersion, copilotMinVersion, guestLibc, checksumsSHA256 string) []GitHubActionStep {
+func generateCopilotInstallerSteps(version, stepName string, rootless bool, compiledVersion, copilotMinVersion, guestLibc, checksumsSHA256 string, cooldownDays ...int) []GitHubActionStep {
 	preferToolcache := false
 	if checksumsSHA256 == "" && (version == "" || strings.TrimPrefix(version, "v") == string(constants.DefaultCopilotVersion)) {
 		if version == "" {
@@ -30,9 +31,9 @@ func generateCopilotInstallerSteps(version, stepName string, rootless bool, comp
 	if preferToolcache {
 		installerFlags += " --prefer-toolcache"
 	}
-	// Keep the legacy zero flag so existing lock files stay stable and older
-	// setup actions, which still enforce cooldown at runtime, skip that check.
-	installerFlags += " --cooldown-days 0"
+	if len(cooldownDays) > 0 {
+		installerFlags += fmt.Sprintf(" --cooldown-days %d", copilotRuntimeCooldownDays(version, cooldownDays[0]))
+	}
 
 	// Use the install_copilot_cli.sh script from actions/setup/sh
 	// This script includes retry logic for robustness against transient network failures.
@@ -40,8 +41,7 @@ func generateCopilotInstallerSteps(version, stepName string, rootless bool, comp
 	//
 	// GH_HOST is pinned to github.com at the step level to prevent any workflow-level
 	// env.GH_HOST (common on GHES deployments) from leaking into this step and
-	// changing the legacy installer environment. The installer does not use the
-	// workflow token; retain the existing step shape to avoid lock-file churn.
+	// interfering with the Copilot CLI install/auth path, which requires github.com.
 	if ExpressionPattern.MatchString(version) {
 		// Version is a GitHub Actions expression (e.g. ${{ inputs.engine-version }}).
 		// Pass it via an env var instead of direct shell interpolation to prevent injection.
@@ -70,6 +70,15 @@ func generateCopilotInstallerSteps(version, stepName string, rootless bool, comp
 	stepLines = appendCopilotInstallerVersionEnv(stepLines, "", copilotMinVersion, guestLibc)
 
 	return []GitHubActionStep{GitHubActionStep(stepLines)}
+}
+
+func copilotRuntimeCooldownDays(version string, days int) int {
+	// Literal releases are checked during compilation, never with a runner's
+	// potentially enterprise-scoped GitHub token. Dynamic versions retain runtime policy.
+	if literalEngineReleaseVersion(version) {
+		return 0
+	}
+	return days
 }
 
 func appendCopilotInstallerVersionEnv(stepLines []string, compiledVersion, copilotMinVersion, guestLibc string) []string {

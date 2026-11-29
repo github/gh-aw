@@ -404,10 +404,15 @@ func TestEngineReleaseCooldownNetworkSafety(t *testing.T) {
 }
 
 func TestCopilotCooldownCompileTimeOnly(t *testing.T) {
-	for _, version := range []string{"", "v1.2.3", "1.2.3", "latest", "${{ inputs.version }}"} {
-		steps := stepsToString(generateCopilotInstallerSteps(version, "Install Copilot", false, "", "", "", testEngineChecksumsPin))
-		assert.Contains(t, steps, "--cooldown-days 0")
-		assert.Contains(t, steps, "--checksums-sha256 "+testEngineChecksumsPin)
+	for _, test := range []struct {
+		version string
+		days    string
+	}{{"v1.2.3", "0"}, {"1.2.3", "0"}, {"latest", "7"}, {"${{ inputs.version }}", "7"}} {
+		t.Run(test.version, func(t *testing.T) {
+			steps := stepsToString(generateCopilotInstallerSteps(test.version, "Install Copilot", false, "", "", "", testEngineChecksumsPin, 7))
+			assert.Contains(t, steps, "--cooldown-days "+test.days)
+			assert.Contains(t, steps, "--checksums-sha256 "+testEngineChecksumsPin)
+		})
 	}
 }
 
@@ -507,7 +512,9 @@ func TestCompileEngineReleaseCooldownLiteral(t *testing.T) {
 
 			// The same young release is allowed when the workflow explicitly
 			// opts out, with strict mode still enabled.
+			require.Contains(t, content, "network: defaults\n")
 			content = strings.Replace(content, "network: defaults\n", "strict: true\nnetwork: defaults\n", 1)
+			require.Contains(t, content, "  version: 1.2.3\n")
 			content = strings.Replace(content, "  version: 1.2.3\n", "  version: 1.2.3\n  cooldown: 0\n", 1)
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 			require.NoError(t, c.CompileWorkflow(path))

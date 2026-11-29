@@ -255,7 +255,7 @@ Per-skill credentials under `skills[].github-app` are independent of this fallba
 
 Specifies which AI engine interprets the markdown section. See [AI Engines](/gh-aw/reference/engines/) for details.
 
-Set `engine.cooldown: 0` to disable the [engine release-age check](/gh-aw/reference/engines/#engine-release-age-cooldown), even in strict mode. The Copilot CLI installer does not check release age at runtime, so `*.ghe.com` workflows do not need this override.
+Set `engine.cooldown: 0` to disable the [engine release-age check](/gh-aw/reference/engines/#engine-release-age-cooldown), even in strict mode. Literal Copilot versions do not need this override on `*.ghe.com` because their release-age check runs at compile time.
 
 ```yaml wrap
 engine: copilot
