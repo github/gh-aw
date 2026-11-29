@@ -273,11 +273,19 @@ function cleanUrlAuthority(authority) {
   const at = cleaned.lastIndexOf("@");
   if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? cleaned : null;
   if (cleaned.startsWith("[")) {
+    const opening = (cleaned.match(/\(/g) || []).length;
+    let closing = (cleaned.match(/\)/g) || []).length;
+    let end = cleaned.length;
+    while (closing > opening && cleaned[end - 1] === ")") {
+      end--;
+      closing--;
+    }
     try {
-      return new URL(`https://${cleaned}`).host;
+      return new URL(`https://${cleaned.slice(0, end)}`).host + cleaned.slice(end);
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
-      return null;
+      // Never leave an IPv6-looking userinfo prefix available for authorization.
+      return cleaned.slice(at + 1);
     }
   }
   return cleaned.slice(at + 1);

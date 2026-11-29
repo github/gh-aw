@@ -158,11 +158,29 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
           "[2001:db8::1](fixture)",
           "[2001:db8::1]{fixture}",
         ]) {
-          const url = `${prefix}${userinfo}@outside.invalid/attack?value=fixture`;
-          expect(sanitize(`before ${url} after`)).toBe("before (outside.invalid/redacted) after");
-          expect(sanitize(`![IPv6](${url})`)).toBe("![IPv6]((outside.invalid/redacted))");
-          expect(sanitize(`<img src="${url}">`)).toBe('<img src="(outside.invalid/redacted)">');
-          expect(sanitize(`<img src=${url}>`)).toBe("<img src=(outside.invalid/redacted)>");
+          for (const suffix of ["", ":8443", "/attack?value=fixture", ":8443/attack?value=fixture"]) {
+            const url = `${prefix}${userinfo}@outside.invalid${suffix}`;
+            expect(sanitize(`before ${url} after`)).toBe("before (outside.invalid/redacted) after");
+            expect(sanitize(`![IPv6](${url})`)).toBe("![IPv6]((outside.invalid/redacted))");
+            expect(sanitize(`<img src="${url}">`)).toBe('<img src="(outside.invalid/redacted)">');
+            expect(sanitize(`<img src=${url}>`)).toBe("<img src=(outside.invalid/redacted)>");
+          }
+        }
+      }
+    });
+
+    it("checks IPv6 destinations after userinfo in pathless Markdown URLs", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
+      for (const prefix of ["https://", "//"]) {
+        for (const [host, redacted] of [
+          ["[2001:db8::2]", "(2001db82/redacted)"],
+          ["%6futside.invalid", "(outside.invalid/redacted)"],
+          ["[abcd]", "(abcd/redacted)"],
+        ]) {
+          for (const port of ["", ":8443"]) {
+            expect(sanitize(`![IPv6](${prefix}[2001:db8::1]fixture@${host}${port})`)).toBe(`![IPv6](${redacted})`);
+          }
         }
       }
     });
