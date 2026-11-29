@@ -159,6 +159,7 @@ This is a test workflow.
 }
 
 func TestMCPAddTransportFlagDescriptionUsesLowercaseValues(t *testing.T) {
+	t.Parallel()
 	cmd := NewMCPAddSubcommand()
 	transportFlag := cmd.Flags().Lookup("transport")
 	if transportFlag == nil {
@@ -493,6 +494,7 @@ func TestCreateMCPToolConfig_StdioTransport(t *testing.T) {
 }
 
 func TestCreateMCPToolConfig_PreferredTransport(t *testing.T) {
+	t.Parallel()
 	server := &MCPRegistryServerForProcessing{
 		Name:      "io.github.example/test-server",
 		Transport: "stdio",
@@ -573,6 +575,7 @@ func TestListAvailableServers(t *testing.T) {
 }
 
 func TestCleanMCPToolID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -622,6 +625,7 @@ func TestCleanMCPToolID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := stringutil.SanitizeToolID(tt.input)
 			if result != tt.expected {
 				t.Errorf("stringutil.SanitizeToolID(%s) = %s, expected %s", tt.input, result, tt.expected)
