@@ -1,6 +1,36 @@
 {
-  "last_updated": "2026-11-28",
+  "last_updated": "2026-11-29",
   "pending_tasks": [
+    {
+      "file": "pkg/workflow/strict_mode_env_validation.go",
+      "created": "2026-11-29",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-11-29 discussion. engine.env strict error (line 216) claims exclusion 'when that version is in use', but no AWF version check runs in validateEnvSecretsSection, so non-allowlisted engine.env secrets fail at every version. Append the sorted allowed keys after 'Found: %s.' so tests at env_secrets_validation_test.go:843/859/874 still pass. Removing the version clause needs a test edit in env_secrets_validation_test.go (follow-up). Verified by code reading only"
+    },
+    {
+      "file": "docs/src/content/docs/gallery/automated-pr-review.md",
+      "created": "2026-11-29",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-11-29 discussion. Frontmatter declares submit-pull-request-review (lines 25-26) but prose (line 36) omits it and says 'Both are safe outputs'. reference/safe-outputs-pull-requests.md:369/:385 says buffered inline comments publish only via submit-pull-request-review. Add the submit step and fix the count. Docs-only change"
+    },
+    {
+      "file": ".github/workflows/necromancer.md",
+      "created": "2026-11-29",
+      "status": "pending",
+      "issue": "run-success (line 51)'fortified this PR with fresh regression coverage' fires on the noop path (step 7 allows noop). Same root cause as q.md, spec-librarian, cloclo, dev-hawk, smoke-agent-public-approved, technical-doc-writer; shared fix belongs in notify_comment_error.cjs:303-307. Recompile after any .md change"
+    },
+    {
+      "file": ".github/workflows/technical-doc-writer.md",
+      "created": "2026-11-29",
+      "status": "pending",
+      "issue": "run-success (line 48) 'Documentation complete! ... has written the docs' fires on the no-PR path (prompt step 5: create a PR only when changes exist). Same shared root cause as necromancer.md. Persona tone is intentional. Recompile after any .md change"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "created": "2026-11-29",
+      "status": "pending",
+      "issue": "gh aw run Long help (lines 314-330) never says where the dispatched run appears or how to follow it; root help lists 'logs' and 'audit' for this. --ref usage (line 967) 'requires default-branch registration' is jargon, and main_help_text_test.go:35 asserts it, so keep that substring if changed"
+    },
     {
       "file": "docs/src/content/docs/reference/serena.md",
       "created": "2026-11-26",

@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-29",
+  "run_id": "46274278711",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/gallery/automated-pr-review.md"
+    ],
+    "cli": [
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/technical-doc-writer.md",
+      ".github/workflows/necromancer.md"
+    ],
+    "validation": [
+      "pkg/workflow/strict_mode_env_validation.go"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "strict_mode_env_validation.go: the engine.env strict error (line 216) names the sandbox exclusion mechanism and links the reference, and the warning path (lines 228-231) gives the AWF version it depends on",
+    "automated-pr-review.md: the starter is one command (line 8) and the example shows read-only permissions plus safe-output limits (lines 16-26)",
+    "gh aw run help: the Examples block covers 11 invocations and --dry-run states what still runs (compile, enable, push)"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "pkg/workflow/strict_mode_env_validation.go",
+      "priority": "high",
+      "issue": "engine.env strict error (line 216) says the secret is excluded 'when that version is in use', but validateEnvSecretsSection has no AWF version check, so any non-allowlisted engine.env secret fails at every AWF version (code reading; not executed). The remedy 'Use engine-specific secret configuration instead' does not name the allowed keys, which are already computed in this file (allowedEnvVarKeys). Append the sorted allowed keys after 'Found: %s.' so asserted substrings in env_secrets_validation_test.go:843/859/874 still match. The version-dependent clause needs a test change in another file, so it is a follow-up."
+    },
+    {
+      "file": "docs/src/content/docs/gallery/automated-pr-review.md",
+      "priority": "high",
+      "issue": "Frontmatter declares submit-pull-request-review (lines 25-26), but prose (line 36) names only add-comment and create-pull-request-review-comment and says 'Both are safe outputs'. reference/safe-outputs-pull-requests.md:369 and :385 say buffered inline comments publish only through submit-pull-request-review. A reader following the prose may drop the submit step. No engine or secret prerequisite is stated (no engine: line in the snippet)."
+    }
+  ],
+  "tasks_proposed": [
+    "pkg/workflow/strict_mode_env_validation.go",
+    "docs/src/content/docs/gallery/automated-pr-review.md"
+  ],
+  "unverified": [
+    "The engine.env strict error is version-independent: from code reading of compiler_orchestrator_engine.go:223 and strict_mode_env_validation.go:211-219; no Go test was run",
+    "Allowed key set for copilot: getEngineBaseEnvVarKeys output not enumerated; COPILOT_GITHUB_TOKEN is the only key shown in tests",
+    "Whether add-comment posts a conversation comment separate from the review was not verified"
+  ],
+  "caveats": "No repository files were edited, no tests were run, and no workflows were compiled or dispatched. experiments-broker-specification.md was not reviewed this run. The reporting skill file (.claude/skills/reporting.md) was read directly; the Skill tool returned 'Unknown skill: reporting'."
+}
