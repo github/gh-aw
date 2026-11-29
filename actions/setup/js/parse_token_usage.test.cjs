@@ -717,7 +717,6 @@ describe("parse_token_usage", () => {
       }
 
       test.each([
-        ["the real empty configured_model record", realSelection, "Invalid Copilot model selection"],
         ["an empty file", "", "Unexpected end of JSON input"],
         ["malformed JSON", "{", "JSON"],
       ])("records routing and usage when Copilot model selection persistence fails (%s)", async (_name, selectionContent, diagnostic) => {
@@ -734,8 +733,8 @@ describe("parse_token_usage", () => {
         }
       });
 
-      test("persists the corrected routed selection with routing and usage", async () => {
-        setupRoutedRun(JSON.stringify({ ...JSON.parse(realSelection), configured_model: "auto" }));
+      test.each(["", "auto"])("persists routed selection with configured_model %j and routing and usage", async configuredModel => {
+        setupRoutedRun(JSON.stringify({ ...JSON.parse(realSelection), configured_model: configuredModel }));
 
         await main();
 
@@ -744,7 +743,7 @@ describe("parse_token_usage", () => {
         for (const relative of ["aw_info.json", "agent/aw_info.json", "runtime/aw_info.json"]) {
           expect(JSON.parse(originalReadFileSync(path.join(tmpDir, relative), "utf8")).model_selection).toEqual({
             status: "observed",
-            configured_model: "auto",
+            configured_model: configuredModel,
             resolved_model: "gpt-5.6-luna",
             effective_model: "gpt-5.6-luna",
           });

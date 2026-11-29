@@ -27,17 +27,17 @@ const urls = [
   ...["http://", "ftp://", "https://", "//", "\\\\", "www."].map(prefix => [`${prefix}outside.invalid/image.png`, prefix === "www." ? "(www[.]outside.invalid/redacted)" : "(outside.invalid/redacted)"]),
   ["https://[2001:db8::1]/image.png", "(2001db81/redacted)"],
   ["//[2001:db8::1]:8443/image.png?value=fixture#fragment", "(2001db81/redacted)"],
-  ["https://[::ffff:192.0.2.1]:8443/image.png?value=fixture#fragment", "(ffff192.0.2.1/redacted)"],
-  ["//[::ffff:192.0.2.1]?value=fixture", "(ffff192.0.2.1/redacted)"],
+  ["https://[::ffff:192.0.2.1]:8443/image.png?value=fixture#fragment", "(ffffc000201/redacted)"],
+  ["//[::ffff:192.0.2.1]?value=fixture", "(ffffc000201/redacted)"],
   ["\\\\[2001:db8::1]/image.png", "(2001db81/redacted)"],
   ["/\\[2001:db8::1]/image.png", "(2001db81/redacted)"],
 ];
 
 const ipv6Hosts = [
   ["[2001:db8::1]", "(2001db81/redacted)"],
-  ["[2001:0DB8:0:0:0:0:0:1]", "(20010db8000001/redacted)"],
+  ["[2001:0DB8:0:0:0:0:0:1]", "(2001db81/redacted)"],
   ["[::1]", "(1/redacted)"],
-  ["[::ffff:192.0.2.1]", "(ffff192.0.2.1/redacted)"],
+  ["[::ffff:192.0.2.1]", "(ffffc000201/redacted)"],
   ["[::ffff:c000:201]", "(ffffc000201/redacted)"],
   ["outside.invalid", "(outside.invalid/redacted)"],
 ];
@@ -207,11 +207,16 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
         for (const [host, redacted] of [
           ["[2001:db8::2]", "(2001db82/redacted)"],
           ["%6futside.invalid", "(outside.invalid/redacted)"],
-          ["[abcd]", "(abcd/redacted)"],
         ]) {
           for (const port of ["", ":8443"]) {
             expect(sanitize(`![IPv6](${prefix}[2001:db8::1]fixture@${host}${port})`)).toBe(`![IPv6](${redacted})`);
           }
+        }
+      }
+      for (const prefix of ["https://", "//"]) {
+        const redacted = prefix === "https://" ? "(redacted)" : "[redacted-url]";
+        for (const port of ["", ":8443"]) {
+          expect(sanitize(`![IPv6](${prefix}[2001:db8::1]fixture@[abcd]${port})`)).toBe(`![IPv6](${redacted})`);
         }
       }
     });

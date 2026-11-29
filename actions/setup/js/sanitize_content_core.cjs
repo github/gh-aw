@@ -568,16 +568,15 @@ function sanitizeUrlDomains(s, allowed) {
   /**
    * Shared domain-allowlist check and redaction logic.
    * @param {string} match - The bounded matched URL string
-   * @param {string} hostnameWithPort - The hostname (and optional port) portion
    * @returns {string} The original match if allowed, or a redacted replacement
    */
-  function applyDomainFilter(match, hostnameWithPort) {
+  function applyDomainFilter(match) {
     let hostname = "";
     try {
-      const parsed = new URL(match);
+      const parsed = new URL(match.startsWith("//") ? `https:${match}` : match);
       hostname = parsed.hostname.toLowerCase();
-    } catch {
-      hostname = "";
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
     }
 
     // Check if domain is in the allowed list or is a subdomain of an allowed domain
@@ -660,7 +659,7 @@ function sanitizeUrlDomains(s, allowed) {
   // redacted URL so that the author's visible link text is not silently lost.
   s = s.replace(angleBracketHttpsAutolinkRegex, (match, hostnameWithPort, path = "", label = "") => {
     const url = `https://${hostnameWithPort}${path}`;
-    const filtered = applyDomainFilter(url, hostnameWithPort);
+    const filtered = applyDomainFilter(url);
     if (filtered === url) return match; // allowed — preserve original angle-bracket form
     // Disallowed — redact URL but preserve label text if present so the author's
     // visible link text is not silently lost.
@@ -669,9 +668,9 @@ function sanitizeUrlDomains(s, allowed) {
 
   // Pass 2: handle remaining explicit https:// URLs
   s = replaceBoundedUrlMatches(s, httpsUrlRegex, (captures, text) => {
-    const [match, hostnameWithPort] = captures;
+    const [match] = captures;
     const consumed = boundMarkdownDestination(match, captures.index, text);
-    return { consumed, replacement: applyDomainFilter(consumed, hostnameWithPort) };
+    return { consumed, replacement: applyDomainFilter(consumed) };
   });
 
   // Second pass: handle protocol-relative URLs (//hostname/path).
@@ -702,7 +701,7 @@ function sanitizeUrlDomains(s, allowed) {
   //   2: separator (// or a backslash variant)
   //   3: authority (host with optional userinfo/port)
   //   4: optional path/query/fragment
-  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})([^\\s/?#"'<>\`]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
+  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)([^\\s/?#,"'<>\`]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
   s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
     const [match, prefix, _separator, authority, path = ""] = captures;
@@ -712,15 +711,15 @@ function sanitizeUrlDomains(s, allowed) {
     const boundedUrl = boundMarkdownDestination(url, captures.index + prefix.length, text);
     const consumed = match.slice(0, prefix.length + boundedUrl.length);
 
-    let parsedHostname = "";
     try {
-      parsedHostname = new URL(`https:${boundedUrl}`).hostname;
-    } catch (_e) {
+      new URL(`https:${boundedUrl}`);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
       // Fail closed: unparseable protocol-relative URLs are redacted.
       return { consumed, replacement: prefix + "[redacted-url]" };
     }
 
-    return { consumed, replacement: prefix + applyDomainFilter(boundedUrl, parsedHostname) };
+    return { consumed, replacement: prefix + applyDomainFilter(boundedUrl) };
   });
 
   /**
