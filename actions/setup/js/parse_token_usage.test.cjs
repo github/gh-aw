@@ -694,12 +694,12 @@ describe("parse_token_usage", () => {
         fs.writeFileSync(selectionPath, selectionContent);
       }
 
-      function expectRoutingAndUsage() {
+      function expectRoutingAndUsage(requestedModel = "auto") {
         for (const relative of ["aw_info.json", "agent/aw_info.json", "runtime/aw_info.json"]) {
           expect(JSON.parse(originalReadFileSync(path.join(tmpDir, relative), "utf8"))).toMatchObject({
             engine_id: "copilot",
             model: "gpt-5.6-luna",
-            requested_model: "auto",
+            requested_model: requestedModel,
             model_routing: { status: "selected", wire_model: "gpt-5.6-luna", effort: "max", endpoint: "/responses" },
           });
         }
@@ -717,6 +717,7 @@ describe("parse_token_usage", () => {
       }
 
       test.each([
+        ["a malformed configured_model", JSON.stringify({ ...JSON.parse(realSelection), configured_model: "model -->" }), "Invalid Copilot model selection"],
         ["an empty file", "", "Unexpected end of JSON input"],
         ["malformed JSON", "{", "JSON"],
       ])("records routing and usage when Copilot model selection persistence fails (%s)", async (_name, selectionContent, diagnostic) => {

@@ -3,7 +3,7 @@ gh CLI is NOT authenticated. Use the configured safe-output tools for GitHub wri
 
 Check availability with the metadata-only command `safeoutputs --help`, by itself, in the agent's shell; runner setup logs do not establish sandbox availability. Helper commands and compound commands can be denied independently of an allowed CLI: a helper denial does not mean all Bash commands are unavailable. Do not repeat a denied command or bypass its restriction; use only the separately authorized CLI commands. If `safeoutputs` itself is missing or denied, no supported transport is available for this engine: stop and report that limitation in the final response. Do not claim the action was emitted, retry commands that are not installed, or use authenticated GitHub commands as a substitute.
 
-Pass the complete JSON object inline as one single-quoted shell argument. Inside JSON strings, encode newlines as `\n`, double quotes as `\"`, backslashes as `\\`, and apostrophes as `\u0027` so they do not end the shell quote. Unicode can remain literal:
+Pass the complete JSON object inline as one single-quoted shell argument. Inside JSON strings, encode newlines as `\n`, double quotes as `\"`, backslashes as `\\`, and apostrophes as `\u0027` so they do not end the shell quote. Type `\u0027` as exactly six literal characters (backslash, `u`, `0`, `0`, `2`, `7`); never `\x27`, `\u00027`, or a raw/curly apostrophe. If unsure, rephrase to avoid apostrophes. Unicode can remain literal:
 ```bash
 safeoutputs add_comment '{"item_number":42,"body":"### Result\n\nIt\u0027s ready.\nQuoted text: \"hello\".\nLiteral path: C:\\temp\\file.txt"}'
 ```
