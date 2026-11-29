@@ -16,6 +16,17 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const collect = new AsyncFunction("require", "process", "context", "github", "core", "Date", script);
 const now = new Date().toISOString();
 const timeoutError = () => Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
+
+test("final PR refresh includes pagination headers and fails closed", () => {
+  const refresh = workflow.split("Immediately before publication refresh")[1].split("## Make one focused fix")[0];
+  assert.match(refresh, /gh api --include/);
+  assert.match(refresh, /sort=created&direction=asc&per_page=100&page=N/);
+  assert.match(refresh, /response Link headers/);
+  assert.match(refresh, /Stop after ten pages/);
+  assert.match(refresh, /identities\s+repeat/);
+  assert.match(refresh, /call `noop`/);
+});
+
 const run = (id, overrides = {}) => ({
   id,
   run_attempt: 1,
