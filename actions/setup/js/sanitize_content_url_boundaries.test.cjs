@@ -146,11 +146,23 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
       for (const prefix of ["https://", "//", "\\\\", "/\\"]) {
-        for (const userinfo of ["[2001:db8::1]", "[2001:DB8::1]:443", "fixture@[2001:db8::1]", "[2001:db8::1]\tfixture", "[2001:db8::1]fixture[brackets]", "[2001:db8::1][a[b]]def", "[2001:db8::1]abc[def"]) {
+        for (const userinfo of [
+          "[2001:db8::1]",
+          "[2001:DB8::1]:443",
+          "fixture@[2001:db8::1]",
+          "[2001:db8::1]\tfixture",
+          "[2001:db8::1]fixture[brackets]",
+          "[2001:db8::1][a[b]]def",
+          "[2001:db8::1]abc[def",
+          "[2001:db8::1],fixture",
+          "[2001:db8::1](fixture)",
+          "[2001:db8::1]{fixture}",
+        ]) {
           const url = `${prefix}${userinfo}@outside.invalid/attack?value=fixture`;
           expect(sanitize(`before ${url} after`)).toBe("before (outside.invalid/redacted) after");
           expect(sanitize(`![IPv6](${url})`)).toBe("![IPv6]((outside.invalid/redacted))");
           expect(sanitize(`<img src="${url}">`)).toBe('<img src="(outside.invalid/redacted)">');
+          expect(sanitize(`<img src=${url}>`)).toBe("<img src=(outside.invalid/redacted)>");
         }
       }
     });

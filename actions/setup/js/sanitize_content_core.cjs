@@ -245,6 +245,9 @@ const URL_START_DELIMITERS = "[\\s([{\"'<=,>|`]";
  */
 const URL_AUTHORITY_CHAR = "[^\\s/?#,()<>{}\"'`|\\\\]";
 
+// IPv6-looking userinfo may include prose delimiters; validate its complete authority.
+const IPV6_USERINFO_AUTHORITY_PATTERN = "\\[[a-f0-9:.\\t\\r\\n]+\\](?:[^\\s/?#\"'<>\\\\]|[\\t\\r\\n])*@(?:[^\\s/?#\"'<>\\\\]|[\\t\\r\\n])+";
+
 /**
  * Remove the ASCII tab, CR and LF characters that URL parsers discard.
  *
@@ -259,6 +262,25 @@ const URL_AUTHORITY_CHAR = "[^\\s/?#,()<>{}\"'`|\\\\]";
  */
 function stripUrlIgnorableWhitespace(authority) {
   return authority.replace(/[\t\r\n]/g, "");
+}
+
+/**
+ * @param {string} authority
+ * @returns {string|null} Clean authority, or null to preserve the original text
+ */
+function cleanUrlAuthority(authority) {
+  const cleaned = stripUrlIgnorableWhitespace(authority);
+  const at = cleaned.lastIndexOf("@");
+  if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? cleaned : null;
+  if (cleaned.startsWith("[")) {
+    try {
+      return new URL(`https://${cleaned}`).host;
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return null;
+    }
+  }
+  return cleaned.slice(at + 1);
 }
 
 /**
@@ -301,12 +323,10 @@ function stripUrlUserinfo(s) {
   // filter while a browser fetches evil.com. Rewrite userinfo and complete
   // bracketed IPv6 authorities, but leave an ordinary host followed by a
   // newline and more prose untouched.
-  const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)((?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
+  const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)(${IPV6_USERINFO_AUTHORITY_PATTERN}|(?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
   return s.replace(schemeUserinfoRegex, (match, scheme, authority) => {
-    const cleaned = stripUrlIgnorableWhitespace(authority);
-    const at = cleaned.lastIndexOf("@");
-    if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? scheme + cleaned : match;
-    return scheme + cleaned.slice(at + 1);
+    const cleaned = cleanUrlAuthority(authority);
+    return cleaned === null ? match : scheme + cleaned;
   });
 }
 
@@ -333,12 +353,10 @@ function stripUrlUserinfo(s) {
  * @returns {string} The string with userinfo removed from protocol-relative URLs
  */
 function stripProtocolRelativeUserinfo(s) {
-  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "g");
+  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(${IPV6_USERINFO_AUTHORITY_PATTERN}|(?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
   return s.replace(protoRelativeUserinfoRegex, (match, prefix, _slashes, authority) => {
-    const cleaned = stripUrlIgnorableWhitespace(authority);
-    const at = cleaned.lastIndexOf("@");
-    if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? prefix + "//" + cleaned : match;
-    return prefix + "//" + cleaned.slice(at + 1);
+    const cleaned = cleanUrlAuthority(authority);
+    return cleaned === null ? match : prefix + "//" + cleaned;
   });
 }
 
