@@ -361,7 +361,7 @@ function stripUrlUserinfo(s) {
  * @returns {string} The string with userinfo removed from protocol-relative URLs
  */
 function stripProtocolRelativeUserinfo(s) {
-  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(${IPV6_USERINFO_AUTHORITY_PATTERN}|(?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
+  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:${URL_AUTHORITY_CHAR}|[\\t\\r\\n])*)`, "gi");
   return s.replace(protoRelativeUserinfoRegex, (match, prefix, _slashes, authority) => {
     const cleaned = cleanUrlAuthority(authority);
     return cleaned === null ? match : prefix + "//" + cleaned;
