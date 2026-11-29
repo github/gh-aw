@@ -461,19 +461,9 @@ func modelResolutionStopEvidence(logData []byte, failure sessionModelResolutionF
 		failure.Engine, failure.Role, failure.ConfiguredModel, failure.Cause)
 	for line := range bytes.Lines(logData) {
 		text := string(line)
-		lower := strings.ToLower(text)
-		if strings.Contains(lower, "refusing to start") {
-			if strings.Contains(text, subagentRefusal) {
-				return true
-			}
-			if failure.Role == "main" {
-				if mainRefusal != "" && strings.Contains(text, mainRefusal) {
-					return true
-				}
-				if mainRefusal == "" && (strings.Contains(text, failure.Cause) || strings.Contains(lower, "no eligible")) {
-					return true
-				}
-			}
+		if strings.Contains(strings.ToLower(text), "refusing to start") &&
+			(strings.Contains(text, subagentRefusal) || (failure.Role == "main" && mainRefusal != "" && strings.Contains(text, mainRefusal))) {
+			return true
 		}
 		if strings.Contains(text, resolutionError) &&
 			(failure.Role == "main" || strings.Contains(text, "The requested model is not supported") || failure.Cause == modelResolutionCauseNoEligibleCandidate) {

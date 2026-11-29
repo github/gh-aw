@@ -12,6 +12,9 @@ const { loadModelsJson } = require("./model_costs.cjs");
 
 /** Runner-written record of configured and resolved models, relative to /tmp/gh-aw. */
 const MODEL_RESOLUTION_RECORD_PATH = "agent/model-resolution.json";
+const MODEL_RESOLUTION_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+const MODEL_RESOLUTION_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
+const MODEL_RESOLUTION_SOURCES = new Set(["tier_fallback"]);
 
 /** Provider prefixes accepted for each canonical model provider. */
 const MODEL_PROVIDER_PREFIXES = Object.freeze({
@@ -763,6 +766,7 @@ function recordModelResolution(record, env = process.env) {
       records = [];
     }
     const bound = value => (typeof value === "string" ? value.slice(0, 200) : null);
+    const validOptionalEnum = (value, allowed) => (value === null ? null : typeof value === "string" && allowed.has(value) ? value : undefined);
     /** @type {Record<string, any>} */
     const entry = {
       engine: bound(record.engine) || "unknown",
@@ -773,10 +777,18 @@ function recordModelResolution(record, env = process.env) {
       status: record.status,
       cause: record.cause || null,
     };
-    for (const key of ["effort", "tier", "selection_source"]) {
-      if (record[key] !== undefined) {
-        entry[key] = record[key] === null ? null : bound(record[key]);
-      }
+    const isFailed = record.status === "failed";
+    if (record.effort !== undefined) {
+      const effort = isFailed ? (record.effort === null ? null : undefined) : validOptionalEnum(record.effort, MODEL_RESOLUTION_EFFORTS);
+      if (effort !== undefined) entry.effort = effort;
+    }
+    if (record.tier !== undefined) {
+      const tier = isFailed ? (record.tier === null ? null : undefined) : validOptionalEnum(record.tier, MODEL_RESOLUTION_TIERS);
+      if (tier !== undefined) entry.tier = tier;
+    }
+    if (record.selection_source !== undefined) {
+      const selectionSource = validOptionalEnum(record.selection_source, MODEL_RESOLUTION_SOURCES);
+      if (selectionSource !== undefined) entry.selection_source = selectionSource;
     }
     records = records.filter(existing => !(existing?.engine === entry.engine && existing?.role === entry.role));
     records.push(entry);

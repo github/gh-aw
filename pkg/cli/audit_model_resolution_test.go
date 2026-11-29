@@ -647,6 +647,20 @@ func TestNoEligibleCandidateModelResolutionInAuditAndLogs(t *testing.T) {
 	renderLogsConsoleToWriter(&consoleOut, logsData)
 	assert.Contains(t, consoleOut.String(), "no_eligible_candidate")
 	assert.Contains(t, consoleOut.String(), "tier_fallback")
+
+	// Negative check: an unrelated "refusing to start ... no eligible" line not scoped to
+	// this engine/role must not count as affirmative stop evidence for an omitted model.
+	unrelatedDir := t.TempDir()
+	writeModelAvailabilityEvidence(t, unrelatedDir, filepath.Join("usage", "aw_session.jsonl"), session)
+	writeModelAvailabilityEvidence(t, unrelatedDir, "agent-stdio.log",
+		"unrelated subsystem refusing to start: no eligible worker available\n")
+	unrelatedFindings := generateModelAvailabilityFindings(WorkflowRun{
+		DatabaseID: 203, WorkflowName: "Unrelated Refusal", Status: "completed", Conclusion: "failure", LogsPath: unrelatedDir,
+	})
+	require.Len(t, unrelatedFindings, 1)
+	assert.Equal(t, AuditFindingModelResolutionFailed, unrelatedFindings[0].Code)
+	assert.Equal(t, "low", string(unrelatedFindings[0].Severity), "unscoped refusal line must remain low-severity advisory")
+	assert.NotEqual(t, "No Eligible Model Candidate", unrelatedFindings[0].Title)
 }
 
 func TestTierFallbackOverridesActivationPlaceholderModelInSession(t *testing.T) {

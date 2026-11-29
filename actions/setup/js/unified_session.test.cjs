@@ -1256,6 +1256,24 @@ describe("Unified conclusion session", () => {
         env
       )
     ).toBe(true);
+    // Malformed optional provenance values (and non-null effort/tier on failure) are omitted by the writer so the whole array is not rejected by the collector.
+    expect(
+      recordModelResolution(
+        /** @type {any} */ {
+          engine: "copilot",
+          role: "sanitized-failure",
+          configured_model: "",
+          resolved_model: null,
+          provider: "copilot",
+          status: "failed",
+          cause: "no_eligible_candidate",
+          effort: "medium",
+          tier: "standard",
+          selection_source: "bogus",
+        },
+        env
+      )
+    ).toBe(true);
     const events = writeUnifiedSession({ rootDir: root }).filter(event => event.type === "model.resolution");
     expect(events.map(event => event.data)).toEqual([
       {
@@ -1281,6 +1299,15 @@ describe("Unified conclusion session", () => {
         effort: null,
         tier: "lightweight",
         selection_source: "tier_fallback",
+      },
+      {
+        engine: "copilot",
+        role: "sanitized-failure",
+        configured_model: "",
+        resolved_model: null,
+        provider: "copilot",
+        status: "failed",
+        cause: "no_eligible_candidate",
       },
     ]);
   });
