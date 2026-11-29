@@ -3,12 +3,14 @@
 package workflow
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -472,11 +474,18 @@ func TestModelRoutingRuntimeGuardedProductionCallers(t *testing.T) {
 		name        string
 		frontmatter string
 		guarded     bool
+		dynamic     bool
 	}{
 		{
 			name:        "implicit routing",
 			frontmatter: "model-routing:\n  learning: true\n",
 			guarded:     true,
+		},
+		{
+			name:        "dynamic routing",
+			frontmatter: "model: ${{ inputs.level }}\nmodel-routing:\n  learning: true\n",
+			guarded:     true,
+			dynamic:     true,
 		},
 		{
 			name:        "explicit routing",
@@ -486,30 +495,54 @@ func TestModelRoutingRuntimeGuardedProductionCallers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", tt.frontmatter), "", nil)
+			compiled := compileRoutingLearning(t, routingLearningSource("\n  workflow_dispatch:\n    inputs:\n      level:\n        type: string", tt.frontmatter), "", nil)
 			require.NoError(t, compiled.err)
 			require.Equal(t, tt.guarded, isModelRoutingRuntimeGuarded(compiled.data))
+			require.Equal(t, tt.dynamic, isModelRoutingDynamic(compiled.data))
 
 			agentEnv := agentExecutionEnv(t, compiled.lock)
 			infoEnv := awInfoStepEnv(t, compiled.lock)
 			jobs := lockJobs(t, compiled.lock)
 			prepareEnv := stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)
 			writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
+			usageEnv := stepEnv(t, jobs["agent"], string(constants.ParseTokenUsageStepID))
+			require.Contains(t, infoEnv, "GH_AW_INFO_MODEL_CONFIG")
 
 			if tt.guarded {
 				assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && '1' || '0' }}", agentEnv["GH_AW_MODEL_ROUTING"])
 				assert.Contains(t, compiled.lock, `if [ "${GH_AW_MODEL_ROUTING:-}" = "1" ]; then`)
-				assert.Contains(t, infoEnv["GH_AW_INFO_MODEL_CONFIG"], modelRoutingActiveInActivation)
 				assert.Equal(t, "${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}", prepareEnv["GH_AW_ROUTING_ENABLED"])
 				assert.Equal(t, "${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}", writerEnv["GH_AW_ROUTING_ENABLED"])
-				assert.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING_ENABLED: ${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}")
+				assert.Equal(t, "${{ "+modelRoutingActiveDownstream+" && 'true' || 'false' }}", usageEnv["GH_AW_MODEL_ROUTING_ENABLED"])
 			} else {
 				assert.Equal(t, "1", agentEnv["GH_AW_MODEL_ROUTING"])
 				assert.NotContains(t, compiled.lock, `if [ "${GH_AW_MODEL_ROUTING:-}" = "1" ]; then`)
 				assert.NotContains(t, infoEnv["GH_AW_INFO_MODEL_CONFIG"], modelRoutingActiveInActivation)
 				assert.NotContains(t, prepareEnv, "GH_AW_ROUTING_ENABLED")
 				assert.NotContains(t, writerEnv, "GH_AW_ROUTING_ENABLED")
-				assert.Contains(t, compiled.lock, `GH_AW_MODEL_ROUTING_ENABLED: "true"`)
+				assert.Equal(t, "true", usageEnv["GH_AW_MODEL_ROUTING_ENABLED"])
+			}
+
+			for _, enabled := range []bool{false, true} {
+				if !tt.guarded && !enabled {
+					continue
+				}
+				contexts := map[string]string{
+					"steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput: "false",
+					modelRoutingModeInActivation: "",
+				}
+				if enabled {
+					contexts["steps."+modelRoutingDecisionStepID+".outputs."+modelRoutingDecisionOutput] = "true"
+					contexts[modelRoutingModeInActivation] = "robust"
+				}
+				var config struct {
+					Routing awInfoModelRouting `json:"routing"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(evaluateTestTemplate(t, infoEnv["GH_AW_INFO_MODEL_CONFIG"], contexts)), &config))
+				assert.Equal(t, enabled, config.Routing.Enabled)
+				if tt.dynamic && enabled {
+					assert.Equal(t, "robust", config.Routing.Mode)
+				}
 			}
 		})
 	}
