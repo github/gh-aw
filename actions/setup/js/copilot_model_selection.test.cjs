@@ -246,6 +246,40 @@ describe("Copilot configured versus observed model", () => {
     expect(resolveEffectiveModel(infoPath, "agent", env).model).toBe("gpt-6.1-sol");
   });
 
+  it("verifies concrete selected model when configured_model is empty without fabricating an authored pin", () => {
+    fs.writeFileSync(infoPath, JSON.stringify({ engine_id: "copilot" }));
+    const watch = createCopilotModelObserver({ configuredModel: "", resolvedModel: "gpt-5.3-codex", sessionId: "session", env });
+    append(startup("gpt-5.3-codex"));
+    expect(watch.check()).toBe("");
+    const info = readInfo();
+    expect(info.requested_model).toBeUndefined();
+    expect(info.model).toBe("gpt-5.3-codex");
+    expect(info.model_selection).toEqual({
+      status: "observed",
+      configured_model: "",
+      resolved_model: "gpt-5.3-codex",
+      effective_model: "gpt-5.3-codex",
+    });
+
+    append({ type: "assistant.message", data: { model: "claude-sonnet-5", content: "Hello" } });
+    expect(watch.check()).toContain("Copilot substituted 'claude-sonnet-5'");
+    const substituted = readInfo();
+    expect(substituted.requested_model).toBeUndefined();
+    expect(substituted.model_selection).toMatchObject({
+      status: "substituted",
+      configured_model: "",
+      resolved_model: "gpt-5.3-codex",
+      effective_model: "claude-sonnet-5",
+    });
+  });
+
+  it("rejects malformed non-empty configured_model while allowing empty configured_model", () => {
+    const original = fs.readFileSync(infoPath, "utf8");
+    recordCopilotModelSelection({ status: "observed", configured_model: "model -->", resolved_model: "gpt-5.3-codex", effective_model: "gpt-5.3-codex" }, env);
+    expect(() => persistCopilotModelSelection(env)).toThrow("Invalid Copilot model selection");
+    expect(fs.readFileSync(infoPath, "utf8")).toBe(original);
+  });
+
   it.each([["--model", "gpt-6.1-sol"], ["--model=gpt-6.1-sol"]])("accepts a correct native GPT override of a Claude environment default (%j)", (...modelArgs) => {
     const stub = path.join(root, "override-cli.cjs");
     fs.writeFileSync(

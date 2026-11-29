@@ -15,6 +15,7 @@ type sessionWorkflowInfo struct {
 	EngineID       string                        `json:"engineId"`
 	Model          string                        `json:"model"`
 	RequestedModel string                        `json:"requestedModel"`
+	FallbackModel  string                        `json:"fallbackModel"`
 	CLIVersion     string                        `json:"cliVersion"`
 	AWFVersion     string                        `json:"awfVersion"`
 	MCPGVersion    string                        `json:"mcpgVersion"`
@@ -122,6 +123,7 @@ type sessionModelRoutingEvent struct {
 type sessionModelRoutingAttribution struct {
 	WorkflowInfo              *sessionWorkflowInfo
 	ModelConfig               *AwInfoModelConfig
+	MainModelResolution       *sessionModelResolutionRecord
 	FirewallSelection         *sessionFirewallModelRoutingSelection
 	FirewallFailure           *ModelRoutingFailure
 	FirewallRequests          []modelRoutingRecord
@@ -267,6 +269,20 @@ func decodeSessionModelRoutingEvent(line []byte, lineNumber int, attribution *se
 			return fmt.Errorf("invalid model_routing.outcome on line %d: %w", lineNumber, err)
 		}
 		attribution.Outcome = &outcome
+	case event.Type == "model.resolution":
+		if event.Provenance.Component != "model_resolution" ||
+			event.Provenance.Phase != "agent" ||
+			event.Provenance.Path != "agent/model-resolution.json" {
+			return nil
+		}
+		record, valid := decodeModelResolution(event.Data)
+		if !valid {
+			auditReportLog.Printf("Ignoring invalid model.resolution on line %d", lineNumber)
+			return nil
+		}
+		if record.Role == "main" {
+			attribution.MainModelResolution = &record
+		}
 	case event.Type == "model_endpoint.mismatch":
 		if event.Provenance.Component != "model_endpoint" ||
 			event.Provenance.Path != "agent/model-endpoint-mismatch.json" {
@@ -475,6 +491,7 @@ func (attribution *sessionModelRoutingAttribution) awInfo() *AwInfo {
 		EngineID:       workflow.EngineID,
 		Model:          workflow.Model,
 		RequestedModel: workflow.RequestedModel,
+		FallbackModel:  workflow.FallbackModel,
 		CLIVersion:     workflow.CLIVersion,
 		AwfVersion:     workflow.AWFVersion,
 		AwmgVersion:    workflow.MCPGVersion,

@@ -1226,16 +1226,41 @@
       "required": ["endpoints"],
       "additionalProperties": false
     },
-    "ModelResolutionData": {
+    "ModelResolutionData": { "anyOf": [{ "$ref": "#/definitions/ModelResolutionSuccessData" }, { "$ref": "#/definitions/ModelResolutionFailureData" }] },
+    "ModelResolutionFailureData": {
       "type": "object",
       "properties": {
         "engine": { "type": "string" },
         "role": { "type": "string" },
         "configured_model": { "type": "string" },
-        "resolved_model": { "type": ["string", "null"] },
+        "resolved_model": { "type": "null" },
         "provider": { "type": ["string", "null"] },
-        "status": { "type": "string", "enum": ["resolved", "exact", "failed"] },
-        "cause": { "type": ["string", "null"], "enum": ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", null] }
+        "status": { "type": "string", "const": "failed" },
+        "cause": { "type": "string", "enum": ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", "no_eligible_candidate"] },
+        "effort": { "type": "null", "description": "Omitted or null on failed resolution records." },
+        "tier": { "type": "null", "description": "Omitted or null on failed resolution records." },
+        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", null], "description": "Non-routed model selection source (for example tier_fallback); absent on legacy records." }
+      },
+      "required": ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"],
+      "additionalProperties": false
+    },
+    "ModelResolutionSuccessData": {
+      "type": "object",
+      "properties": {
+        "engine": { "type": "string" },
+        "role": { "type": "string" },
+        "configured_model": { "type": "string" },
+        "resolved_model": { "type": "string", "minLength": 1 },
+        "provider": { "type": ["string", "null"] },
+        "status": { "type": "string", "enum": ["resolved", "exact"] },
+        "cause": { "type": "null" },
+        "effort": {
+          "type": ["string", "null"],
+          "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null],
+          "description": "Selected reasoning effort for tier-fallback resolution (null when omitted-effort is selected); absent on legacy records."
+        },
+        "tier": { "type": ["string", "null"], "enum": ["standard", "premium", "unclassified", "lightweight", "none", null], "description": "Coding tier chosen by tier-fallback resolution; absent on legacy records." },
+        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", null], "description": "Non-routed model selection source (for example tier_fallback); absent on legacy records." }
       },
       "required": ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"],
       "additionalProperties": false
@@ -1626,6 +1651,7 @@
         "mcpgVersion": { "$ref": "#/definitions/JsonValue" },
         "model": { "$ref": "#/definitions/JsonValue" },
         "requestedModel": { "$ref": "#/definitions/JsonValue" },
+        "fallbackModel": { "$ref": "#/definitions/JsonValue" },
         "modelRouting": { "$ref": "#/definitions/UnifiedModelRoutingData" },
         "modelSelection": { "$ref": "#/definitions/ModelSelectionData" },
         "triggerType": { "$ref": "#/definitions/JsonValue" },
