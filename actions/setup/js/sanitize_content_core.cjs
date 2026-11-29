@@ -557,14 +557,13 @@ function sanitizeUrlDomains(s, allowed) {
   s = stripUrlUserinfo(s);
   s = stripProtocolRelativeUserinfo(s);
 
-  // Match HTTPS URLs with optional port and path
+  // Match HTTPS URLs with optional authority and path
   // This regex is designed to:
   // 1. Match https:// URIs with explicit protocol
-  // 2. Capture the hostname/domain
-  // 3. Allow optional port (:8080)
-  // 4. Allow optional path and query string (but not trailing commas/periods)
-  // 5. Stop before another https:// URL in query params (using negative lookahead)
-  const httpsUrlRegex = /https:\/\/((?:\[[a-f0-9:.]+\]|[\w.-]+)(?::\d*)?)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
+  // 2. Capture authority bytes broadly (host with optional port) for parser normalization
+  // 3. Allow optional path and query string (but not trailing commas/periods)
+  // 4. Stop before another https:// URL in query params (using negative lookahead)
+  const httpsUrlRegex = /https:\/\/([^\s/?#"'<>,`]+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
 
   /**
    * Shared domain-allowlist check and redaction logic.
@@ -573,11 +572,16 @@ function sanitizeUrlDomains(s, allowed) {
    * @returns {string} The original match if allowed, or a redacted replacement
    */
   function applyDomainFilter(match, hostnameWithPort) {
-    // Extract just the hostname (remove port if present)
-    const hostname = hostnameWithPort.replace(/:\d*$/, "").toLowerCase();
+    let hostname = "";
+    try {
+      const parsed = new URL(match);
+      hostname = parsed.hostname.toLowerCase();
+    } catch {
+      hostname = "";
+    }
 
     // Check if domain is in the allowed list or is a subdomain of an allowed domain
-    if (isHostnameAllowed(hostname)) {
+    if (hostname && isHostnameAllowed(hostname)) {
       return match; // Keep the full URL as-is
     } else {
       // Keep unbalanced closing Markdown parentheses outside the redacted URL.
@@ -596,8 +600,10 @@ function sanitizeUrlDomains(s, allowed) {
       // A redacted www. hostname must not itself become a GFM autolink.
       const sanitized = sanitizeDomainName(hostname).replace(/^www\./i, "www[.]");
       const truncated = hostname.length > 12 ? hostname.substring(0, 12) + "..." : hostname;
-      core.info(`Redacted URL: ${truncated}`);
-      addRedactedDomain(hostname);
+      core.info(`Redacted URL: ${truncated || "invalid-host"}`);
+      if (hostname) {
+        addRedactedDomain(hostname);
+      }
       // Return sanitized domain format
       return (sanitized ? `(${sanitized}/redacted)` : "(redacted)") + suffix;
     }
