@@ -58,7 +58,8 @@ func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string
 			properties := map[string]any{
 				"temp_id": map[string]any{"type": "string", "description": "Optional temporary ID for same-batch references."},
 			}
-			required := addLedgerSelector(properties, []string{}, ledgerNames, "Target ledger name; optional when there is only one ledger of this type, required otherwise.")
+			properties["ledger"] = ledgerSelectorProperty(ledgerNames, "Target ledger name; optional when there is only one ledger of this type, required otherwise.")
+			required := withLedgerRequired([]string{}, ledgerNames)
 			if spec.ledgerType == "map" {
 				properties["key"] = map[string]any{"type": "string"}
 				required = append(required, "key")
@@ -301,7 +302,8 @@ func generateNoteLedgerTools(ledgerNames []string) []map[string]any {
 	actions := map[string]string{"note": "Add", "vote": "Vote on"}
 	for _, field := range fields {
 		properties := field.properties
-		required := addLedgerSelector(properties, field.required, ledgerNames, "Target notes ledger; optional when only one notes ledger exists, required otherwise.")
+		properties["ledger"] = ledgerSelectorProperty(ledgerNames, "Target notes ledger; optional when only one notes ledger exists, required otherwise.")
+		required := withLedgerRequired(field.required, ledgerNames)
 		tools = append(tools, ledgerToolDefinition(
 			field.name, actions[field.operation]+" a note in a notes ledger. Persistence follows trusted validation.",
 			"notes", field.operation, properties, required,
@@ -310,10 +312,13 @@ func generateNoteLedgerTools(ledgerNames []string) []map[string]any {
 	return tools
 }
 
-func addLedgerSelector(properties map[string]any, required, ledgerNames []string, description string) []string {
-	properties["ledger"] = map[string]any{"type": "string", "description": description, "enum": ledgerNames}
+func ledgerSelectorProperty(ledgerNames []string, description string) map[string]any {
+	return map[string]any{"type": "string", "description": description, "enum": ledgerNames}
+}
+
+func withLedgerRequired(required, ledgerNames []string) []string {
 	if len(ledgerNames) > 1 {
-		required = append(required, "ledger")
+		return append(slices.Clone(required), "ledger")
 	}
 	return required
 }

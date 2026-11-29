@@ -77,6 +77,28 @@ func TestGenerateDynamicLedgerTools(t *testing.T) {
 	}
 }
 
+func TestGenerateDynamicLedgerToolsMissingTypes(t *testing.T) {
+	tests := []struct {
+		name      string
+		config    *LedgerToolConfig
+		toolNames []string
+	}{
+		{"map only", &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "cache", Type: "map"}}}, []string{"ledger_map_put", "ledger_map_delete"}},
+		{"notes only", &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "note", Type: "notes"}}}, []string{"ledger_note_add", "ledger_note_vote"}},
+		{"no ledger config", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tools, err := generateDynamicTools(&WorkflowData{LedgerConfig: tt.config, SafeOutputs: &SafeOutputsConfig{}}, "")
+			require.NoError(t, err)
+			require.Len(t, tools, len(tt.toolNames))
+			for i, name := range tt.toolNames {
+				require.Equal(t, name, tools[i]["name"])
+			}
+		})
+	}
+}
+
 // TestGenerateCustomJobToolDefinitionBasic tests the basic structure of a generated custom tool.
 func TestGenerateCustomJobToolDefinitionBasic(t *testing.T) {
 	jobConfig := &SafeJobConfig{
