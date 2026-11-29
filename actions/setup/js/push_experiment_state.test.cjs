@@ -238,16 +238,17 @@ describe("push_experiment_state", () => {
   });
 
   it("mergeExperimentStateJSONL compacts ledger and preserves counts via baseline_counts", () => {
-    // Build 514 run records (over MAX_LEDGER_RECORDS = 512).
+    // Build 516 run records (over MAX_LEDGER_RECORDS = 512).
     const baseMs = Date.UTC(2026, 0, 1);
     const makeRun = i => ({
       run_id: `run-${String(i).padStart(4, "0")}`,
       timestamp: new Date(baseMs + i * 60000).toISOString(), // 1 min apart, all unique
-      assignments: { f: i % 2 === 0 ? "A" : "B" },
+      assignments: { f: i % 2 === 0 ? "A" : "B", g: Math.floor(i / 2) % 2 === 0 ? "X" : "Y" },
+      active_assignments: { f: i % 2 === 0 ? "A" : "B", g: Math.floor(i / 2) % 2 === 0 ? "X" : "Y" },
     });
 
-    const remoteRuns = Array.from({ length: 513 }, (_, i) => makeRun(i));
-    const localRun = makeRun(513);
+    const remoteRuns = Array.from({ length: 515 }, (_, i) => makeRun(i));
+    const localRun = makeRun(515);
 
     const remote = remoteRuns.map(r => JSON.stringify(r)).join("\n") + "\n";
     const local = JSON.stringify(localRun) + "\n";
@@ -264,6 +265,8 @@ describe("push_experiment_state", () => {
     expect(entries[0].baseline_counts).toBeDefined();
     expect(entries[0].baseline_counts.f.A).toBeGreaterThan(0);
     expect(entries[0].baseline_counts.f.B).toBeGreaterThan(0);
+    expect(entries[0].baseline_interaction_counts).toHaveLength(4);
+    expect(entries[0].baseline_interaction_counts.reduce((sum, entry) => sum + entry.count, 0)).toBe(4);
   });
 
   it("mergeExperimentStateJSONL deduplicates and handles empty inputs", () => {

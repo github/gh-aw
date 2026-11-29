@@ -216,8 +216,9 @@ func runExperimentsAnalyze(ctx context.Context, config ExperimentsAnalyzeConfig)
 		frontmatterResult.Evals,
 		metricEvalResults,
 		metricObservationSets,
+		details.Runs,
+		details.BaselineInteractionCounts,
 	)
-	applyExperimentInteractions(details.Analyses, frontmatterResult.ExperimentConfigs, details.Runs)
 
 	if config.JSONOutput {
 		jsonBytes, err := marshalIndentJSONOrWrap(details, "experiment details")
@@ -358,47 +359,25 @@ func loadMetricObservationSetsForAnalysis(
 			nativeCleanup()
 		}, nil
 	}
-	return loadOutcomeMetricObservationSetsForAnalysis(outcomeMetricObservationSetInput{
-		ctx: ctx, details: details, frontmatter: frontmatter, repoOverride: repoOverride,
-		primary: graderSets, guardrails: graderGuardrails, secondary: secondarySets,
-		graderCleanup: cleanup, nativeCleanup: nativeCleanup,
-	})
-}
-
-type outcomeMetricObservationSetInput struct {
-	ctx           context.Context
-	details       *ExperimentDetails
-	frontmatter   experimentFrontmatterResult
-	repoOverride  string
-	primary       map[string]*graderMetricObservationSet
-	guardrails    map[string]map[string]*graderMetricObservationSet
-	secondary     map[string]map[string]*graderMetricObservationSet
-	graderCleanup func()
-	nativeCleanup func()
-}
-
-func loadOutcomeMetricObservationSetsForAnalysis(
-	input outcomeMetricObservationSetInput,
-) (*experimentMetricObservationSets, func(), error) {
 	outcomeSets, outcomeSecondary, outcomeGuardrails, outcomeCleanup, err := loadOutcomeObservationSetsForAnalysis(
-		input.ctx, input.details, input.frontmatter, input.repoOverride,
+		ctx, details, frontmatter, repoOverride,
 		func(baseDir, repoOverride string) outcomeRunSource {
 			return &githubOutcomeRunSource{artifacts: newGitHubGraderRunArtifactSource(baseDir, repoOverride)}
 		},
 	)
 	if err != nil {
-		input.graderCleanup()
-		input.nativeCleanup()
+		cleanup()
+		nativeCleanup()
 		return nil, func() {}, err
 	}
-	maps.Copy(input.primary, outcomeSets)
-	mergeGuardrailObservationSets(input.guardrails, outcomeGuardrails)
-	input.secondary = mergeSecondaryMetricObservationSets(input.secondary, outcomeSecondary)
+	maps.Copy(graderSets, outcomeSets)
+	mergeGuardrailObservationSets(graderGuardrails, outcomeGuardrails)
+	secondarySets = mergeSecondaryMetricObservationSets(secondarySets, outcomeSecondary)
 	return &experimentMetricObservationSets{
-		Primary: input.primary, Secondary: input.secondary, Guardrails: input.guardrails,
+		Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails,
 	}, func() {
-		input.graderCleanup()
-		input.nativeCleanup()
+		cleanup()
+		nativeCleanup()
 		outcomeCleanup()
 	}, nil
 }
@@ -477,6 +456,8 @@ func computeExperimentAnalysesWithObservationBundle(
 	evals *workflow.EvalsConfig,
 	metricEvalResults map[string]MetricEvalResults,
 	observationSets *experimentMetricObservationSets,
+	runs []ExperimentRunRecord,
+	baselineInteractionCounts []ExperimentInteractionCount,
 ) []ExperimentAnalysis {
 	if len(experiments) == 0 {
 		return nil
@@ -511,6 +492,7 @@ func computeExperimentAnalysesWithObservationBundle(
 		}
 		analyses = append(analyses, analysis)
 	}
+	applyExperimentInteractions(analyses, configs, runs, baselineInteractionCounts)
 	return analyses
 }
 
@@ -533,12 +515,7 @@ func mergeSecondaryMetricObservationSets(
 	if target == nil {
 		target = make(map[string]map[string]*graderMetricObservationSet, len(source))
 	}
-	for experimentName, sourceSets := range source {
-		if target[experimentName] == nil {
-			target[experimentName] = make(map[string]*graderMetricObservationSet, len(sourceSets))
-		}
-		maps.Copy(target[experimentName], sourceSets)
-	}
+	mergeGuardrailObservationSets(target, source)
 	return target
 }
 

@@ -140,9 +140,13 @@ func DecideExperiment(analysis ExperimentAnalysis) ExperimentDecisionResult {
 }
 
 func decidePromotion(result ExperimentDecisionResult) ExperimentDecisionResult {
+	if result.InteractionRiskStatus == interactionRiskUnavailable {
+		return result.withDecision(ExperimentDecisionExtend, ExperimentDecisionReasonAnalysisUnavailable,
+			"factorial interaction analysis exceeded the configured cell budget")
+	}
 	if result.InteractionRiskStatus == interactionRiskSparseCell {
 		return result.withDecision(ExperimentDecisionExtend, ExperimentDecisionReasonInteractionUnderpowered,
-			"one or more simultaneous-experiment interaction cells are below min_samples")
+			"one or more simultaneous-experiment cells have fewer usable primary observations than min_samples")
 	}
 	return result.withDecision(ExperimentDecisionPromote, ExperimentDecisionReasonCandidateImproved,
 		"candidate materially improves the primary metric with sufficient evidence and all guardrails pass")
@@ -174,10 +178,14 @@ func newExperimentDecisionResult(analysis ExperimentAnalysis) ExperimentDecision
 	if policy.Confidence <= 0 || policy.Confidence >= 1 {
 		policy.Confidence = defaultDecisionConfidence
 	}
+	interactionStatus := analysis.InteractionRiskStatus
+	if interactionStatus == "" {
+		interactionStatus = interactionRiskStatus(analysis.Interactions, analysis.ExperimentName)
+	}
 	return ExperimentDecisionResult{
 		Direction:             analysis.MetricDirection,
 		Guardrails:            ExperimentDecisionGuardrails{Configured: len(analysis.Guardrails) > 0, Passed: guardrailPassSummary(analysis.Guardrails)},
-		InteractionRiskStatus: interactionRiskStatus(analysis.Interactions),
+		InteractionRiskStatus: interactionStatus,
 		Policy:                policy,
 	}
 }

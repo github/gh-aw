@@ -66,6 +66,7 @@ func buildAgentUsageSummary(entry agentUsageEntry) *TokenUsageSummary {
 		CachedTokens: entry.CacheReadTokens,
 	}
 	populateAgentUsageAIC(summary, entry, model, provider)
+	summary.aicComplete = summary.AICFound
 	return summary
 }
 

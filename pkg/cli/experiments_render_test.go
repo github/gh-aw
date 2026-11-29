@@ -78,15 +78,32 @@ func TestPrintExperimentDetailsDecision(t *testing.T) {
 			ExperimentName: "prompt",
 			Readiness:      ExperimentReadinessReady,
 			ExperimentDecisionResult: ExperimentDecisionResult{
-				Decision:       ExperimentDecisionPromote,
-				ReasonCode:     ExperimentDecisionReasonCandidateImproved,
-				DecisionReason: "candidate materially improves the primary metric",
-				Candidate:      "candidate",
+				Decision:              ExperimentDecisionPromote,
+				ReasonCode:            ExperimentDecisionReasonCandidateImproved,
+				DecisionReason:        "candidate materially improves the primary metric",
+				Candidate:             "candidate",
+				InteractionRiskStatus: interactionRiskBounded,
 			},
+			Interactions: []ExperimentInteraction{{
+				ExperimentA: "prompt",
+				ExperimentB: "planning",
+				RiskStatus:  interactionRiskBounded,
+				InteractionPValue: func() *float64 {
+					value := 0.965
+					return &value
+				}(),
+				Cells: []ExperimentInteractionCell{{
+					VariantA: "candidate", VariantB: "deep", Count: 129,
+					UsablePrimaryObservationsA: 129, UsablePrimaryObservationsB: 129,
+				}},
+			}},
 		}},
 	})
 
 	assert.Contains(t, output, "Readiness  : READY")
 	assert.Contains(t, output, "Decision   : PROMOTE candidate")
 	assert.Contains(t, output, "candidate materially improves the primary metric (candidate_improved)")
+	assert.Contains(t, output, "Interaction risk: BOUNDED")
+	assert.Contains(t, output, "assignment independence p=0.965")
+	assert.Contains(t, output, "candidate × deep: assigned=129, usable primary observations=129/129")
 }

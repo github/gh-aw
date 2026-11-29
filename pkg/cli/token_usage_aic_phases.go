@@ -49,12 +49,14 @@ func tokenUsageAICPhaseCostFound(phases map[string]*TokenUsageSummary) bool {
 }
 
 func combineTokenUsageAICPhases(phases map[string]*TokenUsageSummary, warnings []string) *TokenUsageSummary {
-	summary := &TokenUsageSummary{Warnings: warnings}
+	summary := &TokenUsageSummary{Warnings: warnings, aicComplete: true}
+	hasIncompletePhase := false
 	for _, phase := range []string{"agent", "detection", "evals"} {
 		if usage := phases[phase]; usage != nil {
 			summary.TotalAIC += usage.TotalAIC
 			summary.AICFound = summary.AICFound || usage.AICFound
 			summary.Warnings = append(summary.Warnings, usage.Warnings...)
+			hasIncompletePhase = hasIncompletePhase || !usage.AICFound || !usage.aicComplete
 		}
 	}
 	if summary.AICFound {
@@ -67,6 +69,8 @@ func combineTokenUsageAICPhases(phases map[string]*TokenUsageSummary, warnings [
 	if !summary.AICFound && len(summary.Warnings) == 0 {
 		return nil
 	}
+	summary.aicComplete = summary.AICFound && !hasIncompletePhase &&
+		!tokenUsageWarningsIndicateIncompleteAIC(warnings)
 	for _, warning := range summary.Warnings {
 		tokenUsageLog.Printf("AIC-only analysis warning: %s", warning)
 	}

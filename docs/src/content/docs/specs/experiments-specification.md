@@ -8,7 +8,7 @@ sidebar:
 
 # A/B Experiments Specification
 
-**Version**: 1.2.1<br />
+**Version**: 1.2.2<br />
 **Status**: Draft  
 **Latest Version**: [experiments-specification](/gh-aw/specs/experiments-specification/)  
 **Editors**: gh-aw maintainers
@@ -896,7 +896,11 @@ run metadata or usage artifacts: `aic` and `ai_credits_total` (recorded total AI
 `input_token_count` (total input tokens), `token_count_per_run` (total input and output tokens),
 `run_duration_ms` (elapsed time from run start to completion), and `run_success_rate` or its
 `success_rate` alias (1 for a successful completed run, 0 for another completed conclusion).
-Incomplete runs and missing metric evidence MUST be excluded rather than treated as zero.
+For duration, implementations MUST prefer a dedicated duration or completion timestamp when
+available. If neither is available, they MAY estimate elapsed time using the run's
+`updated_at - run_started_at` metadata and MUST treat that estimate as a fallback, not an exact
+completion time. Incomplete runs and missing metric evidence MUST be excluded rather than treated
+as zero.
 
 **R-STAT-023**: `empty_output_rate` and `discussion_engagement_score` are not native metric
 sources. An analyzer MUST require a declared eval or grader observation source for these
@@ -949,15 +953,19 @@ GitHub Actions run metrics.
 
 **R-MULTI-005**: When two or more experiments are simultaneously active in the same analysis
 window, reporting tools **MUST** detect and bound interaction risk by preserving the full
-assignment vector per run and evaluating whether each observed combination cell has sufficient
-sample coverage. If interaction effects cannot be bounded (for example, sparse cells below
-`min_samples`), the report **MUST** emit an explicit interaction-risk status and **MUST NOT**
-recommend PROMOTE for affected variants. Structured analysis **MUST** include the full
-Cartesian product of each experiment pair's assignment cells, including zero-count cells, and
-an `interaction_p_value` when it is computable. The p-value is the Pearson chi-square test of
+assignment vector per run and evaluating each jointly active experiment pair. Pairs without a
+jointly active run **MUST** be omitted. For each pair, the report **MUST** expose assignment
+counts and usable primary-observation counts per experiment for every cell in the full Cartesian
+product, including zero-count cells. If any cell has fewer than `min_samples` usable primary
+observations for either experiment, the report **MUST** emit an explicit interaction-risk status
+and **MUST NOT** recommend PROMOTE for affected variants. Implementations **MUST** bound
+interaction-cell allocation; if the bound is exceeded, analysis **MUST** be reported unavailable
+and promotion **MUST NOT** be recommended. Structured analysis **MUST** include an
+`interaction_p_value` when it is computable. The p-value is the Pearson chi-square test of
 independence between the two assignment factors; it is not an outcome-level treatment-interaction
 test. The core decision **MUST** return `EXTEND` with reason code `interaction_underpowered`
-instead of `PROMOTE` when any pair has a sparse cell.
+instead of `PROMOTE` when any jointly active pair has a sparse usable-observation cell.
+Human-readable reports **MUST** emit the interaction-risk status and the pair's cell counts.
 
 The interaction safety hold applies when the primary analysis would otherwise promote; it does
 not override a `REJECT`, `INCONCLUSIVE`, or existing `EXTEND` decision.
@@ -1137,8 +1145,11 @@ Conformance at each level is verified by the following test categories.
 
 | Test ID | Requirement | Description |
 |---|---|---|
-| T-MULTI-001 | R-MULTI-005 | Pairwise factorial cells and assignment-independence p-value are reported |
-| T-MULTI-002 | R-MULTI-005 | A sparse factorial cell prevents an otherwise eligible PROMOTE |
+| T-MULTI-001 | R-MULTI-005 | Co-active pair cells, usable primary coverage, and assignment-independence p-value are reported |
+| T-MULTI-002 | R-MULTI-005 | A sparse usable-primary cell prevents an otherwise eligible PROMOTE |
+| T-MULTI-003 | R-MULTI-005 | Pairs without overlapping active windows are omitted |
+| T-MULTI-004 | R-MULTI-005 | Cell-allocation budget exhaustion reports unavailable and prevents promotion |
+| T-MULTI-005 | R-MULTI-005 | Compaction preserves dated joint assignment counts beyond the run ledger cap |
 
 ### 14.2 Compliance Checklist
 
@@ -1165,7 +1176,7 @@ Conformance at each level is verified by the following test categories.
 | R-STAT-011 | T-STAT-005 | 3 | Required |
 | R-STAT-022 | T-STAT-006 | 3 | Required |
 | R-STAT-023 | T-STAT-007 | 3 | Required |
-| R-MULTI-005 | T-MULTI-001, T-MULTI-002 | 3 | Required |
+| R-MULTI-005 | T-MULTI-001–T-MULTI-005 | 3 | Required |
 
 ---
 

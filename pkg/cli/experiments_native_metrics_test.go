@@ -5,6 +5,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -97,6 +99,8 @@ func TestTokenUsageSummariesTrackReportedTokenFields(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"input_tokens":0,"ai_credits_total":0}`), &entry))
 	usage := buildTokenUsageSummary([]TokenUsageEntry{entry}, 0)
 	require.NotNil(t, usage)
+	assert.True(t, usage.AICFound)
+	assert.True(t, usage.aicComplete, "an explicitly reported zero remains complete cost evidence")
 	assert.True(t, usage.inputTokensFound, "an explicitly reported zero remains a measured input count")
 	assert.False(t, usage.outputTokensFound, "an omitted output count is unavailable")
 
@@ -105,6 +109,52 @@ func TestTokenUsageSummariesTrackReportedTokenFields(t *testing.T) {
 	agentUsage := buildAgentUsageSummary(agentEntry)
 	assert.True(t, agentUsage.inputTokensFound)
 	assert.False(t, agentUsage.outputTokensFound)
+}
+
+func TestUsageFileRejectionsClearCompletenessButDuplicatesDoNot(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "token_usage.jsonl")
+	record := `{"event":"token_usage","request_id":"r1","input_tokens":10,"output_tokens":5,"ai_credits_total":1}`
+	require.NoError(t, os.WriteFile(path, []byte(record+"\ninvalid\n"), 0o600))
+
+	partial, _, err := summarizeUsageJSONLFilesWithSeen([]string{path}, nil)
+	require.NoError(t, err)
+	require.NotNil(t, partial)
+	assert.False(t, partial.inputTokensFound)
+	assert.False(t, partial.outputTokensFound)
+	assert.False(t, partial.aicComplete)
+
+	require.NoError(t, os.WriteFile(path, []byte(record+"\n"+record+"\n"), 0o600))
+	deduplicated, _, err := summarizeUsageJSONLFilesWithSeen([]string{path}, nil)
+	require.NoError(t, err)
+	require.NotNil(t, deduplicated)
+	assert.True(t, deduplicated.inputTokensFound)
+	assert.True(t, deduplicated.outputTokensFound)
+	assert.True(t, deduplicated.aicComplete, "harmless deduplication does not invalidate complete evidence")
+}
+
+func TestAICUsageFallbackSuppliesCompleteCreditsWithoutLosingTokenEvidence(t *testing.T) {
+	dir := t.TempDir()
+	usagePath := filepath.Join(dir, "usage", "agent", "token_usage.jsonl")
+	require.NoError(t, os.MkdirAll(filepath.Dir(usagePath), 0o700))
+	priced := `{"event":"token_usage","ai_credits_this_response":1,"ai_credits_total":1}`
+	unpriced := `{"event":"token_usage","input_tokens":10}`
+	require.NoError(t, os.WriteFile(usagePath, []byte(priced+"\n"+unpriced+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "agent_usage.json"), []byte(`{"ai_credits":2.5}`), 0o600))
+
+	aicUsage, err := analyzeTokenUsageAICOnly(dir, false)
+
+	require.NoError(t, err)
+	require.NotNil(t, aicUsage)
+	assert.Equal(t, 2.5, aicUsage.TotalAIC)
+	assert.True(t, aicUsage.aicComplete, "the complete aggregate fallback replaces the partial agent stream")
+	assert.NotEmpty(t, aicUsage.Warnings, "source warnings remain visible")
+
+	tokenUsage, err := analyzeTokenUsage(dir, false)
+	require.NoError(t, err)
+	require.NotNil(t, tokenUsage)
+	assert.Equal(t, 10, tokenUsage.TotalInputTokens)
+	assert.False(t, tokenUsage.outputTokensFound, "token completeness remains separate from credit fallback")
 }
 
 func TestTokenUsageSummaryExcludesPartialTokenRecords(t *testing.T) {
@@ -149,7 +199,9 @@ func TestBuildNativeMetricObservationSets(t *testing.T) {
 		"style": {"run_success_rate": {}, "run_duration_ms": {}},
 	}
 
-	sets := buildNativeMetricObservationSetGroups(experiments, runs, refs, data)
+	sets := buildNativeMetricObservationSetGroups(
+		experiments, runs, refs, map[string]nativeMetricRunData(data), nil,
+	)
 
 	require.Len(t, sets["style"]["run_success_rate"].ByVariant["concise"], 2)
 	assert.InDelta(t, 0.5, meanGraderObservations(sets["style"]["run_success_rate"].ByVariant["concise"]), 1e-12)
@@ -170,12 +222,52 @@ func TestBuildNativeMetricObservationSetsKeepRunMetricsWithoutUsage(t *testing.T
 		"style": {"aic": {}, "run_success_rate": {}},
 	}
 
-	sets := buildNativeMetricObservationSetGroups(experiments, runs, refs, data)
+	sets := buildNativeMetricObservationSetGroups(
+		experiments, runs, refs, map[string]nativeMetricRunData(data), nil,
+	)
 
 	require.Len(t, sets["style"]["run_success_rate"].ByVariant["concise"], 1)
 	assert.Empty(t, sets["style"]["aic"].ByVariant["concise"])
 	require.Len(t, sets["style"]["aic"].Exclusions["concise"], 1)
 	assert.Equal(t, exclusionArtifactUnavailable, sets["style"]["aic"].Exclusions["concise"][0].Reason)
+}
+
+func TestBuildNativeMetricObservationSetsExcludeIncompleteRunsAndOutOfWindowRuns(t *testing.T) {
+	experiments := []ExperimentVariantStats{{
+		Name: "style", Variants: map[string]int{"concise": 1, "detailed": 1},
+	}}
+	configs := map[string]*workflow.ExperimentConfig{
+		"style": {
+			Variants:  []string{"concise", "detailed"},
+			StartDate: "2026-01-02", EndDate: "2026-01-03",
+		},
+	}
+	runs := []ExperimentRunRecord{
+		{RunID: "outside", Timestamp: "2026-01-01T23:59:59Z", Assignments: map[string]string{"style": "concise"}},
+		{RunID: "incomplete", Timestamp: "2026-01-02T10:00:00Z", Assignments: map[string]string{"style": "concise"}},
+		{RunID: "complete", Timestamp: "2026-01-03T10:00:00Z", Assignments: map[string]string{"style": "detailed"}},
+	}
+	usage := &TokenUsageSummary{
+		AICFound: true, TotalAIC: 1, aicComplete: true,
+		inputTokensFound: true, outputTokensFound: true,
+	}
+	data := map[string]nativeMetricRunData{
+		"incomplete": {Run: WorkflowRun{Status: "in_progress", Conclusion: ""}, Usage: usage, AICUsage: usage},
+		"complete":   {Run: WorkflowRun{Status: "completed", Conclusion: "success"}, Usage: usage, AICUsage: usage},
+	}
+	refs := map[string]map[string]struct{}{
+		"style": {"aic": {}, "run_success_rate": {}},
+	}
+
+	sets := buildNativeMetricObservationSetGroups(experiments, runs, refs, data, configs)
+
+	for _, metric := range []string{"aic", "run_success_rate"} {
+		set := sets["style"][metric]
+		assert.Empty(t, set.ByVariant["concise"])
+		assert.Len(t, set.Exclusions["concise"], 1)
+		assert.Equal(t, exclusionRunIncomplete, set.Exclusions["concise"][0].Reason)
+		assert.Len(t, set.ByVariant["detailed"], 1)
+	}
 }
 
 func TestLoadNativeMetricRunDataDeduplicatesRunIDs(t *testing.T) {
@@ -191,7 +283,7 @@ func TestLoadNativeMetricRunDataDeduplicatesRunIDs(t *testing.T) {
 		{RunID: "1", Assignments: map[string]string{"style": "concise"}},
 	}
 
-	got := loadNativeMetricRunData(context.Background(), runs, refs, source)
+	got := loadNativeMetricRunData(context.Background(), runs, refs, nil, source)
 
 	require.Len(t, got, 1)
 	assert.Equal(t, "completed", got["1"].Run.Status)

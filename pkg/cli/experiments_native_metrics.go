@@ -21,6 +21,7 @@ type nativeMetricReferences struct {
 type nativeMetricRunData struct {
 	Run             WorkflowRun
 	Usage           *TokenUsageSummary
+	AICUsage        *TokenUsageSummary
 	ExclusionReason string
 }
 
@@ -113,10 +114,10 @@ func loadNativeMetricObservationSetsForAnalysis(
 		artifacts:  newGitHubGraderRunArtifactSource(cacheDir, repoOverride),
 		needsUsage: needsUsage,
 	}
-	runData := loadNativeMetricRunData(ctx, details.Runs, refs, source)
-	primary := buildNativeMetricObservationSets(details.Experiments, details.Runs, refs.Primary, runData)
-	secondary := buildNativeMetricObservationSetGroups(details.Experiments, details.Runs, refs.Secondary, runData)
-	guardrails := buildNativeMetricObservationSetGroups(details.Experiments, details.Runs, refs.Guardrails, runData)
+	runData := loadNativeMetricRunData(ctx, details.Runs, refs, configs, source)
+	primary := buildNativeMetricObservationSets(details.Experiments, details.Runs, refs.Primary, runData, configs)
+	secondary := buildNativeMetricObservationSetGroups(details.Experiments, details.Runs, refs.Secondary, runData, configs)
+	guardrails := buildNativeMetricObservationSetGroups(details.Experiments, details.Runs, refs.Guardrails, runData, configs)
 	return primary, secondary, guardrails, cleanup, nil
 }
 
@@ -139,17 +140,24 @@ func (s *githubNativeMetricRunSource) Load(ctx context.Context, runIDText string
 		return nativeMetricRunData{ExclusionReason: exclusionRunUnavailable}
 	}
 	data := nativeMetricRunData{Run: run}
+	if run.Status != "completed" {
+		data.ExclusionReason = exclusionRunIncomplete
+		return data
+	}
 	if !s.needsUsage {
 		return data
 	}
 	runDir := filepath.Join(s.artifacts.baseDir, runIDText)
 	if err := os.MkdirAll(runDir, constants.DirPermPublic); err != nil {
-		data.ExclusionReason = exclusionArtifactUnavailable
 		return data
 	}
 	usage, err := s.loadUsage(ctx, runID, runDir)
 	if err == nil {
 		data.Usage = usage
+	}
+	aicUsage, err := analyzeTokenUsageAICOnly(runDir, false)
+	if err == nil {
+		data.AICUsage = aicUsage
 	}
 	return data
 }
@@ -218,6 +226,7 @@ func loadNativeMetricRunData(
 	ctx context.Context,
 	runs []ExperimentRunRecord,
 	refs nativeMetricReferences,
+	configs map[string]*workflow.ExperimentConfig,
 	source nativeMetricRunSource,
 ) map[string]nativeMetricRunData {
 	runIDs := make(map[string]struct{})
@@ -226,7 +235,7 @@ func loadNativeMetricRunData(
 			continue
 		}
 		for experimentName := range refs.Primary {
-			if _, assigned := run.Assignments[experimentName]; assigned {
+			if _, assigned := run.Assignments[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -235,7 +244,7 @@ func loadNativeMetricRunData(
 			continue
 		}
 		for experimentName := range refs.Secondary {
-			if _, assigned := run.Assignments[experimentName]; assigned {
+			if _, assigned := run.Assignments[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -244,7 +253,7 @@ func loadNativeMetricRunData(
 			continue
 		}
 		for experimentName := range refs.Guardrails {
-			if _, assigned := run.Assignments[experimentName]; assigned {
+			if _, assigned := run.Assignments[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -258,12 +267,13 @@ func buildNativeMetricObservationSets(
 	runs []ExperimentRunRecord,
 	refs map[string]string,
 	data map[string]nativeMetricRunData,
+	configs map[string]*workflow.ExperimentConfig,
 ) map[string]*graderMetricObservationSet {
 	grouped := make(map[string]map[string]struct{}, len(refs))
 	for experimentName, metric := range refs {
 		grouped[experimentName] = map[string]struct{}{metric: {}}
 	}
-	groups := buildNativeMetricObservationSetGroups(experiments, runs, grouped, data)
+	groups := buildNativeMetricObservationSetGroups(experiments, runs, grouped, data, configs)
 	sets := make(map[string]*graderMetricObservationSet, len(groups))
 	for experimentName, metrics := range groups {
 		for _, set := range metrics {
@@ -278,12 +288,22 @@ func buildNativeMetricObservationSetGroups(
 	runs []ExperimentRunRecord,
 	refs map[string]map[string]struct{},
 	data map[string]nativeMetricRunData,
+	configs map[string]*workflow.ExperimentConfig,
 ) map[string]map[string]*graderMetricObservationSet {
 	result := make(map[string]map[string]*graderMetricObservationSet, len(refs))
 	variantCounts := make(map[string]map[string]int, len(experiments))
 	for _, experiment := range experiments {
-		variantCounts[experiment.Name] = experiment.Variants
+		config := configs[experiment.Name]
+		if config != nil && (config.StartDate != "" || config.EndDate != "") {
+			variantCounts[experiment.Name] = make(map[string]int, len(config.Variants))
+			for _, variant := range config.Variants {
+				variantCounts[experiment.Name][variant] = 0
+			}
+		} else {
+			variantCounts[experiment.Name] = experiment.Variants
+		}
 	}
+	countNativeAssignmentsInDateWindows(variantCounts, runs, configs)
 	for experimentName, metrics := range refs {
 		result[experimentName] = make(map[string]*graderMetricObservationSet, len(metrics))
 		for metric := range metrics {
@@ -298,8 +318,36 @@ func buildNativeMetricObservationSetGroups(
 			result[experimentName][metric] = set
 		}
 	}
-	recordNativeMetricObservations(result, variantCounts, runs, refs, data)
+	recordNativeMetricObservations(result, variantCounts, runs, refs, data, configs)
 	return result
+}
+
+func countNativeAssignmentsInDateWindows(
+	variantCounts map[string]map[string]int,
+	runs []ExperimentRunRecord,
+	configs map[string]*workflow.ExperimentConfig,
+) {
+	seenRuns := make(map[string]struct{}, len(runs))
+	for _, run := range runs {
+		if run.RunID == "" {
+			continue
+		}
+		if _, seen := seenRuns[run.RunID]; seen {
+			continue
+		}
+		seenRuns[run.RunID] = struct{}{}
+		for experimentName, counts := range variantCounts {
+			config := configs[experimentName]
+			if config == nil || config.StartDate == "" && config.EndDate == "" || !experimentRunInDateWindow(run, config) {
+				continue
+			}
+			if variant, assigned := run.Assignments[experimentName]; assigned {
+				if _, declared := counts[variant]; declared {
+					counts[variant]++
+				}
+			}
+		}
+	}
 }
 
 func recordNativeMetricObservations(
@@ -308,13 +356,14 @@ func recordNativeMetricObservations(
 	runs []ExperimentRunRecord,
 	refs map[string]map[string]struct{},
 	data map[string]nativeMetricRunData,
+	configs map[string]*workflow.ExperimentConfig,
 ) {
 	seen := make(map[string]map[string]map[string]struct{})
 	recorded := make(map[string]map[string]map[string]int)
 	for _, run := range runs {
 		for experimentName, metrics := range refs {
 			variant, assigned := run.Assignments[experimentName]
-			if !assigned {
+			if !assigned || !experimentRunInDateWindow(run, configs[experimentName]) {
 				continue
 			}
 			for metric := range metrics {
@@ -327,12 +376,16 @@ func recordNativeMetricObservations(
 					seen[experimentName][metric] = make(map[string]struct{})
 					recorded[experimentName][metric] = make(map[string]int)
 				}
-				recorded[experimentName][metric][variant]++
 				if _, duplicate := seen[experimentName][metric][run.RunID]; duplicate {
 					addObservationExclusion(set, variant, exclusionDuplicateAssignment, run.RunID, 1)
 					continue
 				}
+				if run.RunID == "" {
+					addObservationExclusion(set, variant, exclusionRunUnavailable, run.RunID, 1)
+					continue
+				}
 				seen[experimentName][metric][run.RunID] = struct{}{}
+				recorded[experimentName][metric][variant]++
 				runData, found := data[run.RunID]
 				if !found || runData.ExclusionReason != "" {
 					reason := runData.ExclusionReason
@@ -342,6 +395,10 @@ func recordNativeMetricObservations(
 					addObservationExclusion(set, variant, reason, run.RunID, 1)
 					continue
 				}
+				if runData.Run.Status != "completed" {
+					addObservationExclusion(set, variant, exclusionRunIncomplete, run.RunID, 1)
+					continue
+				}
 				value, measured := nativeExperimentMetricValue(metric, runData)
 				if !measured {
 					addObservationExclusion(set, variant, exclusionArtifactUnavailable, run.RunID, 1)
@@ -349,7 +406,8 @@ func recordNativeMetricObservations(
 				}
 				set.ByVariant[variant] = append(set.ByVariant[variant], GraderMetricObservation{
 					RunID: run.RunID, Variant: variant, GraderID: metric,
-					GraderStatus: "measured", Value: value, Binary: value == 0 || value == 1,
+					GraderStatus: "measured", Value: value,
+					Binary: metric == "run_success_rate" || metric == "success_rate",
 				})
 			}
 		}
@@ -382,15 +440,23 @@ func nativeExperimentMetricValue(metric string, data nativeMetricRunData) (float
 		}
 		return boolMetricValue(data.Run.Conclusion == "success"), true
 	case "run_duration_ms":
-		if data.Run.Status != "completed" || data.Run.StartedAt.IsZero() || data.Run.UpdatedAt.Before(data.Run.StartedAt) {
+		if data.Run.Status != "completed" {
 			return 0, false
 		}
+		if data.Run.Duration > 0 {
+			return float64(data.Run.Duration.Milliseconds()), true
+		}
+		if data.Run.StartedAt.IsZero() || data.Run.UpdatedAt.Before(data.Run.StartedAt) {
+			return 0, false
+		}
+		// Workflow-run metadata has no completion timestamp; UpdatedAt is the
+		// documented fallback when a duration was not supplied by the source.
 		return float64(data.Run.UpdatedAt.Sub(data.Run.StartedAt).Milliseconds()), true
 	case "aic", "ai_credits_total":
-		if data.Usage == nil || !data.Usage.AICFound {
+		if data.AICUsage == nil || !data.AICUsage.AICFound || !data.AICUsage.aicComplete {
 			return 0, false
 		}
-		return data.Usage.TotalAIC, true
+		return data.AICUsage.TotalAIC, true
 	case "input_token_count":
 		if data.Usage == nil || !data.Usage.inputTokensFound {
 			return 0, false

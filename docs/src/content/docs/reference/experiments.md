@@ -94,7 +94,7 @@ artifacts:
 | `aic`, `ai_credits_total` | Recorded total AI credits. Missing usage evidence is unavailable, not zero. |
 | `input_token_count` | Total input tokens. |
 | `token_count_per_run` | Total input plus output tokens. |
-| `run_duration_ms` | Elapsed milliseconds from run start to completion; incomplete runs are unavailable. |
+| `run_duration_ms` | Elapsed milliseconds; a dedicated duration/completion timestamp is preferred, with `updated_at - run_started_at` as a documented fallback. Incomplete runs are unavailable. |
 | `run_success_rate`, `success_rate` | `1` for a completed successful run and `0` for another completed conclusion; incomplete runs are unavailable. |
 
 `empty_output_rate` and `discussion_engagement_score` do not have a built-in observation
@@ -512,13 +512,17 @@ Grader direction supplies this metadata, while eval metrics default to higher-is
 Native metric names without resolved per-run observations return `EXTEND` rather than guessing.
 Automatic decisions for experiments with more than two variants return `INCONCLUSIVE`.
 
-When multiple experiments are active, the analysis includes each pair's full factorial
-assignment cells, including zero-count cells. A cell is sparse below the larger `min_samples`
-requirement of its two experiments. A significant candidate improvement cannot be promoted
-while any interaction cell is sparse; the decision becomes `EXTEND` with
-`interaction_underpowered`. The reported `interaction_p_value` is a Pearson chi-square test
-of independence between the two assignment factors. It diagnoses assignment dependence; it
-is not a test of whether the factors interact on the measured outcome.
+When multiple experiments are simultaneously active within their configured date windows, the
+analysis includes each jointly active pair's full factorial assignment cells, including
+zero-count cells. Each cell reports assignment coverage and usable primary-observation counts
+for both experiments. A cell is underpowered if either experiment has fewer usable primary
+observations than the larger `min_samples` requirement. A significant candidate improvement
+cannot be promoted while any interaction cell is underpowered; the decision becomes `EXTEND`
+with `interaction_underpowered`. If bounded cell allocation is exceeded, analysis is reported
+unavailable and promotion is held. Human-readable reports show the interaction-risk status and
+cell coverage. The reported `interaction_p_value` is a Pearson chi-square test of independence
+between the two assignment factors. It diagnoses assignment dependence; it is not a test of
+whether the factors interact on the measured outcome.
 
 For example, with `direction: max`, a grader increase from `0.80` to `0.84` has an absolute
 effect of `+0.04`. If `minimum_effect` is `0.05`, even a statistically significant result is
@@ -581,8 +585,8 @@ Before enough samples accumulate, output looks like:
 | `analysis_unavailable` | The configured analysis cannot produce the required effect or evidence. |
 | `interaction_underpowered` | A simultaneous-experiment factorial cell is below the required sample count, so a candidate promotion is held. |
 
-When multiple experiments are active, each analysis entry also includes pairwise factorial cell
-coverage and `interaction_risk_status`. A sparse cell changes an otherwise-promotable decision to
+When multiple experiments are simultaneously active, each analysis entry also includes pairwise
+factorial cell coverage and `interaction_risk_status`. A sparse usable-observation cell changes an otherwise-promotable decision to
 `EXTEND` with `interaction_underpowered`; `REJECT`, `INCONCLUSIVE`, and existing `EXTEND` outcomes
 are unchanged. The reported `interaction_p_value` tests independence between assignment factors,
 not an outcome-level treatment interaction.

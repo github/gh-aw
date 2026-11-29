@@ -325,6 +325,7 @@ type TokenUsageSummary struct {
 	endpoint                   string
 	inputTokensFound           bool
 	outputTokensFound          bool
+	aicComplete                bool
 }
 
 // ModelTokenUsage contains per-model token usage statistics
