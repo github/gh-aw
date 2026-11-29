@@ -353,6 +353,7 @@ func TestMCPInspectFiltersSafeOutputs(t *testing.T) {
 }
 
 func TestFilterOutSafeOutputs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    []parser.RegistryMCPServerConfig
@@ -397,6 +398,7 @@ func TestFilterOutSafeOutputs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := filterOutSafeOutputs(tt.input)
 
 			if len(result) != len(tt.expected) {

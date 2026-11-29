@@ -233,24 +233,27 @@ func TestMergeImportedModelAliases(t *testing.T) {
 		assert.NotEmpty(t, merged["sonnet"], "builtin sonnet should still be present")
 	})
 
-	t.Run("import cannot override a builtin alias", func(t *testing.T) {
+	t.Run("import overrides a builtin alias", func(t *testing.T) {
 		imported := []map[string][]string{
-			{"sonnet": {"imported/sonnet-override"}},
+			{"sonnet": {"imported/sonnet-override"}, "auto": {"copilot/claude-sonnet-4.6"}},
 		}
 		merged := MergeImportedModelAliases(imported, nil)
-		builtins := BuiltinModelAliases()
-		assert.Equal(t, builtins["sonnet"], merged["sonnet"],
-			"import should NOT override a builtin alias; builtin takes precedence over import")
+		assert.Equal(t, []string{"imported/sonnet-override"}, merged["sonnet"],
+			"imported alias should override builtin sonnet")
+		assert.Equal(t, []string{"copilot/claude-sonnet-4.6"}, merged["auto"],
+			"imported models.auto should override builtin auto")
 	})
 
 	t.Run("first import wins among multiple imports for the same key", func(t *testing.T) {
 		imported := []map[string][]string{
-			{"shared-alias": {"first-import/model"}},
-			{"shared-alias": {"second-import/model"}},
+			{"shared-alias": {"first-import/model"}, "auto": {"copilot/first-auto"}},
+			{"shared-alias": {"second-import/model"}, "auto": {"copilot/second-auto"}},
 		}
 		merged := MergeImportedModelAliases(imported, nil)
 		assert.Equal(t, []string{"first-import/model"}, merged["shared-alias"],
 			"first import should win among competing imports for the same alias key")
+		assert.Equal(t, []string{"copilot/first-auto"}, merged["auto"],
+			"first import should win when multiple imports override a builtin alias")
 	})
 
 	t.Run("main workflow frontmatter overrides imported alias", func(t *testing.T) {
@@ -301,11 +304,48 @@ func TestMergeImportedModelAliases(t *testing.T) {
 		assert.Equal(t, []string{"main/both"}, merged["both"],
 			"main workflow should win over import for the 'both' key")
 
-		// 'sonnet' key: builtin wins over import
-		builtins := BuiltinModelAliases()
-		assert.Equal(t, builtins["sonnet"], merged["sonnet"],
-			"builtin should win over import for the 'sonnet' key")
+		// 'sonnet' key: import overrides builtin when main does not define it
+		assert.Equal(t, []string{"import/sonnet"}, merged["sonnet"],
+			"import should override builtin for the 'sonnet' key when main does not define it")
 	})
+}
+
+func TestImportedAutoAliasOverridesBuiltinAcrossCompilation(t *testing.T) {
+	dir := t.TempDir()
+	sharedPath := filepath.Join(dir, "shared-auto.md")
+	require.NoError(t, os.WriteFile(sharedPath, []byte(`---
+models:
+  auto:
+    - copilot/claude-sonnet-4.6
+---
+`), 0o600))
+	mainPath := filepath.Join(dir, "main.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+permissions:
+  contents: read
+  copilot-requests: write
+strict: false
+engine: copilot
+model: auto
+imports:
+  - shared-auto.md
+---
+Say hello.
+`), 0o600))
+
+	compiler := NewCompiler()
+	data, err := compiler.ParseWorkflowFile(mainPath)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"copilot/claude-sonnet-4.6"}, data.ModelMappings["auto"],
+		"imported models.auto must override built-in auto during compilation")
+	assert.Nil(t, data.AutoModelRouting, "custom imported models.auto must not be rewritten to model: router")
+
+	require.NoError(t, compiler.CompileWorkflow(mainPath))
+	lock, err := os.ReadFile(filepath.Join(dir, "main.lock.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(lock), `\"auto\":[\"copilot/claude-sonnet-4.6\"]`,
+		"compiled AWF config must emit the imported models.auto override for runtime")
 }
 
 // correctly by ParseFrontmatterConfig.
@@ -545,8 +585,8 @@ func TestModelAliasesEnvCarriesOnlyWorkflowAliases(t *testing.T) {
 		lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 		require.NoError(t, err)
 		lock := string(lockBytes)
-		assert.Contains(t, lock, `GH_AW_MODEL_ALIASES: '{"opus":["copilot/claude-opus-5*"],"team":["copilot/gpt-5.4*"]}'`,
-			"only effective workflow and imported aliases are emitted; the import cannot replace built-in sonnet")
+		assert.Contains(t, lock, `GH_AW_MODEL_ALIASES: '{"opus":["copilot/claude-opus-5*"],"sonnet":["copilot/imported-sonnet"],"team":["copilot/gpt-5.4*"]}'`,
+			"effective workflow and imported aliases (including imported overrides of built-ins) are emitted")
 	})
 
 	t.Run("overrides merged over built-ins reproduce the merged map", func(t *testing.T) {
