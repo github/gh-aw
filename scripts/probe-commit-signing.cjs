@@ -15,11 +15,28 @@
 // credential_class, api, verified and a sanitized reason. Tokens, SHAs, author
 // identities and raw API errors are never printed.
 
+const { randomUUID } = require("node:crypto");
+
 const CREDENTIAL_CLASSES = ["github_app_installation", "github_actions", "fine_grained_pat", "classic_pat"];
+const VERIFICATION_REASONS = new Set([
+  "expired_key",
+  "not_signing_key",
+  "gpgverify_error",
+  "gpgverify_unavailable",
+  "unsigned",
+  "unknown_signature_type",
+  "no_user",
+  "unverified_email",
+  "bad_email",
+  "unknown_key",
+  "malformed_signature",
+  "invalid",
+  "valid",
+]);
 
 function sanitizeReason(reason) {
   if (typeof reason !== "string") return "missing";
-  return /^[a-z][a-z0-9_:]{0,39}$/.test(reason) ? reason : "unrecognized";
+  return VERIFICATION_REASONS.has(reason) ? reason : "unrecognized";
 }
 
 class RequestFailed extends Error {
@@ -28,20 +45,23 @@ class RequestFailed extends Error {
   }
 }
 
-function client(token, apiUrl) {
+function client(token, apiUrl, graphqlUrl) {
   const headers = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-  async function request(method, path, body) {
+  async function requestUrl(method, url, body) {
     let res;
     try {
-      res = await fetch(`${apiUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch {
       throw new RequestFailed(undefined);
     }
     if (!res.ok) throw new RequestFailed(res.status);
     return res.status === 204 ? undefined : res.json();
   }
+  async function request(method, path, body) {
+    return requestUrl(method, `${apiUrl}${path}`, body);
+  }
   async function graphql(query, variables) {
-    const data = await request("POST", "/graphql", { query, variables });
+    const data = await requestUrl("POST", graphqlUrl, { query, variables });
     if (data.errors) throw new RequestFailed(200);
     return data.data;
   }
@@ -58,9 +78,9 @@ async function probeRest(api, repo, head, label) {
 }
 
 async function probeGraphql(api, repo, head, label) {
-  const branch = `signing-probe/${label}-${Date.now()}`;
-  await api.request("POST", `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: head });
+  const branch = `signing-probe/${label}-${randomUUID()}`;
   try {
+    await api.request("POST", `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: head });
     const data = await api.graphql("mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }", {
       input: {
         branch: { repositoryNameWithOwner: repo, branchName: branch },
@@ -72,7 +92,11 @@ async function probeGraphql(api, repo, head, label) {
     const commit = await api.request("GET", `/repos/${repo}/git/commits/${data.createCommitOnBranch.commit.oid}`);
     return commit.verification;
   } finally {
-    await api.request("DELETE", `/repos/${repo}/git/refs/heads/${branch}`).catch(() => {});
+    await api.request("DELETE", `/repos/${repo}/git/refs/heads/${branch}`).catch(err => {
+      const reason = err instanceof RequestFailed ? err.message : "request_failed:network";
+      console.error(`Temporary branch cleanup failed (${reason}); a remote ref may remain.`);
+      process.exitCode = 1;
+    });
   }
 }
 
@@ -84,12 +108,13 @@ async function main() {
     return;
   }
   const apiUrl = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
+  const graphqlUrl = process.env.GITHUB_GRAPHQL_URL || (apiUrl === "https://api.github.com" ? "https://api.github.com/graphql" : new URL("/api/graphql", apiUrl).href);
   let probed = 0;
   for (const credentialClass of CREDENTIAL_CLASSES) {
     const token = process.env[`SIGNING_PROBE_TOKEN_${credentialClass.toUpperCase()}`];
     if (!token) continue;
     probed++;
-    const api = client(token, apiUrl);
+    const api = client(token, apiUrl, graphqlUrl);
     for (const [name, probe] of [
       ["rest", probeRest],
       ["graphql", probeGraphql],
@@ -116,4 +141,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { sanitizeReason, CREDENTIAL_CLASSES };
+module.exports = { sanitizeReason, CREDENTIAL_CLASSES, client, probeGraphql, main };

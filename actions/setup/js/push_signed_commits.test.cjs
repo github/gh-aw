@@ -1217,8 +1217,11 @@ describe("push_signed_commits integration tests", () => {
 
     it.each([
       ["unsigned", "unsigned"],
+      ["gpgverify_unavailable", "gpgverify_unavailable"],
       [undefined, "missing"],
       ["ghp_secret value\nwith newline", "unrecognized"],
+      ["ghp_" + "a".repeat(36), "unrecognized"],
+      ["a".repeat(40), "unrecognized"],
     ])("reports sanitized verification reason %s and credential guidance without suggesting an unsigned push", async (reason, expected) => {
       execGit(["checkout", "-b", "unverified-reason"], { cwd: workDir });
       fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");
@@ -1232,7 +1235,13 @@ describe("push_signed_commits integration tests", () => {
       expect(error).toBeInstanceOf(Error);
       expect(error.message).toContain(`verified=false, reason=${expected}`);
       expect(error.message).toContain("GitHub App installation token");
+      expect(error.message).toContain("head-github-token or head-github-app");
+      expect(error.message).toContain("may not trigger follow-up CI");
       expect(error.message).not.toContain("ghp_secret");
+      if (typeof reason === "string" && expected === "unrecognized") {
+        expect(error.message).not.toContain(reason);
+        expect(JSON.stringify(mockCore.warning.mock.calls)).not.toContain(reason);
+      }
       expect(error.message).not.toContain("signed-commits: false");
       expect(mockCore.warning).toHaveBeenCalledWith(`pushSignedCommits: initial commit signature check: verified=false reason=${expected}`);
       expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();

@@ -119,17 +119,34 @@ class PushSignedCommitsUnsupportedShape extends Error {
  */
 const UNVERIFIED_INITIAL_COMMIT_GUIDANCE =
   "Whether GitHub signs commits created through the REST Git API depends on the publishing credential class. " +
-  "Publish with a credential whose API-created commits GitHub verifies, such as a GitHub App installation token " +
-  "(configure safe-outputs github-app) or the workflow GITHUB_TOKEN, instead of a user token; then retry.";
+  "Change the credential used to publish the branch to one whose API-created commits GitHub verifies, such as a GitHub App installation token " +
+  "or the workflow GITHUB_TOKEN. Check handler-specific token overrides and, for fork branches, head-github-token or head-github-app; " +
+  "a shared safe-outputs github-app does not override them. GITHUB_TOKEN may not trigger follow-up CI without a separate trigger credential.";
+
+const VERIFICATION_REASONS = new Set([
+  "expired_key",
+  "not_signing_key",
+  "gpgverify_error",
+  "gpgverify_unavailable",
+  "unsigned",
+  "unknown_signature_type",
+  "no_user",
+  "unverified_email",
+  "bad_email",
+  "unknown_key",
+  "malformed_signature",
+  "invalid",
+  "valid",
+]);
 
 /**
- * Reduces a GitHub commit verification reason to a short, log-safe token.
+ * Reduces a GitHub commit verification reason to a known, log-safe token.
  * @param {unknown} reason
  * @returns {string}
  */
 function sanitizeVerificationReason(reason) {
   if (typeof reason !== "string") return "missing";
-  return /^[a-z][a-z0-9_]{0,39}$/.test(reason) ? reason : "unrecognized";
+  return VERIFICATION_REASONS.has(reason) ? reason : "unrecognized";
 }
 
 /** Sentinel error class for synthesized-payload policy violations. */
