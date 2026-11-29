@@ -17,6 +17,7 @@ describe("complete_steering_issue", () => {
     global.github = {
       rest: {
         issues: {
+          get: vi.fn().mockResolvedValue({ data: { title: "[WIP] Test workflow: work in progress" } }),
           createComment: vi.fn().mockResolvedValue({ data: {} }),
           update: vi.fn().mockResolvedValue({ data: {} }),
         },
@@ -53,7 +54,23 @@ describe("complete_steering_issue", () => {
         body: "The workflow completed successfully and created [pull request \\#7](https://github.com/owner/repo/pull/7).",
       })
     );
-    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, state: "closed", state_reason: "completed" }));
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42, title: "Test workflow: completed", state: "closed", state_reason: "completed" });
+  });
+
+  it("removes WIP even when no pull request was created", async () => {
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: "The workflow completed successfully." }));
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ title: "Test workflow: completed", state: "closed" }));
+  });
+
+  it("closes the issue without overwriting a title that no longer starts with WIP", async () => {
+    global.github.rest.issues.get.mockResolvedValueOnce({ data: { title: "Manually edited title" } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42, state: "closed", state_reason: "completed" });
   });
 
   it("keeps the issue open when it was reused for failure reporting", async () => {
@@ -62,6 +79,7 @@ describe("complete_steering_issue", () => {
     await main();
 
     expect(global.github.rest.issues.update).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.get).not.toHaveBeenCalled();
     expect(global.core.info).toHaveBeenCalledWith("Keeping steering issue #42 open as the agent failure issue");
   });
 

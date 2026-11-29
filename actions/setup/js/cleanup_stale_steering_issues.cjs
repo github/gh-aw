@@ -5,8 +5,8 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { DEFAULT_MAX_UPDATES_PER_RUN } = require("./expired_entity_cleanup_helpers.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
+const { STEERING_ISSUE_TITLE_PREFIX, getClosedSteeringIssueTitle } = require("./steering_issue_title.cjs");
 
-const STEERING_ISSUE_TITLE_PREFIX = "[WIP] ";
 const STEERING_ISSUE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const CLEANUP_COMMENT_MARKER = "<!-- gh-aw:stale-steering-issue-cleanup -->";
 /** @param {string} reason */
@@ -183,6 +183,7 @@ async function main() {
             owner,
             repo,
             issue_number: candidate.number,
+            title: getClosedSteeringIssueTitle(current.title, succeeded ? "completed" : run.conclusion === "cancelled" ? "cancelled" : "failed"),
             state: "closed",
             state_reason: succeeded ? "completed" : "not_planned",
           }),

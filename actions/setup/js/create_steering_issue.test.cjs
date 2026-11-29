@@ -113,5 +113,6 @@ describe("create_steering_issue", () => {
     const title = global.github.rest.issues.create.mock.calls[0][0].title;
     expect(title).toHaveLength(256);
     expect(title).toMatch(/^\[WIP\] `@team` A+/);
+    expect(title).toMatch(/: work in progress$/);
   });
 });
