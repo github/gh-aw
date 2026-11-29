@@ -197,10 +197,13 @@ func resolveEffectiveModelAttributionWithSession(info *AwInfo, sessionRouting *s
 }
 
 func applyMainModelResolutionAttribution(result *effectiveModelAttribution, info *AwInfo, selection *AwInfoModelSelection, hasObservedModel bool, mainResolution *sessionModelResolutionRecord) {
-	// Suppress the workflow.info model -> requestedModel fallback when tier_fallback
-	// explicitly recorded an omitted model (configured_model: ""), while preserving
-	// any distinct authored request metadata.
-	if mainResolution.SelectionSource == "tier_fallback" && mainResolution.ConfiguredModel == "" &&
+	if result.RequestedModel == "" && mainResolution.ConfiguredModel != "" {
+		result.RequestedModel, _, _ = strings.Cut(mainResolution.ConfiguredModel, "?")
+	}
+	// Suppress the workflow.info model -> requestedModel fallback when the main
+	// model.resolution explicitly recorded an omitted model (configured_model: ""),
+	// while preserving any distinct authored request metadata.
+	if mainResolution.ConfiguredModel == "" &&
 		info != nil && info.requestedRouterValue() == "" &&
 		(selection == nil || selection.ConfiguredModel == "") &&
 		strings.EqualFold(result.RequestedModel, info.Model) {
@@ -214,14 +217,19 @@ func applyMainModelResolutionAttribution(result *effectiveModelAttribution, info
 		}
 		return
 	}
-	if !hasObservedModel && (result.Model == "" || strings.EqualFold(result.Model, "auto") || mainResolution.SelectionSource == "tier_fallback") {
+	if !hasObservedModel && (result.Model == "" || strings.EqualFold(result.Model, "auto") || mainResolution.SelectionSource == "tier_fallback" || mainResolution.ConfiguredModel == "") {
 		result.Model = mainResolution.ResolvedModel
 	}
-	if result.Effort == "" && mainResolution.Effort != "" {
-		result.Effort = mainResolution.Effort
+	// Only attach resolution provenance (effort, tier, selection_source) when it
+	// describes the effective model rather than an earlier model replaced by
+	// runtime substitution or fallback retry.
+	if !hasObservedModel || strings.EqualFold(result.Model, mainResolution.ResolvedModel) {
+		if result.Effort == "" && mainResolution.Effort != "" {
+			result.Effort = mainResolution.Effort
+		}
+		result.Tier = mainResolution.Tier
+		result.SelectionSource = mainResolution.SelectionSource
 	}
-	result.Tier = mainResolution.Tier
-	result.SelectionSource = mainResolution.SelectionSource
 }
 
 func mergeSessionModelRoutingAwInfo(runDir string, info *AwInfo) *AwInfo {

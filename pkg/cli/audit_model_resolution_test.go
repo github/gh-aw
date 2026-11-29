@@ -616,7 +616,8 @@ func TestNoEligibleCandidateModelResolutionInAuditAndLogs(t *testing.T) {
 	run := WorkflowRun{DatabaseID: 202, WorkflowName: "Tier Failure", Status: "completed", Conclusion: "failure", LogsPath: runDir}
 	findings := generateModelAvailabilityFindings(run)
 	require.Len(t, findings, 1)
-	assert.Equal(t, AuditFindingModelResolutionFailed, findings[0].Code)
+	assert.Equal(t, AuditFindingNoEligibleModelCandidate, findings[0].Code)
+	assert.Equal(t, auditDebugPlaybookURL+"#model-availability", auditFindingPlaybookURL(findings[0].Code))
 	assert.Equal(t, "No Eligible Model Candidate", findings[0].Title)
 	assert.Equal(t, "high", string(findings[0].Severity))
 	assert.Contains(t, findings[0].Description, "default model (omitted)")
@@ -661,6 +662,24 @@ func TestNoEligibleCandidateModelResolutionInAuditAndLogs(t *testing.T) {
 	assert.Equal(t, AuditFindingModelResolutionFailed, unrelatedFindings[0].Code)
 	assert.Equal(t, "low", string(unrelatedFindings[0].Severity), "unscoped refusal line must remain low-severity advisory")
 	assert.NotEqual(t, "No Eligible Model Candidate", unrelatedFindings[0].Title)
+
+	// Optional sub-agent logging a no_eligible_candidate resolution error without a fatal
+	// refusal must remain a low-severity advisory rather than a high-severity finding.
+	subagentDir := t.TempDir()
+	subagentSession := strings.Join([]string{
+		`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
+		`{"type":"model.resolution","data":{"engine":"copilot","role":"optional-helper","configured_model":"","resolved_model":null,"provider":"copilot","status":"failed","cause":"no_eligible_candidate","selection_source":"tier_fallback"},"provenance":{"component":"model_resolution","phase":"agent","path":"agent/model-resolution.json","index":0}}`,
+		`{"type":"agent.execution","data":{"exitCode":1,"categories":["model_not_supported_error"]},"provenance":{"component":"execution","phase":"agent","path":"agent_execution.json","index":0}}`,
+	}, "\n") + "\n"
+	writeModelAvailabilityEvidence(t, subagentDir, filepath.Join("usage", "aw_session.jsonl"), subagentSession)
+	writeModelAvailabilityEvidence(t, subagentDir, "agent-stdio.log",
+		"model resolution: engine=copilot role=optional-helper configured= failed cause=no_eligible_candidate: no candidate\n")
+	subagentFindings := generateModelAvailabilityFindings(WorkflowRun{
+		DatabaseID: 204, WorkflowName: "Subagent Advisory", Status: "completed", Conclusion: "failure", LogsPath: subagentDir,
+	})
+	require.Len(t, subagentFindings, 1)
+	assert.Equal(t, AuditFindingModelResolutionFailed, subagentFindings[0].Code)
+	assert.Equal(t, "low", string(subagentFindings[0].Severity))
 }
 
 func TestTierFallbackOverridesActivationPlaceholderModelInSession(t *testing.T) {
@@ -710,7 +729,7 @@ func TestTierFallbackOverridesActivationPlaceholderModelInSession(t *testing.T) 
 		assert.Equal(t, "tier_fallback", engineConfig.ModelSelectionSource)
 	})
 
-	t.Run("session-only workflow.info fallbackModel preserves retried model over tier_fallback selection", func(t *testing.T) {
+	t.Run("session-only workflow.info fallbackModel preserves retried model without attaching initial resolution provenance", func(t *testing.T) {
 		runDir := t.TempDir()
 		session := strings.Join([]string{
 			`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
@@ -723,11 +742,12 @@ func TestTierFallbackOverridesActivationPlaceholderModelInSession(t *testing.T) 
 		require.NotNil(t, engineConfig)
 		assert.Equal(t, "claude-sonnet-5", engineConfig.Model, "retried fallbackModel must stay authoritative over tier_fallback initial selection")
 		assert.Empty(t, engineConfig.RequestedModel)
-		assert.Equal(t, "tier_fallback", engineConfig.ModelSelectionSource)
-		assert.Equal(t, "standard", engineConfig.ModelTier)
+		assert.Empty(t, engineConfig.ModelEffort, "initial GPT effort must not be attached to retried Claude model")
+		assert.Empty(t, engineConfig.ModelTier, "initial GPT tier must not be attached to retried Claude model")
+		assert.Empty(t, engineConfig.ModelSelectionSource, "initial resolution source must not be attached to retried model")
 	})
 
-	t.Run("observed runtime model_selection remains authoritative over tier_fallback resolution", func(t *testing.T) {
+	t.Run("observed runtime model_selection remains authoritative without attaching mismatched resolution provenance", func(t *testing.T) {
 		runDir := t.TempDir()
 		session := strings.Join([]string{
 			`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
@@ -740,7 +760,33 @@ func TestTierFallbackOverridesActivationPlaceholderModelInSession(t *testing.T) 
 		require.NotNil(t, engineConfig)
 		assert.Equal(t, "claude-sonnet-5", engineConfig.Model, "observed substitution must stay authoritative")
 		assert.Empty(t, engineConfig.RequestedModel)
-		assert.Equal(t, "tier_fallback", engineConfig.ModelSelectionSource)
-		assert.Equal(t, "standard", engineConfig.ModelTier)
+		assert.Empty(t, engineConfig.ModelEffort)
+		assert.Empty(t, engineConfig.ModelTier)
+		assert.Empty(t, engineConfig.ModelSelectionSource)
+	})
+
+	t.Run("session-only non-empty configured_model populates requested_model and empty configured_model works without selection_source", func(t *testing.T) {
+		runDir := t.TempDir()
+		session := strings.Join([]string{
+			`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
+			`{"type":"model.resolution","data":{"engine":"copilot","role":"main","configured_model":"auto?effort=high","resolved_model":"gpt-5.3-codex","provider":"copilot","status":"resolved","cause":null,"effort":"high","tier":"standard","selection_source":"tier_fallback"},"provenance":{"component":"model_resolution","phase":"agent","path":"agent/model-resolution.json","index":0}}`,
+		}, "\n") + "\n"
+		writeModelAvailabilityEvidence(t, runDir, filepath.Join("usage", "aw_session.jsonl"), session)
+		engineConfig := extractEngineConfigWithInferredEngine(runDir, "")
+		require.NotNil(t, engineConfig)
+		assert.Equal(t, "auto", engineConfig.RequestedModel)
+		assert.Equal(t, "gpt-5.3-codex", engineConfig.Model)
+
+		omittedNoSourceDir := t.TempDir()
+		omittedSession := strings.Join([]string{
+			`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
+			`{"type":"workflow.info","data":{"engineId":"pi","model":"agent","requestedModel":"agent"},"provenance":{"component":"workflow","phase":"conclusion","path":"aw_info.json","index":0}}`,
+			`{"type":"model.resolution","data":{"engine":"pi","role":"main","configured_model":"","resolved_model":"gpt-5.3-codex","provider":"copilot","status":"resolved","cause":null},"provenance":{"component":"model_resolution","phase":"agent","path":"agent/model-resolution.json","index":0}}`,
+		}, "\n") + "\n"
+		writeModelAvailabilityEvidence(t, omittedNoSourceDir, filepath.Join("usage", "aw_session.jsonl"), omittedSession)
+		omittedConfig := extractEngineConfigWithInferredEngine(omittedNoSourceDir, "")
+		require.NotNil(t, omittedConfig)
+		assert.Equal(t, "gpt-5.3-codex", omittedConfig.Model)
+		assert.Empty(t, omittedConfig.RequestedModel)
 	})
 }

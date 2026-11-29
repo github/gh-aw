@@ -34,11 +34,35 @@ func automaticFallbackModelProvider(model string, primary LLMProvider) (LLMProvi
 }
 
 func isUnshadowedAutoAlias(mappings map[string][]string) bool {
-	entries, exists := mappings["auto"]
-	if !exists {
+	if len(mappings) == 0 || isBuiltinOnlyAliasMap(mappings) {
 		return true
 	}
-	return slices.Equal(entries, getBuiltinOnlyAliasMap()["auto"])
+	builtins := getBuiltinOnlyAliasMap()
+	visited := make(map[string]struct{})
+	var check func(alias string) bool
+	check = func(alias string) bool {
+		if _, seen := visited[alias]; seen {
+			return true
+		}
+		visited[alias] = struct{}{}
+		entries, exists := mappings[alias]
+		if !exists {
+			return alias == "auto"
+		}
+		if !slices.Equal(entries, builtins[alias]) {
+			return false
+		}
+		for _, entry := range entries {
+			base, _, _ := strings.Cut(strings.TrimSpace(entry), "?")
+			if _, refExists := mappings[base]; refExists {
+				if !check(base) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return check("auto")
 }
 
 func fallbackModelProviders(data *WorkflowData) []LLMProvider {
@@ -153,11 +177,11 @@ func buildFallbackProviderValidationSteps(data *WorkflowData) []GitHubActionStep
 }
 
 // isAutomaticFallbackRetryModel reports whether a fallback-models retry entry
-// would emit an automatic selector ("auto") after stripping query parameters
-// and any known provider prefix (matching nativeAWFFallbackModels).
+// names an automatic selector ("auto" or "<prefix>/auto", with optional query
+// parameters).
 func isAutomaticFallbackRetryModel(model string) bool {
 	base, _, _ := strings.Cut(strings.TrimSpace(model), "?")
-	if _, name, qualified := strings.Cut(base, "/"); qualified && fallbackModelProvider(base, "") != "" {
+	if _, name, qualified := strings.Cut(base, "/"); qualified {
 		base = name
 	}
 	return strings.EqualFold(base, "auto")

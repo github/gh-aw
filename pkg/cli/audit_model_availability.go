@@ -281,6 +281,13 @@ func appendModelAvailabilityRecommendations(recommendations []Recommendation, fi
 				Reason:   finding.Description,
 				Example:  "gh aw models --refresh-observed=false --logs-dir <audit-output-dir>",
 			})
+		case AuditFindingNoEligibleModelCandidate:
+			recommendations = append(recommendations, Recommendation{
+				Priority: "high",
+				Action:   "Relax models.allowed/blocked or adjust engine and effort constraints so at least one advertised model is eligible",
+				Reason:   finding.Description,
+				Example:  "gh aw models --refresh-observed=false --logs-dir <audit-output-dir>",
+			})
 		case AuditFindingModelAvailabilityUnknown:
 			recommendations = append(recommendations, Recommendation{
 				Priority: "high",

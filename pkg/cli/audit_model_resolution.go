@@ -466,7 +466,7 @@ func modelResolutionStopEvidence(logData []byte, failure sessionModelResolutionF
 			return true
 		}
 		if strings.Contains(text, resolutionError) &&
-			(failure.Role == "main" || strings.Contains(text, "The requested model is not supported") || failure.Cause == modelResolutionCauseNoEligibleCandidate) {
+			(failure.Role == "main" || strings.Contains(text, "The requested model is not supported")) {
 			return true
 		}
 	}
@@ -531,7 +531,7 @@ func generateSessionModelResolutionFindings(run WorkflowRun, evidence *sessionMo
 		}
 		if len(noEligible) > 0 {
 			findings = append(findings, AuditFinding{
-				Code:        AuditFindingModelResolutionFailed,
+				Code:        AuditFindingNoEligibleModelCandidate,
 				Category:    "configuration",
 				Severity:    "high",
 				Title:       "No Eligible Model Candidate",
