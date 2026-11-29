@@ -129,6 +129,7 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       vi.stubEnv("GITHUB_SERVER_URL", "https://[2001:db8::1]");
       expect(sanitize("https://[2001:db8::1]:8443/repo")).toBe("https://[2001:db8::1]:8443/repo");
+      expect(sanitize("https://[2001:db8::2]:8443/repo")).toBe("(2001db82/redacted)");
     });
 
     it.each([
@@ -218,11 +219,16 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
     it("normalizes parser-ignored whitespace inside IPv6 authorities", () => {
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       for (const prefix of ["https://", "//"]) {
-        for (const host of ["[2001:db8::\t1]", "[2001:db8::&#9;1]", "[2001:db8::\r\n1]", "[2001:db8::1]:8\t443"]) {
+        for (const [host, normalizedHost] of [
+          ["[2001:db8::\t1]", "[2001:db8::1]"],
+          ["[2001:db8::&#9;1]", "[2001:db8::1]"],
+          ["[2001:db8::\r\n1]", "[2001:db8::1]"],
+          ["[2001:db8::1]:8\t443", "[2001:db8::1]:8443"],
+        ]) {
           const input = `<img src="${prefix}${host}/pixel?value=fixture"> after`;
           expect(sanitize(input)).toBe('<img src="(2001db81/redacted)"> after');
           vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[2001:db8::1]");
-          expect(sanitize(input)).toBe(`<img src="${prefix}[2001:db8::1]${host.includes(":8") ? ":8443" : ""}/pixel?value=fixture"> after`);
+          expect(sanitize(input)).toBe(`<img src="${prefix}${normalizedHost}/pixel?value=fixture"> after`);
           vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com");
         }
       }
