@@ -204,6 +204,14 @@ class GuidanceTests(unittest.TestCase):
             "\n## Phase 4:", 1
         )[0]
         evaluator = workflow.split("## agent: `persona-evaluator`\n", 1)[1]
+        frontmatter = workflow.split("---\n", 2)[1]
+        self.assertIn("id: pi", frontmatter)
+        self.assertIn("model-provider: github", frontmatter)
+        self.assertNotIn("id: claude", frontmatter)
+        self.assertIn("bare: true", frontmatter)
+        self.assertIn('"method": "pi-subagent-tool"', workflow)
+        self.assertIn("`subagent` tool", workflow)
+        self.assertNotIn("Claude Code sub-agent", workflow)
         for label, source in (("probe", probe), ("evaluator", evaluator)):
             with self.subTest(source=label):
                 self.assertIn("ambient", source)
@@ -341,6 +349,35 @@ class GuidanceTests(unittest.TestCase):
             with self.subTest(agent=path):
                 self.assertTrue(routes[0].startswith("- **Creating new workflows**"))
                 self.assertTrue(routes[-1].startswith("- **Local SDLC issue bootstrap"))
+
+    def test_agent_entry_prompt_contract_fits_prefix(self):
+        paths = (".github/agents/agentic-workflows.md", "pkg/cli/data/agentic_workflows_agent.md")
+        self.assertEqual((ROOT / paths[0]).read_bytes(), (ROOT / paths[1]).read_bytes())
+        for path in paths:
+            data = (ROOT / path).read_bytes()
+            marker = b"<!-- instruction-prefix-end -->"
+            prefix, found, _ = data.partition(marker)
+            with self.subTest(agent=path):
+                self.assertTrue(found)
+                self.assertEqual(data.count(marker), 1)
+                self.assertLessEqual(len(prefix) + len(marker), 7500)
+                contract = (prefix + marker).decode("utf-8")
+                for required in (
+                    "Do not dispatch workflows to obtain evidence",
+                    "safe-outputs.md",
+                    "verification and output",
+                    "`noop`",
+                    "`report_incomplete`",
+                    "failure clustering",
+                    "debug-bootstrap.md",
+                    "resolved guidance repository/ref",
+                    "asciicharts.md",
+                    "never merge manifest-only PRs",
+                    "Bash is enabled by default",
+                    "`gh aw run` over",
+                    "Also load it after the primary create/update/debug/upgrade prompt",
+                ):
+                    self.assertIn(required, contract)
 
     def test_squad_is_discoverable_from_instructions_and_pattern_router(self):
         for path in (
