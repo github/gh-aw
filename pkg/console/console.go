@@ -522,13 +522,8 @@ func RenderTitleBox(title string, width int) []string {
 		return []string{box}
 	}
 
-	separator := RenderRule("━", width)
+	separator := strings.Repeat("━", width)
 	return []string{separator, "  " + title, separator}
-}
-
-// RenderRule renders a horizontal rule using the given character and width.
-func RenderRule(character string, width int) string {
-	return strings.Repeat(character, width)
 }
 
 // RenderErrorBox renders an error/warning message with a rounded border box

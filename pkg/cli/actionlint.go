@@ -120,7 +120,7 @@ func displayActionlintSummary() {
 	}
 
 	// Create visual separator
-	separator := console.RenderRule("━", 60)
+	separator := strings.Repeat("━", 60)
 
 	fmt.Fprintf(os.Stderr, "\n%s\n", separator)
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Actionlint Summary"))

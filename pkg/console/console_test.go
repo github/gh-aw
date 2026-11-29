@@ -549,6 +549,10 @@ func TestBoxAndInfoSectionColorProfiles(t *testing.T) {
 		"info":  renderInfoSectionWithTTY,
 	}
 	for name, render := range renderers {
+		output := strings.Join(render("sample", func() bool { return true }, []string{"TERM=xterm-256color"}), "\n")
+		if !strings.Contains(output, "\x1b[") || !strings.Contains(output, "sample") {
+			t.Errorf("%s color-capable tty: expected styled output, got %q", name, output)
+		}
 		for _, terminal := range []bool{false, true} {
 			for _, environ := range [][]string{{"TERM=xterm-256color", "NO_COLOR=1"}, {"TERM=dumb"}} {
 				output := strings.Join(render("sample", func() bool { return terminal }, environ), "\n")

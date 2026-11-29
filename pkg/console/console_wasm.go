@@ -128,10 +128,6 @@ func RenderTitleBox(title string, width int) []string {
 	return []string{separator, "  " + title, separator}
 }
 
-func RenderRule(character string, width int) string {
-	return strings.Repeat(character, width)
-}
-
 func RenderErrorBox(title string) []string {
 	return []string{FormatErrorMessage(title)}
 }

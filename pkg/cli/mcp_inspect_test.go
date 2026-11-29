@@ -33,7 +33,7 @@ func TestDisplayDetailedToolInfoPlainConsoleOutput(t *testing.T) {
 		}},
 	}
 	output := captureAuditGroupStderr(t, func() { displayDetailedToolInfo(info, "example") })
-	for _, want := range []string{"Name:", "example", "Status:", "Allowed", "Read-only:", "Input Schema", "Output Schema", `"type": "object"`} {
+	for _, want := range []string{"📋 Name: example", "✅ Status: Allowed", "Read-only:", "Input Schema", "Output Schema", `"type": "object"`} {
 		if !strings.Contains(output, want) {
 			t.Errorf("missing %q in %q", want, output)
 		}

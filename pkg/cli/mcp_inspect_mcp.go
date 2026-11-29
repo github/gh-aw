@@ -521,7 +521,7 @@ func displayDetailedToolInfo(info *parser.MCPServerInfo, toolName string) {
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("🛠️  Tool Details: "+foundTool.Name))
 	printField := func(label, value string) {
-		fmt.Fprintf(os.Stderr, "%s %s\n", console.FormatSectionHeader(label+":"), value)
+		fmt.Fprintf(os.Stderr, "%s: %s\n", label, value)
 	}
 
 	// Display basic information

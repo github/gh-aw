@@ -49,7 +49,7 @@ func renderAuditDiffPretty(diffs []*AuditDiff) {
 	auditDiffRenderLog.Printf("Rendering %d audit diff(s) as pretty output", len(diffs))
 	for i, diff := range diffs {
 		if i > 0 {
-			fmt.Fprintln(os.Stderr, console.RenderRule("─", 60))
+			fmt.Fprintln(os.Stderr, strings.Repeat("─", 60))
 			fmt.Fprintln(os.Stderr)
 		}
 		renderSingleAuditDiffPretty(diff)
