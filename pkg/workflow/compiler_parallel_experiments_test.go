@@ -147,6 +147,40 @@ func TestParallelExperimentsSuffixAppliesArtifactPolicies(t *testing.T) {
 	assert.Contains(t, suffix, "uses: mirror/actions-upload-artifact@")
 }
 
+func TestParallelExperimentStateJobIsBestEffortAndIndependent(t *testing.T) {
+	compiler, data, file := parallelExperimentFixture(t)
+	data.ExperimentsStorage = ExperimentsStorageRepo
+	experiments := data.RawFrontmatter["experiments"].(map[string]any)
+	experiments["parallel"] = false
+	production, _, _, err := compiler.generateYAML(data, file)
+	require.NoError(t, err)
+
+	experiments["parallel"] = true
+	generated, err := compiler.appendParallelExperiments(production, data, nil)
+	require.NoError(t, err)
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(generated), &document))
+	jobs := artifactMappingValue(document.Content[0], "jobs")
+	stateJob := artifactMappingValue(jobs, parallelExperimentStateJobName)
+	require.NotNil(t, stateJob)
+	assert.Equal(t, "true", artifactMappingValue(stateJob, "continue-on-error").Value)
+	assert.Equal(t, "5", artifactMappingValue(stateJob, "timeout-minutes").Value)
+	assert.Equal(t, "always() && needs.activation.result == 'success'", artifactMappingValue(stateJob, "if").Value)
+	assert.Contains(t, generated, "pattern: parallel-experiment-${{ github.run_attempt }}-*-agent")
+	assert.Contains(t, generated, "GH_AW_STATE_FILES: parallel.json")
+	assert.Contains(t, generated, "parallel_experiment_state.cjs")
+	assert.Contains(t, generated, "push_experiment_state.cjs")
+
+	conclusion := artifactMappingValue(jobs, "conclusion")
+	if conclusion != nil {
+		needs := artifactMappingValue(conclusion, "needs")
+		require.NotNil(t, needs)
+		var dependencies any
+		require.NoError(t, needs.Decode(&dependencies))
+		assert.NotContains(t, dependencies, parallelExperimentStateJobName)
+	}
+}
+
 func TestParallelExperimentsAdmissionAndValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

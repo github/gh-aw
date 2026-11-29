@@ -47,7 +47,7 @@ func parallelJobNode(job *Job) (*yaml.Node, error) {
 	if len(document.Content) == 0 {
 		return nil, errors.New("parallel-experiments: generated job document is empty")
 	}
-	return artifactMappingValue(artifactMappingValue(document.Content[0], "jobs"), parallelExperimentsJobName), nil //nolint:uncheckedsliceindex // Empty documents are rejected immediately above.
+	return artifactMappingValue(artifactMappingValue(document.Content[0], "jobs"), job.Name), nil //nolint:uncheckedsliceindex // Empty documents are rejected immediately above.
 }
 
 func scopeParallelExperimentSteps(steps, branchEnv *yaml.Node, entry parallelExperimentEntry) error { //nolint:largefunc // Step scoping keeps identity, credentials, timing and upload guards together.

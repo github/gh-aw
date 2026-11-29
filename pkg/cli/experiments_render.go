@@ -47,10 +47,11 @@ func printExperimentDetails(d *ExperimentDetails) {
 				}))
 			}
 		}
-	} else {
+	} else if len(d.ParallelExperiments) == 0 {
 		fmt.Fprintln(os.Stderr, "\nNo experiment data found (state.jsonl/state.json not present or empty).")
 	}
 
+	printParallelExperimentCounts(d)
 	printExperimentAnalyses(d.Analyses)
 
 	if len(d.RecentRuns) > 0 {
@@ -69,6 +70,26 @@ func printExperimentDetails(d *ExperimentDetails) {
 			MaxWidth: console.DefaultTableWidth,
 		}))
 	}
+}
+
+func printParallelExperimentCounts(d *ExperimentDetails) {
+	if len(d.ParallelExperiments) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "\nParallel experiment runs: %d (separate from production assignments; not statistically evaluated)\n", d.ParallelRuns)
+	rows := make([][]string, 0, len(d.ParallelExperiments))
+	for _, stats := range d.ParallelExperiments {
+		rows = append(rows, []string{
+			sanitizeControlChars(stats.Name), sanitizeControlChars(stats.Variant), strconv.Itoa(stats.Configured), strconv.Itoa(stats.Admitted),
+			strconv.Itoa(stats.Executed), strconv.Itoa(stats.Completed), strconv.Itoa(stats.Failed), strconv.Itoa(stats.Skipped),
+		})
+	}
+	fmt.Fprintf(os.Stderr, "%s", console.RenderTable(console.TableConfig{
+		Title:    "Parallel variant counts (observational only)",
+		Headers:  []string{"Experiment", "Variant", "Configured", "Admitted", "Executed", "Completed", "Failed", "Skipped"},
+		Rows:     rows,
+		MaxWidth: console.DefaultTableWidth,
+	}))
 }
 
 // formatAssignments formats a map of experiment→variant as "k=v, k=v" sorted by key.

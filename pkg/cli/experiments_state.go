@@ -38,21 +38,25 @@ type ExperimentVariantStats struct {
 // ExperimentInfo represents a single experiment workflow for list output.
 // Unrelated to ExperimentData, which holds per-run variant assignments in audit reports.
 type ExperimentInfo struct {
-	WorkflowID  string `json:"workflow_id" console:"header:Workflow"`
-	Branch      string `json:"branch" console:"header:Branch"`
-	Experiments int    `json:"experiments" console:"header:Experiments"`
-	TotalRuns   int    `json:"total_runs" console:"header:Total Runs"`
-	LastRun     string `json:"last_run" console:"header:Last Run"`
+	WorkflowID         string `json:"workflow_id" console:"header:Workflow"`
+	Branch             string `json:"branch" console:"header:Branch"`
+	Experiments        int    `json:"experiments" console:"header:Experiments"`
+	TotalRuns          int    `json:"total_runs" console:"header:Total Runs"`
+	ParallelRuns       int    `json:"parallel_runs,omitempty" console:"header:Parallel Runs,omitempty"`
+	ParallelExecutions int    `json:"parallel_executions,omitempty" console:"header:Parallel Executions,omitempty"`
+	LastRun            string `json:"last_run" console:"header:Last Run"`
 }
 
 // ExperimentDetails represents detailed information about a specific experiment workflow.
 type ExperimentDetails struct {
-	WorkflowID  string                   `json:"workflow_id"`
-	Branch      string                   `json:"branch"`
-	TotalRuns   int                      `json:"total_runs"`
-	Experiments []ExperimentVariantStats `json:"experiments"`
-	RecentRuns  []ExperimentRunRecord    `json:"recent_runs,omitempty"`
-	Runs        []ExperimentRunRecord    `json:"-"`
+	WorkflowID          string                           `json:"workflow_id"`
+	Branch              string                           `json:"branch"`
+	TotalRuns           int                              `json:"total_runs"`
+	Experiments         []ExperimentVariantStats         `json:"experiments"`
+	RecentRuns          []ExperimentRunRecord            `json:"recent_runs,omitempty"`
+	Runs                []ExperimentRunRecord            `json:"-"`
+	ParallelRuns        int                              `json:"parallel_runs,omitempty"`
+	ParallelExperiments []ParallelExperimentVariantStats `json:"parallel_experiments,omitempty"`
 	// Analyses holds the statistical analysis for each named experiment.
 	// Populated by RunExperimentsAnalyze; absent in list output.
 	Analyses []ExperimentAnalysis `json:"analyses,omitempty"`

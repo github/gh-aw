@@ -153,8 +153,12 @@ func (c *Compiler) appendParallelExperiments(production string, data *WorkflowDa
 	if productionJob == nil {
 		return "", errors.New("parallel-experiments: production agent job is required")
 	}
+	productionJobs := artifactMappingValue(productionDocument.Content[0], "jobs")
 	if _, exists := c.jobManager.GetJob(parallelExperimentsJobName); exists {
 		return "", errors.New("parallel-experiments: job id parallel_experiments is reserved")
+	}
+	if data.ExperimentsStorage == ExperimentsStorageRepo && artifactMappingValue(productionJobs, parallelExperimentStateJobName) != nil {
+		return "", fmt.Errorf("parallel-experiments: job id %s is reserved", parallelExperimentStateJobName)
 	}
 	var branches []*yaml.Node
 	var experimentJob *yaml.Node
@@ -210,7 +214,15 @@ func (c *Compiler) appendParallelExperiments(production string, data *WorkflowDa
 	}
 	setParallelNode(experimentJob, "env", &env)
 	removeParallelNode(experimentJob, "outputs", "concurrency")
-	appended := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{parallelScalar(parallelExperimentsJobName), experimentJob}}
+	jobs := []*yaml.Node{parallelScalar(parallelExperimentsJobName), experimentJob}
+	if data.ExperimentsStorage == ExperimentsStorageRepo {
+		stateJob, err := parallelJobNode(c.buildParallelExperimentStateJob(data))
+		if err != nil {
+			return "", err
+		}
+		jobs = append(jobs, parallelScalar(parallelExperimentStateJobName), stateJob)
+	}
+	appended := &yaml.Node{Kind: yaml.MappingNode, Content: jobs}
 	var rendered strings.Builder
 	encoder := yaml.NewEncoder(&rendered)
 	encoder.SetIndent(2)

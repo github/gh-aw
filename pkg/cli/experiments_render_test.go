@@ -70,6 +70,29 @@ func TestPrintExperimentDetailsPopulated(t *testing.T) {
 	assert.Contains(t, output, "style=concise")
 }
 
+func TestPrintExperimentDetailsShowsParallelCountsSeparately(t *testing.T) {
+	output := captureExperimentDetailsStderr(t, &ExperimentDetails{
+		WorkflowID:   "test-workflow",
+		Branch:       "experiments/test-workflow",
+		TotalRuns:    4,
+		ParallelRuns: 2,
+		Experiments: []ExperimentVariantStats{{
+			Name:     "style",
+			Variants: map[string]int{"production": 4},
+			Total:    4,
+		}},
+		ParallelExperiments: []ParallelExperimentVariantStats{{
+			Name: "style", Variant: "concise", Configured: 2, Admitted: 2, Executed: 1, Completed: 1, Failed: 0, Skipped: 1,
+		}},
+	})
+
+	assert.Contains(t, output, "Parallel experiment runs: 2")
+	assert.Contains(t, output, "not statistically evaluated")
+	assert.Contains(t, output, "Parallel variant counts")
+	assert.Contains(t, output, "concise")
+	assert.Contains(t, output, "production")
+}
+
 func TestPrintExperimentDetailsDecision(t *testing.T) {
 	output := captureExperimentDetailsStderr(t, &ExperimentDetails{
 		WorkflowID: "test-workflow",

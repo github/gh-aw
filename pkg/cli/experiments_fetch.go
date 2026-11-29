@@ -418,7 +418,8 @@ func fetchLocalExperiments() ([]ExperimentInfo, error) {
 			ref = branchName
 		}
 		state := readLocalExperimentState(ref)
-		experiments = append(experiments, experimentInfoFromState(workflowID, branchName, state))
+		parallelState := readLocalParallelExperimentState(ref)
+		experiments = append(experiments, experimentInfoWithParallelState(workflowID, branchName, state, parallelState))
 	}
 
 	return experiments, nil
@@ -468,7 +469,8 @@ func fetchRemoteExperiments(repoOverride string) ([]ExperimentInfo, error) {
 		if err != nil {
 			return nil, err
 		}
-		experiments = append(experiments, experimentInfoFromState(workflowID, branchName, state))
+		parallelState := readRemoteParallelExperimentState(repoOverride, branchName)
+		experiments = append(experiments, experimentInfoWithParallelState(workflowID, branchName, state, parallelState))
 	}
 
 	return experiments, nil
@@ -488,7 +490,8 @@ func fetchLocalExperimentDetails(branchName, workflowID string) (*ExperimentDeta
 	}
 
 	state := readLocalExperimentState(ref)
-	return experimentDetailsFromState(workflowID, branchName, state), nil
+	parallelState := readLocalParallelExperimentState(ref)
+	return experimentDetailsWithParallelState(workflowID, branchName, state, parallelState), nil
 }
 
 // fetchRemoteExperimentDetails reads experiment state from a remote experiment branch.
@@ -520,5 +523,6 @@ func fetchRemoteExperimentDetails(repoOverride, branchName, workflowID string) (
 	if err != nil {
 		return nil, err
 	}
-	return experimentDetailsFromState(workflowID, branchName, state), nil
+	parallelState := readRemoteParallelExperimentState(repoOverride, branchName)
+	return experimentDetailsWithParallelState(workflowID, branchName, state, parallelState), nil
 }

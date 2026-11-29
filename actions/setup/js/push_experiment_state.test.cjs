@@ -28,7 +28,8 @@ global.exec = mockExec;
 global.context = mockContext;
 global.github = {};
 
-const { main, mergeExperimentStateJSON, mergeExperimentStateJSONL, mergeAppendOnlyJSONL, mergeExperimentRuns, checkoutOrCreateBranch } = await import("./push_experiment_state.cjs");
+const { main, mergeExperimentStateJSON, mergeExperimentStateJSONL, mergeAppendOnlyJSONL, mergeExperimentRuns, appendParallelExperimentState, mergeParallelExperimentStateJSON, checkoutOrCreateBranch } =
+  await import("./push_experiment_state.cjs");
 
 describe("push_experiment_state", () => {
   let tmpDir;
@@ -338,6 +339,71 @@ describe("push_experiment_state", () => {
     expect(result[1]).toBe('{"id":"remote","timestamp":"2026-08-01T12:01:00.000Z","runid":"2"}');
     expect(result[2]).toBe('{"id":"local","timestamp":"2026-08-01T12:02:00.000Z","runid":"3"}');
     expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("preserving unparseable line"));
+  });
+
+  it("appends parallel experiment runs idempotently without changing production counts", () => {
+    const first = {
+      version: 1,
+      total_runs: 1,
+      counts: {},
+      runs: [
+        {
+          run_id: "100",
+          run_attempt: "1",
+          timestamp: "2026-11-28T10:00:00.000Z",
+          entries: [{ experiment: "style", variant: "concise", admitted: true, executed: true, completed: true }],
+        },
+      ],
+    };
+
+    const once = appendParallelExperimentState(null, first);
+    const twice = appendParallelExperimentState(once, first);
+
+    expect(once.total_runs).toBe(1);
+    expect(once.counts.style.concise).toEqual({ configured: 1, admitted: 1, executed: 1, completed: 1, failed: 0, skipped: 0 });
+    expect(twice).toEqual(once);
+  });
+
+  it("keeps prototype-like experiment names as data during summary merging", () => {
+    const state = appendParallelExperimentState(null, {
+      version: 1,
+      total_runs: 1,
+      counts: {},
+      runs: [
+        {
+          run_id: "100",
+          run_attempt: "1",
+          entries: [{ experiment: "__proto__", variant: "valid", admitted: true }],
+        },
+      ],
+    });
+
+    expect(Object.hasOwn(state.counts, "__proto__")).toBe(true);
+    expect(state.counts.__proto__.valid.admitted).toBe(1);
+    expect({}.valid).toBeUndefined();
+  });
+
+  it("merges concurrent parallel experiment branch updates against a common base", () => {
+    const base = { version: 1, total_runs: 1, counts: {}, runs: [{ run_id: "100", run_attempt: "1", entries: [] }] };
+    const remote = appendParallelExperimentState(base, {
+      version: 1,
+      total_runs: 1,
+      counts: {},
+      runs: [{ run_id: "101", run_attempt: "1", timestamp: "2026-11-28T11:00:00.000Z", entries: [{ experiment: "style", variant: "concise", admitted: true }] }],
+    });
+    const local = appendParallelExperimentState(base, {
+      version: 1,
+      total_runs: 1,
+      counts: {},
+      runs: [{ run_id: "102", run_attempt: "1", timestamp: "2026-11-28T12:00:00.000Z", entries: [{ experiment: "style", variant: "detailed", admitted: true }] }],
+    });
+
+    const merged = mergeParallelExperimentStateJSON(base, remote, local);
+
+    expect(merged.total_runs).toBe(3);
+    expect(merged.counts.style.concise.admitted).toBe(1);
+    expect(merged.counts.style.detailed.admitted).toBe(1);
+    expect(merged.runs.map(run => run.run_id)).toEqual(["100", "101", "102"]);
   });
 
   describe("checkoutOrCreateBranch", () => {

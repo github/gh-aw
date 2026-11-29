@@ -140,6 +140,15 @@ remain unavailable rather than becoming zero.
 Existing production usage summaries are not combined run-wide totals when
 parallel experiments are enabled; account for experimental bundles separately.
 
+With `experiments.storage: repo` (the default), a separate best-effort writer
+stores compact variant counts in `parallel.json` on the workflow's
+`experiments/<workflow>` branch. This file is independent of `state.json` and
+`state.jsonl`; parallel runs do not affect production assignments, round-robin
+selection, or across-run statistical analysis. `gh aw experiments list` reports
+separate parallel run and execution totals. `gh aw experiments analyze` displays
+configured, admitted, executed, completed, failed, and skipped variant counts
+separately. These are execution counts, not an evaluation of variant quality.
+
 Credit enforcement uses the existing sandbox API proxy's per-execution limit.
 It is not an atomic reservation against an organization-wide or workflow-wide
 credit balance. In-flight requests and provider reporting can affect the final

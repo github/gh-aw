@@ -52,6 +52,13 @@ function stableJSONStringify(value) {
 
 /** Maximum number of run-ledger records to retain per state.jsonl file. Keeps the file well under the load limit. */
 const MAX_LEDGER_RECORDS = 512;
+const MAX_PARALLEL_EXPERIMENT_RUNS = 256;
+const PARALLEL_EXPERIMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const PARALLEL_EXPERIMENT_COUNT_FIELDS = ["configured", "admitted", "executed", "completed", "failed", "skipped"];
+
+function isSafeParallelExperimentVariant(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value) && !["__proto__", "constructor", "prototype"].includes(value);
+}
 
 function sortRunsByTimestamp(runs) {
   return runs.slice().sort((a, b) => {
@@ -259,12 +266,13 @@ function resolveExperimentStateRebaseConflict({ cwd }) {
       .map(name => name.trim())
       .filter(name => Boolean(name) && name.endsWith(".jsonl") && name !== "state.jsonl")
   );
+  const hasParallelConflict = conflictedFiles.includes("parallel.json");
   const hasMergeableConflict = conflictedFiles.some(file => file === "state.json" || file === "state.jsonl" || appendFiles.has(file));
-  if (conflictedFiles.length === 0 || !hasMergeableConflict) {
+  if (conflictedFiles.length === 0 || (!hasMergeableConflict && !hasParallelConflict)) {
     return false;
   }
 
-  const allowedConflicts = new Set(["state.json", "state.jsonl", "assignments.json", ...appendFiles]);
+  const allowedConflicts = new Set(["state.json", "state.jsonl", "assignments.json", "parallel.json", ...appendFiles]);
   for (const file of conflictedFiles) {
     if (!allowedConflicts.has(file)) {
       return false;
@@ -294,6 +302,22 @@ function resolveExperimentStateRebaseConflict({ cwd }) {
     }
   }
 
+  if (hasParallelConflict) {
+    try {
+      const readState = stage => {
+        try {
+          return JSON.parse(readGitStageFile(cwd, stage, "parallel.json"));
+        } catch {
+          return null;
+        }
+      };
+      const mergedState = mergeParallelExperimentStateJSON(readState(1), readState(2), readState(3));
+      fs.writeFileSync(path.join(cwd, "parallel.json"), JSON.stringify(mergedState, null, 2) + "\n", "utf8");
+    } catch (err) {
+      throw new Error(`Failed to resolve parallel.json rebase conflict: ${getErrorMessage(err)}`, { cause: err });
+    }
+  }
+
   for (const file of conflictedFiles.filter(name => appendFiles.has(name))) {
     try {
       const remoteState = readGitStageFile(cwd, 2, file);
@@ -315,6 +339,110 @@ function resolveExperimentStateRebaseConflict({ cwd }) {
 
   execGitSync(["add", "--", ...conflictedFiles], { stdio: "inherit", cwd });
   return true;
+}
+
+function parallelExperimentRunKey(run) {
+  if (!isPlainObject(run) || typeof run.run_id !== "string" || typeof run.run_attempt !== "string" || !/^\d+$/.test(run.run_id) || !/^\d+$/.test(run.run_attempt)) {
+    return "";
+  }
+  return `${run.run_id}\u0000${run.run_attempt}`;
+}
+
+function parallelExperimentCountsFromRuns(runs) {
+  /** @type {Record<string, Record<string, {configured: number, admitted: number, executed: number, completed: number, failed: number, skipped: number}>>} */
+  const counts = Object.create(null);
+  for (const run of runs) {
+    if (!isPlainObject(run) || !Array.isArray(run.entries)) continue;
+    for (const entry of run.entries) {
+      if (!isPlainObject(entry) || !PARALLEL_EXPERIMENT_NAME_PATTERN.test(entry.experiment) || !isSafeParallelExperimentVariant(entry.variant)) continue;
+      if (!Object.hasOwn(counts, entry.experiment)) counts[entry.experiment] = Object.create(null);
+      if (!Object.hasOwn(counts[entry.experiment], entry.variant)) {
+        counts[entry.experiment][entry.variant] = { configured: 0, admitted: 0, executed: 0, completed: 0, failed: 0, skipped: 0 };
+      }
+      const count = counts[entry.experiment][entry.variant];
+      count.configured++;
+      for (const field of PARALLEL_EXPERIMENT_COUNT_FIELDS.slice(1)) {
+        if (entry[field] === true) count[field]++;
+      }
+    }
+  }
+  return counts;
+}
+
+function addParallelExperimentCounts(base, delta) {
+  const result = Object.create(null);
+  for (const source of [base, delta]) {
+    for (const [experiment, variants] of Object.entries(source || {})) {
+      if (!PARALLEL_EXPERIMENT_NAME_PATTERN.test(experiment) || !isPlainObject(variants)) continue;
+      if (!Object.hasOwn(result, experiment)) result[experiment] = Object.create(null);
+      for (const [variant, values] of Object.entries(variants)) {
+        if (!isSafeParallelExperimentVariant(variant) || !isPlainObject(values)) continue;
+        if (!Object.hasOwn(result[experiment], variant)) result[experiment][variant] = Object.create(null);
+        for (const [field, value] of Object.entries(values)) {
+          if (PARALLEL_EXPERIMENT_COUNT_FIELDS.includes(field) && Number.isSafeInteger(value) && value >= 0) {
+            result[experiment][variant][field] = (result[experiment][variant][field] || 0) + value;
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
+
+function normalizeParallelExperimentState(state) {
+  if (!isPlainObject(state) || state.version !== 1 || !isPlainObject(state.counts) || !Array.isArray(state.runs)) {
+    throw new Error("Parallel experiment state is invalid");
+  }
+  const runs = state.runs.filter(run => parallelExperimentRunKey(run));
+  return {
+    version: 1,
+    total_runs: Number.isInteger(state.total_runs) && state.total_runs >= 0 ? state.total_runs : runs.length,
+    counts: state.counts,
+    runs,
+  };
+}
+
+function mergeParallelExperimentRuns(...groups) {
+  const byIdentity = new Map();
+  for (const run of groups.flat()) {
+    const key = parallelExperimentRunKey(run);
+    if (key) byIdentity.set(key, run);
+  }
+  return [...byIdentity.values()]
+    .sort((a, b) => {
+      const timestampOrder = String(a.timestamp || "").localeCompare(String(b.timestamp || ""));
+      return timestampOrder || String(a.run_id).localeCompare(String(b.run_id)) || String(a.run_attempt).localeCompare(String(b.run_attempt));
+    })
+    .slice(-MAX_PARALLEL_EXPERIMENT_RUNS);
+}
+
+function appendParallelExperimentState(remoteValue, localValue) {
+  const remote = remoteValue ? normalizeParallelExperimentState(remoteValue) : { version: 1, total_runs: 0, counts: {}, runs: [] };
+  const local = normalizeParallelExperimentState(localValue);
+  const existing = new Set(remote.runs.map(parallelExperimentRunKey));
+  const addedRuns = local.runs.filter(run => !existing.has(parallelExperimentRunKey(run)));
+  return {
+    version: 1,
+    total_runs: remote.total_runs + addedRuns.length,
+    counts: addParallelExperimentCounts(remote.counts, parallelExperimentCountsFromRuns(addedRuns)),
+    runs: mergeParallelExperimentRuns(remote.runs, addedRuns),
+  };
+}
+
+function mergeParallelExperimentStateJSON(baseValue, remoteValue, localValue) {
+  const empty = { version: 1, total_runs: 0, counts: {}, runs: [] };
+  const base = baseValue ? normalizeParallelExperimentState(baseValue) : empty;
+  const remote = remoteValue ? normalizeParallelExperimentState(remoteValue) : empty;
+  const local = localValue ? normalizeParallelExperimentState(localValue) : empty;
+  const baseRuns = new Set(base.runs.map(parallelExperimentRunKey));
+  const mergedRuns = mergeParallelExperimentRuns(remote.runs, local.runs);
+  const addedRuns = mergedRuns.filter(run => !baseRuns.has(parallelExperimentRunKey(run)));
+  return {
+    version: 1,
+    total_runs: base.total_runs + addedRuns.length,
+    counts: addParallelExperimentCounts(base.counts, parallelExperimentCountsFromRuns(addedRuns)),
+    runs: mergeParallelExperimentRuns(base.runs, addedRuns),
+  };
 }
 
 /**
@@ -391,6 +519,8 @@ async function main() {
     .map(name => name.trim())
     .filter(Boolean);
   const appendFiles = new Set(candidateFiles.filter(name => name.endsWith(".jsonl") && name !== "state.jsonl"));
+  /** @type {Set<string>} */
+  const parallelStateFiles = new Set(candidateFiles.filter(name => name === "parallel.json"));
   const ghToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
   const githubRunId = process.env.GITHUB_RUN_ID || "unknown";
   const githubServerUrl = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/$/, "");
@@ -478,6 +608,10 @@ async function main() {
         const existingContent = fs.readFileSync(dest, "utf8");
         const newContent = fs.readFileSync(src, "utf8");
         fs.writeFileSync(dest, mergeAppendOnlyJSONL(existingContent, newContent), "utf8");
+      } else if (parallelStateFiles.has(name) && fs.existsSync(dest)) {
+        const existingState = JSON.parse(fs.readFileSync(dest, "utf8"));
+        const newState = JSON.parse(fs.readFileSync(src, "utf8"));
+        fs.writeFileSync(dest, JSON.stringify(appendParallelExperimentState(existingState, newState), null, 2) + "\n", "utf8");
       } else {
         fs.copyFileSync(src, dest);
       }
@@ -575,6 +709,8 @@ module.exports = {
   mergeExperimentStateJSON,
   mergeExperimentStateJSONL,
   mergeAppendOnlyJSONL,
+  appendParallelExperimentState,
+  mergeParallelExperimentStateJSON,
   mergeExperimentRuns,
   resolveExperimentStateRebaseConflict,
 };
