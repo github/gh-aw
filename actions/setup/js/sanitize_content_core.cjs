@@ -336,8 +336,12 @@ function replaceBoundedUrlMatches(text, regex, replaceMatch) {
  */
 function cleanUrlAuthority(authority) {
   const cleaned = stripUrlIgnorableWhitespace(authority);
+  if (!cleaned) return null;
   const at = cleaned.lastIndexOf("@");
-  if (at === -1) return /^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned) ? cleaned : null;
+  if (at === -1) {
+    if (/^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned)) return cleaned;
+    return cleaned;
+  }
   if (cleaned.startsWith("[")) {
     const opening = (cleaned.match(/\(/g) || []).length;
     let closing = (cleaned.match(/\)/g) || []).length;
