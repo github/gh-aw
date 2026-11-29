@@ -403,14 +403,10 @@ func TestEngineReleaseCooldownNetworkSafety(t *testing.T) {
 	require.ErrorIs(t, c.validateEngineReleaseCooldown(&WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{Version: "1.2.3"}}, "workflow.md"), context.Canceled)
 }
 
-func TestCopilotLiteralCooldownRuntimePolicy(t *testing.T) {
+func TestCopilotCooldownCompileTimeOnly(t *testing.T) {
 	for _, version := range []string{"", "v1.2.3", "1.2.3", "latest", "${{ inputs.version }}"} {
-		steps := stepsToString(generateCopilotInstallerSteps(version, "Install Copilot", false, "", "", "", testEngineChecksumsPin, 7))
-		if literalEngineReleaseVersion(version) {
-			assert.Contains(t, steps, "--cooldown-days 0")
-		} else {
-			assert.Contains(t, steps, "--cooldown-days 7")
-		}
+		steps := stepsToString(generateCopilotInstallerSteps(version, "Install Copilot", false, "", "", "", testEngineChecksumsPin))
+		assert.Contains(t, steps, "--cooldown-days 0")
 		assert.Contains(t, steps, "--checksums-sha256 "+testEngineChecksumsPin)
 	}
 }
@@ -508,6 +504,14 @@ func TestCompileEngineReleaseCooldownLiteral(t *testing.T) {
 			require.ErrorContains(t, c.CompileWorkflow(path), "3-day cooldown", "schema skipping does not bypass cooldown validation")
 			_, err := os.Stat(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			assert.True(t, os.IsNotExist(err), "young releases must not emit a lock")
+
+			// The same young release is allowed when the workflow explicitly
+			// opts out, with strict mode still enabled.
+			content = strings.Replace(content, "network: defaults\n", "strict: true\nnetwork: defaults\n", 1)
+			content = strings.Replace(content, "  version: 1.2.3\n", "  version: 1.2.3\n  cooldown: 0\n", 1)
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+			require.NoError(t, c.CompileWorkflow(path))
+			require.FileExists(t, strings.TrimSuffix(path, ".md")+".lock.yml")
 		})
 	}
 }
@@ -516,6 +520,4 @@ func TestEngineReleaseCooldownChecksumWithoutVersion(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", ChecksumsSHA256: testEngineChecksumsPin}}
 	require.ErrorContains(t, c.validateReleaseIntegrityPins(data), "explicit semantic release version")
-	steps := stepsToString(generateCopilotInstallerSteps("", "Install", false, "", "", "", testEngineChecksumsPin, 7))
-	assert.Contains(t, steps, "--cooldown-days 7", "an unresolved selection must not disable runtime enforcement")
 }

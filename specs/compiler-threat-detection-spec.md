@@ -935,7 +935,7 @@ For a literal semantic `engine.version` with a nonzero `engine.cooldown`, the co
 - Cache only publication times, in memory for 5 minutes, and never persist them or the policy decision.
 - Skip the lookup during editor, offline, and Wasm compilation, and never block on it outside the context deadline.
 
-A failed or skipped lookup fails open. The compiler emits one warning per release, recorded as a structured diagnostic that Wasm callers also receive, and compilation succeeds. Literal Copilot installs emit `--cooldown-days 0`, so runners need no enterprise-scoped token for public metadata. **Residual risk:** when the lookup does not complete, a young literal Copilot release installs without any age check, and authors must verify the release age manually. Dynamic Copilot versions keep the runtime check, which fails closed. npm engines keep npm's `min-release-age` enforcement at runtime.
+A failed or skipped lookup fails open. The compiler emits one warning per release, recorded as a structured diagnostic that Wasm callers also receive, and compilation succeeds. The Copilot CLI installer does not query release-age metadata at runtime. **Residual risk:** when the lookup does not complete or the version is dynamic, no release-age check is enforced for the Copilot CLI. Pin a literal version to enable compile-time validation. npm engines keep npm's `min-release-age` enforcement at runtime.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
