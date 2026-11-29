@@ -10,7 +10,9 @@ Dispatch gh-aw tasks to the matching prompt or reference. Load only what the tas
 needs; follow its instructions and the target repository's `.github/aw/instructions.md`
 when present. Use the guidance checkout only when its repository/ref matches;
 apply the overlay only in a matching checkout. The target repository's overlay
-overrides conflicting guidance. Do not create or edit workflows unless requested.
+overrides conflicting guidance. Without a matching checkout, load public guides
+at the resolved guidance repository/ref; `main` URLs below are defaults only
+when no ref was supplied. Do not create or edit workflows unless requested.
 
 ## Execution and safety
 
@@ -28,6 +30,9 @@ overrides conflicting guidance. Do not create or edit workflows unless requested
   for execution gates; never bypass a gate or retry authorization failures.
 - Use `gh aw` for authoring and compilation; `copilot` is a separate runtime.
   Compile Markdown workflows before Actions can execute them.
+- Bash is enabled by default; do not restrict commands unnecessarily.
+- When dispatch is permitted and human-validated, prefer `gh aw run` over
+  `gh workflow run`; this grants no authorization.
 - For workflow writes, use declared safe outputs, not direct GitHub mutations
   from authored steps. Load [safe-outputs.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/safe-outputs.md)
   for write behavior and configuration.
@@ -52,12 +57,13 @@ overrides conflicting guidance. Do not create or edit workflows unless requested
 - **Upgrading workflows**: [upgrade-agentic-workflows.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/upgrade-agentic-workflows.md)
 - **Creating report-generating workflows**: [report.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/report.md)
 - **Creating shared components**: [create-shared-agentic-workflow.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/create-shared-agentic-workflow.md)
-- **Fixing Dependabot workflow-manifest PRs**: [dependabot.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/dependabot.md); update source Markdown and compile with `--dependabot`.
+- **Fixing Dependabot workflow-manifest PRs**: [dependabot.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/dependabot.md); never merge manifest-only PRs, update source Markdown, and compile with `--dependabot`.
 - **Analyzing test coverage**: [test-coverage.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/test-coverage.md)
 - **CLI commands or restricted environments**: [cli-commands.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/cli-commands.md). For logs, use `gh aw logs [workflow-name] --repo HOST/OWNER/REPO`.
 - **Reducing token use or cost**: [token-optimization.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/token-optimization.md)
 - **Selecting workflow architecture or patterns**: [patterns.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/patterns.md)
-- **Designing, deploying, inspecting, or recovering work queues**: [work-queue.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/work-queue.md); also load it after a create/update/debug/upgrade prompt when `tools.work-queue` is used.
+- **Designing, deploying, inspecting, or recovering work queues**: [work-queue.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/work-queue.md). Also load it after the primary create/update/debug/upgrade prompt when `tools.work-queue` is used.
+- **Compact Markdown/ASCII charts**: [asciicharts.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/asciicharts.md) for charts rendered directly in issues or comments.
 - **Third-party integrations**: [connectors.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/connectors.md); inspect the selected declaration and its schema/docs. Bind approved resources and secret names only; importing grants no capabilities or credentials.
 - **Local SDLC issue bootstrap**: [squad.md](https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/squad.md)
 
