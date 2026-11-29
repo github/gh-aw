@@ -342,6 +342,27 @@ class GuidanceTests(unittest.TestCase):
                 self.assertTrue(routes[0].startswith("- **Creating new workflows**"))
                 self.assertTrue(routes[-1].startswith("- **Local SDLC issue bootstrap"))
 
+    def test_agent_entry_prompt_contract_fits_prefix(self):
+        for path in (".github/agents/agentic-workflows.md", "pkg/cli/data/agentic_workflows_agent.md"):
+            data = (ROOT / path).read_bytes()
+            marker = b"<!-- instruction-prefix-end -->"
+            prefix, found, _ = data.partition(marker)
+            with self.subTest(agent=path):
+                self.assertTrue(found)
+                self.assertEqual(data.count(marker), 1)
+                self.assertLessEqual(len(prefix) + len(marker), 7500)
+                contract = (prefix + marker).decode("utf-8")
+                for required in (
+                    "Do not dispatch workflows to obtain evidence",
+                    "safe-outputs.md",
+                    "verification and output",
+                    "`noop`",
+                    "`report_incomplete`",
+                    "failure clustering",
+                    "debug-bootstrap.md",
+                ):
+                    self.assertIn(required, contract)
+
     def test_squad_is_discoverable_from_instructions_and_pattern_router(self):
         for path in (
             ".github/aw/instructions.md",

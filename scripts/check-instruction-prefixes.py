@@ -19,6 +19,8 @@ ENTRY_POINTS = (
     "pkg/cli/data/agentic_workflows_skill.md",
     ".github/skills/prompt-token-efficiency/SKILL.md",
     ".github/agents/developer.instructions.md",
+    ".github/agents/agentic-workflows.md",
+    "pkg/cli/data/agentic_workflows_agent.md",
     ".github/aw/instructions.md",
     ".github/aw/github-agentic-workflows.md",
     ".github/aw/create-agentic-workflow.md",
