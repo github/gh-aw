@@ -111,7 +111,9 @@ Evidence is in `sanitize_content.test.cjs` and
 CTR-011 governs firewall configuration, not published content, and neither
 control proves an allowed host or a redirect is trustworthy. The
 `allowed-or-code-region` exception deliberately permits URLs in code regions;
-custom jobs and direct writes do not inherit safe-output sanitization.
+custom jobs and direct writes do not inherit safe-output sanitization. The
+runtime control applies to recognized URL candidates in covered content, not
+to arbitrary network traffic or every possible representation of a destination.
 
 PR-branch checkout authorization in `actions/setup/js/checkout_pr_branch.cjs` is also a runtime trust control, not a compiler-detectable threat. The same-repository bot exception covers `pull_request` and `pull_request_target` `opened`, `synchronize`, `ready_for_review`, and `reopened` events with matching bot sender and actor plus equal positive runtime, PR head, and PR base repository IDs. An `edited` event may use the exception only for an explicitly `on.bots`-allow-listed actor and a `changes` object containing only a non-null object-valued `body` field, under the same identity and repository checks. `labeled` events, missing or malformed change metadata, title/base or mixed edits, and all other unsupported actions remain subject to the collaborator permission floor. For `issue_comment`, `pull_request_review_comment`, and `pull_request_review`, an explicitly `on.bots`-allow-listed App may bypass the collaborator check only when `sender.type` is `Bot`, the sender and matching comment or review author logins match exactly, the sender is canonically equivalent to the runtime actor (App slug or `[bot]` form), the runtime repository ID is positive, and the fetched PR head and base repository IDs both match it. Forks, unlisted bots, unverifiable or mismatched identities, and other actors retain the collaborator-permission check. The normative requirements are in the Security Architecture Specification, RS-05a; this control does not add a `CTR-*` rule.
 

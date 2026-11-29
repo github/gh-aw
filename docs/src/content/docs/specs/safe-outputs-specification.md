@@ -1342,8 +1342,11 @@ same setting applies to incoming text sanitization and safe-output content.
 
 Host comparison is case-insensitive. A plain domain matches itself and its
 subdomains; `*.example.com` also matches both `example.com` and its subdomains.
-Protocol filtering is separate from hostname matching. The runtime URL
-redaction contract is specified in [Transformation T3](#url-redaction).
+At runtime, a nonempty `GH_AW_ALLOWED_DOMAINS` supplies the configured list;
+otherwise the sanitizer uses its built-in GitHub domain defaults. GitHub context
+hostnames are added in either case. Protocol filtering is separate from hostname
+matching. The runtime URL redaction contract is specified in
+[Transformation T3](#url-redaction).
 
 **Example Configuration**:
 
@@ -2569,8 +2572,10 @@ before authorization, using the actual host rather than the apparent host
 before `@`. Ignorable tab, CR, and LF in an authority MUST NOT enable host
 spoofing or cause a subsequent URL to escape inspection.
 
-The comparison MUST use the parsed, case-normalized hostname, including
-percent-encoded and internationalized hostnames. Bracketed IPv6 literals MUST
+The comparison MUST use the parsed, case-normalized candidate hostname, including
+percent-encoded and internationalized hostnames. Configured non-IPv6 entries are
+trimmed and lowercased, not URL-decoded or IDNA-converted; authors must configure
+internationalized domains in their parsed ASCII form. Bracketed IPv6 literals MUST
 be compared in canonical form on both sides, including expanded and IPv4-mapped
 spellings. Ports do not change hostname authorization. Unparseable candidates
 and ambiguous backslashes in an authority MUST NOT be authorized as a trusted
@@ -2588,9 +2593,13 @@ independent processing; balanced parentheses in a URL path remain part of the
 destination. Allowed URLs and adjacent text MUST NOT be swallowed by a
 different URL's authority or redaction.
 
-The sanitizer collects parseable redacted hostnames for diagnostics; callers
-that write the diagnostic log use `/tmp/gh-aw/redacted-urls.log` by default.
-These diagnostics are not a record of URL paths, queries, or credentials.
+For example, with only `github.com` allowed, `[image](https://[2001:db8::1]/p?secret=value)`
+becomes `[image]((2001db81/redacted))`; the path and query are not retained.
+An equivalent protocol-relative destination is subject to the same policy.
+
+The sanitizer collects redacted hostname or protocol tokens for its redacted-URL
+log; callers that write it use `/tmp/gh-aw/redacted-urls.log` by default. This
+log is not a record of URL paths, queries, or credentials.
 This content transformation is not network firewall enforcement or a guarantee
 that a permitted host, its redirects, or its content are trustworthy.
 
