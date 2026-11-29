@@ -19,6 +19,9 @@ func sumAICFromUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map
 }
 
 func summarizeUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map[string]struct{}) (*TokenUsageSummary, bool, error) {
+	if seenAWFRequestIDs == nil {
+		seenAWFRequestIDs = make(map[string]struct{})
+	}
 	combined := &TokenUsageSummary{
 		ByModel: make(map[string]*ModelTokenUsage), agentModels: make(map[string]*ModelTokenUsage),
 		aicComplete: true,

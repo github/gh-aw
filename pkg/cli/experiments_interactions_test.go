@@ -206,9 +206,10 @@ func TestDecideExperimentHoldsPromotionForSparseInteractionCells(t *testing.T) {
 	pValue := 0.01
 	analysis := readyDecisionTestAnalysis("max", 0.2, &pValue, nil, 0.05, nil)
 	analysis.Interactions = []ExperimentInteraction{{
-		ExperimentA: "style",
+		ExperimentA: "prompt_v2",
 		ExperimentB: "planning",
 		RiskStatus:  interactionRiskSparseCell,
+		Cells:       []ExperimentInteractionCell{{PrimarySparseA: true}},
 	}}
 
 	got := DecideExperiment(analysis)

@@ -52,9 +52,10 @@ func TestNativeExperimentMetricValue(t *testing.T) {
 			StartedAt: started, UpdatedAt: started.Add(2*time.Minute + 3*time.Second),
 		},
 		Usage: &TokenUsageSummary{
-			AICFound: true, TotalAIC: 1.25, TotalInputTokens: 100, TotalOutputTokens: 25,
+			TotalInputTokens: 100, TotalOutputTokens: 25,
 			inputTokensFound: true, outputTokensFound: true,
 		},
+		AICUsage: &TokenUsageSummary{AICFound: true, aicComplete: true, TotalAIC: 1.25},
 	}
 	for _, test := range []struct {
 		metric string
@@ -82,9 +83,14 @@ func TestNativeExperimentMetricValue(t *testing.T) {
 	assert.Zero(t, got)
 
 	withoutAIC := data
-	withoutAIC.Usage = &TokenUsageSummary{TotalAIC: 1.25}
+	withoutAIC.AICUsage = &TokenUsageSummary{TotalAIC: 1.25}
 	_, measured = nativeExperimentMetricValue("aic", withoutAIC)
 	assert.False(t, measured, "unconfirmed zero-cost values must remain unavailable")
+
+	incompleteAIC := data
+	incompleteAIC.AICUsage = &TokenUsageSummary{AICFound: true, TotalAIC: 1.25}
+	_, measured = nativeExperimentMetricValue("aic", incompleteAIC)
+	assert.False(t, measured, "partial credit totals must remain unavailable")
 
 	withoutTokens := data
 	withoutTokens.Usage = &TokenUsageSummary{AICFound: true, TotalAIC: 1.25}
@@ -131,6 +137,15 @@ func TestUsageFileRejectionsClearCompletenessButDuplicatesDoNot(t *testing.T) {
 	assert.True(t, deduplicated.inputTokensFound)
 	assert.True(t, deduplicated.outputTokensFound)
 	assert.True(t, deduplicated.aicComplete, "harmless deduplication does not invalidate complete evidence")
+
+	secondDir := filepath.Join(dir, "mirror")
+	require.NoError(t, os.MkdirAll(secondDir, 0o700))
+	secondPath := filepath.Join(secondDir, "token_usage.jsonl")
+	require.NoError(t, os.WriteFile(secondPath, []byte(record+"\n"), 0o600))
+	deduplicated, _, err = summarizeUsageJSONLFilesWithSeen([]string{path, secondPath}, nil)
+	require.NoError(t, err)
+	assert.InDelta(t, 1, deduplicated.TotalAIC, 1e-12)
+	assert.Equal(t, 10, deduplicated.TotalInputTokens)
 }
 
 func TestAICUsageFallbackSuppliesCompleteCreditsWithoutLosingTokenEvidence(t *testing.T) {
