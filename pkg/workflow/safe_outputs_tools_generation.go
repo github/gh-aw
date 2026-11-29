@@ -56,13 +56,10 @@ func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string
 				continue
 			}
 			properties := map[string]any{
-				"ledger":  map[string]any{"type": "string", "description": "Target ledger name; optional when there is only one ledger of this type, required otherwise.", "enum": ledgerNames},
 				"temp_id": map[string]any{"type": "string", "description": "Optional temporary ID for same-batch references."},
 			}
-			required := []string{}
-			if len(ledgerNames) > 1 {
-				required = append(required, "ledger")
-			}
+			properties["ledger"] = ledgerSelectorProperty(ledgerNames, "Target ledger name; optional when there is only one ledger of this type, required otherwise.")
+			required := withLedgerRequired([]string{}, ledgerNames)
 			if spec.ledgerType == "map" {
 				properties["key"] = map[string]any{"type": "string"}
 				required = append(required, "key")
@@ -74,11 +71,10 @@ func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string
 					required = append(required, spec.field)
 				}
 			}
-			dynamicTools = append(dynamicTools, map[string]any{
-				"name": spec.name, "description": fmt.Sprintf("%s a %s ledger entry. Persistence follows trusted validation.", spec.operation, spec.ledgerType),
-				"_ledger_type": spec.ledgerType, "_ledger_operation": spec.operation,
-				"inputSchema": map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false},
-			})
+			dynamicTools = append(dynamicTools, ledgerToolDefinition(
+				spec.name, fmt.Sprintf("%s a %s ledger entry. Persistence follows trusted validation.", spec.operation, spec.ledgerType),
+				spec.ledgerType, spec.operation, properties, required,
+			))
 		}
 		if noteLedgers := ledgerNamesByType["notes"]; len(noteLedgers) > 0 {
 			dynamicTools = append(dynamicTools, generateNoteLedgerTools(noteLedgers)...)
@@ -265,10 +261,6 @@ func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string
 }
 
 func generateNoteLedgerTools(ledgerNames []string) []map[string]any {
-	ledger := map[string]any{
-		"type": "string", "enum": ledgerNames,
-		"description": "Target notes ledger; optional when only one notes ledger exists, required otherwise.",
-	}
 	fields := []struct {
 		name, operation string
 		properties      map[string]any
@@ -310,21 +302,33 @@ func generateNoteLedgerTools(ledgerNames []string) []map[string]any {
 	actions := map[string]string{"note": "Add", "vote": "Vote on"}
 	for _, field := range fields {
 		properties := field.properties
-		properties["ledger"] = ledger
-		required := field.required
-		if len(ledgerNames) > 1 {
-			required = append(required, "ledger")
-		}
-		tools = append(tools, map[string]any{
-			"name":         field.name,
-			"description":  actions[field.operation] + " a note in a notes ledger. Persistence follows trusted validation.",
-			"_ledger_type": "notes", "_ledger_operation": field.operation,
-			"inputSchema": map[string]any{
-				"type": "object", "properties": properties, "required": required, "additionalProperties": false,
-			},
-		})
+		properties["ledger"] = ledgerSelectorProperty(ledgerNames, "Target notes ledger; optional when only one notes ledger exists, required otherwise.")
+		required := withLedgerRequired(field.required, ledgerNames)
+		tools = append(tools, ledgerToolDefinition(
+			field.name, actions[field.operation]+" a note in a notes ledger. Persistence follows trusted validation.",
+			"notes", field.operation, properties, required,
+		))
 	}
 	return tools
+}
+
+func ledgerSelectorProperty(ledgerNames []string, description string) map[string]any {
+	return map[string]any{"type": "string", "description": description, "enum": ledgerNames}
+}
+
+func withLedgerRequired(required, ledgerNames []string) []string {
+	if len(ledgerNames) > 1 {
+		return append(slices.Clone(required), "ledger")
+	}
+	return required
+}
+
+func ledgerToolDefinition(name, description, ledgerType, operation string, properties map[string]any, required []string) map[string]any {
+	return map[string]any{
+		"name": name, "description": description,
+		"_ledger_type": ledgerType, "_ledger_operation": operation,
+		"inputSchema": map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false},
+	}
 }
 
 // ToolsMeta is the structure written to tools_meta.json at compile time and read
