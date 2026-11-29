@@ -2412,7 +2412,7 @@ func TestConclusionReportFailedJobsExpression(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			ReportFailedJobs: &reportFailedJobs,
 		},
-	}, string(constants.AgentJobName))
+	}, string(constants.AgentJobName), false)
 	if err != nil {
 		t.Fatalf("Failed to build failed-job reporting step: %v", err)
 	}

@@ -98,7 +98,7 @@ safe-outputs:
 	require.Contains(t, activation, "id: create-steering-issue")
 	require.Contains(t, conclusion, "issues: write")
 	require.Contains(t, conclusion, "complete_steering_issue.cjs")
-	require.Contains(t, conclusion, "needs.agent.result == 'success' && needs.safe_outputs.result == 'success'")
+	require.Contains(t, conclusion, "needs.activation.outputs.work_queue_assignment_settled == 'true' || (needs.agent.result == 'success' && needs.safe_outputs.result == 'success')")
 	require.Contains(t, conclusion, "steps.worker_termination.outcome == 'success'")
 	require.Less(t, strings.Index(conclusion, "id: worker_termination"), strings.Index(conclusion, "id: complete_steering_issue"))
 	require.NotContains(t, conclusion, "steps.handle_agent_failure.outputs")

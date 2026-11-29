@@ -119,9 +119,10 @@ func (c *Compiler) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobN
 		"          GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}\n",
 	}
 	if isWorkQueueParticipant(data) {
-		stepCondition += fmt.Sprintf(" && job.status == 'success' && needs.%s.result == 'success' && needs.safe_outputs.result == 'success'", mainJobName)
 		if workQueueRequiresAssignment(data) {
-			stepCondition += " && steps.worker_termination.outcome == 'success'"
+			stepCondition += fmt.Sprintf(" && job.status == 'success' && steps.worker_termination.outcome == 'success' && (needs.activation.outputs.work_queue_assignment_settled == 'true' || (needs.%s.result == 'success' && needs.safe_outputs.result == 'success'))", mainJobName)
+		} else {
+			stepCondition += fmt.Sprintf(" && job.status == 'success' && needs.%s.result == 'success' && needs.safe_outputs.result == 'success'", mainJobName)
 		}
 	} else {
 		envVars = append(envVars, "          GH_AW_FAILURE_ISSUE_NUMBER: ${{ steps.handle_agent_failure.outputs.failure_issue_number }}\n")

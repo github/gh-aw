@@ -1785,7 +1785,7 @@ jobs:
             await main();
       - name: Complete steering issue
         id: complete_steering_issue
-        if: always() && job.status == 'success' && needs.agent.result == 'success' && needs.safe_outputs.result == 'success' && steps.worker_termination.outcome == 'success'
+        if: always() && job.status == 'success' && steps.worker_termination.outcome == 'success' && (needs.activation.outputs.work_queue_assignment_settled == 'true' || (needs.agent.result == 'success' && needs.safe_outputs.result == 'success'))
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
