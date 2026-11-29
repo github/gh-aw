@@ -961,3 +961,6 @@
 {"id":"labels-applied","question":"Did the agent apply triage labels to at least one pull request?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-29T06:30:54.972Z","runid":"46233225619"}
 {"id":"triage-data-set","question":"Does the agent output confirm that category, risk, and action data were determined for each processed PR?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-29T06:30:54.972Z","runid":"46233225619"}
 {"id":"report-produced","question":"Does the agent output include a triage report summarizing the PRs processed?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-11-29T06:30:54.972Z","runid":"46233225619"}
+{"id":"labels-applied","question":"Did the agent apply triage labels to at least one pull request?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-29T12:27:49.152Z","runid":"46261651958"}
+{"id":"triage-data-set","question":"Does the agent output confirm that category, risk, and action data were determined for each processed PR?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-11-29T12:27:49.152Z","runid":"46261651958"}
+{"id":"report-produced","question":"Does the agent output include a triage report summarizing the PRs processed?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-11-29T12:27:49.152Z","runid":"46261651958"}
