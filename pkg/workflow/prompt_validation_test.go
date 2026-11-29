@@ -156,6 +156,48 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 	}
 }
 
+func TestPromptToolGuidanceRequiresEnabledTools(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		engine      string
+		safeOutputs *SafeOutputsConfig
+	}{
+		{name: "copilot edit and bash only", engine: "copilot"},
+		{name: "copilot edit and bash with safe outputs", engine: "copilot", safeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}}},
+		{name: "aider edit and bash only", engine: "aider"},
+		{name: "aider edit and bash with safe outputs", engine: "aider", safeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tools := map[string]any{"edit": true, "bash": []any{"*"}}
+			data := &WorkflowData{
+				EngineConfig: &EngineConfig{ID: tc.engine},
+				Tools:        tools,
+				ParsedTools:  NewTools(tools),
+				SafeOutputs:  tc.safeOutputs,
+			}
+			var files []string
+			for _, section := range NewCompiler().collectPromptSections(data) {
+				if section.IsFile {
+					files = append(files, section.Content)
+				}
+			}
+			assert.Contains(t, files, xpiaPromptFile)
+			assert.NotContains(t, files, githubMCPToolsPromptFile)
+			assert.NotContains(t, files, githubMCPToolsWithSafeOutputsPromptFile)
+			assert.NotContains(t, files, githubMCPCLIToolsPromptFile)
+			assert.NotContains(t, files, cliProxyPromptFile)
+			assert.NotContains(t, files, cliProxyWithSafeOutputsPromptFile)
+			if tc.safeOutputs == nil {
+				assert.NotContains(t, files, safeOutputsPromptFile)
+				assert.NotContains(t, files, safeOutputsMCPTransportPromptFile)
+				assert.NotContains(t, files, safeOutputsCLIOnlyTransportPromptFile)
+			} else {
+				assert.Contains(t, files, safeOutputsPromptFile)
+			}
+		})
+	}
+}
+
 func TestSafeOutputsPromptsPreferToolFreeInlineJSON(t *testing.T) {
 	for _, file := range []string{mcpCLIToolsWithSafeOutputsPromptFile, safeOutputsCLIOnlyTransportPromptFile, safeOutputsPromptFile, "shell_expansion_guard_rejected.md"} {
 		t.Run(file, func(t *testing.T) {

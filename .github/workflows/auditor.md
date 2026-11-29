@@ -709,11 +709,11 @@ messages, or query-local cluster IDs. Include the canonical tuple and
 AND semantically equivalent fixes without markers. If covered, skip that cluster
 and consider the next largest unresolved cluster within the audit budget.
 
-Immediately before publication refresh the entire open-PR listing with
-`gh api 'repos/${{ github.repository }}/pulls?state=open&per_page=100&page=N' --jq '[.[] | {number,title,draft,head:.head.ref,author:.user.login,body:((.body//"")[0:300])}]'`,
-one page at a time, using response Link headers. Keep only the projected fields
-in context; fetch full body and diff only for plausible matches (at most five
-PRs).
+Immediately before publication refresh the entire open-PR listing through the
+authenticated `gh` proxy, one page at a time:
+`gh api --include 'repos/${{ github.repository }}/pulls?state=open&sort=created&direction=asc&per_page=100&page=N' --jq '[.[] | {number,title,draft,head:.head.ref,author:.user.login,body:((.body//"")[0:300])}]'`.
+Inspect the response Link headers before advancing. Keep only the projected fields
+in context; fetch full body and diff only for plausible matches (at most five PRs).
 Stop after ten pages; if `rel="next"` remains, any request fails, identities
 repeat, or a possible semantic match cannot be ruled out, call `noop`.
 Reapply both fingerprint and semantic dedup to this fresh complete listing.
