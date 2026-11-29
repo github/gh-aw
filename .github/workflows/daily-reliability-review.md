@@ -35,6 +35,8 @@ tools:
     mode: gh-proxy
     toolsets: [default, issues]
 safe-outputs:
+  request-continuation:
+    max: 1
   mentions: false
   allowed-github-references: []
   create-issue:

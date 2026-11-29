@@ -80,6 +80,8 @@ pre-agent-steps:
       fi
       wc -l /tmp/gh-aw/agent/all-help.txt | awk '{print "Pre-collected help lines:", $1}'
 safe-outputs:
+  request-continuation:
+    max: 1
   create-issue:
     expires: 2d
     title-prefix: "[cli-consistency] "
