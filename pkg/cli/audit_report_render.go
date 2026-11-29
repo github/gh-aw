@@ -51,6 +51,7 @@ func renderConsole(data AuditData, logsPath string) {
 	renderConsoleTokenUsage(data.FirewallTokenUsage)
 	renderConsoleDetectionModelUsage(data.DetectionModelUsage)
 	renderConsoleModelRouting(data.ModelRouting)
+	renderConsoleModelResolution(data.EngineConfig)
 	renderConsoleModelCatalog(data.ModelCatalog, data.EngineConfig)
 	renderConsoleModelEndpointMismatches(data.ModelEndpointMismatches)
 	renderConsoleGitHubAPIUsage(data.GitHubRateLimitUsage)
@@ -265,6 +266,34 @@ func renderConsoleTokenUsage(tokenUsage *TokenUsageSummary) {
 			fmt.Fprintf(os.Stderr, "    %s\n", warning)
 		}
 	}
+}
+
+func renderConsoleModelResolution(engine *AuditEngineConfig) {
+	if engine == nil || (engine.ModelSelectionSource == "" && engine.ModelTier == "" && engine.ModelResolutionCause == "") {
+		return
+	}
+	if engine.ModelResolutionCause != "" {
+		line := "  model_resolution: status=failed cause=" + engine.ModelResolutionCause
+		if engine.ModelSelectionSource != "" {
+			line += " selection_source=" + engine.ModelSelectionSource
+		}
+		fmt.Fprintln(os.Stderr, safeModelRoutingText(line))
+		return
+	}
+	line := "  model_resolution:"
+	if engine.Model != "" {
+		line += " selected=" + engine.Model
+		if engine.ModelEffort != "" {
+			line += ":" + engine.ModelEffort
+		}
+	}
+	if engine.ModelTier != "" {
+		line += " tier=" + engine.ModelTier
+	}
+	if engine.ModelSelectionSource != "" {
+		line += " selection_source=" + engine.ModelSelectionSource
+	}
+	fmt.Fprintln(os.Stderr, safeModelRoutingText(line))
 }
 
 func renderConsoleModelRouting(routing *ModelRoutingSummary) {

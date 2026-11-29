@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.7.0\
+**Version**: 1.8.0\
 **Status**: Draft  
-**Publication Date**: 2026-11-20\
+**Publication Date**: 2026-11-29\
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)  
 **Latest Published Version**: This document
@@ -537,7 +537,7 @@ The runtime guard is an additional safety net and does NOT replace compile-time 
 
 ### 8.7 Empty-String Default Policy
 
-When `engine.model` is absent or empty, the implementation MUST use `""` (the empty string) as the target for resolution. If the `""` key is not present in the merged alias map, the implementation MUST pass through to the engine's own default model selection.
+When `engine.model` is absent or empty, the implementation MUST use `""` (the empty string) as the target for resolution. If the `""` key is not present in the merged alias map, the implementation MUST pass through to the engine's own default model selection. An authored `models: { "": [...] }` entry (declared in either the main workflow frontmatter or an imported workflow) counts as an explicit model choice and MUST suppress implicit default model routing.
 
 ### 8.8 Runtime Resolution and Provider-Prefixed Aliases
 
@@ -665,15 +665,17 @@ The following pseudocode defines the exact merge procedure that produces the uni
 ```
 MergeAliasMap(builtins, importedMaps[], frontmatterMap):
 
-  // Step 1: Start from builtins (layer 1 — always present)
+  // Step 1: Start from builtins (layer 1 — always present, lowest priority)
   merged = copy(builtins)
 
-  // Step 2: Apply imported maps in BFS order (layer 2 — first-wins among imports)
+  // Step 2: Apply imported maps in BFS order (layer 2 — overrides builtins; first-wins among imports)
+  seenFromImports = set()
   for importedMap in importedMaps:         // BFS traversal order
     for key, list in importedMap:
-      if key NOT IN merged:               // first import to define this key wins
-        merged[key] = list
-      // if key already present, ignore this import's definition
+      if key NOT IN seenFromImports:       // first import to define this key wins
+        seenFromImports.add(key)
+        merged[key] = copy(list)
+      // if an earlier import already defined this key, ignore later imports
 
   // Step 3: Apply frontmatter map (layer 3 — always wins)
   for key, list in frontmatterMap:
@@ -685,13 +687,13 @@ MergeAliasMap(builtins, importedMaps[], frontmatterMap):
 **Key properties of this algorithm:**
 
 - The merge is performed at the **key level** — the entire list for a key is replaced, never merged entry-by-entry.
-- Within the imported layer (step 2), the strategy is **first-wins** among peers: once a key is set by an earlier import, later imports defining the same key are silently ignored.
+- Within the imported layer (step 2), imported keys override built-in aliases (for example, an imported `models.auto` overrides built-in `"auto"`), while using **first-wins** among peer imports: once a key is set by an earlier import, later imports defining the same key are silently ignored.
 - The main workflow (step 3) uses **last-wins** relative to all other layers: it always overwrites.
 - The algorithm runs **once at compile time** after all imports are resolved. The result is a stable, frozen map used for all subsequent resolution calls.
 
 ### 10.3 Key-Level Override
 
-Override is performed at the **key level**: if the main workflow defines `sonnet`, the entire list from the main workflow replaces the entire builtin `sonnet` list. There is no list-level merge.
+Override is performed at the **key level**: if an imported workflow or the main workflow defines `sonnet` or `auto`, its list replaces the entire builtin list (and a main workflow entry replaces any imported entry). There is no list-level merge.
 
 ### 10.4 Import Priority
 
@@ -725,6 +727,7 @@ At compile time, an implementation MUST:
 - **V-MAF-010**: Detect and report all circular alias references using the DFS algorithm described in Section 8.6.1. Compilation MUST be aborted on any detected cycle.
 - **V-MAF-011**: Emit a warning for unrecognized parameter keys (after applying Section 6 known parameters).
 - **V-MAF-012**: Emit a warning when `effort` is attached to a model known not to support extended reasoning.
+- **V-MAF-014**: During `engine.fallback-models` validation, treat an unshadowed automatic primary (`auto`, `copilot/auto`, `github-copilot/auto`, with or without query parameters such as `?effort=...`) as belonging to the resolved backend without expanding it through built-in multi-provider chains (such as `large`), and reject any automatic retry entry (`auto` or `<provider>/auto`, with or without query parameters) independently of the built-in alias table.
 
 At runtime, an implementation MUST:
 
@@ -1066,6 +1069,12 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.8.0 (Draft)
+
+- **Fixed**: §10.2–§10.3 merge precedence pseudocode and prose now match §10.1: imported aliases override built-in aliases (including imported `models.auto`) while preserving first-import-wins among peer imports and main-workflow precedence.
+- **Added**: §8.7 specifies that an authored `models: { "": [...] }` default alias (in main frontmatter or imports) counts as an explicit model choice and suppresses implicit default model routing.
+- **Added**: §11.2 (V-MAF-014) specifies `engine.fallback-models` validation for unshadowed automatic primaries and explicit rejection of automatic retry entries (including provider-qualified `auto`) independently of the built-in alias table.
 
 ### Version 1.7.0 (Draft)
 

@@ -23,21 +23,24 @@ var auditExpandedLog = logger.New("cli:audit_expanded")
 
 // AuditEngineConfig represents the engine configuration extracted from aw_info.json
 type AuditEngineConfig struct {
-	EngineID           string                      `json:"engine_id" console:"header:Engine ID"`
-	EngineName         string                      `json:"engine_name,omitempty" console:"header:Engine Name,omitempty"`
-	Model              string                      `json:"model,omitempty" console:"header:Model,omitempty"`
-	RequestedModel     string                      `json:"requested_model,omitempty" console:"header:Requested Model,omitempty"`
-	ModelEffort        string                      `json:"model_effort,omitempty" console:"header:Model Effort,omitempty"`
-	ModelRoutingStatus string                      `json:"model_routing_status,omitempty" console:"header:Model Routing,omitempty"`
-	HarnessOutcome     *AuditHarnessRoutingOutcome `json:"harness_outcome,omitempty" console:"header:Harness Outcome,omitempty"`
-	RoutingWarning     string                      `json:"routing_warning,omitempty" console:"header:Routing Warning,omitempty"`
-	Version            string                      `json:"version,omitempty" console:"header:Version,omitempty"`
-	CLIVersion         string                      `json:"cli_version,omitempty" console:"header:CLI Version,omitempty"`
-	FirewallVersion    string                      `json:"firewall_version,omitempty" console:"header:Firewall Version,omitempty"`
-	MCPServers         []string                    `json:"mcp_servers,omitempty"`
-	TriggerEvent       string                      `json:"trigger_event,omitempty" console:"header:Trigger Event,omitempty"`
-	Repository         string                      `json:"repository,omitempty" console:"header:Repository,omitempty"`
-	DryRun             bool                        `json:"dry_run" console:"header:Dry Run"`
+	EngineID             string                      `json:"engine_id" console:"header:Engine ID"`
+	EngineName           string                      `json:"engine_name,omitempty" console:"header:Engine Name,omitempty"`
+	Model                string                      `json:"model,omitempty" console:"header:Model,omitempty"`
+	RequestedModel       string                      `json:"requested_model,omitempty" console:"header:Requested Model,omitempty"`
+	ModelEffort          string                      `json:"model_effort,omitempty" console:"header:Model Effort,omitempty"`
+	ModelTier            string                      `json:"model_tier,omitempty" console:"header:Model Tier,omitempty"`
+	ModelSelectionSource string                      `json:"model_selection_source,omitempty" console:"header:Model Selection Source,omitempty"`
+	ModelResolutionCause string                      `json:"model_resolution_cause,omitempty" console:"header:Model Resolution Failure,omitempty"`
+	ModelRoutingStatus   string                      `json:"model_routing_status,omitempty" console:"header:Model Routing,omitempty"`
+	HarnessOutcome       *AuditHarnessRoutingOutcome `json:"harness_outcome,omitempty" console:"header:Harness Outcome,omitempty"`
+	RoutingWarning       string                      `json:"routing_warning,omitempty" console:"header:Routing Warning,omitempty"`
+	Version              string                      `json:"version,omitempty" console:"header:Version,omitempty"`
+	CLIVersion           string                      `json:"cli_version,omitempty" console:"header:CLI Version,omitempty"`
+	FirewallVersion      string                      `json:"firewall_version,omitempty" console:"header:Firewall Version,omitempty"`
+	MCPServers           []string                    `json:"mcp_servers,omitempty"`
+	TriggerEvent         string                      `json:"trigger_event,omitempty" console:"header:Trigger Event,omitempty"`
+	Repository           string                      `json:"repository,omitempty" console:"header:Repository,omitempty"`
+	DryRun               bool                        `json:"dry_run" console:"header:Dry Run"`
 }
 
 type AuditHarnessRoutingOutcome struct {
@@ -192,12 +195,26 @@ func findAwInfoPath(logsPath string) string {
 	return ""
 }
 
+func applyModelAttributionToAuditEngineConfig(config *AuditEngineConfig, attribution effectiveModelAttribution) {
+	config.Model = attribution.Model
+	config.RequestedModel = attribution.RequestedModel
+	config.ModelEffort = attribution.Effort
+	config.ModelTier = attribution.Tier
+	config.ModelSelectionSource = attribution.SelectionSource
+	config.ModelResolutionCause = attribution.ResolutionCause
+	config.ModelRoutingStatus = attribution.RoutingStatus
+}
+
 func extractEngineConfigWithInferredEngine(logsPath, inferredEngineID string) *AuditEngineConfig {
 	if logsPath == "" {
 		return nil
 	}
 
-	awInfo := loadAwInfoForEngineConfig(logsPath)
+	sessionRouting, foundSession, sessionErr := readSessionModelRouting(logsPath)
+	if sessionErr != nil {
+		auditExpandedLog.Printf("Failed to read unified session workflow metadata: %v", sessionErr)
+	}
+	awInfo := loadAwInfoForEngineConfigWithSession(logsPath, sessionRouting, foundSession)
 	if awInfo == nil {
 		auditExpandedLog.Printf("aw_info.json not found in %s", logsPath)
 		var config *AuditEngineConfig
@@ -214,30 +231,30 @@ func extractEngineConfigWithInferredEngine(logsPath, inferredEngineID string) *A
 		if config == nil {
 			config = &AuditEngineConfig{}
 		}
-		addHarnessRoutingOutcome(config, nil, logsPath)
-		if config.EngineID == "" && config.HarnessOutcome == nil {
+		applyModelAttributionToAuditEngineConfig(config, resolveEffectiveModelAttributionWithSession(nil, sessionRouting, foundSession, nil, nil))
+		if config.EngineID == "" && sessionRouting != nil && sessionRouting.MainModelResolution != nil {
+			config.EngineID = sessionRouting.MainModelResolution.Engine
+		}
+		addHarnessRoutingOutcomeWithSession(config, nil, sessionRouting, sessionErr, logsPath)
+		if config.EngineID == "" && config.HarnessOutcome == nil && config.Model == "" && config.ModelSelectionSource == "" && config.ModelResolutionCause == "" {
 			return nil
 		}
 		return config
 	}
 
 	routing := analyzeModelRouting(logsPath)
-	attribution := resolveEffectiveModelAttribution(logsPath, awInfo, routing, nil)
 	config := &AuditEngineConfig{
-		EngineID:           awInfo.EngineID,
-		EngineName:         awInfo.EngineName,
-		Model:              attribution.Model,
-		RequestedModel:     attribution.RequestedModel,
-		ModelEffort:        attribution.Effort,
-		ModelRoutingStatus: attribution.RoutingStatus,
-		Version:            awInfo.Version,
-		CLIVersion:         awInfo.CLIVersion,
-		FirewallVersion:    awInfo.GetFirewallVersion(),
-		TriggerEvent:       awInfo.EventName,
-		Repository:         awInfo.Repository,
-		DryRun:             awInfo.DryRun,
+		EngineID:        awInfo.EngineID,
+		EngineName:      awInfo.EngineName,
+		Version:         awInfo.Version,
+		CLIVersion:      awInfo.CLIVersion,
+		FirewallVersion: awInfo.GetFirewallVersion(),
+		TriggerEvent:    awInfo.EventName,
+		Repository:      awInfo.Repository,
+		DryRun:          awInfo.DryRun,
 	}
-	addHarnessRoutingOutcome(config, awInfo, logsPath)
+	applyModelAttributionToAuditEngineConfig(config, resolveEffectiveModelAttributionWithSession(awInfo, sessionRouting, foundSession, routing, nil))
+	addHarnessRoutingOutcomeWithSession(config, awInfo, sessionRouting, sessionErr, logsPath)
 
 	// Extract MCP server names from aw_info.json steps metadata
 	if mcpNames, ok := extractMCPServerNamesFromAwInfo(logsPath); ok {
@@ -249,8 +266,7 @@ func extractEngineConfigWithInferredEngine(logsPath, inferredEngineID string) *A
 	return config
 }
 
-func addHarnessRoutingOutcome(config *AuditEngineConfig, awInfo *AwInfo, logsPath string) {
-	sessionRouting, _, err := readSessionModelRouting(logsPath)
+func addHarnessRoutingOutcomeWithSession(config *AuditEngineConfig, awInfo *AwInfo, sessionRouting *sessionModelRoutingAttribution, err error, logsPath string) {
 	var outcome *sessionModelRoutingOutcome
 	if err == nil && sessionRouting != nil {
 		outcome = sessionRouting.Outcome
@@ -332,6 +348,14 @@ func readHarnessRoutingOutcomeArtifact(logsPath string) *sessionModelRoutingOutc
 }
 
 func loadAwInfoForEngineConfig(logsPath string) *AwInfo {
+	sessionRouting, foundSession, err := readSessionModelRouting(logsPath)
+	if err != nil {
+		auditExpandedLog.Printf("Failed to read unified session workflow metadata: %v", err)
+	}
+	return loadAwInfoForEngineConfigWithSession(logsPath, sessionRouting, foundSession)
+}
+
+func loadAwInfoForEngineConfigWithSession(logsPath string, sessionRouting *sessionModelRoutingAttribution, foundSession bool) *AwInfo {
 	if awInfoPath := findAwInfoPath(logsPath); awInfoPath != "" {
 		awInfo, err := parseAwInfo(awInfoPath, false)
 		if err != nil || awInfo == nil {
@@ -341,11 +365,7 @@ func loadAwInfoForEngineConfig(logsPath string) *AwInfo {
 		clearUntrustedAgentRoutingMetadata(logsPath, awInfoPath, awInfo)
 		return awInfo
 	}
-	sessionRouting, found, err := readSessionModelRouting(logsPath)
-	if err != nil {
-		auditExpandedLog.Printf("Failed to read unified session workflow metadata: %v", err)
-	}
-	if found {
+	if foundSession && sessionRouting != nil {
 		return sessionRouting.awInfo()
 	}
 	return nil

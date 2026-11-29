@@ -101,9 +101,19 @@ func renderConsoleModelCatalog(catalog *AuditModelCatalog, engine *AuditEngineCo
 	}
 	fmt.Fprintf(os.Stderr, "  model_catalog: source=%s models_fetch_complete=%t\n", catalog.Source, catalog.ModelsFetchComplete)
 	if engine != nil {
-		fmt.Fprintf(os.Stderr, "    requested_model=%s effective_model=%s effort=%s routing_status=%s\n",
+		line := fmt.Sprintf("    requested_model=%s effective_model=%s effort=%s routing_status=%s",
 			safeModelRoutingText(engine.RequestedModel), safeModelRoutingText(engine.Model),
 			safeModelRoutingText(engine.ModelEffort), safeModelRoutingText(engine.ModelRoutingStatus))
+		if engine.ModelSelectionSource != "" {
+			line += " selection_source=" + safeModelRoutingText(engine.ModelSelectionSource)
+		}
+		if engine.ModelTier != "" {
+			line += " tier=" + safeModelRoutingText(engine.ModelTier)
+		}
+		if engine.ModelResolutionCause != "" {
+			line += " resolution_cause=" + safeModelRoutingText(engine.ModelResolutionCause)
+		}
+		fmt.Fprintln(os.Stderr, line)
 	}
 	for _, warning := range catalog.Warnings {
 		fmt.Fprintln(os.Stderr, "    warning: "+safeModelRoutingText(warning))

@@ -983,7 +983,7 @@ collections: `AppendAudit`, `AppendRateLimit`, and `AppendWorkflowRuns`.
 `AuditFindingEngineStepFailed`, `AuditFindingHighTokenUsage`,
 `AuditFindingMCPServerFailures`, `AuditFindingManyIterations`,
 `AuditFindingModelAvailabilityUnknown`, `AuditFindingModelEndpointUnsupported`,
-`AuditFindingModelResolutionFailed`, `AuditFindingModelUnavailable`,
+`AuditFindingNoEligibleModelCandidate`, `AuditFindingModelResolutionFailed`, `AuditFindingModelUnavailable`,
 `AuditFindingMultipleErrors`, `AuditFindingSafeOutputsBlocked`,
 `AuditFindingSubagentFailed`, `AuditFindingSubagentModelNotObserved`,
 `AuditFindingSubagentModelUnavailable`, `AuditFindingThreatDetected`,

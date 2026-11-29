@@ -511,4 +511,95 @@ describe("Generated session schemas", () => {
     ];
     expect(() => validateSession(jsonl(invalidTier), "unified", "jsonl")).toThrow();
   });
+
+  it("validates non-routed tier-fallback model.resolution events with empty configured_model and no_eligible_candidate", () => {
+    const valid = [
+      header,
+      {
+        type: "model.resolution",
+        data: {
+          engine: "copilot",
+          role: "main",
+          configured_model: "",
+          resolved_model: "gpt-5.3-codex",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: "medium",
+          tier: "standard",
+          selection_source: "tier_fallback",
+        },
+        provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 0 },
+      },
+      {
+        type: "model.resolution",
+        data: {
+          engine: "copilot",
+          role: "main",
+          configured_model: "",
+          resolved_model: null,
+          provider: "copilot",
+          status: "failed",
+          cause: "no_eligible_candidate",
+          selection_source: "tier_fallback",
+        },
+        provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 1 },
+      },
+      {
+        type: "model.resolution",
+        data: {
+          engine: "pi",
+          role: "main",
+          configured_model: "opus",
+          resolved_model: "claude-opus-5.5",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+        },
+        provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 2 },
+      },
+    ];
+    expect(validateSession(jsonl(valid), "unified", "jsonl")).toBe(4);
+
+    for (const badField of [{ effort: "bogus" }, { tier: "bogus" }, { selection_source: "router" }, { cause: "unknown_cause" }]) {
+      const invalid = [
+        header,
+        {
+          type: "model.resolution",
+          data: {
+            engine: "copilot",
+            role: "main",
+            configured_model: "",
+            resolved_model: "gpt-5.3-codex",
+            provider: "copilot",
+            status: "resolved",
+            cause: null,
+            ...badField,
+          },
+          provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 0 },
+        },
+      ];
+      expect(() => validateSession(jsonl(invalid), "unified", "jsonl")).toThrow();
+    }
+
+    // Discriminated union invariants: failed records reject non-null effort/tier/resolved_model; success rejects empty resolved_model or non-null cause.
+    const invalidPayloads = [
+      { engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", tier: "standard" },
+      { engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", effort: "medium" },
+      { engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "failed", cause: "no_eligible_candidate" },
+      { engine: "copilot", role: "main", configured_model: "", resolved_model: "", provider: "copilot", status: "resolved", cause: null },
+      { engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: "no_eligible_candidate" },
+    ];
+    for (const data of invalidPayloads) {
+      const invalid = [
+        header,
+        {
+          type: "model.resolution",
+          data,
+          provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 0 },
+        },
+      ];
+      expect(() => validateSession(jsonl(invalid), "unified", "jsonl")).toThrow();
+    }
+  });
 });

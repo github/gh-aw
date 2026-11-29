@@ -8,7 +8,7 @@ const auditDebugPlaybookURL = "https://github.com/github/gh-aw/blob/main/.github
 
 func auditFindingPlaybookURL(code AuditFindingCode) string {
 	switch code {
-	case AuditFindingModelUnavailable, AuditFindingModelAvailabilityUnknown, AuditFindingModelEndpointUnsupported, AuditFindingModelResolutionFailed:
+	case AuditFindingModelUnavailable, AuditFindingModelAvailabilityUnknown, AuditFindingModelEndpointUnsupported, AuditFindingNoEligibleModelCandidate, AuditFindingModelResolutionFailed:
 		return auditDebugPlaybookURL + "#model-availability"
 	case AuditFindingSubagentModelNotObserved, AuditFindingSubagentModelUnavailable, AuditFindingSubagentFailed:
 		return "https://github.com/github/gh-aw/blob/main/.github/aw/debug-model-engine-misconfiguration.md"
@@ -28,6 +28,7 @@ const (
 	AuditFindingModelUnavailable         AuditFindingCode = "model_unavailable"
 	AuditFindingModelAvailabilityUnknown AuditFindingCode = "model_availability_unknown"
 	AuditFindingModelEndpointUnsupported AuditFindingCode = "model_endpoint_unsupported"
+	AuditFindingNoEligibleModelCandidate AuditFindingCode = "no_eligible_model_candidate"
 	AuditFindingModelResolutionFailed    AuditFindingCode = "model_resolution_failed"
 	AuditFindingBlockedNetworkRequests   AuditFindingCode = "blocked_network_requests"
 	AuditFindingWorkflowSucceeded        AuditFindingCode = "workflow_succeeded"

@@ -30,7 +30,40 @@ var (
 const (
 	modelResolutionCauseModelUnavailable    = "model_unavailable"
 	modelResolutionCauseUnsupportedEndpoint = "unsupported_endpoint"
+	modelResolutionCauseNoEligibleCandidate = "no_eligible_candidate"
 )
+
+func isValidModelResolutionEffort(value string) bool {
+	switch value {
+	case "none", "minimal", "low", "medium", "high", "xhigh", "max":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidModelResolutionTier(value string) bool {
+	return sanitizeModelRoutingFallbackTier(value) != ""
+}
+
+func isValidModelResolutionSelectionSource(value string) bool {
+	return value == "tier_fallback"
+}
+
+// sessionModelResolutionRecord is one validated model.resolution record from
+// usage/aw_session.jsonl (either successful or failed).
+type sessionModelResolutionRecord struct {
+	Engine          string
+	Role            string
+	ConfiguredModel string
+	ResolvedModel   string
+	Provider        string
+	Status          string
+	Cause           string
+	Effort          string
+	Tier            string
+	SelectionSource string
+}
 
 // sessionModelResolutionFailure is one failed model.resolution record. The record
 // does not persist whether the role was a declared sub-agent or an optional
@@ -41,6 +74,7 @@ type sessionModelResolutionFailure struct {
 	ConfiguredModel string
 	Provider        string
 	Cause           string
+	SelectionSource string
 }
 
 type sessionAgentExecutionSummary struct {
@@ -66,11 +100,14 @@ type sessionModelResolutionEvidence struct {
 type sessionModelResolutionPayload struct {
 	Engine          string           `json:"engine"`
 	Role            string           `json:"role"`
-	ConfiguredModel string           `json:"configured_model"`
+	ConfiguredModel *string          `json:"configured_model"`
 	ResolvedModel   json.RawMessage  `json:"resolved_model"`
 	Provider        *json.RawMessage `json:"provider"`
 	Status          string           `json:"status"`
 	Cause           *string          `json:"cause"`
+	Effort          *string          `json:"effort"`
+	Tier            *string          `json:"tier"`
+	SelectionSource *string          `json:"selection_source"`
 }
 
 func readSessionModelResolutionEvidence(runDir string) (*sessionModelResolutionEvidence, error) {
@@ -204,35 +241,96 @@ func (evidence *sessionModelResolutionEvidence) observe(line []byte, lineNumber 
 	return nil
 }
 
-// decodeFailedModelResolution validates a model.resolution payload against the
-// T-UAS-074 contract. It reports failed=true only for status "failed" records.
-func decodeFailedModelResolution(data json.RawMessage) (sessionModelResolutionFailure, bool, bool) {
+func decodeModelResolutionOptionalFields(payload sessionModelResolutionPayload) (effort, tier, selectionSource string, ok bool) {
+	if payload.Effort != nil {
+		if !isValidModelResolutionEffort(*payload.Effort) {
+			return "", "", "", false
+		}
+		effort = *payload.Effort
+	}
+	if payload.Tier != nil {
+		if !isValidModelResolutionTier(*payload.Tier) {
+			return "", "", "", false
+		}
+		tier = *payload.Tier
+	}
+	if payload.SelectionSource != nil {
+		if !isValidModelResolutionSelectionSource(*payload.SelectionSource) {
+			return "", "", "", false
+		}
+		selectionSource = *payload.SelectionSource
+	}
+	return effort, tier, selectionSource, true
+}
+
+// decodeModelResolution validates a model.resolution payload against the
+// T-UAS-074 contract.
+func decodeModelResolution(data json.RawMessage) (sessionModelResolutionRecord, bool) {
 	var payload sessionModelResolutionPayload
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) || json.Unmarshal(data, &payload) != nil {
-		return sessionModelResolutionFailure{}, false, false
-	}
-	if payload.Status != "failed" {
-		return sessionModelResolutionFailure{}, false, true
+		return sessionModelResolutionRecord{}, false
 	}
 	if !modelResolutionEnginePattern.MatchString(payload.Engine) ||
 		!modelResolutionRolePattern.MatchString(payload.Role) ||
-		!modelResolutionModelPattern.MatchString(payload.ConfiguredModel) ||
-		payload.Cause == nil || !modelResolutionCausePattern.MatchString(*payload.Cause) ||
-		!bytes.Equal(bytes.TrimSpace(payload.ResolvedModel), []byte("null")) {
-		return sessionModelResolutionFailure{}, false, false
+		payload.ConfiguredModel == nil ||
+		(*payload.ConfiguredModel != "" && !modelResolutionModelPattern.MatchString(*payload.ConfiguredModel)) {
+		return sessionModelResolutionRecord{}, false
 	}
 	provider := ""
 	if payload.Provider != nil && !bytes.Equal(bytes.TrimSpace(*payload.Provider), []byte("null")) {
 		if json.Unmarshal(*payload.Provider, &provider) != nil || !modelResolutionProviderPattern.MatchString(provider) {
-			return sessionModelResolutionFailure{}, false, false
+			return sessionModelResolutionRecord{}, false
 		}
 	}
+	effort, tier, selectionSource, ok := decodeModelResolutionOptionalFields(payload)
+	if !ok {
+		return sessionModelResolutionRecord{}, false
+	}
+	record := sessionModelResolutionRecord{
+		Engine: payload.Engine, Role: payload.Role, ConfiguredModel: *payload.ConfiguredModel,
+		Provider: provider, Status: payload.Status, Effort: effort, Tier: tier, SelectionSource: selectionSource,
+	}
+	switch payload.Status {
+	case "failed":
+		if payload.Cause == nil || !modelResolutionCausePattern.MatchString(*payload.Cause) ||
+			!bytes.Equal(bytes.TrimSpace(payload.ResolvedModel), []byte("null")) ||
+			effort != "" || tier != "" {
+			return sessionModelResolutionRecord{}, false
+		}
+		record.Cause = *payload.Cause
+		return record, true
+	case "resolved", "exact":
+		if payload.Cause != nil {
+			return sessionModelResolutionRecord{}, false
+		}
+		var resolved string
+		if json.Unmarshal(payload.ResolvedModel, &resolved) != nil || !modelResolutionModelPattern.MatchString(resolved) {
+			return sessionModelResolutionRecord{}, false
+		}
+		record.ResolvedModel = resolved
+		return record, true
+	default:
+		return sessionModelResolutionRecord{}, false
+	}
+}
+
+// decodeFailedModelResolution validates a model.resolution payload against the
+// T-UAS-074 contract. It reports failed=true only for status "failed" records.
+func decodeFailedModelResolution(data json.RawMessage) (sessionModelResolutionFailure, bool, bool) {
+	record, valid := decodeModelResolution(data)
+	if !valid {
+		return sessionModelResolutionFailure{}, false, false
+	}
+	if record.Status != "failed" {
+		return sessionModelResolutionFailure{}, false, true
+	}
 	return sessionModelResolutionFailure{
-		Engine:          payload.Engine,
-		Role:            payload.Role,
-		ConfiguredModel: payload.ConfiguredModel,
-		Provider:        provider,
-		Cause:           *payload.Cause,
+		Engine:          record.Engine,
+		Role:            record.Role,
+		ConfiguredModel: record.ConfiguredModel,
+		Provider:        record.Provider,
+		Cause:           record.Cause,
+		SelectionSource: record.SelectionSource,
 	}, true, true
 }
 
@@ -242,6 +340,7 @@ type modelResolutionFailureGroup struct {
 	Provider        string
 	ConfiguredModel string
 	Cause           string
+	SelectionSource string
 	Roles           []string
 }
 
@@ -251,7 +350,8 @@ func groupModelResolutionFailures(failures []sessionModelResolutionFailure) []mo
 		var group *modelResolutionFailureGroup
 		for _, candidate := range groups {
 			if candidate.Engine == failure.Engine && candidate.Provider == failure.Provider &&
-				candidate.ConfiguredModel == failure.ConfiguredModel && candidate.Cause == failure.Cause {
+				candidate.ConfiguredModel == failure.ConfiguredModel && candidate.Cause == failure.Cause &&
+				candidate.SelectionSource == failure.SelectionSource {
 				group = candidate
 				break
 			}
@@ -260,6 +360,7 @@ func groupModelResolutionFailures(failures []sessionModelResolutionFailure) []mo
 			group = &modelResolutionFailureGroup{
 				Engine: failure.Engine, Provider: failure.Provider,
 				ConfiguredModel: failure.ConfiguredModel, Cause: failure.Cause,
+				SelectionSource: failure.SelectionSource,
 			}
 			groups = append(groups, group)
 		}
@@ -283,8 +384,16 @@ func (group modelResolutionFailureGroup) describe() string {
 	if provider == "" {
 		provider = "(not recorded)"
 	}
-	return fmt.Sprintf("engine %s role(s) %s configured model %q (provider %s, recorded cause %s)",
-		group.Engine, strings.Join(roles, ", "), group.ConfiguredModel, provider, group.Cause)
+	modelLabel := fmt.Sprintf("configured model %q", group.ConfiguredModel)
+	if group.ConfiguredModel == "" {
+		modelLabel = "default model (omitted)"
+	}
+	meta := fmt.Sprintf("provider %s, recorded cause %s", provider, group.Cause)
+	if group.SelectionSource != "" {
+		meta += ", selection_source " + group.SelectionSource
+	}
+	return fmt.Sprintf("engine %s role(s) %s %s (%s)",
+		group.Engine, strings.Join(roles, ", "), modelLabel, meta)
 }
 
 func describeModelResolutionGroups(groups []modelResolutionFailureGroup) string {
@@ -344,13 +453,16 @@ func partitionModelResolutionStopEvidence(runDir string, failures []sessionModel
 // neither form is produced for them.
 func modelResolutionStopEvidence(logData []byte, failure sessionModelResolutionFailure) bool {
 	subagentRefusal := "sub-agent '" + failure.Role + "'"
-	mainRefusal := "'" + failure.ConfiguredModel + "'"
+	mainRefusal := ""
+	if failure.ConfiguredModel != "" {
+		mainRefusal = "'" + failure.ConfiguredModel + "'"
+	}
 	resolutionError := fmt.Sprintf("model resolution: engine=%s role=%s configured=%s failed cause=%s:",
 		failure.Engine, failure.Role, failure.ConfiguredModel, failure.Cause)
 	for line := range bytes.Lines(logData) {
 		text := string(line)
 		if strings.Contains(strings.ToLower(text), "refusing to start") &&
-			(strings.Contains(text, subagentRefusal) || (failure.Role == "main" && strings.Contains(text, mainRefusal))) {
+			(strings.Contains(text, subagentRefusal) || (failure.Role == "main" && mainRefusal != "" && strings.Contains(text, mainRefusal))) {
 			return true
 		}
 		if strings.Contains(text, resolutionError) &&
@@ -395,7 +507,7 @@ func generateSessionModelResolutionFindings(run WorkflowRun, evidence *sessionMo
 	stopped, unproven := partitionModelResolutionStopEvidence(run.LogsPath, evidence.Failures)
 	var findings []AuditFinding
 	if len(stopped) > 0 {
-		confirmed, unsupported, unverified := classifyModelResolutionGroups(run, groupModelResolutionFailures(stopped))
+		confirmed, unsupported, noEligible, unverified := classifyModelResolutionGroups(run, groupModelResolutionFailures(stopped))
 		startup := modelResolutionStartupEvidence(evidence)
 		if len(confirmed) > 0 {
 			findings = append(findings, AuditFinding{
@@ -415,6 +527,16 @@ func generateSessionModelResolutionFindings(run WorkflowRun, evidence *sessionMo
 				Title:       "Model Endpoint Unsupported",
 				Description: "Startup model resolution failed before the agent started inference. " + strings.Join(unsupported, " ") + startup,
 				Impact:      "The model is live, but the engine cannot call its endpoint. Choose a model that supports the engine's endpoint.",
+			})
+		}
+		if len(noEligible) > 0 {
+			findings = append(findings, AuditFinding{
+				Code:        AuditFindingNoEligibleModelCandidate,
+				Category:    "configuration",
+				Severity:    "high",
+				Title:       "No Eligible Model Candidate",
+				Description: "Startup model resolution failed before the agent started inference. " + strings.Join(noEligible, " ") + startup,
+				Impact:      "No available model satisfied the engine, policy, endpoint, and effort constraints. Review models.allowed/blocked or engine and effort constraints.",
 			})
 		}
 		if len(unverified) > 0 {
@@ -437,13 +559,19 @@ func generateSessionModelResolutionFindings(run WorkflowRun, evidence *sessionMo
 // classifyModelResolutionGroups checks each failure group against this run's own
 // inventory, keeping the recorded cause when it is not model_unavailable. Groups whose
 // recorded cause is unsupported_endpoint name a live model the engine cannot call.
-func classifyModelResolutionGroups(run WorkflowRun, groups []modelResolutionFailureGroup) (confirmed, unsupported, unverified []string) {
+// Groups whose recorded cause is no_eligible_candidate had a ready provider catalog
+// with no model passing policy, endpoint, and effort constraints.
+func classifyModelResolutionGroups(run WorkflowRun, groups []modelResolutionFailureGroup) (confirmed, unsupported, noEligible, unverified []string) {
 	var reflection []byte
 	var reflectionErr error
 	reflectionRead := false
 	for _, group := range groups {
 		if group.Cause == modelResolutionCauseUnsupportedEndpoint {
 			unsupported = append(unsupported, group.describe()+": the model is live, but the engine cannot call its endpoint; choose a compatible model.")
+			continue
+		}
+		if group.Cause == modelResolutionCauseNoEligibleCandidate {
+			noEligible = append(noEligible, group.describe()+": the provider model catalog was ready, but no available model satisfied the engine, policy, endpoint, and effort constraints.")
 			continue
 		}
 		var detail string
@@ -466,5 +594,5 @@ func classifyModelResolutionGroups(run WorkflowRun, groups []modelResolutionFail
 			unverified = append(unverified, group.describe()+": "+detail+"; model absence cannot be confirmed from this run's inventory.")
 		}
 	}
-	return confirmed, unsupported, unverified
+	return confirmed, unsupported, noEligible, unverified
 }
