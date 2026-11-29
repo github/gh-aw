@@ -50,6 +50,7 @@ case "$*" in
   *"contents/.github/workflows "*) echo '["ci-coach.md"]' ;;
   *"ci-coach.md"*) printf '%%s\n' "$EXPERIMENT_GH_WORKFLOW_CONTENT" ;;
   *"state.jsonl"*) echo %q ;;
+  *"parallel.json"*) echo 'eyJ2ZXJzaW9uIjoxLCJ0b3RhbF9ydW5zIjowLCJjb3VudHMiOnt9fQ==' ;;
   *"evals.jsonl"*) echo 'eyJpZCI6InF1YWxpdHkiLCJhbnN3ZXIiOiJZRVMiLCJydW5pZCI6IjEifQo=' ;;
   *) exit 1 ;;
 esac
@@ -191,11 +192,14 @@ experiments:
 				{"api", "repos/octo/repo/branches", "--method", "GET", "--raw-field", "per_page=100", "--raw-field", "page=1", "--jq", `[.[].name]`},
 				{"api", "repos/octo/repo/branches", "--method", "GET", "--raw-field", "per_page=100", "--raw-field", "page=2", "--jq", `[.[].name]`},
 				{"api", "repos/octo/repo/contents/state.jsonl", "--method", "GET", "--raw-field", "ref=experiments/ci-coach", "--jq", ".content"},
+				{"api", "repos/octo/repo/contents/parallel.json", "--method", "GET", "--raw-field", "ref=experiments/ci-coach", "--jq", ".content"},
 				{"api", "repos/octo/repo/contents/state.jsonl", "--method", "GET", "--raw-field", "ref=experiments/second", "--jq", ".content"},
+				{"api", "repos/octo/repo/contents/parallel.json", "--method", "GET", "--raw-field", "ref=experiments/second", "--jq", ".content"},
 				{"api", "repos/octo/repo/contents/.github/workflows", "--jq", `[.[] | select(.name | endswith(".md")) | .name]`},
 				{"api", "repos/octo/repo/contents/.github/workflows/ci-coach.md", "--jq", ".content"},
 				{"api", "repos/octo/repo/branches/experiments%2Fci-coach", "--jq", ".name"},
 				{"api", "repos/octo/repo/contents/state.jsonl", "--method", "GET", "--raw-field", "ref=experiments/ci-coach", "--jq", ".content"},
+				{"api", "repos/octo/repo/contents/parallel.json", "--method", "GET", "--raw-field", "ref=experiments/ci-coach", "--jq", ".content"},
 				{"api", "repos/octo/repo/contents/evals.jsonl", "--method", "GET", "--raw-field", "ref=evals/cicoach", "--jq", ".content"},
 			}
 
