@@ -765,16 +765,20 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 	}
 	condition := BuildAnd(alwaysFunc, runnable)
 	if slices.Contains(safeOutputJobNames, "add_comment") {
-		noComment := ConditionNode(&NotNode{Child: BuildPropertyAccess("needs.add_comment.outputs.comment_id")})
-		if IsDetectionJobEnabled(data.SafeOutputs) {
-			noComment = BuildOr(noComment, buildDetectionNoVerdictCondition())
-		}
-		if isSteeringIssueEnabled(data) {
-			noComment = BuildOr(noComment, BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.steering_issue_number"), BuildStringLiteral("")))
-		}
-		condition = BuildAnd(condition, noComment)
+		condition = BuildAnd(condition, buildConclusionCommentCondition(data))
 	}
 	return withReactionCleanupCondition(data, condition)
+}
+
+func buildConclusionCommentCondition(data *WorkflowData) ConditionNode {
+	noComment := ConditionNode(&NotNode{Child: BuildPropertyAccess("needs.add_comment.outputs.comment_id")})
+	if IsDetectionJobEnabled(data.SafeOutputs) {
+		noComment = BuildOr(noComment, buildDetectionNoVerdictCondition())
+	}
+	if isSteeringIssueEnabled(data) {
+		noComment = BuildOr(noComment, BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.steering_issue_number"), BuildStringLiteral("")))
+	}
+	return noComment
 }
 
 func (c *Compiler) buildConclusionCustomPrerequisitesFailedCondition(data *WorkflowData, mainJobName string) ConditionNode {
