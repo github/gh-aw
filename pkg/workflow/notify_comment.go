@@ -81,6 +81,8 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 		// Queue outputs and failure reports are settled only in their trusted Claim pass.
 		// Native job failure is diagnostic, not authority for anonymous follow-up writes.
 		steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName)...)
+		_, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
+		steps = append(steps, c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)...)
 		return c.appendConclusionUsageSteps(steps, data)
 	}
 	steps = append(steps, c.buildConclusionRequestContinuationStep(data, mainJobName)...)
@@ -197,6 +199,9 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 			}
 		}
 		if conclusionDetectionMayCreateIssue(data) {
+			conclusionPerms.Set(PermissionIssues, PermissionWrite)
+		}
+		if isSteeringIssueEnabled(data) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)

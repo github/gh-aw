@@ -769,6 +769,9 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 		if IsDetectionJobEnabled(data.SafeOutputs) {
 			noComment = BuildOr(noComment, buildDetectionNoVerdictCondition())
 		}
+		if isSteeringIssueEnabled(data) {
+			noComment = BuildOr(noComment, BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.steering_issue_number"), BuildStringLiteral("")))
+		}
 		condition = BuildAnd(condition, noComment)
 	}
 	return withReactionCleanupCondition(data, condition)
