@@ -227,7 +227,7 @@ function eventDetail(event) {
     case "model_endpoint.mismatch":
       return `${fields(data, ["category", "phase", "configured_model", "resolved_model", "wire_api", "wire_api_source", "supported_endpoints", "model", "endpoint"])} cause=${inline(data.detail)} fix=${inline(data.fix)}`;
     case "model.resolution":
-      return fields(data, ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"]);
+      return fields(data, ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause", "effort", "tier", "selection_source"]);
     case "durable.restore":
     case "durable.session":
       return fields(data, ["engine", "storage", "status", "runId", "runAttempt", "parentRunId", "artifactId", "sessionId"]);

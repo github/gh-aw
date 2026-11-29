@@ -2248,4 +2248,34 @@ describe("AWF router fallback selection provenance", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("does not fabricate workflow.info requestedModel from model when modelSelection.configuredModel is empty", () => {
+    const omittedPin = normalizeUnifiedSessionEvent(
+      {
+        type: "workflow.info",
+        data: {
+          engine_id: "copilot",
+          model: "gpt-5.3-codex",
+          model_selection: { status: "observed", configured_model: "", resolved_model: "gpt-5.3-codex", effective_model: "gpt-5.3-codex" },
+        },
+      },
+      "conclusion"
+    );
+    expect(omittedPin.data.model).toBe("gpt-5.3-codex");
+    expect(omittedPin.data.requestedModel).toBeUndefined();
+    expect(omittedPin.data.modelSelection).toEqual({
+      status: "observed",
+      configuredModel: "",
+      resolvedModel: "gpt-5.3-codex",
+      effectiveModel: "gpt-5.3-codex",
+    });
+
+    // Legacy records without empty configured_model keep the model -> requestedModel fallback.
+    const legacy = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { engine_id: "copilot", model: "claude-sonnet-4.6" } }, "conclusion");
+    expect(legacy.data.requestedModel).toBe("claude-sonnet-4.6");
+
+    // Runner fallback_model is projected onto workflow.info so session-only attribution preserves actual retried models.
+    const retried = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { engine_id: "pi", model: "claude-sonnet-5", fallback_model: "claude-sonnet-5" } }, "conclusion");
+    expect(retried.data.fallbackModel).toBe("claude-sonnet-5");
+  });
 });

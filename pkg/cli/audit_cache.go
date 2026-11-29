@@ -13,7 +13,7 @@ import (
 
 type auditCacheSource string
 
-const auditSchemaVersion = 16
+const auditSchemaVersion = 17
 
 const (
 	auditCacheSourceFull auditCacheSource = "full"

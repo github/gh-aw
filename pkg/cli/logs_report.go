@@ -193,17 +193,20 @@ type RunData struct {
 	// in its frontmatter (e.g. credit-guardrail stress tests that are expected to fail).
 	// Agents and dashboards MUST exclude these runs from prod-main and fleet-health
 	// success-rate rollups to avoid depressing the real-regression baseline.
-	IntentionalFailure bool   `json:"intentional_failure,omitempty" console:"-"`
-	Agent              string `json:"agent,omitempty" console:"header:Agent,omitempty"`
-	Engine             string `json:"engine,omitempty" console:"-"`
-	EngineID           string `json:"engine_id,omitempty" console:"-"`
-	Model              string `json:"model,omitempty" console:"header:Model,omitempty"`
-	RequestedModel     string `json:"requested_model,omitempty" console:"-"`
-	ModelEffort        string `json:"model_effort,omitempty" console:"header:Effort,omitempty"`
-	ModelRoutingStatus string `json:"model_routing_status,omitempty" console:"-"`
-	Status             string `json:"status" console:"header:Status"`
-	Conclusion         string `json:"conclusion,omitempty" console:"-"`
-	Classification     string `json:"classification" console:"-"`
+	IntentionalFailure   bool   `json:"intentional_failure,omitempty" console:"-"`
+	Agent                string `json:"agent,omitempty" console:"header:Agent,omitempty"`
+	Engine               string `json:"engine,omitempty" console:"-"`
+	EngineID             string `json:"engine_id,omitempty" console:"-"`
+	Model                string `json:"model,omitempty" console:"header:Model,omitempty"`
+	RequestedModel       string `json:"requested_model,omitempty" console:"-"`
+	ModelEffort          string `json:"model_effort,omitempty" console:"header:Effort,omitempty"`
+	ModelTier            string `json:"model_tier,omitempty" console:"header:Tier,omitempty"`
+	ModelSelectionSource string `json:"model_selection_source,omitempty" console:"header:Selection Source,omitempty"`
+	ModelResolutionCause string `json:"model_resolution_cause,omitempty" console:"header:Resolution Failure,omitempty"`
+	ModelRoutingStatus   string `json:"model_routing_status,omitempty" console:"-"`
+	Status               string `json:"status" console:"header:Status"`
+	Conclusion           string `json:"conclusion,omitempty" console:"-"`
+	Classification       string `json:"classification" console:"-"`
 	// FailureKind classifies the cause of a failed run.
 	// "driver_exit"   – zero agent turns; the CLI wrapper or an infra step exited before the agent ran.
 	// "agent_logic"   – the run failed after agent execution started: one or more agent
@@ -745,6 +748,9 @@ func applyModelAttributionToRunData(runData *RunData, attribution effectiveModel
 	runData.Model = attribution.Model
 	runData.RequestedModel = attribution.RequestedModel
 	runData.ModelEffort = attribution.Effort
+	runData.ModelTier = attribution.Tier
+	runData.ModelSelectionSource = attribution.SelectionSource
+	runData.ModelResolutionCause = attribution.ResolutionCause
 	runData.ModelRoutingStatus = attribution.RoutingStatus
 }
 

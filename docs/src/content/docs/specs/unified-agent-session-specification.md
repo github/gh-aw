@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.16.3"
+version: "2.17.0"
 status: Draft
-publication_date: "2026-11-28"
+publication_date: "2026-11-29"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.16.3<br>
+**Version**: 2.17.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-11-28<br>
+**Publication Date**: 2026-11-29<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.16.3 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.17.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -1093,15 +1093,24 @@ malformed JSON, and arrays with any record that violates the following contract
 MUST produce a collection warning rather than model-resolution events.
 
 Each payload has required non-empty strings `engine` and `role` (`main` or the
-sub-agent name) and `configured_model`; `resolved_model` and `provider` are
-strings or `null`; `status` is `resolved` (an alias resolved against the live
-catalogue), `exact` (an exact id passed through unchanged), or `failed`; and
-`cause` is `null` unless `status` is `failed`, when it is `model_unavailable`,
-`catalog_unavailable`, or `unsupported_endpoint` and `resolved_model` is `null`.
+sub-agent name), and required string `configured_model` (which may be empty `""`
+for omitted-model defaults); `resolved_model` and `provider` are strings or
+`null`; `status` is `resolved` (an alias or tier-fallback selection resolved
+against the live catalogue), `exact` (an exact id passed through unchanged), or
+`failed`; and `cause` is `null` unless `status` is `failed`, when it is
+`model_unavailable`, `catalog_unavailable`, `unsupported_endpoint`, or
+`no_eligible_candidate` and `resolved_model` is `null`. Optional provenance
+fields `effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or
+`null`), `tier` (`standard`, `premium`, `unclassified`, `lightweight`, `none`,
+or `null`), and `selection_source` (`tier_fallback` or `null`) record non-routed
+tier-fallback selections when present and are omitted on legacy records; on
+`failed` records `effort` and `tier` MUST be omitted or `null`.
 `unsupported_endpoint` means the model is live, but its `/reflect`
 `supported_endpoints` on the configured provider do not include the endpoint the
 engine calls (for example `/responses` for Codex sub-agents), or the alias
-resolves only to such models. Unknown source fields are
+resolves only to such models. `no_eligible_candidate` means the provider's model
+catalogue is ready, but no available model satisfies the engine, policy,
+endpoint, effort, and preflight constraints. Unknown source fields are
 excluded; an absent record does not imply that a model was or was not resolved.
 
 #### Routing analytics
@@ -2896,6 +2905,12 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.17.0 - Draft (2026-11-29)
+
+- Extended `model.resolution` (`ModelResolutionData` discriminated success/failure contract, T-UAS-074) with optional `effort`, `tier`, and `selection_source` provenance fields, empty `configured_model` for omitted-model defaults, and the `no_eligible_candidate` failure cause, requiring `effort` and `tier` to be absent or `null` on `failed` records and `resolved_model` to be non-empty on `resolved` and `exact` records.
+- Projected runner `fallback_model` onto `workflow.info.fallbackModel` and suppressed the `model` fallback for `workflow.info.requestedModel` when `modelSelection.configuredModel` is explicitly empty (`""`) and no `requested_model` was supplied.
+- Retained serialization-format version 1.
 
 ### Version 2.16.3 - Draft (2026-11-28)
 

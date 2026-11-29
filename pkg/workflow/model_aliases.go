@@ -33,6 +33,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -69,7 +70,7 @@ func loadBuiltinModelAliases() (map[string][]string, error) {
 var (
 	builtinOnlyAliasMapOnce sync.Once
 	builtinOnlyAliasMap     map[string][]string
-	builtinOnlyAliasMapID   uintptr // unsafe map-header pointer, set once under builtinOnlyAliasMapOnce
+	builtinOnlyAliasMapID   atomic.Uintptr // unsafe map-header pointer, set once under builtinOnlyAliasMapOnce
 )
 
 // mapHeaderPointer extracts the pointer stored in the map value's header
@@ -96,7 +97,7 @@ func getBuiltinOnlyAliasMap() map[string][]string {
 			panic(err)
 		}
 		builtinOnlyAliasMap = data
-		builtinOnlyAliasMapID = mapHeaderPointer(data)
+		builtinOnlyAliasMapID.Store(mapHeaderPointer(data))
 	})
 	return builtinOnlyAliasMap
 }
@@ -109,7 +110,7 @@ func getBuiltinOnlyAliasMap() map[string][]string {
 // in that case builtinOnlyAliasMapID is 0 and the function returns false, which is
 // correct because no caller can hold a reference to the shared map before it exists.
 func isBuiltinOnlyAliasMap(m map[string][]string) bool {
-	id := builtinOnlyAliasMapID
+	id := builtinOnlyAliasMapID.Load()
 	return id != 0 && mapHeaderPointer(m) == id
 }
 
@@ -192,12 +193,14 @@ func MergeImportedModelAliases(importedModels []map[string][]string, frontmatter
 
 	merged := BuiltinModelAliases()
 
-	// Layer 2 — imported models (first import to define a key wins among imports).
+	// Layer 2 — imported models override builtins (first import to define a key wins among imports).
 	addedFromImports := 0
+	seenFromImports := make(map[string]struct{})
 	for _, importedMap := range importedModels {
 		for k, v := range importedMap {
-			if _, exists := merged[k]; !exists {
-				merged[k] = v
+			if _, seen := seenFromImports[k]; !seen {
+				seenFromImports[k] = struct{}{}
+				merged[k] = append([]string(nil), v...)
 				addedFromImports++
 			}
 		}
