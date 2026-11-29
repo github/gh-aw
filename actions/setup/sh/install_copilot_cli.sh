@@ -738,7 +738,7 @@ create_release_staging copilot
 # archive. Metadata failures are fatal; checksum verification remains independent.
 check_copilot_release_age() {
   local version="$1"
-  if [ "$COOLDOWN_DAYS" = 0 ]; then
+  if [ "$COOLDOWN_DAYS" = 0 ] && [ -n "$version" ] && [ "$version" != latest ]; then
     printf '%s\n' "$version"
     return 0
   fi
@@ -781,8 +781,7 @@ check_copilot_release_age() {
     | select(.draft == false)
     | select(.tag_name | type == "string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
     | select($requested == "" or $requested == "latest" or .tag_name == ("v" + ($requested | ltrimstr("v"))))
-    | select(.published_at | type == "string")
-    | select((now - (.published_at | fromdateiso8601)) >= ($days * 86400))
+    | select($days == 0 or ((.published_at | type == "string") and ((now - (.published_at | fromdateiso8601)) >= ($days * 86400))))
     | .tag_name
   ' "$metadata")"; then
     echo "ERROR: Copilot release '${version}' must be at least ${COOLDOWN_DAYS} days old; release metadata is invalid or the release is too recent" >&2

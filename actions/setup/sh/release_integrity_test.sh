@@ -407,11 +407,13 @@ if run_awf latest --rootless || run_awf v9.9.9 --rootless; then
   echo "FAIL: AWF accepted an unreviewed release" >&2; exit 1
 fi
 test ! -e "$TEMP_DIR/curl.log"
+printf '%s\n' '{"draft":false,"tag_name":"v9.9.9","published_at":"2020-01-01T00:00:00Z"}' >"$TEMP_DIR/release-metadata.json"
 if run_copilot latest --rootless; then
   echo "FAIL: Copilot accepted an unreviewed latest download" >&2; exit 1
 fi
-test ! -e "$TEMP_DIR/curl.log"
-echo "PASS: unreviewed/latest release downloads fail before network access"
+test "$(wc -l <"$TEMP_DIR/curl.log" | tr -d ' ')" = 1
+grep -q 'api.github.com/repos/github/copilot-cli/releases/latest' "$TEMP_DIR/curl.log"
+echo "PASS: unreviewed downloads fail before fetching release assets"
 
 for repository in github/copilot-cli github/gh-aw-firewall; do
   manifest=SHA256SUMS.txt

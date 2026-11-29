@@ -647,7 +647,22 @@ if [ "${1:-}" = "chown" ]; then exit 0; fi
 exec "$@"
 `), 0o755))
 			curlLog := filepath.Join(tempDir, "curl.log")
-			require.NoError(t, os.WriteFile(filepath.Join(fakeBinDir, "curl"), []byte("#!/usr/bin/env bash\necho \"$*\" >> \""+curlLog+"\"\nexit 97\n"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(fakeBinDir, "curl"), []byte(`#!/usr/bin/env bash
+output=""
+url=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) output="$2"; shift 2 ;;
+    *) url="$1"; shift ;;
+  esac
+done
+if [ "$url" = "https://api.github.com/repos/github/copilot-cli/releases/latest" ]; then
+  printf '{"draft":false,"tag_name":"v1.0.35"}\n' > "$output"
+  exit 0
+fi
+echo "$url" >> "`+curlLog+`"
+exit 97
+`), 0o755))
 
 			installDir := filepath.Join(tempDir, "install-bin")
 			require.NoError(t, os.MkdirAll(installDir, 0o755))
