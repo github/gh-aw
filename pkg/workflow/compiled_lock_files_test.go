@@ -62,6 +62,9 @@ func TestSmokeAndCoverageFailureContracts(t *testing.T) {
 		{
 			name: "smoke-pydantic",
 			required: []string{
+				"model: copilot/claude-haiku-5.5",
+				"Run each check once.",
+				"do not repeat it or create extra report files",
 				"run: mkdir -p generated_reports",
 				"generated_reports/smoke-pydantic-${{ github.run_id }}.txt",
 				"Wait for success, then use `read_file`",
