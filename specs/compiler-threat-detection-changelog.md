@@ -26,6 +26,7 @@ The unreleased 1.0.81 merge-policy mapping also covers ambiguous check producers
 
 | Version | Change |
 |---|---|
+| 1.0.117 | Section 7.18 removes the `tools.repo-memory` prerequisite for `model-routing.learning` (#82031) and rejects or skips workflows with no `conclusion` job (such as `tools.comment-memory` without `safe-outputs`). The reserved `memory/adaptive-routing/` namespace, writer permissions, unified-session verdict sourcing, and dry-run guarantees are unchanged. No new `CTR-*` rule or `T-CTR-*` test ID. |
 | 1.0.116 | Mapping-only: Section 7.4 records that the CTR-012 `push-target` lint accepts `required-author` (#81458) alongside title and label constraints. No new threat ID, permission grant, or lock-file schema change. |
 | 1.0.115 | Section 7.18 applies missing-save accounting to the first history write. The optional `first_write_run` field keeps its identity across workflow edits until coverage or a reset catches up with all saved runs (#81191). No permission changes. |
 | 1.0.114 | Clarifies CTR-010 compile-time and runtime-import rejection of all JavaScript line terminators (LF, CR, U+2028, U+2029) before expression trimming, with separate compile-time diagnostics rendered on one line. No new threat ID or lock-file schema change. |

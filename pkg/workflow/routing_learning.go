@@ -200,7 +200,7 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 			return nil
 		}
 		err := NewValidationError("model-routing.learning", setting.mode, "cannot record routing history: "+reason,
-			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, or Codex engine. Remove learning or set it to false.")
+			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, or Codex engine, and a conclusion job (for example via safe-outputs). Remove learning or set it to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	mode := setting.mode
