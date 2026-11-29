@@ -681,18 +681,27 @@ function sanitizeUrlDomains(s, allowed) {
   // Capture groups:
   //   1: prefix (start-of-string or delimiter)
   //   2: separator (// or a backslash variant)
-  //   3: hostname (and optional port)
-  //   4: optional path
-  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:\\[[a-f0-9:.]+\\]|[\\w.-]+)(?::\\d*)?)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
+  //   3: authority (host with optional userinfo/port)
+  //   4: optional path/query/fragment
+  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})([^\\s/?#"'<>\`]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
   s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
-    const [match, prefix, _separator, hostnameWithPort, path = ""] = captures;
+    const [match, prefix, _separator, authority, path = ""] = captures;
     // Normalize the separator to "//" so a backslash form can never survive as
     // an allowed URL in a shape the regex would not re-examine.
-    const url = `//${hostnameWithPort}${path}`;
+    const url = `//${authority}${path}`;
     const boundedUrl = boundMarkdownDestination(url, captures.index + prefix.length, text);
     const consumed = match.slice(0, prefix.length + boundedUrl.length);
-    return { consumed, replacement: prefix + applyDomainFilter(boundedUrl, hostnameWithPort) };
+
+    let parsedHostname = "";
+    try {
+      parsedHostname = new URL(`https:${boundedUrl}`).hostname;
+    } catch (_e) {
+      // Fail closed: unparseable protocol-relative URLs are redacted.
+      return { consumed, replacement: prefix + "[redacted-url]" };
+    }
+
+    return { consumed, replacement: prefix + applyDomainFilter(boundedUrl, parsedHostname) };
   });
 
   /**
