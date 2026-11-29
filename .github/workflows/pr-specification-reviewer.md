@@ -83,6 +83,8 @@ tools:
     - tail
     - wc
 safe-outputs:
+  request-continuation:
+    max: 1
   max-patch-files: 5
   push-to-pull-request-branch:
     target: triggering
