@@ -1215,6 +1215,47 @@ describe("push_signed_commits integration tests", () => {
       expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("falling back to git push"));
     });
 
+    it.each([
+      ["ghp_" + "a".repeat(36), "classic-pat", /does not sign REST Git API commits created with user credentials \(classic-pat\)/],
+      ["github_pat_" + "b".repeat(82), "fine-grained-pat", /user credentials \(fine-grained-pat\)/],
+      ["ghs_" + "c".repeat(36), "installation", /did not sign this REST commit for the installation credential/],
+      [undefined, "unknown", /Use a GitHub App installation credential/],
+    ])("records only credential class, verification and sanitized reason for an unverified initial commit (%#)", async (token, credentialClass, guidance) => {
+      execGit(["checkout", "-b", "unverified-diagnostics"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "New file"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const githubClient = makeMockGithubClient();
+      githubClient.auth = vi.fn().mockResolvedValue({ type: "token", token });
+      githubClient.rest.git.createCommit.mockResolvedValue({ data: { sha: "unsigned-oid", verification: { verified: false, reason: "unsigned", signature: "sig", payload: "payload" } } });
+
+      const failure = pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-diagnostics", baseRef: "origin/main", cwd: workDir });
+      await expect(failure).rejects.toThrow(`credential_class=${credentialClass}, verified=false, reason=unsigned`);
+      await expect(failure).rejects.toThrow(guidance);
+      const error = await failure.catch(err => err);
+      expect(error.message).toContain("with a verified commit first");
+      expect(error.message).not.toMatch(/signed-commits: false|git push/);
+      expect(mockCore.info).toHaveBeenCalledWith(`pushSignedCommits: initial REST commit verification: credential_class=${credentialClass} verified=false reason=unsigned`);
+      const logged = [...mockCore.info.mock.calls, ...mockCore.warning.mock.calls].flat().join("\n") + error.message;
+      if (token) expect(logged).not.toContain(token);
+      expect(logged).not.toContain("payload");
+      expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+      expect(execGit(["ls-remote", "origin", "refs/heads/unverified-diagnostics"], { cwd: workDir }).stdout.trim()).toBe("");
+    });
+
+    it("sanitizes unexpected verification reasons", async () => {
+      execGit(["checkout", "-b", "unverified-reason"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "New file"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const githubClient = makeMockGithubClient();
+      githubClient.rest.git.createCommit.mockResolvedValue({ data: { sha: "unsigned-oid", verification: { verified: false, reason: "bad\nreason <script>" } } });
+
+      await expect(pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-reason", baseRef: "origin/main", cwd: workDir })).rejects.toThrow("reason=unknown");
+    });
+
     it.each(["createBlob", "createTree", "createCommit", "createRef"])("surfaces initial %s failures without publishing an unsigned fallback", async method => {
       execGit(["checkout", "-b", "initial-failure"], { cwd: workDir });
       fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");

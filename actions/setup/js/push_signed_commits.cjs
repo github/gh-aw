@@ -46,6 +46,62 @@ function stripLeadingErrorCode(msg) {
   return msg.replace(ERROR_CODE_PREFIX_RE, "");
 }
 
+/** @type {Array<[string, string]>} */
+const CREDENTIAL_CLASS_PREFIXES = [
+  ["ghs_", "installation"],
+  ["github_pat_", "fine-grained-pat"],
+  ["ghp_", "classic-pat"],
+  ["ghu_", "app-user"],
+  ["gho_", "oauth"],
+];
+
+/**
+ * Classify the credential behind an Octokit client without exposing it.
+ * Only the class label leaves this function; the token value is never returned or logged.
+ * @param {any} githubClient
+ * @param {string} [fallbackToken]
+ * @returns {Promise<string>}
+ */
+async function classifyPushCredential(githubClient, fallbackToken) {
+  /** @type {unknown} */
+  let token;
+  try {
+    const auth = typeof githubClient?.auth === "function" ? await githubClient.auth() : undefined;
+    token = auth && typeof auth === "object" ? auth.token : undefined;
+  } catch {
+    token = undefined;
+  }
+  if (typeof token !== "string" || token.length === 0) token = fallbackToken;
+  if (typeof token !== "string" || token.length === 0) return "unknown";
+  return CREDENTIAL_CLASS_PREFIXES.find(([prefix]) => token.startsWith(prefix))?.[1] ?? "unknown";
+}
+
+/**
+ * Reduce GitHub's verification reason to a known-safe identifier.
+ * @param {unknown} reason
+ * @returns {string}
+ */
+function sanitizeVerificationReason(reason) {
+  return typeof reason === "string" && /^[a-z_]{1,64}$/.test(reason) ? reason : "unknown";
+}
+
+/**
+ * Recovery guidance for a first commit GitHub did not verify. Never suggests an unsigned push.
+ * @param {string} credentialClass
+ * @param {string} branch
+ * @returns {string}
+ */
+function getUnverifiedInitialCommitGuidance(credentialClass, branch) {
+  const seed = `or create '${branch}' with a verified commit first so later commits use GraphQL createCommitOnBranch`;
+  if (credentialClass === "installation") {
+    return `GitHub did not sign this REST commit for the installation credential. Retry once; if it persists, check the reason above and the repository's signing rules, ${seed}.`;
+  }
+  if (credentialClass === "unknown") {
+    return `Use a GitHub App installation credential (safe-outputs.github-app) for the publishing token, ${seed}.`;
+  }
+  return `GitHub does not sign REST Git API commits created with user credentials (${credentialClass}). Use a GitHub App installation credential (safe-outputs.github-app) for the publishing token, ${seed}.`;
+}
+
 /**
  * @param {string} output
  * @returns {string}
@@ -916,9 +972,16 @@ async function pushSignedCommits({
             discardClaimEffectBatch(objectBatch);
             throw new Error(`${ERR_API}: REST createCommit did not return a valid commit OID`);
           }
-          if (createdCommit?.data?.verification?.verified !== true) {
+          const initialVerified = createdCommit?.data?.verification?.verified === true;
+          const credentialClass = await classifyPushCredential(githubClient, pushToken);
+          const verificationReason = sanitizeVerificationReason(createdCommit?.data?.verification?.reason);
+          core.info(`pushSignedCommits: initial REST commit verification: credential_class=${credentialClass} verified=${initialVerified} reason=${verificationReason}`);
+          if (!initialVerified) {
             discardClaimEffectBatch(objectBatch);
-            throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: GitHub did not verify the initial commit signature; refusing to publish branch '${branch}'`);
+            throw new PushSignedCommitsPolicyViolation(
+              `${ERR_VALIDATION}: GitHub did not verify the initial commit signature (credential_class=${credentialClass}, verified=false, reason=${verificationReason}); ` +
+                `refusing to publish branch '${branch}'. ${getUnverifiedInitialCommitGuidance(credentialClass, branch)}`
+            );
           }
           core.info(`pushSignedCommits: creating remote branch ${branch} at first signed commit ${firstOid}`);
           try {
