@@ -1,18 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-11-27T07:52:54Z",
-    "end": "2026-11-28T07:52:54Z",
-    "coverage": "partial; 301 in-window cached runs from 2026-11-27T21:06:52Z through 2026-11-28T07:50:50Z; count-limited"
+    "start": "2026-11-28T07:53:05Z",
+    "end": "2026-11-29T07:53:05Z",
+    "coverage": "partial; 276 cached runs created in requested window from 2026-11-28T21:22:37Z to 2026-11-29T07:50:48Z; count-limited; earlier window missing"
   },
   "key_themes": [
-    "Copilot Session Insights completed and produced a discussion after merged repair and dashboard request for validation",
-    "Auditor collection remains intermittent despite a final successful agent run",
-    "Three workflows failed safe output processing after successful agent and evaluations"
+    "Work queue control failures prompted a replacement P1 and assignment request while smoke dispatches succeeded",
+    "Auditor collection was intermittent; the last four successful collections skipped the agent",
+    "Copilot Session Insights passed a second scheduled run after the previously merged repair"
   ],
   "carry_forward_questions": [
-    "Does Copilot Session Insights remain healthy and what was the impact of its reported missing data?",
-    "Will Auditor collection and agent execution remain reliable?",
-    "What caused failed safe output processing and were intended outputs delivered?",
-    "Why did simulator memory validation and push fail again?"
+    "Why did code-scanning and ESLint trusted work queue controls fail and did dispatches actually occur?",
+    "Will the renewed code-scanning tracker persist long enough to resolve the issue?",
+    "Why do successful Auditor collections often skip the agent, and will collection remain reliable?",
+    "Does Copilot Session Insights sustain recovery and what was the impact of its previous missing data?"
   ]
 }
