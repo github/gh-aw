@@ -104,7 +104,7 @@ func TestRequestContinuationMetadataOnly(t *testing.T) {
 	require.True(t, descriptor.Builtin)
 	require.Nil(t, descriptor.PermissionBuilder)
 	require.False(t, handlerSupportsPerHandlerGitHubAppToken("request-continuation"))
-	steps := strings.Join(c.buildConclusionRequestContinuationStep(&WorkflowData{SafeOutputs: config}, "agent"), "")
+	steps := strings.Join(c.buildConclusionRequestContinuationStep(&WorkflowData{SafeOutputs: config}, "agent", false), "")
 	require.Contains(t, steps, "record_request_continuation.cjs")
 	require.Contains(t, steps, "GH_AW_REQUEST_CONTINUATION_MAX")
 	for _, tool := range GetSafeOutputToolOptions() {

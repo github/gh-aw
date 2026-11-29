@@ -53,6 +53,81 @@ func TestBuildConclusionJobReusesAndCompletesSteeringIssue(t *testing.T) {
 	assert.Contains(t, job.Permissions, "issues: write")
 }
 
+func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		queue       any
+		dispatch    bool
+		termination bool
+	}{
+		{name: "worker", queue: map[string]any{"worker": true}, termination: true},
+		{name: "dispatcher", queue: true, dispatch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := steeringTestData()
+			data.Tools = map[string]any{"work-queue": tc.queue}
+			if tc.dispatch {
+				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
+			}
+			data.SafeOutputs.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
+			job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+			require.NoError(t, err)
+			steps := strings.Join(job.Steps, "")
+			require.Contains(t, job.Permissions, "issues: write")
+			require.NotContains(t, job.Permissions, "pull-requests: write")
+			require.Contains(t, steps, "id: safe-outputs-app-token")
+			require.Contains(t, steps, "github-token: ${{ steps.safe-outputs-app-token.outputs.token }}")
+			require.Contains(t, steps, "complete_steering_issue.cjs")
+			require.Contains(t, steps, "GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}")
+			require.Contains(t, steps, "GH_AW_NEEDS: ${{ toJSON(needs) }}")
+			require.NotContains(t, steps, "steps.handle_agent_failure.outputs")
+			require.NotContains(t, steps, "id: handle_agent_failure")
+			require.NotContains(t, steps, "id: report_failed_jobs")
+			require.Contains(t, steps, "always() && job.status == 'success'")
+			if tc.termination {
+				require.Contains(t, steps, "needs.activation.outputs.work_queue_assignment_settled == 'true' || (needs.agent.result == 'success' && needs.safe_outputs.result == 'success')")
+			} else {
+				require.Contains(t, steps, "needs.agent.result == 'success' && needs.safe_outputs.result == 'success'")
+			}
+			if tc.termination {
+				require.Contains(t, steps, "steps.worker_termination.outcome == 'success'")
+				require.Less(t, strings.Index(steps, "id: worker_termination"), strings.Index(steps, "id: complete_steering_issue"))
+			} else {
+				require.NotContains(t, steps, "steps.worker_termination.outcome")
+			}
+		})
+	}
+}
+
+func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
+	data := steeringTestData()
+	data.SafeOutputs.AddComments = &AddCommentsConfig{}
+	data.SafeOutputs.NoOp = &NoOpConfig{}
+	data.SafeOutputs.MissingTool = &MissingToolConfig{}
+	data.SafeOutputs.ReportIncomplete = &ReportIncompleteConfig{}
+	data.SafeOutputs.RequestContinuation = &RequestContinuationConfig{}
+	data.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
+	statusComment := true
+	data.StatusComment = &statusComment
+	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"add_comment", "safe_outputs"})
+	require.NoError(t, err)
+	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
+	require.Contains(t, job.If, "needs.activation.outputs.steering_issue_number != ''")
+	require.NotContains(t, RenderCondition(buildConclusionCommentCondition(data)), "steering_issue_number")
+	steps := strings.Join(job.Steps, "")
+	for _, stepID := range []string{"noop", "missing_tool", "report_incomplete", "request_continuation"} {
+		require.Contains(t, steps, "id: "+stepID+"\n        if: success() && !(needs.add_comment.outputs.comment_id)")
+	}
+	for _, stepID := range []string{"handle_agent_failure", "report_failed_jobs", "conclusion"} {
+		require.Contains(t, steps, "id: "+stepID+"\n        if: always() && !(needs.add_comment.outputs.comment_id)")
+	}
+	require.Contains(t, steps, "id: detection_runs\n        if: success() && (!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'")
+
+	job, err = NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
+	require.NoError(t, err)
+	require.NotContains(t, strings.Join(job.Steps, ""), "needs.add_comment.outputs.comment_id")
+}
+
 func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 	for _, name := range []string{"disabled", "dry-run"} {
 		t.Run(name, func(t *testing.T) {

@@ -173,7 +173,7 @@ func (c *Compiler) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []str
 }
 
 // buildConclusionNoOpStep builds the merged no-op handler step.
-func (c *Compiler) buildConclusionNoOpStep(data *WorkflowData, mainJobName string) []string {
+func (c *Compiler) buildConclusionNoOpStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
 	// Add noop processing step if noop is configured.
 	// This single step replaces the former two-step "Process No-Op Messages" + "Handle No-Op Message"
 	// sequence: handle_noop_message.cjs now loads agent output directly (no cross-step dep).
@@ -210,6 +210,7 @@ func (c *Compiler) buildConclusionNoOpStep(data *WorkflowData, mainJobName strin
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:      "Process no-op messages",
 		StepID:        "noop",
+		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
 		MainJobName:   mainJobName,
 		CustomEnvVars: envVars,
 		ScriptFile:    "handle_noop_message.cjs",
@@ -218,7 +219,7 @@ func (c *Compiler) buildConclusionNoOpStep(data *WorkflowData, mainJobName strin
 }
 
 // buildConclusionDetectionRunsStep builds the detection-runs logging step.
-func (c *Compiler) buildConclusionDetectionRunsStep(data *WorkflowData, mainJobName string) []string {
+func (c *Compiler) buildConclusionDetectionRunsStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
 	// Add detection runs logging step if threat detection is enabled.
 	// This posts a comment to the "[aw] Detection Runs" tracking issue whenever
 	// the detection job produces a warning or failure conclusion.
@@ -236,6 +237,8 @@ func (c *Compiler) buildConclusionDetectionRunsStep(data *WorkflowData, mainJobN
 	stepCondition := ""
 	if isWorkQueueParticipant(data) {
 		stepCondition = "always()"
+	} else if isSteeringIssueEnabled(data) && hasAddCommentJob {
+		stepCondition = RenderCondition(BuildAnd(BuildFunctionCall("success"), buildConclusionCommentCondition(data)))
 	}
 	steps := c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:      "Log detection run",
@@ -250,7 +253,7 @@ func (c *Compiler) buildConclusionDetectionRunsStep(data *WorkflowData, mainJobN
 }
 
 // buildConclusionMissingToolStep builds the missing-tool handler step.
-func (c *Compiler) buildConclusionMissingToolStep(data *WorkflowData, mainJobName string) []string {
+func (c *Compiler) buildConclusionMissingToolStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
 	// Add missing_tool processing step if missing-tool is configured
 	if data.SafeOutputs.MissingTool == nil {
 		return nil
@@ -271,6 +274,7 @@ func (c *Compiler) buildConclusionMissingToolStep(data *WorkflowData, mainJobNam
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:      "Record missing tool",
 		StepID:        "missing_tool",
+		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
 		MainJobName:   mainJobName,
 		CustomEnvVars: envVars,
 		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/missing_tool.cjs'); await main();",
@@ -280,7 +284,7 @@ func (c *Compiler) buildConclusionMissingToolStep(data *WorkflowData, mainJobNam
 }
 
 // buildConclusionReportIncompleteStep builds the report-incomplete handler step.
-func (c *Compiler) buildConclusionReportIncompleteStep(data *WorkflowData, mainJobName string) []string {
+func (c *Compiler) buildConclusionReportIncompleteStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
 	// Add report_incomplete processing step if report-incomplete is configured
 	if data.SafeOutputs.ReportIncomplete == nil {
 		return nil
@@ -301,6 +305,7 @@ func (c *Compiler) buildConclusionReportIncompleteStep(data *WorkflowData, mainJ
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:      "Record incomplete",
 		StepID:        "report_incomplete",
+		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
 		MainJobName:   mainJobName,
 		CustomEnvVars: envVars,
 		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/report_incomplete_handler.cjs'); await main();",
@@ -309,13 +314,14 @@ func (c *Compiler) buildConclusionReportIncompleteStep(data *WorkflowData, mainJ
 	})
 }
 
-func (c *Compiler) buildConclusionRequestContinuationStep(data *WorkflowData, mainJobName string) []string {
+func (c *Compiler) buildConclusionRequestContinuationStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) []string {
 	if data.SafeOutputs.RequestContinuation == nil {
 		return nil
 	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:      "Record continuation request",
 		StepID:        "request_continuation",
+		StepCondition: conclusionReportStepCondition(data, "", hasAddCommentJob),
 		MainJobName:   mainJobName,
 		CustomEnvVars: buildTemplatableIntEnvVar("GH_AW_REQUEST_CONTINUATION_MAX", data.SafeOutputs.RequestContinuation.Max),
 		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/record_request_continuation.cjs'); await main();",
@@ -580,7 +586,7 @@ func buildAgentFailureCacheMemoryVars(data *WorkflowData, mainJobName string) []
 }
 
 // buildAgentFailureStep builds the agent failure handler step.
-func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messagesJSON, steeringToken string) ([]string, error) {
+func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messagesJSON, steeringToken string, hasAddCommentJob bool) ([]string, error) {
 	// Add agent failure handling step - creates/updates an issue when agent job fails
 	// This step always runs and checks if the agent job failed
 	// Build environment variables for the agent failure handler
@@ -606,7 +612,7 @@ func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messag
 		ScriptFile:            "handle_agent_failure.cjs",
 		CustomToken:           steeringToken,
 		FallbackToGitHubToken: true,
-		StepCondition:         "always()",
+		StepCondition:         conclusionReportStepCondition(data, "always()", hasAddCommentJob),
 	}), nil
 }
 
@@ -764,14 +770,48 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 		runnable = BuildOr(runnable, prerequisitesFailed)
 	}
 	condition := BuildAnd(alwaysFunc, runnable)
-	if slices.Contains(safeOutputJobNames, "add_comment") {
-		noComment := ConditionNode(&NotNode{Child: BuildPropertyAccess("needs.add_comment.outputs.comment_id")})
-		if IsDetectionJobEnabled(data.SafeOutputs) {
-			noComment = BuildOr(noComment, buildDetectionNoVerdictCondition())
-		}
-		condition = BuildAnd(condition, noComment)
+	if commentCondition := buildConclusionJobCommentCondition(data, safeOutputJobNames); commentCondition != nil {
+		condition = BuildAnd(condition, commentCondition)
 	}
 	return withReactionCleanupCondition(data, condition)
+}
+
+func buildConclusionJobCommentCondition(data *WorkflowData, safeOutputJobNames []string) ConditionNode {
+	if !slices.Contains(safeOutputJobNames, "add_comment") {
+		return nil
+	}
+	commentCondition := buildConclusionCommentCondition(data)
+	if isSteeringIssueEnabled(data) {
+		steeringIssueExists := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.steering_issue_number", constants.ActivationJobName)), BuildStringLiteral(""))
+		commentCondition = BuildOr(commentCondition, steeringIssueExists)
+	}
+	return commentCondition
+}
+
+func buildConclusionCommentCondition(data *WorkflowData) ConditionNode {
+	noComment := ConditionNode(&NotNode{Child: BuildPropertyAccess("needs.add_comment.outputs.comment_id")})
+	if IsDetectionJobEnabled(data.SafeOutputs) {
+		noComment = BuildOr(noComment, buildDetectionNoVerdictCondition())
+	}
+	return noComment
+}
+
+func conclusionReportStepCondition(data *WorkflowData, condition string, hasAddCommentJob bool) string {
+	if !isSteeringIssueEnabled(data) {
+		return condition
+	}
+	return conclusionCommentStepCondition(condition, hasAddCommentJob)
+}
+
+func conclusionCommentStepCondition(condition string, hasAddCommentJob bool) string {
+	if !hasAddCommentJob {
+		return condition
+	}
+	commentGate := "!(needs.add_comment.outputs.comment_id)"
+	if condition == "" {
+		return "success() && " + commentGate
+	}
+	return condition + " && " + commentGate
 }
 
 func (c *Compiler) buildConclusionCustomPrerequisitesFailedCondition(data *WorkflowData, mainJobName string) ConditionNode {
@@ -900,7 +940,7 @@ func (c *Compiler) buildConclusionJobConcurrency(data *WorkflowData) string {
 // buildConclusionReportFailedJobsStep builds the step that queries the workflow run's jobs,
 // identifies failed non-builtin jobs, and creates a failure issue for them.
 // Returns nil when report-failed-jobs is explicitly set to false.
-func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJobName string) ([]string, error) {
+func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJobName string, hasAddCommentJob bool) ([]string, error) {
 	// Skip when explicitly disabled via frontmatter
 	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailedJobs != nil && strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailedJobs.String()), "false") {
 		notifyCommentLog.Print("Skipping report-failed-jobs step: disabled in frontmatter")
@@ -921,7 +961,7 @@ func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJ
 		CustomEnvVars:         envVars,
 		ScriptFile:            "report_failed_jobs.cjs",
 		FallbackToGitHubToken: true,
-		StepCondition:         "always()",
+		StepCondition:         conclusionReportStepCondition(data, "always()", hasAddCommentJob),
 	}), nil
 }
 
