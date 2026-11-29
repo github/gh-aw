@@ -245,7 +245,7 @@ const URL_START_DELIMITERS = "[\\s([{\"'<=,>|`]";
  */
 // Keep bracketed authority tokens intact while still stopping at URL
 // delimiters. An unmatched opening bracket can occur in malformed userinfo.
-const URL_AUTHORITY_ATOM = "(?:[^\\s/?#,()<>{}\\[\\]!\"'`|\\\\]|[\\t\\r\\n]|\\[[a-f0-9:.\\t\\r\\n]+\\]|\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|\\[(?![a-f0-9:.]*\\]))";
+const URL_AUTHORITY_ATOM = "(?:[^\\s/?#,()<>{}\\[\\]\"'`|\\\\]|[\\t\\r\\n]|\\[[a-f0-9:.\\t\\r\\n]+\\]|\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|\\[(?![a-f0-9:.]*\\]))";
 
 /**
  * Remove the ASCII tab, CR and LF characters that URL parsers discard.
