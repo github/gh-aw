@@ -19,7 +19,7 @@ permissions:
   issues: read
   pull-requests: read
 name: Smoke Pydantic AI
-model: copilot/auto
+model: copilot/claude-haiku-5.5
 engine:
   id: pydantic-ai
 strict: true
@@ -67,6 +67,8 @@ steps:
 # Smoke Test: Pydantic AI Engine Validation
 
 ## Test Requirements
+
+Run each check once. After a successful tool call, use its result and move to the next check; do not repeat it or create extra report files. If a required tool is unavailable or fails, record the error and continue to the summary.
 
 1. **Model Connectivity Testing**: Answer the question "What is 2 + 2?" in a single short line.
 2. **MCP Tool Testing**: Confirm that the `safeoutputs` MCP tools are available to you.
