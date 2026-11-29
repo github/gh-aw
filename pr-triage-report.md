@@ -1,8 +1,8 @@
 ### Overview
 
 - Repository: `github/gh-aw`
-- Run: [§46233225619](https://github.com/github/gh-aw/actions/runs/46233225619)
-- Scanned open PRs: 23
+- Run: [§46261651958](https://github.com/github/gh-aw/actions/runs/46261651958)
+- Scanned open PRs: 28
 - Eligible open app/github-copilot PRs: 0
 - After author + cooldown filters: 0 eligible PRs
 
@@ -41,4 +41,4 @@
 - Re-run after the one-hour cooldown window has passed for active Copilot PRs or once a matching agent-authored PR appears.
 
 **References:**
-- [§46233225619](https://github.com/github/gh-aw/actions/runs/46233225619)
+- [§46261651958](https://github.com/github/gh-aw/actions/runs/46261651958)
