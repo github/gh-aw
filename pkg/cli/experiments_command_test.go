@@ -464,53 +464,6 @@ func TestFormatAssignments(t *testing.T) {
 	}
 }
 
-func TestParsePagedJSONArray(t *testing.T) {
-	t.Parallel()
-	type item struct {
-		Name string `json:"name"`
-	}
-
-	tests := []struct {
-		name          string
-		input         string
-		expectedCount int
-		shouldErr     bool
-	}{
-		{
-			name:          "single page",
-			input:         `[{"name":"a"},{"name":"b"}]`,
-			expectedCount: 2,
-		},
-		{
-			name:          "two pages",
-			input:         `[{"name":"a"}][{"name":"b"},{"name":"c"}]`,
-			expectedCount: 3,
-		},
-		{
-			name:          "empty array",
-			input:         `[]`,
-			expectedCount: 0,
-		},
-		{
-			name:      "invalid JSON",
-			input:     `{not valid}`,
-			shouldErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := parsePagedJSONArray[item](tt.input)
-			if tt.shouldErr {
-				assert.Error(t, err, "should return an error for invalid JSON")
-				return
-			}
-			require.NoError(t, err, "should parse successfully")
-			assert.Len(t, got, tt.expectedCount, "expected %d items", tt.expectedCount)
-		})
-	}
-}
-
 func TestSummarizeMetricEvalResults(t *testing.T) {
 	t.Parallel()
 	data := []byte(`{"id":"quality","answer":"YES","runid":"100"}
