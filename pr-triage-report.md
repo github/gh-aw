@@ -1,8 +1,8 @@
 ### Overview
 
 - Repository: `github/gh-aw`
-- Run: [§46207367251](https://github.com/github/gh-aw/actions/runs/46207367251)
-- Scanned open PRs: 21
+- Run: [§46233225619](https://github.com/github/gh-aw/actions/runs/46233225619)
+- Scanned open PRs: 23
 - Eligible open app/github-copilot PRs: 0
 - After author + cooldown filters: 0 eligible PRs
 
@@ -16,7 +16,7 @@
 
 ### Top-priority PRs
 
-- None. All visible PRs were excluded by the author gate and/or the 1-hour cool-down rule.
+- None. The visible open backlog contains no `app/github-copilot` pull requests after the author and freshness filters.
 
 ### Auto-merge candidates
 
@@ -38,7 +38,7 @@
 
 - The repository currently has an active PR backlog, but none match the `app/github-copilot` author requirement.
 - No eligible Copilot-authored PRs remained after the freshness gate, so the run produced no labels or comments.
-- Re-run after the one-hour cooldown window has passed for active Copilot PRs.
+- Re-run after the one-hour cooldown window has passed for active Copilot PRs or once a matching agent-authored PR appears.
 
 **References:**
-- [§46207367251](https://github.com/github/gh-aw/actions/runs/46207367251)
+- [§46233225619](https://github.com/github/gh-aw/actions/runs/46233225619)

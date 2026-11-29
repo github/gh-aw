@@ -1,14 +1,15 @@
-# PR Triage Summary - 2026-11-29T00:41:12Z (Run 46207367251)
+# PR Triage Summary - 2026-11-29T06:26:04Z (Run 46233225619)
 
 ## Status
 **No eligible app/github-copilot PRs found**
 
 ## Details
-- **Scanned open PRs**: 21
+- **Scanned open PRs**: 23
 - **Eligible open app/github-copilot PRs**: 0
-- **Filtered by cooldown**: 21
+- **Filtered by author gate**: 23
+- **Filtered by cooldown**: 0 (no eligible `app/github-copilot` PRs remained)
 - **Actions**: none; no labels or comments were added.
 
 ## Notes
 - The current open PR backlog contains no `app/github-copilot` authored pull requests.
-- All visible PRs were either authored by different users or excluded by the 1-hour freshness check.
+- All visible open PRs were authored by other users or were outside the eligible filter set.

@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-11-29T00:46:18.162736+00:00",
-  "run_id": "46207367251",
+  "generated_at": "2026-11-29T06:26:04.022+00:00",
+  "run_id": "46233225619",
   "source": "pr-triage",
   "open_copilot_prs": 0,
-  "scanned_open_prs": 21,
+  "scanned_open_prs": 23,
   "eligible_total": 0,
-  "cooldown_skipped": 21,
+  "cooldown_skipped": 0,
   "category_counts": {
     "docs": 0,
     "test": 0,
@@ -37,7 +37,7 @@
   "review_status": "triaged",
   "notes": [
     "No eligible app/github-copilot pull requests were found after applying the author gate and 1-hour cooldown.",
-    "The visible open PR backlog was scanned and all PRs were excluded because their authors were not app/github-copilot or the run applied the cooldown to recent updates.",
+    "The current open pull request backlog was scanned and every returned PR was excluded because the author was not app/github-copilot.",
     "No labels or comments were added because no eligible Copilot-authored PRs remained after filtering."
   ],
   "report_path": "/tmp/gh-aw/repo-memory/default/pr-triage-report.md",
@@ -46,10 +46,11 @@
   "author_filter": "app/github-copilot",
   "cooldown_minutes": 60,
   "raw_authors": [
-    "davidslater",
     "dependabot[bot]",
-    "elefthei",
+    "github-actions[bot]",
     "gh-aw-bot",
-    "pelikhan"
+    "pelikhan",
+    "elefthei",
+    "davidslater"
   ]
 }
