@@ -12,6 +12,71 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestGenerateDynamicLedgerTools(t *testing.T) {
+	tests := []struct {
+		name         string
+		ledgers      []LedgerConfig
+		mapNames     []string
+		noteNames    []string
+		mapRequired  [][]string
+		noteRequired [][]string
+	}{
+		{
+			name:     "single per type",
+			ledgers:  []LedgerConfig{{Name: "note", Type: "notes"}, {Name: "cache", Type: "map"}},
+			mapNames: []string{"cache"}, noteNames: []string{"note"},
+			mapRequired:  [][]string{{"key", "value"}, {"key"}},
+			noteRequired: [][]string{{"subject", "note", "reason", "citations"}, {"note_id", "vote"}},
+		},
+		{
+			name: "multiple per type",
+			ledgers: []LedgerConfig{
+				{Name: "z-note", Type: "notes"}, {Name: "z-map", Type: "map"},
+				{Name: "events", Type: "log"}, {Name: "a-note", Type: "notes"}, {Name: "a-map", Type: "map"},
+			},
+			mapNames: []string{"a-map", "z-map"}, noteNames: []string{"a-note", "z-note"},
+			mapRequired:  [][]string{{"ledger", "key", "value"}, {"ledger", "key"}},
+			noteRequired: [][]string{{"subject", "note", "reason", "citations", "ledger"}, {"note_id", "vote", "ledger"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{LedgerConfig: &LedgerToolConfig{Ledgers: tt.ledgers}, SafeOutputs: &SafeOutputsConfig{}}
+			tools, err := generateDynamicTools(data, "")
+			require.NoError(t, err)
+			require.Len(t, tools, 4)
+			for i, expected := range []struct {
+				name, description, ledgerType, operation, selectorDescription string
+				names, required                                               []string
+				properties                                                    []string
+			}{
+				{"ledger_map_put", "put a map ledger entry. Persistence follows trusted validation.", "map", "put", "Target ledger name; optional when there is only one ledger of this type, required otherwise.", tt.mapNames, tt.mapRequired[0], []string{"ledger", "temp_id", "key", "value"}},
+				{"ledger_map_delete", "delete a map ledger entry. Persistence follows trusted validation.", "map", "delete", "Target ledger name; optional when there is only one ledger of this type, required otherwise.", tt.mapNames, tt.mapRequired[1], []string{"ledger", "temp_id", "key"}},
+				{"ledger_note_add", "Add a note in a notes ledger. Persistence follows trusted validation.", "notes", "note", "Target notes ledger; optional when only one notes ledger exists, required otherwise.", tt.noteNames, tt.noteRequired[0], []string{"ledger", "temp_id", "subject", "note", "reason", "citations"}},
+				{"ledger_note_vote", "Vote on a note in a notes ledger. Persistence follows trusted validation.", "notes", "vote", "Target notes ledger; optional when only one notes ledger exists, required otherwise.", tt.noteNames, tt.noteRequired[1], []string{"ledger", "note_id", "vote", "reason"}},
+			} {
+				tool := tools[i]
+				require.Equal(t, expected.name, tool["name"])
+				require.Equal(t, expected.description, tool["description"])
+				require.Equal(t, expected.ledgerType, tool["_ledger_type"])
+				require.Equal(t, expected.operation, tool["_ledger_operation"])
+				schema := tool["inputSchema"].(map[string]any)
+				require.Equal(t, "object", schema["type"])
+				require.Equal(t, false, schema["additionalProperties"])
+				require.Equal(t, expected.required, schema["required"])
+				properties := schema["properties"].(map[string]any)
+				require.Len(t, properties, len(expected.properties))
+				for _, property := range expected.properties {
+					require.Contains(t, properties, property)
+				}
+				require.Equal(t, map[string]any{
+					"type": "string", "description": expected.selectorDescription, "enum": expected.names,
+				}, properties["ledger"])
+			}
+		})
+	}
+}
+
 // TestGenerateCustomJobToolDefinitionBasic tests the basic structure of a generated custom tool.
 func TestGenerateCustomJobToolDefinitionBasic(t *testing.T) {
 	jobConfig := &SafeJobConfig{
