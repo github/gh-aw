@@ -40,7 +40,7 @@ tools:
   - cat .github/aw/*.md
   - wc -l .github/aw/*.md
   - wc -c .github/aw/*.md
-  - "python3 scripts/check-instruction-prefixes.py *"
+  - "python3 scripts/check-instruction-prefixes.py:*"
   - "git log --since=\"*\" --pretty=format:\"%h %s\" -- docs/ .github/aw/"
   - "git log --since=\"*\" --name-only --pretty=format:\"%h %s\" -- docs/ .github/aw/"
   - "git diff *..HEAD -- docs/ .github/aw/"
