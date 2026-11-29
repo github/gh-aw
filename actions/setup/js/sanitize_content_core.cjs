@@ -564,10 +564,11 @@ function sanitizeUrlDomains(s, allowed) {
   // Match HTTPS URLs with optional authority and path
   // This regex is designed to:
   // 1. Match https:// URIs with explicit protocol
-  // 2. Capture authority bytes broadly (host with optional port) for parser normalization
+  // 2. Capture authority bytes up to URL authority terminators (/ ? # \ or whitespace)
+  //    so userinfo-containing authorities are evaluated as a whole
   // 3. Allow optional path and query string (but not trailing commas/periods)
   // 4. Stop before another https:// URL in query params (using negative lookahead)
-  const httpsUrlRegex = /https:\/\/((?:\[[a-f0-9:.]+\]|[^\s/?#"'<>,`()\[\]])+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
+  const httpsUrlRegex = /https:\/\/([^\s/?#\\<>"'`]+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
 
   /**
    * Shared domain-allowlist check and redaction logic.
