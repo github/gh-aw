@@ -227,7 +227,7 @@ function sanitizeDomainName(domain) {
  * strip pass recognized a URL the filter pass did not (or vice versa), a
  * spoofed host could be normalized into a form that is then trusted.
  */
-const URL_START_DELIMITERS = "[\\s([{\"'<=,>|`]";
+const URL_START_DELIMITERS = "[\\s([\\]{\"'<=,>|`]";
 
 /**
  * Character class (as a source fragment) matching one character of a URL
@@ -248,7 +248,7 @@ const URL_START_DELIMITERS = "[\\s([{\"'<=,>|`]";
 // Leave whitespace before a new URL untouched so it remains a start delimiter.
 // Stop at embedded schemes too, including after a Markdown reference label.
 const URL_AUTHORITY_ATOM =
-  "(?![a-z][a-z0-9+.-]{0,30}://)(?:[^\\s/?#,()<>{}\\[\\]\"'`|\\\\]|(?![\\t\\r\\n]*(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})[\\t\\r\\n]+|\\[[a-f0-9:.\\t\\r\\n]+\\]|\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|\\[(?![a-f0-9:.]*\\]))";
+  "(?![a-z][a-z0-9+.-]{0,30}://)(?:[^\\s/?#,()<>{}\\[\\]\"'`|\\\\]|(?![\\t\\r\\n]*(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})[\\t\\r\\n]+|\\[[a-f0-9:.\\t\\r\\n]+\\]|(?=(?:[^\\s/?#(),<>\"'`|\\\\]|[\\t\\r\\n])*@)\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|(?=(?:[^\\s/?#(),<>\"'`|\\\\]|[\\t\\r\\n])*@)\\[(?![a-f0-9:.]*\\]))";
 
 /**
  * Remove the ASCII tab, CR and LF characters that URL parsers discard.
@@ -563,7 +563,7 @@ function sanitizeUrlDomains(s, allowed) {
   // 2. Capture authority bytes broadly (host with optional port) for parser normalization
   // 3. Allow optional path and query string (but not trailing commas/periods)
   // 4. Stop before another https:// URL in query params (using negative lookahead)
-  const httpsUrlRegex = /https:\/\/([^\s/?#"'<>,`]+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
+  const httpsUrlRegex = /https:\/\/((?:\[[a-f0-9:.]+\]|[^\s/?#"'<>,`()\[\]])+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
 
   /**
    * Shared domain-allowlist check and redaction logic.
@@ -708,7 +708,7 @@ function sanitizeUrlDomains(s, allowed) {
   //   2: separator (// or a backslash variant)
   //   3: authority (host with optional userinfo/port)
   //   4: optional path/query/fragment
-  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)([^\\s/?#,"'<>\`]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
+  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)((?:\\[[a-f0-9:.]+\\]|[^\\s/?#,"'<>\`()\\[\\]])+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
   s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
     const [match, prefix, _separator, authority, path = ""] = captures;

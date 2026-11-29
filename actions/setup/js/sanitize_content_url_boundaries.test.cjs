@@ -138,6 +138,7 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
     ])("canonicalizes IPv6 hosts from GITHUB_SERVER_URL: %s", (serverUrl, host) => {
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       vi.stubEnv("GITHUB_SERVER_URL", serverUrl);
+      expect(sanitize(`${serverUrl}/repo`)).toBe(`${serverUrl}/repo`);
       for (const prefix of ["https://", "//"]) {
         const url = `${prefix}${host}/repo`;
         expect(sanitize(url)).toBe(url);
@@ -153,6 +154,12 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       expect(sanitize("[a](//[2001:db8::1]/a(b))[b](//outside.invalid/x)")).toBe("[a]((2001db81/redacted))[b]((outside.invalid/redacted))");
       expect(sanitize("https://[::1],https://github.com@outside.invalid/x")).toBe("https://[::1],(outside.invalid/redacted)");
       expect(sanitize("//[::1],//github.com@outside.invalid/x")).toBe("//[::1],(outside.invalid/redacted)");
+      expect(sanitize("[docs](//[::1]),contact@example.invalid")).toBe("[docs](//[::1]),contact@example.invalid");
+      vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com");
+      for (const prefix of ["https://", "//"]) {
+        expect(sanitize(`${prefix}github.com[label]`)).toBe(`${prefix}github.com[label]`);
+        expect(sanitize(`${prefix}github.com[r]${prefix}github.com@outside.invalid/x`)).toBe(`${prefix}github.com[r](outside.invalid/redacted)`);
+      }
     });
 
     it("filters userinfo after whitespace-separated URLs without hiding the next URL", () => {
@@ -170,6 +177,9 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       for (const prefix of ["https://", "//"]) {
         expect(sanitize(`${prefix}github.com!@outside.invalid/x`)).toBe("(outside.invalid/redacted)");
         expect(sanitize(`${prefix}github.com\tA@outside.invalid/x`)).toBe("(outside.invalid/redacted)");
+        for (const separator of ["\t", "\r", "\n"]) {
+          expect(sanitize(`${prefix}github.com[brackets]${separator}@outside.invalid/x`)).toBe("(outside.invalid/redacted)");
+        }
       }
     });
 
