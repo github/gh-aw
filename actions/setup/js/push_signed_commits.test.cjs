@@ -1215,6 +1215,30 @@ describe("push_signed_commits integration tests", () => {
       expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("falling back to git push"));
     });
 
+    it.each([
+      ["unsigned", "unsigned"],
+      [undefined, "missing"],
+      ["ghp_secret value\nwith newline", "unrecognized"],
+    ])("reports sanitized verification reason %s and credential guidance without suggesting an unsigned push", async (reason, expected) => {
+      execGit(["checkout", "-b", "unverified-reason"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");
+      execGit(["add", "."], { cwd: workDir });
+      execGit(["commit", "-m", "New file"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      const githubClient = makeMockGithubClient();
+      githubClient.rest.git.createCommit.mockResolvedValue({ data: { sha: "unsigned-oid", verification: { verified: false, reason } } });
+
+      const error = await pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-reason", baseRef: "origin/main", cwd: workDir }).catch(err => err);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toContain(`verified=false, reason=${expected}`);
+      expect(error.message).toContain("GitHub App installation token");
+      expect(error.message).not.toContain("ghp_secret");
+      expect(error.message).not.toContain("signed-commits: false");
+      expect(mockCore.warning).toHaveBeenCalledWith(`pushSignedCommits: initial commit signature check: verified=false reason=${expected}`);
+      expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+    });
+
     it.each(["createBlob", "createTree", "createCommit", "createRef"])("surfaces initial %s failures without publishing an unsigned fallback", async method => {
       execGit(["checkout", "-b", "initial-failure"], { cwd: workDir });
       fs.writeFileSync(path.join(workDir, "new.txt"), "new\n");

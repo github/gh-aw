@@ -112,6 +112,26 @@ class PushSignedCommitsUnsupportedShape extends Error {
   }
 }
 
+/**
+ * Recovery guidance for an initial REST-created commit that GitHub did not verify.
+ * Publishing the branch at the base commit first would reintroduce the base-SHA CI race,
+ * and an unsigned push would violate the signing policy, so neither is suggested.
+ */
+const UNVERIFIED_INITIAL_COMMIT_GUIDANCE =
+  "Whether GitHub signs commits created through the REST Git API depends on the publishing credential class. " +
+  "Publish with a credential whose API-created commits GitHub verifies, such as a GitHub App installation token " +
+  "(configure safe-outputs github-app) or the workflow GITHUB_TOKEN, instead of a user token; then retry.";
+
+/**
+ * Reduces a GitHub commit verification reason to a short, log-safe token.
+ * @param {unknown} reason
+ * @returns {string}
+ */
+function sanitizeVerificationReason(reason) {
+  if (typeof reason !== "string") return "missing";
+  return /^[a-z][a-z0-9_]{0,39}$/.test(reason) ? reason : "unrecognized";
+}
+
 /** Sentinel error class for synthesized-payload policy violations. */
 class PushSignedCommitsPolicyViolation extends Error {
   /** @param {string} message */
@@ -918,7 +938,11 @@ async function pushSignedCommits({
           }
           if (createdCommit?.data?.verification?.verified !== true) {
             discardClaimEffectBatch(objectBatch);
-            throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: GitHub did not verify the initial commit signature; refusing to publish branch '${branch}'`);
+            const reason = sanitizeVerificationReason(createdCommit?.data?.verification?.reason);
+            core.warning(`pushSignedCommits: initial commit signature check: verified=false reason=${reason}`);
+            throw new PushSignedCommitsPolicyViolation(
+              `${ERR_VALIDATION}: GitHub did not verify the initial commit signature (verified=false, reason=${reason}); refusing to publish branch '${branch}'. ` + UNVERIFIED_INITIAL_COMMIT_GUIDANCE
+            );
           }
           core.info(`pushSignedCommits: creating remote branch ${branch} at first signed commit ${firstOid}`);
           try {
