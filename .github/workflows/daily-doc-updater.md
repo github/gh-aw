@@ -125,8 +125,10 @@ no necessary changes. Preserve the protected-file exclusions and output limits.
 
 Before starting any analysis, fetch all needed data in **one parallel batch**:
 Use `github search_pull_requests` for merged PRs and `github search_issues` for
-documentation issues, passing the query and response fields supported by each
-command's help. Fetch these four result sets in parallel, at most 20 items each:
+documentation issues. Omit the `fields` parameter from all four searches: CLI
+help may not enumerate supported field values, and `merged_at` is not a valid
+`search_pull_requests` response field. Fetch these four result sets in parallel,
+at most 20 items each:
 1. PRs merged in the last 24 hours.
 2. Open documentation issues.
 3. Documentation issues closed in the last 7 days.

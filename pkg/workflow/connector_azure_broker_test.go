@@ -338,7 +338,9 @@ func TestConnectorAzureReaderPrivateSocketConfig(t *testing.T) {
 				if !strings.HasPrefix(line, "node -e ") || !strings.Contains(line, "privateHostSocketDirs") {
 					continue
 				}
-				temp := t.TempDir()
+				temp, err := os.MkdirTemp("", "aw-")
+				require.NoError(t, err)
+				t.Cleanup(func() { require.NoError(t, os.RemoveAll(temp)) })
 				require.NoError(t, os.Mkdir(filepath.Join(temp, "gh-aw"), 0o700))
 				configPath := filepath.Join(temp, "gh-aw", "awf-config.json")
 				require.NoError(t, os.WriteFile(configPath, []byte(`{"filesystem":{"allowWrite":["/workspace"]}}`), 0o600))

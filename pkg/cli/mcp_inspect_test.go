@@ -22,6 +22,27 @@ func TestMCPInspectIntervalSchedule(t *testing.T) {
 	}
 }
 
+func TestDisplayDetailedToolInfoPlainConsoleOutput(t *testing.T) {
+	info := &parser.MCPServerInfo{
+		Tools: []*mcp.Tool{{
+			Name:         "example",
+			Description:  "Example tool",
+			InputSchema:  map[string]any{"type": "object"},
+			OutputSchema: map[string]any{"type": "object"},
+			Annotations:  &mcp.ToolAnnotations{ReadOnlyHint: true},
+		}},
+	}
+	output := captureAuditGroupStderr(t, func() { displayDetailedToolInfo(info, "example") })
+	for _, want := range []string{"📋 Name: example", "✅ Status: Allowed", "Read-only:", "Input Schema", "Output Schema", `"type": "object"`} {
+		if !strings.Contains(output, want) {
+			t.Errorf("missing %q in %q", want, output)
+		}
+	}
+	if strings.Contains(output, "**") || strings.Contains(output, "```") {
+		t.Errorf("unexpected Markdown markup in %q", output)
+	}
+}
+
 func TestMCPInspectSubcommand_NoArgBehaviorDocumented(t *testing.T) {
 	t.Parallel()
 	cmd := NewMCPInspectSubcommand()

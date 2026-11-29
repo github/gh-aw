@@ -404,6 +404,11 @@ func FormatErrorMessage(message string) string {
 	return applyStderrStyle(styles.Error, "✗ ") + message
 }
 
+// FormatErrorMessageStdout formats a simple error message for stdout.
+func FormatErrorMessageStdout(message string) string {
+	return applyStyle(styles.Error, "✗ ") + message
+}
+
 // FormatErrorTextStderr formats plain error-styled text for stderr output.
 func FormatErrorTextStderr(text string) string {
 	return applyStderrStyle(styles.Error, text)
@@ -523,30 +528,38 @@ func RenderTitleBox(title string, width int) []string {
 
 // RenderErrorBox renders an error/warning message with a rounded border box
 func RenderErrorBox(title string) []string {
-	if tty.IsStderrTerminal() {
+	return renderErrorBoxWithTTY(title, isStderrTTY, stderrEnviron())
+}
+
+func renderErrorBoxWithTTY(title string, ttyCheck func() bool, environ []string) []string {
+	if ttyCheck() {
 		box := lipgloss.NewStyle().
 			Border(styles.RoundedBorder).
 			BorderForeground(styles.ColorError).
 			Padding(1, 2).
 			Bold(true).
 			Render(title)
-		return []string{box}
+		return []string{colorwriter.Degrade(box, environ)}
 	}
 
 	return []string{
-		FormatErrorMessage(title),
+		applyStderrStyleWithTTY(styles.Error, "✗ ", ttyCheck, environ) + title,
 	}
 }
 
 // RenderInfoSection renders an info section with left border emphasis
 func RenderInfoSection(content string) []string {
-	if tty.IsStderrTerminal() {
+	return renderInfoSectionWithTTY(content, isStderrTTY, stderrEnviron())
+}
+
+func renderInfoSectionWithTTY(content string, ttyCheck func() bool, environ []string) []string {
+	if ttyCheck() {
 		section := lipgloss.NewStyle().
 			Border(lipgloss.NormalBorder(), false, false, false, true).
 			BorderForeground(styles.ColorInfo).
 			PaddingLeft(2).
 			Render(content)
-		return []string{section}
+		return []string{colorwriter.Degrade(section, environ)}
 	}
 
 	lines := strings.Split(content, "\n")

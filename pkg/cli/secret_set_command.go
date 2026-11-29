@@ -173,12 +173,7 @@ func resolveSecretValueForSet(fromEnv, fromFlag string) (string, error) {
 	}
 
 	// Check if stdin is connected to a terminal (interactive mode)
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		return "", err
-	}
-
-	isTerminal := (info.Mode() & os.ModeCharDevice) != 0
+	isTerminal := tty.IsStdinTerminal()
 
 	// If we're in an interactive terminal, use Huh for a better UX with password masking
 	if isTerminal && tty.IsStderrTerminal() {

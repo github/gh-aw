@@ -124,6 +124,9 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	// The agent execution step adds adaptiveSummaryFile inside awf-config.json (and preserves ${RUNNER_TEMP} expansion).
 	assert.Contains(t, on.lock, "adaptiveSummaryFile")
 	assert.Contains(t, on.lock, "awf-routing-learning-summary.json")
+	assert.Contains(t, on.lock, `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`)
+	assert.NotContains(t, on.lock, "node -e 'const fs=require", "routing summary patching must use the checked-in helper, not inline node code")
+	assert.NotContains(t, off.lock, "patch_awf_routing_summary.cjs")
 	assert.NotContains(t, off.lock, "adaptiveSummaryFile")
 	assert.NotContains(t, off.lock, prepareRoutingHistoryStepID)
 	// Compare all non-agent jobs directly (ignoring conclusion's job inventory, which names push_routing_history).

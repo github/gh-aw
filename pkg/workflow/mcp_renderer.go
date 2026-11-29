@@ -52,6 +52,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -111,7 +112,7 @@ func HandleCustomMCPToolInSwitch(
 	if toolConfig, ok := tools[toolName].(map[string]any); ok {
 		if hasMcp, _ := hasMCPConfig(toolConfig); hasMcp {
 			if err := renderFunc(yaml, toolName, toolConfig, isLast); err != nil {
-				fmt.Fprintf(os.Stderr, "Error generating custom MCP configuration for %s: %v\n", toolName, err)
+				fmt.Fprintln(os.Stderr, console.FormatErrorMessage(fmt.Sprintf("generating custom MCP configuration for %s: %v", toolName, err)))
 			}
 			return true
 		}

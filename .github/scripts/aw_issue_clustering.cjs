@@ -57,6 +57,7 @@ function seedClusters(issues, limit = 30) {
         distance = current;
       }
     }
+    if (candidate === undefined || distance >= 1 - 1e-12) break;
     centers.push(candidate);
   }
   let groups;
@@ -106,6 +107,36 @@ function compact(item) {
   };
 }
 
+function reviewShards(issues, reports, seeds, count = 4) {
+  const shards = Array.from({ length: count }, () => ({ seeds: [], reports: [], issueCount: 0 }));
+  const byNumber = new Map(issues.map(item => [item.number, item]));
+  for (const seed of seeds) {
+    const groups = new Map();
+    for (const number of seed.members) {
+      const item = byNumber.get(number);
+      const body = item.body || "";
+      const key = JSON.stringify([item.title, body]);
+      if (!groups.has(key)) groups.set(key, { members: [], title: item.title, excerpt: body.slice(0, 600), truncated: body.length > 600 });
+      groups.get(key).members.push(number);
+    }
+    const partitions = new Map();
+    for (const group of groups.values()) {
+      const shard = shards.reduce((best, candidate) => (candidate.issueCount < best.issueCount ? candidate : best));
+      if (!partitions.has(shard)) {
+        const partition = { terms: seed.terms, groups: [] };
+        partitions.set(shard, partition);
+        shard.seeds.push(partition);
+      }
+      partitions.get(shard).groups.push(group);
+      shard.issueCount += group.members.length;
+    }
+  }
+  for (const [index, report] of [...reports].sort((a, b) => a.number - b.number).entries()) {
+    shards[index % count].reports.push({ ...report, excerpt: (report.excerpt || "").slice(0, 600) });
+  }
+  return shards;
+}
+
 function writeEvidence(corpus, output) {
   ensureSecureDirectory(output);
   writeFileSecure(path.join(output, "corpus.json"), JSON.stringify(corpus));
@@ -129,6 +160,12 @@ function writeEvidence(corpus, output) {
     excluded: corpus.excluded,
     seeds: seedClusters(corpus.issues),
   };
+  const shards = reviewShards(corpus.issues, summary.reports, summary.seeds);
+  summary.review_shards = shards.map((shard, index) => {
+    const filename = `review-${index + 1}.json`;
+    writeFileSecure(path.join(output, filename), JSON.stringify(shard));
+    return { file: filename, issues: shard.issueCount, reports: shard.reports.length };
+  });
   writeFileSecure(path.join(output, "index.json"), JSON.stringify(summary, null, 2));
   return summary;
 }
@@ -144,4 +181,4 @@ async function collect({ github, context, core, output = "/tmp/gh-aw/agent/aw-is
   return summary;
 }
 
-module.exports = { collect, features, vectors, seedClusters, compact, writeEvidence };
+module.exports = { collect, features, vectors, seedClusters, compact, reviewShards, writeEvidence };

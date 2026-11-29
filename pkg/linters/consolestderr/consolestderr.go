@@ -17,6 +17,7 @@ const consolePath = "github.com/github/gh-aw/pkg/console"
 
 var stdoutFormatters = map[string]string{
 	"FormatError":           "FormatErrorStdout",
+	"FormatErrorMessage":    "FormatErrorMessageStdout",
 	"FormatSuccessMessage":  "FormatSuccessMessageStdout",
 	"FormatInfoMessage":     "FormatInfoMessageStdout",
 	"FormatWarningMessage":  "FormatWarningMessageStdout",

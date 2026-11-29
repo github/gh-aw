@@ -16,8 +16,8 @@ var listLog = logger.New("console:list")
 // ShowInteractiveList displays an interactive list using huh.Select with arrow key navigation.
 // Returns the selected item's value, or an error if cancelled or failed.
 //
-// Use this for standalone pickers outside a form context; prefer huh.Select directly
-// when building a multi-field form with WithTheme/WithAccessible applied to the whole form.
+// Use this for standalone pickers outside a form context; use NewForm
+// when building a multi-field form so theme and accessibility settings are applied.
 func ShowInteractiveList(title string, items []ListItem) (string, error) {
 	listLog.Printf("Showing interactive list: title=%s, items=%d", title, len(items))
 
