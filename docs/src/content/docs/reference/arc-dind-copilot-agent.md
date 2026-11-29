@@ -187,9 +187,10 @@ Key log files:
 
 | Log | Path | Contains |
 | --- | --- | --- |
-| CLI proxy | `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/cli-proxy.log` | DIFC proxy connection attempts, DNS resolution errors |
-| Squid access | `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/squid-access.log` | Egress requests (allowed/denied) |
-| AWF startup | `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/awf.log` | Sandbox setup, network isolation, container creation |
+| Squid access | `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/access.log` | Egress requests (allowed/denied) |
+| AWF startup diagnostic | `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/awf-startup-error.json` | Startup failure details, when generated |
+
+With the configured `proxyLogsDir`, the [pinned AWF version](https://github.com/github/gh-aw-firewall/blob/v0.29.21/docs/logging_quickref.md#with---proxy-logs-dir-path) writes Squid's `access.log` directly in the logs directory. Other artifact layouts may place it under `sandbox/firewall/logs/squid-logs/access.log`. For CLI-proxy startup failures, inspect the agent execution step log; a separate `cli-proxy.log` is not guaranteed.
 
 > [!NOTE]
 > On rootless or non-privileged runner containers, the post-job log permission repair (`chmod -R a+rX`) may fail with `Operation not permitted`. If this happens, the logs are still written but may only be readable inside the container. AWF v0.27.22+ automatically repairs log directory ownership between runs on persistent ARC runners.
@@ -246,7 +247,7 @@ If the runner container has `allowPrivilegeEscalation: false`, check that the wo
 
 ### `awf-cli-proxy could not connect to the external DIFC proxy`
 
-The AWF firewall's CLI proxy cannot reach the DIFC proxy at startup. Check the cli-proxy log at `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/cli-proxy.log` for details.
+The AWF firewall's CLI proxy cannot reach the DIFC proxy at startup. Check the agent execution step log for AWF and CLI-proxy startup diagnostics.
 
 **If the log shows `getaddrinfo EAI_AGAIN <hostname>`:** The proxy hostname is a Kubernetes service name (for example `awmg-cli-proxy`) that DinD-spawned containers cannot resolve. Docker containers created by the DinD daemon run on Docker's internal network, which does not have access to Kubernetes cluster DNS. To fix this, ensure the proxy is reachable by IP address or configure DNS forwarding from the DinD Docker network to the Kubernetes DNS resolver.
 
