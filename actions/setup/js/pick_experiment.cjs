@@ -43,8 +43,22 @@ const STATE_SOURCE_FORMAT = Symbol("experimentStateSourceFormat");
  * @property {Record<string, string>} assignments - Maps experiment name → selected variant
  * @property {Record<string, Record<string, number>>} [baseline_counts]
  *   Optional cumulative counts that existed before the recorded run history began.
+ * @property {ExperimentInteractionCount[]} [baseline_interaction_counts]
+ *   Optional cumulative joint assignment counts before the retained run history.
+ * @property {Record<string, string>} [active_assignments]
+ *   Assignments for experiments whose configured date windows were active.
  * @property {string} [harness_version]
  * @property {Record<string, {current_stage: number}>} [continual_state]
+ */
+
+/**
+ * @typedef {Object} ExperimentInteractionCount
+ * @property {string} date
+ * @property {string} experiment_a
+ * @property {string} experiment_b
+ * @property {string} variant_a
+ * @property {string} variant_b
+ * @property {number} count
  */
 
 /**
@@ -53,6 +67,10 @@ const STATE_SOURCE_FORMAT = Symbol("experimentStateSourceFormat");
  *   Maps experiment name → variant → cumulative invocation count.
  * @property {ExperimentRunRecord[]} [runs]
  *   Per-run ledger history appended on each invocation.
+ * @property {ExperimentInteractionCount[]} [interaction_counts]
+ *   Cumulative joint assignment counts retained across run-ledger compaction.
+ * @property {Record<string, ExperimentInteractionCount>} [interactionCounts]
+ *   In-memory indexed joint assignment counts used to update the persisted totals.
  * @property {Record<string, {current_stage: number}>} [continual]
  *   Dynamic continual experiment state persisted independently of workflow configuration.
  */
@@ -161,6 +179,94 @@ function hasCounts(counts) {
   return Object.values(counts).some(variants => Object.keys(variants).length > 0);
 }
 
+function interactionCountKey(count) {
+  return JSON.stringify([count.date, count.experiment_a, count.experiment_b, count.variant_a, count.variant_b]);
+}
+
+function addRunInteractionCounts(target, timestamp, assignments) {
+  if (typeof timestamp !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(timestamp) || !isPlainObject(assignments)) {
+    return;
+  }
+  const date = timestamp.slice(0, 10);
+  const names = Object.keys(assignments)
+    .filter(name => typeof assignments[name] === "string")
+    .sort();
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const count = {
+        date,
+        experiment_a: names[i],
+        experiment_b: names[j],
+        variant_a: assignments[names[i]],
+        variant_b: assignments[names[j]],
+        count: 1,
+      };
+      const key = interactionCountKey(count);
+      if (!target[key]) target[key] = { ...count, count: 0 };
+      target[key].count++;
+    }
+  }
+}
+
+function mergeBaselineInteractionCounts(target, entries) {
+  if (!Array.isArray(entries)) throw new Error("Invalid baseline interaction counts");
+  for (const entry of entries) {
+    if (
+      !isPlainObject(entry) ||
+      typeof entry.date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(entry.date) ||
+      typeof entry.experiment_a !== "string" ||
+      typeof entry.experiment_b !== "string" ||
+      typeof entry.variant_a !== "string" ||
+      typeof entry.variant_b !== "string" ||
+      !Number.isSafeInteger(entry.count) ||
+      entry.count < 0
+    ) {
+      throw new Error("Invalid baseline interaction count entry");
+    }
+    const key = interactionCountKey(entry);
+    if (!target[key]) target[key] = { ...entry, count: 0 };
+    const total = target[key].count + entry.count;
+    if (!Number.isSafeInteger(total)) throw new Error("Invalid baseline interaction count value");
+    target[key].count = total;
+  }
+}
+
+function deriveInteractionCountsFromRuns(runs) {
+  const counts = {};
+  for (const run of runs) {
+    if (!isPlainObject(run)) continue;
+    if (run.baseline_interaction_counts !== undefined) {
+      mergeBaselineInteractionCounts(counts, run.baseline_interaction_counts);
+    }
+    const assignments = isPlainObject(run.active_assignments) ? run.active_assignments : run.assignments;
+    addRunInteractionCounts(counts, run.timestamp, assignments);
+  }
+  return counts;
+}
+
+function diffBaselineInteractionCounts(totalCounts, representedCounts) {
+  const result = [];
+  for (const [key, count] of Object.entries(totalCounts || {})) {
+    const represented = representedCounts[key]?.count || 0;
+    const delta = count.count - represented;
+    if (delta > 0) result.push({ ...count, count: delta });
+  }
+  return result;
+}
+
+function serializeInteractionCounts(counts) {
+  return Object.values(counts || {}).filter(entry => entry.count > 0);
+}
+
+function setInteractionCounts(state, counts) {
+  Object.defineProperty(state, "interactionCounts", {
+    value: counts,
+    writable: true,
+    configurable: true,
+  });
+}
+
 /**
  * Merge persisted continual stages into target without allowing stage regression.
  *
@@ -197,6 +303,11 @@ function loadState(stateFile) {
         if (!Array.isArray(parsed.runs)) {
           parsed.runs = [];
         }
+        setInteractionCounts(
+          parsed,
+          Array.isArray(parsed.interaction_counts) ? deriveInteractionCountsFromRuns([{ assignments: {}, timestamp: "", baseline_interaction_counts: parsed.interaction_counts }]) : deriveInteractionCountsFromRuns(parsed.runs)
+        );
+        delete parsed.interaction_counts;
         Object.defineProperty(parsed, STATE_SOURCE_FORMAT, { value: "json", configurable: true });
         return parsed;
       }
@@ -206,6 +317,7 @@ function loadState(stateFile) {
 
     /** @type {ExperimentState & {runs: ExperimentRunRecord[]}} */
     const state = { counts: {}, runs: [] };
+    setInteractionCounts(state, {});
     for (const event of iterateJsonlEvents(raw)) {
       if (event.type === "invalid") {
         if (event.reason === "blank") continue;
@@ -215,6 +327,10 @@ function loadState(stateFile) {
       if (entry && typeof entry.counts === "object") {
         state.counts = entry.counts;
         state.runs = Array.isArray(entry.runs) ? entry.runs.slice(-MAX_RUN_HISTORY) : [];
+        setInteractionCounts(
+          state,
+          Array.isArray(entry.interaction_counts) ? deriveInteractionCountsFromRuns([{ assignments: {}, timestamp: "", baseline_interaction_counts: entry.interaction_counts }]) : deriveInteractionCountsFromRuns(state.runs)
+        );
         continue;
       }
       if (entry && typeof entry.run_id === "string" && typeof entry.timestamp === "string" && entry.assignments && typeof entry.assignments === "object" && !Array.isArray(entry.assignments)) {
@@ -225,6 +341,11 @@ function loadState(stateFile) {
           if (!state.continual) state.continual = {};
           mergeContinualState(state.continual, entry.continual_state);
         }
+        if (entry.baseline_interaction_counts !== undefined) {
+          mergeBaselineInteractionCounts(state.interactionCounts, entry.baseline_interaction_counts);
+        }
+        const activeAssignments = isPlainObject(entry.active_assignments) ? entry.active_assignments : entry.assignments;
+        addRunInteractionCounts(state.interactionCounts, entry.timestamp, activeAssignments);
         state.runs.push(entry);
         if (state.runs.length > MAX_RUN_HISTORY) {
           state.runs = state.runs.slice(-MAX_RUN_HISTORY);
@@ -252,7 +373,9 @@ function loadState(stateFile) {
     }
     // File unreadable or invalid – start fresh.
   }
-  return { counts: {}, runs: [] };
+  const state = { counts: {}, runs: [] };
+  setInteractionCounts(state, {});
+  return state;
 }
 
 /**
@@ -276,6 +399,15 @@ function saveState(stateFile, state) {
         if (hasCounts(baselineCounts)) {
           runs[0].baseline_counts = baselineCounts;
         }
+        const baselineInteractionCounts = diffBaselineInteractionCounts(state.interactionCounts || {}, deriveInteractionCountsFromRuns(runs));
+        if (baselineInteractionCounts.length > 0) {
+          const existing = Array.isArray(runs[0].baseline_interaction_counts) ? runs[0].baseline_interaction_counts : [];
+          const merged = deriveInteractionCountsFromRuns([
+            { assignments: {}, timestamp: "", baseline_interaction_counts: existing },
+            { assignments: {}, timestamp: "", baseline_interaction_counts: baselineInteractionCounts },
+          ]);
+          runs[0].baseline_interaction_counts = serializeInteractionCounts(merged);
+        }
         fs.writeFileSync(stateFile, `${runs.map(run => JSON.stringify(run)).join("\n")}\n`, "utf8");
         Object.defineProperty(state, STATE_SOURCE_FORMAT, { value: "jsonl", configurable: true });
         return;
@@ -298,10 +430,24 @@ function saveState(stateFile, state) {
         }
         runs[0] = Object.assign({}, runs[0], { baseline_counts: mergedBaseline });
       }
+      const interactionExcess = diffBaselineInteractionCounts(state.interactionCounts || {}, deriveInteractionCountsFromRuns(runs));
+      if (interactionExcess.length > 0) {
+        const first = runs[0];
+        const existing = isPlainObject(first.baseline_interaction_counts) ? first.baseline_interaction_counts : [];
+        const mergedInteractionCounts = deriveInteractionCountsFromRuns([
+          { assignments: {}, timestamp: "", baseline_interaction_counts: existing },
+          { assignments: {}, timestamp: "", baseline_interaction_counts: interactionExcess },
+        ]);
+        runs[0] = Object.assign({}, first, {
+          baseline_interaction_counts: serializeInteractionCounts(mergedInteractionCounts),
+        });
+      }
       fs.writeFileSync(stateFile, `${runs.map(run => JSON.stringify(run)).join("\n")}\n`, "utf8");
       return;
     }
-    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n", "utf8");
+    const persistedState = { ...state, interaction_counts: serializeInteractionCounts(state.interactionCounts) };
+    delete persistedState.interactionCounts;
+    fs.writeFileSync(stateFile, JSON.stringify(persistedState, null, 2) + "\n", "utf8");
   } catch (err) {
     throw new Error(`Failed to persist experiment state ${stateFile}: ${getErrorMessage(err)}`, { cause: err });
   }
@@ -646,6 +792,8 @@ async function main() {
 
   /** @type {Record<string, string>} */
   const assignments = {};
+  /** @type {Record<string, string>} */
+  const activeAssignments = {};
   for (const name of experimentNames) {
     const cfg = configs[name];
     const variants = cfg.variants;
@@ -676,6 +824,7 @@ async function main() {
     logContinualDecision(name, cfg, variants, state, weights, selected, core);
     recordVariant(name, selected, state);
     assignments[name] = selected;
+    activeAssignments[name] = selected;
     // Expose the selected variant as a step output (individual per experiment).
     // Downstream jobs access this via needs.activation.outputs.<name>.
     core.setOutput(name, selected);
@@ -695,11 +844,16 @@ async function main() {
     if (!state.runs) {
       state.runs = [];
     }
+    if (!state.interactionCounts) {
+      setInteractionCounts(state, {});
+    }
+    addRunInteractionCounts(state.interactionCounts, timestamp, activeAssignments);
     state.runs.push({
       run_id: runId,
       timestamp,
       harness_version: process.env.GH_AW_HARNESS_VERSION || "",
       assignments: { ...assignments },
+      active_assignments: { ...activeAssignments },
       continual_state: state.continual ? structuredClone(state.continual) : undefined,
     });
     // Prune in-memory run history so summaries stay small even when state.jsonl is append-only.

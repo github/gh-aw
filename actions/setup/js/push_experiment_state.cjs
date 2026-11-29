@@ -65,6 +65,55 @@ function sortRunsByTimestamp(runs) {
   });
 }
 
+function interactionCountKey(entry) {
+  return [entry.date, entry.experiment_a, entry.experiment_b, entry.variant_a, entry.variant_b].join("\u0000");
+}
+
+function mergeInteractionCounts(target, entries) {
+  for (const entry of entries) {
+    if (
+      !isPlainObject(entry) ||
+      typeof entry.date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(entry.date) ||
+      typeof entry.experiment_a !== "string" ||
+      typeof entry.experiment_b !== "string" ||
+      typeof entry.variant_a !== "string" ||
+      typeof entry.variant_b !== "string" ||
+      !Number.isSafeInteger(entry.count) ||
+      entry.count < 0
+    ) {
+      continue;
+    }
+    const key = interactionCountKey(entry);
+    if (!target[key]) target[key] = { ...entry, count: 0 };
+    const total = target[key].count + entry.count;
+    if (Number.isSafeInteger(total)) target[key].count = total;
+  }
+}
+
+function addRunInteractionCounts(target, timestamp, assignments) {
+  if (typeof timestamp !== "string" || !isPlainObject(assignments)) return;
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return;
+  const date = parsed.toISOString().slice(0, 10);
+  const names = Object.keys(assignments)
+    .filter(name => typeof assignments[name] === "string")
+    .sort();
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const entry = {
+        date,
+        experiment_a: names[i],
+        experiment_b: names[j],
+        variant_a: assignments[names[i]],
+        variant_b: assignments[names[j]],
+        count: 1,
+      };
+      mergeInteractionCounts(target, [entry]);
+    }
+  }
+}
+
 function mergeExperimentRuns(remoteRuns, localRuns) {
   const merged = [];
   const seen = new Set();
@@ -172,6 +221,8 @@ function mergeExperimentStateJSONL(remoteContent, localContent) {
     if (merged.length > 0) {
       /** @type {Record<string, Record<string, number>>} */
       const baseline = {};
+      /** @type {Record<string, {date: string, experiment_a: string, experiment_b: string, variant_a: string, variant_b: string, count: number}>} */
+      const baselineInteractions = {};
       for (const entry of pruned) {
         if (!isPlainObject(entry)) continue;
         if (isPlainObject(entry.baseline_counts)) {
@@ -189,6 +240,11 @@ function mergeExperimentStateJSONL(remoteContent, localContent) {
             baseline[name][variant] = (baseline[name][variant] || 0) + 1;
           }
         }
+        if (Array.isArray(entry.baseline_interaction_counts)) {
+          mergeInteractionCounts(baselineInteractions, entry.baseline_interaction_counts);
+        }
+        const assignments = isPlainObject(entry.active_assignments) ? entry.active_assignments : entry.assignments;
+        addRunInteractionCounts(baselineInteractions, entry.timestamp, assignments);
       }
       if (Object.keys(baseline).length > 0) {
         const first = merged[0];
@@ -202,6 +258,16 @@ function mergeExperimentStateJSONL(remoteContent, localContent) {
           }
         }
         merged[0] = Object.assign({}, first, { baseline_counts: mergedBaseline });
+      }
+      if (Object.keys(baselineInteractions).length > 0) {
+        const first = merged[0];
+        const existing = isPlainObject(first) && Array.isArray(first.baseline_interaction_counts) ? first.baseline_interaction_counts : [];
+        const mergedInteractions = {};
+        mergeInteractionCounts(mergedInteractions, existing);
+        mergeInteractionCounts(mergedInteractions, Object.values(baselineInteractions));
+        merged[0] = Object.assign({}, first, {
+          baseline_interaction_counts: Object.values(mergedInteractions).filter(entry => entry.count > 0),
+        });
       }
     }
   }

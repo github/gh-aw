@@ -380,6 +380,32 @@ func TestAppendExperimentRunAddsAssignmentToBaseline(t *testing.T) {
 	}, state.Counts)
 }
 
+func TestParseExperimentStateJSONLPreservesCompactedInteractionCounts(t *testing.T) {
+	state := parseExperimentState([]byte(`{"run_id":"1","timestamp":"2026-01-01T10:00:00Z","assignments":{"style":"concise","planning":"shallow"},"baseline_interaction_counts":[{"date":"2025-12-31","experiment_a":"planning","experiment_b":"style","variant_a":"shallow","variant_b":"concise","count":129}]}
+{"run_id":"2","timestamp":"2026-01-02T10:00:00Z","assignments":{"style":"detailed","planning":"deep"},"active_assignments":{"style":"detailed","planning":"deep"}}`))
+
+	require.Len(t, state.BaselineInteractionCounts, 1)
+	assert.Equal(t, 129, state.BaselineInteractionCounts[0].Count)
+	assert.Len(t, state.Runs, 2)
+}
+
+func TestParseExperimentStateJSONInteractionCountsSubtractRecentRuns(t *testing.T) {
+	state := parseExperimentState([]byte(`{
+  "counts":{"style":{"concise":2},"planning":{"shallow":2}},
+  "runs":[
+    {"run_id":"1","timestamp":"2026-01-01T10:00:00Z","assignments":{"style":"concise","planning":"shallow"}},
+    {"run_id":"2","timestamp":"2026-01-02T10:00:00Z","assignments":{"style":"concise","planning":"shallow"}}
+  ],
+  "interaction_counts":[
+    {"date":"2026-01-01","experiment_a":"planning","experiment_b":"style","variant_a":"shallow","variant_b":"concise","count":5}
+  ]
+}`))
+
+	require.Len(t, state.BaselineInteractionCounts, 1)
+	assert.Equal(t, 4, state.BaselineInteractionCounts[0].Count)
+	assert.Len(t, state.Runs, 2)
+}
+
 func TestParseExperimentStateJSONLSnapshotDiscardsEarlierRuns(t *testing.T) {
 	t.Parallel()
 	state := parseExperimentState([]byte(`{"run_id":"before","timestamp":"2026-08-18T10:00:00Z","assignments":{"feature":"A"}}

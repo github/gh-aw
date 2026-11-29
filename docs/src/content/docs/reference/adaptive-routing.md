@@ -11,7 +11,7 @@ For example, if the router's pick for an issue triage workflow moves from model 
 
 ## Turn it on
 
-Add `learning: observe` (or `learning: true` for live routing learning) to the top-level `model-routing` block of a routed workflow that uses [repo-memory](/gh-aw/reference/repo-memory/):
+Add `learning: observe` (or `learning: true` for live routing learning) to the top-level `model-routing` block of a routed workflow:
 
 ```aw wrap
 ---
@@ -25,8 +25,6 @@ engine: copilot
 model: router/balanced
 model-routing:
   learning: true
-tools:
-  repo-memory: true
 safe-outputs:
   add-comment:
 ---
@@ -49,7 +47,7 @@ Learning does not enable routing or require a shortlist. If you also use `allowe
 
 ## Which workflows take part
 
-A workflow takes part when its main agent's model is chosen by AWF model routing on a Copilot, Claude, or Codex engine: `model: router`, a fixed level such as `router/balanced`, the [default routing](/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model) for workflows without a model, or a model expression that resolves to a router value. It must also enable `tools.repo-memory`, and it must not be a work-queue worker, a reusable workflow (`on: workflow_call`), or run [experiments](/gh-aw/reference/experiments/). A workflow that sets `learning: observe` itself, or through an import, fails to compile with the reason when it does not qualify; the repository default skips such workflows silently.
+A workflow takes part when its main agent's model is chosen by AWF model routing on a Copilot, Claude, or Codex engine: `model: router`, a fixed level such as `router/balanced`, the [default routing](/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model) for workflows without a model, or a model expression that resolves to a router value. It does not require `tools.repo-memory`, and it must emit a `conclusion` job to publish the unified session (workflows that use `tools.comment-memory` without `safe-outputs` omit `conclusion`; add a `safe-outputs` block to make them eligible). It must not be a work-queue worker, a reusable workflow (`on: workflow_call`), or run [experiments](/gh-aw/reference/experiments/). A workflow that sets `learning: observe` or `learning: true` itself, or through an import, fails to compile with the reason when it does not qualify; the repository default skips such workflows silently.
 
 At run time, gh-aw records only the first attempt of a run whose workflow definition comes from the default branch, so re-runs and pull request runs are not recorded. Every first attempt is recorded once the agent job has run, whether the run succeeded or failed.
 

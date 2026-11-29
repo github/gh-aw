@@ -265,10 +265,6 @@ Unprefixed safe outputs still operate on GitHub.
 
 ## Steering Issues (`steer:`)
 
-:::caution[Experimental]
-`steer` is an experimental option. `gh aw compile` emits an experimental feature warning when a workflow uses it.
-:::
-
 Set `steer: true` to create a run-scoped issue during the activation job, before the agent starts. Users can add comments containing the keyword `steer` while the run is in progress. The injected prompt identifies the exact issue and instructs the agent to read relevant user-authored comments with the GitHub MCP `issue_read` tool.
 
 When the daily AI Credits guardrail blocks agent startup, no steering issue is created. Failure reporting uses its normal existing-issue deduplication instead.

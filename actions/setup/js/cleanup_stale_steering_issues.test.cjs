@@ -102,6 +102,7 @@ describe("cleanup_stale_steering_issues", () => {
       owner: "testowner",
       repo: "testrepo",
       issue_number: 101,
+      title: "Example: completed",
       state: "closed",
       state_reason: "completed",
     });
@@ -155,7 +156,10 @@ describe("cleanup_stale_steering_issues", () => {
     expect(mockGithub.rest.issues.update).not.toHaveBeenCalled();
   });
 
-  it.each(["failure", "cancelled"])("closes stale steering issues orphaned by a %s run as not planned", async conclusion => {
+  it.each([
+    ["failure", "Example: failed"],
+    ["cancelled", "Example: cancelled"],
+  ])("closes stale steering issues orphaned by a %s run as not planned", async (conclusion, title) => {
     mockGithub.graphql.mockResolvedValueOnce({
       repository: { issues: { nodes: [{ number: 5, title: "[WIP] Orphaned run", createdAt: oldCreatedAt }], pageInfo: { hasNextPage: false, endCursor: null } } },
     });
@@ -168,7 +172,7 @@ describe("cleanup_stale_steering_issues", () => {
 
     expect(UNSUCCESSFUL_RUN_CLEANUP_COMMENT).toContain(CLEANUP_COMMENT_MARKER);
     expect(mockGithub.rest.issues.createComment).toHaveBeenCalledWith({ owner: "testowner", repo: "testrepo", issue_number: 5, body: UNSUCCESSFUL_RUN_CLEANUP_COMMENT });
-    expect(mockGithub.rest.issues.update).toHaveBeenCalledWith({ owner: "testowner", repo: "testrepo", issue_number: 5, state: "closed", state_reason: "not_planned" });
+    expect(mockGithub.rest.issues.update).toHaveBeenCalledWith({ owner: "testowner", repo: "testrepo", issue_number: 5, title, state: "closed", state_reason: "not_planned" });
     expect(mockCore.setFailed).not.toHaveBeenCalled();
   });
 

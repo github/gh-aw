@@ -93,7 +93,7 @@ func tokenUsageEntriesWithCreditDeltas(entries []TokenUsageEntry) []TokenUsageEn
 	return ordered
 }
 
-func applyTokenUsageAICEntries(summary *TokenUsageSummary, entries []TokenUsageEntry) (runningAIC float64, missingRecordCount int) {
+func applyTokenUsageAICEntries(summary *TokenUsageSummary, entries []TokenUsageEntry) (runningAIC float64, missingRecordCount, incompleteRecordCount int) {
 	for _, entry := range tokenUsageEntriesWithCreditDeltas(entries) {
 		model := entry.Model
 		if model == "" {
@@ -103,6 +103,9 @@ func applyTokenUsageAICEntries(summary *TokenUsageSummary, entries []TokenUsageE
 		reportedTotal, totalPresent, totalValid := parseOptionalNonNegativeFloat(entry.AICreditsTotal)
 		if !deltaPresent || !deltaValid || !totalPresent || !totalValid {
 			missingRecordCount++
+		}
+		if !deltaValid && !totalValid {
+			incompleteRecordCount++
 		}
 		deltaAIC := tokenUsageEntryCredits(entry)
 		if usage := summary.ByModel[model]; usage != nil {
@@ -114,12 +117,14 @@ func applyTokenUsageAICEntries(summary *TokenUsageSummary, entries []TokenUsageE
 			runningAIC += deltaAIC
 		}
 	}
-	return runningAIC, missingRecordCount
+	return runningAIC, missingRecordCount, incompleteRecordCount
 }
 
-func appendTokenUsageAICWarnings(summary *TokenUsageSummary, state tokenUsageAICFieldState, missingRecordCount int) {
-	if missingRecordCount > 0 && state.hasValidReportedFields {
+func appendTokenUsageAICWarnings(summary *TokenUsageSummary, state tokenUsageAICFieldState, missingRecordCount, incompleteRecordCount int) {
+	if incompleteRecordCount > 0 && state.hasValidReportedFields {
 		addTokenUsageWarning(summary, fmt.Sprintf("%d token usage record(s) had missing or invalid AWF-reported AI Credits fields; only reported costs are available and observed cost may be incomplete.", missingRecordCount))
+	} else if missingRecordCount > 0 && state.hasValidReportedFields {
+		addTokenUsageWarning(summary, fmt.Sprintf("%d token usage record(s) had a missing or invalid redundant AWF-reported AI Credits field; available reported costs were used.", missingRecordCount))
 	}
 	summedDeltaAIC := 0.0
 	for _, usage := range summary.ByModel {
@@ -144,10 +149,10 @@ func populateAICFromTokenUsageEntries(summary *TokenUsageSummary, entries []Toke
 			usage.AIC = 0
 		}
 	}
-	var missingRecordCount int
-	summary.TotalAIC, missingRecordCount = applyTokenUsageAICEntries(summary, entries)
+	var missingRecordCount, incompleteRecordCount int
+	summary.TotalAIC, missingRecordCount, incompleteRecordCount = applyTokenUsageAICEntries(summary, entries)
 	// Any valid reported AWF credit field, including an explicit zero, means AIC
 	// data was found and callers must not fall back to repricing other artifacts.
 	summary.AICFound = state.hasValidReportedFields || summary.TotalAIC > 0
-	appendTokenUsageAICWarnings(summary, state, missingRecordCount)
+	appendTokenUsageAICWarnings(summary, state, missingRecordCount, incompleteRecordCount)
 }

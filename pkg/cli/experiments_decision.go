@@ -31,6 +31,7 @@ const (
 	ExperimentDecisionReasonEvidenceInsufficient     ExperimentDecisionReasonCode = "evidence_insufficient"
 	ExperimentDecisionReasonUnsupportedMultiVariant  ExperimentDecisionReasonCode = "unsupported_multi_variant"
 	ExperimentDecisionReasonAnalysisUnavailable      ExperimentDecisionReasonCode = "analysis_unavailable"
+	ExperimentDecisionReasonInteractionUnderpowered  ExperimentDecisionReasonCode = "interaction_underpowered"
 )
 
 // ExperimentDecisionPolicy is the normalized deterministic policy used to interpret analysis.
@@ -63,17 +64,18 @@ type ExperimentDecisionGuardrails struct {
 
 // ExperimentDecisionResult is the stable, machine-readable deterministic recommendation.
 type ExperimentDecisionResult struct {
-	Decision       ExperimentDecision           `json:"decision"`
-	ReasonCode     ExperimentDecisionReasonCode `json:"reason_code"`
-	DecisionReason string                       `json:"reason"`
-	Control        string                       `json:"control,omitempty"`
-	Candidate      string                       `json:"candidate,omitempty"`
-	Direction      string                       `json:"direction,omitempty"`
-	Samples        map[string]int               `json:"samples,omitempty"`
-	Effect         *ExperimentDecisionEffect    `json:"effect,omitempty"`
-	Evidence       *ExperimentDecisionEvidence  `json:"evidence,omitempty"`
-	Guardrails     ExperimentDecisionGuardrails `json:"decision_guardrails"`
-	Policy         ExperimentDecisionPolicy     `json:"decision_policy"`
+	Decision              ExperimentDecision           `json:"decision"`
+	ReasonCode            ExperimentDecisionReasonCode `json:"reason_code"`
+	DecisionReason        string                       `json:"reason"`
+	Control               string                       `json:"control,omitempty"`
+	Candidate             string                       `json:"candidate,omitempty"`
+	Direction             string                       `json:"direction,omitempty"`
+	Samples               map[string]int               `json:"samples,omitempty"`
+	Effect                *ExperimentDecisionEffect    `json:"effect,omitempty"`
+	Evidence              *ExperimentDecisionEvidence  `json:"evidence,omitempty"`
+	Guardrails            ExperimentDecisionGuardrails `json:"decision_guardrails"`
+	InteractionRiskStatus string                       `json:"interaction_risk_status,omitempty"`
+	Policy                ExperimentDecisionPolicy     `json:"decision_policy"`
 }
 
 // DecideExperiment deterministically transforms an existing analysis result into a decision.
@@ -127,8 +129,7 @@ func DecideExperiment(analysis ExperimentAnalysis) ExperimentDecisionResult {
 			"candidate materially regresses the primary metric with sufficient evidence")
 	}
 	if result.Evidence.Significant && improvementMaterial {
-		return result.withDecision(ExperimentDecisionPromote, ExperimentDecisionReasonCandidateImproved,
-			"candidate materially improves the primary metric with sufficient evidence and all guardrails pass")
+		return decidePromotion(result)
 	}
 	if !result.Evidence.Significant {
 		return result.withDecision(ExperimentDecisionInconclusive, ExperimentDecisionReasonEvidenceInsufficient,
@@ -136,6 +137,19 @@ func DecideExperiment(analysis ExperimentAnalysis) ExperimentDecisionResult {
 	}
 	return result.withDecision(ExperimentDecisionInconclusive, ExperimentDecisionReasonEffectBelowThreshold,
 		"the primary metric effect does not exceed the configured practical threshold")
+}
+
+func decidePromotion(result ExperimentDecisionResult) ExperimentDecisionResult {
+	if result.InteractionRiskStatus == interactionRiskUnavailable {
+		return result.withDecision(ExperimentDecisionExtend, ExperimentDecisionReasonAnalysisUnavailable,
+			"factorial interaction analysis exceeded the configured cell budget")
+	}
+	if result.InteractionRiskStatus == interactionRiskSparseCell {
+		return result.withDecision(ExperimentDecisionExtend, ExperimentDecisionReasonInteractionUnderpowered,
+			"one or more simultaneous-experiment cells have fewer usable primary observations than min_samples")
+	}
+	return result.withDecision(ExperimentDecisionPromote, ExperimentDecisionReasonCandidateImproved,
+		"candidate materially improves the primary metric with sufficient evidence and all guardrails pass")
 }
 
 func decideGuardrails(result ExperimentDecisionResult, guardrails []GuardrailStatus) (ExperimentDecisionResult, bool) {
@@ -164,10 +178,15 @@ func newExperimentDecisionResult(analysis ExperimentAnalysis) ExperimentDecision
 	if policy.Confidence <= 0 || policy.Confidence >= 1 {
 		policy.Confidence = defaultDecisionConfidence
 	}
+	interactionStatus := analysis.InteractionRiskStatus
+	if interactionStatus == "" {
+		interactionStatus = interactionRiskStatus(analysis.Interactions, analysis.ExperimentName)
+	}
 	return ExperimentDecisionResult{
-		Direction:  analysis.MetricDirection,
-		Guardrails: ExperimentDecisionGuardrails{Configured: len(analysis.Guardrails) > 0, Passed: guardrailPassSummary(analysis.Guardrails)},
-		Policy:     policy,
+		Direction:             analysis.MetricDirection,
+		Guardrails:            ExperimentDecisionGuardrails{Configured: len(analysis.Guardrails) > 0, Passed: guardrailPassSummary(analysis.Guardrails)},
+		InteractionRiskStatus: interactionStatus,
+		Policy:                policy,
 	}
 }
 

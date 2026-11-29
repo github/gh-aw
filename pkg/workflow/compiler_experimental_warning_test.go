@@ -15,20 +15,17 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetBatchMode(batch)
 		data := &WorkflowData{
-			Features:    map[string]any{"gh-aw-detection": true},
-			LSP:         map[string]LSPServerConfig{"typescript": {}},
-			SafeOutputs: &SafeOutputsConfig{Steer: true},
+			Features: map[string]any{"gh-aw-detection": true},
+			LSP:      map[string]LSPServerConfig{"typescript": {}},
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)
-		assert.Equal(t, 2, compiler.GetWarningCount())
-		assert.Equal(t, 2, compiler.GetExperimentalWarningCount())
+		assert.Equal(t, 1, compiler.GetWarningCount())
+		assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
 		if batch {
 			assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: lsp"])
-			assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: safe-outputs steer"])
 		} else {
 			assert.Contains(t, output.String(), "Using experimental feature: lsp")
-			assert.Contains(t, output.String(), "Using experimental feature: safe-outputs steer")
 		}
 	}
 }
@@ -123,6 +120,7 @@ func TestStableSafeOutputsNoExperimentalWarning(t *testing.T) {
 				ApproveWorkflowRun: &ApproveWorkflowRunConfig{},
 				ReplaceLabel:       &ReplaceLabelConfig{},
 				UploadCodeCoverage: &UploadCodeCoverageConfig{},
+				Steer:              true,
 			},
 		}
 		var output bytes.Buffer
@@ -131,19 +129,6 @@ func TestStableSafeOutputsNoExperimentalWarning(t *testing.T) {
 		assert.Zero(t, compiler.GetWarningCount(), "batch mode: %t", batch)
 		assert.Zero(t, compiler.GetExperimentalWarningCount(), "batch mode: %t", batch)
 		assert.Empty(t, compiler.GetExperimentalFeatureUsage(), "batch mode: %t", batch)
-
-		data.SafeOutputs.Steer = true
-		compiler.emitExperimentalFeatureWarningsTo(data, &output)
-		assert.Equal(t, 1, compiler.GetWarningCount(), "batch mode: %t", batch)
-		assert.Equal(t, 1, compiler.GetExperimentalWarningCount(), "batch mode: %t", batch)
-		const warning = "Using experimental feature: safe-outputs steer"
-		if batch {
-			assert.Empty(t, output.String())
-			assert.Equal(t, map[string]int{warning: 1}, compiler.GetExperimentalFeatureUsage())
-		} else {
-			assert.Contains(t, output.String(), warning)
-			assert.Empty(t, compiler.GetExperimentalFeatureUsage())
-		}
 	}
 }
 
