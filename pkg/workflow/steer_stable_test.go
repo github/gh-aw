@@ -13,14 +13,13 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 )
 
-func TestPreCreatePullRequestExperimentalWarning(t *testing.T) {
+func TestSteerNoExperimentalWarning(t *testing.T) {
 	tests := []struct {
-		name          string
-		content       string
-		expectWarning bool
+		name    string
+		content string
 	}{
 		{
-			name: "steer enabled produces experimental warning",
+			name: "steer enabled",
 			content: `---
 on: workflow_dispatch
 engine: copilot
@@ -35,10 +34,9 @@ safe-outputs:
 
 # Test Workflow
 `,
-			expectWarning: true,
 		},
 		{
-			name: "safe-outputs without steer does not produce experimental warning",
+			name: "safe-outputs without steer",
 			content: `---
 on: workflow_dispatch
 engine: copilot
@@ -48,13 +46,12 @@ safe-outputs:
 
 # Test Workflow
 `,
-			expectWarning: false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tmpDir := testutil.TempDir(t, "pre-create-experimental-warning-test")
+			tmpDir := testutil.TempDir(t, "steer-stable-test")
 			testFile := filepath.Join(tmpDir, "test-workflow.md")
 			if err := os.WriteFile(testFile, []byte(tt.content), 0o644); err != nil {
 				t.Fatal(err)
@@ -79,19 +76,12 @@ safe-outputs:
 				return
 			}
 
-			expectedMessage := "Using experimental feature: safe-outputs steer"
-			if tt.expectWarning {
-				if !strings.Contains(stderrOutput, expectedMessage) {
-					t.Errorf("expected warning containing %q, got stderr:\n%s", expectedMessage, stderrOutput)
-				}
-				if compiler.GetWarningCount() == 0 {
-					t.Error("expected warning count > 0 but got 0")
-				}
-				return
+			const experimentalWarning = "Using experimental feature: safe-outputs steer"
+			if strings.Contains(stderrOutput, experimentalWarning) {
+				t.Errorf("did not expect warning %q, but got stderr:\n%s", experimentalWarning, stderrOutput)
 			}
-
-			if strings.Contains(stderrOutput, expectedMessage) {
-				t.Errorf("did not expect warning %q, but got stderr:\n%s", expectedMessage, stderrOutput)
+			if compiler.GetExperimentalWarningCount() != 0 {
+				t.Errorf("expected no experimental warnings but got %d", compiler.GetExperimentalWarningCount())
 			}
 		})
 	}
