@@ -12,6 +12,8 @@ import (
 )
 
 func TestMCPInspectRejectsGatewayOnlyCACertFile(t *testing.T) {
+	t.Parallel()
+
 	info, err := connectHTTPMCPServer(context.Background(), parser.RegistryMCPServerConfig{
 		BaseMCPServerConfig: types.BaseMCPServerConfig{
 			Type: "http", URL: "https://private.example", CACertFile: ".github/ca.pem",
