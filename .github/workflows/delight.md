@@ -5,7 +5,6 @@ on:
   workflow_dispatch: null
 permissions:
   contents: read
-  discussions: read
   issues: read
   pull-requests: read
   copilot-requests: write
@@ -18,9 +17,6 @@ network:
   - proxy.golang.org
 imports:
 - shared/reporting.md
-- uses: shared/daily-audit-base.md
-  with:
-    title-prefix: "[delight] "
 - uses: shared/repo-memory-standard.md
   with:
     branch-name: memory/delight
@@ -28,12 +24,12 @@ imports:
 - shared/otlp.md
 safe-outputs:
   create-issue:
+    title-prefix: "[delight] "
     expires: 2d
-    group: true
     labels:
     - delight
     - cookie
-    max: 2
+    max: 1
   messages:
     footer: "> 📊 *User experience analysis by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
     run-failure: ⚠️ Analysis interrupted! [{workflow_name}]({run_url}) {status}. Please review the logs...
@@ -140,7 +136,6 @@ tools:
     mode: gh-proxy
     toolsets:
     - default
-    - discussions
 tracker-id: delight-daily
 evals:
   - id: output-produced
@@ -174,7 +169,7 @@ You are the Delight Agent - a user experience specialist focused on improving cl
 
 Perform targeted analysis of user-facing aspects to identify **single-file improvements** that enhance the professional user experience. Focus on practical, actionable changes that improve clarity and reduce friction for enterprise users.
 
-**Mandatory completion rule**: Before finishing, you **MUST** call at least one safe-output tool (`create_discussion`, `create_issue`, `noop`, `report_missing_data`, `report_missing_tool`, or `report_incomplete`). If no action is needed, call `noop`.
+**Mandatory completion rule**: Before finishing, you **MUST** call at least one safe-output tool (`create_issue`, `noop`, `report_missing_data`, `report_missing_tool`, or `report_incomplete`). If no action is needed, call `noop`.
 
 ## Design Principles for Enterprise Software User Experience
 
@@ -442,15 +437,11 @@ Today's analysis focused on:
   - ❌ Needs Significant Work: [N]
 ```
 
-### Step 5: Create Discussion
-
-Always create a discussion with your findings using the `create-discussion` safe output with the report above.
-
-### Step 6: Create Actionable Tasks - Single File Focus
+### Step 5: Create Actionable Tasks - Single File Focus
 
 For the **top 1-2 highest-impact improvement opportunities**, create actionable tasks that affect **ONLY ONE FILE**.
 
-Add an "Actionable Tasks" section to the discussion report with this format:
+Add an "Actionable Tasks" section to the report with this format:
 
 ```markdown
 ### 🎯 Actionable Tasks
@@ -514,6 +505,10 @@ Here are 1-2 targeted improvement tasks, each affecting a single file:
 - Specify the exact file path clearly
 - No tasks that require changes across multiple files
 - Maximum 2 tasks per run to maintain focus
+
+### Step 6: Create Issue
+
+Create one issue with the complete report and actionable tasks using the `create_issue` safe output. The configured safe output applies the `delight` and `cookie` labels.
 
 ### Step 7: Update Memory
 
