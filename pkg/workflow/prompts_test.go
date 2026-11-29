@@ -645,6 +645,28 @@ func TestLayoutSpecMaintainerHasToolBudgetAwareness(t *testing.T) {
 	}
 }
 
+func TestDailyEcosystemExplorerUsesCopilotEngine(t *testing.T) {
+	repoRoot, err := findRepoRoot()
+	if err != nil {
+		t.Fatalf("Failed to find repo root: %v", err)
+	}
+	content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "daily-ecosystem-explorer.md"))
+	if err != nil {
+		t.Fatalf("Failed to read workflow file: %v", err)
+	}
+	parsed, err := parser.ExtractFrontmatterFromContent(string(content))
+	if err != nil {
+		t.Fatalf("Failed to parse workflow frontmatter: %v", err)
+	}
+	engine, ok := parsed.Frontmatter["engine"].(map[string]any)
+	if !ok || engine["id"] != "copilot" {
+		t.Fatalf("Expected daily-ecosystem-explorer to use the Copilot engine, got %v", parsed.Frontmatter["engine"])
+	}
+	if strings.Contains(string(content), "shared/langgraph.md") {
+		t.Error("daily-ecosystem-explorer must not import the experimental LangGraph engine")
+	}
+}
+
 func TestBlogWorkflowsPrepareCommittedSafeOutputBranches(t *testing.T) {
 	repoRoot, err := findRepoRoot()
 	if err != nil {
