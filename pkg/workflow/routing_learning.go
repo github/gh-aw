@@ -106,8 +106,9 @@ func (c *Compiler) shouldPrepareRoutingLearning(data *WorkflowData) bool {
 
 // routingLearningIneligibility returns why the workflow cannot keep a routing history,
 // or "" when it can: its primary model must be chosen by AWF model routing on a
-// Copilot, Claude, or Codex engine, it must not be a work-queue worker or run
-// experiments, and it must enable repo-memory.
+// Copilot, Claude, or Codex engine, it must emit a conclusion job to publish the
+// unified session, and it must not be a work-queue worker, a reusable workflow, or
+// run experiments.
 func routingLearningIneligibility(data *WorkflowData) string {
 	if !isModelRoutingEnabled(data) {
 		return "its primary model is not chosen by model routing"
@@ -129,8 +130,8 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	if id := data.WorkflowID; len(id) > 100 || strings.HasSuffix(id, ".lock") || !routingHistoryWorkflowIDPattern.MatchString(id) {
 		return fmt.Sprintf("the workflow ID %q cannot name a history branch", id)
 	}
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
-		return "tools.repo-memory is required"
+	if data.SafeOutputs == nil {
+		return "the workflow has no conclusion job to publish the run's unified session"
 	}
 	return ""
 }
@@ -178,8 +179,8 @@ func routingLearningPermissionConflict(data *WorkflowData, mode string) string {
 	return ""
 }
 
-// applyRoutingLearning resolves model-routing.learning once the routing configuration and
-// repo-memory are final.
+// applyRoutingLearning resolves model-routing.learning once the routing configuration
+// is final.
 func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 	repoConfig, err := c.loadRepoConfig()
 	if err != nil {
@@ -199,7 +200,7 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 			return nil
 		}
 		err := NewValidationError("model-routing.learning", setting.mode, "cannot record routing history: "+reason,
-			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, or Codex engine, and tools.repo-memory enabled. Remove learning or set it to false.")
+			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, or Codex engine, and a conclusion job (for example via safe-outputs). Remove learning or set it to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	mode := setting.mode

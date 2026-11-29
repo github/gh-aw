@@ -37,23 +37,23 @@ This prevents parallel execution explosions and AI resource exhaustion. See [Con
 
 ## Timeouts
 
-The agent execution step has a default timeout of 20 minutes, controlled by the top-level `timeout-minutes` field. Other jobs (custom jobs, safe-output jobs) use the GitHub Actions platform default of 360 minutes unless explicitly set. Custom runners support longer timeouts beyond the GitHub-hosted runner limit:
+The agent step defaults to 20 minutes, set by the top-level `timeout-minutes` field. Other jobs default to the platform limit of 360 minutes. Custom runners support longer timeouts:
 
 ```yaml wrap
 timeout-minutes: 120  # Apply 120-minute timeout to the agent execution step
 ```
 
-The `stop-after` field provides additional control for when workflows should stop running:
+`stop-after` limits how long a workflow can run:
 
 ```yaml wrap
 stop-after: +48h  # Stop after 48 hours from trigger
 ```
 
-This evaluates in the agent job's `if:` condition, preventing execution if the time limit is exceeded. Supports absolute dates and relative time deltas (minimum unit is hours).
+It is checked in the agent job's `if:` condition and accepts absolute dates or relative deltas (minimum unit: hours).
 
 ## Read-Only Agent Tokens
 
-Agents run with read-only permissions. All write operations (creating issues, posting comments, triggering workflows) go through the [safe outputs system](/gh-aw/reference/safe-outputs/), which provides validation, auditing, and rate limiting.
+Agents run read-only. All writes (issues, comments, workflow triggers) go through the [safe outputs system](/gh-aw/reference/safe-outputs/), which validates, audits, and rate-limits them.
 
 ```yaml wrap
 permissions:
@@ -87,16 +87,6 @@ Critical operations have hardcoded, non-disableable delays:
 - **Agent assignments**: 10-second delay between each assignment
 - **Workflow dispatches**: 5-second delay between each dispatch
 
-```javascript
-// Agent assignment delay
-await sleep(10000);  // 10 seconds
-
-// Workflow dispatch delay  
-await new Promise(resolve => setTimeout(resolve, 5000));  // 5 seconds
-```
-
-These prevent burst patterns and spread load over time.
-
 ## Manual Review Gates
 
 Require manual approval for sensitive operations using GitHub Environments:
@@ -107,11 +97,11 @@ safe-outputs:
     environment: production  # Requires approval
 ```
 
-Configure environments in repository Settings → Environments, add reviewers, then reference the environment name. Use for production dispatches, cross-repo operations, or security-sensitive actions.
+Create the environment under Settings → Environments with reviewers, then reference it. Use for production dispatches, cross-repo operations, or security-sensitive actions.
 
 ## Rate Limiting Per User
 
-`user-rate-limit` is experimental; `gh aw compile` emits an experimental feature warning when a workflow uses it. The field prevents users from triggering workflows too frequently:
+`user-rate-limit` is experimental; `gh aw compile` emits an experimental feature warning when a workflow uses it. This limits how often each user can trigger a workflow:
 
 ```yaml wrap
 user-rate-limit:
@@ -123,7 +113,7 @@ user-rate-limit:
 
 The pre-activation job checks recent runs and cancels the current run if the limit is exceeded.
 
-**Role exemptions**: By default, users with `admin`, `maintain`, or `write` roles are exempt from rate limiting. To apply rate limiting to all users including admins, set `ignored-roles: []`.
+**Role exemptions**: Users with `admin`, `maintain`, or `write` roles are exempt by default. To rate-limit everyone, set `ignored-roles: []`.
 
 ## Daily AI Credits Guardrail
 
@@ -134,25 +124,27 @@ max-daily-ai-credits: 5000  # Block new runs once this workflow
                             # exceeds 5000 AIC in the last 24 hours
 ```
 
-When a run starts and the workflow has already consumed more than the threshold in the last 24 hours, the run fails before the agent executes. The default threshold is **5000 AIC** (approximately $50 USD). Set the value to `-1` to disable the guardrail for a specific workflow.
+Runs fail before the agent starts if the workflow already exceeds the threshold in the last 24 hours. The default threshold is **5000 AIC** (approximately $50 USD). Set the value to `-1` to disable the guardrail for a specific workflow.
 
 > [!NOTE]
 > You can raise or lower the default threshold organization-wide by setting the `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS` organization variable. The per-workflow `max-daily-ai-credits` field always takes precedence.
 
-**Bypass exceptions**: The daily guardrail is automatically skipped for user-initiated and command-driven runs. This ensures the guardrail never blocks intentional user actions:
+**Bypass exceptions**: The guardrail is skipped for user-initiated and command-driven runs, so it never blocks intentional actions:
 
-- **Manual triggers**: A human-initiated `workflow_dispatch` from the GitHub UI or CLI always bypasses the guardrail.
-- **Slash commands**: Runs triggered by slash commands — whether routed through the centralized dispatcher or compiled directly into the workflow — bypass the guardrail.
-- **Label commands**: Runs triggered by label commands bypass the guardrail in the same way.
-- **Centralized invocations**: `workflow_call` and `repository_dispatch` events always bypass the guardrail; the calling workflow manages its own budget.
+- **Manual triggers**: `workflow_dispatch` runs from the GitHub UI or CLI.
+- **Slash and label commands**: Runs triggered by slash commands (direct or dispatcher-routed) or label commands.
+- **Centralized invocations**: `workflow_call` and `repository_dispatch` events. The calling workflow manages its own budget.
 
 ## GitHub API Quota Diagnostics
 
-GitHub API quota is separate from daily AI Credits. During daily AIC inspection, `quota_exhausted` means a rate-limit response or protective quota stop reports zero remaining requests; `quota_reserve` means inspection stopped at the protective reserve. `rate_limited` identifies a rate-limit response without claiming that missing quota headers mean zero. HTTP 401 is reported as `authentication_failed`; a 403 without rate-limit evidence is reported as `permission_denied`. Explicit access failures retain their authentication or permission classification even at an empty budget; a simultaneous quota guard still stops further reads.
+GitHub API quota is separate from daily AI Credits. Daily AIC inspection reports these quota classifications:
 
-Daily AIC restore failures identify the stopped read (such as `current_run`) and attempt count in logs and the step summary. Review-fetch failures in `dismiss-pull-request-review` retain the PR and review boundary. Diagnostics include validated remaining, limit, used, UTC reset and `retry_not_before` metadata when supplied by that business response; unavailable metadata is `unknown`. A precheck from another client is not authoritative for the failed request's quota.
+- `quota_exhausted`: Zero remaining requests, from a rate-limit response or protective quota stop.
+- `quota_reserve`: Inspection stopped at the protective reserve.
+- `rate_limited`: A rate-limit response. Missing quota headers do not imply zero remaining.
+- `authentication_failed` (HTTP 401) and `permission_denied` (403 without rate-limit evidence): Kept even at an empty budget.
 
-Quota-limited accounting remains unverified and blocks agent startup; it is not a measured daily credit overrun. Reset and Retry-After timestamps are earliest retry constraints, not automatic retries or guarantees of available shared installation quota. Retry-After accepts numeric delay-seconds or HTTP-date syntax; malformed, zero, and expired values still restrict retries without publishing a future deadline.
+Quota-limited accounting is unverified and blocks agent startup. It is not a measured credit overrun. Reset and Retry-After values are earliest retry times, not automatic retries. Restore failures name the stopped read (such as `current_run`) and attempt count in logs and the step summary.
 
 ## Example: Multiple Protection Layers
 
@@ -176,11 +168,11 @@ safe-outputs:
 ---
 ```
 
-This workflow combines: rate limiting (5/hour per user), concurrency control (one at a time), timeouts (60 min job, 2h workflow), manual approval (environment), and safe output limits (max 1 agent). The bot non-triggering and built-in delays provide additional protection.
+This combines rate limiting (5/hour per user), concurrency control, timeouts (60 min job, 2h workflow), manual approval, and a max-1 agent limit.
 
 ## Best Practices
 
-Start with conservative limits and increase as needed. Use environments for high-risk operations (workflow dispatches, cross-repo operations, production systems). Layer multiple controls: rate limiting with concurrency, timeouts with stop-after, safe output limits with environments. Monitor workflow runs, safe output logs, and rate limit cancellations to identify needed adjustments.
+Start with conservative limits and raise them as needed. Use environments for high-risk operations, such as production dispatches.
 
 ## Troubleshooting
 

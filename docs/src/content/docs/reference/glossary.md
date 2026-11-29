@@ -1048,7 +1048,7 @@ An experimental feature that chooses a model and reasoning effort for the main a
 
 ### Adaptive Routing (`model-routing.learning`)
 
-Set `learning: observe` under `model-routing` to record the selected model and reasoning effort, the outcome and the cost of each eligible run in [repo-memory](/gh-aw/reference/repo-memory/). Observation does not change the router's pick. A run that did not route or whose agent made no request is recorded as `no_agent` and does not count as a success or failure. Inspect results with `gh aw routing status`. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
+Set `learning: observe` under `model-routing` to record the selected model and reasoning effort, the outcome, and the cost of each eligible run on a dedicated `memory/adaptive-routing/<workflow>` branch (without requiring `tools.repo-memory`). Observation does not change the router's pick. A run that did not route or whose agent made no request is recorded as `no_agent` and does not count as a success or failure. Inspect results with `gh aw routing status`. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
 
 ### Default AI Credits Pricing (`models.default-ai-credits-pricing`)
 
