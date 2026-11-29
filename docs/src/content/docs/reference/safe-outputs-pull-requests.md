@@ -146,9 +146,19 @@ The agent's commits are packaged as a **git bundle** and uploaded as an Actions 
 
 1. Checks out the target repository at the base branch (shallow, depth 1), and fetches any additional `fetch:` refs declared in `checkout:` for that repository.
 2. Imports the bundle offline with `git bundle unbundle`. If prerequisite commits are missing, the handler fails by default. Provision the objects during authenticated checkout, or opt in to recovery with `allow-full-history-fetch: true` on that handler (see [Bundle prerequisites and history downloads](#bundle-prerequisites-and-history-downloads)).
-3. Publishes signed commits through GitHub's APIs and creates the PR. For a new branch, the first commit is created through the REST API, GitHub must verify its signature, and the branch is then created at that commit. Later commits use GraphQL `createCommitOnBranch`.
+3. Publishes signed commits through GitHub's APIs and creates the PR. By default, a new branch is created at the base commit, then commits are replayed with GraphQL `createCommitOnBranch`.
 
-The new branch appears already containing the proposed changes, rather than briefly pointing at the base commit. This avoids skipped or cancelled CI runs against the base. If GitHub does not verify the initial signature, the handler refuses to publish the branch and reports GitHub's sanitized verification reason. Whether GitHub signs REST-created commits depends on the publishing credential class. Change the branch publishing credential to one whose API-created commits GitHub verifies, such as a GitHub App installation token or the workflow `GITHUB_TOKEN`. Check handler-specific `github-token` overrides and, for fork branches, `head-github-token` or `head-github-app`: a shared `safe-outputs.github-app` does not replace them. `GITHUB_TOKEN` may not trigger follow-up CI without a separate trigger credential; see [Triggering CI](/gh-aw/reference/triggering-ci/). Maintainers can compare REST and GraphQL signing per credential class in an authorized disposable test repository with `scripts/probe-commit-signing.cjs`. Set `GITHUB_API_URL` and, if needed, `GITHUB_GRAPHQL_URL` for GitHub Enterprise Server. A cleanup warning means a temporary branch may remain; the probe exits unsuccessfully in that case.
+The default `initial-commit: graphql` restores GraphQL signing compatibility, but briefly publishes the branch at the base SHA. External CI can build that intermediate ref and overwrite the base commit's status with a skipped or cancelled result ([#76888](https://github.com/github/gh-aw/issues/76888)).
+
+Set `initial-commit: rest` to create and verify the first commit before publishing the branch, so the new branch first appears containing the proposed changes. Remaining commits still use GraphQL. This option applies only to new branches with signed commits enabled; existing branches continue to use GraphQL.
+
+```yaml wrap
+safe-outputs:
+  create-pull-request:
+    initial-commit: rest
+```
+
+In REST mode, if GitHub does not verify the initial signature, the handler refuses to publish the branch and reports GitHub's sanitized verification reason; it does not retry with GraphQL or an unsigned push. Whether GitHub signs REST-created commits depends on the publishing credential class. Use a publishing credential whose REST commits GitHub verifies. Check handler-specific `github-token` overrides and, for fork branches, `head-github-token` or `head-github-app`: a shared `safe-outputs.github-app` does not replace them. `GITHUB_TOKEN` may not trigger follow-up CI without a separate trigger credential; see [Triggering CI](/gh-aw/reference/triggering-ci/). Maintainers can compare REST and GraphQL signing per credential class in an authorized disposable test repository with `scripts/probe-commit-signing.cjs`. Set `GITHUB_API_URL` and, if needed, `GITHUB_GRAPHQL_URL` for GitHub Enterprise Server. A cleanup warning means a temporary branch may remain; the probe exits unsuccessfully in that case.
 
 If the base advances between agent start and apply, the PR can be rebased when the necessary bundle objects are available. Otherwise, missing prerequisites fail the handler unless recovery is enabled. If a non-fast-forward race occurs during the push, the job creates a fallback PR from a temporary branch so no changes are lost.
 

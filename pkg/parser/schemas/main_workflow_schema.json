@@ -8895,6 +8895,12 @@
                   ],
                   "description": "Transport format for packaging changes. \"bundle\" (default) uses git bundle. \"am\" uses git format-patch/git am. Accepts a GitHub Actions expression for reusable workflows."
                 },
+                "initial-commit": {
+                  "type": "string",
+                  "enum": ["graphql", "rest"],
+                  "default": "graphql",
+                  "description": "API used for the initial signed commit on a new pull request branch. \"graphql\" (default) creates the branch before committing with GraphQL. \"rest\" creates the commit with REST before creating the branch ref."
+                },
                 "signed-commits": {
                   "type": "boolean",
                   "description": "When true (default), signed commits are required and pushes use GitHub's createCommitOnBranch GraphQL mutation so GitHub signs them. Set to false to use git push directly for repositories that do not require signed commits; this also allows pushing merge commits that GraphQL cannot represent.",
