@@ -5,6 +5,7 @@ import (
 )
 
 func TestNewMCPInspectHTTPClient(t *testing.T) {
+	t.Parallel()
 	headers := map[string]string{"X-Test": "value"}
 	client := newMCPInspectHTTPClient(headers)
 
