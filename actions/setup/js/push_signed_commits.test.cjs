@@ -19,6 +19,7 @@ import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
 import os from "os";
+import { fileURLToPath } from "url";
 
 const require = createRequire(import.meta.url);
 
@@ -309,6 +310,7 @@ describe("push_signed_commits integration tests", () => {
   }
 
   beforeEach(() => {
+    vi.stubEnv("GH_AW_PROMPTS_DIR", fileURLToPath(new URL("../md/", import.meta.url)));
     bareDir = createBareRepo();
     workDir = createWorkingRepo(bareDir);
     capturedGraphQLCalls = [];
@@ -329,6 +331,7 @@ describe("push_signed_commits integration tests", () => {
     delete global.core;
     delete global.exec;
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
   // ──────────────────────────────────────────────────────
@@ -1234,6 +1237,7 @@ describe("push_signed_commits integration tests", () => {
       const error = await pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch: "unverified-reason", baseRef: "origin/main", cwd: workDir }).catch(err => err);
       expect(error).toBeInstanceOf(Error);
       expect(error.message).toContain(`verified=false, reason=${expected}`);
+      expect(error.message).toContain("refusing to publish branch 'unverified-reason'");
       expect(error.message).toContain("GitHub App installation token");
       expect(error.message).toContain("head-github-token or head-github-app");
       expect(error.message).toContain("may not trigger follow-up CI");
@@ -1243,6 +1247,7 @@ describe("push_signed_commits integration tests", () => {
         expect(JSON.stringify(mockCore.warning.mock.calls)).not.toContain(reason);
       }
       expect(error.message).not.toContain("signed-commits: false");
+      expect(error.message).not.toContain("merge commit");
       expect(mockCore.warning).toHaveBeenCalledWith(`pushSignedCommits: initial commit signature check: verified=false reason=${expected}`);
       expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
       expect(githubClient.graphql).not.toHaveBeenCalled();

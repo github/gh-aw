@@ -13,6 +13,7 @@ const { checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
 const { backfillCommitObjects } = require("./git_helpers.cjs");
 const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactSecrets, redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
 const { createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
@@ -111,17 +112,6 @@ class PushSignedCommitsUnsupportedShape extends Error {
     this.name = "PushSignedCommitsUnsupportedShape";
   }
 }
-
-/**
- * Recovery guidance for an initial REST-created commit that GitHub did not verify.
- * Publishing the branch at the base commit first would reintroduce the base-SHA CI race,
- * and an unsigned push would violate the signing policy, so neither is suggested.
- */
-const UNVERIFIED_INITIAL_COMMIT_GUIDANCE =
-  "Whether GitHub signs commits created through the REST Git API depends on the publishing credential class. " +
-  "Change the credential used to publish the branch to one whose API-created commits GitHub verifies, such as a GitHub App installation token " +
-  "or the workflow GITHUB_TOKEN. Check handler-specific token overrides and, for fork branches, head-github-token or head-github-app; " +
-  "a shared safe-outputs github-app does not override them. GITHUB_TOKEN may not trigger follow-up CI without a separate trigger credential.";
 
 const VERIFICATION_REASONS = new Set([
   "expired_key",
@@ -957,9 +947,7 @@ async function pushSignedCommits({
             discardClaimEffectBatch(objectBatch);
             const reason = sanitizeVerificationReason(createdCommit?.data?.verification?.reason);
             core.warning(`pushSignedCommits: initial commit signature check: verified=false reason=${reason}`);
-            throw new PushSignedCommitsPolicyViolation(
-              `${ERR_VALIDATION}: GitHub did not verify the initial commit signature (verified=false, reason=${reason}); refusing to publish branch '${branch}'. ` + UNVERIFIED_INITIAL_COMMIT_GUIDANCE
-            );
+            throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: ${renderTemplateFromFile(getPromptPath("unverified_initial_commit.md"), { reason, branch }).trimEnd()}`);
           }
           core.info(`pushSignedCommits: creating remote branch ${branch} at first signed commit ${firstOid}`);
           try {
