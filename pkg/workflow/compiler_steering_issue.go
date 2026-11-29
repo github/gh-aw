@@ -114,6 +114,24 @@ func (c *Compiler) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobN
 		return nil
 	}
 
+	stepCondition := "always()"
+	envVars := []string{
+		"          GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}\n",
+	}
+	if isWorkQueueParticipant(data) {
+		if workQueueRequiresAssignment(data) {
+			stepCondition += fmt.Sprintf(" && job.status == 'success' && steps.worker_termination.outcome == 'success' && (needs.activation.outputs.work_queue_assignment_settled == 'true' || (needs.%s.result == 'success' && needs.safe_outputs.result == 'success'))", mainJobName)
+		} else {
+			stepCondition += fmt.Sprintf(" && job.status == 'success' && needs.%s.result == 'success' && needs.safe_outputs.result == 'success'", mainJobName)
+		}
+	} else {
+		envVars = append(envVars, "          GH_AW_FAILURE_ISSUE_NUMBER: ${{ steps.handle_agent_failure.outputs.failure_issue_number }}\n")
+	}
+	envVars = append(envVars,
+		"          GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}\n",
+		"          GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}\n",
+		"          GH_AW_NEEDS: ${{ toJSON(needs) }}\n",
+	)
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:      "Complete steering issue",
 		StepID:        "complete_steering_issue",
@@ -121,13 +139,7 @@ func (c *Compiler) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobN
 		CustomToken:   token,
 		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/complete_steering_issue.cjs'); await main();",
 		ScriptFile:    "complete_steering_issue.cjs",
-		StepCondition: "always()",
-		CustomEnvVars: []string{
-			"          GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}\n",
-			"          GH_AW_FAILURE_ISSUE_NUMBER: ${{ steps.handle_agent_failure.outputs.failure_issue_number }}\n",
-			"          GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}\n",
-			"          GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}\n",
-			"          GH_AW_NEEDS: ${{ toJSON(needs) }}\n",
-		},
+		StepCondition: stepCondition,
+		CustomEnvVars: envVars,
 	})
 }
