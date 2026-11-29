@@ -59,4 +59,115 @@ function checkRoutingSaveCoverage({ state, runNumber, defaultBranch, runs, pages
   return { hasUnsaved: [...unknown].some(n => !saved.has(n)), listingIncomplete };
 }
 
-module.exports = { checkRoutingSaveCoverage, isEligibleRun, isSavedConclusion };
+const LIST_PER_PAGE = 100;
+
+/** @param {string} iso */
+const epochSeconds = iso => Math.floor(Date.parse(iso) / 1000);
+
+/**
+ * Lowest `run_number` created strictly after the listing's oldest second. Runs sharing the oldest
+ * second can spill onto the next page, so only runs strictly above it are settled by the page.
+ * @param {any[]} runs
+ */
+function settledMinRunNumber(runs) {
+  let oldest = Infinity;
+  for (const r of runs) {
+    const s = typeof r?.created_at === "string" ? epochSeconds(r.created_at) : NaN;
+    if (!Number.isFinite(s)) return Infinity;
+    if (s < oldest) oldest = s;
+  }
+  let settled = Infinity;
+  for (const r of runs) {
+    if (epochSeconds(r.created_at) > oldest && Number.isInteger(r.run_number) && r.run_number < settled) settled = r.run_number;
+  }
+  return settled;
+}
+
+/**
+ * Fetch 1 or 2 newest unfiltered pages of workflow runs (`per_page = 100`) and verify page
+ * completeness and the page 1 -> page 2 boundary against shifting or displaced rows.
+ *
+ * When `budget` is provided, each `listWorkflowRuns` call decrements `budget.remaining` before
+ * issuing the request; if the budget is exhausted before a needed page, no call is made and
+ * `pagesVerified` is false.
+ *
+ * @param {{
+ *   githubClient: any,
+ *   owner: string,
+ *   repo: string,
+ *   workflowFile: string,
+ *   needsPage2: (page1Runs: any[]) => boolean,
+ *   budget?: { remaining: number },
+ * }} options
+ * @returns {Promise<{
+ *   runs: any[],
+ *   pages: Array<{ page: number, runs: any[], total: number, reachesStart: boolean, valid: boolean }>,
+ *   pagesVerified: boolean,
+ *   reachesStart: boolean,
+ *   fetchFailed: boolean,
+ *   page2Error?: unknown,
+ * }>}
+ */
+async function fetchRecentWorkflowRuns({ githubClient, owner, repo, workflowFile, needsPage2, budget }) {
+  /**
+   * @param {number} page
+   * @returns {Promise<{ page: number, runs: any[], total: number, reachesStart: boolean, valid: boolean } | null>}
+   */
+  const fetchPage = async page => {
+    if (budget) {
+      if (budget.remaining <= 0) return null;
+      budget.remaining -= 1;
+    }
+    const res = await githubClient.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: workflowFile, per_page: LIST_PER_PAGE, page });
+    const runs = res?.data?.workflow_runs;
+    const total = res?.data?.total_count;
+    if (!Array.isArray(runs)) return null;
+    const validTotal = Number.isSafeInteger(total) && total >= 0;
+    const remaining = validTotal ? Math.max(0, total - (page - 1) * LIST_PER_PAGE) : -1;
+    const valid = validTotal && runs.length === Math.min(LIST_PER_PAGE, remaining);
+    return { page, runs, total: validTotal ? total : -1, reachesStart: valid && runs.length === remaining, valid };
+  };
+
+  const page1 = await fetchPage(1);
+  if (!page1) {
+    return { runs: [], pages: [], pagesVerified: false, reachesStart: false, fetchFailed: false };
+  }
+
+  /** @type {Array<{ page: number, runs: any[], total: number, reachesStart: boolean, valid: boolean }>} */
+  const pages = [page1];
+  let allRuns = [...page1.runs];
+  let reachesStart = page1.reachesStart;
+  let pagesVerified = page1.valid;
+  let fetchFailed = false;
+  /** @type {unknown} */
+  let page2Error;
+
+  if (!reachesStart && needsPage2(page1.runs)) {
+    /** @type {Awaited<ReturnType<typeof fetchPage>>} */
+    let page2 = null;
+    try {
+      page2 = await fetchPage(2);
+    } catch (error) {
+      // Preserve page 1 runs so visible failures still take priority over listing_failed.
+      fetchFailed = true;
+      pagesVerified = false;
+      page2Error = error;
+    }
+    if (!page2) {
+      pagesVerified = false;
+    } else {
+      const page1Nums = new Set(page1.runs.map(r => r.run_number));
+      const delta = page2.total - page1.total;
+      const combinedUnique = new Set([...page1Nums, ...page2.runs.map(r => r.run_number)]);
+      const boundaryOk = page1.valid && page2.valid && delta >= 0 && delta < LIST_PER_PAGE && combinedUnique.size === page1.runs.length + page2.runs.length - delta && (delta === 0 || page2.runs.some(r => page1Nums.has(r.run_number)));
+      if (!boundaryOk) pagesVerified = false;
+      pages.push(page2);
+      allRuns = [...allRuns, ...page2.runs];
+      reachesStart = page2.reachesStart;
+    }
+  }
+
+  return { runs: allRuns, pages, pagesVerified, reachesStart, fetchFailed, ...(page2Error !== undefined ? { page2Error } : {}) };
+}
+
+module.exports = { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber };
