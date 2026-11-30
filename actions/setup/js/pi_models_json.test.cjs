@@ -13,6 +13,8 @@ const scratchRunnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-models-json-
 process.env.RUNNER_TEMP = scratchRunnerTemp;
 
 const piModelsJson = await import("./pi_models_json.cjs");
+const { preparePiRuntime } = await import("./pi_runtime.cjs");
+const { writeUnifiedSession } = await import("./unified_session.cjs");
 const { prepareMarkdownFixtures } = await import("../../../scripts/markdown_metadata_test_adapter.cjs");
 const loadSDK = async () => ({ ModelRuntime: { create: async () => ({ getModel: () => undefined }) } });
 const { resolveProviderEndpointFromReflect } = await import("./awf_reflect.cjs");
@@ -49,7 +51,7 @@ describe("pi_models_json.cjs", () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-models-json-test-"));
     process.env.GH_AW_TMP_DIR = tmpDir;
     process.env.GH_AW_PI_MODEL_FILE = path.join(tmpDir, "pi-model");
-    process.env.GH_AW_AWF_CONFIG_PATH = path.join(tmpDir, "missing-awf-config.json");
+    process.env.GH_AW_AWF_CONFIG_PATH = path.join(tmpDir, "awf-config.json");
     delete process.env.GH_AW_PI_MODEL;
   });
 
@@ -135,7 +137,10 @@ describe("pi_models_json.cjs", () => {
       expect(piModelsJson.resolvePiModelRouting(reflect).error).toContain(error);
     });
 
-    it("writes the selected model, endpoint API, and mapped effort for Pi", async () => {
+    it.each([
+      { name: "direct selection", selected_endpoint: undefined },
+      { name: "AWF endpoint override", selected_endpoint: "/chat/completions" },
+    ])("uses endpoint-constrained AWF's selection over the Pi catalog API ($name)", async ({ selected_endpoint }) => {
       const agentDir = path.join(tmpDir, "routed-pi");
       const modelsPath = path.join(agentDir, "models.json");
       const routingModelPath = path.join(tmpDir, "routed-model");
@@ -145,6 +150,8 @@ describe("pi_models_json.cjs", () => {
       process.env.PI_CODING_AGENT_DIR = agentDir;
       process.env.GH_AW_PI_MODELS_JSON_PATH = modelsPath;
       process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = routingModelPath;
+      delete process.env.GH_AW_AWF_CONFIG_PATH;
+      fs.writeFileSync(path.join(tmpDir, "awf-config.json"), JSON.stringify({ apiProxy: { routing: { endpoints: ["/v1/messages", "/responses", "/chat/completions"] } } }));
       const messages = [];
       const reflect = {
         models_fetch_complete: true,
@@ -155,18 +162,18 @@ describe("pi_models_json.cjs", () => {
             port: 10002,
             base_url: "http://api-proxy:10002",
             models: ["gpt-5.6-sol"],
-            routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/responses"] }],
+            routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/responses", "/chat/completions"] }],
           },
         ],
         routing: {
           status: "selected",
-          selection: { provider: "github", model: "github-copilot/gpt-5.6-sol", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses" },
+          selection: { provider: "github", model: "github-copilot/gpt-5.6-sol", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses", selected_endpoint },
         },
       };
       await piModelsJson.main({
         fetchReflect: async () => ({ ok: true, reflectData: reflect }),
         loadModelsJson: () => ({ data: [] }),
-        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ api: "openai-responses" }) }) } }),
+        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ api: "openai-completions" }) }) } }),
         logger: message => messages.push(message),
       });
       const models = JSON.parse(fs.readFileSync(modelsPath, "utf8"));
@@ -175,12 +182,21 @@ describe("pi_models_json.cjs", () => {
       expect(fs.readFileSync(routingModelPath, "utf8")).toBe("gpt-5.6-sol");
       expect(JSON.parse(fs.readFileSync(path.join(agentDir, "model-routing-selection.json"), "utf8"))).toMatchObject({
         wire_model: "gpt-5.6-sol",
+        endpoint: "/responses",
         mapped_effort: "off",
+      });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+        status: "selected",
+        endpoint: "/responses",
+        selected_endpoint: "/responses",
       });
       expect(messages.join("\n")).toContain("inference routing: mode=awf-routed model=gpt-5.6-sol effort=none endpoint=/responses");
     });
 
-    it("uses the Pi catalog API rather than AWF's selected endpoint for Claude models", async () => {
+    it.each([
+      { name: "no configured constraints", config: { apiProxy: { routing: {} } }, missingConfig: false },
+      { name: "missing AWF config", config: null, missingConfig: true },
+    ])("uses the Pi catalog API with $name", async ({ config, missingConfig }) => {
       const agentDir = path.join(tmpDir, "routed-claude-pi");
       const modelsPath = path.join(agentDir, "models.json");
       process.env.GH_AW_TMP_DIR = tmpDir;
@@ -189,6 +205,7 @@ describe("pi_models_json.cjs", () => {
       process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
       process.env.PI_CODING_AGENT_DIR = agentDir;
       process.env.GH_AW_PI_MODELS_JSON_PATH = modelsPath;
+      if (config) fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify(config));
       const messages = [];
       const reflect = {
         models_fetch_complete: true,
@@ -226,11 +243,46 @@ describe("pi_models_json.cjs", () => {
       const models = JSON.parse(fs.readFileSync(modelsPath, "utf8"));
       expect(models.providers["aw-gateway"].api).toBe("anthropic-messages");
       expect(messages.join("\n")).toContain("endpoint=/v1/messages selected_endpoint=/chat/completions");
+      expect(messages.some(message => message.startsWith("warning: AWF config not found"))).toBe(missingConfig);
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
         status: "selected",
         endpoint: "/v1/messages",
         selected_endpoint: "/chat/completions",
       });
+    });
+
+    it("rejects a reflected endpoint outside the configured constraints without a Pi API override", () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      const reflect = {
+        endpoints: [
+          {
+            provider: "github",
+            configured: true,
+            models: ["routed-model"],
+            routing_models: [{ model_id: "routed-model", candidate_metadata_complete: true, supported_endpoints: ["/responses", "/chat/completions"] }],
+          },
+        ],
+        routing: { status: "selected", selection: { provider: "github", wire_model: "routed-model", endpoint: "/responses" } },
+      };
+      expect(piModelsJson.resolvePiModelRouting(reflect, undefined, ["/chat/completions"])).toEqual({
+        selection: null,
+        error: "AWF /reflect selected endpoint /responses, which is not configured in apiProxy.routing.endpoints",
+      });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+        status: "rejected",
+        failure_code: "unsupported_endpoint",
+      });
+    });
+
+    it("stops a routed launch if the AWF config cannot be parsed", async () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, "{");
+
+      await expect(piModelsJson.main({ fetchReflect: async () => ({ ok: false }) })).rejects.toThrow("Cannot read AWF config for Pi model routing");
+      expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
     });
 
     it.each([false, undefined])("rejects incomplete metadata on the selected model (%s)", candidate_metadata_complete => {
@@ -1338,6 +1390,69 @@ describe("pi_models_json.cjs", () => {
       expect(written.providers["aw-gateway"].models[0].id).toBe("claude-sonnet-5");
     });
 
+    it.each([
+      { effort: "medium", catalogReasoning: false, modelId: "claude-sonnet-5", endpoint: "/v1/messages" },
+      { effort: null, catalogReasoning: true, modelId: "claude-haiku-4.5", endpoint: "/v1/messages" },
+      { effort: "xhigh", catalogReasoning: true, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "xhigh", configuredReasoning: false },
+      { effort: "none", catalogReasoning: false, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "off" },
+    ])("applies non-routed AWF effort $effort with stale Pi capability metadata", async ({ effort, catalogReasoning, modelId, endpoint, configuredThinking, configuredReasoning }) => {
+      const agentDir = path.join(tmpDir, "pi-agent-dir");
+      process.env.GH_AW_PI_MODEL = "copilot/auto";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = agentDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_PHASE = "agent";
+      process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { reasoning: configuredReasoning }, settings: { defaultThinkingLevel: configuredThinking } });
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+      fs.mkdirSync(agentDir);
+      fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "low" }));
+
+      let request;
+      await piModelsJson.main({
+        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ reasoning: catalogReasoning }) }) } }),
+        piSupportsMax: false,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: false,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002 }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel: async (_url, init) => {
+          request = JSON.parse(String(init?.body));
+          return new Response(JSON.stringify({ status: "selected", provider: "copilot", wire_model: modelId, endpoint, effort, tier: "standard", selection_source: "tier_fallback" }));
+        },
+      });
+      expect(request).toMatchObject({ provider: "copilot" });
+      expect(request.effort_override).toBe(effort === "none" ? "none" : configuredThinking);
+
+      preparePiRuntime();
+      const models = JSON.parse(fs.readFileSync(path.join(agentDir, "models.json"), "utf8"));
+      const [gatewayModel] = models.providers["aw-gateway"].models;
+      expect(gatewayModel).toMatchObject({ id: modelId, reasoning: effort !== null });
+      const settings = JSON.parse(fs.readFileSync(path.join(agentDir, "settings.json"), "utf8"));
+      const expectedThinking = effort === "none" ? "off" : (effort ?? undefined);
+      expect(settings.defaultThinkingLevel).toBe(expectedThinking);
+      if (expectedThinking) expect(gatewayModel.thinkingLevelMap).toHaveProperty(expectedThinking, effort);
+
+      writeUnifiedSession({ rootDir: tmpDir, engine: "pi" });
+      const events = fs
+        .readFileSync(path.join(tmpDir, "usage", "aw_session.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map(JSON.parse);
+      expect(events.find(event => event.type === "model.resolution")?.data).toMatchObject({
+        engine: "pi",
+        role: "main",
+        resolved_model: modelId,
+        selection_source: "tier_fallback",
+        effort,
+      });
+    });
+
     it("preserves pre-AW-2a smoke-pi.lock.yml compatibility when mcp.json exists before pi-model, but runs selector when only settings.json exists", async () => {
       const modelFile = path.join(tmpDir, "pi-model");
       // Pre-existing settings.json from engine.extensions does NOT trigger pre-AW-2a compatibility.
@@ -1469,7 +1584,10 @@ describe("pi_models_json.cjs", () => {
       ).toThrow(/Pi model "retired-model" is not advertised/);
     });
 
-    it("honors static engine.config.model.api on routed Pi launches", async () => {
+    it.each([
+      { endpoint: "/chat/completions", rejects: false },
+      { endpoint: "/v1/messages", rejects: true },
+    ])("honors the static Pi API constraint when endpoint-constrained AWF selects $endpoint", async ({ endpoint, rejects }) => {
       process.env.GH_AW_MODEL_ROUTING = "1";
       process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
       process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
@@ -1480,6 +1598,7 @@ describe("pi_models_json.cjs", () => {
       process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { api: "openai-completions" } });
       process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "pi-routing-model");
       delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify({ apiProxy: { routing: { endpoints: ["/chat/completions"] } } }));
 
       const loadClaudeCatalogSDK = async () => ({
         ModelRuntime: {
@@ -1489,15 +1608,16 @@ describe("pi_models_json.cjs", () => {
         },
       });
 
-      await piModelsJson.main({
+      const launch = piModelsJson.main({
         loadSDK: loadClaudeCatalogSDK,
+        loadModelsJson: () => ({ data: [] }),
         fetchReflect: async () => ({
           ok: true,
           reflectData: {
             models_fetch_complete: true,
             routing: {
               status: "selected",
-              selection: { provider: "copilot", model: "github-copilot/claude-sonnet-5", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "medium" },
+              selection: { provider: "copilot", model: "github-copilot/claude-sonnet-5", wire_model: "claude-sonnet-5", endpoint, effort: "medium" },
             },
             endpoints: [
               {
@@ -1505,15 +1625,27 @@ describe("pi_models_json.cjs", () => {
                 configured: true,
                 port: 10002,
                 models: ["claude-sonnet-5"],
-                routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions"] }],
+                routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions", "/v1/messages"] }],
               },
             ],
           },
         }),
       });
 
-      const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
-      expect(written.providers["aw-gateway"].api).toBe("openai-completions");
+      const modelsPath = path.join(tmpDir, "models.json");
+      if (rejects) {
+        await expect(launch).rejects.toThrow('AWF /reflect selected endpoint /v1/messages, which conflicts with engine.config.model.api "openai-completions"');
+        expect(fs.existsSync(modelsPath)).toBe(false);
+        expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+          status: "rejected",
+          failure_code: "unsupported_endpoint",
+        });
+      } else {
+        await launch;
+        const gateway = JSON.parse(fs.readFileSync(modelsPath, "utf8")).providers["aw-gateway"];
+        expect(gateway.api).toBe("openai-completions");
+        expect(gateway.models[0].api ?? gateway.api).toBe("openai-completions");
+      }
     });
 
     it("resolves the full authored models[''] fallback list without invoking /select-model and clears stale selection", async () => {
@@ -1549,6 +1681,544 @@ describe("pi_models_json.cjs", () => {
       expect(fetchSelectModel).not.toHaveBeenCalled();
       expect(fs.readFileSync(modelFile, "utf8")).toBe("gpt-4o");
       expect(fs.existsSync(staleSelection)).toBe(false);
+    });
+
+    describe("automatic Pi sub-agents", () => {
+      const { subagentArgs } = require("./pi_subagent_extension.cjs");
+      const { collectUnifiedSession, writeUnifiedSession } = require("./unified_session.cjs");
+      const catalog = [
+        { provider: "github-copilot", id: "gpt-5.6-luna", api: "openai-responses", reasoning: true },
+        { provider: "github-copilot", id: "claude-sonnet-5", api: "openai-completions", reasoning: false, thinkingLevelMap: { high: null, xhigh: "high", max: "high" } },
+      ];
+      const sdkWithCatalog = async () => ({
+        ModelRuntime: { create: async () => ({ getModels: () => catalog, getModel: (_provider, id) => catalog.find(model => model.id === id) }) },
+      });
+      const selectedResponse = (selection = {}) => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "selected",
+          provider: "copilot",
+          wire_model: "claude-sonnet-5",
+          endpoint: "/v1/messages",
+          effort: "high",
+          tier: "standard",
+          selection_source: "tier_fallback",
+          ...selection,
+        }),
+      });
+
+      beforeEach(() => {
+        process.env.GH_AW_PI_MODEL = "copilot/gpt-5.6-luna";
+        process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+        process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+        process.env.GH_AW_LLM_PROVIDER = "github";
+        process.env.PI_CODING_AGENT_DIR = tmpDir;
+        process.env.GH_AW_PI_STAGING_DIR = path.join(tmpDir, "staged");
+        process.env.GH_AW_PI_CONFIG = "{}";
+        process.env.AWF_REFLECT_ENABLED = "1";
+        process.env.GH_AW_PI_COMMAND = path.join(tmpDir, "pi");
+        fs.writeFileSync(process.env.GH_AW_PI_COMMAND, "#!/bin/sh\nprintf '1.6.0\\n'\n", { mode: 0o700 });
+        delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+        const agentsDir = path.join(process.env.GH_AW_PI_STAGING_DIR, "agents");
+        fs.mkdirSync(agentsDir, { recursive: true });
+        writeAgentFixture(path.join(agentsDir, "helper.md"), { name: "helper", description: "Inherit parent" }, "Help.");
+        writeAgentFixture(path.join(agentsDir, "reviewer.md"), { name: "reviewer", model: "auto", description: "Review code" }, "Review.");
+      });
+
+      const runAutomatic = options =>
+        piModelsJson.main({
+          loadSDK: sdkWithCatalog,
+          loadModelsJson: () => ({ providers: {} }),
+          piSupportsMax: true,
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna", "claude-sonnet-5"] }],
+              model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+            },
+          }),
+          ...options,
+        });
+
+      it.each(["high", "xhigh", "max", "none", null])("applies AWF's endpoint and effort=%s despite stale Pi metadata or shared thinking defaults", async effort => {
+        process.env.GH_AW_PI_SUBAGENT_ARGS = '["--print","--thinking","high"]';
+        fs.writeFileSync(path.join(tmpDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "high" }));
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ effort }));
+        await runAutomatic({ fetchSelectModel });
+
+        expect(fetchSelectModel).toHaveBeenCalledTimes(1);
+        const modelsJson = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
+        const reviewerModelEntry = modelsJson.providers["aw-gateway"].models.find(entry => entry.id === "claude-sonnet-5");
+        const thinking = effort === null || effort === "none" ? "off" : effort;
+        expect(reviewerModelEntry).toMatchObject({ id: "claude-sonnet-5", api: "anthropic-messages", reasoning: effort !== null });
+        if (effort !== null) expect(reviewerModelEntry.thinkingLevelMap[thinking]).toBe(effort);
+
+        const subagents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        const helper = subagents.find(agent => agent.name === "helper");
+        const reviewer = subagents.find(agent => agent.name === "reviewer");
+        expect(helper).toMatchObject({ modelId: "gpt-5.6-luna", model: "aw-gateway/gpt-5.6-luna" });
+        expect(helper.thinking).toBeUndefined();
+        expect(reviewer).toMatchObject({ modelId: "claude-sonnet-5", model: "aw-gateway/claude-sonnet-5", selectedEndpoint: "/v1/messages", thinking });
+        const launchArgs = subagentArgs(reviewer, "/tmp/prompt.txt");
+        expect(launchArgs[launchArgs.lastIndexOf("--thinking") + 1]).toBe(thinking);
+
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        const reviewerResolution = events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer");
+        expect(reviewerResolution?.data).toEqual({
+          engine: "pi",
+          role: "reviewer",
+          configured_model: "auto",
+          resolved_model: "claude-sonnet-5",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort,
+          tier: "standard",
+          selection_source: "tier_fallback",
+        });
+      });
+
+      it("uses selector capability evidence when Pi has no model metadata and the initial discovery snapshot is incomplete", async () => {
+        await runAutomatic({
+          loadSDK,
+          fetchReflect: async () => ({ ok: true, reflectData: { models_fetch_complete: false, model_selector: { endpoint: "/select-model", method: "POST" } } }),
+          fetchSelectModel: async () => selectedResponse({ effort: "max" }),
+        });
+        const model = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models[1];
+        expect(model).toMatchObject({ id: "claude-sonnet-5", api: "anthropic-messages", reasoning: true, thinkingLevelMap: { max: "max" } });
+      });
+
+      it("shares agreeing main and child selections when capability metadata is initially unavailable", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ wire_model: "fresh-model", endpoint: "/responses", effort: "high" }));
+        await runAutomatic({
+          loadSDK,
+          fetchReflect: async () => ({ ok: true, reflectData: { models_fetch_complete: false, model_selector: { endpoint: "/select-model", method: "POST" } } }),
+          fetchSelectModel,
+        });
+        expect(fetchSelectModel).toHaveBeenCalledTimes(2);
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toHaveLength(1);
+        expect(models[0]).toMatchObject({ id: "fresh-model", reasoning: true, thinkingLevelMap: { high: "high" } });
+      });
+
+      it.each([false, true])("allows an unused catalogue mapping to change without changing the main effort (automatic main=%s)", async automatic => {
+        process.env.GH_AW_PI_MODEL = automatic ? "copilot/auto" : "copilot/claude-sonnet-5";
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "high" } });
+        const fetchSelectModel = vi.fn();
+        if (automatic) fetchSelectModel.mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions", effort: "high" }));
+        fetchSelectModel.mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }));
+        const reasoningCatalog = catalog.map(model => ({ ...model, reasoning: true, thinkingLevelMap: { high: "high", xhigh: "high" } }));
+        await runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => reasoningCatalog.find(model => model.id === id) }) },
+          }),
+          fetchSelectModel,
+        });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toHaveLength(1);
+        expect(models[0].thinkingLevelMap).toMatchObject({ xhigh: "xhigh" });
+        if (automatic) expect(models[0].thinkingLevelMap.high).toBe("high");
+      });
+
+      it.each([false, true])("uses durable SDK resume precedence only for the SDK main (sdk=%s)", async sdk => {
+        process.env.GH_AW_MODEL_ROUTING = "1";
+        process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "routing-model");
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { modelThinkingLevels: { "aw-gateway/claude-sonnet-5": "xhigh" } } });
+        process.env.GH_AW_DURABLE_STORAGE = "artifact";
+        process.env.GH_AW_DURABLE_ENGINE = "pi";
+        process.env.GH_AW_DURABLE_SESSION_DIR = path.join(tmpDir, "durable");
+        if (sdk) process.env.GH_AW_PI_DRIVER = "pi_agent_core_driver.cjs";
+        else delete process.env.GH_AW_PI_DRIVER;
+        fs.mkdirSync(process.env.GH_AW_DURABLE_SESSION_DIR);
+        fs.writeFileSync(
+          path.join(process.env.GH_AW_DURABLE_SESSION_DIR, "session.jsonl"),
+          JSON.stringify({
+            type: "session",
+            version: 3,
+            id: "00000000-0000-4000-8000-000000000001",
+            timestamp: new Date().toISOString(),
+            cwd: process.cwd(),
+          }) + "\n"
+        );
+        fs.unlinkSync(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"));
+        const reasoningCatalog = catalog.map(model => ({ ...model, reasoning: true, thinkingLevelMap: { high: "high", xhigh: "high" } }));
+        const run = runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => reasoningCatalog.find(model => model.id === id) }) },
+          }),
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              routing: { status: "selected", selection: { provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "high" } },
+              endpoints: [
+                { provider: "copilot", configured: true, port: 10002, models: ["claude-sonnet-5"], routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions"] }] },
+              ],
+              model_selector: { endpoint: "/select-model", method: "POST" },
+            },
+          }),
+          fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+        });
+        if (!sdk) {
+          await expect(run).rejects.toThrow("Pi main agent cannot share");
+          return;
+        }
+        await run;
+        const model = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models[0];
+        expect(model.thinkingLevelMap).toMatchObject({ high: "high", xhigh: "xhigh" });
+      });
+
+      it.each(["configured default", "installed default", "child arguments", "model-specific setting"])("preserves a pinned sibling's inherited effort from %s", async source => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        if (source === "configured default") process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "xhigh" } });
+        if (source === "installed default") fs.writeFileSync(path.join(tmpDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "xhigh" }));
+        if (source === "child arguments") process.env.GH_AW_PI_SUBAGENT_ARGS = '["--print","--thinking=xhigh"]';
+        if (source === "model-specific setting") process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "low", modelThinkingLevels: { "aw-gateway/claude-sonnet-5": "xhigh" } } });
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+      });
+
+      it("uses child arguments ahead of a shared thinking default when checking a pinned sibling", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "xhigh" } });
+        process.env.GH_AW_PI_SUBAGENT_ARGS = '["--thinking=low"]';
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+          fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+        });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models[1].thinkingLevelMap.xhigh).toBe("xhigh");
+      });
+
+      it("does not change fallback mappings used when Pi clamps an unsupported inherited level", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "high" } });
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+      });
+
+      it("allows unrelated mapping changes without changing a clamped pinned sibling's effort", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "high" } });
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+          fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "low" }),
+        });
+        const model = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models[1];
+        expect(model.thinkingLevelMap).toMatchObject({ high: null, xhigh: "high", low: "low" });
+      });
+
+      it.each(["claude-sonnet-5?effort=high", "sonnet?effort=high"])("does not disable a pinned or alias-resolved sibling's reasoning: %s", async model => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model }, "Help.");
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: null }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it.each(["helper", "reviewer"])("does not replace a pinned sibling's API in either fixture order (pin=%s)", async pinnedName => {
+        const autoName = pinnedName === "helper" ? "reviewer" : "helper";
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, `agents/${pinnedName}.md`), { name: pinnedName, model: "claude-sonnet-5" }, "Help.");
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, `agents/${autoName}.md`), { name: autoName, model: "auto" }, "Review.");
+        await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse() })).rejects.toThrow('requires openai-completions for "claude-sonnet-5", but its automatic sibling selected anthropic-messages');
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it("does not overwrite a pinned sibling's thinking-level mapping", async () => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5?effort=xhigh" }, "Help.");
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it.each(["xhigh", "low", undefined])("checks a main-only selection against a shared child with effort=%s", async effort => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        const agentsDir = path.join(process.env.GH_AW_PI_STAGING_DIR, "agents");
+        fs.rmSync(path.join(agentsDir, "reviewer.md"));
+        writeAgentFixture(path.join(agentsDir, "helper.md"), { name: "helper", model: effort ? `claude-sonnet-5?effort=${effort}` : undefined }, "Help.");
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }));
+        const launch = runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+          fetchSelectModel,
+        });
+        if (effort === "xhigh") {
+          await expect(launch).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+          expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        } else {
+          await launch;
+          const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+          expect(models).toHaveLength(1);
+          expect(models[0].thinkingLevelMap.xhigh).toBe("xhigh");
+        }
+        expect(fetchSelectModel).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        [{ endpoint: "/v1/messages" }, "shared aw-gateway entry uses openai-responses"],
+        [{ endpoint: "/responses", effort: null }, "incompatible reasoning settings"],
+      ])("rejects a child selection conflicting with the parent's model entry: %j", async (selection, message) => {
+        await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse({ wire_model: "gpt-5.6-luna", ...selection }) })).rejects.toThrow(message);
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        expect(events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer")).toBeUndefined();
+      });
+
+      it("reselects only the conflicting child and publishes its final choice", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/claude-sonnet-5";
+        const agentsDir = path.join(process.env.GH_AW_PI_STAGING_DIR, "agents");
+        writeAgentFixture(path.join(agentsDir, "reviewer.md"), { name: "reviewer", model: "auto?effort=high" }, "Review.");
+        writeAgentFixture(path.join(agentsDir, "writer.md"), { name: "writer", model: "claude-haiku-4.5" }, "Write.");
+        const models = ["claude-sonnet-5", "claude-haiku-4.5", "claude-opus-4.8", "disabled-model"];
+        const fetchReflect = async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [
+              { provider: "anthropic", configured: true, models: ["other-provider-model"] },
+              { provider: "copilot", configured: true, port: 10002, models, routing_models: [{ model_id: "disabled-model", automatic_selection_eligible: false }] },
+            ],
+            model_selector: { endpoint: "/select-model", method: "POST" },
+          },
+        });
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse())
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "claude-haiku-4.5" }))
+          .mockImplementationOnce(async () => {
+            const records = JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "model-resolution.json"), "utf8"));
+            expect(records.find(record => record.role === "reviewer")).toBeUndefined();
+            return selectedResponse({ wire_model: "claude-opus-4.8", tier: "premium" });
+          });
+        await runAutomatic({
+          fetchReflect,
+          fetchSelectModel,
+          piSupportsMax: false,
+          loadSDK: async () => ({
+            ModelRuntime: {
+              create: async () => ({
+                getModel: (_provider, id) => (id === "claude-haiku-4.5" ? { id, api: "openai-completions", reasoning: false } : catalog.find(model => model.id === id)),
+              }),
+            },
+          }),
+        });
+
+        const requests = fetchSelectModel.mock.calls.map(([, request]) => JSON.parse(request.body));
+        expect(requests[0]).toMatchObject({ provider: "copilot", supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"], effort_override: "high" });
+        expect(requests).toEqual([requests[0], { ...requests[0], candidate_models: ["claude-haiku-4.5", "claude-opus-4.8"] }, { ...requests[0], candidate_models: ["claude-opus-4.8"] }]);
+        const gateway = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"];
+        expect(gateway.api).toBe("openai-completions");
+        expect(gateway.models).toMatchObject([
+          { id: "claude-sonnet-5", reasoning: false },
+          { id: "claude-opus-4.8", api: "anthropic-messages", reasoning: true, thinkingLevelMap: { high: "high" } },
+          { id: "claude-haiku-4.5", api: "openai-completions", reasoning: false },
+        ]);
+        const subagents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(subagents).toMatchObject([
+          { name: "helper", model: "aw-gateway/claude-sonnet-5" },
+          { name: "reviewer", model: "aw-gateway/claude-opus-4.8", selectedEndpoint: "/v1/messages", thinking: "high" },
+          { name: "writer", model: "aw-gateway/claude-haiku-4.5" },
+        ]);
+
+        writeUnifiedSession({ rootDir: tmpDir, engine: "pi" });
+        const events = fs
+          .readFileSync(path.join(tmpDir, "usage", "aw_session.jsonl"), "utf8")
+          .trim()
+          .split("\n")
+          .map(line => JSON.parse(line));
+        const reviewerResolutions = events.filter(event => event.type === "model.resolution" && event.data?.role === "reviewer");
+        expect(reviewerResolutions.map(event => event.data)).toEqual([
+          {
+            engine: "pi",
+            role: "reviewer",
+            configured_model: "auto?effort=high",
+            resolved_model: "claude-opus-4.8",
+            provider: "copilot",
+            status: "resolved",
+            cause: null,
+            effort: "high",
+            tier: "premium",
+            selection_source: "tier_fallback",
+          },
+        ]);
+      });
+
+      it("refreshes an incomplete discovery snapshot once and uses it to check a pinned sibling", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        const model_selector = { endpoint: "/select-model", method: "POST" };
+        const fetchReflect = vi
+          .fn()
+          .mockResolvedValueOnce({ ok: true, reflectData: { models_fetch_complete: false, model_selector } })
+          .mockResolvedValueOnce({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              model_selector,
+              endpoints: [
+                {
+                  provider: "copilot",
+                  configured: true,
+                  models: ["gpt-5.6-luna", "claude-sonnet-5"],
+                  routing_models: [{ model_id: "claude-sonnet-5", supported_reasoning_efforts: [] }],
+                },
+              ],
+            },
+          });
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses" }))
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
+          .mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions", effort: null }));
+        await runAutomatic({
+          fetchReflect,
+          fetchSelectModel,
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+        });
+        expect(fetchReflect).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetchSelectModel.mock.calls[2][1].body).candidate_models).toEqual(["claude-sonnet-5"]);
+        const agents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(agents.find(agent => agent.name === "helper")).toMatchObject({ modelId: "claude-sonnet-5" });
+        expect(agents.find(agent => agent.name === "reviewer")).toMatchObject({ modelId: "claude-sonnet-5", thinking: "off" });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models.find(model => model.id === "claude-sonnet-5")).toMatchObject({ api: "openai-completions", reasoning: false });
+      });
+
+      it("keeps the original conflict when AWF has no eligible alternative", async () => {
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
+          .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }) });
+        await expect(runAutomatic({ fetchSelectModel })).rejects.toThrow('Pi sub-agent "reviewer" cannot share "gpt-5.6-luna" with incompatible reasoning settings');
+        expect(fetchSelectModel).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetchSelectModel.mock.calls[1][1].body).candidate_models).toEqual(["claude-sonnet-5"]);
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        const reviewerResolution = events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer");
+        expect(reviewerResolution?.data).toMatchObject({ resolved_model: null, status: "failed", cause: "no_eligible_candidate" });
+      });
+
+      it("keeps the initial child choice when refreshed capabilities show it can share a pin", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        const model_selector = { endpoint: "/select-model", method: "POST" };
+        const fetchReflect = vi
+          .fn()
+          .mockResolvedValueOnce({ ok: true, reflectData: { models_fetch_complete: false, model_selector } })
+          .mockResolvedValueOnce({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              model_selector,
+              endpoints: [
+                {
+                  provider: "copilot",
+                  configured: true,
+                  models: ["gpt-5.6-luna", "claude-sonnet-5"],
+                  routing_models: [{ model_id: "claude-sonnet-5", supported_reasoning_efforts: ["high"] }],
+                },
+              ],
+            },
+          });
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses" }))
+          .mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions" }));
+        await runAutomatic({ fetchReflect, fetchSelectModel });
+        expect(fetchReflect).toHaveBeenCalledTimes(2);
+        expect(fetchSelectModel).toHaveBeenCalledTimes(2);
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models.find(model => model.id === "claude-sonnet-5")).toMatchObject({ api: "openai-completions", reasoning: true, thinkingLevelMap: { high: "high" } });
+      });
+
+      it("retains a namespaced candidate beyond AWF's 64-pattern request limit", async () => {
+        const namespacedId = "vendor/review-model";
+        const alternatives = [...Array.from({ length: 64 }, (_, i) => `review-model-${i + 1}`), namespacedId];
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
+          .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }) })
+          .mockResolvedValueOnce(selectedResponse({ wire_model: namespacedId, effort: null }));
+        await runAutomatic({
+          fetchSelectModel,
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna", ...alternatives] }],
+              model_selector: { endpoint: "/select-model", method: "POST" },
+            },
+          }),
+        });
+        expect(fetchSelectModel.mock.calls.map(([, request]) => JSON.parse(request.body).candidate_models)).toEqual([undefined, alternatives.slice(0, 64), alternatives.slice(64)]);
+        const agents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(agents.find(agent => agent.name === "reviewer")).toMatchObject({ modelId: namespacedId, model: `aw-gateway/${namespacedId}` });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toContainEqual(expect.objectContaining({ id: namespacedId, api: "anthropic-messages" }));
+      });
+
+      it("shares a compatible parent model entry without dropping either child's selected thinking level", async () => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "auto" }, "Help.");
+        const selection = { wire_model: "gpt-5.6-luna", endpoint: "/responses" };
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ ...selection, effort: "xhigh" }))
+          .mockResolvedValueOnce(selectedResponse({ ...selection, effort: "max" }));
+        await runAutomatic({ fetchSelectModel });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toHaveLength(1);
+        expect(models[0]).toMatchObject({ id: "gpt-5.6-luna", reasoning: true, thinkingLevelMap: { xhigh: "xhigh", max: "max" } });
+      });
+
+      it.each([
+        [{ endpoint: "/responses" }, "shared aw-gateway entry"],
+        [{ effort: null }, "incompatible reasoning settings"],
+      ])("rejects incompatible shared model selections: %j", async (second, message) => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "auto" }, "Help.");
+        const fetchSelectModel = vi.fn().mockResolvedValueOnce(selectedResponse()).mockResolvedValueOnce(selectedResponse(second));
+        await expect(runAutomatic({ fetchSelectModel })).rejects.toThrow(message);
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it("passes the configured API constraint to the child selector", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { api: "openai-responses" } });
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ endpoint: "/responses" }));
+        await runAutomatic({ fetchSelectModel });
+        expect(JSON.parse(fetchSelectModel.mock.calls[0][1].body).endpoints).toEqual(["/responses"]);
+      });
     });
   });
 });

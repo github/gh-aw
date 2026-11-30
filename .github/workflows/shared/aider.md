@@ -905,7 +905,7 @@ Import this file and set `engine: id: aider` to use it:
 ```yaml
 engine:
   id: aider
-model: copilot/auto
+model: copilot/claude-haiku-5.5
 imports:
   - shared/aider.md
 ```

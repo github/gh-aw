@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -251,6 +252,103 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 	require.NotContains(t, values, hash("description: __GH_AW_EXPR_TEST__"))
 	require.Equal(t, map[string]any{"tools": []any{"Read"}}, values[hash("{description: Imported text, tools: [Read]}")])
 	require.NotContains(t, values, hash("description: Custom directory"))
+}
+
+func TestRepositoryArtifactMetadataGitIgnore(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "agents")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	write := func(name, model string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("---\nmodel: "+model+"\n---\nBody\n"), 0o600))
+	}
+	write("ignored agent.md", "ignored")
+	write("untracked\nagent.md", "untracked")
+	write("tracked.md", "tracked")
+
+	scan := func() string {
+		t.Helper()
+		var found strings.Builder
+		scanRepositoryArtifactMetadata(context.Background(), root, func(content, kind string) {
+			require.Equal(t, "artifact", kind)
+			found.WriteString(content)
+		})
+		return found.String()
+	}
+	require.Contains(t, scan(), "model: ignored", "non-Git directories retain existing behavior")
+
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+	}
+	git("init", "-q")
+	git("add", ".github/agents/tracked.md")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".github/agents/ignored agent.md\n.github/agents/tracked.md\n"), 0o600))
+	found := scan()
+	require.NotContains(t, found, "model: ignored")
+	require.Contains(t, found, "model: untracked")
+	require.Contains(t, found, "model: tracked")
+}
+
+func TestIgnoredArtifactPathsHonorsCancellation(t *testing.T) {
+	root := t.TempDir()
+	agents := filepath.Join(root, ".github", "agents")
+	require.NoError(t, os.MkdirAll(agents, 0o755))
+	agent := filepath.Join(agents, "ignored.md")
+	require.NoError(t, os.WriteFile(agent, []byte("---\nmodel: small\n---\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".github/agents/ignored.md\n"), 0o600))
+	command := exec.Command("git", "-C", root, "init", "-q")
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.Empty(t, ignoredArtifactPaths(ctx, root, []string{agent}))
+}
+
+func TestCompileIgnoresRestoredInlineAgent(t *testing.T) {
+	root := t.TempDir()
+	workflows := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(filepath.Join(workflows, "shared"), 0o755))
+	git := exec.Command("git", "-C", root, "init", "-q")
+	output, err := git.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+	agent := "---\nname: reviewer\ndescription: Reviews a change.\nmodel: small\n---\nReview the change.\n"
+	require.NoError(t, os.WriteFile(filepath.Join(workflows, "shared", "reviewer.md"), []byte("---\ndescription: Reviewer\n---\n\n## agent: `reviewer`\n\n"+agent), 0o600))
+	sources := map[string]string{
+		"plain":      "---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\nSummarize the repository.\n",
+		"with-agent": "---\non: workflow_dispatch\nstrict: false\nengine: copilot\nimports:\n  - shared/reviewer.md\n---\nAsk the reviewer to review.\n",
+	}
+	compile := func(name string) string {
+		t.Helper()
+		source := filepath.Join(workflows, name+".md")
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(source)
+		require.NoError(t, err)
+		result, err := compiler.CompileToYAML(data, source)
+		require.NoError(t, err)
+		var header strings.Builder
+		require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))
+		return header.String() + result
+	}
+	before := make(map[string]string)
+	for name, content := range sources {
+		require.NoError(t, os.WriteFile(filepath.Join(workflows, name+".md"), []byte(content), 0o600))
+		before[name] = compile(name)
+	}
+	require.Contains(t, before["plain"], `"agent_metadata":{}`)
+	require.Contains(t, before["with-agent"], `"agent_metadata":{`)
+	require.Contains(t, before["with-agent"], `"model":"small"`)
+	agentDir := filepath.Join(root, ".github", "agents")
+	require.NoError(t, os.MkdirAll(agentDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(agentDir, "reviewer.agent.md"), []byte(agent), 0o600))
+	require.NotEqual(t, before["plain"], compile("plain"), "an unignored agent must still appear in the lock")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte("/.github/agents/reviewer.agent.md\n"), 0o600))
+	for name := range sources {
+		require.Equal(t, before[name], compile(name), "restored inline agent must not change the compiled lock")
+	}
 }
 
 func TestCompilerMarkdownMetadataDelimiterForms(t *testing.T) {

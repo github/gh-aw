@@ -112,7 +112,7 @@ execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-l
 						out, code = run(nil, "bash", stageScript, "stage", resultDir)
 						require.Zero(t, code, out)
 					}
-					cmd := buildThreatDetectCommand("true", &ThreatDetectionConfig{}, topology == "arc")
+					cmd := buildThreatDetectCommand("true", &ThreatDetectionConfig{}, topology == "arc", false)
 					cmd = strings.ReplaceAll(cmd, "/tmp/gh-aw/threat-detection/detection_result.json", shellEscapeArg(dest))
 					cmd = strings.ReplaceAll(cmd, "/tmp/gh-aw/threat-detection-inputs", shellEscapeArg(inputDir))
 					extra := []string{"SCENARIO=" + scenario, "HAS_PATCH=" + strconv.FormatBool(scenario == "unstaged-patch"), "GH_AW_DETECTION_CONTINUE_ON_ERROR=true"}

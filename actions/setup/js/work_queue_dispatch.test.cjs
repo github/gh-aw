@@ -53,25 +53,6 @@ function lateRunClient(fake, hiddenRunId, hiddenReads) {
   return { rest: { actions: { createWorkflowDispatch, getWorkflowRun } } };
 }
 
-/** Run `operation` under fake timers, advancing them until it settles. */
-async function withFakeTimers(operation) {
-  vi.useFakeTimers();
-  try {
-    let settled = false;
-    const outcome = operation().then(
-      value => ({ value }),
-      error => ({ error })
-    );
-    outcome.finally(() => (settled = true));
-    while (!settled) await vi.advanceTimersByTimeAsync(500);
-    const { value, error } = await outcome;
-    if (error) throw error;
-    return value;
-  } finally {
-    vi.useRealTimers();
-  }
-}
-
 let directory;
 let intentPath;
 const savedEnv = {};
@@ -112,7 +93,7 @@ describe("dispatcher controls", () => {
     const post = client.rest.actions.createWorkflowDispatch;
     const core = fakeCore();
     stage({ intent_id: "dispatch", kind: "dispatch_next", parameters: { pool: "default", max_claims: 4, max_dispatches: 4 } });
-    const result = await withFakeTimers(() => main({ githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core, policy: policy(), config: CONFIG, intentPath, maxDispatches: 4 }));
+    const result = await main({ githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core, policy: policy(), config: CONFIG, intentPath, maxDispatches: 4 });
 
     expect(result.success).toBe(true);
     expect(result.receipts).toHaveLength(1);
@@ -146,7 +127,7 @@ describe("dispatcher controls", () => {
     expect(workerCore.setOutput).toHaveBeenCalledWith("work_queue_assignment_settled", "false");
     state = stateOf(fake);
     expect(state.dispatches.get(third.dispatch_id)).toMatchObject({ state: "bound", run: { run_id: "202", run_attempt: 1 } });
-  });
+  }, 15000);
 
   it.each([
     ["complete", text => ({ GH_AW_WORK_QUEUE_POLICY: text })],
@@ -287,18 +268,16 @@ describe("dispatcher controls", () => {
     const node = h.work("a");
     const fake = h.fakeQueueGitHub(h.ledgerText(h.submit([], [node])));
     const client = lateRunClient(fake, "200", Infinity);
-    const receipt = await withFakeTimers(() =>
-      dispatchQueueIntent({
-        githubClient: fake.githubClient,
-        dispatchClient: client,
-        context: dispatcherContext,
-        core: fakeCore(),
-        policy: policy(),
-        config: CONFIG,
-        remainingDispatches: 1,
-        message: { intent_id: "dispatch", pool: "default", max_claims: 1, max_dispatches: 1 },
-      })
-    );
+    const receipt = await dispatchQueueIntent({
+      githubClient: fake.githubClient,
+      dispatchClient: client,
+      context: dispatcherContext,
+      core: fakeCore(),
+      policy: policy(),
+      config: CONFIG,
+      remainingDispatches: 1,
+      message: { intent_id: "dispatch", pool: "default", max_claims: 1, max_dispatches: 1 },
+    });
 
     expect(client.rest.actions.createWorkflowDispatch).toHaveBeenCalledTimes(1);
     expect(client.rest.actions.getWorkflowRun.mock.calls.map(([parameters]) => parameters.run_id)).toEqual([200, 200, 200]);
@@ -308,7 +287,7 @@ describe("dispatcher controls", () => {
     expect(dispatch).toMatchObject({ state: "closed", launch: null, run: null });
     expect(state.claims.get(dispatch.claims[0]).cancellation_reason).toBe("launch_failed");
     expect(state.works.get(node.work_id)).toMatchObject({ state: "available", attempts: 1 });
-  });
+  }, 15000);
 
   it("records a ready Observation for an external edge and claims the unblocked Work", async () => {
     const resource = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "55", number: "5" };

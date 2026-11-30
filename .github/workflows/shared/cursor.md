@@ -23,16 +23,7 @@ engine:
         - .cursor/
     network:
       defaults:
-        - host.docker.internal
-        - github.com
-        - raw.githubusercontent.com
-        - api.github.com
-        - objects.githubusercontent.com
-        - downloads.cursor.com
-        - api2.cursor.sh
-        - agentn.global.api5.cursor.sh
-      provider-domains:
-        cursor: api2.cursor.sh
+        - gh-aw-native-engine
     execution:
       command-name: cursor-agent
       args:
@@ -342,6 +333,9 @@ imports:
 Configure the `CURSOR_API_KEY` GitHub Actions secret with an API key from the
 Cursor dashboard. Cursor serves the selected model through its own API, so this
 engine does not use universal provider routing.
+
+Cursor requires direct inference and CLI download access. Add
+`network: { allowed: [cursor-vendor] }` to the importing workflow.
 
 The Linux x64 and arm64 archives are pinned to `2026.10.14-941492e`, the
 distribution selected by the [official installer](https://cursor.com/install)

@@ -326,9 +326,14 @@ function getAWFRoutingModelMatches(reflectData, wireModel) {
   return matches;
 }
 
+/** @param {unknown} model @returns {model is string} */
+function isValidAWFWireModel(model) {
+  return typeof model === "string" && model.length <= 128 && /^[A-Za-z0-9._/:@-]+$/.test(model);
+}
+
 function recordAWFModelRoutingOutcome(outcome, env = process.env, filePath = path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "agent", "awf-routing-outcome.json")) {
   if (env.GH_AW_MODEL_ROUTING !== "1" || !outcome || !["selected", "failed", "rejected"].includes(outcome.status)) return false;
-  const wireModel = typeof outcome.wire_model === "string" && outcome.wire_model.length <= 128 && /^[A-Za-z0-9._/:@-]+$/.test(outcome.wire_model) ? outcome.wire_model : "";
+  const wireModel = isValidAWFWireModel(outcome.wire_model) ? outcome.wire_model : "";
   if (outcome.status === "selected" && !wireModel) return false;
   const endpoint = ROUTING_ENDPOINTS.includes(outcome.endpoint) ? outcome.endpoint : "";
   const selectedEndpoint = ROUTING_ENDPOINTS.includes(outcome.selected_endpoint) ? outcome.selected_endpoint : "";
@@ -400,16 +405,18 @@ function hasAWFModelSelector(reflectData) {
 }
 
 /**
- * Shared main-agent gate for non-routed AWF POST /select-model calls:
+ * Shared gate for non-routed AWF POST /select-model calls:
  * requires sandboxed AWF /reflect advertising /select-model, enabled model catalog,
- * and main-agent phase (excluding detection/evals, which remain scoped to AW-2b).
+ * and an agent or detection phase (excluding evals and other phases).
  * @param {any} reflectData
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {boolean}
  */
 function canUseAWFMainModelSelector(reflectData, env = process.env) {
-  const phase = String(env.GH_AW_PHASE || "").trim();
-  if (phase && phase !== "agent") return false;
+  const phase = String(env.GH_AW_PHASE || "")
+    .trim()
+    .toLowerCase();
+  if (phase && phase !== "agent" && phase !== "detection") return false;
   return env.AWF_REFLECT_ENABLED === "1" && !isModelCatalogDisabled(env) && hasAWFModelSelector(reflectData);
 }
 
@@ -482,17 +489,17 @@ function isAutoAliasShadowed(aliasMap) {
 
 /**
  * Detect whether a configured model string represents an unshadowed automatic selection
- * (`""`, `auto`, `copilot/auto`, `github-copilot/auto`, `github/auto`, or `<engineProvider>/auto`,
- * with optional `?effort=...` parameter).
+ * (`""` when `allowEmpty !== false`, `auto`, `copilot/auto`, `github-copilot/auto`,
+ * `github/auto`, or `<engineProvider>/auto`, with optional `?effort=...` parameter).
  * @param {string|null|undefined} configuredModel
- * @param {{ aliasMap?: Record<string, string[]>|null, engineProvider?: string }} [options]
+ * @param {{ aliasMap?: Record<string, string[]>|null, engineProvider?: string, allowEmpty?: boolean }} [options]
  * @returns {{ configuredModel: string, providerPrefix: string, effortOverride: string|null } | null}
  */
 function parseAutomaticModelSelector(configuredModel, options = {}) {
   const raw = String(configuredModel || "").trim();
   const aliasMap = options.aliasMap || null;
   if (!raw) {
-    if (hasAuthoredDefaultAlias(aliasMap)) return null;
+    if (options.allowEmpty === false || hasAuthoredDefaultAlias(aliasMap)) return null;
     return { configuredModel: "", providerPrefix: "", effortOverride: null };
   }
   const { base, params } = splitModelIdentifier(raw);
@@ -529,6 +536,8 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  *   wireApi?: string,
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
+ *   candidateModels?: string[] | null,
+ *   supportedEfforts?: readonly string[],
  * }} options
  * @returns {{ provider: string, endpoints: string[], candidate_models: string[] | null, supported_efforts: string[] }}
  */
@@ -555,7 +564,7 @@ function getAWFSelectorConstraints(options) {
     supportedEfforts = options.piSupportsMax === false ? PI_PRE_1_3_SUPPORTED_EFFORTS : ROUTING_REASONING_EFFORTS;
   } else if (engine !== "codex") {
     // Copilot (CLI or SDK)
-    if (options.driver === "sdk" && provider === "anthropic") {
+    if ((options.driver === "sdk" && provider === "anthropic") || (options.driver === "cli" && wireApi === "messages")) {
       endpoints = ["/v1/messages"];
     } else if (wireApi === "responses") {
       endpoints = ["/responses"];
@@ -567,32 +576,37 @@ function getAWFSelectorConstraints(options) {
   return {
     provider,
     endpoints,
-    candidate_models: candidateModels,
-    supported_efforts: [...supportedEfforts],
+    candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels,
+    supported_efforts: [...(options.supportedEfforts ?? supportedEfforts)],
   };
 }
 
 /**
  * Call AWF's read-only POST /select-model endpoint using the shared launch-constraint contract.
- * Records unified main-agent model-resolution provenance on `selected`, `no_eligible_candidate`,
- * and `catalog_unavailable`. Returns `{ status: "unsupported_provider" }` so callers can route
- * unsupported providers through compatibility branches; throws `ModelAliasResolutionError` on
- * terminal `no_eligible_candidate` or `catalog_unavailable`.
+ * Agent-phase calls record unified model-resolution provenance under `role` (default
+ * `"main"`) on `selected`, `no_eligible_candidate`, and `catalog_unavailable`. Detection calls
+ * default to role `"detection"` without writing main-agent provenance. A `record` callback
+ * can defer writing the record until the selection has been applied. Returns
+ * `{ status: "unsupported_provider" }` for compatibility branches; throws
+ * `ModelAliasResolutionError` on terminal `no_eligible_candidate` or `catalog_unavailable`.
  *
  * @param {{
  *   engine: string,
+ *   role?: string,
  *   driver?: "cli" | "sdk" | string,
  *   provider: string,
  *   wireApi?: string,
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
+ *   candidateModels?: string[] | null,
+ *   supportedEfforts?: readonly string[],
  *   effortOverride?: string | null,
  *   allowNoEffort?: boolean,
  *   objective?: string | null,
  *   configuredModel?: string,
  *   reflectData: any,
  *   env?: NodeJS.ProcessEnv,
- *   record?: boolean,
+ *   record?: boolean | ((record: Parameters<typeof recordModelResolution>[0]) => void),
  *   logger?: (msg: string) => void,
  *   fetchImpl?: typeof fetch,
  *   reflectUrl?: string,
@@ -606,7 +620,10 @@ function getAWFSelectorConstraints(options) {
 async function selectModelFromAWF(options) {
   const logger = options.logger ?? (() => {});
   const env = options.env || process.env;
-  const role = "main";
+  const phase = String(env.GH_AW_PHASE || "")
+    .trim()
+    .toLowerCase();
+  const role = options.role ?? (phase === "detection" ? "detection" : "main");
   const configuredModel = String(options.configuredModel || "").trim();
   const constraints = getAWFSelectorConstraints(options);
   const rawEffortOverride = typeof options.effortOverride === "string" ? options.effortOverride.trim().toLowerCase() : "";
@@ -635,9 +652,10 @@ async function selectModelFromAWF(options) {
   }
 
   const recordOutcome = (/** @type {any} */ fields) => {
-    if (options.record !== false) {
-      recordModelResolution({ engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields }, env);
-    }
+    if (options.record === false) return;
+    const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields };
+    if (typeof options.record === "function") options.record(record);
+    else recordModelResolution(record, env);
   };
 
   const url = getAWFModelSelectorURL(options.reflectData, options.reflectUrl || AWF_API_PROXY_REFLECT_URL);
@@ -703,7 +721,13 @@ async function selectModelFromAWF(options) {
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: selectedProvider });
   }
   if (effort !== null && !constraints.supported_efforts.includes(effort)) {
-    throw new Error(`AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`);
+    const detail = `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`;
+    if (!options.supportedEfforts) throw new Error(detail);
+    logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
+    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "no_eligible_candidate" });
+    const error = new ModelAliasResolutionError(configuredModel || "auto", "no_eligible_candidate", { provider: selectedProvider });
+    error.message = `${error.message} ${detail}`;
+    throw error;
   }
   const mapped = mapAWFRoutingEffort(options.engine, effort);
   if (mapped.error) {
@@ -761,5 +785,6 @@ module.exports = {
   getAWFRoutingModel,
   getAWFRoutingModelAmbiguityError,
   isModelAvailableInReflectData,
+  isValidAWFWireModel,
   recordAWFModelRoutingOutcome,
 };

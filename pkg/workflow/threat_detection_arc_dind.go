@@ -8,6 +8,19 @@ import (
 
 const threatDetectionRWMount = constants.ThreatDetectionDir + ":" + constants.ThreatDetectionDir + ":rw"
 
+func buildPublishImportedDetectionStep() []string {
+	return []string{
+		"      - name: Validate and publish imported detector report\n",
+		"        id: detection_collect\n",
+		"        if: always() && steps.detection_staging_reset.outcome == 'success' && steps.detection_agentic_execution.outcome == 'success'\n",
+		"        continue-on-error: true\n",
+		"        env:\n",
+		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
+		"        run: |\n",
+		`          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "` + detectorCandidateDir + `/report.json" ` + constants.ThreatDetectionInputDir + ` ` + constants.ThreatDetectionResultPath + "\n",
+	}
+}
+
 // The external detector adds this mount to its synthetic workflow data. Keep
 // its ARC mount out of shellJoinArgs: RUNNER_TEMP must expand on the runner,
 // rather than becoming a literal directory name in a single-quoted argument.

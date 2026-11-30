@@ -423,12 +423,12 @@ function extractCreatedItemFromResult(type, result) {
   if (result.success === false || result.staged === true || result.skipped === true || result.deferred === true || result.cancelled === true || result.deferred_manifest === true || result.delegated === true) return null;
 
   // Normalize URL from different result shapes (present for creation types)
-  const url = result.url || result.projectUrl || result.html_url || result.pull_request_url || result.review_url || result.issue_url;
-  const number = result.number ?? result.pull_request_number ?? result.prNumber ?? result.issue_number ?? result.itemNumber;
+  const url = result.reply_url || result.url || result.projectUrl || result.html_url || result.pull_request_url || result.review_url || result.issue_url || result.autofixUrl || result.commentUrl;
+  const number = result.number ?? result.pull_request_number ?? result.prNumber ?? result.issue_number ?? result.itemNumber ?? result.alertNumber;
   const repo = result.repo || result._repo;
   const connector = typeof result.connector === "string" && result.connector ? result.connector : undefined;
   const provider = result.provider || result.metadata?.provider || connector || "github";
-  const id = result.id ?? result.commentId ?? result.comment_id ?? result.review_id ?? result.issue_id;
+  const id = result.reply_id ?? result.id ?? result.commentId ?? result.comment_id ?? result.review_id ?? result.issue_id ?? result.status_update_id;
   const identifier = result.identifier ?? result.issue_key;
   // result.target may be a scalar provider-specific identifier (e.g. Linear issue key "ENG-123")
   // rather than a structured object. Normalize it to a provider-neutral object so downstream

@@ -182,6 +182,9 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		detectionDir := rewriteArcDindPath(constants.ThreatDetectionDir)
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:rw"`, detectionDir, detectionDir)
 	}
+	if config.WorkflowData != nil && config.WorkflowData.importedDetectorCandidate {
+		expandableArgs += ` --mount "` + detectorCandidateDir + `:` + detectorCandidateDir + `:rw"`
+	}
 	if !isCloudHypervisor && !isNVXRuntime(config.WorkflowData) && config.WorkflowData != nil && usesSafeOutputsArtifactStaging(config.WorkflowData.SafeOutputs) {
 		stagingDir := SafeOutputsUploadArtifactsDir
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:rw"`, stagingDir, stagingDir)
@@ -721,7 +724,11 @@ func appendEnvAndMountArgs(config AWFCommandConfig, firewallConfig *FirewallConf
 		awfHelpersLog.Printf("Skipping --exclude-env: AWF version %q is older than minimum %s", getAWFImageTag(firewallConfig), constants.AWFExcludeEnvMinVersion)
 	}
 	if !isCloudHypervisorRuntime(config.WorkflowData) && !isNVXRuntime(config.WorkflowData) {
-		awfArgs = append(awfArgs, "--mount", constants.DefaultTmpGhAwMount)
+		mount := constants.DefaultTmpGhAwMount
+		if config.WorkflowData != nil && config.WorkflowData.importedDetectorCandidate {
+			mount = constants.TmpGhAwDir + ":" + constants.TmpGhAwDir + ":ro"
+		}
+		awfArgs = append(awfArgs, "--mount", mount)
 	}
 	return appendCustomMountArgs(config.WorkflowData, agentConfig, awfArgs)
 }

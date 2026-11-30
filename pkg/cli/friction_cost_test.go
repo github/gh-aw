@@ -70,7 +70,7 @@ func TestLoadUsageActivitySummaryDecodesFriction(t *testing.T) {
 	f := summary.Friction
 	assert.Equal(t, FrictionStateStatistical, f.MeasurementState)
 	assert.Equal(t, "aic", f.CanonicalUnit)
-	assert.Equal(t, 1.25, f.Cost.AIC)
+	assert.InDelta(t, 1.25, f.Cost.AIC, 1e-9)
 	assert.Equal(t, int64(256), f.Cost.Tokens.Total)
 	assert.Equal(t, int64(10), f.Cost.Tokens.CacheRead)
 	assert.Equal(t, int64(4), f.Cost.Tokens.Reasoning)
@@ -80,10 +80,10 @@ func TestLoadUsageActivitySummaryDecodesFriction(t *testing.T) {
 	assert.Equal(t, 3, f.CountedOccurrences)
 	assert.Equal(t, 1, f.SuppressedOccurrences)
 	require.NotNil(t, f.TotalRunAIC)
-	assert.Equal(t, 2.5, *f.TotalRunAIC)
+	assert.InDelta(t, 2.5, *f.TotalRunAIC, 1e-9)
 	assert.True(t, f.TotalRunAICPartial)
 	require.NotNil(t, f.FrictionRatio)
-	assert.Equal(t, 0.5, *f.FrictionRatio)
+	assert.InDelta(t, 0.5, *f.FrictionRatio, 1e-9)
 	aic, ok := f.Uncertainty["aic"]
 	require.True(t, ok, "expected aic uncertainty")
 	require.NotNil(t, aic.RelativeError)

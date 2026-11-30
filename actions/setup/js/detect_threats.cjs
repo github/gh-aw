@@ -46,14 +46,14 @@ function envTurns() {
 function readLaunch(file) {
   const launch = JSON.parse(fs.readFileSync(file, "utf8"));
   if (!launch || typeof launch.command !== "string" || !launch.command.trim()) throw new Error("The launch descriptor requires an executable command");
-  if (!["copilot", "claude", "codex"].includes(launch.convention)) throw new Error("Expected a copilot, claude, or codex launch convention");
+  if (!["copilot", "claude", "codex", "imported"].includes(launch.convention)) throw new Error("Expected a supported launch convention");
   if (launch.args !== undefined && (!Array.isArray(launch.args) || !launch.args.every(arg => typeof arg === "string"))) throw new Error("Launch args must be an array of strings");
   if (launch.mode !== undefined && !["direct", "harness"].includes(launch.mode)) throw new Error("Expected direct or harness launch mode");
   return launch;
 }
 
 function parseOptions(args) {
-  const names = ["launch-config", "workflow-name", "workflow-description", "custom-prompt", "custom-prompt-file", "prompt-template", "retries", "max-turns", "engine-timeout", "output", "full-output"];
+  const names = ["launch-config", "workflow-name", "workflow-description", "custom-prompt", "custom-prompt-file", "prompt-template", "retries", "max-turns", "engine-timeout", "output", "full-output", "candidate"];
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: Object.fromEntries(names.map(name => [name, { type: "string" }])) });
   if (positionals.length !== 1 || !values["launch-config"]) throw new Error("Expected --launch-config <trusted JSON file> and one artifacts directory");
   let timeoutMs = 300000;
@@ -65,6 +65,7 @@ function parseOptions(args) {
     }
   }
   const output = values.output ?? "";
+  if (values.candidate && (output || values["full-output"])) throw new Error("Candidate and publication destinations are mutually exclusive");
   const { dir, name, ext } = path.parse(output);
   const conventionalFull = output ? path.join(dir, `${name}_full${ext}`) : "";
   const fullOutput = values["full-output"] ?? conventionalFull;
@@ -86,6 +87,7 @@ function parseOptions(args) {
     maxTurns: intOption(values["max-turns"], envTurns()),
     output,
     fullOutput,
+    candidate: values.candidate,
   };
 }
 
@@ -154,6 +156,14 @@ async function detect(opts, signal) {
             ? `\n\nYour previous verdict was rejected as structurally ineligible: ${err.message}\nRe-analyze the artifacts and run threat_detection_result again, keeping any category you can still support.`
             : "\n\nYour previous response did not record a verdict. Run threat_detection_result with all three boolean flags. For findings, write reasons to $THREAT_DETECTION_REASONS_FILE and use --reasons-file.";
       }
+      if (result && opts.launch.convention === "imported" && (run.error || run.timedOut || run.cancelled || run.exitCode !== 0)) {
+        result = undefined;
+        correction = "\n\nYour previous process did not complete successfully after recording its report. Re-analyze the artifacts, record a corrected report, and exit successfully.";
+      }
+      if (result && opts.candidate) {
+        writeResult(opts.candidate, result);
+        return { reason: "candidate_recorded", code: 0 };
+      }
       if (result) return publish(opts, result, warnings);
       if (signal.aborted) return { reason: "cancelled", code: 2 };
       if (run.timedOut) return { reason: "engine_timeout", code: 2 };
@@ -191,3 +201,5 @@ if (require.main === module)
   main(process.argv.slice(2)).then(code => {
     process.exitCode = code;
   });
+
+module.exports = { publish };

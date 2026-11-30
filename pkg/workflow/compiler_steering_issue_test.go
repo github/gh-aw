@@ -48,7 +48,14 @@ func TestBuildConclusionJobReusesAndCompletesSteeringIssue(t *testing.T) {
 	steps := strings.Join(job.Steps, "")
 	assert.Contains(t, steps, "GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}")
 	assert.Contains(t, steps, "complete_steering_issue.cjs")
+	assert.Contains(t, steps, "GH_AW_SAFE_OUTPUTS_DIR: /tmp/gh-aw")
 	assert.Contains(t, steps, "GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}")
+	assert.Contains(t, steps, "GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}")
+	manifestDownload := strings.Index(steps, "id: download-safe-outputs-manifest")
+	completionStep := strings.Index(steps, "id: complete_steering_issue")
+	require.NotEqual(t, -1, manifestDownload)
+	require.NotEqual(t, -1, completionStep)
+	assert.Less(t, manifestDownload, completionStep)
 	assert.Contains(t, job.If, "needs.activation.outputs.steering_issue_number")
 	assert.Contains(t, job.Permissions, "issues: write")
 }
@@ -80,6 +87,14 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 			require.Contains(t, steps, "complete_steering_issue.cjs")
 			require.Contains(t, steps, "GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}")
 			require.Contains(t, steps, "GH_AW_NEEDS: ${{ toJSON(needs) }}")
+			require.Contains(t, steps, "GH_AW_SAFE_OUTPUTS_DIR: /tmp/gh-aw")
+			require.Contains(t, steps, "GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}")
+			require.Contains(t, steps, "GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}")
+			manifestDownload := strings.Index(steps, "id: download-safe-outputs-manifest")
+			completionStep := strings.Index(steps, "id: complete_steering_issue")
+			require.NotEqual(t, -1, manifestDownload)
+			require.NotEqual(t, -1, completionStep)
+			require.Less(t, manifestDownload, completionStep)
 			require.NotContains(t, steps, "steps.handle_agent_failure.outputs")
 			require.NotContains(t, steps, "id: handle_agent_failure")
 			require.NotContains(t, steps, "id: report_failed_jobs")
@@ -91,7 +106,9 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 			}
 			if tc.termination {
 				require.Contains(t, steps, "steps.worker_termination.outcome == 'success'")
-				require.Less(t, strings.Index(steps, "id: worker_termination"), strings.Index(steps, "id: complete_steering_issue"))
+				terminationStep := strings.Index(steps, "id: worker_termination")
+				require.NotEqual(t, -1, terminationStep)
+				require.Less(t, terminationStep, completionStep)
 			} else {
 				require.NotContains(t, steps, "steps.worker_termination.outcome")
 			}
