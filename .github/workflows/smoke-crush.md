@@ -20,7 +20,7 @@ permissions:
   pull-requests: read
   copilot-requests: write
 name: Smoke Crush
-model: copilot/auto
+model: copilot/gpt-5.6-luna
 engine:
   id: crush
 max-turn-cache-misses: 15
