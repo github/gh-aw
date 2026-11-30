@@ -70,8 +70,8 @@ func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *Work
 	case "pi":
 		if data != nil && data.EngineConfig != nil {
 			version := strings.TrimSpace(data.EngineConfig.Version)
-			if version != "" && !strings.EqualFold(version, "latest") && !isExpression(version) &&
-				!versionAtLeast(version, string(constants.DefaultPiVersion), "1.3.0") {
+			if version != "" && !strings.EqualFold(version, "latest") &&
+				(isExpression(version) || !versionAtLeast(version, string(constants.DefaultPiVersion), "1.3.0")) {
 				return []string{"none", "minimal", "low", "medium", "high", "xhigh"}
 			}
 		}

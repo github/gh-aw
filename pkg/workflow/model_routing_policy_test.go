@@ -394,6 +394,7 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 		}{
 			{version: "1.0.0", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
 			{version: "1.2.9", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "${{ inputs.pi_version }}", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
 			{version: "1.3.0", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
 		} {
 			t.Run(tc.version, func(t *testing.T) {

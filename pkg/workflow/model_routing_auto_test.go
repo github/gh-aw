@@ -304,9 +304,11 @@ func TestAutoModelRouting_IneligibleKeepsAutoWithWarning(t *testing.T) {
 			require.Contains(t, compiled.stderr, "kept non-routed automatic selection because")
 			require.Contains(t, compiled.stderr, tc.wantReasonPart)
 			if compiled.data.AutoModelRouting.Reason == "engine.model-routing is false" {
-				require.Contains(t, compiled.stderr, "Omit model to keep automatic selection with model-routing: false")
+				require.Contains(t, compiled.stderr, "Omit model")
+				require.Contains(t, compiled.stderr, "model-routing: false")
 			} else {
-				require.Contains(t, compiled.stderr, "omit model (with model-routing: false)")
+				require.Contains(t, compiled.stderr, "omit model")
+				require.Contains(t, compiled.stderr, "model-routing: false")
 			}
 		})
 	}

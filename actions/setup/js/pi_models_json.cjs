@@ -39,7 +39,7 @@ const path = require("path");
 const { fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
-const { loadPiSDK, nativePiProvider, parsePiConfig, piSupportsMaxThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
+const { findPiDoubleDash, loadPiSDK, nativePiProvider, parsePiConfig, PI_VALUE_FLAGS, piSupportsMaxThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
 const {
   buildProviderCatalog,
@@ -216,6 +216,41 @@ function loadPiAwfConfig(env = process.env) {
   }
 }
 
+const PI_THINKING_SUFFIX_RE = /^(.*):(off|none|minimal|low|medium|high|xhigh|max)$/i;
+
+/**
+ * Extract an explicit Pi CLI `--model` / `-m` argument from `GH_AW_PI_ARGS`, separating
+ * Pi's optional `:<thinking>` suffix so model ID validation and effort stay accurate.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {{ model: string, thinking: string | null } | null}
+ */
+function extractPiCLIModelOverride(env = process.env) {
+  if (!env.GH_AW_PI_ARGS) return null;
+  try {
+    const args = JSON.parse(env.GH_AW_PI_ARGS);
+    if (!Array.isArray(args)) return null;
+    const stopIndex = findPiDoubleDash(args);
+    const limit = stopIndex >= 0 ? stopIndex : args.length;
+    let raw = "";
+    for (let i = 0; i < limit; i++) {
+      const arg = args[i];
+      if ((arg === "--model" || arg === "-m") && i + 1 < limit) raw = String(args[++i] || "").trim();
+      else if (typeof arg === "string" && arg.startsWith("--model=")) raw = arg.slice("--model=".length).trim();
+      else if (typeof arg === "string" && arg.startsWith("-m=")) raw = arg.slice("-m=".length).trim();
+      else if (PI_VALUE_FLAGS.has(arg) && i + 1 < limit) i++;
+    }
+    if (!raw) return null;
+    const match = PI_THINKING_SUFFIX_RE.exec(raw);
+    if (match && match[1].trim()) {
+      return { model: match[1].trim(), thinking: match[2].toLowerCase() };
+    }
+    return { model: raw, thinking: null };
+  } catch {
+    // Ignore invalid JSON; pi_runtime.cjs validates GH_AW_PI_ARGS.
+  }
+  return null;
+}
+
 /**
  * Extract an explicit Pi CLI `--thinking` argument from `GH_AW_PI_ARGS`, if present.
  * @param {NodeJS.ProcessEnv} [env]
@@ -226,11 +261,17 @@ function extractPiCLIThinkingOverride(env = process.env) {
   try {
     const args = JSON.parse(env.GH_AW_PI_ARGS);
     if (!Array.isArray(args)) return null;
-    for (let i = 0; i < args.length; i++) {
-      if (args[i] === "--") break;
-      if (args[i] === "--thinking" && i + 1 < args.length) return String(args[++i] || "").trim() || null;
-      if (typeof args[i] === "string" && args[i].startsWith("--thinking=")) return args[i].slice("--thinking=".length).trim() || null;
+    const stopIndex = findPiDoubleDash(args);
+    const limit = stopIndex >= 0 ? stopIndex : args.length;
+    /** @type {string | null} */
+    let thinking = null;
+    for (let i = 0; i < limit; i++) {
+      const arg = args[i];
+      if (arg === "--thinking" && i + 1 < limit) thinking = String(args[++i] || "").trim() || null;
+      else if (typeof arg === "string" && arg.startsWith("--thinking=")) thinking = arg.slice("--thinking=".length).trim() || null;
+      else if (PI_VALUE_FLAGS.has(arg) && i + 1 < limit) i++;
     }
+    return thinking;
   } catch {
     // Ignore invalid JSON; pi_runtime.cjs validates GH_AW_PI_ARGS.
   }
@@ -507,7 +548,8 @@ async function main(options = {}) {
       return null;
     }
   };
-  const configuredModelForResolution = routingRequired ? modelId : configuredModel || modelId;
+  const cliModelOverride = !routingRequired ? extractPiCLIModelOverride(process.env) : null;
+  const configuredModelForResolution = routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId;
   /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string } | null} */
   let tierSelection = null;
   let preAW2aLock = false;
@@ -528,9 +570,11 @@ async function main(options = {}) {
       if (!attempt.resolved) {
         const refreshed = await refetchReflectData();
         if (refreshed) {
-          reflectData = refreshed;
-          const retry = resolveDefault(reflectData);
-          attempt = attempt.reason === "model_unavailable" && !retry.resolved ? attempt : retry;
+          const retry = resolveDefault(refreshed);
+          if (retry.resolved || attempt.reason !== "model_unavailable") {
+            reflectData = refreshed;
+            attempt = retry;
+          }
         }
       }
       if (!attempt.resolved) {
@@ -538,8 +582,10 @@ async function main(options = {}) {
         const singlePin = defaultEntries.length === 1 ? String(defaultEntries[0] || "").trim() : "";
         const singleParts = singlePin ? splitModelIdentifier(singlePin) : null;
         const singleSlash = singleParts ? singleParts.base.indexOf("/") : -1;
+        const singlePrefix = singleParts && singleSlash > 0 ? singleParts.base.slice(0, singleSlash) : "";
         const singleKey = singleParts ? (singleSlash >= 0 ? singleParts.base.slice(singleSlash + 1) : singleParts.base) : "";
-        const isConcretePin = Boolean(singleKey && !singleKey.includes("*") && !Object.prototype.hasOwnProperty.call(aliasMap, singleKey));
+        const providerMatches = !singlePrefix || canonicalModelProvider(singlePrefix) === canonicalModelProvider(provider);
+        const isConcretePin = Boolean(singleKey && providerMatches && !singleKey.includes("*") && !Object.prototype.hasOwnProperty.call(aliasMap, singleKey));
         if (attempt.reason === "model_unavailable" && isConcretePin && singleParts) {
           // Hand an unlisted single concrete default pin to the main-model recovery validator below.
           modelId = singleKey + (singleParts.params.toString() ? `?${singleParts.params.toString()}` : "");
@@ -557,16 +603,19 @@ async function main(options = {}) {
     } else {
       const autoMatch = catalogDisabled ? null : parseAutomaticModelSelector(configuredModelForResolution, { aliasMap, engineProvider: provider });
       // Pre-AW-2a locks (such as smoke-pi.lock.yml) run pi_runtime.cjs before pi_models_json.cjs
-      // and launch `pi --model aw-gateway/auto`, so settings.json already exists while pi-model does not.
-      preAW2aLock = Boolean(autoMatch) && fs.existsSync(path.join(agentDir, "settings.json")) && !fs.existsSync(modelFile);
+      // and launch `pi --model aw-gateway/auto`. Check mcp.json (written specifically by
+      // pi_runtime.cjs, not by engine.extensions which may create settings.json beforehand).
+      preAW2aLock = Boolean(autoMatch) && fs.existsSync(path.join(agentDir, "mcp.json")) && !fs.existsSync(modelFile);
+      let usedUnsupportedOpenAIFallback = false;
       if (!preAW2aLock && autoMatch && canUseAWFMainModelSelector(reflectData, process.env)) {
-        const cliThinking = extractPiCLIThinkingOverride(process.env);
+        const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
         const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
-        const effortOverride = cliThinking || settingsThinking || autoMatch.effortOverride || null;
+        const effortOverride = standaloneCliThinking || cliModelOverride?.thinking || settingsThinking || autoMatch.effortOverride || null;
         const piSupportsMax = options.piSupportsMax !== undefined ? options.piSupportsMax : piSupportsMaxThinkingLevel();
+        const effectiveSelectorProvider = autoMatch.providerPrefix || provider;
         const selected = await selectModelFromAWF({
           engine: "pi",
-          provider: autoMatch.providerPrefix || provider,
+          provider: effectiveSelectorProvider,
           piModelApi: overrides.api,
           piSupportsMax,
           effortOverride,
@@ -579,16 +628,17 @@ async function main(options = {}) {
           modelId = selected.selection.wire_model;
           tierSelection = {
             wire_model: modelId,
-            mapped_effort: !cliThinking && !settingsThinking ? selected.mappedEffort : null,
+            mapped_effort: !standaloneCliThinking && (!settingsThinking || Boolean(cliModelOverride?.thinking)) ? selected.mappedEffort : null,
             endpoint: selected.selection.endpoint,
           };
-        } else if (selected.status === "unsupported_provider" && autoMatch.providerPrefix === "openai") {
+        } else if (selected.status === "unsupported_provider" && canonicalModelProvider(effectiveSelectorProvider) === "openai") {
           // Restore legacy concrete OpenAI default when AWF rejects a custom OpenAI-compatible target.
           modelId = "gpt-5.4";
+          usedUnsupportedOpenAIFallback = true;
           logger("model selector: OpenAI target is unsupported by /select-model; falling back to legacy default gpt-5.4");
         }
       }
-      if (!tierSelection && !(autoMatch && modelId === "gpt-5.4")) {
+      if (!tierSelection && !usedUnsupportedOpenAIFallback) {
         // Compatibility branch (concrete pins, shadowed aliases, engine.model-catalog: false,
         // older AWF without /select-model, pre-AW-2a locks, or unsupported_provider).
         const resolution = await resolveEngineModel({
@@ -644,7 +694,9 @@ async function main(options = {}) {
   }
   if (!routingRequired && !preAW2aLock) {
     fs.mkdirSync(path.dirname(modelFile), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(modelFile, modelId, { encoding: "utf8", mode: 0o600 });
+    const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
+    const launchSuffix = !standaloneCliThinking && cliModelOverride?.thinking ? `:${tierSelection?.mapped_effort || cliModelOverride.thinking}` : "";
+    fs.writeFileSync(modelFile, `${modelId}${launchSuffix}`, { encoding: "utf8", mode: 0o600 });
   }
   const { baseUrl, source } = resolveGatewayBaseUrl({ provider, fallbackPort, reflectData, logger });
   logger(`resolved gateway baseUrl=${baseUrl} (source=${source}, provider=${provider}, fallbackPort=${fallbackPort})`);

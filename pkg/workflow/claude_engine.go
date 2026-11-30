@@ -602,6 +602,10 @@ func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) 
 			env[constants.EnvVarModelEvalsClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelEvalsClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		} else if phase == runPhaseDetection || isDetectionRun(workflowData) {
 			env[constants.EnvVarModelDetectionClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelDetectionClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
+		} else if isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
+			(workflowData.EngineConfig == nil || !workflowData.EngineConfig.ModelCatalogDisabled) &&
+			len(workflowData.ModelMappings[""]) == 0 {
+			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpressionEmptyFallback(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude)
 		} else {
 			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		}

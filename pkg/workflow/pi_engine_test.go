@@ -492,6 +492,32 @@ func TestFilterPiArgs(t *testing.T) {
 		filtered := filterPiArgs([]string{"--model", "fixed-model", "--thinking=high", "--custom-flag", "value"}, true)
 		assert.Equal(t, []string{"--custom-flag", "value"}, filtered)
 	})
+
+	t.Run("keeps managed flags before real double-dash after unknown boolean flags and handles short value aliases", func(t *testing.T) {
+		// --config and --mode do not consume `--` in Pi 1.6.0; -xt and -t do.
+		assert.Equal(t, 1, findPiDoubleDash([]string{"--config", "--", "message"}))
+		assert.Equal(t, 1, findPiDoubleDash([]string{"--mode", "--", "message"}))
+		assert.Equal(t, -1, findPiDoubleDash([]string{"-xt", "--", "--model", "gpt-4o"}))
+		assert.Equal(t, -1, findPiDoubleDash([]string{"-t", "--", "--model", "gpt-4o"}))
+		assert.Equal(t, []string{"-xt", "--"}, stripPiModelFlags([]string{"-xt", "--", "--model", "gpt-4o"}))
+
+		engine := NewPiEngine()
+		steps := engine.GetExecutionSteps(&WorkflowData{
+			Name:  "test-pi-config-double-dash",
+			Model: "copilot/gpt-5.4",
+			EngineConfig: &EngineConfig{
+				ID:   "pi",
+				Args: []string{"--config", "--", "message"},
+			},
+			ParsedTools: NewTools(map[string]any{}),
+		}, "/tmp/gh-aw/agent-stdio.log")
+		require.NotEmpty(t, steps)
+		stepText := strings.Join(steps[0], "\n")
+		modelIdx := strings.Index(stepText, "--model ")
+		sepIdx := strings.Index(stepText, " -- message")
+		require.Greater(t, modelIdx, -1)
+		require.Greater(t, sepIdx, modelIdx, "managed --model and extensions must appear before `-- message`")
+	})
 }
 
 func TestResolvePiGatewaySecretEnvVar(t *testing.T) {

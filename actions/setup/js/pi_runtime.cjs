@@ -12,6 +12,47 @@ const { openPiDurableSession } = require("./durable_native_session.cjs");
 
 const DEFAULT_AGENT_DIR = "/tmp/gh-aw/pi-agent-dir";
 const DEFAULT_SESSION_DIR = "/tmp/gh-aw/agent/pi-sessions";
+// Pi 1.6.0 CLI options and short aliases that unconditionally consume the next token
+// as a value (even if it is `--` or starts with `-`), matching dist/cli/args.js.
+const PI_VALUE_FLAGS = new Set([
+  "--provider",
+  "--model",
+  "--api-key",
+  "--system-prompt",
+  "--append-system-prompt",
+  "--name",
+  "-n",
+  "--session",
+  "--session-id",
+  "--fork",
+  "--session-dir",
+  "--models",
+  "--tools",
+  "-t",
+  "--exclude-tools",
+  "-xt",
+  "--thinking",
+  "--export",
+  "--extension",
+  "-e",
+  "--skill",
+  "--prompt-template",
+  "--theme",
+]);
+
+/**
+ * Find the end-of-options `--` separator while skipping values consumed by Pi's
+ * value-taking options (such as `--name --` or `-n --`).
+ * @param {string[]} args
+ * @returns {number}
+ */
+function findPiDoubleDash(args) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--") return i;
+    if (PI_VALUE_FLAGS.has(args[i]) && i + 1 < args.length) i++;
+  }
+  return -1;
+}
 
 /** @param {string} [command] @param {typeof execFileSync} [execute] @param {string} [minimumVersion] */
 function verifyPiVersion(command = process.env.GH_AW_PI_COMMAND || "pi", execute = execFileSync, minimumVersion = "1.0.0") {
@@ -189,18 +230,21 @@ function preparePiRuntime(config = parsePiConfig()) {
   if (routingSelection) {
     if (routingSelection.mapped_effort) settings.defaultThinkingLevel = routingSelection.mapped_effort;
     else delete settings.defaultThinkingLevel;
-  } else if (persistedSelection?.mapped_effort && !config.settings?.defaultThinkingLevel) {
-    settings.defaultThinkingLevel = persistedSelection.mapped_effort;
+  } else if (persistedSelection && !config.settings?.defaultThinkingLevel) {
+    if (persistedSelection.mapped_effort) settings.defaultThinkingLevel = persistedSelection.mapped_effort;
+    else delete settings.defaultThinkingLevel;
   }
   verifyPiThinkingEffort(settings.defaultThinkingLevel);
   for (const rawArgs of [process.env.GH_AW_PI_ARGS, process.env.GH_AW_PI_SUBAGENT_ARGS]) {
     if (!rawArgs) continue;
     const args = JSON.parse(rawArgs);
     if (Array.isArray(args)) {
-      for (let i = 0; i < args.length; i++) {
-        if (args[i] === "--") break;
-        if (args[i] === "--thinking") verifyPiThinkingEffort(args[++i]);
+      const limit = findPiDoubleDash(args);
+      const end = limit >= 0 ? limit : args.length;
+      for (let i = 0; i < end; i++) {
+        if (args[i] === "--thinking" && i + 1 < end) verifyPiThinkingEffort(args[++i]);
         else if (args[i] === "--thinking=max") verifyPiThinkingEffort("max");
+        else if (PI_VALUE_FLAGS.has(args[i]) && i + 1 < end) i++;
       }
     }
   }
@@ -223,7 +267,7 @@ function preparePiRuntime(config = parsePiConfig()) {
   // Bare mode disables skill discovery; explicitly load only the inline skills activation staged.
   const skillPaths = process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : [];
   writeWorkflowSkillArgs(agentDir, skillPaths);
-  return { agentDir, settings, config, routingSelection, skillPaths, durableSession };
+  return { agentDir, settings, config, routingSelection, tierSelection: routed ? null : persistedSelection, skillPaths, durableSession };
 }
 
 /** @param {string} agentDir */
@@ -320,6 +364,8 @@ module.exports = {
   verifyPiVersion,
   verifyPiThinkingEffort,
   piSupportsMaxThinkingLevel,
+  PI_VALUE_FLAGS,
+  findPiDoubleDash,
   DEFAULT_AGENT_DIR,
   DEFAULT_SESSION_DIR,
 };

@@ -42,7 +42,7 @@ class ModelAliasResolutionError extends Error {
     const copilot = !provider || provider === "copilot";
     super(
       reason === "no_eligible_candidate"
-        ? `No eligible model is available for automatic selection ('${configuredModel || "auto"}') under the workflow's endpoint, reasoning-effort, and model policy constraints.`
+        ? `No eligible model is available for automatic selection ('${configuredModel || "auto"}') under the workflow's endpoint, reasoning-effort, and model policy constraints. Select an available compatible model, or adjust the workflow's reasoning-effort and model-policy constraints.`
         : reason === "unsupported_endpoint"
           ? `The requested model cannot be used by this engine: '${configuredModel}' does not support the endpoint the engine calls in the workflow's live model catalog. Select a model offered to this workflow for that endpoint.`
           : reason === "model_unavailable"

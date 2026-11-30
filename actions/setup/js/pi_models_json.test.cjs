@@ -1338,8 +1338,9 @@ describe("pi_models_json.cjs", () => {
       expect(written.providers["aw-gateway"].models[0].id).toBe("claude-sonnet-5");
     });
 
-    it("preserves pre-AW-2a smoke-pi.lock.yml compatibility when settings.json exists before pi-model", async () => {
+    it("preserves pre-AW-2a smoke-pi.lock.yml compatibility when mcp.json exists before pi-model, but runs selector when only settings.json exists", async () => {
       const modelFile = path.join(tmpDir, "pi-model");
+      // Pre-existing settings.json from engine.extensions does NOT trigger pre-AW-2a compatibility.
       fs.writeFileSync(path.join(tmpDir, "settings.json"), JSON.stringify({ enableInstallTelemetry: false }), "utf8");
       process.env.GH_AW_PI_MODEL = "copilot/auto";
       process.env.GH_AW_PI_MODEL_FILE = modelFile;
@@ -1351,6 +1352,29 @@ describe("pi_models_json.cjs", () => {
       process.env.GH_AW_TMP_DIR = tmpDir;
       delete process.env.GH_AW_PI_MODELS_JSON_PATH;
 
+      const fetchSelectForExtensions = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+      });
+      await piModelsJson.main({
+        loadSDK,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["claude-sonnet-5"] }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel: fetchSelectForExtensions,
+      });
+      expect(fetchSelectForExtensions).toHaveBeenCalledTimes(1);
+      expect(fs.readFileSync(modelFile, "utf8")).toBe("claude-sonnet-5");
+
+      // Pre-AW-2a lock: pi_runtime.cjs already wrote mcp.json before pi_models_json.cjs ran and pi-model does not exist.
+      fs.rmSync(modelFile, { force: true });
+      fs.writeFileSync(path.join(tmpDir, "mcp.json"), JSON.stringify({ mcpServers: {} }), "utf8");
       const fetchSelectModel = vi.fn();
       await piModelsJson.main({
         loadSDK,

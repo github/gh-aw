@@ -193,10 +193,24 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 		env["GH_AW_PI_COMMAND"] = config.Command
 	}
 	piArgs := e.buildPiArgs(data)
-	hasThinkingArg := slices.ContainsFunc(piArgs, func(arg string) bool {
-		return arg == "--thinking" || strings.HasPrefix(arg, "--thinking=")
-	})
-	if config.Driver == "pi_rpc_driver.cjs" || hasThinkingArg {
+	limit := findPiDoubleDash(piArgs)
+	if limit < 0 {
+		limit = len(piArgs)
+	}
+	hasModelOrThinkingArg := false
+	for i := 0; i < limit; i++ {
+		arg := piArgs[i]
+		if arg == "--thinking" || strings.HasPrefix(arg, "--thinking=") ||
+			arg == "--model" || strings.HasPrefix(arg, "--model=") ||
+			arg == "-m" || strings.HasPrefix(arg, "-m=") {
+			hasModelOrThinkingArg = true
+			break
+		}
+		if piValueFlags[arg] && i+1 < limit {
+			i++
+		}
+	}
+	if config.Driver == "pi_rpc_driver.cjs" || hasModelOrThinkingArg {
 		encoded, err := json.Marshal(piArgs)
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode Pi arguments: %v", err))
