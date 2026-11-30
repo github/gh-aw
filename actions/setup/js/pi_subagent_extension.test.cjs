@@ -325,7 +325,7 @@ process.stdin.on("end", () => {
       stagePiArtifacts(process.env.PI_CODING_AGENT_DIR);
       const expected = ["claude-haiku-4.5", "gpt-5.6-luna", "gpt-4o-mini"];
       const sdk = {};
-      const agents = preparePiSubagents({
+      const agents = await preparePiSubagents({
         agentDir: process.env.PI_CODING_AGENT_DIR,
         sdk,
         provider: "github-copilot",
