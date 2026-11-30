@@ -529,6 +529,7 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  *   wireApi?: string,
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
+ *   candidateModels?: string[] | null,
  * }} options
  * @returns {{ provider: string, endpoints: string[], candidate_models: string[] | null, supported_efforts: string[] }}
  */
@@ -567,25 +568,27 @@ function getAWFSelectorConstraints(options) {
   return {
     provider,
     endpoints,
-    candidate_models: candidateModels,
+    candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels,
     supported_efforts: [...supportedEfforts],
   };
 }
 
 /**
  * Call AWF's read-only POST /select-model endpoint using the shared launch-constraint contract.
- * Records unified main-agent model-resolution provenance on `selected`, `no_eligible_candidate`,
- * and `catalog_unavailable`. Returns `{ status: "unsupported_provider" }` so callers can route
- * unsupported providers through compatibility branches; throws `ModelAliasResolutionError` on
- * terminal `no_eligible_candidate` or `catalog_unavailable`.
+ * Records unified model-resolution provenance under `role` (default `"main"`) on `selected`,
+ * `no_eligible_candidate`, and `catalog_unavailable`. Returns `{ status: "unsupported_provider" }`
+ * so callers can route unsupported providers through compatibility branches; throws
+ * `ModelAliasResolutionError` on terminal `no_eligible_candidate` or `catalog_unavailable`.
  *
  * @param {{
  *   engine: string,
+ *   role?: string,
  *   driver?: "cli" | "sdk" | string,
  *   provider: string,
  *   wireApi?: string,
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
+ *   candidateModels?: string[] | null,
  *   effortOverride?: string | null,
  *   allowNoEffort?: boolean,
  *   objective?: string | null,
@@ -606,7 +609,7 @@ function getAWFSelectorConstraints(options) {
 async function selectModelFromAWF(options) {
   const logger = options.logger ?? (() => {});
   const env = options.env || process.env;
-  const role = "main";
+  const role = options.role ?? "main";
   const configuredModel = String(options.configuredModel || "").trim();
   const constraints = getAWFSelectorConstraints(options);
   const rawEffortOverride = typeof options.effortOverride === "string" ? options.effortOverride.trim().toLowerCase() : "";

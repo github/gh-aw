@@ -552,6 +552,7 @@ async function main(options = {}) {
   const configuredModelForResolution = routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId;
   /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string } | null} */
   let tierSelection = null;
+  let piSupportsMax = options.piSupportsMax;
   let preAW2aLock = false;
   if (!routingRequired) {
     const aliasMap = catalogDisabled ? null : loadModelAliasMap({ reflectData, envVar: "GH_AW_PI_MODEL_ALIASES" });
@@ -611,7 +612,7 @@ async function main(options = {}) {
         const standaloneCliThinking = extractPiCLIThinkingOverride(process.env);
         const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
         const effortOverride = standaloneCliThinking || cliModelOverride?.thinking || settingsThinking || autoMatch.effortOverride || null;
-        const piSupportsMax = options.piSupportsMax !== undefined ? options.piSupportsMax : piSupportsMaxThinkingLevel();
+        piSupportsMax ??= piSupportsMaxThinkingLevel();
         const effectiveSelectorProvider = autoMatch.providerPrefix || provider;
         const selected = await selectModelFromAWF({
           engine: "pi",
@@ -755,24 +756,60 @@ async function main(options = {}) {
     // Sub-agent aliases resolve against the live /reflect catalogue only (never Pi's static
     // model list); an incomplete catalogue is refetched once before failing.
     const parentModel = `${nativeProvider}/${modelId}`;
-    const prepare = (/** @type {any} */ data) => preparePiSubagents({ agentDir, sdk, provider: nativeProvider, reflectData: data, gateway: true, parentModel, logger });
+    const prepare = (/** @type {any} */ data) =>
+      preparePiSubagents({
+        agentDir,
+        sdk,
+        provider: nativeProvider,
+        reflectData: data,
+        gateway: true,
+        parentModel,
+        piModelApi: overrides.api,
+        piSupportsMax,
+        fetchSelectModel: options.fetchSelectModel,
+        logger,
+      });
     let agents;
     try {
-      agents = prepare(reflectData);
+      agents = await prepare(reflectData);
     } catch (error) {
       if (!(error instanceof ModelAliasResolutionError) || error.reason !== "catalog_unavailable") throw error;
       logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${error.configuredModel}'`);
       const refreshed = await refetchReflectData();
       if (!refreshed) throw error;
       reflectData = refreshed;
-      agents = prepare(reflectData);
+      agents = await prepare(reflectData);
+    }
+    const selectedModels = new Map();
+    for (const agent of agents) {
+      if (!agent.selectedEndpoint) continue;
+      const previous = selectedModels.get(agent.modelId);
+      const existingApi = agent.modelId === modelId ? api : previous?.api;
+      const selectedApi = PI_ROUTING_ENDPOINT_APIS[agent.selectedEndpoint];
+      if (existingApi && existingApi !== selectedApi) {
+        throw new Error(
+          `Pi sub-agent "${agent.name}" selected endpoint ${agent.selectedEndpoint} for "${agent.modelId}", but its shared aw-gateway entry uses ${existingApi}; set engine.config.model.api to a common protocol or pin a different child model`
+        );
+      }
+      const reasoning = agent.selectedEffort !== null;
+      const mainEffort = agent.modelId === modelId ? metadata.thinkingLevelMap?.[agent.thinking] : undefined;
+      if ((previous && previous.reasoning !== reasoning) || (agent.modelId === modelId && Boolean(metadata.reasoning) !== reasoning) || (mainEffort !== undefined && mainEffort !== agent.selectedEffort)) {
+        throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
+      }
+      const thinkingLevelMap = { ...previous?.thinkingLevelMap };
+      if (agent.selectedEffort !== null) thinkingLevelMap[agent.thinking] = agent.selectedEffort;
+      selectedModels.set(agent.modelId, { api: selectedApi, reasoning, thinkingLevelMap });
+    }
+    const mainSelection = selectedModels.get(modelId);
+    if (mainSelection) {
+      metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, ...mainSelection.thinkingLevelMap };
     }
     // Deduplicate emitted gateway metadata separately from availability checks so a sub-agent
     // pinning the same unlisted model as a main-agent recovery handoff still fails closed.
     const validatedSubagents = new Set();
     const emittedModels = new Set([modelId]);
     for (const agent of agents) {
-      if (!validatedSubagents.has(agent.modelId)) {
+      if (!agent.selectedEndpoint && !validatedSubagents.has(agent.modelId)) {
         validatedSubagents.add(agent.modelId);
         try {
           validatePiModelAvailability({ provider, modelId: agent.modelId, configuredModel: agent.requested, reflectData, logger });
@@ -780,7 +817,7 @@ async function main(options = {}) {
           if (error instanceof ModelAliasResolutionError) {
             // Replace the earlier "exact"/"resolved" record for every role sharing the unavailable model.
             for (const failed of agents) {
-              if (failed.modelId !== agent.modelId) continue;
+              if (failed.modelId !== agent.modelId || failed.selectedEndpoint) continue;
               recordModelResolution({ engine: "pi", role: failed.name, configured_model: failed.requested, resolved_model: null, provider: error.provider || null, status: "failed", cause: error.reason });
             }
           }
@@ -790,7 +827,8 @@ async function main(options = {}) {
       if (emittedModels.has(agent.modelId)) continue;
       emittedModels.add(agent.modelId);
       const catalogModel = runtime.getModel(nativeProvider, agent.modelId);
-      const childApi = resolvePiApiForModel({ provider, modelId: agent.modelId, model: catalogModel, modelsJson, logger });
+      const selection = selectedModels.get(agent.modelId);
+      const childApi = selection ? selection.api : resolvePiApiForModel({ provider, modelId: agent.modelId, model: catalogModel, modelsJson, logger });
       const childMetadata = {};
       if (catalogModel) {
         for (const key of ["name", "reasoning", "thinkingLevelMap", "input", "inputLimits", "cost", "promptCache", "contextWindow", "maxTokens", "samplingParams", "compat"]) {
@@ -799,6 +837,10 @@ async function main(options = {}) {
       }
       const childReasoning = resolvePiReasoningForModel({ provider, modelId: agent.modelId, reflectData });
       if (childReasoning !== undefined) childMetadata.reasoning = childReasoning;
+      if (selection) {
+        childMetadata.reasoning = selection.reasoning;
+        childMetadata.thinkingLevelMap = { ...childMetadata.thinkingLevelMap, ...selection.thinkingLevelMap };
+      }
       const payload = JSON.parse(buildModelsJSON({ baseUrl, apiKeyEnvVar, modelId: agent.modelId, api: childApi, provider, metadata: childMetadata, logger }));
       models.push({ ...payload.providers["aw-gateway"].models[0], api: childApi });
     }

@@ -331,7 +331,7 @@ async function main() {
     const sdk = await loadPiSDK();
     const provider = process.env.GH_AW_PI_NATIVE_PROVIDER || nativePiProvider("copilot");
     const { preparePiSubagents } = require("./pi_subagent_config.cjs");
-    preparePiSubagents({
+    await preparePiSubagents({
       agentDir,
       sdk,
       provider,
