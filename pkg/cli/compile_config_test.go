@@ -33,13 +33,12 @@ func TestCompileConfig_ShellcheckEnabled(t *testing.T) {
 			wantEnabled: true,
 		},
 		{
-			name: "shellcheck flag is independent of other flags",
+			name: "validate and strict do not enable shellcheck",
 			config: CompileConfig{
-				Validate:   true,
-				Strict:     true,
-				Shellcheck: true,
+				Validate: true,
+				Strict:   true,
 			},
-			wantEnabled: true,
+			wantEnabled: false,
 		},
 	}
 
