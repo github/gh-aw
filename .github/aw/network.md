@@ -97,6 +97,10 @@ Keywords expanding to curated domain lists:
 | `pi-base` | Pi provider-independent baseline | `github.com`, `host.docker.internal`, `raw.githubusercontent.com` |
 | `threat-detection` | Compatibility alias for Copilot threat detection | Copilot API hosts, GitHub API/web, `host.docker.internal` |
 
+Load the sections below only when needed: engine domain sets, invalid shorthands, domain pattern rules, hosted web policy (`network.hosted-web`), inferring ecosystems from repository files, and common patterns. Keep `network.allowed` minimal; never widen it to bypass a firewall block without evidence.
+
+<!-- instruction-prefix-end -->
+
 ## Engine Domain Sets
 
 Engine domain sets are named allow-list bundles for engine CLI authentication

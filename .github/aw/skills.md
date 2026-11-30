@@ -142,6 +142,20 @@ environment. Never prompt the user for credentials.
 
 ---
 
+## Anti-Patterns
+
+- ❌ **Do not install skills or plugins on the fly** — never add `steps:`/`post-steps:` or prompt instructions that run `gh skill install`, `copilot plugin install`, `npx`, `curl`, or `git clone` to fetch a skill or plugin at run time; declare `skills:`/`plugins:` instead and let gh-aw install them before the agent runs
+- ❌ **Do not load entire skill files** when only one section is relevant — use fusion instead
+- ❌ **Do not hint without bounds** — if using the hint strategy, constrain the agent with a `maxdepth` and a relevance filter to avoid reading every SKILL.md in a large repo
+- ❌ **Do not paste skills verbatim** without adapting them to the workflow's context — fused fragments should read as natural prose, not as lifted documentation
+- ❌ **Do not hard-code skill file paths** in hints — use `find` so the prompt still works when skills are reorganised
+
+Read the two complete workflow examples below (Hint and Fusion) only when a full template is needed.
+
+<!-- instruction-prefix-end -->
+
+---
+
 ## Example: Hint Strategy
 
 ```markdown
@@ -191,13 +205,3 @@ a single file covers more than one domain.
 
 Report findings as inline review comments.
 ```
-
----
-
-## Anti-Patterns
-
-- ❌ **Do not install skills or plugins on the fly** — never add `steps:`/`post-steps:` or prompt instructions that run `gh skill install`, `copilot plugin install`, `npx`, `curl`, or `git clone` to fetch a skill or plugin at run time; declare `skills:`/`plugins:` instead and let gh-aw install them before the agent runs
-- ❌ **Do not load entire skill files** when only one section is relevant — use fusion instead
-- ❌ **Do not hint without bounds** — if using the hint strategy, constrain the agent with a `maxdepth` and a relevance filter to avoid reading every SKILL.md in a large repo
-- ❌ **Do not paste skills verbatim** without adapting them to the workflow's context — fused fragments should read as natural prose, not as lifted documentation
-- ❌ **Do not hard-code skill file paths** in hints — use `find` so the prompt still works when skills are reorganised
