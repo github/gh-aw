@@ -1,12 +1,5 @@
 [
   {
-    "date": "2026-05-21",
-    "total_tokens": 70350368,
-    "total_cost": 0.0,
-    "total_runs": 97,
-    "total_action_minutes": 880.0
-  },
-  {
     "date": "2026-05-22",
     "total_tokens": 122495725,
     "total_cost": 78.0,
@@ -544,5 +537,11 @@
     "total_aic": 1400.4919,
     "total_runs": 100,
     "total_action_minutes": 982.0
+  },
+  {
+    "date": "2026-11-30",
+    "total_aic": 503.044317,
+    "total_runs": 100,
+    "total_action_minutes": 1052
   }
 ]
