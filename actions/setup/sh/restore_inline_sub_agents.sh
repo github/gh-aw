@@ -34,7 +34,39 @@ if [ -d "$SRC" ]; then
   echo "[restore-sub-agents] found $count *${GH_AW_SUB_AGENT_EXT} file(s) in source"
   ls -la "$SRC"/*"${GH_AW_SUB_AGENT_EXT}" 2>/dev/null || echo "[restore-sub-agents] no *${GH_AW_SUB_AGENT_EXT} files in source"
   mkdir -p "$DST"
-  cp "$SRC/"*"${GH_AW_SUB_AGENT_EXT}" "$DST/" 2>/dev/null || echo "[restore-sub-agents] cp failed or no files to copy"
+  exclude=""
+  prefix=""
+  if [ "$(git -C "$GITHUB_WORKSPACE" rev-parse --is-inside-work-tree 2>/dev/null || true)" = "true" ]; then
+    exclude=$(git -C "$GITHUB_WORKSPACE" rev-parse --git-path info/exclude)
+    case "$exclude" in
+      /*) ;;
+      *) exclude="${GITHUB_WORKSPACE}/${exclude}" ;;
+    esac
+    prefix=$(git -C "$GITHUB_WORKSPACE" rev-parse --show-prefix)
+    mkdir -p "$(dirname "$exclude")"
+  fi
+  for file in "$SRC/"*"${GH_AW_SUB_AGENT_EXT}"; do
+    [ -e "$file" ] || [ -L "$file" ] || continue
+    path="${prefix}${GH_AW_SUB_AGENT_DIR}/${file##*/}"
+    if [ -n "$exclude" ] && [[ "$path" == *$'\n'* ]]; then
+      echo "[restore-sub-agents] cannot ignore a path containing a newline" >&2
+      exit 1
+    fi
+    if cp -- "$file" "$DST/"; then
+      if [ -n "$exclude" ]; then
+        pattern="/${path//\\/\\\\}"
+        pattern="${pattern//\*/\\*}"
+        pattern="${pattern//\?/\\?}"
+        pattern="${pattern//\[/\\[}"
+        pattern="${pattern// /\\ }"
+        if ! grep -Fxq -- "$pattern" "$exclude" 2>/dev/null; then
+          printf '\n%s\n' "$pattern" >> "$exclude"
+        fi
+      fi
+    else
+      echo "[restore-sub-agents] cp failed for $file"
+    fi
+  done
   echo "[restore-sub-agents] destination ($DST) after copy:"
   ls -la "$DST" 2>/dev/null || echo "[restore-sub-agents] destination directory is empty or missing"
 else

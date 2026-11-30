@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -236,6 +238,7 @@ func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData,
 
 func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 	directories := []string{activationSymlinkAgentDir, ".agents/agents", ".claude/agents", ".codex/agents", ".gemini/agents", ".pi/agents"}
+	var files []string
 	for _, directory := range directories {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(file string, entry fs.DirEntry, entryErr error) error {
 			if entryErr != nil {
@@ -254,11 +257,7 @@ func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 				return nil
 			}
 			if strings.HasSuffix(entry.Name(), ".md") {
-				if content, err := os.ReadFile(file); err == nil {
-					scan(string(content), "artifact")
-				} else {
-					workflowLog.Printf("Skipping unreadable artifact metadata %s: %v", file, err)
-				}
+				files = append(files, file)
 			}
 			return nil
 		})
@@ -266,4 +265,51 @@ func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 			workflowLog.Printf("Cannot scan artifact metadata directory %s: %v", directory, err)
 		}
 	}
+	ignored := ignoredArtifactPaths(root, files)
+	for _, file := range files {
+		if ignored[file] {
+			continue
+		}
+		if content, err := os.ReadFile(file); err == nil {
+			scan(string(content), "artifact")
+		} else {
+			workflowLog.Printf("Skipping unreadable artifact metadata %s: %v", file, err)
+		}
+	}
+}
+
+func ignoredArtifactPaths(root string, files []string) map[string]bool {
+	ignored := make(map[string]bool)
+	if len(files) == 0 {
+		return ignored
+	}
+	var input bytes.Buffer
+	paths := make(map[string]string, len(files))
+	for _, file := range files {
+		relative, err := filepath.Rel(root, file)
+		if err != nil {
+			workflowLog.Printf("Cannot resolve artifact metadata path %s: %v", file, err)
+			continue
+		}
+		relative = filepath.ToSlash(relative)
+		paths[relative] = file
+		input.WriteString(relative)
+		input.WriteByte(0)
+	}
+	cmd := exec.Command("git", "-C", root, "check-ignore", "-z", "--stdin")
+	cmd.Stdin = &input
+	output, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+			workflowLog.Printf("Cannot check ignored artifact metadata paths in %s: %v", root, err)
+			return ignored
+		}
+	}
+	for _, path := range bytes.Split(output, []byte{0}) {
+		if file, ok := paths[string(path)]; ok {
+			ignored[file] = true
+		}
+	}
+	return ignored
 }
