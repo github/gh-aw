@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -268,7 +269,7 @@ func TestRepositoryArtifactMetadataGitIgnore(t *testing.T) {
 	scan := func() string {
 		t.Helper()
 		var found strings.Builder
-		scanRepositoryArtifactMetadata(root, func(content, kind string) {
+		scanRepositoryArtifactMetadata(context.Background(), root, func(content, kind string) {
 			require.Equal(t, "artifact", kind)
 			found.WriteString(content)
 		})
@@ -289,6 +290,22 @@ func TestRepositoryArtifactMetadataGitIgnore(t *testing.T) {
 	require.NotContains(t, found, "model: ignored")
 	require.Contains(t, found, "model: untracked")
 	require.Contains(t, found, "model: tracked")
+}
+
+func TestIgnoredArtifactPathsHonorsCancellation(t *testing.T) {
+	root := t.TempDir()
+	agents := filepath.Join(root, ".github", "agents")
+	require.NoError(t, os.MkdirAll(agents, 0o755))
+	agent := filepath.Join(agents, "ignored.md")
+	require.NoError(t, os.WriteFile(agent, []byte("---\nmodel: small\n---\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".github/agents/ignored.md\n"), 0o600))
+	command := exec.Command("git", "-C", root, "init", "-q")
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.Empty(t, ignoredArtifactPaths(ctx, root, []string{agent}))
 }
 
 func TestCompileIgnoresRestoredInlineAgent(t *testing.T) {

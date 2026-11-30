@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -64,7 +65,11 @@ func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, wo
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
 	// repository records afterwards matches a single combined scan.
-	scanRepositoryArtifactMetadata(root, scan)
+	ctx := c.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	scanRepositoryArtifactMetadata(ctx, root, scan)
 	return sortedMarkdownMetadata(records), workflow
 }
 
@@ -236,7 +241,7 @@ func scanImportedDocumentMetadata(root, markdownPath string, data *WorkflowData,
 	}
 }
 
-func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
+func scanRepositoryArtifactMetadata(ctx context.Context, root string, scan func(string, string)) {
 	directories := []string{activationSymlinkAgentDir, ".agents/agents", ".claude/agents", ".codex/agents", ".gemini/agents", ".pi/agents"}
 	var files []string
 	for _, directory := range directories {
@@ -265,7 +270,7 @@ func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 			workflowLog.Printf("Cannot scan artifact metadata directory %s: %v", directory, err)
 		}
 	}
-	ignored := ignoredArtifactPaths(root, files)
+	ignored := ignoredArtifactPaths(ctx, root, files)
 	for _, file := range files {
 		if _, ok := ignored[file]; ok {
 			continue
@@ -278,7 +283,7 @@ func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 	}
 }
 
-func ignoredArtifactPaths(root string, files []string) map[string]struct{} {
+func ignoredArtifactPaths(ctx context.Context, root string, files []string) map[string]struct{} {
 	ignored := make(map[string]struct{})
 	if len(files) == 0 {
 		return ignored
@@ -296,7 +301,8 @@ func ignoredArtifactPaths(root string, files []string) map[string]struct{} {
 		input.WriteString(relative)
 		input.WriteByte(0)
 	}
-	cmd := exec.Command("git", "-C", root, "check-ignore", "-z", "--stdin")
+	// Keep the Git check cancellable with the compiler so it cannot outlive a canceled compilation.
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-z", "--stdin")
 	cmd.Stdin = &input
 	output, err := cmd.Output()
 	if err != nil {
