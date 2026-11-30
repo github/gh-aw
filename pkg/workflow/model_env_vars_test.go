@@ -632,6 +632,7 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 // TestExpressionModelDetectionJobUsesEnvVar tests that detection jobs with expression model
 // for Copilot use the native COPILOT_MODEL environment variable.
 func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
+	t.Setenv(compilerenv.DefaultDetectionModel, "")
 	workflowData := &WorkflowData{
 		Name:  "test-detection-expression-model",
 		AI:    "copilot",
@@ -666,7 +667,7 @@ func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 	if !strings.Contains(stepsContent, expectedModelEnvLine) {
 		t.Errorf("Expected env line '%s' not found in steps:\n%s", expectedModelEnvLine, stepsContent)
 	}
-	expectedFallbackEnvLine := constants.EnvVarModelFallback + ": ${{ vars." + constants.EnvVarModelDetectionCopilot + " || vars." + compilerenv.DefaultModelCopilot + " || '" + constants.CopilotBYOKDefaultModel + "' }}"
+	expectedFallbackEnvLine := constants.EnvVarModelFallback + ": ${{ vars." + constants.EnvVarModelDetectionCopilot + " || vars." + compilerenv.DefaultModelCopilot + " || 'detection' }}"
 	if !strings.Contains(stepsContent, expectedFallbackEnvLine) {
 		t.Errorf("Expected fallback env line '%s' not found in steps:\n%s", expectedFallbackEnvLine, stepsContent)
 	}
