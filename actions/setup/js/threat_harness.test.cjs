@@ -75,6 +75,17 @@ it.each(["copilot", "claude", "codex"])("uses resolved argv with the %s conventi
   expect(JSON.parse(fs.readFileSync(sink)).reasons).toEqual(["literal ' $(not-run)"]);
 });
 
+it("grants Codex sandbox access to the detector input mount only", async () => {
+  const artifactsDir = path.join(dir, "read-only inputs");
+  fs.mkdirSync(artifactsDir);
+  const opts = fixture(`fs.writeFileSync(env.CAPTURE, JSON.stringify(process.argv.slice(2)));`, "codex", { artifactsDir });
+
+  expect((await runHarness(opts)).error).toBeNull();
+  const args = JSON.parse(fs.readFileSync(capture, "utf8"));
+  const addDirArgs = args.flatMap((arg, index) => (arg === "--add-dir" ? [args[index + 1]] : []));
+  expect(addDirArgs).toEqual([artifactsDir]);
+});
+
 it("streams a large direct CLI prompt and scrubs the inherited turn limit", async () => {
   const opts = fixture(`fs.writeFileSync(env.CAPTURE, JSON.stringify({args:process.argv.slice(2), prompt:fs.readFileSync(0,"utf8"), turns:env.GH_AW_MAX_TURNS}));`, "claude");
   opts.launch.mode = "direct";
