@@ -521,7 +521,7 @@ func TestCursorSmokeExercisesNativeMCPAndGoBuild(t *testing.T) {
 	for _, workflow := range []string{"smoke-cursor", "engine-conformance-cursor"} {
 		lock, err := os.ReadFile("../../.github/workflows/" + workflow + ".lock.yml")
 		require.NoError(t, err)
-		assert.Contains(t, string(lock), `const version = "2026.10.14-941492e"`)
+		assert.Contains(t, string(lock), "https://downloads.cursor.com/lab/2026.10.14-941492e/linux/$arch/agent-cli-package.tar.gz")
 		assert.Contains(t, string(lock), `...modelArgs, "--", prompt`)
 		if workflow == "smoke-cursor" {
 			assert.NotContains(t, string(lock), "--enable-gh-proxy")
