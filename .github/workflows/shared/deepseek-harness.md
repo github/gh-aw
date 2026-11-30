@@ -181,7 +181,7 @@ the open-source `dsh` coding agent. Import this file and set
 ```yaml
 engine:
   id: deepseek-harness
-model: copilot/auto
+model: copilot/claude-haiku-5.5
 imports:
   - shared/deepseek-harness.md
 ```
