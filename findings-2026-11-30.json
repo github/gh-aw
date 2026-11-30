@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-30",
+  "run_id": "46441893917",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/blog/2026-09-23-agent-of-the-day.md",
+      "docs/src/content/docs/gallery/multi-repo/code-quality-monitoring.md"
+    ],
+    "cli": [
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/archie.md",
+      ".github/workflows/daily-fact.md"
+    ],
+    "validation": [
+      "pkg/parser/validation_error.go"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "code-quality-monitoring.md: the current: true callout (lines 193-201) explains the working-directory pitfall and gives the explicit cd",
+    "agent-of-the-day blog: the PR body reviewed-but-untouched table (line 22) shows restraint",
+    "gh aw compile help: --strict and --allow-experimental state exactly what changes and what stays fatal",
+    "gh aw run help: 11 examples; --dry-run states what still runs"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/gallery/multi-repo/code-quality-monitoring.md",
+      "priority": "high",
+      "issue": "Step 4 (line 126) asks for Dependabot alerts, but toolsets (line 74) are [repos, pull_requests]. list_dependabot_alerts is in the dependabot toolset (.github/aw/github-mcp-server-tools.md:204-214). Token table (lines 38-41) omits Pull requests read and Dependabot alerts read. Note at line 50 says set on checkout and safe-outputs, but the example sets it on three places (lines 67, 73, 81). Code reading only"
+    },
+    {
+      "file": "actions/setup/js/workflow_metadata_helpers.cjs",
+      "priority": "medium",
+      "issue": "EVENT_TYPE_DESCRIPTIONS (lines 55-64) has no schedule, workflow_dispatch or workflow_run keys. add_workflow_run_comment.cjs:362 falls back to event, so daily-fact run-started reads upon this event for scheduled runs. No test references the map or the fallback wording"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-09-23-agent-of-the-day.md",
+      "priority": "medium",
+      "issue": "Line 26 says pruning the redundancy is 17% of the time. That reuses the 17% line-count figure (description and line 22) as an unsourced hit rate. Remove it or cite a measured rate"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "priority": "low",
+      "issue": "Compile help line 266 hardcodes the default .github/workflows directory, as does the top help sentence. Flag help at line 880 says the default is GH_AW_WORKFLOWS_DIR or .github/workflows (constants.go:746). Action-mode rules are also repeated in the long text and in the --action-mode and --gh-aw-ref flag rows"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/gallery/multi-repo/code-quality-monitoring.md",
+    "actions/setup/js/workflow_metadata_helpers.cjs"
+  ],
+  "unverified": [
+    "Dependabot alerts as the fine-grained PAT permission name was not checked against live GitHub docs",
+    "Scheduled-run run-started wording comes from code reading of add_workflow_run_comment.cjs; no workflow was run"
+  ],
+  "caveats": "No repository files were edited, no tests were run, and no workflows were compiled or dispatched. Items already pending from earlier runs were not re-reported. validation_error.go: no literal empty-field callers in pkg/parser; not pursued."
+}
