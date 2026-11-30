@@ -246,16 +246,15 @@ func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
 		maxTurns = data.SafeOutputs.ThreatDetection.MaxTurns
 	}
-	if !isThreatDetectionCapableEngineID(engineID) {
-		// Imported harnesses need not implement GH_AW_MAX_TURNS. Even when
-		// their per-attempt cap is disabled, keep a separate proxy ceiling.
-		limit := defaultThreatDetectionMaxTurns
-		if maxTurns != nil && *maxTurns > 0 {
-			limit = *maxTurns
-		}
-		if d.EngineConfig.MaxRuns <= 0 || d.EngineConfig.MaxRuns > limit {
-			d.EngineConfig.MaxRuns = limit
-		}
+	limit := defaultThreatDetectionMaxTurns
+	if maxTurns != nil && *maxTurns > 0 {
+		limit = *maxTurns
+	} else if isThreatDetectionCapableEngineID(engineID) {
+		// Preserve the built-in proxy default unless a turn limit was requested.
+		return
+	}
+	if d.EngineConfig.MaxRuns <= 0 || d.EngineConfig.MaxRuns > limit {
+		d.EngineConfig.MaxRuns = limit
 	}
 }
 

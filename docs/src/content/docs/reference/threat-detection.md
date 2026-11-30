@@ -287,7 +287,7 @@ Self-detection requires `behaviors.secret-strategy: universal-llm-consumer`; dir
 
 The harness receives its normal executable and arguments, reads the assessment from the file named by `GH_AW_PROMPT`, and records a verdict with `threat_detection_result` on `PATH`. The detection job installs the selected engine's prerequisites; it doesn't rerun the consuming workflow's `pre-agent-steps`. The legacy inline detector does not use this opt-in.
 
-The detection job sets an independent AWF API proxy invocation limit for imported engines. Retries share the configured `safe-outputs.threat-detection.max-turns` limit (50 when omitted or zero); a lower detection-engine proxy limit still applies. This limits requests through that proxy, not local tool calls or a harness's own loop.
+A positive `safe-outputs.threat-detection.max-turns` also caps AWF API proxy requests across retries. A lower detection-engine proxy limit still applies. When `max-turns` is omitted or zero, imported engines use a proxy ceiling of 50; built-in engines retain their normal proxy limit. The proxy does not count local tool calls.
 
 > [!CAUTION]
 > The sandbox submits a candidate report. Only the host writes the final verdict, after a successful sandbox run and a separate eligibility check against the original staged evidence. This protects verdict publication; it does not restrict which tools the imported harness offers the model or establish that a structurally valid judgment is correct.
