@@ -215,10 +215,8 @@ function loadPiAwfConfig(env = process.env, rejectUnreadable = false) {
   try {
     return JSON.parse(fs.readFileSync(configPath, "utf8"));
   } catch (error) {
-    if (rejectUnreadable && (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT")) {
-      throw new Error(`Cannot read AWF config for Pi model routing at ${configPath}`, { cause: error });
-    }
-    return null;
+    if (!rejectUnreadable || (error instanceof Error && "code" in error && error.code === "ENOENT")) return null;
+    throw new Error(`Cannot read AWF config for Pi model routing at ${configPath}`, { cause: error });
   }
 }
 
