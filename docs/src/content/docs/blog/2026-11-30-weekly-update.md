@@ -15,11 +15,11 @@ Two releases shipped in [github/gh-aw](https://github.com/github/gh-aw) this wee
 [v1.4.0](https://github.com/github/gh-aw/releases/tag/v1.4.0) (November 23, marked pre-release) is the larger release. Review these breaking changes before you upgrade:
 
 - **Safe-output authorization fails closed.** See the [authorization policy guide](https://github.github.com/gh-aw/guides/authorization-policy/) and [#79029](https://github.com/github/gh-aw/pull/79029).
-- **Default model routing changed.** Eligible workflows that select no model now use `goal: cost` with `mode: auto` routing on GitHub Copilot. Set `engine.model-routing: false` to keep the previous selection.
+- **Default model routing changed.** Eligible workflows that select no model now use `goal: cost` with `mode: auto` routing on GitHub Copilot. Set top-level `model-routing: false` to keep the previous selection.
 - **Native Jira, Linear, and Azure DevOps integrations were removed.** Import `.github/workflows/connectors/<provider>.md`, choose read profiles and write effects, then recompile. See the [connectors reference](https://github.github.com/gh-aw/reference/connectors/).
 - **Fork pull requests are off by default.** `pull_request_target` admits same-repository PRs only. List exact `owner/repo` entries under `forks` to admit forks.
 - **Merges that touch protected files are blocked by default.** Merge those PRs manually, scope exceptions with `protected-files.exclude`, or set `protected-files: allowed`.
-- **Downloads need checksum pins.** AWF and Copilot CLI downloads require `sandbox.agent.checksums-sha256` or `engine.checksums-sha256`. `latest` downloads now fail closed.
+- **Downloads need trusted checksum pins.** AWF and Copilot CLI releases covered by the setup action's built-in pins need no user-supplied pin. For other releases, supply `sandbox.agent.checksums-sha256` or `engine.checksums-sha256`, respectively. `latest` downloads now fail closed.
 
 New in this release, a read-only [operational value report](https://github.com/github/gh-aw/pull/79042) measures workflow value, and [top-level model shortlists](https://github.com/github/gh-aw/pull/79076) let you narrow routing candidates in one place.
 
