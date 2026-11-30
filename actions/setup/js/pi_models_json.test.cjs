@@ -2131,13 +2131,14 @@ describe("pi_models_json.cjs", () => {
         expect(reviewerResolution?.data).toMatchObject({ resolved_model: null, status: "failed", cause: "no_eligible_candidate" });
       });
 
-      it("checks remaining candidates beyond AWF's 64-pattern request limit", async () => {
-        const alternatives = Array.from({ length: 65 }, (_, i) => `review-model-${i + 1}`);
+      it("retains a namespaced candidate beyond AWF's 64-pattern request limit", async () => {
+        const namespacedId = "vendor/review-model";
+        const alternatives = [...Array.from({ length: 64 }, (_, i) => `review-model-${i + 1}`), namespacedId];
         const fetchSelectModel = vi
           .fn()
           .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
           .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }) })
-          .mockResolvedValueOnce(selectedResponse({ wire_model: alternatives.at(-1), effort: null }));
+          .mockResolvedValueOnce(selectedResponse({ wire_model: namespacedId, effort: null }));
         await runAutomatic({
           fetchSelectModel,
           fetchReflect: async () => ({
@@ -2151,7 +2152,9 @@ describe("pi_models_json.cjs", () => {
         });
         expect(fetchSelectModel.mock.calls.map(([, request]) => JSON.parse(request.body).candidate_models)).toEqual([undefined, alternatives.slice(0, 64), alternatives.slice(64)]);
         const agents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
-        expect(agents.find(agent => agent.name === "reviewer").modelId).toBe(alternatives.at(-1));
+        expect(agents.find(agent => agent.name === "reviewer")).toMatchObject({ modelId: namespacedId, model: `aw-gateway/${namespacedId}` });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toContainEqual(expect.objectContaining({ id: namespacedId, api: "anthropic-messages" }));
       });
 
       it("shares a compatible parent model entry without dropping either child's selected thinking level", async () => {

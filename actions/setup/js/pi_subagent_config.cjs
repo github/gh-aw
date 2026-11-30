@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
 const {
-  buildProviderCatalog,
+  canonicalModelProvider,
   filterAutomaticallySelectable,
   isModelCatalogDisabled,
   loadBuiltinModelAliases,
@@ -106,8 +106,22 @@ async function reselectConflictingPiSubagent(initial, selector, accept, retryCat
 
   const { request } = selector;
   const { provider, endpoints } = getAWFSelectorConstraints(request);
-  const catalogue = buildProviderCatalog({ reflectData: filterAutomaticallySelectable(await retryCatalogue()), provider });
-  let remaining = catalogue.filter(id => id.length <= 128 && !/[/\s*?]/.test(id) && !id.includes("${{") && id.toLowerCase() !== initial.modelId.toLowerCase());
+  const reflect = filterAutomaticallySelectable(await retryCatalogue());
+  const providerKey = canonicalModelProvider(provider);
+  const rejectedId = initial.modelId.toLowerCase();
+  /** @type {Map<string, string>} */
+  const candidates = new Map();
+  for (const endpoint of Array.isArray(reflect?.endpoints) ? reflect.endpoints : []) {
+    if (endpoint?.configured !== true || canonicalModelProvider(endpoint.provider) !== providerKey || !Array.isArray(endpoint.models)) continue;
+    for (const model of endpoint.models) {
+      if (typeof model !== "string") continue;
+      const id = model.trim();
+      const key = id.toLowerCase();
+      // These are wire IDs from this provider, not the provider-qualified alias catalogue.
+      if (id && id.length <= 128 && !/[\s*?]/.test(id) && !id.includes("${{") && key !== rejectedId && !candidates.has(key)) candidates.set(key, id);
+    }
+  }
+  let remaining = [...candidates.values()];
   let conflict = firstConflict;
   while (remaining.length > 0) {
     // AWF accepts at most 64 candidate patterns. Each retry removes a rejected model
