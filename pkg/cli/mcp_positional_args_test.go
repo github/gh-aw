@@ -33,6 +33,7 @@ func positionalArgsTestSession(t *testing.T) (*mcp.ClientSession, *atomic.Int32)
 }
 
 func TestValidateMCPPositionalArgs(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		values    []string
@@ -50,6 +51,7 @@ func TestValidateMCPPositionalArgs(t *testing.T) {
 		{"invalid later value", []string{"workflow", "--write"}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := validateMCPPositionalArgs("workflows", tt.values...)
 			if !tt.wantError {
 				require.NoError(t, err)
