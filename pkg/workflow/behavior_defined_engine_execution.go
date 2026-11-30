@@ -112,7 +112,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
 	maps.Copy(env, exec.Env)
 	if e.pipInstallation() != nil {
-		env["GH_AW_PYTHON_PACKAGES"] = pythonPackagesSitePath(e.definition.ID)
+		env["GH_AW_PYTHON_PACKAGES"] = pythonPackagesSitePath(e.definition.ID, workflowData)
 	}
 	if exec.ProviderEnvMode == behaviorProviderEnvModeUniversalLLMConsumer {
 		e.applyUniversalProviderEnvForBackend(env, workflowData, firewallEnabled, backend)

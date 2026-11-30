@@ -3,7 +3,6 @@ package parser
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"strings"
 )
 
@@ -96,7 +95,7 @@ func (acc *importAccumulator) extractDetectionPrerequisites(fm map[string]any) e
 		acc.enginePrerequisites = make(map[string]EnginePrerequisites)
 	}
 	if existing, exists := acc.enginePrerequisites[id]; exists {
-		if !reflect.DeepEqual(existing, prereqs) {
+		if existing.PreAgentSteps != prereqs.PreAgentSteps || !importInputsEqual(existing.Runtimes, prereqs.Runtimes) {
 			return fmt.Errorf("conflicting detection prerequisites for imported engine %q", id)
 		}
 		return nil

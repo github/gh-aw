@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
@@ -127,6 +128,37 @@ func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 			assert.Equal(t, tt.expected, compiler.getThreatDetectionEngineID(tt.data))
 		})
 	}
+}
+
+func TestImportedDetectorDoesNotInheritOtherEngineModelOrBrowsingDomains(t *testing.T) {
+	for _, primary := range []string{"copilot", "pi", ""} {
+		assert.Empty(t, inheritedDetectionModel(&WorkflowData{AI: primary, Model: "primary-model"}, "my-agent"))
+	}
+	assert.Equal(t, "provider/model", inheritedDetectionModel(&WorkflowData{AI: "my-agent", Model: "provider/model"}, "my-agent"))
+	network := &EngineNetworkDefinition{
+		Defaults:        []string{"pypi.org", "browsing.example"},
+		ProviderDomains: map[string]string{"copilot": "api.githubcopilot.com", "other": "other.example"},
+	}
+	assert.Equal(t, []string{"api.githubcopilot.com"}, importedDetectorProviderDomains(network, "copilot/gpt-5.2"))
+}
+
+func TestImportedDetectorRejectsDirectAuth(t *testing.T) {
+	for _, auth := range []string{`[{"secret":"ENGINE_TOKEN"}]`, `{"type":"github-oidc"}`} {
+		_, err := parseEngineDefinitionFromJSON(`{"id":"my-agent","detection-engine":"my-agent","auth":` + auth + `,"behaviors":{"secret-strategy":"universal-llm-consumer","execution":{"command-name":"python3"},"harness-script":"fixture"}}`)
+		require.ErrorContains(t, err, "direct-auth imported detectors are not supported")
+	}
+
+}
+
+func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
+	c := NewCompiler()
+	require.NoError(t, c.registerNamedEngineDefinitionFromJSON(`{"id":"my-agent","display-name":"My Agent","detection-engine":"my-agent","behaviors":{"secret-strategy":"universal-llm-consumer","execution":{"command-name":"python3","model-env-provider-prefix":"provider/"},"harness-script":"fixture"}}`))
+	data := &WorkflowData{AI: "my-agent", SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+	_, err := c.buildDetectionJob(data)
+	require.ErrorContains(t, err, "no captured runtime/setup prerequisites")
+	data.enginePrerequisites = map[string]parser.EnginePrerequisites{"my-agent": {}}
+	_, err = c.buildDetectionJob(data)
+	require.ErrorContains(t, err, "requires a provider-qualified model")
 }
 
 // TestCustomEngineThreatDetectionWarning verifies that compiling a custom-engine workflow

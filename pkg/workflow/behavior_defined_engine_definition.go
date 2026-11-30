@@ -80,7 +80,8 @@ func parseEngineDefinitionFromJSON(engineJSON string) (*EngineDefinition, error)
 	// unmarshaling to avoid "mapping was used where sequence is expected". The
 	// mapping-style auth is handled separately by extractEngineConfigFromJSON via
 	// applyEngineAuthField.
-	if isEngineAuthConfigMapping(dataMap["auth"]) {
+	hasMappedAuth := isEngineAuthConfigMapping(dataMap["auth"])
+	if hasMappedAuth {
 		delete(dataMap, "auth")
 	}
 	yamlBytes, err := yaml.Marshal(dataMap)
@@ -98,7 +99,7 @@ func parseEngineDefinitionFromJSON(engineJSON string) (*EngineDefinition, error)
 		if id != def.ID || def.Behaviors == nil || def.Behaviors.Execution == nil || def.Behaviors.Execution.CommandName == "" || def.Behaviors.HarnessScript == "" {
 			return nil, fmt.Errorf("detection-engine %q must be copilot, claude, codex, or the definition's own id with behaviors.execution.command-name and behaviors.harness-script", id)
 		}
-		if def.Behaviors.SecretStrategy != behaviorSecretStrategyUniversalLLMConsumer || len(def.Auth) > 0 || def.Provider.Auth != nil {
+		if def.Behaviors.SecretStrategy != behaviorSecretStrategyUniversalLLMConsumer || len(def.Auth) > 0 || hasMappedAuth || def.Provider.Auth != nil {
 			return nil, fmt.Errorf("detection-engine %q requires universal-llm-consumer authentication; direct-auth imported detectors are not supported", id)
 		}
 	}

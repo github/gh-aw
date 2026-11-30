@@ -156,6 +156,7 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
     if (maxTurns > 0) env.GH_AW_MAX_TURNS = String(maxTurns);
     if (sink) {
       provisionTool(dir, sink, eligibility, env);
+      if (launch.convention !== "imported") env.THREAT_DETECTION_RESULT_FILE = sink;
       prompt = `Host-provided reasons file (literal path, JSON-encoded): ${JSON.stringify(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
       if (["claude", "codex"].includes(launch.convention)) {
         launch = { ...launch, cwd: path.dirname(sink) };

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	yamlparser "github.com/goccy/go-yaml"
 )
 
@@ -483,7 +484,7 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 
 	// Build a synthetic detection WorkflowData solely to generate the engine's
 	// installation steps for this separate detection job context.
-	threatDetectionData := buildExternalDetectorWorkflowData(data, engineID)
+	threatDetectionData := c.externalDetectorSetupData(data, engineID)
 
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engineID) {
 		return c.buildImportedDetectorInstallation(data, threatDetectionData, imported)
@@ -514,6 +515,18 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 	return []string{yaml.String()}
 }
 
+func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string) *WorkflowData {
+	d := buildExternalDetectorWorkflowData(data, engineID)
+	if !isThreatDetectionCapableEngineID(engineID) && d.EngineConfig.Version == "" {
+		if data.EngineConfig != nil && ResolveEngineID(data) == engineID && data.EngineConfig.Version != "" {
+			d.EngineConfig.Version = data.EngineConfig.Version
+		} else if def := c.engineCatalog.Get(engineID); def != nil {
+			d.EngineConfig.Version = def.Version
+		}
+	}
+	return d
+}
+
 func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *WorkflowData, engine *BehaviorDefinedEngine) []string {
 	prereqs, ok := data.enginePrerequisites[engine.GetID()]
 	if !ok {
@@ -524,9 +537,6 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 	runtimes := map[string]any{"node": map[string]any{}} // the harness always needs Node
 	maps.Copy(runtimes, prereqs.Runtimes)
 	requirements := DetectRuntimeRequirements(&WorkflowData{Runtimes: runtimes})
-	if detectionData.EngineConfig.Version == "" {
-		detectionData.EngineConfig.Version = engine.definition.Version
-	}
 	steps := GenerateRuntimeSetupSteps(requirements, data)
 	for _, step := range engine.GetInstallationSteps(detectionData) {
 		// Node was provisioned above, and AWF is installed separately.
@@ -540,32 +550,31 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)
 	if arcDind {
-		c.generateArcDindToolCacheRedirectStep(&yaml)
+		var redirect strings.Builder
+		c.generateArcDindToolCacheRedirectStep(&redirect)
+		var step GitHubActionStep
+		for line := range strings.Lines(redirect.String()) {
+			step = append(step, strings.TrimRight(line, "\r\n"))
+		}
+		yaml.WriteString(strings.Join(withDetectionStepCondition(step), "\n") + "\n")
 	}
 	c.emitRuntimeSetupSteps(&yaml, steps, arcDind)
 	if prereqs.PreAgentSteps != "" {
-		var section map[string]any
+		var section struct {
+			Steps []map[string]any `yaml:"pre-agent-steps"`
+		}
 		if err := yamlparser.Unmarshal([]byte(prereqs.PreAgentSteps), &section); err == nil {
-			steps, _ := section["pre-agent-steps"].([]any)
-			for _, value := range steps {
-				step, ok := value.(map[string]any)
-				if !ok {
-					continue
-				}
+			for _, step := range section.Steps {
 				step["if"] = combineDetectionStepCondition(step["if"])
-				env, _ := step["env"].(map[string]any)
-				if env == nil {
+				env, hasEnv := step["env"].(map[string]any)
+				if !hasEnv {
 					env = make(map[string]any)
 				}
 				env["GH_AW_ENGINE_VERSION"] = detectionData.EngineConfig.Version
-				pythonHome := detectionData.EngineConfig.Env["HOME"]
-				if arcDind {
-					pythonHome = "${{ runner.temp }}/gh-aw/agent/" + engine.GetID() + "-python-home"
-				}
-				env["HOME"] = pythonHome
+				env["HOME"] = detectionData.EngineConfig.Env["HOME"]
+				env["PYTHONUSERBASE"] = detectionData.EngineConfig.Env["PYTHONUSERBASE"]
 				step["env"] = env
 			}
-			section["pre-agent-steps"] = steps
 			if encoded, err := yamlparser.Marshal(section); err == nil {
 				writeStepsSection(&yaml, string(encoded))
 			}
@@ -579,6 +588,9 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 
 func combineDetectionStepCondition(existing any) string {
 	condition := detectionStepCondition
+	if b, ok := existing.(bool); ok {
+		existing = strconv.FormatBool(b)
+	}
 	if text, ok := existing.(string); ok && strings.TrimSpace(text) != "" {
 		expression := strings.TrimSpace(text)
 		if strings.HasPrefix(expression, "${{") && strings.HasSuffix(expression, "}}") {
@@ -591,17 +603,21 @@ func combineDetectionStepCondition(existing any) string {
 
 func withDetectionStepCondition(step GitHubActionStep) GitHubActionStep {
 	result := slices.Clone(step)
+	// Generated steps start with "- name:"; sibling keys align with "name",
+	// not the list marker. Never rewrite a nested key or block-scalar line.
+	var indent string
 	for i, line := range result {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "if:") {
-			prefix := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			result[i] = prefix + "if: " + combineDetectionStepCondition(strings.TrimSpace(strings.TrimPrefix(trimmed, "if:")))
+		if i == 0 {
+			indent = line[:len(line)-len(strings.TrimLeft(line, " "))] + "  "
+			continue
+		}
+		if value, ok := strings.CutPrefix(line, indent+"if:"); ok {
+			result[i] = indent + "if: " + combineDetectionStepCondition(value)
 			return result
 		}
 	}
 	if len(result) > 0 {
-		indent := result[0][:len(result[0])-len(strings.TrimLeft(result[0], " "))]
-		result = append(result[:1], append(GitHubActionStep{indent + "if: " + detectionStepCondition}, result[1:]...)...)
+		return slices.Insert(result, 1, indent+"if: "+detectionStepCondition)
 	}
 	return result
 }
@@ -647,7 +663,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// Build detection WorkflowData for the external detector.
 	// The rw mount for ThreatDetectionDir allows the threat-detect binary to write
 	// detection_result.json from inside the AWF container to the host filesystem.
-	threatDetectionData := buildExternalDetectorWorkflowData(data, engineID)
+	threatDetectionData := c.externalDetectorSetupData(data, engineID)
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
 	if importedHarness {
@@ -725,17 +741,11 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	} else if importedHarness {
 		// Keep the imported engine's inference hosts, but not package registries,
 		// primary workflow tool hosts, or primary runtimes.
-		var defaults []string
-		if network := imported.behavior().Network; network != nil {
-			declared, err := resolveEngineNetworkDomains(network, threatDetectionData.Model)
-			if err == nil {
-				for _, domain := range declared {
-					if GetDomainEcosystem(domain) == "" {
-						defaults = append(defaults, domain)
-					}
-				}
-			}
+		model := threatDetectionData.Model
+		if isExpression(model) {
+			model = imported.GetDefaultDetectionModel()
 		}
+		defaults := importedDetectorProviderDomains(imported.behavior().Network, model)
 		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(defaults, threatDetectionData.NetworkPermissions, nil, nil)
 	} else {
 		allowedDomains = GetAllowedDomainsForEngine(constants.EngineName(engineID), threatDetectionData.NetworkPermissions, data.Tools, data.Runtimes)
@@ -748,6 +758,11 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 
 	// The bundled harness still needs npm-installed engine CLIs inside the AWF chroot.
 	npmPathSetup := GetNpmBinPathSetup()
+	if _, python := data.enginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
+		// Prefer the interpreter selected by setup-python. A system python3
+		// earlier on PATH may use a different minor-version user site or ABI.
+		npmPathSetup += ` && test -x "${pythonLocation:?setup-python must export pythonLocation}/bin/python3" && export PATH="$pythonLocation/bin:$PATH"`
+	}
 	if importedHarness && imported.usesUniversalLLMConsumer() && imported.resolveBackend(threatDetectionData) == UniversalLLMBackendCopilot {
 		npmPathSetup += ` && export OPENAI_API_KEY="$` + constants.CopilotBYOKDummyAPIKeyEnvVar + `"`
 	}
@@ -803,20 +818,15 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 
 	// Reuse the engine's own execution env block so the external detector path
 	// gets the same token/model/runtime environment configuration as the agent job.
-	executionSteps := engine.GetExecutionSteps(threatDetectionData, constants.ThreatDetectionLogPath)
 	var envLines []string
-	if len(executionSteps) > 0 {
-		step := executionSteps[0]
-		if importedHarness {
-			// Do not silently fall back to a setup step if the engine's execution
-			// step contract changes.
-			if executionStep, ok := findBehaviorDefinedExecutionStep(executionSteps); ok {
-				step = executionStep
-			} else {
-				step = nil
-			}
+	if importedHarness {
+		env := imported.externalDetectorExecutionEnv(threatDetectionData)
+		envLines = append(envLines, "        env:")
+		for _, key := range sliceutil.SortedKeys(env) {
+			envLines = appendEnvVarLine(envLines, key, env[key])
 		}
-		envLines = extractStepEnvLines(step)
+	} else if executionSteps := engine.GetExecutionSteps(threatDetectionData, constants.ThreatDetectionLogPath); len(executionSteps) > 0 {
+		envLines = extractStepEnvLines(executionSteps[0])
 		if len(envLines) == 0 {
 			threatLog.Printf("Detection engine %q execution step did not expose env lines; external detector will run with minimal env", engineID)
 		}
@@ -879,16 +889,18 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	return append(c.buildTokenBrokerRequestStep(threatDetectionData, executionCondition), steps...)
 }
 
-func findBehaviorDefinedExecutionStep(steps []GitHubActionStep) (GitHubActionStep, bool) {
-	for _, step := range steps {
-		for _, line := range step {
-			trimmed := strings.TrimSpace(line)
-			if id, ok := strings.CutPrefix(trimmed, "id:"); ok && strings.TrimSpace(id) == "agentic_execution" {
-				return step, true
-			}
-		}
+// Use the typed execution definition, never a setup step or a key in its script.
+// buildDetectionJob validates the execution contract before building this job.
+func (e *BehaviorDefinedEngine) externalDetectorExecutionEnv(data *WorkflowData) map[string]string {
+	exec := e.behavior().Execution
+	var backend UniversalLLMBackend
+	if e.usesUniversalLLMConsumer() || exec.ProviderEnvMode == behaviorProviderEnvModeUniversalLLMConsumer {
+		backend = e.resolveBackend(data)
 	}
-	return nil, false
+	env := e.buildBehaviorDefinedExecutionEnv(exec, data, e.behaviorDefinedFirewallEnabled(data), backend)
+	env = FilterEnvForSecrets(env, e.getRequiredSecretNamesForBackend(data, backend))
+	addCliProxyGHTokenToEnv(env, data)
+	return env
 }
 
 func codexOIDCReflectionGuard(provider string) string {

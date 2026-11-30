@@ -3,11 +3,13 @@
 package workflow
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *testing.T) {
@@ -94,9 +96,43 @@ func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{MaxTurns: &maxTurns},
 		},
 	}
+
 	detection := buildExternalDetectorWorkflowData(data, "claude")
 	assert.Equal(t, 3, detection.EngineConfig.MaxRuns)
 	assert.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), `\"maxRuns\":3`)
+}
+
+func TestImportedDetectorProxyBudget(t *testing.T) {
+	c := NewCompiler()
+	require.NoError(t, c.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","step-name":"Run fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"/* does not consume GH_AW_MAX_TURNS */"}}`))
+	three, zero := 3, 0
+	for _, tt := range []struct {
+		name        string
+		maxTurns    *int
+		override    int
+		wantMaxRuns int
+	}{
+		{"explicit", &three, 0, 3},
+		{"unset", nil, 0, 50},
+		{"zero still caps proxy", &zero, 0, 50},
+		{"narrower detector budget", &three, 1, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			detector := &ThreatDetectionConfig{MaxTurns: tt.maxTurns}
+			if tt.override > 0 {
+				detector.EngineConfig = &EngineConfig{ID: "fixture-agent", MaxRuns: tt.override}
+			}
+			data := &WorkflowData{
+				AI: "fixture-agent", Model: "copilot/gpt-5.2",
+				EngineConfig: &EngineConfig{ID: "fixture-agent", MaxRuns: 700},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: detector},
+			}
+			step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+			require.Contains(t, step, `stage_threat_detection_runtime.cjs" fixture-agent`)
+			require.Contains(t, step, fmt.Sprintf(`\"maxRuns\":%d,`, tt.wantMaxRuns))
+			require.Equal(t, 700, data.EngineConfig.MaxRuns)
+		})
+	}
 }
 
 func containsExternalDetectorCopilotPathPrefix(steps string) bool {

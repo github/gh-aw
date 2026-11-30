@@ -14,6 +14,21 @@ import (
 
 var threatLog = logger.New("workflow:threat_detection")
 
+func importedDetectorProviderDomains(network *EngineNetworkDefinition, model string) []string {
+	if network == nil {
+		return nil
+	}
+	// Do not inherit the definition's installation and browsing defaults.
+	provider, _, qualified := strings.Cut(model, "/")
+	if !qualified {
+		provider = network.DefaultProvider
+	}
+	if domain := network.ProviderDomains[strings.ToLower(provider)]; domain != "" {
+		return []string{domain}
+	}
+	return nil
+}
+
 const defaultThreatDetectionMaxTurns = 50
 
 // detectionStepCondition is the if condition applied to inline detection steps.
@@ -198,18 +213,16 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		d.EngineConfig.Env = make(map[string]string)
 	}
 	if !isThreatDetectionCapableEngineID(engineID) {
-		d.EngineConfig.Env["HOME"] = path.Join(constants.TmpGhAwAgentDir, engineID+"-python-home")
+		home := path.Join(constants.GhAwRootDir, "agent", engineID+"-python-home")
+		d.EngineConfig.Env["HOME"] = home
+		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
+		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxTurns != nil {
-		d.EngineConfig.MaxRuns = *data.SafeOutputs.ThreatDetection.MaxTurns
-	} else if d.EngineConfig.MaxRuns <= 0 {
-		d.EngineConfig.MaxRuns = defaultThreatDetectionMaxTurns
-	}
+	applyDetectorProxyLimit(data, d, engineID)
 	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
-	if d.EngineConfig.APITarget == "" && data.EngineConfig != nil &&
-		ResolveEngineID(data) == engineID {
+	if d.EngineConfig.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == engineID {
 		d.EngineConfig.APITarget = data.EngineConfig.APITarget
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
@@ -220,6 +233,24 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		d.EngineConfig.HarnessMaxRetries = "0"
 	}
 	return d
+}
+
+func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
+	var maxTurns *int
+	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
+		maxTurns = data.SafeOutputs.ThreatDetection.MaxTurns
+	}
+	if !isThreatDetectionCapableEngineID(engineID) {
+		// Imported harnesses need not implement GH_AW_MAX_TURNS. Even when
+		// their per-attempt cap is disabled, keep a separate proxy ceiling.
+		limit := defaultThreatDetectionMaxTurns
+		if maxTurns != nil && *maxTurns > 0 {
+			limit = *maxTurns
+		}
+		if d.EngineConfig.MaxRuns <= 0 || d.EngineConfig.MaxRuns > limit {
+			d.EngineConfig.MaxRuns = limit
+		}
+	}
 }
 
 // resolveExternalDetectorEngineConfig determines the EngineConfig used to install and
@@ -376,8 +407,8 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if engineID != detectionEngineID && len(data.ModelMappings[data.Model]) > 0 {
 		return ""
 	}
-	if engineID == detectionEngineID || engineID == "" || engineID == "pi" ||
-		(isThreatDetectionCapableEngineID(engineID) && isThreatDetectionCapableEngineID(detectionEngineID)) {
+	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&
+		(engineID == "" || engineID == "pi" || isThreatDetectionCapableEngineID(engineID))) {
 		return data.Model
 	}
 	return ""
@@ -399,7 +430,9 @@ func defaultDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 	primaryVar := "GH_AW_MODEL_DETECTION_" + suffix
 	enterpriseVar := "GH_AW_DEFAULT_MODEL_" + suffix
 	var model string
-	if catalogDisabled {
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engine.GetID()) && imported.GetDefaultDetectionModel() != "" {
+		model = imported.GetDefaultDetectionModel()
+	} else if catalogDisabled {
 		model = catalogFreeDefaultModel(engine.GetID())
 		if model == "" {
 			return compilerenv.BuildModelOverrideExpressionEmptyFallback(primaryVar, enterpriseVar)
