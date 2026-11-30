@@ -1,15 +1,17 @@
 ---
 private: true
 name: Smoke GitHub Codex
-description: Canary for Codex inference through Copilot auto.
-intent: Detect whether Codex can complete inference through Copilot auto.
+description: Canary for routed Codex inference through GitHub Copilot.
+intent: Detect whether Codex can complete routed inference through GitHub Copilot.
 on:
   workflow_dispatch:
 permissions:
   contents: read
   copilot-requests: write
-engine: codex
-model: copilot/auto
+engine:
+  id: codex
+  model-provider: github
+model: router
 checkout: false
 tools:
   github: false

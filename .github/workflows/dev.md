@@ -1,8 +1,8 @@
 ---
 private: true
 name: Dev Auto Model Smoke Test
-description: Minimal inference and safe-output test for Pi, Codex, and Claude using auto on GitHub.
-intent: Detect whether an engine can complete GitHub inference and emit a safe output using auto.
+description: Minimal inference and safe-output test for Pi, Codex, and Claude using GitHub model routing.
+intent: Detect whether an engine can complete routed GitHub inference and emit a safe output.
 on:
   workflow_dispatch:
 permissions:
@@ -11,7 +11,7 @@ permissions:
 engine:
   id: pi
   model-provider: github
-model: auto
+model: router
 checkout: false
 tools:
   github: false

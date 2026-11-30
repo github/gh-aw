@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.12.0\
+**Version**: 1.13.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -593,6 +593,10 @@ The built-in aliases ship with the setup action (`model_aliases.json`, a copy of
 
 The harness logs the configured and resolved model and writes a runner record to `agent/model-resolution.json`, projected into the unified session as `model.resolution`. Engines without the shared step (Gemini and declarative engines) receive the configured model unchanged, and the compiler warns when such an engine is given an alias.
 
+For a non-routed Pi main launch selected by `POST /select-model`, the implementation **MUST** apply the selected effort as gateway-model capability evidence, even when the earlier `/reflect` snapshot or local Pi catalog is stale or lacks that capability. The selected effort takes precedence over `engine.config.model.reasoning`, which supplies capability metadata when AWF has not established it. The implementation **MUST** map effort `none` to Pi `off`. An omitted effort (`effort: null`) **MUST** disable reasoning and prevent Pi from supplying a default thinking level. Explicit thinking-level requests and configured `thinkingLevelMap` entries **MUST** retain their existing precedence.
+
+The shared-entry compatibility rule also applies when only the Pi main agent uses the selector. The implementation **MUST** reject a main selection that would change the effective reasoning of an explicitly configured child sharing that entry. A child with no model declaration still inherits the main model without another selector request.
+
 The informative [TLA+ discovery model and TLC configuration](https://github.com/github/gh-aw/tree/main/specs/model-alias)
 cover one supported harness and one configured model, from compiler handoff through selection or failure.
 The model checks exact-ID precedence, a single catalog refresh after failed alias resolution, preservation
@@ -826,6 +830,7 @@ At compile time, an implementation SHOULD:
 - **T-MAF-065**: `no_eligible_candidate`, `catalog_unavailable`, and request failures do not trigger wildcard guessing; the eligible selector path fails before child launch.
 - **T-MAF-066**: Automatic Pi children sharing a model ID with the main agent or a pinned, alias-resolved, or automatic sibling reject incompatible endpoint or reasoning settings; compatible settings succeed, including when initial capability metadata is absent.
 - **T-MAF-067**: A sub-agent named `main` is rejected.
+- **T-MAF-068**: A non-routed Pi main launch applies selected `medium`, `xhigh`, `none`, and null efforts correctly, including endpoint selection, gateway settings, stale capability metadata, and unified-session selection provenance; `none` maps to `off`, null disables default thinking, and explicit Pi thinking overrides retain precedence. An incompatible child pin sharing the main gateway entry is rejected, while compatible pins and inherited choices continue to work.
 
 #### 12.1.4 Validation Tests
 
@@ -839,11 +844,11 @@ At compile time, an implementation SHOULD:
 
 The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs`) exercises these runtime cases:
 
-- **T-MAF-068**: Main selection precedes child selection. The request keeps the configured provider and active endpoint, including when the wire API is inferred or uses the CLI default. It adds a family constraint for a known main model and omits only that constraint for an unknown model.
-- **T-MAF-069**: An explicit session effort excludes omission and other effort values. Without a flag, the CLI's default `medium` and omission for an effort-free child both remain eligible; `auto?effort=auto` requests no override. An invalid native effort flag prevents child selection.
-- **T-MAF-070**: Only the automatic child receives a rewritten definition. Its applied model and effort are recorded under its role in the unified session. Omitted and inherited models make no selector calls.
-- **T-MAF-071**: An incompatible selector result stops a workflow-declared child but leaves a repository child unchanged with a warning. `unsupported_provider` keeps legacy resolution.
-- **T-MAF-072**: A workflow declaration named `main` fails, including without a model. A repository declaration named `main` produces a warning but no child resolution record in either Copilot driver.
+- **T-MAF-069**: Main selection precedes child selection. The request keeps the configured provider and active endpoint, including when the wire API is inferred or uses the CLI default. It adds a family constraint for a known main model and omits only that constraint for an unknown model.
+- **T-MAF-070**: An explicit session effort excludes omission and other effort values. Without a flag, the CLI's default `medium` and omission for an effort-free child both remain eligible; `auto?effort=auto` requests no override. An invalid native effort flag prevents child selection.
+- **T-MAF-071**: Only the automatic child receives a rewritten definition. Its applied model and effort are recorded under its role in the unified session. Omitted and inherited models make no selector calls.
+- **T-MAF-072**: An incompatible selector result stops a workflow-declared child but leaves a repository child unchanged with a warning. `unsupported_provider` keeps legacy resolution.
+- **T-MAF-073**: A workflow declaration named `main` fails, including without a model. A repository declaration named `main` produces a warning but no child resolution record in either Copilot driver.
 
 ### 12.2 Compliance Checklist
 
@@ -878,11 +883,12 @@ The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs
 | Selector error and fallback behavior | T-MAF-065 | 2 | Required |
 | Shared-model endpoint/reasoning conflict | T-MAF-066 | 2 | Required |
 | Reserved sub-agent name | T-MAF-067 | 1 | Required |
-| Copilot CLI session provider, endpoint, and family | T-MAF-068 | 2 | Required |
-| Copilot CLI effective effort and omission | T-MAF-069 | 2 | Required |
-| Copilot CLI child definition, provenance, and inheritance | T-MAF-070 | 2 | Required |
-| Copilot CLI selector failure and compatibility handling | T-MAF-071 | 2 | Required |
-| Reserved `main` role in both Copilot drivers | T-MAF-072 | 1 | Required |
+| Pi main-launch selector effort and capability application | T-MAF-068 | 2 | Required |
+| Copilot CLI session provider, endpoint, and family | T-MAF-069 | 2 | Required |
+| Copilot CLI effective effort and omission | T-MAF-070 | 2 | Required |
+| Copilot CLI child definition, provenance, and inheritance | T-MAF-071 | 2 | Required |
+| Copilot CLI selector failure and compatibility handling | T-MAF-072 | 2 | Required |
+| Reserved `main` role in both Copilot drivers | T-MAF-073 | 1 | Required |
 
 ---
 
@@ -960,6 +966,12 @@ This section maps normative sections of this specification to the implementation
 | §11.1 Syntax Validation | V-MAF-001 through V-MAF-006 compile-time checks | `pkg/workflow/model_alias_validation.go`, `pkg/workflow/model_aliases.go` |
 | §11.2 Semantic Validation | V-MAF-010 cycle detection, V-MAF-011 unknown param warning, V-MAF-012 effort warning | `pkg/workflow/model_alias_validation.go` |
 | §11.3 Resolution Validation | V-MAF-020 alias with no live match. There is no compile-time catalogue check: the shared runtime step fails with `model_unavailable` (or `catalog_unavailable` when discovery is incomplete), and the compiler warns when an engine without that step is given an alias | `actions/setup/js/resolve_model_alias.cjs` (`resolveEngineModel`), `pkg/workflow/configured_model_validation.go` (`warnEngineCannotResolveModelAlias`) |
+
+### §8.8 Pi main-launch selector application
+
+| Spec Section | Description | Implementation File(s) |
+|---|---|---|
+| §8.8 Pi main-launch selector application | Selected effort capability evidence, `none` to `off`, null-effort reasoning disablement, and thinking-override precedence | `actions/setup/js/pi_models_json.cjs`; `actions/setup/js/pi_models_json.test.cjs` |
 
 ### Loop Detection Test Reference (§8.6 / V-MAF-010)
 
@@ -1139,10 +1151,14 @@ Model parameters are compile-time configuration values and are not derived from 
 
 ## Change Log
 
-### Version 1.12.0 (Draft)
+### Version 1.13.0 (Draft)
 
 - **Added**: §8.7 and §8.8 rule 5 define Copilot CLI automatic child selection within the main session's provider, endpoint, model family when known, and effective effort. Successful choices are applied to the child definition and recorded under the child's role.
 - **Added**: §8.8 reserves the Copilot child name `main` in both drivers. §12 maps the new contract to harness regression tests, including inheritance and compatibility behavior.
+
+### Version 1.12.0 (Draft)
+
+- **Added**: §8.8 specifies Pi main-launch application of the selected `POST /select-model` effort as gateway capability evidence, including stale `/reflect` or local-catalog handling, `none` to `off`, null-effort reasoning disablement, and precedence for explicit Pi thinking overrides.
 
 ### Version 1.11.0 (Draft)
 
