@@ -286,7 +286,21 @@ function boundMarkdownDestination(match, offset, text) {
       depth--;
     }
   }
-  if (opening < 1 || text[opening - 1] !== "]" || !/^\s*<?$/.test(text.slice(opening + 1, offset))) {
+  let isEscapedClosingBracket = false;
+  if (opening >= 1 && text[opening - 1] === "]") {
+    let backslashCount = 0;
+    for (let j = opening - 2; j >= 0 && text[j] === "\\"; j--) {
+      backslashCount++;
+    }
+    isEscapedClosingBracket = backslashCount % 2 === 1;
+  }
+
+  if (
+    opening < 1 ||
+    text[opening - 1] !== "]" ||
+    isEscapedClosingBracket ||
+    !/^\s*<?$/.test(text.slice(opening + 1, offset))
+  ) {
     return match;
   }
 
