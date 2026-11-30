@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.11.0\
+**Version**: 1.12.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -835,6 +835,16 @@ At compile time, an implementation SHOULD:
 - **T-MAF-043**: Unrecognized parameter key `?foo=bar` produces a compile-time warning
 - **T-MAF-044**: Alias with no matching catalog entries produces a compile-time warning
 
+#### 12.1.5 Copilot CLI Sub-Agent Tests
+
+The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs`) exercises these runtime cases:
+
+- **T-MAF-068**: Main selection precedes child selection. The request keeps the configured provider and active endpoint, adds a family constraint for a known main model, and omits only the family constraint for an unknown model.
+- **T-MAF-069**: An explicit session effort excludes omission and other effort values. Without a flag, the CLI's default `medium` and omission for an effort-free child both remain eligible.
+- **T-MAF-070**: Only the automatic child receives a rewritten definition. Its applied model and effort are recorded under its role in the unified session. Omitted and inherited models make no selector calls.
+- **T-MAF-071**: An incompatible selector result stops a workflow-declared child but leaves a repository child unchanged with a warning. `unsupported_provider` keeps legacy resolution.
+- **T-MAF-072**: A workflow declaration named `main` fails, including without a model. A repository declaration named `main` produces a warning but no child resolution record in either Copilot driver.
+
 ### 12.2 Compliance Checklist
 
 | Requirement | Test ID | Level | Status |
@@ -868,6 +878,11 @@ At compile time, an implementation SHOULD:
 | Selector error and fallback behavior | T-MAF-065 | 2 | Required |
 | Shared-model endpoint/reasoning conflict | T-MAF-066 | 2 | Required |
 | Reserved sub-agent name | T-MAF-067 | 1 | Required |
+| Copilot CLI session provider, endpoint, and family | T-MAF-068 | 2 | Required |
+| Copilot CLI effective effort and omission | T-MAF-069 | 2 | Required |
+| Copilot CLI child definition, provenance, and inheritance | T-MAF-070 | 2 | Required |
+| Copilot CLI selector failure and compatibility handling | T-MAF-071 | 2 | Required |
+| Reserved `main` role in both Copilot drivers | T-MAF-072 | 1 | Required |
 
 ---
 
@@ -1123,6 +1138,11 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.12.0 (Draft)
+
+- **Added**: §8.7 and §8.8 rule 5 define Copilot CLI automatic child selection within the main session's provider, endpoint, model family when known, and effective effort. Successful choices are applied to the child definition and recorded under the child's role.
+- **Added**: §8.8 reserves the Copilot child name `main` in both drivers. §12 maps the new contract to harness regression tests, including inheritance and compatibility behavior.
 
 ### Version 1.11.0 (Draft)
 
