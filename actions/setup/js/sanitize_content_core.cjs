@@ -248,7 +248,7 @@ const URL_START_DELIMITERS = "[\\s([\\]{\"'<=,>|`]";
 // Leave whitespace before a new URL untouched so it remains a start delimiter.
 // Stop at embedded schemes too, including after a Markdown reference label.
 const URL_AUTHORITY_ATOM =
-  "(?![a-z][a-z0-9+.-]{0,30}://)(?:[^\\s/?#,()<>{}\\[\\]\"'`|\\\\]|(?![\\t\\r\\n]*(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})[\\t\\r\\n]+|\\[[a-f0-9:.\\t\\r\\n]+\\]|(?=(?:[^\\s/?#(),<>\"'`|\\\\]|[\\t\\r\\n])*@)\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|(?=(?:[^\\s/?#(),<>\"'`|\\\\]|[\\t\\r\\n])*@)\\[(?![a-f0-9:.]*\\]))";
+  "(?![a-z][a-z0-9+.-]{0,30}://)(?:(?!!\\[)[^\\s/?#,()<>{}\\[\\]\"'`|\\\\]|(?=(?:[^\\s/?#]|[\\t\\r\\n])*@)[^\\s/?#]+|(?![\\t\\r\\n]*(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})[\\t\\r\\n]+|\\[[a-f0-9:.\\t\\r\\n]+\\]|(?=(?:[^\\s/?#(),<>\"'`|\\\\]|[\\t\\r\\n])*@)\\[(?:[^\\s/?#(),<>\\[\\]\"'`|\\\\]|\\[[^\\s/?#(),<>\\[\\]\"'`|\\\\]*\\])*\\]|(?=(?:[^\\s/?#(),<>\"'`|\\\\]|[\\t\\r\\n])*@)\\[(?![a-f0-9:.]*\\]))";
 
 /**
  * Remove the ASCII tab, CR and LF characters that URL parsers discard.
@@ -267,13 +267,21 @@ function stripUrlIgnorableWhitespace(authority) {
 }
 
 /**
- * Keep URL matches inside their enclosing Markdown destination.
+ * Keep URL matches inside their enclosing Markdown destination or image attribute.
  * @param {string} match
  * @param {number} offset
  * @param {string} text
+ * @param {boolean} [extend] Include the complete explicitly delimited destination
  * @returns {string}
  */
-function boundMarkdownDestination(match, offset, text) {
+function boundMarkdownDestination(match, offset, text, extend = false) {
+  const tagStart = text.lastIndexOf("<", offset);
+  const attribute = text.slice(tagStart, offset).match(/^<img\b[^<>]*\b(?:src|alt)\s*=\s*(["']?)$/i);
+  if (attribute) {
+    const end = extend && !attribute[1] ? text.slice(offset).search(/[\t\n\f\r >]/) + offset : text.indexOf(attribute[1] || ">", offset);
+    if (end >= offset) return extend ? text.slice(offset, end) : match.slice(0, Math.min(match.length, end - offset));
+  }
+
   let depth = 0;
   let opening = -1;
   for (let i = offset - 1; i >= 0; i--) {
@@ -307,6 +315,11 @@ function boundMarkdownDestination(match, offset, text) {
     }
     if (text[i] === "(") depth++;
     else if (text[i] === ")" && --depth === 0) {
+      if (extend) {
+        const angleEnd = text[offset - 1] === "<" ? text.indexOf(">", offset) : -1;
+        const destination = text.slice(offset, angleEnd >= offset && angleEnd < i ? angleEnd : i);
+        return angleEnd >= offset ? destination : destination.match(/^\S*/)[0];
+      }
       return match.slice(0, Math.max(0, Math.min(match.length, i - offset)));
     }
   }
@@ -348,8 +361,8 @@ function cleanUrlAuthority(authority) {
   if (!cleaned) return null;
   const at = cleaned.lastIndexOf("@");
   if (at === -1) {
-    if (/^\[[a-f0-9:.]+\](?::\d*)?$/i.test(cleaned)) return cleaned;
-    return cleaned;
+    // Whitespace at the token boundary separates prose, not authority bytes.
+    return cleaned + (authority.match(/[\t\r\n]+$/)?.[0] || "");
   }
   if (cleaned.startsWith("[")) {
     const opening = (cleaned.match(/\(/g) || []).length;
@@ -412,9 +425,12 @@ function stripUrlUserinfo(s) {
   // newline and more prose untouched.
   // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- URL_AUTHORITY_ATOM is a fixed regular-expression fragment.
   const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)((?:${URL_AUTHORITY_ATOM})*)`, "gi");
-  return s.replace(schemeUserinfoRegex, (match, scheme, authority) => {
+  return replaceBoundedUrlMatches(s, schemeUserinfoRegex, (captures, text) => {
+    const [match, scheme] = captures;
+    const consumed = boundMarkdownDestination(match, captures.index, text);
+    const authority = consumed.slice(scheme.length);
     const cleaned = cleanUrlAuthority(authority);
-    if (cleaned === null) return match;
+    if (cleaned === null) return { consumed, replacement: consumed };
 
     // If no userinfo was removed, avoid consuming past a line break/tab/CR into
     // a subsequent absolute URL's scheme, which would make the global scan skip
@@ -423,11 +439,11 @@ function stripUrlUserinfo(s) {
       const nextSchemeAfterIgnorableWs = /[\t\r\n]\s*[a-z][a-z0-9+.-]{0,30}:\/\//i;
       const boundaryIndex = cleaned.search(nextSchemeAfterIgnorableWs);
       if (boundaryIndex !== -1) {
-        return scheme + cleaned.slice(0, boundaryIndex);
+        return { consumed, replacement: scheme + cleaned.slice(0, boundaryIndex) };
       }
     }
 
-    return scheme + cleaned;
+    return { consumed, replacement: scheme + cleaned };
   });
 }
 
@@ -455,10 +471,14 @@ function stripUrlUserinfo(s) {
  */
 function stripProtocolRelativeUserinfo(s) {
   // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- URL_AUTHORITY_ATOM is a fixed regular-expression fragment.
-  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})((?:${URL_AUTHORITY_ATOM})*)`, "gi");
-  return s.replace(protoRelativeUserinfoRegex, (match, prefix, _slashes, authority) => {
+  const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)((?:${URL_AUTHORITY_ATOM})*)`, "gi");
+  return replaceBoundedUrlMatches(s, protoRelativeUserinfoRegex, (captures, text) => {
+    const [match, prefix, slashes] = captures;
+    const url = boundMarkdownDestination(match.slice(prefix.length), captures.index + prefix.length, text);
+    const consumed = prefix + url;
+    const authority = url.slice(slashes.length);
     const cleaned = cleanUrlAuthority(authority);
-    return cleaned === null ? match : prefix + "//" + cleaned;
+    return { consumed, replacement: cleaned === null ? consumed : prefix + "//" + cleaned };
   });
 }
 
@@ -573,12 +593,13 @@ function sanitizeUrlDomains(s, allowed) {
   // Match HTTPS URLs with optional authority and path
   // This regex is designed to:
   // 1. Match https:// URIs with explicit protocol
-  // 2. Capture authority bytes up to URL authority terminators (/ ? # or whitespace)
-  //    so userinfo-containing authorities are evaluated as a whole
-  //    (backslashes are intentionally included so escaped-authority tricks are inspected)
+  // 2. Match IPv6 authorities without consuming surrounding Markdown or HTML.
+  //    Userinfo is stripped above; backslashes remain for fail-closed validation.
   // 3. Allow optional path and query string (but not trailing commas/periods)
   // 4. Stop before another https:// URL in query params (using negative lookahead)
-  const httpsUrlRegex = /https:\/\/([^\s/?#]+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
+  const domainAuthority = "(?:(?![a-z][a-z0-9+.-]{0,30}://|,(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})(?:\\[[a-f0-9:.]+\\]|[^\\s/?#\\[\\]<>\"'`]))+";
+  // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- domainAuthority is a fixed regular-expression fragment.
+  const httpsUrlRegex = new RegExp(`https://(${domainAuthority})([/?#](?:(?!https://)[^\\s,"'<>\`])*)?`, "gi");
 
   /**
    * Shared domain-allowlist check and redaction logic.
@@ -590,7 +611,7 @@ function sanitizeUrlDomains(s, allowed) {
 
     // Fail closed on backslashes in authority to avoid parser/rendering mismatches
     // (e.g. host confusion via "\@"), which can bypass allowlist checks.
-    const authorityMatch = match.match(/^(?:https:\/\/|\/\/)([^\/?#\s<>`]+)/i);
+    const authorityMatch = match.match(/^(?:https:\/\/|\/\/)([^\/?#\s]+)/i);
     const authority = authorityMatch ? authorityMatch[1] : "";
     if (!authority.includes("\\")) {
       try {
@@ -691,7 +712,7 @@ function sanitizeUrlDomains(s, allowed) {
   // Pass 2: handle remaining explicit https:// URLs
   s = replaceBoundedUrlMatches(s, httpsUrlRegex, (captures, text) => {
     const [match] = captures;
-    const consumed = boundMarkdownDestination(match, captures.index, text);
+    const consumed = boundMarkdownDestination(match, captures.index, text, true);
     return { consumed, replacement: applyDomainFilter(consumed) };
   });
 
@@ -723,15 +744,16 @@ function sanitizeUrlDomains(s, allowed) {
   //   2: separator (// or a backslash variant)
   //   3: authority (host with optional userinfo/port)
   //   4: optional path/query/fragment
-  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)([^\\s/?#]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
+  // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- domainAuthority and URL_START_DELIMITERS are fixed regular-expression fragments.
+  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)(${domainAuthority})((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
   s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
-    const [match, prefix, _separator, authority, path = ""] = captures;
+    const [, prefix, _separator, authority, path = ""] = captures;
     // Normalize the separator to "//" so a backslash form can never survive as
     // an allowed URL in a shape the regex would not re-examine.
     const url = `//${authority}${path}`;
-    const boundedUrl = boundMarkdownDestination(url, captures.index + prefix.length, text);
-    const consumed = match.slice(0, prefix.length + boundedUrl.length);
+    const boundedUrl = boundMarkdownDestination(url, captures.index + prefix.length, text, true);
+    const consumed = text.slice(captures.index, captures.index + prefix.length + boundedUrl.length);
 
     try {
       new URL(`https:${boundedUrl}`);

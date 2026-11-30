@@ -183,6 +183,71 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       }
     });
 
+    it("preserves Markdown images after a whitespace-separated authority", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const [host, filtered] of [
+          ["github.com", `${prefix}github.com`],
+          ["outside.invalid", "(outside.invalid/redacted)"],
+          ["[2001:db8::1]", "(2001db81/redacted)"],
+        ]) {
+          for (const separator of ["\t", "\n", "\n\n", "\r\n\r\n"]) {
+            for (const image of ["![Chart](https://github.com/chart(a).png)", "![Chart][reference]"]) {
+              expect(sanitize(`${prefix}${host}${separator}${image}`)).toBe(`${filtered}${separator.replace(/\r\n/g, "\n")}${image}`);
+            }
+          }
+        }
+      }
+    });
+
+    it("does not mistake image-like userinfo for a whitespace-separated image", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const separator of ["", "\t", "\n", "\n\n"]) {
+          const url = `${prefix}github.com${separator}![label]@outside.invalid/pixel?value=fixture`;
+          expect(sanitize(url)).toBe("(outside.invalid/redacted)");
+          expect(sanitize(`<img src="${url}">`)).toBe('<img src="(outside.invalid/redacted)">');
+        }
+      }
+    });
+
+    it("filters complete punctuation-containing userinfo before preserving structural boundaries", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const punctuation of [",", "(x)", "[label]", "'", '"', "`", "<", ">", "\\@", "\\)"]) {
+          const url = `${prefix}github.com${punctuation}@%6futside.invalid/pixel?value=fixture`;
+          const output = sanitize(`![Image](${url}) after`);
+          expect(output).toBe("![Image]((outside.invalid/redacted)) after");
+          expect(output).not.toContain("value=fixture");
+        }
+        for (const quote of ['"', "'"]) {
+          expect(sanitize(`<img src=${quote}${prefix}github.com${quote}>contact@example.invalid`)).toBe(`<img src=${quote}${prefix}github.com${quote}>contact@example.invalid`);
+        }
+      }
+    });
+
+    it("does not authorize a hostname prefix before legal authority punctuation", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        for (const host of ["github.com(foo).outside.invalid", "github.com,cdn.outside.invalid", "github.com`cdn.outside.invalid", "github.com'cdn.outside.invalid"]) {
+          const url = `${prefix}${host}/pixel?value=fixture`;
+          for (const wrap of [text => `<img src="${text}">`, text => `![Image](${text})`]) {
+            const output = sanitize(wrap(url));
+            expect(output).not.toContain(prefix);
+            expect(output).not.toContain("value=fixture");
+          }
+        }
+      }
+    });
+
+    it("filters subsequent unquoted image attributes independently", () => {
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
+      for (const prefix of ["https://", "//"]) {
+        const input = `<img alt=${prefix}github.com/x src=${prefix}outside.invalid/pixel?value=fixture>`;
+        expect(sanitize(input)).toBe(`<img alt=${prefix}github.com/x src=(outside.invalid/redacted)>`);
+      }
+    });
+
     it("strips userinfo before checking IPv6 hosts without exposing credentials", () => {
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       for (const prefix of ["https://", "//"]) {
