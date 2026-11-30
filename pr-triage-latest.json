@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-29T18:23:46Z",
-  "run_id": "46294304582",
+  "generated_at": "2026-11-30T00:48:25.290055Z",
+  "run_id": "46330167468",
   "source": "pr-triage",
   "open_copilot_prs": 0,
   "scanned_open_prs": 20,
@@ -46,11 +46,17 @@
   "author_filter": "app/github-copilot",
   "cooldown_minutes": 60,
   "raw_authors": [
+    "davidslater",
     "dependabot[bot]",
-    "github-actions[bot]",
-    "gh-aw-bot",
-    "pelikhan",
     "elefthei",
-    "davidslater"
-  ]
+    "gh-aw-bot",
+    "github-actions[bot]",
+    "lpcox",
+    "pelikhan"
+  ],
+  "eligible_pr_numbers": [],
+  "_debug": {
+    "first_pr": 82319,
+    "last_pr": 80395
+  }
 }
