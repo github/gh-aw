@@ -686,6 +686,9 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
 			env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(modelEnvVar, compilerenv.DefaultModelCopilot, constants.CopilotBYOKDefaultModel)
+			if isDetectionRun(workflowData) {
+				env[constants.EnvVarModelFallback] = defaultDetectionModel(e, workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled)
+			}
 		}
 		copilotExecLog.Printf("Setting %s env var for model: %s", constants.CopilotCLIModelEnvVar, workflowData.Model)
 		env[constants.CopilotCLIModelEnvVar] = workflowData.Model

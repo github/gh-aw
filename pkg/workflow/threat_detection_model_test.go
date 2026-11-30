@@ -148,6 +148,17 @@ func TestCompiledDetectionAutoAndCatalogDisabledEnv(t *testing.T) {
 			wantContains:   []string{"AWF_REFLECT_ENABLED: 1", "GH_AW_PHASE: detection", "GH_AW_LLM_PROVIDER: github\n", "GH_AW_MODEL_DETECTION_CODEX: auto\n"},
 			wantNotContain: []string{"GH_AW_LLM_PROVIDER: openai"},
 		},
+		{
+			name:         "implicit-detector-keeps-catalog-opt-out",
+			frontmatter:  "engine:\n  id: claude\n  model-provider: github\n  model-catalog: false\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    model: auto",
+			wantContains: []string{"GH_AW_MODEL_CATALOG: false", "COPILOT_MODEL: auto\n"},
+		},
+		{
+			name:           "empty-detector-expression-uses-lightweight-fallback",
+			frontmatter:    "engine: copilot\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    model: ${{ inputs.detector_model }}",
+			wantContains:   []string{"GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}"},
+			wantNotContain: []string{"GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'auto' }}"},
+		},
 	}
 	for _, tc := range cases {
 		for _, external := range []bool{false, true} {

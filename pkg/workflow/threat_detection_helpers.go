@@ -242,6 +242,9 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 	}
 
 	config := &EngineConfig{ID: engineID}
+	if data.EngineConfig != nil {
+		config.ModelCatalogDisabled = data.EngineConfig.ModelCatalogDisabled
+	}
 	if data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
 		cooldown := *data.EngineConfig.Cooldown
 		config.Cooldown = &cooldown
