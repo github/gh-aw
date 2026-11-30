@@ -13,6 +13,8 @@ const scratchRunnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-models-json-
 process.env.RUNNER_TEMP = scratchRunnerTemp;
 
 const piModelsJson = await import("./pi_models_json.cjs");
+const { preparePiRuntime } = await import("./pi_runtime.cjs");
+const { writeUnifiedSession } = await import("./unified_session.cjs");
 const { prepareMarkdownFixtures } = await import("../../../scripts/markdown_metadata_test_adapter.cjs");
 const loadSDK = async () => ({ ModelRuntime: { create: async () => ({ getModel: () => undefined }) } });
 const { resolveProviderEndpointFromReflect } = await import("./awf_reflect.cjs");
@@ -1336,6 +1338,69 @@ describe("pi_models_json.cjs", () => {
       const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
       expect(written.providers["aw-gateway"].api).toBe("anthropic-messages");
       expect(written.providers["aw-gateway"].models[0].id).toBe("claude-sonnet-5");
+    });
+
+    it.each([
+      { effort: "medium", catalogReasoning: false, modelId: "claude-sonnet-5", endpoint: "/v1/messages" },
+      { effort: null, catalogReasoning: true, modelId: "claude-haiku-4.5", endpoint: "/v1/messages" },
+      { effort: "xhigh", catalogReasoning: false, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "xhigh" },
+      { effort: "none", catalogReasoning: false, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "off" },
+    ])("applies non-routed AWF effort $effort with stale Pi reasoning=$catalogReasoning", async ({ effort, catalogReasoning, modelId, endpoint, configuredThinking }) => {
+      const agentDir = path.join(tmpDir, "pi-agent-dir");
+      process.env.GH_AW_PI_MODEL = "copilot/auto";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = agentDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_PHASE = "agent";
+      process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: configuredThinking } });
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+      fs.mkdirSync(agentDir);
+      fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "low" }));
+
+      let request;
+      await piModelsJson.main({
+        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ reasoning: catalogReasoning }) }) } }),
+        piSupportsMax: false,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: false,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002 }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel: async (_url, init) => {
+          request = JSON.parse(String(init?.body));
+          return new Response(JSON.stringify({ status: "selected", provider: "copilot", wire_model: modelId, endpoint, effort, tier: "standard", selection_source: "tier_fallback" }));
+        },
+      });
+      expect(request).toMatchObject({ provider: "copilot" });
+      expect(request.effort_override).toBe(effort === "none" ? "none" : configuredThinking);
+
+      preparePiRuntime();
+      const models = JSON.parse(fs.readFileSync(path.join(agentDir, "models.json"), "utf8"));
+      const [gatewayModel] = models.providers["aw-gateway"].models;
+      expect(gatewayModel).toMatchObject({ id: modelId, reasoning: effort !== null });
+      const settings = JSON.parse(fs.readFileSync(path.join(agentDir, "settings.json"), "utf8"));
+      const expectedThinking = effort === "none" ? "off" : (effort ?? undefined);
+      expect(settings.defaultThinkingLevel).toBe(expectedThinking);
+      if (expectedThinking) expect(gatewayModel.thinkingLevelMap).toHaveProperty(expectedThinking, effort);
+
+      writeUnifiedSession({ rootDir: tmpDir, engine: "pi" });
+      const events = fs
+        .readFileSync(path.join(tmpDir, "usage", "aw_session.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map(JSON.parse);
+      expect(events.find(event => event.type === "model.resolution")?.data).toMatchObject({
+        engine: "pi",
+        role: "main",
+        resolved_model: modelId,
+        selection_source: "tier_fallback",
+        effort,
+      });
     });
 
     it("preserves pre-AW-2a smoke-pi.lock.yml compatibility when mcp.json exists before pi-model, but runs selector when only settings.json exists", async () => {

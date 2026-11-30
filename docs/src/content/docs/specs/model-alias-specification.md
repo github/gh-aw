@@ -557,6 +557,8 @@ The built-in aliases ship with the setup action (`model_aliases.json`, a copy of
 
 The harness logs the configured and resolved model and writes a runner record to `agent/model-resolution.json`, projected into the unified session as `model.resolution`. Engines without the shared step (Gemini and declarative engines) receive the configured model unchanged, and the compiler warns when such an engine is given an alias.
 
+For a non-routed Pi main launch, an effort from `POST /select-model` establishes support for the selected level in the gateway model, even if the earlier `/reflect` snapshot or the local Pi catalog lacks that capability. Pi maps an explicit `none` to `off`. An omitted effort (`effort: null`) disables reasoning in the generated gateway model so Pi does not supply a default effort. Explicit Pi thinking overrides retain their existing precedence.
+
 The informative [TLA+ discovery model and TLC configuration](https://github.com/github/gh-aw/tree/main/specs/model-alias)
 cover one supported harness and one configured model, from compiler handoff through selection or failure.
 The model checks exact-ID precedence, a single catalog refresh after failed alias resolution, preservation

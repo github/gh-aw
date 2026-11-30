@@ -550,7 +550,7 @@ async function main(options = {}) {
   };
   const cliModelOverride = !routingRequired ? extractPiCLIModelOverride(process.env) : null;
   const configuredModelForResolution = routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId;
-  /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string } | null} */
+  /** @type {{ wire_model: string, effort: string | null, mapped_effort: string | null, endpoint: string } | null} */
   let tierSelection = null;
   let preAW2aLock = false;
   if (!routingRequired) {
@@ -628,6 +628,7 @@ async function main(options = {}) {
           modelId = selected.selection.wire_model;
           tierSelection = {
             wire_model: modelId,
+            effort: selected.selection.effort,
             mapped_effort: !standaloneCliThinking && (!settingsThinking || Boolean(cliModelOverride?.thinking)) ? selected.mappedEffort : null,
             endpoint: selected.selection.endpoint,
           };
@@ -740,12 +741,21 @@ async function main(options = {}) {
     api = overrides.api;
   }
   Object.assign(metadata, overrides);
-  const reasoning = resolvePiReasoningForModel({ provider, modelId, reflectData });
+  // The selector verifies the model/effort pair against its current inventory. For
+  // omission, disable reasoning so Pi cannot fill in an effort of its own.
+  const reasoning = tierSelection ? tierSelection.effort !== null : resolvePiReasoningForModel({ provider, modelId, reflectData });
   if (reasoning !== undefined) {
     metadata.reasoning = reasoning;
-    logger(`resolved reasoning=${reasoning} from AWF /reflect (provider=${provider}, model=${modelId})`);
+    logger(`resolved reasoning=${reasoning} from AWF ${tierSelection ? "/select-model" : "/reflect"} (provider=${provider}, model=${modelId})`);
   } else {
     logger(`awf-reflect: reasoning metadata unavailable; retaining Pi model configuration (provider=${provider}, model=${modelId})`);
+  }
+  if (tierSelection?.effort) {
+    // Pi requires a mapping to advertise xhigh and max.
+    const level = tierSelection.effort === "none" ? "off" : tierSelection.effort;
+    if (overrides.thinkingLevelMap?.[level] === undefined) {
+      metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, [level]: tierSelection.effort };
+    }
   }
   const models = [];
   stagePiArtifacts(agentDir);
