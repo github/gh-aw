@@ -732,7 +732,7 @@ func TestGetAllowedDomains_VariousCombinations(t *testing.T) {
 		{
 			name:              "chrome ecosystem",
 			allowed:           []string{"chrome"},
-			expectContains:    []string{"accounts.google.com", "www.google.com", "safebrowsing.googleapis.com", "optimizationguide-pa.googleapis.com", "update.googleapis.com", "*.gvt1.com"},
+			expectContains:    []string{"accounts.google.com", "android.clients.google.com", "www.google.com", "content-autofill.googleapis.com", "safebrowsing.googleapis.com", "optimizationguide-pa.googleapis.com", "update.googleapis.com", "*.gvt1.com"},
 			expectNotContains: []string{"*.google.com", "*.googleapis.com"},
 		},
 		{

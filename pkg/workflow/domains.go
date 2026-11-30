@@ -742,6 +742,11 @@ func GetBlockedDomains(network *NetworkPermissions) []string {
 	// Use a map to deduplicate domains
 	domainMap := make(map[string]struct{})
 	for _, domain := range network.Blocked {
+		if domain == "chrome" {
+			// Preserve the historical deny coverage when the allow-list is narrowed.
+			domainMap["*.google.com"] = struct{}{}
+			domainMap["*.googleapis.com"] = struct{}{}
+		}
 		// Try to get domains for this ecosystem category
 		ecosystemDomains := getEcosystemDomains(domain)
 		if len(ecosystemDomains) > 0 {
