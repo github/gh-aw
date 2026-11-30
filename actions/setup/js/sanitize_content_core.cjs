@@ -295,12 +295,7 @@ function boundMarkdownDestination(match, offset, text) {
     isEscapedClosingBracket = backslashCount % 2 === 1;
   }
 
-  if (
-    opening < 1 ||
-    text[opening - 1] !== "]" ||
-    isEscapedClosingBracket ||
-    !/^\s*<?$/.test(text.slice(opening + 1, offset))
-  ) {
+  if (opening < 1 || text[opening - 1] !== "]" || isEscapedClosingBracket || !/^\s*<?$/.test(text.slice(opening + 1, offset))) {
     return match;
   }
 
