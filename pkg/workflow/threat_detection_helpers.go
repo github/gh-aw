@@ -192,7 +192,8 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 	} else if !isModelRoutingDynamic(data) {
 		d.Model = inheritedDetectionModel(data, engineID)
 	}
-	if engineID == "codex" && NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub {
+	if engineID == "codex" && (isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) ||
+		NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
 		d.EngineConfig.LLMProvider = LLMProviderOpenAI
 	}
 	d.EngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineID, d.EngineConfig.Env)
