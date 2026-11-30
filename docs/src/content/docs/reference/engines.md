@@ -241,7 +241,7 @@ engine:
   model-catalog: false
 ```
 
-Gemini and declarative engines pass model names through unchanged and warn about gh-aw aliases. AWF can independently rewrite unrecognized models on non-Copilot providers; disable [`sandbox.agent.model-fallback`](/gh-aw/reference/sandbox/#model-fallback-sandboxagentmodel-fallback) when exact routing is required.
+Gemini and declarative engines pass model names through unchanged and warn about gh-aw aliases. AWF can independently recover from unavailable models on the same provider; disable [`sandbox.agent.model-fallback`](/gh-aw/reference/sandbox/#model-fallback-sandboxagentmodel-fallback) when exact routing is required.
 
 Resolution produces `model.resolution` evidence in `usage/aw_session.jsonl`. See [Model Aliases](/gh-aw/reference/model-tables/) for the catalog and [Model Routing](/gh-aw/reference/model-routing/) for experimental per-run model/effort selection on Copilot-backed Copilot, Claude, Codex, and Pi, chosen with `model: router` (or `router/economy`, `router/balanced`, `router/robust`). Router values are not model names: `router` and `router/*` are reserved and can't be used as aliases.
 
@@ -258,7 +258,7 @@ engine:
   fallback-models: [gpt-5.6-luna, mai-code-1.1-flash]
 ```
 
-All built-in engines accept ordered same-provider alternatives with AWF v0.28.31+ and a compatible API-proxy image. AWF retries the failed request without restarting the agent, keeping policy and budget checks. An explicit chain disables automatic middle-power substitution.
+All built-in engines accept ordered same-provider alternatives with AWF v0.28.31+ and a compatible API-proxy image. AWF retries the failed request without restarting the agent, keeping policy and budget checks. An explicit chain owns recovery and disables automatic substitution, including coding-tier recovery on AWF v0.29.22+.
 
 Fallback covers server errors, request timeouts, unsupported models, and model-availability HTTP 400 errors. Authentication failures, HTTP 429, policy/guardrail failures, cancellation, and job timeouts do not switch models. Exhausted chains fail the run.
 

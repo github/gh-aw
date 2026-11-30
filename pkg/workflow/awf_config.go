@@ -182,10 +182,9 @@ type AWFAPIProxyConfig struct {
 	// MaxAICredits is the explicit per-run AI credits budget enforced by the API proxy.
 	MaxAICredits int64 `json:"maxAiCredits,omitempty"`
 
-	// ModelFallback configures the model fallback policy for unresolved model selections.
-	// When nil, the AWF default (enabled=true, strategy=middle_power) is used.
-	// Set enabled=false to prevent AWF from silently rewriting deployment names, which
-	// is needed for BYOK Azure OpenAI deployments where rewriting causes HTTP 404.
+	// ModelFallback configures automatic recovery for unavailable models.
+	// When nil, AWF enables same-provider coding-tier recovery on v0.29.22+.
+	// Set enabled=false to preserve provider-specific deployment names.
 	ModelFallback  *AWFModelFallbackConfig `json:"modelFallback,omitempty"`
 	FallbackModels []string                `json:"fallbackModels,omitempty"`
 
@@ -235,6 +234,7 @@ type AWFModelRoutingConfig struct {
 	Task                AWFModelRoutingTask      `json:"task"`
 	CandidateModels     []string                 `json:"candidateModels,omitempty"`
 	Endpoints           []string                 `json:"endpoints,omitempty"`
+	SupportedEfforts    []string                 `json:"supportedEfforts,omitempty"`
 	AdaptiveSummaryFile string                   `json:"adaptiveSummaryFile,omitempty"`
 }
 
@@ -262,9 +262,10 @@ type AWFHostedWebPolicy struct {
 }
 
 // AWFModelFallbackConfig is the "apiProxy.modelFallback" section of the AWF config file.
-// It controls whether model fallback is enabled for unresolved model selections.
+// It controls automatic recovery when a requested model is unavailable.
 type AWFModelFallbackConfig struct {
-	// Enabled controls whether middle-power fallback is applied when model resolution fails.
+	// Enabled controls same-provider coding-tier recovery on AWF v0.29.22+.
+	// Older releases use legacy middle-power fallback.
 	// It accepts literal booleans and GitHub Actions expressions. A nil value omits the field,
 	// letting AWF use its default.
 	Enabled *TemplatableBool `json:"enabled,omitempty"`
