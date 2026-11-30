@@ -241,7 +241,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 | `ParseToolsConfig` | `func(map[string]any) (*ToolsConfig, error)` | Parses the `tools:` frontmatter section |
 | `ValidateGitHubToolsAgainstToolsets` | `func([]string, []string) error` | Validates tool names against enabled toolsets |
 | `GetSafeOutputToolOptions` | `func() []SafeOutputToolOption` | Returns valid safe-output tool option definitions |
-| `GetValidationConfigJSON` | `func(enabledTypes []string) (string, error)` | Returns JSON validation config for given safe-output types |
+| `GetValidationConfigJSONWithDataSchema` | `func(enabledTypes []string, mentions map[string]any, dataEnabled bool, dataSchema map[string]any) (string, error)` | Returns validation JSON for selected safe-output types, with optional mention settings and data-schema configuration |
 
 ### Connector Declarations
 

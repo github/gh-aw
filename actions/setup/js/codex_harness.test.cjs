@@ -3270,4 +3270,54 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("uses POST /select-model during threat detection only for explicit/inherited auto", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-detection-selector-"));
+    try {
+      const skippedFetch = vi.fn();
+      const baseEnv = { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir };
+      const run = (args, envOverrides, fetchImpl) =>
+        resolveCodexNonRoutedModelSelection({
+          args,
+          env: { ...baseEnv, ...envOverrides },
+          reflectData: selectorReflect,
+          codexHome: tmpDir,
+          fetchImpl,
+          logger: () => {},
+        });
+
+      // Default detection alias, empty model, concrete override, and model-catalog: false skip POST /select-model.
+      for (const [envOverrides, expectedModel] of [
+        [{ GH_AW_MODEL_DETECTION_CODEX: "detection" }, undefined],
+        [{ GH_AW_MODEL_DETECTION_CODEX: "" }, undefined],
+        [{ GH_AW_MODEL_DETECTION_CODEX: "gpt-5.6-luna" }, undefined],
+        [{ GH_AW_MODEL_CATALOG: "false", GH_AW_MODEL_DETECTION_CODEX: "auto" }, "auto"],
+      ]) {
+        const res = await run(["exec"], envOverrides, skippedFetch);
+        expect(res.tierSelected).toBe(false);
+        if (expectedModel !== undefined) expect(res.resolvedModel).toBe(expectedModel);
+      }
+      expect(skippedFetch).not.toHaveBeenCalled();
+
+      // Inline env detection (GH_AW_MODEL_DETECTION_CODEX=auto) and external detector (-c model=auto) both call POST /select-model.
+      const selectFetch = vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-6-sol", endpoint: "/responses", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+      }));
+      const inlineAuto = await run(["exec"], { GH_AW_MODEL_DETECTION_CODEX: "auto" }, selectFetch);
+      expect(inlineAuto.tierSelected).toBe(true);
+      expect(inlineAuto.resolvedModel).toBe("gpt-6-sol");
+      expect(inlineAuto.args).toEqual(["exec", "-c", 'model_reasoning_effort="medium"', "--model", "gpt-6-sol"]);
+
+      const externalAuto = await run(["exec", "-c", "model=auto"], {}, selectFetch);
+      expect(externalAuto.tierSelected).toBe(true);
+      expect(externalAuto.resolvedModel).toBe("gpt-6-sol");
+      expect(externalAuto.args).toEqual(["exec", "-c", 'model_reasoning_effort="medium"', "-c", 'model="gpt-6-sol"']);
+      expect(selectFetch).toHaveBeenCalledTimes(2);
+      expect(fs.existsSync(path.join(tmpDir, "agent", "model-resolution.json"))).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

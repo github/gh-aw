@@ -6408,4 +6408,60 @@ describe("Copilot non-routed AWF POST /select-model and unlisted-pin recovery ha
       exitSpy.mockRestore();
     }
   });
+
+  it("uses POST /select-model during threat detection only for explicit/inherited auto when catalog is enabled", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-detection-selector-"));
+    try {
+      const skippedFetch = vi.fn();
+      // Default detection alias, empty model, model-catalog: false, unsandboxed, and older AWF make zero selector calls.
+      for (const [configuredModel, env, reflect] of [
+        ["detection", { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_TMP_DIR: tmpDir }, selectorReflect],
+        ["", { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_TMP_DIR: tmpDir }, selectorReflect],
+        ["auto", { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_MODEL_CATALOG: "false", GH_AW_TMP_DIR: tmpDir }, selectorReflect],
+        ["auto", { GH_AW_PHASE: "detection", GH_AW_TMP_DIR: tmpDir }, selectorReflect],
+        ["auto", { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_TMP_DIR: tmpDir }, { endpoints: selectorReflect.endpoints }],
+      ]) {
+        const skipped = await applyCopilotTierSelector({
+          args: ["--prompt", "scan"],
+          copilotSDKMode: false,
+          awfReflectData: reflect,
+          configuredModel,
+          env,
+          fetchImpl: skippedFetch,
+          logger: () => {},
+        });
+        expect(skipped.selected).toBe(false);
+      }
+      expect(skippedFetch).not.toHaveBeenCalled();
+
+      // Explicit/inherited auto during detection calls POST /select-model and does not write agent/model-resolution.json.
+      let capturedBody = null;
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_TMP_DIR: tmpDir };
+      const selected = await applyCopilotTierSelector({
+        args: ["--prompt", "scan"],
+        copilotSDKMode: false,
+        awfReflectData: selectorReflect,
+        configuredModel: "copilot/auto?effort=low",
+        env,
+        fetchImpl: async (_url, init) => {
+          capturedBody = JSON.parse(String(init?.body || "{}"));
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "gpt-6-sol", endpoint: "/responses", effort: "low", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+        logger: () => {},
+      });
+      expect(selected.selected).toBe(true);
+      expect(capturedBody).toMatchObject({ provider: "copilot", effort_override: "low" });
+      expect(env.COPILOT_MODEL).toBe("gpt-6-sol");
+      expect(env.COPILOT_PROVIDER_WIRE_API).toBe("responses");
+      expect(selected.args).toContain("--reasoning-effort");
+      expect(selected.args).toContain("low");
+      expect(fs.existsSync(path.join(tmpDir, "agent", "model-resolution.json"))).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

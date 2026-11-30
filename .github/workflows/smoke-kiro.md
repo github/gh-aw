@@ -34,6 +34,7 @@ network:
     - defaults
     - github
     - go
+    - kiro-vendor
 runtimes:
   go:
     version: "1.27.4"
