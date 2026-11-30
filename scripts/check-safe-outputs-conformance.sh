@@ -4,8 +4,8 @@ set +o histexpand
 # Safe Outputs Specification Conformance Checker
 # This script implements automated checks for the Safe Outputs specification
 # Specification: docs/src/content/docs/specs/safe-outputs-specification.md
-# Spec Version: 1.31.0 (2026-11-19)
-# Script Version: 1.31.0 (2026-11-23)
+# Spec Version: 1.36.0 (2026-11-28, plus 2026-11-30 URL redaction revision)
+# Script Version: 1.36.0 (2026-11-30)
 
 set -euo pipefail
 
@@ -4006,6 +4006,304 @@ check_pr_review_target_authorization() {
     fi
 }
 check_pr_review_target_authorization
+
+# INT-003: URL Redaction Contract (Section 9 T2/T3 "URL redaction", GP3 allowed-domains, S2-S3, 2026-11-30)
+# Domain filtering is always active: the compiler passes the effective allowlist through
+# GH_AW_ALLOWED_DOMAINS and the sanitizer falls back to GitHub defaults. In covered regions
+# (allowed-only by default; allowed-or-code-region preserves code), userinfo MUST be removed
+# before authorization, bracketed IPv6 literals MUST be compared canonically, and disallowed
+# destinations MUST become non-linking markers ((host/redacted), (redacted), [redacted-url]).
+# Redacted tokens are logged to /tmp/gh-aw/redacted-urls.log. The legacy
+# "[URL redacted: unauthorized domain]" marker and redacted-domains.log path were removed.
+echo "Running INT-003: URL Redaction Contract..."
+check_url_redaction_contract() {
+    local core="actions/setup/js/sanitize_content_core.cjs"
+    local failed=0
+
+    if [ ! -f "$core" ]; then
+        log_high "INT-003: Core sanitizer missing: $core (Section 9 T3)"
+        return
+    fi
+
+    if ! grep -qF '"allowed-only"' "$core" || ! grep -qF '"allowed-or-code-region"' "$core"; then
+        log_high "INT-003: Sanitizer does not define allowed-only and allowed-or-code-region URL policies (Section 9 T3)"
+        failed=1
+    fi
+    if ! grep -q 'process.env.GH_AW_ALLOWED_DOMAINS' "$core"; then
+        log_high "INT-003: Sanitizer does not read the effective allowlist from GH_AW_ALLOWED_DOMAINS (Section GP3)"
+        failed=1
+    fi
+    if ! grep -qE 'GH_AW_ALLOWED_DOMAINS' pkg/workflow/compiler_safe_outputs_steps.go 2>/dev/null; then
+        log_high "INT-003: Compiler does not pass the effective allowed-domains union to the safe-output sanitizer (Section GP3)"
+        failed=1
+    fi
+    local protocols domains
+    protocols=$(sed -n '/^function sanitizeUrlProtocols(/,/^}/p' "$core")
+    domains=$(sed -n '/^function sanitizeUrlDomains(/,/^}/p' "$core")
+    if ! grep -qF 'let normalized = s;' <<< "$protocols" ||
+        ! grep -qF 'const httpsUrlRegex =' <<< "$domains" ||
+        ! sed '/let normalized = s;/,$d' <<< "$protocols" | grep -qE '^[[:space:]]*s = stripUrlUserinfo\(s\);' ||
+        ! sed '/const httpsUrlRegex =/,$d' <<< "$domains" | grep -qE '^[[:space:]]*s = stripUrlUserinfo\(s\);' ||
+        ! sed '/const httpsUrlRegex =/,$d' <<< "$domains" | grep -qE '^[[:space:]]*s = stripProtocolRelativeUserinfo\(s\);'; then
+        log_critical "INT-003: Sanitizer does not remove URL userinfo before host authorization (Section 9 T3)"
+        failed=1
+    fi
+    if ! grep -qE 'function normalizeIPv6Hostname' "$core"; then
+        log_high "INT-003: Sanitizer does not canonicalize bracketed IPv6 literals before comparison (Section 9 T3)"
+        failed=1
+    fi
+    if ! grep -qF '/redacted)`' "$core" || ! grep -qF '"(redacted)"' "$core" || ! grep -qF '[redacted-url]' "$core"; then
+        log_high "INT-003: Sanitizer does not emit the (host/redacted), (redacted), and [redacted-url] non-linking markers (Section 9 T3)"
+        failed=1
+    fi
+    if ! grep -qF '/tmp/gh-aw/redacted-urls.log' "$core"; then
+        log_medium "INT-003: Redacted-URL log does not default to /tmp/gh-aw/redacted-urls.log (Section 9 T3)"
+        failed=1
+    fi
+    if grep -rqF -e 'URL redacted: unauthorized' -e 'redacted-domains.log' --include='*.cjs' --exclude='*.test.cjs' actions/setup/js 2>/dev/null; then
+        log_medium "INT-003: Legacy [URL redacted: ...] marker or redacted-domains.log path still used (removed from Section 9 T3)"
+        failed=1
+    fi
+    local evidence
+    for evidence in actions/setup/js/sanitize_content.test.cjs actions/setup/js/sanitize_content_url_boundaries.test.cjs; do
+        if [ ! -f "$evidence" ]; then
+            log_medium "INT-003: Conformance evidence test missing: $evidence (Section 9 T3)"
+            failed=1
+        fi
+    done
+
+    if [ $failed -eq 0 ]; then
+        log_pass "INT-003: Sanitizer implements URL policies, userinfo removal, IPv6 canonicalization, and non-linking redaction markers"
+    fi
+}
+check_url_redaction_contract
+
+# TYPE-022: required-author Pull Request Filters (Section 7.3 update_pull_request item 7,
+# push_to_pull_request_branch item 4, v1.35.0)
+# Both handlers MUST fetch the live pull request and evaluate required-author before any
+# mutation. Comparison is case-insensitive against user.login; app/<slug> MUST require
+# API user.type === "Bot" and login "<slug>[bot]". Mismatches are skipped (update) or fail
+# before push (push_to_pull_request_branch).
+echo "Running TYPE-022: required-author Pull Request Filters..."
+check_required_author_filters() {
+    local helpers="actions/setup/js/safe_output_helpers.cjs"
+    local failed=0
+
+    local matcher
+    matcher=$(sed -n '/^function matchesRequiredAuthor/,/^}/p' "$helpers" 2>/dev/null || true)
+    if [ -z "$matcher" ]; then
+        log_high "TYPE-022: matchesRequiredAuthor not found in $helpers (v1.35.0)"
+        return
+    fi
+    if ! grep -q 'toLowerCase' <<< "$matcher"; then
+        log_high "TYPE-022: required-author comparison is not case-insensitive (v1.35.0)"
+        failed=1
+    fi
+    if ! grep -qF 'type === "Bot"' <<< "$matcher" || ! grep -qF '[bot]' <<< "$matcher"; then
+        log_critical "TYPE-022: app/<slug> does not require API user type Bot and login <slug>[bot] (v1.35.0)"
+        failed=1
+    fi
+
+    local handler
+    for handler in actions/setup/js/update_pull_request.cjs actions/setup/js/push_to_pull_request_branch.cjs; do
+        if [ ! -f "$handler" ]; then
+            log_high "TYPE-022: Handler missing: $handler"
+            failed=1
+            continue
+        fi
+        if ! grep -q 'required_author' "$handler"; then
+            log_high "TYPE-022: $(basename "$handler") does not read the required-author filter (v1.35.0)"
+            failed=1
+        fi
+    done
+    if ! grep -qE 'checkRequiredFilter\(.*requiredAuthor\)' actions/setup/js/update_pull_request.cjs 2>/dev/null; then
+        log_high "TYPE-022: update_pull_request does not evaluate required-author against the live pull request (v1.35.0)"
+        failed=1
+    fi
+    if ! sed -n '/^async function checkRequiredFilter(/,/^}/p' "$helpers" |
+        grep -A 3 -F 'if (requiredAuthor && !matchesRequiredAuthor(item.user, requiredAuthor)) {' |
+        grep -qF 'return { success: false, skipped: true,'; then
+        log_critical "TYPE-022: checkRequiredFilter does not skip mismatched required-author values (v1.35.0)"
+        failed=1
+    fi
+    if ! grep -qF 'matchesRequiredAuthor(pullRequest.user, requiredAuthor)' actions/setup/js/push_to_pull_request_branch.cjs 2>/dev/null; then
+        log_critical "TYPE-022: push_to_pull_request_branch does not evaluate required-author before push (v1.35.0)"
+        failed=1
+    fi
+    if [ "$(grep -c '"required-author"' pkg/parser/schemas/main_workflow_schema.json 2>/dev/null)" -lt 2 ]; then
+        log_medium "TYPE-022: Workflow schema does not declare required-author for both update-pull-request and push-to-pull-request-branch"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-022: update_pull_request and push_to_pull_request_branch enforce live required-author filters"
+    fi
+}
+check_required_author_filters
+
+# TYPE-023: set_issue_status Schema and Security Requirements (Section 7.3 set_issue_status, v1.34.0-1.36.0)
+# The MCP tool requires status and disallows additional properties. Lifecycle transitions
+# MUST be rejected with ERR_PERMISSION unless allow-close/allow-reopen authorize them;
+# failures carry ERR_VALIDATION/ERR_PERMISSION/ERR_API; staged mode MUST NOT mutate.
+echo "Running TYPE-023: set_issue_status Schema and Security..."
+check_set_issue_status() {
+    local handler="actions/setup/js/set_issue_status.cjs"
+    local tools
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-023: set_issue_status handler missing: $handler"
+        return
+    fi
+    for tools in pkg/workflow/js/safe_outputs_tools.json actions/setup/js/safe_outputs_tools.json; do
+        if ! python3 - "$tools" <<'PY' >/dev/null 2>&1
+import json, sys
+with open(sys.argv[1]) as f:
+    tools = json.load(f)
+matches = [t for t in tools if t.get("name") == "set_issue_status"]
+if len(matches) != 1:
+    sys.exit(1)
+schema = matches[0]["inputSchema"]
+if not isinstance(schema["required"], list) or "status" not in schema["required"] or schema["additionalProperties"] is not False:
+    sys.exit(1)
+PY
+        then
+            log_high "TYPE-023: Cannot validate set_issue_status MCP schema in $tools (status required, additionalProperties false)"
+            failed=1
+        fi
+    done
+    local close_guard='if (expected.state === "closed" && (current.state === "open" || current.state_reason !== expected.state_reason) && config.allow_close !== true)'
+    local reopen_guard='if (current.state === "closed" && (expected.state === "open" || current.state_reason !== expected.state_reason) && config.allow_reopen !== true)'
+    if ! grep -qF "$close_guard" "$handler" || ! grep -qF "$reopen_guard" "$handler"; then
+        log_critical "TYPE-023: set_issue_status lifecycle transitions are not gated by allow-close/allow-reopen"
+        failed=1
+    fi
+    if ! grep -A 1 -F "$close_guard" "$handler" | grep -qF 'throw new Error(`${ERR_PERMISSION}: Closing' ||
+        ! grep -A 1 -F "$reopen_guard" "$handler" | grep -qF 'throw new Error(`${ERR_PERMISSION}: Reopening'; then
+        log_high "TYPE-023: Unauthorized lifecycle transitions are not rejected with ERR_PERMISSION"
+        failed=1
+    fi
+    local code
+    for code in ERR_VALIDATION ERR_PERMISSION ERR_API; do
+        if ! grep -q "$code" "$handler"; then
+            log_medium "TYPE-023: set_issue_status does not use standardized error code $code"
+            failed=1
+        fi
+    done
+    if ! grep -q 'isStagedMode' "$handler"; then
+        log_high "TYPE-023: set_issue_status does not honor staged mode"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-023: set_issue_status schema, lifecycle permissions, error codes, and staged mode conform"
+    fi
+}
+check_set_issue_status
+
+# TYPE-024: Experimental Opt-In issue-intent (Section 7 Experimental caution, 2026-11-23)
+# Issue-intent metadata is disabled by default. Handlers MUST enable it only when
+# issue-intent is explicitly true, and the compiler MUST flag it as experimental.
+echo "Running TYPE-024: Experimental Opt-In issue-intent..."
+check_issue_intent_opt_in() {
+    local failed=0
+    local handler
+    for handler in add_labels assign_to_user assign_to_agent set_issue_type set_issue_field close_issue; do
+        local file="actions/setup/js/${handler}.cjs"
+        [ -f "$file" ] || continue
+        if ! grep -qF 'config.issue_intent === true' "$file"; then
+            log_high "TYPE-024: ${handler}.cjs does not require explicit issue-intent: true opt-in"
+            failed=1
+        fi
+    done
+    if grep -rqE 'issue_intent !== false|issue_intent \?\? true' --include='*.cjs' --exclude='*.test.cjs' actions/setup/js 2>/dev/null; then
+        log_high "TYPE-024: A handler still treats issue-intent as enabled by default"
+        failed=1
+    fi
+    if ! grep -qF '{"issue-intent", hasIssueIntentEnabled}' pkg/workflow/compiler_validators.go 2>/dev/null; then
+        log_medium "TYPE-024: Compiler does not register issue-intent as an experimental feature warning"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-024: issue-intent is opt-in and flagged as experimental"
+    fi
+}
+check_issue_intent_opt_in
+
+# TYPE-025: create_project_status_update Default Max (Section 7.3 create_project_status_update, v1.33.0)
+# The default max is 1 across configuration parsing, runtime validation, and handler execution.
+echo "Running TYPE-025: create_project_status_update Default Max..."
+check_project_status_update_default_max() {
+    local failed=0
+    if ! grep -qF 'config.Max = defaultIntStr(1)' pkg/workflow/create_project_status_update.go 2>/dev/null ||
+        ! grep -qF 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
+        log_medium "TYPE-025: Config parser does not default create-project-status-update max to 1"
+        failed=1
+    fi
+    if ! awk '/"create_project_status_update"/{f=1} f&&/DefaultMax:/{print; exit}' pkg/workflow/safe_outputs_validation_config.go 2>/dev/null | grep -qE 'DefaultMax: 1,'; then
+        log_medium "TYPE-025: Runtime validation config does not default create_project_status_update max to 1"
+        failed=1
+    fi
+    if ! grep -qE 'config\.max \|\| 1[[:space:]]*;' actions/setup/js/create_project_status_update.cjs 2>/dev/null; then
+        log_medium "TYPE-025: Handler does not default create_project_status_update max to 1"
+        failed=1
+    fi
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-025: create_project_status_update defaults to max 1 in parser, validator, and handler"
+    fi
+}
+check_project_status_update_default_max
+
+# EXEC-003: Missing-Terminal report_incomplete Suppression Scope (Section 7.2 report_incomplete, v1.36.0)
+# Conclusion MAY suppress a collector-synthesized report_incomplete only when it is the sole
+# output, trusted collector metadata names missing_terminal_safe_output, the agent job
+# succeeded (confirmed by job diagnostics without redaction failure), and PR closure plus
+# head deletion are confirmed during the run. Agent-emitted reports MUST still fail.
+echo "Running EXEC-003: Missing-Terminal report_incomplete Suppression Scope..."
+check_missing_terminal_suppression() {
+    local file="actions/setup/js/handle_agent_failure.cjs"
+    local failed=0
+
+    if [ ! -f "$file" ]; then
+        log_high "EXEC-003: Conclusion failure handler missing: $file"
+        return
+    fi
+    local block
+    block=$(awk '/let deletedPRHeadMissingCompletion = false/{f=1} f{print} f&&/skipping missing completion failure/{exit}' "$file")
+    if [ -z "$block" ]; then
+        log_low "EXEC-003: No missing-terminal suppression found (suppression is optional; failure handling is preserved)"
+        return
+    fi
+    if ! python3 -c '
+import re, sys
+block = sys.stdin.read()
+outer = r"""agentConclusion === "success" &&
+collectorEmptyOutputCause === "missing_terminal_safe_output" &&
+agentOutputResult.collectorFailureCause === "missing_terminal_safe_output" &&
+agentOutputResult.items?.length === 1 &&
+reportIncompleteItems.length === 1 &&
+reportIncompleteItems[0].reason === collectorEmptyOutputCause &&
+!modelEndpointMismatchError &&
+!modelNotSupportedError &&
+(await isDeletedPRHeadDuringRun())"""
+inner = """!failureDiagnostics.attributionUnavailable && failureDiagnostics.agentConclusion === "success" && !failureDiagnostics.secretRedactionFailed"""
+pattern = r"if\s*\(\s*" + r"\s+".join(map(re.escape, outer.split())) + r"\s*\)\s*\{\s*failureDiagnostics \?\?= await getFailedAgentDiagnostics\(\);\s*if\s*\(\s*" + r"\s+".join(map(re.escape, inner.split())) + r"\s*\)\s*\{\s*deletedPRHeadMissingCompletion = true;"
+sys.exit(0 if re.search(pattern, block) else 1)
+' <<< "$block"; then
+        log_critical "EXEC-003: Missing-terminal suppression does not require the complete collector, success, diagnostics and PR-deletion predicate (v1.36.0)"
+        failed=1
+    fi
+    if ! grep -qF 'head_ref_deleted' "$file"; then
+        log_high "EXEC-003: PR head deletion is not confirmed from head_ref_deleted events (v1.36.0)"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "EXEC-003: Missing-terminal report_incomplete suppression is narrowly scoped to confirmed PR head deletion"
+    fi
+}
+check_missing_terminal_suppression
 
 # Summary
 echo ""
