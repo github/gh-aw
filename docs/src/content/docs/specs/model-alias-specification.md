@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.13.0\
+**Version**: 1.14.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -545,7 +545,7 @@ When `engine.model` is absent or empty, the implementation MUST use `""` (the em
 
 If the `""` key is not present in the merged alias map and no concrete runtime override pin is set (such as `GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, a concrete CLI `-m` / `--model` / `-c model=` flag, or a top-level Codex `config.toml` `model`), a sandboxed built-in main-agent engine (`copilot`, `claude`, `codex`, or `pi`) running non-routed with `engine.model-catalog` enabled on AWF v0.29.22 or newer (where `/reflect` advertises `model_selector` `POST /select-model`) MUST invoke `POST /select-model` with the engine's static and runtime constraints and launch with the selected concrete model and reasoning effort. During the threat-detection phase, this requirement applies only when the effective detector model is an explicit or inherited, unshadowed `auto` value; an empty or omitted detector model retains the lightweight builtin `detection` default and MUST NOT invoke the selector solely because detection is running. When AWF is disabled, `/reflect` omits `model_selector`, `POST /select-model` returns `unsupported_provider`, `engine.model-catalog: false` is set, or the effective model is a concrete pin, the implementation MUST pass through to the engine's own model selection. An authored `models: { "": [...] }` entry continues to suppress implicit routing in every phase, including threat detection.
 
-The empty-string policy applies to the main agent only. A child model that is omitted from a Pi or Codex sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`.
+The empty-string policy applies to the main agent only. A child model that is omitted from a Pi, Codex, or Copilot sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`.
 
 ### 8.8 Runtime Resolution and Provider-Prefixed Aliases
 
@@ -585,6 +585,14 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
    Codex MUST set both `model` and `model_reasoning_effort` in the generated TOML role and record `selection_source: "tier_fallback"`, the selected tier, model, and applied effort under the child's role only after the generated roles are staged. Omitted models, `inherit`, concrete pins, workflow-defined `models.auto`, older AWF, unsandboxed and catalogue-disabled runs, and `unsupported_provider` responses retain existing behavior. Other selector failures MUST stop startup instead of falling back to alias guesses. The name `main` remains reserved.
 
    For a resumed durable SDK main agent, the current AWF selection takes precedence over model-specific settings, matching the SDK driver's effective-thinking resolver. This resume-specific precedence MUST NOT be applied to CLI or RPC main agents.
+
+   A Copilot CLI sub-agent with an explicit unshadowed `auto` selector MUST use `POST /select-model` when sandboxed AWF v0.29.22+ advertises the endpoint and `engine.model-catalog` is enabled. The harness MUST resolve the main launch first and restrict child selection to the session's configured provider, active wire endpoint, and the main model's family when identifiable. An unknown family MUST NOT relax the provider or endpoint constraint.
+
+   Copilot CLI cannot set a separate effort in the generated sub-agent definition. The selector MUST require the session effort when one is configured. With no configured effort, it MUST constrain selection to the CLI's actual default (`medium` for reasoning-capable models on the pinned CLI) or omission for an effort-free model. It MUST NOT select an effort and then discard it. A child that explicitly requests a different effort from the session fails model resolution. The `auto?effort=auto` selector requests no override; the native CLI flag `--reasoning-effort auto` is invalid.
+
+   After applying the selected model to the CLI agent definition, the harness MUST record `model.resolution` under the child name with the concrete model, effective effort (possibly null), tier, and `selection_source: "tier_fallback"` in `usage/aw_session.jsonl`. A terminal selector error MUST NOT fall back to a wildcard. It prevents startup for a workflow-declared child; a repository child is warned and left unchanged. Inherited children, concrete pins, workflow-defined `models.auto`, disabled catalogues, older or disabled AWF, and unsupported-provider responses retain compatibility resolution.
+
+   Both Copilot drivers MUST reject a workflow-declared sub-agent named `main` and warn and skip model resolution for a repository child named `main`, even if it has no model. Copilot SDK child selection otherwise remains unchanged.
 
 6. When an alias does not resolve, the step fails before the engine starts with cause `model_unavailable`. When the catalogue is incomplete (`models_fetch_complete` is not true, or the provider has no model list), the step refetches `/reflect` once; exact ids still pass through, and aliases fail with `catalog_unavailable`. A value that is both an alias name and a model id counts as an alias here, because the incomplete catalogue cannot show that the id is live.
 7. When no catalogue can exist on the run (AWF is disabled with `sandbox.agent: false`, so `AWF_REFLECT_ENABLED` is not `1`), an id declared in an explicit workflow model overlay passes through unchanged. A version-shaped built-in alias key containing a hyphen followed by a digit also passes through when its unchanged built-in provider-scoped glob matches that key (for example `gpt-5-mini`, `gpt-5.5`, or `gpt-5`). This is native-engine pass-through, not proof of model availability. Pure aliases such as `small` or `opus`, and user-defined glob aliases, fail with `catalog_unavailable`; `auto` keeps rule 5. Rules 3 and 6 apply unchanged when AWF is enabled. No bundled pricing catalog is consulted.
@@ -843,6 +851,16 @@ At compile time, an implementation SHOULD:
 - **T-MAF-043**: Unrecognized parameter key `?foo=bar` produces a compile-time warning
 - **T-MAF-044**: Alias with no matching catalog entries produces a compile-time warning
 
+#### 12.1.5 Copilot CLI Sub-Agent Tests
+
+The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs`) exercises these runtime cases:
+
+- **T-MAF-072**: Main selection precedes child selection. The request keeps the configured provider and active endpoint, including when the wire API is inferred or uses the CLI default. It adds a family constraint for a known main model and omits only that constraint for an unknown model.
+- **T-MAF-073**: An explicit session effort excludes omission and other effort values. Without a flag, the CLI's default `medium` and omission for an effort-free child both remain eligible; `auto?effort=auto` requests no override. An invalid native effort flag prevents child selection.
+- **T-MAF-074**: Only the automatic child receives a rewritten definition. Its applied model and effort are recorded under its role in the unified session. Omitted and inherited models make no selector calls.
+- **T-MAF-075**: An incompatible selector result stops a workflow-declared child but leaves a repository child unchanged with a warning. `unsupported_provider` keeps legacy resolution.
+- **T-MAF-076**: A workflow declaration named `main` fails, including without a model. A repository declaration named `main` produces a warning but no child resolution record in either Copilot driver.
+
 ### 12.2 Compliance Checklist
 
 | Requirement | Test ID | Level | Status |
@@ -878,6 +896,11 @@ At compile time, an implementation SHOULD:
 | Reserved sub-agent name | T-MAF-067 | 1 | Required |
 | Pi main-launch selector effort and capability application | T-MAF-068 | 2 | Required |
 | Codex sub-agent selector and applied provenance | T-MAF-069, 070, 071 | 2 | Required |
+| Copilot CLI session provider, endpoint, and family | T-MAF-072 | 2 | Required |
+| Copilot CLI effective effort and omission | T-MAF-073 | 2 | Required |
+| Copilot CLI child definition, provenance, and inheritance | T-MAF-074 | 2 | Required |
+| Copilot CLI selector failure and compatibility handling | T-MAF-075 | 2 | Required |
+| Reserved `main` role in both Copilot drivers | T-MAF-076 | 1 | Required |
 
 ---
 
@@ -1139,6 +1162,11 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.14.0 (Draft)
+
+- **Added**: §8.7 and §8.8 rule 5 define Copilot CLI automatic child selection within the main session's provider, endpoint, model family when known, and effective effort. Successful choices are applied to the child definition and recorded under the child's role.
+- **Added**: §8.8 reserves the Copilot child name `main` in both drivers. §12 maps the new contract to harness regression tests, including inheritance and compatibility behavior.
 
 ### Version 1.13.0 (Draft)
 
