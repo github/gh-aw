@@ -298,6 +298,8 @@ If the file already exists, use a different suffix like `YYYY-MM-DD-weekly-updat
 
 Create a new file at `docs/src/content/docs/blog/YYYY-MM-DD-weekly-update.md` using the `edit` tool.
 
+Apply the `reporting` skill to reports, issues, and PR comments, not the published blog post. Use `##` section headings in the blog post and do not append a `**References:**` footer.
+
 The blog post must follow the **GitHub blog tone**: clear, helpful, developer-friendly, and enthusiastic about the features. Write in second person ("you") when talking about what users can do. Be specific — include exact version numbers, feature names, and link to GitHub URLs. Avoid jargon and keep sentences readable.
 
 Use the following frontmatter template:

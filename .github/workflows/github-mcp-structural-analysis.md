@@ -29,7 +29,6 @@ tools:
   cache-memory:
     key: mcp-response-analysis-${{ github.workflow }}
 imports:
-  - shared/reporting.md
   - shared/mcp-pagination.md
   - shared/github-mcp-pagination-wrappers.md
   - uses: shared/daily-audit-base.md
