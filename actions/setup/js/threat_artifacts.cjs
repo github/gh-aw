@@ -171,7 +171,7 @@ function readCommentMemory(dir, warn) {
   return { files, info: infos.join("\n") || info };
 }
 
-function readPatches(dir, warn) {
+function readPatches(dir, warn, expandBundles) {
   const infos = [];
   const unreadable = [];
   let readable = false;
@@ -188,7 +188,7 @@ function readPatches(dir, warn) {
     const file = inspect(dir, name, { probe: true });
     if (!file.path || file.error) unreadable.push(`${JSON.stringify(path.join(dir, name))} (could not be read)`);
     else {
-      if (name.endsWith(".bundle")) {
+      if (expandBundles && name.endsWith(".bundle")) {
         if (++attempts > 4) {
           unreadable.push(`${JSON.stringify(name)} (four-bundle preparation limit)`);
           continue;
@@ -218,7 +218,7 @@ function readPatches(dir, warn) {
   return { files, readable, bundleDiffs, info: infos.join("\n") || "No patch or bundle file found" };
 }
 
-function loadArtifacts(dir) {
+function loadArtifacts(dir, { expandBundles = true } = {}) {
   if (!dir || !fs.statSync(dir).isDirectory()) throw new Error(`Expected artifacts directory: ${dir}`);
   dir = path.resolve(dir);
   const warnings = [];
@@ -245,7 +245,7 @@ function loadArtifacts(dir) {
     }
   }
   const activation = readActivation(dir);
-  const patches = readPatches(dir, warn);
+  const patches = readPatches(dir, warn, expandBundles);
   const memory = readCommentMemory(dir, warn);
   return {
     inputs,

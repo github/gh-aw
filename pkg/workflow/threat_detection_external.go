@@ -639,10 +639,7 @@ func appendThreatDetectionRWMount(mounts []string) []string {
 }
 
 // buildExternalDetectorExecutionStep creates the AWF execution step for the external
-// threat-detect binary. It runs threat-detect inside the AWF firewall sandbox with a
-// read-write mount so detection_result.json can be written from inside the container
-// back to the host filesystem. This replaces the inline engine execution step when
-// features: gh-aw-detection: true is set.
+// detector. Imported harnesses submit a candidate; built-ins write the result.
 //
 //nolint:largefunc // Existing external detector assembly is intentionally kept together.
 func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
@@ -661,8 +658,6 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 
 	// Build detection WorkflowData for the external detector.
-	// The rw mount for ThreatDetectionDir allows the threat-detect binary to write
-	// detection_result.json from inside the AWF container to the host filesystem.
 	threatDetectionData := c.externalDetectorSetupData(data, engineID)
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
@@ -705,10 +700,11 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	if data.NetworkPermissions != nil {
 		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
 	}
-	// Add a read-write mount so the threat-detect binary can write
-	// detection_result.json inside the container and it becomes visible
-	// on the host through the bind mount.
-	threatDetectionData.SandboxConfig.Agent.Mounts = appendThreatDetectionRWMount(threatDetectionData.SandboxConfig.Agent.Mounts)
+	// Only built-ins may mount the host publication directory read-write.
+	threatDetectionData.importedDetectorCandidate = importedHarness
+	if !importedHarness {
+		threatDetectionData.SandboxConfig.Agent.Mounts = appendThreatDetectionRWMount(threatDetectionData.SandboxConfig.Agent.Mounts)
+	}
 	if !isArcDindTopology(threatDetectionData) {
 		threatDetectionData.SandboxConfig.Agent.Mounts = append(threatDetectionData.SandboxConfig.Agent.Mounts, constants.ThreatDetectionInputDir+":"+constants.ThreatDetectionInputDir+":ro")
 	}
@@ -769,7 +765,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	if engineID == "codex" && (isCodexAzureOIDC(threatDetectionData) || isCodexOpenAIWIF(threatDetectionData)) {
 		npmPathSetup += " && " + codexOIDCReflectionGuard(threatDetectionData.EngineConfig.Auth.Provider)
 	}
-	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData))
+	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData), importedHarness)
 
 	// Build the complete AWF command. BuildAWFCommand handles config file setup,
 	// ARC/DinD probes, tool cache mount, and the log tee pattern.
@@ -784,6 +780,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 
 	stageArgs := shellEscapeArg(engineID)
 	if importedHarness {
+		pathSetup.hostSetup += "\n" + `rm -rf -- "` + detectorCandidateDir + `" && mkdir -m 700 -- "` + detectorCandidateDir + `" || exit 1`
 		execution := imported.behavior().Execution
 		binary := execution.CommandName
 		if override := threatDetectionData.EngineConfig.Command; override != "" {
@@ -919,7 +916,9 @@ func codexOIDCReflectionGuard(provider string) string {
 	return "node -e " + shellEscapeArg(script)
 }
 
-func buildThreatDetectCommand(npmPathSetup string, config *ThreatDetectionConfig, arcDind bool) string {
+const detectorCandidateDir = constants.GhAwRootDirShell + "/threat-detection-candidate"
+
+func buildThreatDetectCommand(npmPathSetup string, config *ThreatDetectionConfig, arcDind, candidateOnly bool) string {
 	args := []string{
 		`"${RUNNER_TEMP}/gh-aw/threat-detection-runtime/node"`,
 		`"${RUNNER_TEMP}/gh-aw/actions/detect_threats.cjs"`,
@@ -946,7 +945,11 @@ func buildThreatDetectCommand(npmPathSetup string, config *ThreatDetectionConfig
 		resultPath = strconv.Quote(rewriteArcDindPath(constants.ThreatDetectionResultPath))
 		inputPath = strconv.Quote(rewriteArcDindPath(constants.ThreatDetectionInputDir))
 	}
-	args = append(args, "--output", resultPath, inputPath)
+	if candidateOnly {
+		args = append(args, `--candidate "`+detectorCandidateDir+`/report.json"`, inputPath)
+	} else {
+		args = append(args, "--output", resultPath, inputPath)
+	}
 
 	return fmt.Sprintf("%s && %s", npmPathSetup, strings.Join(args, " "))
 }

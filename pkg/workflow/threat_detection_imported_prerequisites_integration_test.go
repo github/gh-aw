@@ -116,6 +116,8 @@ Inspect the repository.
 			require.NoError(t, err)
 			detection := extractJobSection(string(lock), "detection")
 			require.NotEmpty(t, detection)
+			require.Contains(t, detection, "steps.detection_agentic_execution.outcome == 'success'")
+			require.NotContains(t, detection, "stage_threat_detection_arc_dind.sh\" collect")
 			for _, name := range []string{"Primary job only", "Nested import only", "Workflow only", "Setup Ruby"} {
 				require.Contains(t, extractJobSection(string(lock), "agent"), name)
 				require.NotContains(t, detection, name)
@@ -208,10 +210,20 @@ func runCompiledPythonDetector(t *testing.T, lock []byte, wheels string) {
 	write(filepath.Join(root, "awf"), `#!/usr/bin/env bash
 set -eu
 mounted=false
+candidate=false
+host_read_only=false
 while [[ $# -gt 0 && $1 != -- ]]; do
   if [[ $1 == --mount && $2 == "$RUNNER_TEMP/gh-aw:$RUNNER_TEMP/gh-aw:ro" ]]; then mounted=true; fi
+  if [[ $1 == --mount ]]; then
+    case "$2" in
+      "$RUNNER_TEMP/gh-aw/threat-detection-candidate:$RUNNER_TEMP/gh-aw/threat-detection-candidate:rw") candidate=true ;;
+      "$FIXTURE_HOST:$FIXTURE_HOST:ro") host_read_only=true ;;
+      "$FIXTURE_HOST:"*:rw|"$FIXTURE_HOST/threat-detection:"*:rw|"$RUNNER_TEMP/gh-aw/threat-detection:"*:rw) exit 82 ;;
+    esac
+  fi
   shift
 done
+$candidate && $host_read_only || exit 83
 $mounted && [[ "$PYTHONUSERBASE" == "$RUNNER_TEMP/gh-aw/"* && "$GH_AW_PYTHON_PACKAGES" == "$RUNNER_TEMP/gh-aw/"* ]] || exit 81
 shift
 exec "$@"
@@ -225,7 +237,7 @@ exec "$@"
 	cache := filepath.Join(runner, "gh-aw/tool-cache")
 	pythonLocation := filepath.Join(cache, "Python/fixture")
 	write(filepath.Join(pythonLocation, "bin/python3"), "#!/bin/sh\nexport FIXTURE_SELECTED_PYTHON=1\nexec "+shellEscapeArg(python)+" \"$@\"\n")
-	base := []string{"PATH=" + root + ":" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "RUNNER_TEMP=" + runner,
+	base := []string{"PATH=" + root + ":" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "RUNNER_TEMP=" + runner, "FIXTURE_HOST=" + host,
 		"RUNNER_TOOL_CACHE=" + cache, "pythonLocation=" + pythonLocation, "GITHUB_WORKSPACE=" + root, "PIP_CONFIG_FILE=" + filepath.Join(root, "pip.conf"),
 		"GITHUB_OUTPUT=" + filepath.Join(root, "outputs"), "GH_AW_DETECTION_CONTINUE_ON_ERROR=false", "RUN_DETECTION=true", "HAS_PATCH=true"}
 	seen := map[string]bool{}
@@ -270,7 +282,10 @@ exec "$@"
 			require.Equal(t, 1, cmd.ProcessState.ExitCode())
 		case "detection_agentic_execution":
 			require.Contains(t, string(out), "Detection harness started", "%s", out)
-			require.Equal(t, 1, cmd.ProcessState.ExitCode(), "%s", out)
+			require.NoError(t, err, "%s", out)
+			require.NoFileExists(t, filepath.Join(host, "threat-detection/detection_result.json"))
+			require.NoFileExists(t, filepath.Join(host, "threat-detection/detection_result_full.json"))
+			require.FileExists(t, filepath.Join(runner, "gh-aw/threat-detection-candidate/report.json"))
 		default:
 			require.NoError(t, err, "%s: %s", key, out)
 		}

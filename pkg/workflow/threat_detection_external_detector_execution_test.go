@@ -403,7 +403,7 @@ func TestBuildExternalDetectorExecutionStepEmitsTimeoutMinutes(t *testing.T) {
 }
 
 func TestBuildThreatDetectCommandOmitsUnsetOptionalFlags(t *testing.T) {
-	cmd := buildThreatDetectCommand("setup-path", &ThreatDetectionConfig{}, false)
+	cmd := buildThreatDetectCommand("setup-path", &ThreatDetectionConfig{}, false, false)
 
 	if strings.Contains(cmd, "--engine-timeout") {
 		t.Fatalf("expected --engine-timeout to be omitted when unset, got: %s", cmd)
@@ -427,7 +427,7 @@ func TestBuildThreatDetectCommandEmitsConfiguredOptionalFlags(t *testing.T) {
 			v := 1
 			return &v
 		}(),
-	}, false)
+	}, false, false)
 
 	for _, want := range []string{
 		"--engine-timeout 10m",

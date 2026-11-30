@@ -290,7 +290,7 @@ The harness receives its normal executable and arguments, reads the assessment f
 The detection job sets an independent AWF API proxy invocation limit for imported engines. Retries share the configured `safe-outputs.threat-detection.max-turns` limit (50 when omitted or zero); a lower detection-engine proxy limit still applies. This limits requests through that proxy, not local tool calls or a harness's own loop.
 
 > [!CAUTION]
-> The detector validates reports, but an imported harness shares its writable verdict mount. A private working directory does not isolate that mount or restrict the tools the harness can offer the model. Delegate detection to a built-in engine if the imported harness exposes unrestricted shell or file writes.
+> The sandbox submits a candidate report. Only the host writes the final verdict, after a successful sandbox run and a separate eligibility check against the original staged evidence. This protects verdict publication; it does not restrict which tools the imported harness offers the model or establish that a structurally valid judgment is correct.
 
 Alternatively, a definition can delegate detection to `copilot`, `claude`, or `codex`:
 

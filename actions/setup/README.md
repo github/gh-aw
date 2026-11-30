@@ -14,6 +14,9 @@ The action copies runtime `.cjs` JavaScript files (excluding tests) from the `js
 Compiled workflows run this bundled detector in the sandbox by default. The
 host passes a trusted launch descriptor separately from the agent's staged
 artifacts, then reads the staged verdict with `conclude_threat_detection.cjs`.
+For an imported engine, the sandbox writes only a candidate report. After a
+successful run, `publish_threat_detection.cjs` rechecks it against the original
+inputs and writes the verdict for conclusion.
 Set `features.gh-aw-detection: false` to use the legacy inline engine instead.
 
 Example sandbox invocation:

@@ -53,7 +53,7 @@ function readLaunch(file) {
 }
 
 function parseOptions(args) {
-  const names = ["launch-config", "workflow-name", "workflow-description", "custom-prompt", "custom-prompt-file", "prompt-template", "retries", "max-turns", "engine-timeout", "output", "full-output"];
+  const names = ["launch-config", "workflow-name", "workflow-description", "custom-prompt", "custom-prompt-file", "prompt-template", "retries", "max-turns", "engine-timeout", "output", "full-output", "candidate"];
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: Object.fromEntries(names.map(name => [name, { type: "string" }])) });
   if (positionals.length !== 1 || !values["launch-config"]) throw new Error("Expected --launch-config <trusted JSON file> and one artifacts directory");
   let timeoutMs = 300000;
@@ -65,6 +65,7 @@ function parseOptions(args) {
     }
   }
   const output = values.output ?? "";
+  if (values.candidate && (output || values["full-output"])) throw new Error("Candidate and publication destinations are mutually exclusive");
   const { dir, name, ext } = path.parse(output);
   const conventionalFull = output ? path.join(dir, `${name}_full${ext}`) : "";
   const fullOutput = values["full-output"] ?? conventionalFull;
@@ -86,6 +87,7 @@ function parseOptions(args) {
     maxTurns: intOption(values["max-turns"], envTurns()),
     output,
     fullOutput,
+    candidate: values.candidate,
   };
 }
 
@@ -158,6 +160,10 @@ async function detect(opts, signal) {
         result = undefined;
         correction = "\n\nYour previous process did not complete successfully after recording its report. Re-analyze the artifacts, record a corrected report, and exit successfully.";
       }
+      if (result && opts.candidate) {
+        writeResult(opts.candidate, result);
+        return { reason: "candidate_recorded", code: 0 };
+      }
       if (result) return publish(opts, result, warnings);
       if (signal.aborted) return { reason: "cancelled", code: 2 };
       if (run.timedOut) return { reason: "engine_timeout", code: 2 };
@@ -195,3 +201,5 @@ if (require.main === module)
   main(process.argv.slice(2)).then(code => {
     process.exitCode = code;
   });
+
+module.exports = { publish };

@@ -81,7 +81,11 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildExternalDetectorExecutionStep(data)...)
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
-		steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
+		if !isThreatDetectionCapableEngineID(c.getExternalThreatDetectionEngineID(data)) {
+			steps = append(steps, buildPublishImportedDetectionStep()...)
+		} else {
+			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
+		}
 	} else {
 		// The legacy inline engine consumes a host-generated prompt.
 		steps = append(steps, c.buildThreatDetectionAnalysisStep(data)...)

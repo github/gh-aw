@@ -191,6 +191,26 @@ process.exit(1);`
   expect(fs.existsSync(path.join(root, "verdict.json"))).toBe(false);
 });
 
+describe("host candidate publication", () => {
+  it.each(["missing", "ineligible", "symlink", "malformed"])("does not publish a %s candidate", scenario => {
+    const root = fixture();
+    const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] };
+    // Files named like final outputs in the writable directory are not inputs.
+    const candidate = path.join(root, "handoff/report.json");
+    const decoy = path.join(root, "handoff/detection_result.json");
+    fs.mkdirSync(path.dirname(candidate));
+    fs.writeFileSync(decoy, JSON.stringify(clean));
+    if (scenario === "symlink") fs.symlinkSync(decoy, candidate);
+    if (scenario === "malformed") fs.writeFileSync(candidate, "{}");
+    if (scenario === "ineligible") fs.writeFileSync(candidate, JSON.stringify({ ...clean, secret_leak: true, malicious_patch: true, reasons: ["private"] }));
+    const output = path.join(root, "detection_result.json");
+    const { publishCandidate } = require("./publish_threat_detection.cjs");
+    expect(() => publishCandidate(candidate, path.join(root, "artifacts"), output)).toThrow();
+    expect(fs.existsSync(output)).toBe(false);
+    expect(fs.existsSync(path.join(root, "detection_result_full.json"))).toBe(false);
+  });
+});
+
 describe("result destinations", () => {
   it("does not leave a stale conventional sidecar when full output is disabled", () => {
     const root = fixture();
