@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -286,7 +287,7 @@ func writeTempScriptFile(script string) (string, error) {
 // non-nil error when shellcheck reports one or more issues. Callers are
 // responsible for writing the returned output to stderr so that concurrent
 // calls do not interleave their diagnostic blocks.
-func runShellcheckOnScript(info runStepInfo, ignoreCodes []string, verbose bool) ([]byte, error) {
+func runShellcheckOnScript(ctx context.Context, info runStepInfo, ignoreCodes []string, verbose bool) ([]byte, error) {
 	shellcheckLog.Printf("Running shellcheck on step %q (shell=%s)", info.Name, info.Shell)
 
 	tmpPath, err := writeTempScriptFile(info.Script)
@@ -311,7 +312,8 @@ func runShellcheckOnScript(info runStepInfo, ignoreCodes []string, verbose bool)
 	// #nosec G204 -- shellcheck is a trusted system binary; args are built
 	// from controlled values (shell name and SC codes). The temp file path is
 	// OS-generated and not user-controlled.
-	cmd := exec.Command("shellcheck", args...)
+	cmd := exec.CommandContext(ctx, "shellcheck", args...)
+	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -334,6 +336,9 @@ func runShellcheckOnScript(info runStepInfo, ignoreCodes []string, verbose bool)
 	}
 
 	if cmdErr != nil {
+		if err := ctx.Err(); err != nil {
+			return out.Bytes(), fmt.Errorf("shellcheck failed: %w", err)
+		}
 		var exitErr *exec.ExitError
 		if errors.As(cmdErr, &exitErr) && exitErr.ExitCode() == 1 {
 			// Exit code 1 means shellcheck found issues; already printed above.
@@ -373,9 +378,7 @@ func stepLabel(info runStepInfo) string {
 // calls do not interleave their diagnostic blocks.
 func runShellcheckOnScriptViaDocker(ctx context.Context, info runStepInfo, ignoreCodes []string, verbose bool) ([]byte, error) {
 	shellcheckLog.Printf("Running shellcheck via Docker on step %q (shell=%s)", info.Name, info.Shell)
-
 	var out bytes.Buffer
-
 	sanitizedScript := sanitizeGHAExpressions(info.Script)
 
 	args := []string{
@@ -415,6 +418,9 @@ func runShellcheckOnScriptViaDocker(ctx context.Context, info runStepInfo, ignor
 	}
 
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return out.Bytes(), fmt.Errorf("shellcheck (docker) failed: %w", ctxErr)
+		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			if exitErr.ExitCode() == 1 {
@@ -458,7 +464,7 @@ func runShellcheckOnLockFilesAndResources(ctx context.Context, lockFiles []strin
 
 	allSteps, extractionErrors := collectShellcheckSteps(lockFiles, resources)
 	if len(allSteps) == 0 && len(extractionErrors) == 0 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running shellcheck on run steps (0 run steps found in lock files)"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running shellcheck on run steps (0 run steps found in lock files)"))
 		return nil
 	}
 
@@ -468,6 +474,11 @@ func runShellcheckOnLockFilesAndResources(ctx context.Context, lockFiles []strin
 
 	useDocker, available := shellcheckDockerFallback(ctx)
 	if !available {
+		if err := ctx.Err(); err != nil {
+			err = errors.Join(append(extractionErrors, err)...)
+			reportCompileScannerResult(ctx, "shellcheck", err)
+			return err
+		}
 		err := errors.Join(append(extractionErrors, errors.New("shellcheck binary not found and Docker is unavailable; install ShellCheck or Docker to lint run steps"))...)
 		reportCompileScannerResult(ctx, "shellcheck", err)
 		if strict {
@@ -498,7 +509,7 @@ func collectShellcheckSteps(lockFiles []string, resources []workflow.ShellScript
 		lockSteps, err := extractRunStepsFromLockFile(lockFile)
 		if err != nil {
 			shellcheckLog.Printf("Failed to extract run steps from %s: %v", lockFile, err)
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage("shellcheck: could not parse "+filepath.Base(lockFile)+": "+err.Error()))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("shellcheck: could not parse "+filepath.Base(lockFile)+": "+err.Error()))
 			extractionErrors = append(extractionErrors, fmt.Errorf("shellcheck could not parse %s: %w", filepath.Base(lockFile), err))
 			continue
 		}
@@ -521,9 +532,9 @@ func collectShellcheckSteps(lockFiles []string, resources []workflow.ShellScript
 func runShellcheckOnSteps(ctx context.Context, allSteps []runStepInfo, lockFiles []string, verbose bool, strict bool, useDocker bool, extractionErrors []error) error {
 	shellcheckLog.Printf("Running shellcheck on %d run step resource(s) from %d lock file(s) (strict=%t, docker=%t)", len(allSteps), len(lockFiles), strict, useDocker)
 	if len(lockFiles) == 1 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running shellcheck on run steps in "+filepath.Base(lockFiles[0])))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running shellcheck on run steps in "+filepath.Base(lockFiles[0])))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("Running shellcheck on %d run step resources", len(allSteps))))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Running shellcheck on %d run step resources", len(allSteps))))
 	}
 	results := runShellcheckWorkers(ctx, allSteps, verbose, useDocker)
 	return reportShellcheckResultsWithErrors(ctx, allSteps, results, strict, extractionErrors)
@@ -553,6 +564,7 @@ func runShellcheckWorkers(ctx context.Context, steps []runStepInfo, verbose bool
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
+				results[idx] = shellcheckResult{err: ctx.Err()}
 				return
 			}
 			defer func() { <-sem }()
@@ -561,7 +573,7 @@ func runShellcheckWorkers(ctx context.Context, steps []runStepInfo, verbose bool
 			if useDocker {
 				stepOutput, stepErr = runShellcheckOnScriptViaDocker(ctx, s, shellcheckDefaultIgnoreCodes, verbose)
 			} else {
-				stepOutput, stepErr = runShellcheckOnScript(s, shellcheckDefaultIgnoreCodes, verbose)
+				stepOutput, stepErr = runShellcheckOnScript(ctx, s, shellcheckDefaultIgnoreCodes, verbose)
 			}
 			results[idx] = shellcheckResult{err: stepErr, output: stepOutput}
 		}(i, step)

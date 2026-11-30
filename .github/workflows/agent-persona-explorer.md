@@ -6,8 +6,9 @@ on: daily
 max-daily-ai-credits: 10000
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
+  bare: true
 permissions:
   contents: read
   actions: read
@@ -37,7 +38,6 @@ experiments:
 # - Prompt optimization: Reduced scenario testing scope (6-8 instead of 15-20)
 # - Output limits: Concise documentation (<1000 words with progressive disclosure)
 # - Target: 30-50% token reduction while maintaining quality
-# Note: max-turns not available for default Copilot engine (Claude only)
 tools:
   cli-proxy: true
   github:
@@ -181,7 +181,7 @@ Store all scenarios in cache memory.
 {
   "scenario_id": "persona-task-number",
   "invocation": {
-    "method": "claude-code-inline-sub-agent",
+    "method": "pi-subagent-tool",
     "status": "succeeded",
     "error": null,
     "isolation_canary": {
@@ -209,17 +209,17 @@ Store all scenarios in cache memory.
 }
 ```
 
-Summarize the recommendation; do not include full YAML. For successful invocations, replace each score placeholder with an integer from 1 to 5. Set `invocation.method` to `claude-code-inline-sub-agent`. If invocation fails, set `invocation.status` to `failed`; if its isolation canary fails or is incomplete, set it to `contaminated`. In either case, record the error and set both `recommendation` and `scores` to `null`. Never encode an invocation failure or contamination as a score.
+Summarize the recommendation; do not include full YAML. For successful invocations, replace each score placeholder with an integer from 1 to 5. Set `invocation.method` to `pi-subagent-tool`. If invocation fails, set `invocation.status` to `failed`; if its isolation canary fails or is incomplete, set it to `contaminated`. In either case, record the error and set both `recommendation` and `scores` to `null`. Never encode an invocation failure or contamination as a score.
 
 **Assessment questions:** Does the suggestion include appropriate triggers (`on:`)? Correct tools (github, web-fetch, playwright, etc.)? Proper safe-outputs? Security best practices (minimal permissions, network restrictions)? A clear, actionable prompt?
 
 {{#if experiments.sub_agent_strategy_prefix_v1 == 'batch' }}
-Invoke the inline `persona-evaluator` Claude Code sub-agent once with all 3-4 selected scenarios. Require one recommendation per scenario, and then record and score each response using the structured template above.
+Invoke the Pi `persona-evaluator` sub-agent with the `subagent` tool once for all 3-4 selected scenarios. Require one recommendation per scenario, and then record and score each response using the structured template above.
 {{#else}}
-Invoke the inline `persona-evaluator` Claude Code sub-agent once per selected scenario, presenting it as a request from that persona. Record and score each response using the structured template above.
+Invoke the Pi `persona-evaluator` sub-agent with the `subagent` tool once per selected scenario, presenting it as a request from that persona. Record and score each response using the structured template above.
 {{/if}}
 
-The `persona-evaluator` is dynamically materialized as a Claude Code sub-agent from this workflow. It follows the repository's `agentic-workflows` custom-agent guidance; do not try to invoke the `agentic-workflows` CLI or MCP server with a freeform scenario because that interface only manages workflows and does not accept prompts.
+The `persona-evaluator` is dynamically materialized as a Pi inline sub-agent from this workflow. `engine.bare: true` disables ambient context and skill discovery; each `subagent` call starts an isolated, ephemeral child session. The child follows the repository's `agentic-workflows` authoring guidance. Do not try to invoke the `agentic-workflows` CLI or MCP server with a freeform scenario because that interface only manages workflows and does not accept prompts.
 
 For every evaluator call, pass only its scenario, guidance mode and required
 response format. Do not pass parent analysis, prior responses, scores, ambient
@@ -419,9 +419,8 @@ Store the structured records in `/tmp/gh-aw/cache-memory/agent-persona-explorer/
 ---
 name: persona-evaluator
 description: Evaluates workflow scenarios using the repository's agentic-workflows authoring guidance
-model: inherit
 ---
-Act as a clean-room `agentic-workflows` evaluator. Use only the requested
+Act as an isolated `agentic-workflows` evaluator. Use only the requested
 guidance mode and the files it allows; do not use ambient `AGENTS.md`, injected
 skill inventories or prior parent context. By default use full guidance:
 read `.github/agents/agentic-workflows.md` and follow ad hoc evaluation in

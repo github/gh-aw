@@ -26,7 +26,8 @@
 //  7. GitHub MCP toolset permission alignment — validates that the workflow's
 //     declared permissions cover the read/write requirements of all enabled toolsets.
 //  8. id-token: write permission enforcement — rejects workflows that use OIDC auth
-//     (engine, HTTP MCP server, or OTLP) without `permissions.id-token: write`.
+//     (native engine, HTTP MCP server, or OTLP) without `permissions.id-token: write`.
+//     Selected connector inference instead grants this permission on the executing jobs.
 //  9. HTTP MCP OIDC AWF version gate — rejects legacy firewall.version pins when an
 //     HTTP MCP server uses `auth.type: github-oidc`, because --exclude-env (required
 //     to keep Actions OIDC credentials out of the agent container) is only available
@@ -43,6 +44,7 @@
 package workflow
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -252,7 +254,7 @@ func (c *Compiler) repositoryOwnerIsIndividualUser() bool {
 			c.ownerTypeCache[owner] = ""
 			return false
 		}
-		ownerType = strings.TrimSpace(string(output))
+		ownerType = string(bytes.TrimSpace(output))
 		c.ownerTypeCache[owner] = ownerType
 		workflowLog.Printf("Owner type for %q: %s", owner, ownerType)
 	} else {
@@ -301,7 +303,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 	requiresIDTokenWrite := false
 	errorPrefix := ""
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Auth != nil && workflowData.EngineConfig.Auth.Type == "github-oidc" {
+	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Auth != nil && workflowData.EngineConfig.Auth.Type == "github-oidc" && !usesConnectorInferenceOIDC(workflowData) {
 		requiresIDTokenWrite = true
 		errorPrefix = "engine.auth.type: github-oidc"
 	}
@@ -349,18 +351,13 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)
-	if awfVersionAtLeast(firewallConfig, constants.AWFExcludeEnvMinVersion) {
+	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}
-	effectiveVersion := string(constants.DefaultFirewallVersion)
-	if firewallConfig != nil && firewallConfig.Version != "" {
-		effectiveVersion = firewallConfig.Version
-	}
-	return fmt.Errorf(
-		"mcp-servers.<name>.auth.type: github-oidc requires AWF %s or newer to keep Actions OIDC credentials out of the agent container.\n\nThe effective AWF version is %s. Set firewall.version to %s or newer",
-		constants.AWFExcludeEnvMinVersion,
-		effectiveVersion,
-		constants.AWFExcludeEnvMinVersion,
+	return buildAWFExcludeEnvVersionError(
+		"mcp-servers.<name>.auth.type: github-oidc",
+		"Actions OIDC credentials",
+		firewallConfig,
 	)
 }
 
@@ -374,13 +371,23 @@ func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
 	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}
+	return buildAWFExcludeEnvVersionError(
+		"codex with the GitHub provider",
+		"GitHub credentials",
+		firewallConfig,
+	)
+}
+
+func buildAWFExcludeEnvVersionError(subject, credentials string, firewallConfig *FirewallConfig) error {
 	effectiveVersion := string(constants.DefaultFirewallVersion)
 	if firewallConfig != nil && firewallConfig.Version != "" {
 		effectiveVersion = firewallConfig.Version
 	}
 	return fmt.Errorf(
-		"codex with the GitHub provider requires AWF %s or newer to keep GitHub credentials out of the agent container.\n\nThe effective AWF version is %s. Set firewall.version to %s or newer",
+		"%s requires AWF %s or newer to keep %s out of the agent container.\n\nThe effective AWF version is %s. Set firewall.version to %s or newer",
+		subject,
 		constants.AWFExcludeEnvMinVersion,
+		credentials,
 		effectiveVersion,
 		constants.AWFExcludeEnvMinVersion,
 	)

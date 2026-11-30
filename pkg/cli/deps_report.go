@@ -101,14 +101,14 @@ func GenerateDependencyReport(ctx context.Context, verbose bool) (*DependencyRep
 
 // DisplayDependencyReport shows the comprehensive dependency report
 func DisplayDependencyReport(report *DependencyReport) {
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("═══════════════════════════════════════"))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("  Dependency Health Report"))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("═══════════════════════════════════════"))
+	fmt.Fprintln(os.Stderr, console.FormatRule(39))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("  Dependency Health Report"))
+	fmt.Fprintln(os.Stderr, console.FormatRule(39))
 	fmt.Fprintln(os.Stderr, "")
 
 	// Summary section
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Summary"))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("-------"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Summary"))
+	fmt.Fprintln(os.Stderr, console.FormatLightRule(7))
 	fmt.Fprintf(os.Stderr, "Total dependencies: %d (%d direct, %d indirect)\n", report.TotalDeps, report.DirectDeps, report.IndirectDeps)
 
 	outdatedPercentage := 0.0
@@ -128,15 +128,15 @@ func DisplayDependencyReport(report *DependencyReport) {
 
 	// Outdated dependencies section
 	if len(report.Outdated) > 0 {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Outdated Dependencies"))
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("---------------------"))
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Outdated Dependencies"))
+		fmt.Fprintln(os.Stderr, console.FormatLightRule(21))
 		DisplayOutdatedDependencies(report.Outdated, report.DirectDeps)
 		fmt.Fprintln(os.Stderr, "")
 	}
 
 	// Security status section
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Security Status"))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("---------------"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Security Status"))
+	fmt.Fprintln(os.Stderr, console.FormatLightRule(15))
 	if len(report.Advisories) == 0 {
 		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("No known vulnerabilities"))
 	} else {
@@ -145,8 +145,8 @@ func DisplayDependencyReport(report *DependencyReport) {
 	fmt.Fprintln(os.Stderr, "")
 
 	// Dependency maturity section
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Dependency Maturity"))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("-------------------"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Dependency Maturity"))
+	fmt.Fprintln(os.Stderr, console.FormatLightRule(19))
 	fmt.Fprintf(os.Stderr, "v0.x (unstable): %d (%.0f%%)", report.V0Count, v0Percentage)
 	if v0Percentage > 30 {
 		fmt.Fprintf(os.Stderr, " ⚠️")
@@ -162,8 +162,8 @@ func DisplayDependencyReport(report *DependencyReport) {
 
 	// Recommendations section
 	if len(report.Outdated) > 0 || len(report.Advisories) > 0 || v0Percentage > 30 {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Recommendations"))
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("---------------"))
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Recommendations"))
+		fmt.Fprintln(os.Stderr, console.FormatLightRule(15))
 
 		if len(report.Advisories) > 0 {
 			fmt.Fprintf(os.Stderr, "🔴 CRITICAL: Address %d security %s immediately\n", len(report.Advisories), pluralize("advisory", len(report.Advisories)))

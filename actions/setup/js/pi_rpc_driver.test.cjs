@@ -48,6 +48,23 @@ describe("Pi RPC driver", () => {
 
   it("keeps session and policy options without overriding RPC mode", () => {
     expect(rpcArgs(["--print", "--mode", "json", "--no-session", "--thinking", "high"])).toEqual(["--no-session", "--thinking", "high"]);
+    expect(rpcArgs(["--config", "--", "message"])).toEqual(["--config", "--", "message"]);
+    expect(rpcArgs(["--mode", "--", "message"])).toEqual(["--", "message"]);
+  });
+
+  it("keeps managed options before -- when unknown flags precede the separator", async () => {
+    vi.stubEnv("GH_AW_PI_ARGS", '["--print","--mode","json","--no-session","--no-approve","--config","--","message"]');
+    const client = { onEvent: vi.fn(() => vi.fn()), start: vi.fn(), getState: vi.fn(async () => ({ sessionId: "rpc-session" })), prompt: vi.fn(async () => "handled"), waitForIdle: vi.fn(), stop: vi.fn(), getStderr: () => "" };
+    const RpcClient = vi.fn(function () {
+      return client;
+    });
+    await main({ sdk: { RpcClient }, cliPath: "/pi/dist/bundle/cli.js", emit: vi.fn() });
+    const { args } = RpcClient.mock.calls[0][0];
+    const dashIndex = args.indexOf("--");
+    expect(dashIndex).toBeGreaterThan(-1);
+    expect(args.slice(dashIndex)).toEqual(["--", "message"]);
+    expect(args.indexOf("--extension")).toBeGreaterThan(-1);
+    expect(args.indexOf("--extension")).toBeLessThan(dashIndex);
   });
 
   it("handles settlement before prompt acceptance and always stops the client", async () => {

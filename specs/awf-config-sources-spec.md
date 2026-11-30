@@ -10,7 +10,7 @@ sidebar:
 **Version**: 0.1.0  
 **Status**: Working Draft  
 **Date**: 2026-05-10  
-**Last Updated**: 2026-11-20<br>
+**Last Updated**: 2026-11-30<br>
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -138,9 +138,10 @@ The following fields previously existed in schema but were missed in spec CLI ma
 |---|---|---|
 | `apiProxy.anthropicAutoCache` | `--anthropic-auto-cache` | `pkg/workflow/awf_config_test.go` |
 | `apiProxy.anthropicCacheTailTtl` | `--anthropic-cache-tail-ttl` | `pkg/workflow/awf_config_test.go` |
-| `apiProxy.models` | config-only (model alias rewriting) | `pkg/workflow/awf_config_test.go` |
+| `apiProxy.models` | config-only (model alias rewriting; omitted when `engine.model-catalog: false`) | `pkg/workflow/awf_config_test.go`, `pkg/workflow/model_routing_policy_test.go` |
 | `apiProxy.modelMultipliers` | config-only (AI Credits accounting) | `pkg/workflow/awf_config_test.go` |
-| `apiProxy.modelFallback` | config-only (model fallback policy; set `sandbox.agent.model-fallback: false` to prevent deployment-name rewriting for BYOK Azure) | `pkg/workflow/awf_config_test.go` (`TestAWFConfig_ModelFallback*`) |
+| `apiProxy.modelFallback` | config-only (AWF v0.29.22+ same-provider coding-tier runtime recovery; legacy `strategy: middle_power` is a deprecated no-op; custom targets default off, and explicit chains or connector inference always disable automatic substitution) | `pkg/workflow/awf_config_test.go` (`TestBuildAWFConfigJSON`), `pkg/workflow/engine_fallback_awf_test.go` |
+| `apiProxy.routing.supportedEfforts`, `apiProxy.routing.allowNoEffort` | config-only (AWF and API-proxy image v0.29.22+; compiler emits driver-supported efforts matching non-routed `POST /select-model`, excluding `max` on Pi 1.0 to 1.2, and leaving effort-free models eligible via the upstream `allowNoEffort: true` default) | `pkg/workflow/model_routing_policy_test.go` (`TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts`), `pkg/workflow/awf_config_test.go` |
 | `apiProxy.fallbackModels` | config-only (AWF v0.28.31+ ordered request-level fallback; `engine.fallback-models` uses this for concrete same-provider chains, with model-policy and budget guards unchanged) | `pkg/workflow/engine_fallback_awf_test.go` |
 | `apiProxy.enableTokenSteering` | config-only (set `sandbox.agent.token-steering: false` to turn off AWF budget notices) | `pkg/workflow/awf_config_test.go` |
 | `apiProxy.maxRuns` | config-only (LLM invocation hard cap) | `pkg/workflow/awf_config_test.go` |
@@ -156,12 +157,13 @@ The following fields previously existed in schema but were missed in spec CLI ma
 | `rateLimiting.maxGithubApiPointsRest` | `--max-github-api-points-rest` (requires `security.difcProxy.host`; AWF enforces this dependency at runtime rather than in JSON Schema) | `pkg/workflow/awf_config_test.go` (`TestValidateAWFConfigJSON_GitHubAPIPointBudgets`) |
 | `rateLimiting.maxGithubApiPointsGraphql` | `--max-github-api-points-graphql` (requires `security.difcProxy.host`; AWF enforces this dependency at runtime rather than in JSON Schema) | `pkg/workflow/awf_config_test.go` (`TestValidateAWFConfigJSON_GitHubAPIPointBudgets`) |
 | `experimental.modelRouting` | config-only (required and `true` when `apiProxy.routing` is present) | `pkg/workflow/awf_config_test.go` (`TestValidateAWFConfigJSON_ModelRoutingGate`) |
+| `apiProxy.routing.endpoints` | config-only (engine-supported routing endpoints; gated to AWF v0.29.21+ and apiProxy image v0.29.21+ via `AWFModelRoutingFallbackMinVersion`) | `pkg/workflow/model_routing_policy_test.go` (`TestBuildAWFConfigJSON_ModelRoutingEndpoints`) |
 
 AWF v0.29.17 restricts `apiProxy.routing.objective.goal` to `cost`. Its backward-compatible reader accepts legacy routing-table bundles, not `cost-speed` requests. gh-aw rejects `cost-speed` for effective AWF versions v0.29.17 and newer while retaining it in the embedded schema for older pinned versions. Existing feature minimums remain unchanged; `AWFCostOnlyModelRoutingMinVersion` gates this retirement.
 
 The v0.29.17 published schema, runtime schema, and release schema asset also add optional `apiProxy.routing.topK` (integer, 1–32). gh-aw does not emit this field; exposing ranked routing options remains follow-up work. The upstream spec additionally documents CLI-only `--home` and the optional Azure Foundry provider port; neither requires a new compiler-emitted config field.
 
-AWF v0.29.21 adds optional `apiProxy.routing.endpoints`, `apiProxy.routing.adaptiveSummaryFile`, `apiProxy.auth.databricksHost`, `apiProxy.auth.databricksClientId`, `apiProxy.targets.{openai,anthropic}.authScheme`, and `filesystem.privateHostSocketDirs`. The embedded schema includes these additions while retaining compatibility definitions for older pinned versions. gh-aw does not emit these fields; compiler support and corresponding minimum-version gates remain follow-up work. Omitting routing endpoints preserves the default provider protocol behavior, and omitting an adaptive summary preserves ordinary routing. Databricks OIDC requires an explicit nonblank audience and an HTTPS workspace origin; static authentication schemes do not affect OIDC exchange.
+AWF v0.29.21 adds optional `apiProxy.routing.endpoints`, `apiProxy.routing.adaptiveSummaryFile`, `apiProxy.auth.databricksHost`, `apiProxy.auth.databricksClientId`, `apiProxy.targets.{openai,anthropic}.authScheme`, and `filesystem.privateHostSocketDirs`. The embedded schema includes these additions while retaining compatibility definitions for older pinned versions. gh-aw emits `apiProxy.routing.endpoints` for routed workflows when both the effective AWF release and `apiProxy` image are `v0.29.21` or newer (`AWFModelRoutingFallbackMinVersion`), omitting it on older pins to preserve strict-schema compatibility. For federated connector readers, gh-aw supplies the actual broker directories to `filesystem.privateHostSocketDirs` at runtime and requires AWF v0.29.21 or later. Compiler support and minimum-version gates for the remaining fields (`adaptiveSummaryFile`, Databricks OIDC, and static auth schemes) remain follow-up work. Omitting routing endpoints preserves the default provider protocol behavior, and omitting an adaptive summary preserves ordinary routing. Databricks OIDC requires an explicit nonblank audience and an HTTPS workspace origin; static authentication schemes do not affect OIDC exchange.
 
 The v0.29.21 specification also documents NVX support for `filesystem.allowWrite`, reserved trusted-service trace headers (`traceparent`, `tracestate`, `baggage`), and deterministic eligible-model fallback when the router cannot select a model. These behaviors are enforced by AWF; no new compiler-emitted field is required. Existing feature minimums remain unchanged.
 

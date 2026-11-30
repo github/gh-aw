@@ -212,3 +212,145 @@ func TestCodexHasNoImplicitFallbackModel(t *testing.T) {
 	}
 	require.Equal(t, "${{ vars.GH_AW_DEFAULT_EVALS_MODEL || 'copilot/gpt-6-luna-decisions' }}", buildEvalsModelFallbackExpression())
 }
+
+func TestEngineFallbackModelsWithAutomaticPrimaryAndAutoRetryRejection(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		engineID  string
+		model     string
+		fallbacks []string
+		mappings  map[string][]string
+		wantErr   string
+	}{
+		{
+			name:      "copilot unshadowed auto primary",
+			engineID:  "copilot",
+			model:     "auto",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  BuiltinModelAliases(),
+		},
+		{
+			name:      "copilot unshadowed copilot/auto primary",
+			engineID:  "copilot",
+			model:     "copilot/auto",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  BuiltinModelAliases(),
+		},
+		{
+			name:      "copilot unshadowed github-copilot/auto primary",
+			engineID:  "copilot",
+			model:     "github-copilot/auto",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  BuiltinModelAliases(),
+		},
+		{
+			name:      "copilot unshadowed auto?effort=high primary",
+			engineID:  "copilot",
+			model:     "auto?effort=high",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  BuiltinModelAliases(),
+		},
+		{
+			name:      "claude native unshadowed auto primary",
+			engineID:  "claude",
+			model:     "auto",
+			fallbacks: []string{"claude-sonnet-4-6"},
+			mappings:  BuiltinModelAliases(),
+		},
+		{
+			name:      "shadowed models.auto pointing to another provider still fails single-provider check",
+			engineID:  "copilot",
+			model:     "auto",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  MergeImportedModelAliases(nil, map[string][]string{"auto": {"openai/gpt-5.3-codex"}}),
+			wantErr:   "same provider",
+		},
+		{
+			name:      "transitive models.large override under auto still fails single-provider check",
+			engineID:  "copilot",
+			model:     "auto",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  MergeImportedModelAliases(nil, map[string][]string{"large": {"openai/gpt-5.3-codex"}}),
+			wantErr:   "same provider",
+		},
+		{
+			name:      "reject fallback-models auto independently of model_aliases.json",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"auto"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models copilot/auto independently of model_aliases.json",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"copilot/auto"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models github-copilot/auto independently of model_aliases.json",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"github-copilot/auto"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models github/auto independently of model_aliases.json",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"github/auto"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models openai/auto independently of model_aliases.json",
+			engineID:  "codex",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"openai/auto"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models foo/auto with unknown prefix",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"foo/auto"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models bar/auto?effort=high with unknown prefix and params",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"bar/auto?effort=high"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+		{
+			name:      "reject fallback-models auto?effort=high independently of model_aliases.json",
+			engineID:  "copilot",
+			model:     "gpt-5.3-codex",
+			fallbacks: []string{"auto?effort=high"},
+			mappings:  nil,
+			wantErr:   "automatic selector",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := &WorkflowData{
+				Model:              tc.model,
+				EngineConfig:       &EngineConfig{ID: tc.engineID, FallbackModels: tc.fallbacks},
+				ModelMappings:      tc.mappings,
+				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			}
+			err := validateEngineFallbackModels(data)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+			}
+		})
+	}
+}

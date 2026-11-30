@@ -11,6 +11,8 @@ If no `network:` permission is specified, it defaults to `network: defaults`, wh
 
 For custom CA trust when AWF's API proxy verifies upstream TLS, see [Custom CA certificate for the API proxy](/gh-aw/reference/sandbox/#custom-ca-certificate-for-the-api-proxy).
 
+For self-hosted runners that require a proxy for outbound access, configure the [runner HTTP proxy settings](/gh-aw/reference/self-hosted-runners/#runner-http-proxy-settings) before the CLI proxy and MCP gateway start.
+
 > [!TIP]
 > New to network configuration? See the [Network Configuration Guide](/gh-aw/guides/network-configuration/) for practical examples and troubleshooting tips.
 
@@ -100,7 +102,7 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | `containers` | Docker Hub, GitHub Container Registry, Quay, GCR, MCR |
 | `linux-distros` | Linux distribution and third-party package sources, including Launchpad PPAs, packagecloud, Snap, Google, and Microsoft repositories — explicit opt-in |
 | `playwright` | Playwright browser testing (see [Playwright Reference](/gh-aw/reference/playwright/)) |
-| `chrome` | Headless Chrome/Puppeteer (`*.google.com`, `*.googleapis.com`, `*.gvt1.com`) |
+| `chrome` | Chrome browser services (`accounts.google.com`, `android.clients.google.com`, `www.google.com`, `content-autofill.googleapis.com`, `safebrowsing.googleapis.com`, `optimizationguide-pa.googleapis.com`, `update.googleapis.com`, `*.gvt1.com`) |
 | `fonts` | Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) |
 | `terraform` | HashiCorp registry, apt/yum releases |
 | `bazel` | Bazel build system (`releases.bazel.build`, `bcr.bazel.build`) |
@@ -144,7 +146,9 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | JSON schema | `json-schema.org`, `json.schemastore.org` |
 | Stock Ubuntu archives and keyserver | `archive.ubuntu.com`, `security.ubuntu.com`, `keyserver.ubuntu.com`, `azure.archive.ubuntu.com` |
 
-Third-party package sources (`ppa.launchpad.net`, `packagecloud.io`, `api.snapcraft.io`, `packages.cloud.google.com`, `packages.microsoft.com`) require the explicit `linux-distros` opt-in (`allowed: [defaults, linux-distros]`) or individual entries. `www.googleapis.com` is not in `defaults`; allow it explicitly or opt into an ecosystem that includes it, such as `chrome`.
+Third-party package sources (`ppa.launchpad.net`, `packagecloud.io`, `api.snapcraft.io`, `packages.cloud.google.com`, `packages.microsoft.com`) require the explicit `linux-distros` opt-in (`allowed: [defaults, linux-distros]`) or individual entries. `www.googleapis.com` is not in `defaults` or `chrome`; allow it explicitly if needed.
+
+The `chrome` allow-list no longer includes `*.google.com` or `*.googleapis.com`; `blocked: [chrome]` retains both wildcard blocks for compatibility. After updating gh-aw, add any other required hosts explicitly to `network.allowed` and recompile the workflow. For direct Gemini API access, add `gemini-vendor`; for Google package repositories, add the relevant ecosystem such as `node`, `go`, `dart`, `java`, or `linux-distros`. Puppeteer's Chrome for Testing uses `googlechromelabs.github.io` for version lookup and `storage.googleapis.com` for downloads; both are available via `node` or explicit host entries. AWF grants the entire host and its subdomains, not just the browser download path.
 
 ## Engine Domain Sets
 

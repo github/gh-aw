@@ -80,9 +80,13 @@ function persistCopilotModelSelection(env = process.env) {
     const stat = fs.lstatSync(log);
     if (!stat.isFile() || stat.size > 16384) throw new Error("Invalid Copilot model selection log");
     const record = JSON.parse(fs.readFileSync(log, "utf8"));
+    const rawConfigured = record?.configured_model;
+    if (typeof rawConfigured !== "string") throw new Error("Invalid Copilot model selection");
+    const configuredModel = rawConfigured === "" ? "" : validateModelIdentifier(splitModelIdentifier(rawConfigured).base);
+    if (rawConfigured !== "" && !configuredModel) throw new Error("Invalid Copilot model selection");
     const selection = {
       status: record?.status,
-      configured_model: typeof record?.configured_model === "string" ? validateModelIdentifier(splitModelIdentifier(record.configured_model).base) : "",
+      configured_model: configuredModel,
       resolved_model: typeof record?.resolved_model === "string" ? modelID(record.resolved_model) : "",
       effective_model: typeof record?.effective_model === "string" ? modelID(record.effective_model) : "",
     };
@@ -97,14 +101,16 @@ function persistCopilotModelSelection(env = process.env) {
         ].slice(0, MAX_OBSERVED_MODELS)
       : [];
     if (observedModels.length > 1) selection.observed_models = observedModels;
-    if (!selection.configured_model || !["observed", "substituted", "unavailable"].includes(selection.status)) throw new Error("Invalid Copilot model selection");
+    if (!["observed", "substituted", "unavailable"].includes(selection.status)) throw new Error("Invalid Copilot model selection");
     if (selection.status === "unavailable") {
       selection.resolved_model = "";
       selection.effective_model = "";
     } else if (!selection.resolved_model || !selection.effective_model) {
       throw new Error("Invalid Copilot model selection models");
     }
-    info.requested_model ||= selection.configured_model;
+    // Only the pre-observation model can represent the original request.
+    const requestedModel = selection.configured_model || (!info.model_selection && typeof info.model === "string" ? validateModelIdentifier(splitModelIdentifier(info.model).base) : "");
+    if (requestedModel) info.requested_model ||= requestedModel;
     info.model = selection.effective_model;
     info.model_selection = selection;
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -193,7 +199,7 @@ function createCopilotModelObserver({ configuredModel, resolvedModel, sessionId,
           recordCopilotModelSelection(
             {
               status: substituted ? "substituted" : "observed",
-              configured_model: configuredModel,
+              configured_model: configuredModel || "",
               resolved_model: resolvedModel,
               effective_model: model,
               ...(observedModels.size > 1 ? { observed_models: [...observedModels] } : {}),
@@ -255,7 +261,7 @@ function sdkEventModel(event) {
  * @param {{ configuredModel: string, expectedModel: string, sessionId?: string, providerConfig?: { providers: Array<{ name: string }>, models: Array<{ provider: string, id: string }> } | null, env?: NodeJS.ProcessEnv, sessionDirs?: string[], logger?: (message: string) => void }} options
  */
 function createCopilotSDKModelObserver({ configuredModel, expectedModel, sessionId: restoredSessionId, providerConfig = null, env = process.env, sessionDirs, logger = () => {} }) {
-  if (!configuredModel || (env.GH_AW_PHASE && env.GH_AW_PHASE !== "agent")) return { observe: () => "", finalize: () => "", setSessionId: () => {} };
+  if (env.GH_AW_PHASE && env.GH_AW_PHASE !== "agent") return { observe: () => "", finalize: () => "", setSessionId: () => {} };
   const rows = providerConfig ? providerConfig.models.filter(entry => providerConfig.providers.some(provider => provider.name === entry.provider)) : [];
   /** @param {string} base */
   const providerRow = base => rows.find(entry => `${entry.provider}/${entry.id}` === base);
@@ -263,6 +269,7 @@ function createCopilotSDKModelObserver({ configuredModel, expectedModel, session
   const expectedRow = providerRow(expectedBase);
   const expected = modelID(expectedRow ? expectedRow.id : expectedBase);
   const unconstrained = !expected || expected.toLowerCase() === "auto";
+  if (!configuredModel && unconstrained) return { observe: () => "", finalize: () => "", setSessionId: () => {} };
   const resolvedModel = expected || "auto";
   let sessionId = "";
   let diagnostic = "";
@@ -302,7 +309,7 @@ function createCopilotSDKModelObserver({ configuredModel, expectedModel, session
       recordCopilotModelSelection(
         {
           status: matches ? "observed" : "substituted",
-          configured_model: configuredModel,
+          configured_model: configuredModel || "",
           resolved_model: resolvedModel,
           effective_model: effective,
           ...(observedModels.size > 1 ? { observed_models: [...observedModels] } : {}),

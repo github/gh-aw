@@ -343,24 +343,25 @@
         },
         "modelFallback": {
           "type": "object",
-          "description": "Model fallback policy for unresolved model selections. Enabled by default as a safety net.",
+          "description": "Automatic same-provider coding-tier runtime recovery policy when no explicit fallbackModels chain is configured. Enabled by default.",
           "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable or disable middle-power fallback when model resolution fails."
+              "description": "Enable or disable automatic same-provider coding-tier runtime recovery when a requested model is retired or unavailable."
             },
             "strategy": {
               "type": "string",
               "enum": ["middle_power"],
-              "description": "Fallback selection strategy. Currently only 'middle_power' is supported."
+              "deprecated": true,
+              "description": "Deprecated no-op accepted for backward compatibility with existing compiled lockfiles. Legacy middle_power fallback has been removed; automatic runtime recovery always uses coding-tier ordering."
             },
             "excludeEngines": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "List of engine/provider names for which middle-power fallback is suppressed. Use this to let specific providers handle model-unavailable errors natively instead of rewriting to a fallback model."
+              "description": "List of engine/provider names for which automatic runtime recovery is suppressed. Excluded providers fail closed on unavailable models instead of recovering automatically."
             }
           }
         },
@@ -414,6 +415,21 @@
                 "enum": ["/responses", "/chat/completions", "/v1/messages"]
               },
               "description": "Optional unordered list of inference endpoints the workflow's engine speaks. When set, AWF keeps only choices served on one of these endpoints in the candidate pool and chooses each candidate's protocol from this list. Omit to keep the default provider protocol behavior."
+            },
+            "supportedEfforts": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+              },
+              "description": "Optional unordered list of reasoning effort values the workflow's engine driver supports. When set, AWF keeps only reasoning choices whose effort is in this list while still permitting naturally effort-free models unless allowNoEffort is false. Omit to keep all provider-supported efforts."
+            },
+            "allowNoEffort": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether naturally effort-free models remain eligible in the routing candidate pool. Defaults to true; set to false when the engine driver cannot omit reasoning effort."
             },
             "adaptiveSummaryFile": {
               "type": "string",

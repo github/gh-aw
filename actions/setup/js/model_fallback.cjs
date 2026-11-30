@@ -167,6 +167,7 @@ module.exports = {
   resolveModelWithFallback,
   applyModelFallback,
   injectModelFlagAfterExec,
+  modelFlagPrefix,
   normalizeCodexModel,
   normalizeCodexModelArgs,
   normalizeClaudeModel,

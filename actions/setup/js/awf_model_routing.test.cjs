@@ -245,3 +245,195 @@ describe("awf_model_routing.cjs", () => {
     expect(resolveAWFModelRoutingSelection(data, true, ["/v1/messages"]).error).toContain(message);
   });
 });
+
+describe("AWF POST /select-model tier selector core", () => {
+  const { hasAWFModelSelector, canUseAWFMainModelSelector, hasAWFModelRecovery, parseAutomaticModelSelector, getAWFSelectorConstraints, selectModelFromAWF } = require("./awf_model_routing.cjs");
+  const { ModelAliasResolutionError } = require("./resolve_model_alias.cjs");
+
+  it("detects unshadowed automatic spellings and preserves shadowed/authored overrides", () => {
+    expect(parseAutomaticModelSelector("")).toEqual({ configuredModel: "", providerPrefix: "", effortOverride: null });
+    expect(parseAutomaticModelSelector("auto")).toEqual({ configuredModel: "auto", providerPrefix: "", effortOverride: null });
+    expect(parseAutomaticModelSelector("copilot/auto")).toEqual({ configuredModel: "copilot/auto", providerPrefix: "copilot", effortOverride: null });
+    expect(parseAutomaticModelSelector("github-copilot/auto?effort=high")).toEqual({ configuredModel: "github-copilot/auto?effort=high", providerPrefix: "copilot", effortOverride: "high" });
+    expect(parseAutomaticModelSelector("openai/auto", { engineProvider: "openai" })).toEqual({ configuredModel: "openai/auto", providerPrefix: "openai", effortOverride: null });
+    expect(parseAutomaticModelSelector("cursor/auto", { engineProvider: "copilot" })).toBeNull();
+    expect(parseAutomaticModelSelector("gpt-5.6-luna")).toBeNull();
+    // Authored "" default alias blocks automatic empty-model selection.
+    expect(parseAutomaticModelSelector("", { aliasMap: { "": ["copilot/gpt-5.6-luna"] } })).toBeNull();
+    // Workflow-defined models.auto shadows built-in auto.
+    expect(parseAutomaticModelSelector("auto", { aliasMap: { auto: ["copilot/gpt-5.6-luna"] } })).toBeNull();
+    // Built-in auto ["copilot/auto", "large"] does not shadow automatic selection.
+    expect(parseAutomaticModelSelector("auto", { aliasMap: { auto: ["copilot/auto", "large"] } })).not.toBeNull();
+  });
+
+  it("matches routed static launch constraints across copilot, claude, codex, and pi", () => {
+    expect(getAWFSelectorConstraints({ engine: "copilot", driver: "cli", provider: "github" })).toEqual({
+      provider: "copilot",
+      endpoints: ["/responses", "/chat/completions"],
+      candidate_models: null,
+      supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    });
+    expect(getAWFSelectorConstraints({ engine: "copilot", driver: "cli", provider: "github", wireApi: "responses" }).endpoints).toEqual(["/responses"]);
+    expect(getAWFSelectorConstraints({ engine: "copilot", driver: "sdk", provider: "anthropic" }).endpoints).toEqual(["/v1/messages"]);
+    expect(getAWFSelectorConstraints({ engine: "claude", provider: "github" })).toEqual({
+      provider: "copilot",
+      endpoints: ["/v1/messages"],
+      candidate_models: ["claude-*"],
+      supported_efforts: ["low", "medium", "high", "xhigh", "max"],
+    });
+    expect(getAWFSelectorConstraints({ engine: "codex", provider: "openai" })).toEqual({
+      provider: "openai",
+      endpoints: ["/responses"],
+      candidate_models: null,
+      supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    });
+    expect(getAWFSelectorConstraints({ engine: "pi", provider: "github", piModelApi: "anthropic-messages", piSupportsMax: false })).toEqual({
+      provider: "copilot",
+      endpoints: ["/v1/messages"],
+      candidate_models: null,
+      supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"],
+    });
+  });
+
+  it("checks AWF recovery/fallback ownership from model_fallback_effective and fallbackModels", () => {
+    expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: true, suppressed: false } } }, "github")).toBe(true);
+    expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: false, suppressed: true, suppression_reason: "explicit_fallback_chain" } } }, "copilot")).toBe(true);
+    // Compiler emits apiProxy.fallbackModels alongside modelFallback.enabled: false (AWF reflects enabled: false, suppressed: false).
+    expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: false, suppressed: false } } }, "copilot", { apiProxy: { fallbackModels: ["gpt-5.6-luna"], modelFallback: { enabled: false } } })).toBe(true);
+    expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: false, suppressed: true, suppression_reason: "copilot_standard_authoritative" } } }, "copilot")).toBe(false);
+    expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: false, suppressed: false } } }, "copilot")).toBe(false);
+    expect(hasAWFModelRecovery({}, "copilot", { apiProxy: { fallbackModels: ["gpt-5.6-luna"] } })).toBe(true);
+    // Provider-prefixed fallbackModels only authorize recovery for the matching provider.
+    expect(hasAWFModelRecovery({}, "copilot", { apiProxy: { fallbackModels: ["openai/gpt-5.6-luna"] } })).toBe(false);
+    expect(hasAWFModelRecovery({}, "openai", { apiProxy: { fallbackModels: ["openai/gpt-5.6-luna"] } })).toBe(true);
+    expect(hasAWFModelRecovery({}, "copilot", {})).toBe(false);
+  });
+
+  it("gates main-agent selector strictly to agent phase, sandboxed AWF, and enabled model catalog", () => {
+    const reflect = { model_selector: { endpoint: "/select-model", method: "POST" } };
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1" })).toBe(true);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "agent" })).toBe(true);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection" })).toBe(false);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "evals" })).toBe(false);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_MODEL_CATALOG: "false" })).toBe(false);
+    expect(canUseAWFMainModelSelector(reflect, {})).toBe(false);
+  });
+
+  it("handles selected, unsupported_provider, catalog_unavailable, and terminal no_eligible_candidate", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-model-"));
+    try {
+      const selectorReflect = { model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] } };
+      expect(hasAWFModelSelector(selectorReflect)).toBe(true);
+      expect(hasAWFModelSelector({})).toBe(false);
+
+      let capturedBody = null;
+      const selected = await selectModelFromAWF({
+        engine: "pi",
+        provider: "github",
+        piModelApi: "openai-responses",
+        effortOverride: "off",
+        configuredModel: "",
+        reflectData: selectorReflect,
+        env: { GH_AW_TMP_DIR: tmpDir },
+        fetchImpl: async (_url, init) => {
+          capturedBody = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "copilot",
+              wire_model: "gpt-5.6-luna",
+              endpoint: "/responses",
+              effort: "none",
+              tier: "standard",
+              selection_source: "tier_fallback",
+            }),
+          };
+        },
+      });
+      expect(capturedBody).toEqual({
+        provider: "copilot",
+        endpoints: ["/responses"],
+        supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        effort_override: "none",
+      });
+      expect(selected).toMatchObject({
+        status: "selected",
+        mappedEffort: "off",
+        selection: { provider: "copilot", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: "none", tier: "standard", selection_source: "tier_fallback" },
+      });
+      const records = JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"));
+      expect(records).toEqual([
+        {
+          engine: "pi",
+          role: "main",
+          configured_model: "",
+          resolved_model: "gpt-5.6-luna",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: "none",
+          tier: "standard",
+          selection_source: "tier_fallback",
+        },
+      ]);
+
+      const unsupported = await selectModelFromAWF({
+        engine: "copilot",
+        provider: "openrouter",
+        reflectData: selectorReflect,
+        env: { GH_AW_TMP_DIR: tmpDir },
+        fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "unsupported_provider", provider: "openrouter" }) }),
+      });
+      expect(unsupported).toEqual({ status: "unsupported_provider", provider: "openrouter" });
+
+      await expect(
+        selectModelFromAWF({
+          engine: "claude",
+          provider: "github",
+          configuredModel: "copilot/auto",
+          reflectData: selectorReflect,
+          env: { GH_AW_TMP_DIR: tmpDir },
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }) }),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "no_eligible_candidate" });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8")).find(r => r.engine === "claude")).toMatchObject({
+        engine: "claude",
+        role: "main",
+        status: "failed",
+        cause: "no_eligible_candidate",
+        selection_source: "tier_fallback",
+      });
+
+      await expect(
+        selectModelFromAWF({
+          engine: "pi",
+          provider: "github",
+          piSupportsMax: false,
+          configuredModel: "copilot/auto",
+          reflectData: selectorReflect,
+          env: { GH_AW_TMP_DIR: tmpDir },
+          fetchImpl: async () => /** @type {any} */ ({
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "max", tier: "standard", selection_source: "tier_fallback" }),
+          }),
+        })
+      ).rejects.toThrow(/outside supported_efforts/);
+
+      await expect(
+        selectModelFromAWF({
+          engine: "codex",
+          provider: "openai",
+          configuredModel: "auto",
+          reflectData: selectorReflect,
+          env: { GH_AW_TMP_DIR: tmpDir },
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "catalog_unavailable", provider: "openai", discovery_state: "failed" }) }),
+        })
+      ).rejects.toBeInstanceOf(ModelAliasResolutionError);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

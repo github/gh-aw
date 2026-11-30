@@ -111,9 +111,9 @@ func runGrantOnLockFiles(lockFiles []string, verbose bool, strict bool) error {
 	}
 
 	if len(images) == 1 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running grant license scanner on 1 container image"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running grant license scanner on 1 container image"))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(
 			fmt.Sprintf("Running grant license scanner on %d container images", len(images))))
 	}
 

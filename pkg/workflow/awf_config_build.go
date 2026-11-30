@@ -171,10 +171,25 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	if isModelRoutingEnabled(config.WorkflowData) {
 		routing := config.WorkflowData.EngineConfig.ModelRouting
+		var endpoints []string
+		if apiProxySupportsRoutingEndpoints(config.WorkflowData) {
+			endpoints = modelRoutingEngineEndpointsForWorkflow(config.EngineName, config.WorkflowData)
+		}
+		var supportedEfforts []string
+		if apiProxySupportsRoutingEfforts(config.WorkflowData) {
+			supportedEfforts = modelRoutingEngineSupportedEffortsForWorkflow(config.EngineName, config.WorkflowData)
+		}
+		var adaptiveSummaryFile string
+		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+			adaptiveSummaryFile = awfRoutingLearningSummaryRuntimePathExpr
+		}
 		apiProxy.Routing = &AWFModelRoutingConfig{
-			Provider:  modelRoutingNativeProvider(config.EngineName, config.WorkflowData),
-			Objective: AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
-			Task:      AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
+			Provider:            modelRoutingNativeProvider(config.EngineName, config.WorkflowData),
+			Objective:           AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
+			Task:                AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
+			Endpoints:           endpoints,
+			SupportedEfforts:    supportedEfforts,
+			AdaptiveSummaryFile: adaptiveSummaryFile,
 		}
 	}
 	if hostedWeb := buildHostedWebConfig(config.EngineName, config.EngineRuntimeID, config.WorkflowData, firewallConfig); hostedWeb != nil {
@@ -305,7 +320,9 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
-	if config.WorkflowData != nil && len(config.WorkflowData.ModelMappings) > 0 {
+	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
+	if config.WorkflowData != nil && len(config.WorkflowData.ModelMappings) > 0 &&
+		(config.WorkflowData.EngineConfig == nil || !config.WorkflowData.EngineConfig.ModelCatalogDisabled) {
 		apiProxy.Models = config.WorkflowData.ModelMappings
 		awfConfigLog.Printf("Models section: %d alias entries", len(config.WorkflowData.ModelMappings))
 	}

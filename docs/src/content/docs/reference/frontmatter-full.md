@@ -4031,6 +4031,16 @@ engine:
       # (optional)
       tools-allowlist: true
 
+      # Include the GitHub CLI bridge when tools.cli-proxy is enabled, excluding it from
+      # native MCP configuration.
+      # (optional)
+      github-cli-proxy: true
+
+      # Augment active CLI mounts with configured GitHub, work-queue and custom MCP
+      # servers.
+      # (optional)
+      auto-mcp-cli: true
+
       # (optional)
       max-turns: true
 
@@ -5447,8 +5457,8 @@ tools:
     # (optional)
     scope: "workflow"
 
-    # List of allowed file extensions (e.g., [".json", ".txt"]). Default: [".json",
-    # ".jsonl", ".txt", ".md", ".csv"]
+    # List of allowed file extensions (e.g., [".json", ".txt"]). By default, all
+    # extensions are allowed.
     # (optional)
     allowed-extensions: []
       # Array of strings
@@ -7776,9 +7786,9 @@ safe-outputs:
     github-token: "${{ secrets.GITHUB_TOKEN }}"
 
     # Target project URL for status update operations. This is required in the
-    # configuration for documentation purposes. Agent messages MUST explicitly include
-    # the project field in their output - the configured value is not used as a
-    # fallback. Must be a valid GitHub Projects v2 URL.
+    # configuration and selects project/token setup, but is not a fallback for agent
+    # messages, which MUST explicitly include the project field. Must be a valid
+    # GitHub Projects v2 URL.
     project: "example-value"
 
     # When true, emit step summary messages instead of making GitHub API calls for
@@ -17050,6 +17060,11 @@ safe-outputs:
     # (optional)
     target: "example-value"
 
+    # Only update pull requests opened by this GitHub login, or app/<slug> for a
+    # GitHub App bot
+    # (optional)
+    required-author: "example-value"
+
     # Allow updating pull request title - defaults to true, set to false to disable
     # (optional)
     title: true
@@ -17760,6 +17775,11 @@ safe-outputs:
     # be accepted.
     # (optional)
     required-title-prefix: "example-value"
+
+    # Only push to pull requests opened by this GitHub login, or app/<slug> for a
+    # GitHub App bot
+    # (optional)
+    required-author: "example-value"
 
     # Required labels for pull request validation. Only pull requests with all these
     # labels will be accepted. Accepts an array of label names or a GitHub Actions
@@ -23436,6 +23456,16 @@ safe-outputs:
           # (optional)
           tools-allowlist: true
 
+          # Include the GitHub CLI bridge when tools.cli-proxy is enabled, excluding it from
+          # native MCP configuration.
+          # (optional)
+          github-cli-proxy: true
+
+          # Augment active CLI mounts with configured GitHub, work-queue and custom MCP
+          # servers.
+          # (optional)
+          auto-mcp-cli: true
+
           # (optional)
           max-turns: true
 
@@ -24598,8 +24628,11 @@ safe-outputs:
   actions:
     {}
 
-  # Opt-in metadata-only request for follow-up work. Does not resume work or
-  # dispatch a workflow.
+  # Opt-in request for follow-up work. Without route it is metadata only and does
+  # not resume work or dispatch a workflow. With route, one accepted request starts
+  # one new task: a dependent queue successor (workqueue), a queue successor gated
+  # on operator approval of a new issue (issue), or a dispatch of another workflow
+  # in this repository (dispatch).
   # (optional)
   # Accepted formats:
 
@@ -24611,7 +24644,8 @@ safe-outputs:
 
       audience: "example-value"
 
-    # Maximum number of continuation requests (default: 1).
+    # Maximum number of continuation requests (default: 1). A routed continuation
+    # accepts exactly one request: omit max or set max: 1.
     # (optional)
     # Accepted formats:
 
@@ -24620,6 +24654,22 @@ safe-outputs:
 
     # Format 2: string
     max: "example-value"
+
+    # Hand an accepted request to a new task. workqueue and issue require a work-queue
+    # worker (tools.work-queue.worker: true); dispatch requires an ordinary workflow.
+    # (optional)
+    route: "workqueue"
+
+    # Workflow ID (file basename without extension) in this repository to dispatch.
+    # Required for route: dispatch only. The target must declare a workflow_dispatch
+    # string input named gh_aw_continuation.
+    # (optional)
+    workflow: "example-value"
+
+    # Maximum number of automatic continuation hops in one chain (default: 1). Valid
+    # for route: workqueue or dispatch.
+    # (optional)
+    max-depth: 1
 
   # Format 2: null
   request-continuation: null
@@ -26351,9 +26401,9 @@ model-routing:
     # Array of strings
 
   # Use observe to record each eligible run's model, effort, outcome and cost
-  # without changing the router's pick. Requires a routed main agent on Copilot,
-  # Claude or Codex and tools.repo-memory. Set false to override an import or
-  # repository default without disabling routing.
+  # without changing the router's pick, or true to enable live routing learning on
+  # eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set
+  # false to override an import or repository default without disabling routing.
   # (optional)
   learning: "observe"
 

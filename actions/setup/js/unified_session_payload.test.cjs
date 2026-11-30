@@ -2134,4 +2134,148 @@ describe("AWF router fallback selection provenance", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("projects adaptive-selection.jsonl into firewall.routing_learning unified session events that pass schema validation", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-routing-learning-"));
+    try {
+      const proxyDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(proxyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(proxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({
+          event: "adaptive_selection",
+          v: 2,
+          workflow: "pr-sous-chef",
+          run: { id: "44156334376", attempt: 1 },
+          generation: "9f2c41d0",
+          mode: "live",
+          scope: "copilot/cost/shared",
+          role: "test",
+          explore_allowed: true,
+          selected: "github-copilot/model-a@high",
+          ordinary: "github-copilot/model-b@high",
+          would: null,
+          incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
+          costs: {
+            "github-copilot/model-b@high": { credits: 28.0, basis: "measured" },
+            "github-copilot/model-a@high": { credits: 12.0, basis: "estimated" },
+          },
+          concurrency: { turn: true, in_flight: 0, capacity: 1 },
+          reason: "challenger_hopeful_clears_need",
+        }) + "\n"
+      );
+
+      writeUnifiedSession({ rootDir: root, engine: "copilot" });
+      const raw = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+      expect(validateSession(raw, "unified", "jsonl")).toBeGreaterThan(0);
+
+      const events = raw
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      const receipt = events.find(event => event.type === "firewall.routing_learning");
+      expect(receipt?.provenance).toMatchObject({ component: "firewall", phase: "agent" });
+      expect(receipt?.data).toEqual({
+        v: 2,
+        workflow: "pr-sous-chef",
+        run: { id: "44156334376", attempt: 1 },
+        generation: "9f2c41d0",
+        mode: "live",
+        scope: "copilot/cost/shared",
+        role: "test",
+        exploreAllowed: true,
+        selected: "github-copilot/model-a@high",
+        ordinary: "github-copilot/model-b@high",
+        would: null,
+        incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
+        costs: {
+          "github-copilot/model-b@high": { credits: 28.0, basis: "measured" },
+          "github-copilot/model-a@high": { credits: 12.0, basis: "estimated" },
+        },
+        concurrency: { turn: true, in_flight: 0, capacity: 1 },
+        reason: "challenger_hopeful_clears_need",
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves capacity 0 on firewall.routing_learning and refuses agent-writable sandbox/firewall-audit-logs receipts", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-routing-learning-sec-"));
+    try {
+      const spoofedDir = path.join(root, "sandbox/firewall-audit-logs/api-proxy-logs");
+      fs.mkdirSync(spoofedDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(spoofedDir, "adaptive-selection.jsonl"),
+        JSON.stringify({ event: "adaptive_selection", v: 2, workflow: "triage", run: { id: "1", attempt: 1 }, mode: "live", role: "test", selected: "github-copilot/model-a@high" }) + "\n"
+      );
+      writeUnifiedSession({ rootDir: root, engine: "copilot" });
+      const spoofEvents = fs
+        .readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      expect(spoofEvents.filter(e => e.type === "firewall.routing_learning")).toHaveLength(0);
+
+      const protectedDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(protectedDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(protectedDir, "adaptive-selection.jsonl"),
+        JSON.stringify({
+          event: "adaptive_selection",
+          v: 2,
+          workflow: "triage",
+          run: { id: "1", attempt: 1 },
+          mode: "live",
+          role: "serve",
+          selected: "github-copilot/model-b@high",
+          ordinary: "github-copilot/model-b@high",
+          would: null,
+          concurrency: { turn: true, in_flight: 0, capacity: 0 },
+          reason: "no_turn",
+        }) + "\n"
+      );
+      writeUnifiedSession({ rootDir: root, engine: "copilot" });
+      const raw = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+      expect(validateSession(raw, "unified", "jsonl")).toBeGreaterThan(0);
+      const receipt = raw
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line))
+        .find(event => event.type === "firewall.routing_learning");
+      expect(receipt?.data?.concurrency).toEqual({ turn: true, in_flight: 0, capacity: 0 });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not fabricate workflow.info requestedModel from model when modelSelection.configuredModel is empty", () => {
+    const omittedPin = normalizeUnifiedSessionEvent(
+      {
+        type: "workflow.info",
+        data: {
+          engine_id: "copilot",
+          model: "gpt-5.3-codex",
+          model_selection: { status: "observed", configured_model: "", resolved_model: "gpt-5.3-codex", effective_model: "gpt-5.3-codex" },
+        },
+      },
+      "conclusion"
+    );
+    expect(omittedPin.data.model).toBe("gpt-5.3-codex");
+    expect(omittedPin.data.requestedModel).toBeUndefined();
+    expect(omittedPin.data.modelSelection).toEqual({
+      status: "observed",
+      configuredModel: "",
+      resolvedModel: "gpt-5.3-codex",
+      effectiveModel: "gpt-5.3-codex",
+    });
+
+    // Legacy records without empty configured_model keep the model -> requestedModel fallback.
+    const legacy = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { engine_id: "copilot", model: "claude-sonnet-4.6" } }, "conclusion");
+    expect(legacy.data.requestedModel).toBe("claude-sonnet-4.6");
+
+    // Runner fallback_model is projected onto workflow.info so session-only attribution preserves actual retried models.
+    const retried = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { engine_id: "pi", model: "claude-sonnet-5", fallback_model: "claude-sonnet-5" } }, "conclusion");
+    expect(retried.data.fallbackModel).toBe("claude-sonnet-5");
+  });
 });

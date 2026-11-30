@@ -89,6 +89,10 @@ END IF
 
 Use with pull-context workflows: fetch targeted evidence on demand instead of pushing raw logs into the initial prompt.
 
+Load the sections below only when needed: all-you-can-eat, large-repository improvement, step authoring (use `actions/github-script`; pass untrusted values through `env:`, never interpolate expressions into shell), pre-step data fetching, and the PR visual regression, design token, QA coverage, PM digest, database migration, release automation and cross-repository patterns.
+
+<!-- instruction-prefix-end -->
+
 ## All You Can Eat Pattern
 
 Nickname for a scheduled workflow that keeps at most one *unconsumed* output alive at a time. The workflow wakes up frequently (typically every 30 minutes), but activation is skipped while the previous output from that workflow is still open. As soon as the user consumes the previous output (closes the issue, merges or closes the pull request), the next scheduled run produces the next item — content is served one plate at a time, on demand, and runs proceed sequentially.

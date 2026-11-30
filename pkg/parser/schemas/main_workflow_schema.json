@@ -5599,7 +5599,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). Default: [\".json\", \".jsonl\", \".txt\", \".md\", \".csv\"]"
+                  "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). By default, all extensions are allowed."
                 },
                 "validation": {
                   "type": "object",
@@ -5686,7 +5686,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). Default: [\".json\", \".jsonl\", \".txt\", \".md\", \".csv\"]"
+                    "description": "List of allowed file extensions (e.g., [\".json\", \".txt\"]). By default, all extensions are allowed."
                   },
                   "validation": {
                     "type": "object",
@@ -8894,6 +8894,12 @@
                     }
                   ],
                   "description": "Transport format for packaging changes. \"bundle\" (default) uses git bundle. \"am\" uses git format-patch/git am. Accepts a GitHub Actions expression for reusable workflows."
+                },
+                "initial-commit": {
+                  "type": "string",
+                  "enum": ["graphql", "rest"],
+                  "default": "graphql",
+                  "description": "API used for the initial signed commit on a new pull request branch. \"graphql\" (default) creates the branch before committing with GraphQL. \"rest\" creates the commit with REST before creating the branch ref."
                 },
                 "signed-commits": {
                   "type": "boolean",
@@ -14652,8 +14658,8 @@
               "description": "For a literal router model value, specify at least one exact model name or gh-aw alias. Declare one list across the workflow and its imports. The engine's capabilities and models.allowed/blocked still apply."
             },
             "learning": {
-              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick. Requires a routed main agent on Copilot, Claude or Codex and tools.repo-memory. Set false to override an import or repository default without disabling routing.",
-              "enum": ["observe", false]
+              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set false to override an import or repository default without disabling routing.",
+              "enum": ["observe", true, false]
             }
           }
         }
@@ -15052,7 +15058,7 @@
       }
     },
     "connectorAzureOIDC": {
-      "description": "Inference-only Azure Entra federation through the existing AWF engine transport. Scope is explicit; no Azure OpenAI default is assumed.",
+      "description": "Phase-specific Azure Entra federation. Inference uses the AWF engine transport. Agent readers and live safe outputs use a runner-owned broker; tenant and client IDs must be UUIDs or standalone vars references, with a single literal resource /.default scope.",
       "type": "object",
       "additionalProperties": false,
       "required": ["azure-tenant-id", "azure-client-id", "azure-scope"],

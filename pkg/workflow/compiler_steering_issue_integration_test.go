@@ -68,6 +68,42 @@ Create a change and open a pull request.
 	assert.Contains(t, failureStep, "GH_AW_FAILURE_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}")
 }
 
+func TestCompileWorkQueueSteeringIssue(t *testing.T) {
+	dir := testutil.TempDir(t, "queue-steering")
+	workflowPath := filepath.Join(dir, "worker.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+permissions:
+  issues: read
+tools:
+  work-queue:
+    worker: true
+safe-outputs:
+  steer: true
+  create-pull-request:
+---
+
+# Work queue steering test
+`), 0o644))
+
+	compiler := NewCompiler(WithVersion("dev"))
+	compiler.SetActionMode(ActionModeDev)
+	require.NoError(t, compiler.CompileWorkflow(workflowPath))
+	compiled, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+	require.NoError(t, err)
+	activation := extractJobSection(string(compiled), "activation")
+	conclusion := extractJobSection(string(compiled), "conclusion")
+	require.Contains(t, activation, "id: create-steering-issue")
+	require.Contains(t, conclusion, "issues: write")
+	require.Contains(t, conclusion, "complete_steering_issue.cjs")
+	require.Contains(t, conclusion, "needs.activation.outputs.work_queue_assignment_settled == 'true' || (needs.agent.result == 'success' && needs.safe_outputs.result == 'success')")
+	require.Contains(t, conclusion, "steps.worker_termination.outcome == 'success'")
+	require.Less(t, strings.Index(conclusion, "id: worker_termination"), strings.Index(conclusion, "id: complete_steering_issue"))
+	require.NotContains(t, conclusion, "steps.handle_agent_failure.outputs")
+}
+
 func TestCompileRejectsLegacyPreCreatePullRequest(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "legacy-pre-create-pull-request")
 	workflowPath := filepath.Join(tmpDir, "pre-create.md")

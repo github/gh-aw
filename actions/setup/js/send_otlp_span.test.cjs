@@ -4103,6 +4103,92 @@ describe("sendJobConclusionSpan", () => {
     const truncatedAfter = await emitConclusionWithSession([{ type: "routing.observation", data: { outcome: "skip", reason: "rate_limited" }, provenance: { component: "collector", phase: "conclusion" } }, '{"type":"session.collection"']);
     expect(truncatedAfter).not.toHaveProperty("gh-aw.model_routing.observation.outcome");
     expect(truncatedAfter).not.toHaveProperty("gh-aw.model_routing.observation.skip_reason");
+  });
+
+  it("attaches gh-aw.model_routing.learning.* exclusively to the agent conclusion span and not the dedicated agent span", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "https://traces.example.com" }]);
+    process.env.INPUT_JOB_NAME = "agent";
+    process.env.GITHUB_RUN_ID = "44156334376";
+    process.env.GITHUB_RUN_ATTEMPT = "1";
+    process.env.GH_AW_ROUTING_LEARNING_MODE = "live";
+    process.env.GH_AW_ROUTING_LEARNING_EXPLORE_REASON = "clear";
+    const tmpDir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-learning-otel-"));
+    process.env.GH_AW_TMP_DIR = tmpDir;
+    const proxyDir = path.join(tmpDir, "sandbox/firewall/logs/api-proxy-logs");
+    originalMkdirSync(proxyDir, { recursive: true });
+    nodeFs.writeFileSync(
+      path.join(tmpDir, "aw_info.json"),
+      JSON.stringify({
+        run_id: "44156334376",
+        run_attempt: "1",
+        engine_id: "copilot",
+        model_routing: { status: "selected", provider: "copilot", wire_model: "model-a", effort: "high", selection_source: "fallback", fallback_reason: "no_route" },
+      })
+    );
+    nodeFs.writeFileSync(
+      path.join(proxyDir, "model-routing.jsonl"),
+      JSON.stringify({ _schema: "model-routing/v0.29.21", stage: "selection", selected_provider: "copilot", wire_model: "model-a", selected_effort: "high", selection_source: "fallback", fallback_reason: "no_route" }) + "\n"
+    );
+    nodeFs.writeFileSync(
+      path.join(proxyDir, "adaptive-selection.jsonl"),
+      JSON.stringify({
+        event: "adaptive_selection",
+        v: 2,
+        workflow: "triage",
+        run: { id: "44156334376", attempt: 1 },
+        mode: "live",
+        role: "test",
+        selected: "github-copilot/model-a@high",
+        ordinary: "github-copilot/model-b@high",
+        would: null,
+        reason: "challenger_hopeful_clears_need",
+      }) + "\n"
+    );
+    const startMs = 1_700_000_000_000;
+    const endMs = 1_700_000_005_000;
+    const origStatSync = nodeFs.statSync.bind(nodeFs);
+    const origReadFileSync = nodeFs.readFileSync.bind(nodeFs);
+    const statSpy = vi.spyOn(fs, "statSync").mockImplementation((target, ...rest) => {
+      if (target === "/tmp/gh-aw/agent_output.json") return /** @type {any} */ { mtimeMs: endMs };
+      return origStatSync(target, ...rest);
+    });
+    const readSpy = vi.spyOn(fs, "readFileSync").mockImplementation((target, ...rest) => {
+      if (target === "/tmp/gh-aw/agent_cli_start_ms.txt") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      return origReadFileSync(target, ...rest);
+    });
+    try {
+      await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs });
+    } finally {
+      statSpy.mockRestore();
+      readSpy.mockRestore();
+      delete process.env.GH_AW_ROUTING_LEARNING_MODE;
+      delete process.env.GH_AW_ROUTING_LEARNING_EXPLORE_REASON;
+      nodeFs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    const spans = mockFetch.mock.calls.flatMap(call => {
+      const body = JSON.parse(call[1].body);
+      return body.resourceSpans ? [body.resourceSpans[0].scopeSpans[0].spans[0]] : [];
+    });
+    const agentSpan = spans.find(span => span.name === "gh-aw.agent.agent");
+    const conclusionSpan = spans.find(span => span.name === "gh-aw.agent.conclusion");
+    expect(spans.map(span => span.name)).toEqual(["gh-aw.agent.agent", "gh-aw.agent.conclusion"]);
+    const toMap = span => Object.fromEntries(span.attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.doubleValue ?? a.value.boolValue]));
+    const agentAttrs = toMap(agentSpan);
+    const conclusionAttrs = toMap(conclusionSpan);
+
+    expect(conclusionAttrs["gh-aw.model_routing.selection_source"]).toBe("fallback");
+    expect(conclusionAttrs["gh-aw.model_routing.fallback_reason"]).toBe("no_route");
+    expect(conclusionAttrs["gh-aw.model_routing.learning.mode"]).toBe("live");
+    expect(conclusionAttrs["gh-aw.model_routing.learning.role"]).toBe("test");
+    expect(conclusionAttrs["gh-aw.model_routing.learning.reason"]).toBe("challenger_hopeful_clears_need");
+    expect(conclusionAttrs["gh-aw.model_routing.learning.selection_differs"]).toBe(true);
+    expect(conclusionAttrs["gh-aw.model_routing.learning.explore_reason"]).toBe("clear");
+    expect(Object.keys(agentAttrs).some(k => k.startsWith("gh-aw.model_routing.learning."))).toBe(false);
+    expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.selection_source");
+    expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.fallback_reason");
 
     for (const badLine of ["\u00a0" + JSON.stringify({ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion" } }), "\u00a0", "42", "{}"]) {
       const attrs = await emitConclusionWithSession([{ type: "routing.observation", data: { outcome: "skip", reason: "rate_limited" }, provenance: { component: "collector", phase: "conclusion" } }, badLine]);

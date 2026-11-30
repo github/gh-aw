@@ -53,8 +53,8 @@
       "required": ["learning"],
       "properties": {
         "learning": {
-          "description": "Repository default for model-routing.learning. Use observe to record eligible routed runs without changing model selection, or false to turn recording off. Ineligible workflows are skipped. A workflow or import setting wins. Recompile workflows after changing this default.",
-          "enum": ["observe", false]
+          "description": "Repository default for model-routing.learning. Use observe to record eligible routed runs without changing model selection, true to enable live routing learning on eligible runs, or false to turn learning off. Ineligible workflows are skipped. A workflow or import setting wins. Recompile workflows after changing this default.",
+          "enum": ["observe", true, false]
         }
       }
     },

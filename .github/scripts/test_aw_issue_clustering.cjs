@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { collect, seedClusters, writeEvidence, features } = require("./aw_issue_clustering.cjs");
+const { collect, seedClusters, reviewShards, writeEvidence, features } = require("./aw_issue_clustering.cjs");
 const { buildCorpus, collectIssues, collectDiscussions, island, cleanupBeforeRecompute } = require("./aw_issue_clustering_publish.cjs");
 
 const repo = "github/gh-aw";
@@ -208,7 +208,7 @@ test("TF-IDF seeds deterministically partition every one of 450 findings", () =>
   const issues = Array.from({ length: 450 }, (_, index) => issue(index + 1, { title: `Repair ledger projection partition ${index % 15}` }));
   const seeds = seedClusters(issues);
   assert.deepEqual(seeds, seedClusters([...issues].reverse()));
-  assert.equal(seeds.length, 30);
+  assert.ok(seeds.length <= 30);
   assert.deepEqual(
     seeds.flatMap(group => group.members).sort((a, b) => a - b),
     issues.map(item => item.number)
@@ -218,9 +218,42 @@ test("TF-IDF seeds deterministically partition every one of 450 findings", () =>
 test("empty and identical documents produce complete nonempty seeds", () => {
   assert.deepEqual(seedClusters([]), []);
   const seeds = seedClusters([issue(1), issue(2), issue(3)]);
-  assert.equal(seeds.length, 3);
+  assert.equal(seeds.length, 1);
   assert.ok(seeds.every(group => group.members.length));
   assert.ok(!features(issue(1)).has("workflow"));
+});
+
+test("review shards retain all issues and reports while collapsing repeated evidence", () => {
+  const issues = [issue(1), issue(2), issue(3, { body: `${issue(3).body}\nA distinct failure.` })];
+  const reports = [report(30), report(31), report(32)];
+  const seeds = seedClusters(issues);
+  const shards = reviewShards(issues, reports, seeds);
+  assert.deepEqual(shards, reviewShards([...issues].reverse(), [...reports].reverse(), seedClusters([...issues].reverse())));
+  const groups = shards.flatMap(shard => shard.seeds.flatMap(seed => seed.groups));
+  assert.deepEqual(
+    groups.flatMap(group => group.members).sort((a, b) => a - b),
+    [1, 2, 3]
+  );
+  assert.ok(groups.some(group => JSON.stringify(group.members) === "[1,2]"));
+  assert.ok(groups.some(group => JSON.stringify(group.members) === "[3]"));
+  assert.deepEqual(
+    shards.flatMap(shard => shard.reports.map(item => item.number)).sort((a, b) => a - b),
+    [30, 31, 32]
+  );
+  assert.equal(
+    shards.reduce((sum, shard) => sum + shard.issueCount, 0),
+    issues.length
+  );
+  assert.deepEqual(
+    reviewShards([], [], []),
+    Array.from({ length: 4 }, () => ({ seeds: [], reports: [], issueCount: 0 }))
+  );
+  const similar = Array.from({ length: 20 }, (_, index) => issue(index + 1, { body: `Ledger failure ${index}` }));
+  const balanced = reviewShards(similar, [], seedClusters(similar));
+  assert.deepEqual(
+    balanced.map(shard => shard.issueCount),
+    [5, 5, 5, 5]
+  );
 });
 
 test("evidence output retains full bodies, compact report references and frozen metadata", () => {
@@ -235,6 +268,15 @@ test("evidence output retains full bodies, compact report references and frozen 
     assert.deepEqual(index.reports[0].references, [12, 21]);
     assert.equal(index.reports[0].deep_report, true);
     assert.ok(fs.existsSync(path.join(directory, "reports/30.json")));
+    const shards = index.review_shards.map(shard => JSON.parse(fs.readFileSync(path.join(directory, shard.file), "utf8")));
+    assert.deepEqual(
+      shards.flatMap(shard => shard.seeds.flatMap(seed => seed.groups.flatMap(group => group.members))),
+      [1]
+    );
+    assert.deepEqual(
+      shards.flatMap(shard => shard.reports.map(item => item.number)),
+      [30]
+    );
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

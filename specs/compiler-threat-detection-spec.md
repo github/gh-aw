@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.116
+**Version**: 1.0.118
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.116` | Unreleased |
+| `1.0.60`–`1.0.117` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -97,6 +97,23 @@ Authors can independently provision manifest digests through literal `engine.che
 Runtime trust boundaries inside the agent workspace are out of scope for this specification. In particular, the safe-outputs repository checkout discovery path (`actions/setup/js/find_repo_checkout.cjs`) resolves an `owner/repo` target from agent-writable workspace state; its normative controls — manifest precedence, workspace confinement, per-invocation `safe.directory` scoping, read-only discovery, remote host constraint, and deferred durable trust — are specified as Threat T7 and requirements RCR1–RCR7 in the Safe Outputs MCP Gateway Specification and as §3.5 of the Checkout Behavior Specification. A conforming compiler is not required to detect this class, because the compiler emits no generated-workflow construct that selects the checkout directory.
 
 Safe-output invocation-context repository authorization is also a runtime control, not a compiler-detectable threat. The context resolver MUST preserve a non-empty parsed `GH_AW_ALLOWED_REPOS` as authoritative; only when it is empty MUST validated per-handler `allowed_repos` entries and exact, valid per-handler `target-repo` slugs supply fallback entries. Wildcard or malformed `target-repo` values MUST NOT widen this fallback. The normative behavior is specified in the Safe Outputs MCP Gateway Specification §3.2; it adds no `CTR-*` rule because the compiler does not generate this runtime authorization.
+
+Safe-output URL redaction is a separate runtime content control. An attacker can
+place an external URL in an agent-produced Markdown link, image, HTML image
+source, or autolink, potentially causing a reader or renderer to contact a
+destination carrying sensitive data. Spoofed userinfo, adjacent URLs, encoded
+hosts, and bracketed IPv6 spellings can cause a superficial host check to
+authorize the wrong destination. The compiler supplies the effective
+`GH_AW_ALLOWED_DOMAINS` and URL policy to the relevant sanitization steps;
+the runtime MUST apply the [safe-output URL redaction contract](../docs/src/content/docs/specs/safe-outputs-specification.md#url-redaction).
+Evidence is in `sanitize_content.test.cjs` and
+`sanitize_content_url_boundaries.test.cjs`. This is not a new `CTR-*` rule:
+CTR-011 governs firewall configuration, not published content, and neither
+control proves an allowed host or a redirect is trustworthy. The
+`allowed-or-code-region` exception deliberately permits URLs in code regions;
+custom jobs and direct writes do not inherit safe-output sanitization. The
+runtime control applies to recognized URL candidates in covered content, not
+to arbitrary network traffic or every possible representation of a destination.
 
 PR-branch checkout authorization in `actions/setup/js/checkout_pr_branch.cjs` is also a runtime trust control, not a compiler-detectable threat. The same-repository bot exception covers `pull_request` and `pull_request_target` `opened`, `synchronize`, `ready_for_review`, and `reopened` events with matching bot sender and actor plus equal positive runtime, PR head, and PR base repository IDs. An `edited` event may use the exception only for an explicitly `on.bots`-allow-listed actor and a `changes` object containing only a non-null object-valued `body` field, under the same identity and repository checks. `labeled` events, missing or malformed change metadata, title/base or mixed edits, and all other unsupported actions remain subject to the collaborator permission floor. For `issue_comment`, `pull_request_review_comment`, and `pull_request_review`, an explicitly `on.bots`-allow-listed App may bypass the collaborator check only when `sender.type` is `Bot`, the sender and matching comment or review author logins match exactly, the sender is canonically equivalent to the runtime actor (App slug or `[bot]` form), the runtime repository ID is positive, and the fetched PR head and base repository IDs both match it. Forks, unlisted bots, unverifiable or mismatched identities, and other actors retain the collaborator-permission check. The normative requirements are in the Security Architecture Specification, RS-05a; this control does not add a `CTR-*` rule.
 
@@ -955,16 +972,16 @@ Setting `model-routing.learning` to `observe` adds a post-conclusion `push_routi
 - Reject any `tools.repo-memory` branch equal to or inside `memory/adaptive-routing`, so the agent can never edit its own record.
 - Grant `contents: write` and `actions: read` only to the writer job, never to the agent or other jobs; the job MUST depend on `activation`, `agent`, and `conclusion` and MUST NOT run when the agent was skipped.
 - Emit the routing identity fields (workflow ID, definition hash, mode, engine, and goal) only as fixed, quoted compiler-derived values. Other runtime bindings, including a dynamically selected routing level, token/session-file bindings, and sub-agent declarations, are outside this requirement. The verdict MUST come from the unified session artifact, not from agent-written files.
-- Reject explicit use for the tested ineligible cases: a fixed or non-routed primary model, `workflow_call`, and missing `tools.repo-memory`. A repository default silently skips the fixed/non-routed model and `workflow_call` cases covered by regression tests. Workflows that do not opt in compile unchanged.
+- Reject explicit use for the tested ineligible cases: a fixed or non-routed primary model, `workflow_call`, and workflows without a `conclusion` job (such as `tools.comment-memory` without `safe-outputs`). A repository default silently skips those ineligible cases. Routing learning does not require `tools.repo-memory`, and workflows that do not opt in compile unchanged.
 - `gh aw compile --dry-run` is an explicit compiler preview mode. It MUST validate `model-routing.learning` and check workflow eligibility without mutating the parsed `WorkflowData`. The emitted dry-run workflow MUST omit the compiler-managed `push_routing_history` job and its associated `contents: write` and `actions: read` permissions. A dry-run compilation MUST NOT charge the run as unsaved.
 - For a real run, when the agent has started and an existing `push_routing_history` writer concludes with anything other than success, including skipped or cancelled conclusions, a confirmed missing save MUST be recorded as `unsaved`. A job failure after its write landed is not a missing save. The dry-run omission does not weaken this real-run accounting requirement.
-- This accounting MUST apply to eligible first attempts before the first successful history write as well. A writer MAY save its own observation without verifying the backlog, but MUST NOT advance coverage over unchecked early runs or charge a missing save as a model outcome. While first-write coverage is incomplete, `first_write_run` identifies that writer across workflow edits; the field is removed once verified coverage or a deliberate reset reaches the newest saved run.
+- On an empty history, the first writer records its own run and sets `reconciled_through` to its own run number with `unresolved_runs: []` without scanning pre-opt-in runs (`first_write_run` is removed and any legacy `first_write_run`, `unresolved_run_ids`, or `unresolved_lookup_cursor` fields are stripped on write). To prevent an out-of-order earlier run from running a live test after a higher-numbered first writer has established coverage, `prepare_routing_history` MUST deny live exploration whenever `run_number <= reconciled_through` unless `run_number` is listed in `unresolved_runs`. Once history exists, missing-save reconciliation checks at most 2 unfiltered pages (200 runs) per save invocation; gaps beyond 200 runs leave `reconciled_through` unchanged, and aged-out `unresolved_runs` entries stay pending, pausing live exploration until `gh aw routing reset <workflow>`.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
 | Reserved history namespace | `pkg/workflow/routing_learning.go`: `validateRepoMemoryBranchesNotReserved` | `TestRepoMemoryCannotWriteTheRoutingHistories` |
-| Writer job permissions, ordering, and environment | `addPushRoutingHistoryJob`, `buildPushRoutingHistorySteps` | `TestRoutingLearningObserveAddsOnlyTheWriterJob` |
-| Eligibility and opt-in precedence | `resolveRoutingLearningSetting`, `routingLearningIneligibility`, `applyRoutingLearning` | `TestRoutingLearningSettingPrecedence`, `TestRoutingLearningFromAnImport`, `TestRoutingLearningIneligibleWorkflows` (fixed/non-routed models, `workflow_call`, and missing repo-memory; default skips for fixed/non-routed models and `workflow_call`) |
+| Writer job permissions, ordering, and environment | `addPushRoutingHistoryJob`, `buildPushRoutingHistorySteps` | `TestRoutingLearningObserveAddsOnlyTheWriterJob`, `TestRoutingLearningObserveWithoutRepoMemory` |
+| Eligibility and opt-in precedence | `resolveRoutingLearningSetting`, `routingLearningIneligibility`, `applyRoutingLearning` | `TestRoutingLearningSettingPrecedence`, `TestRoutingLearningFromAnImport`, `TestRoutingLearningIneligibleWorkflows` (fixed/non-routed models, `workflow_call`, and workflows without a `conclusion` job; default skips for all three), `TestRoutingLearningLiveCompileAndPrepare` (without `tools.repo-memory`) |
 | Dry-run validation, omission, and compiler-data isolation | `pkg/workflow/compiler_development.go`, `pkg/workflow/routing_learning.go` | `TestRoutingLearningDryRunOmitsWriterJob` (explicit and repository-default opt-in, compiler reuse without parsed-data mutation, and retained validation) |
 | Real-run unsaved accounting | `actions/setup/js/push_routing_history.cjs` | PR #80804 tests for failed/cancelled runs with an agent started and non-successful writer conclusions, including skipped/cancelled writers |
 

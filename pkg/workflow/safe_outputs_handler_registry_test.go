@@ -72,6 +72,38 @@ func TestPullRequestRequiredAuthorExpressionsUseJSONTemplating(t *testing.T) {
 	}
 }
 
+func TestPullRequestInitialCommitConfig(t *testing.T) {
+	for _, mode := range []string{"", "graphql", "rest"} {
+		t.Run(mode, func(t *testing.T) {
+			options := map[string]any{}
+			if mode != "" {
+				options["initial-commit"] = mode
+			}
+			compiler := NewCompiler()
+			config := &SafeOutputsConfig{
+				CreatePullRequests: compiler.parseCreatePullRequestsConfig(map[string]any{"create-pull-request": options}),
+			}
+			if config.CreatePullRequests.InitialCommit != mode {
+				t.Fatalf("parsed initial-commit = %q, want %q", config.CreatePullRequests.InitialCommit, mode)
+			}
+			runtimeConfig := map[string]any{}
+			addStandardHandlerConfigs(runtimeConfig, &WorkflowData{SafeOutputs: config})
+			handlerConfig, ok := runtimeConfig["create_pull_request"].(map[string]any)
+			if !ok {
+				t.Fatalf("runtime handler config has type %T, want map[string]any", runtimeConfig["create_pull_request"])
+			}
+			value, exists := handlerConfig["initial_commit"]
+			if mode == "" {
+				if exists {
+					t.Fatalf("default initial_commit should be omitted, got %v", value)
+				}
+			} else if value != mode {
+				t.Fatalf("runtime initial_commit = %v, want %q", value, mode)
+			}
+		})
+	}
+}
+
 func TestHandlerRegistryBuilders(t *testing.T) {
 	tests := []struct {
 		name string

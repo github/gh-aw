@@ -180,6 +180,11 @@ func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engi
 	if _, ok := frontmatter["model"]; ok {
 		return true
 	}
+	if rawModels, ok := frontmatter["models"].(map[string]any); ok {
+		if _, hasDefaultAlias := rawModels[""]; hasDefaultAlias {
+			return true
+		}
+	}
 	if declaresTopLevelRoutingChoice(frontmatter) {
 		return true
 	}
@@ -284,6 +289,12 @@ func defaultModelRoutingNotice(workflowFile, engineID string) string {
 func defaultModelRoutingIneligibility(data *WorkflowData) string {
 	if config := data.EngineConfig; config != nil && config.ModelRouting == nil && !config.ModelRoutingDisabled && data.Model != "" {
 		return "a model is configured"
+	}
+	if len(data.ModelMappings[""]) > 0 {
+		return "a default model alias is configured"
+	}
+	if !apiProxySupportsRoutingFallback(data) {
+		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
 	return modelRoutingRuntimeIneligibility(data)
 }

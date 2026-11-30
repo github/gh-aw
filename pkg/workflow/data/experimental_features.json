@@ -108,12 +108,6 @@
       "docs": ["/reference/safe-outputs/"]
     },
     {
-      "id": "safe-outputs-steer",
-      "name": "safe-outputs steer",
-      "compiler_warning": "safe-outputs steer",
-      "docs": ["/reference/safe-outputs/"]
-    },
-    {
       "id": "lsp",
       "name": "Language servers (lsp)",
       "compiler_warning": "lsp",

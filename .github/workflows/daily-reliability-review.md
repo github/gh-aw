@@ -16,6 +16,8 @@ sandbox:
     id: awf
 tracker-id: daily-reliability-review
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: copilot
   copilot-sdk: true
@@ -33,6 +35,8 @@ tools:
     mode: gh-proxy
     toolsets: [default, issues]
 safe-outputs:
+  request-continuation:
+    max: 1
   mentions: false
   allowed-github-references: []
   create-issue:

@@ -40,6 +40,44 @@ func TestValidateGitHubCLIProxyVersion(t *testing.T) {
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 }
 
+func TestBuildAWFExcludeEnvVersionError(t *testing.T) {
+	tests := []struct {
+		name           string
+		subject        string
+		credentials    string
+		firewallConfig *FirewallConfig
+		want           string
+	}{
+		{
+			name:        "HTTP MCP OIDC with default version",
+			subject:     "mcp-servers.<name>.auth.type: github-oidc",
+			credentials: "Actions OIDC credentials",
+			want:        "mcp-servers.<name>.auth.type: github-oidc requires AWF v0.25.3 or newer to keep Actions OIDC credentials out of the agent container.\n\nThe effective AWF version is v0.29.22. Set firewall.version to v0.25.3 or newer",
+		},
+		{
+			name:           "Codex with empty firewall version uses default",
+			subject:        "codex with the GitHub provider",
+			credentials:    "GitHub credentials",
+			firewallConfig: &FirewallConfig{},
+			want:           "codex with the GitHub provider requires AWF v0.25.3 or newer to keep GitHub credentials out of the agent container.\n\nThe effective AWF version is v0.29.22. Set firewall.version to v0.25.3 or newer",
+		},
+		{
+			name:           "Codex with explicit version",
+			subject:        "codex with the GitHub provider",
+			credentials:    "GitHub credentials",
+			firewallConfig: &FirewallConfig{Version: "v0.25.2"},
+			want:           "codex with the GitHub provider requires AWF v0.25.3 or newer to keep GitHub credentials out of the agent container.\n\nThe effective AWF version is v0.25.2. Set firewall.version to v0.25.3 or newer",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildAWFExcludeEnvVersionError(tt.subject, tt.credentials, tt.firewallConfig)
+			require.EqualError(t, got, tt.want)
+		})
+	}
+}
+
 // TestValidateExpressions tests expression safety and runtime-import validation.
 func TestValidateExpressions(t *testing.T) {
 	tests := []struct {

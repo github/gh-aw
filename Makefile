@@ -326,7 +326,7 @@ check-cjs-syntax:
 
 .PHONY: test-js
 test-js: build-js test-workflow-tool-contracts
-	node --test scripts/pr-sous-chef.test.mjs
+	node --test scripts/pr-sous-chef.test.mjs scripts/probe-commit-signing.test.cjs
 	cd actions/setup/js && npm run test:js -- --no-file-parallelism
 	cd eslint-factory && npm test
 
@@ -567,7 +567,7 @@ bundle-js:
 # Run workflow contracts in CJS CI even when impacted runtime tests are skipped.
 .PHONY: test-workflow-tool-contracts
 test-workflow-tool-contracts:
-	node --test scripts/workflow-tool-contracts.test.cjs scripts/cache-strategy-workflows.test.cjs scripts/dependabot-burner-selection.test.cjs
+	node --test scripts/workflow-tool-contracts.test.cjs scripts/cache-strategy-workflows.test.cjs scripts/dependabot-burner-selection.test.cjs scripts/update-astro-workflow.test.cjs
 
 # Run script tests (authentication probes, stale locks, workflow drift, and workflow purity).
 .PHONY: test-pageindex-workflow

@@ -20,6 +20,8 @@ func examples() {
 	f.Fprintln(o.Stderr, c.FormatInfoMessage("hello"))
 	f.Fprintln(o.Stderr, c.FormatInfoMessageStderr("hello"))
 	f.Fprintln(o.Stderr, c.FormatErrorMessage("boom"), c.FormatFileSize(1))
+	f.Fprintln(o.Stdout, c.FormatErrorMessageStdout("boom")) // want "use FormatErrorMessageStdout"
+	f.Fprintln(o.Stderr, c.FormatErrorMessage("boom")) // want "use FormatErrorMessage"
 	//nolint:consolestderr
 	f.Fprintln(o.Stderr, c.FormatInfoMessageStdout("suppressed"))
 	f.Fprintln(o.Stderr, func() string { return c.FormatInfoMessageStdout("not evaluated here") })

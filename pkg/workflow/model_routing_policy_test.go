@@ -243,3 +243,169 @@ func TestWarnRoutedModelPolicy(t *testing.T) {
 		require.Zero(t, count)
 	})
 }
+
+func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
+	t.Run("emits engine-supported endpoints on v0.29.21 and newer", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			engine   string
+			provider LLMProvider
+			want     []string
+		}{
+			{name: "copilot on github", engine: "copilot", provider: LLMProviderGitHub, want: []string{"/responses", "/chat/completions"}},
+			{name: "claude on github", engine: "claude", provider: LLMProviderGitHub, want: []string{"/v1/messages"}},
+			{name: "claude on native anthropic", engine: "claude", provider: LLMProviderAnthropic, want: []string{"/v1/messages"}},
+			{name: "codex on github", engine: "codex", provider: LLMProviderGitHub, want: []string{"/responses"}},
+			{name: "codex on native openai", engine: "codex", provider: LLMProviderOpenAI, want: []string{"/responses"}},
+			{name: "pi on github", engine: "pi", provider: LLMProviderGitHub, want: []string{"/v1/messages", "/responses", "/chat/completions"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				data := routedPolicyWorkflowData(tc.engine, "", nil, nil, nil)
+				data.EngineConfig.LLMProvider = tc.provider
+				require.True(t, apiProxySupportsRoutingEndpoints(data))
+				routing := buildRoutedAPIProxyConfig(t, tc.engine, data)["routing"].(map[string]any)
+				require.Equal(t, anySlice(tc.want), routing["endpoints"])
+			})
+		}
+	})
+
+	t.Run("copilot SDK native anthropic and pi static model api narrow endpoints", func(t *testing.T) {
+		sdkAnthropic := routedPolicyWorkflowData("copilot", "", nil, nil, nil)
+		sdkAnthropic.EngineConfig.CopilotSDK = true
+		sdkAnthropic.EngineConfig.LLMProvider = LLMProviderAnthropic
+		require.Equal(t, []string{"/v1/messages"}, modelRoutingEngineEndpointsForWorkflow("copilot", sdkAnthropic))
+
+		for _, tc := range []struct {
+			api  string
+			want []string
+		}{
+			{api: "anthropic-messages", want: []string{"/v1/messages"}},
+			{api: "openai-responses", want: []string{"/responses"}},
+			{api: "openai-completions", want: []string{"/chat/completions"}},
+		} {
+			t.Run("pi "+tc.api, func(t *testing.T) {
+				piData := routedPolicyWorkflowData("pi", "", nil, nil, nil)
+				piData.EngineConfig.Config = `{"model":{"api":"` + tc.api + `"}}`
+				routing := buildRoutedAPIProxyConfig(t, "pi", piData)["routing"].(map[string]any)
+				require.Equal(t, anySlice(tc.want), routing["endpoints"])
+			})
+		}
+	})
+
+	t.Run("engine.model-catalog false omits apiProxy.models", func(t *testing.T) {
+		data := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
+			ModelMappings:      BuiltinModelAliases(),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		require.NoError(t, err)
+		var cfg map[string]any
+		require.NoError(t, json.Unmarshal([]byte(configJSON), &cfg))
+		apiProxy := cfg["apiProxy"].(map[string]any)
+		require.NotContains(t, apiProxy, "models")
+	})
+
+	t.Run("omits endpoints on older AWF pins across all engines", func(t *testing.T) {
+		for _, engine := range []string{"copilot", "claude", "codex", "pi"} {
+			t.Run(engine, func(t *testing.T) {
+				data := routedPolicyWorkflowData(engine, "v0.29.20", nil, nil, nil)
+				require.False(t, apiProxySupportsRoutingEndpoints(data))
+				routing := buildRoutedAPIProxyConfig(t, engine, data)["routing"].(map[string]any)
+				require.NotContains(t, routing, "endpoints")
+			})
+		}
+	})
+
+	t.Run("respects custom sandbox.agent.images.apiProxy tag", func(t *testing.T) {
+		for _, tc := range []struct {
+			name            string
+			firewallVersion string
+			imageTag        string
+			wantEndpoints   bool
+		}{
+			{name: "matching v0.29.21 image on v0.29.21", firewallVersion: "v0.29.21", imageTag: "0.29.21", wantEndpoints: true},
+			{name: "older 0.29.20 image on v0.29.21", firewallVersion: "v0.29.21", imageTag: "0.29.20", wantEndpoints: false},
+			{name: "unpinned latest image on v0.29.21", firewallVersion: "v0.29.21", imageTag: "latest", wantEndpoints: false},
+			{name: "unpinned latest firewall with 0.29.21 image", firewallVersion: "latest", imageTag: "0.29.21", wantEndpoints: false},
+			{name: "newer 0.29.21 image on older v0.29.20 firewall", firewallVersion: "v0.29.20", imageTag: "0.29.21", wantEndpoints: false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				data := routedPolicyWorkflowData("codex", tc.firewallVersion, nil, nil, []string{"gpt-5.6-luna"})
+				setRoutingCandidateModelsProxyImage(data, tc.imageTag)
+				require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpoints(data))
+				routing := buildRoutedAPIProxyConfig(t, "codex", data)["routing"].(map[string]any)
+				if tc.wantEndpoints {
+					require.Equal(t, []any{"/responses"}, routing["endpoints"])
+				} else {
+					require.NotContains(t, routing, "endpoints")
+				}
+			})
+		}
+	})
+}
+
+func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
+	for _, tc := range []struct {
+		engine string
+		want   []string
+	}{
+		{engine: "copilot", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		{engine: "claude", want: []string{"low", "medium", "high", "xhigh", "max"}},
+		{engine: "codex", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		{engine: "pi", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+	} {
+		t.Run(tc.engine, func(t *testing.T) {
+			data := routedPolicyWorkflowData(tc.engine, "", nil, nil, nil)
+			require.True(t, apiProxySupportsRoutingEfforts(data))
+			routing := buildRoutedAPIProxyConfig(t, tc.engine, data)["routing"].(map[string]any)
+			require.Equal(t, anySlice(tc.want), routing["supportedEfforts"])
+			require.NotContains(t, routing, "allowNoEffort", "drivers permit effort-free models by default")
+		})
+	}
+
+	for _, tc := range []struct {
+		name, version, imageTag string
+		want                    bool
+	}{
+		{name: "matching releases", version: "v0.29.22", imageTag: "0.29.22", want: true},
+		{name: "older firewall", version: "v0.29.21", imageTag: "0.29.22"},
+		{name: "older proxy", version: "v0.29.22", imageTag: "0.29.21"},
+		{name: "latest firewall", version: "latest", imageTag: "0.29.22"},
+		{name: "latest proxy", version: "v0.29.22", imageTag: "latest"},
+		{name: "unknown proxy version", version: "v0.29.22", imageTag: "development"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := routedPolicyWorkflowData("claude", tc.version, nil, nil, []string{"claude-sonnet-5"})
+			setRoutingCandidateModelsProxyImage(data, tc.imageTag)
+			require.Equal(t, tc.want, apiProxySupportsRoutingEfforts(data))
+			routing := buildRoutedAPIProxyConfig(t, "claude", data)["routing"].(map[string]any)
+			if tc.want {
+				require.Equal(t, anySlice(modelRoutingEngineSupportedEfforts("claude")), routing["supportedEfforts"])
+			} else {
+				require.NotContains(t, routing, "supportedEfforts")
+			}
+		})
+	}
+	t.Run("pi 1.0 to 1.2 excludes max from supportedEfforts", func(t *testing.T) {
+		for _, tc := range []struct {
+			version string
+			want    []string
+		}{
+			{version: "1.0.0", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "1.2.9", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "${{ inputs.pi_version }}", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "1.3.0", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		} {
+			t.Run(tc.version, func(t *testing.T) {
+				data := routedPolicyWorkflowData("pi", "", nil, nil, nil)
+				data.EngineConfig.Version = tc.version
+				routing := buildRoutedAPIProxyConfig(t, "pi", data)["routing"].(map[string]any)
+				require.Equal(t, anySlice(tc.want), routing["supportedEfforts"])
+			})
+		}
+	})
+
+	require.Nil(t, modelRoutingEngineSupportedEfforts("custom"))
+	require.False(t, apiProxySupportsRoutingEfforts(nil))
+}

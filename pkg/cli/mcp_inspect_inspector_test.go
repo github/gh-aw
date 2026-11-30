@@ -147,7 +147,11 @@ func TestSpawnMCPInspectorHelperProcess(t *testing.T) {
 }
 
 func TestParseSpawnMCPInspectorHelperArgs(t *testing.T) {
+	t.Parallel()
+
 	t.Run("skips normal test execution", func(t *testing.T) {
+		t.Parallel()
+
 		role, stateDir, behavior, ok := parseSpawnMCPInspectorHelperArgs([]string{"test-binary", "-test.run=TestSpawnMCPInspector"})
 		require.False(t, ok)
 		require.Empty(t, role)
@@ -156,6 +160,8 @@ func TestParseSpawnMCPInspectorHelperArgs(t *testing.T) {
 	})
 
 	t.Run("parses helper subprocess args", func(t *testing.T) {
+		t.Parallel()
+
 		role, stateDir, behavior, ok := parseSpawnMCPInspectorHelperArgs([]string{
 			"test-binary",
 			"-test.run=TestSpawnMCPInspectorHelperProcess",

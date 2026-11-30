@@ -99,7 +99,10 @@ func analyzeTokenUsageAICOnly(runDir string, verbose bool) (*TokenUsageSummary, 
 		if phase == "detection" && !found && len(fileWarnings) == 0 {
 			continue // Collection creates an empty detection placeholder even when the phase was skipped.
 		}
-		phases[phase] = &TokenUsageSummary{TotalAIC: total, AICFound: found, Warnings: fileWarnings}
+		phases[phase] = &TokenUsageSummary{
+			TotalAIC: total, AICFound: found, Warnings: fileWarnings,
+			aicComplete: found && !tokenUsageWarningsIndicateIncompleteAIC(fileWarnings),
+		}
 	}
 	markTokenUsageExecutedPhases(runDir, phases)
 	if err := applyTokenUsageAICFallbacks(runDir, verbose, usageJSONLFiles, seenRequestIDs, phases); err != nil {
@@ -109,7 +112,10 @@ func analyzeTokenUsageAICOnly(runDir string, verbose bool) (*TokenUsageSummary, 
 }
 
 func analyzeEpisodeUsage(dirs []string, verbose, details bool) (*TokenUsageSummary, error) {
-	summary := &TokenUsageSummary{ByModel: make(map[string]*ModelTokenUsage), agentModels: make(map[string]*ModelTokenUsage)}
+	summary := &TokenUsageSummary{
+		ByModel: make(map[string]*ModelTokenUsage), agentModels: make(map[string]*ModelTokenUsage),
+		aicComplete: true,
+	}
 	seen := make(map[string]struct{})
 	for _, dir := range dirs {
 		files, warnings := findUsageJSONLFilesInDirs([]string{dir})
@@ -167,7 +173,7 @@ func applyTokenUsageAICFallbacks(runDir string, verbose bool, usageJSONLFiles []
 			}
 		}
 	}
-	if !agent.AICFound {
+	if !agent.AICFound || !agent.aicComplete {
 		fallback, err := analyzeAgentUsageAICOnly(runDir, verbose, nil)
 		if err != nil {
 			if !tokenUsageAICPhaseCostFound(phases) {
@@ -176,7 +182,10 @@ func applyTokenUsageAICFallbacks(runDir string, verbose bool, usageJSONLFiles []
 			addTokenUsageWarning(agent, fmt.Sprintf("Cannot inspect agent usage; observed cost may be incomplete: %v", err))
 			phases["agent"] = agent
 		} else if fallback != nil {
-			agent.TotalAIC, agent.AICFound = fallback.TotalAIC, fallback.AICFound
+			if fallback.AICFound && fallback.aicComplete {
+				agent.TotalAIC, agent.AICFound = fallback.TotalAIC, fallback.AICFound
+				agent.aicComplete = true
+			}
 			agent.Warnings = append(agent.Warnings, fallback.Warnings...)
 			phases["agent"] = agent
 		}
@@ -205,9 +214,10 @@ func analyzeAgentUsageAICOnly(runDir string, verbose bool, warnings []string) (*
 		addTokenUsageWarning(summary, filepath.Base(agentUsagePath)+": unpriced usage; observed cost may be incomplete")
 	}
 	return &TokenUsageSummary{
-		TotalAIC: summary.TotalAIC,
-		AICFound: summary.AICFound,
-		Warnings: append(warnings, summary.Warnings...),
+		TotalAIC:    summary.TotalAIC,
+		AICFound:    summary.AICFound,
+		Warnings:    append(warnings, summary.Warnings...),
+		aicComplete: summary.AICFound && !tokenUsageWarningsIndicateIncompleteAIC(summary.Warnings),
 	}, nil
 }
 

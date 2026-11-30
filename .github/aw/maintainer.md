@@ -82,6 +82,10 @@ Seed probabilistic selection with the workflow run ID so a run is reproducible f
 
 This hybrid model keeps collection, prioritization, limits, and bookkeeping deterministic while reserving agent judgment for classification, investigation, implementation, and communication.
 
+Read the sections below before enabling any writes (especially "Keep writes safe"): maintenance portfolio, systematic recurring work, bounded activity, safe writes, validation, summaries, methodology rebuild, and evaluation.
+
+<!-- instruction-prefix-end -->
+
 ## Define a maintenance portfolio
 
 Tailor the portfolio to the repository. A broad assistant can draw from these task families:

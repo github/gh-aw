@@ -18,6 +18,7 @@ import (
 )
 
 func TestRunSummaryAndDownloadResultEmbedRunAnalysis(t *testing.T) {
+	t.Parallel()
 	commonFields := map[string]struct{}{
 		"Run":                     {},
 		"Metrics":                 {},
@@ -258,6 +259,7 @@ func TestLoadRunSummaryRejectsOlderSchema(t *testing.T) {
 }
 
 func TestLoadRunSummaryMissingFile(t *testing.T) {
+	t.Parallel()
 	// Create a temporary directory for testing
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-12345")
@@ -276,6 +278,7 @@ func TestLoadRunSummaryMissingFile(t *testing.T) {
 }
 
 func TestLoadRunSummaryInvalidJSON(t *testing.T) {
+	t.Parallel()
 	// Create a temporary directory for testing
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-12345")
@@ -300,6 +303,7 @@ func TestLoadRunSummaryInvalidJSON(t *testing.T) {
 }
 
 func TestListArtifacts(t *testing.T) {
+	t.Parallel()
 	// Create a temporary directory structure for testing
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-12345")
@@ -515,6 +519,7 @@ func TestSaveAndLoadRunSummary_SafeItemsCount(t *testing.T) {
 // "safe_items_count" (snake_case) in JSON so downstream audit tools (e.g. api-consumption-
 // report) can read it directly from run_summary.json without a fallback.
 func TestSafeItemsCountJSONKey(t *testing.T) {
+	t.Parallel()
 	run := WorkflowRun{SafeItemsCount: 7}
 	data, err := json.Marshal(run)
 	if err != nil {

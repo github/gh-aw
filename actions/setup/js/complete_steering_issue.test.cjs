@@ -17,6 +17,7 @@ describe("complete_steering_issue", () => {
     global.github = {
       rest: {
         issues: {
+          get: vi.fn().mockResolvedValue({ data: { title: "[WIP] Test workflow: work in progress", state: "open" } }),
           createComment: vi.fn().mockResolvedValue({ data: {} }),
           update: vi.fn().mockResolvedValue({ data: {} }),
         },
@@ -53,7 +54,71 @@ describe("complete_steering_issue", () => {
         body: "The workflow completed successfully and created [pull request \\#7](https://github.com/owner/repo/pull/7).",
       })
     );
-    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, state: "closed", state_reason: "completed" }));
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42, title: "Test workflow: completed", state: "closed", state_reason: "completed" });
+  });
+
+  it("removes WIP even when no pull request was created", async () => {
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: "The workflow completed successfully." }));
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ title: "Test workflow: completed", state: "closed" }));
+  });
+
+  it("closes the issue without overwriting a title that no longer starts with WIP", async () => {
+    global.github.rest.issues.get.mockResolvedValue({ data: { title: "Manually edited title", state: "open" } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42, state: "closed", state_reason: "completed" });
+  });
+
+  it("preserves a title changed while posting the completion comment", async () => {
+    global.github.rest.issues.get.mockResolvedValueOnce({ data: { title: "[WIP] Example", state: "open" } }).mockResolvedValueOnce({ data: { title: "Manually edited title", state: "open" } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42, state: "closed", state_reason: "completed" });
+  });
+
+  it("does not update an issue closed while posting the completion comment", async () => {
+    global.github.rest.issues.get.mockResolvedValueOnce({ data: { title: "[WIP] Example", state: "open" } }).mockResolvedValueOnce({ data: { title: "Closed", state: "closed" } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.update).not.toHaveBeenCalled();
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Target is not an open issue"));
+  });
+
+  it("preserves valid Unicode when truncating a closed title", async () => {
+    global.github.rest.issues.get.mockResolvedValue({ data: { title: `[WIP] ${"a".repeat(244)}😀: work in progress`, state: "open" } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ title: `${"a".repeat(244)}: completed` }));
+  });
+
+  it.each([
+    ["a closed issue", { state: "closed" }],
+    ["a pull request", { state: "open", pull_request: {} }],
+  ])("rejects %s without commenting or updating", async (_description, issue) => {
+    global.github.rest.issues.get.mockResolvedValueOnce({ data: { title: "[WIP] Example", ...issue } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.update).not.toHaveBeenCalled();
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Target is not an open issue"));
+  });
+
+  it("fails closed when the issue cannot be read", async () => {
+    global.github.rest.issues.get.mockRejectedValue(new Error("read failed"));
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.update).not.toHaveBeenCalled();
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("read failed"));
   });
 
   it("keeps the issue open when it was reused for failure reporting", async () => {
@@ -62,6 +127,7 @@ describe("complete_steering_issue", () => {
     await main();
 
     expect(global.github.rest.issues.update).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.get).not.toHaveBeenCalled();
     expect(global.core.info).toHaveBeenCalledWith("Keeping steering issue #42 open as the agent failure issue");
   });
 

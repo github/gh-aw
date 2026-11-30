@@ -1,7 +1,9 @@
 """Regression tests for the actual UTF-8 byte budget and prefix boundary."""
 
 import importlib.util
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -88,6 +90,25 @@ class InstructionPrefixTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn(str(missing), result.stderr)
             self.assertIn(str(invalid), result.stderr)
+
+    def test_developer_cache_commands_preserve_provisioned_caches(self):
+        root = SCRIPT.parent.parent
+        guidance = (root / ".github/skills/developer/SKILL.md").read_text()
+        command = re.search(r"```bash\n  (export GOCACHE=.*?)\n  ```", guidance, re.DOTALL)
+        self.assertIsNotNone(command)
+        names = ("GOCACHE", "GOMODCACHE", "GOLANGCI_LINT_CACHE", "npm_config_cache")
+        for configured in ((), ("GOMODCACHE",), names):
+            with self.subTest(configured=configured), tempfile.TemporaryDirectory() as directory:
+                env = {key: value for key, value in os.environ.items() if key not in names}
+                env["TMPDIR"] = directory + "/space in path"
+                env.update({name: directory + "/provisioned " + name for name in configured})
+                result = subprocess.run(
+                    ["bash", "-c", command.group(1) + '\nprintf "%s\\n" "$GOCACHE" "$GOMODCACHE" "$GOLANGCI_LINT_CACHE" "$npm_config_cache"'],
+                    env=env, capture_output=True, text=True, check=True,
+                )
+                suffixes = ("gh-aw-go-build", "gh-aw-go-mod", "gh-aw-golangci-lint", "gh-aw-npm-cache")
+                expected = [env.get(name, env["TMPDIR"] + "/" + suffix) for name, suffix in zip(names, suffixes)]
+                self.assertEqual(result.stdout.splitlines(), expected)
 
 
 if __name__ == "__main__":

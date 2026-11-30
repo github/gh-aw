@@ -67,6 +67,38 @@ func TestAWFDomainRulesOverlap(t *testing.T) {
 	}
 }
 
+func TestChromeDomainsRequireSeparateOptIns(t *testing.T) {
+	tests := []struct {
+		ecosystem string
+		host      string
+	}{
+		{"gemini-vendor", "generativelanguage.googleapis.com"},
+		{"node", "storage.googleapis.com"},
+		{"go", "storage.googleapis.com"},
+		{"dart", "storage.googleapis.com"},
+		{"java", "maven-central.storage-download.googleapis.com"},
+		{"java", "maven.google.com"},
+		{"java", "dl.google.com"},
+		{"linux-distros", "packages.cloud.google.com"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.ecosystem+"/"+tt.host, func(t *testing.T) {
+			for _, optIn := range []bool{false, true} {
+				allowed := []string{"chrome"}
+				if optIn {
+					allowed = append(allowed, tt.ecosystem)
+				}
+				domains := GetAllowedDomains(&NetworkPermissions{Allowed: allowed})
+				reachable := false
+				for _, rule := range domains {
+					reachable = reachable || awfDomainAllowsHost(rule, tt.host)
+				}
+				assert.Equal(t, optIn, reachable, "host %q with %q opt-in=%t", tt.host, tt.ecosystem, optIn)
+			}
+		})
+	}
+}
+
 // allEngines is the set of engines whose default domain lists are asserted below.
 var allEngines = []constants.EngineName{
 	constants.CopilotEngine,
@@ -157,8 +189,7 @@ type engineEcosystemDomainOverlap struct {
 
 func engineDefaultEcosystemOverlaps(ecosystems, defaults map[string][]string) []engineEcosystemDomainOverlap {
 	// These categories describe shared transport or vendor services rather than
-	// gated package ecosystems. Chrome's broad Google vendor rules also cover
-	// Gemini's inference API.
+	// gated package ecosystems.
 	excludedEcosystems := []string{
 		"chrome", "codex-vendor", "copilot-vendor", "defaults", "dev-tools", "gemini-vendor",
 		"fonts", "gh-aw", "github", "github-actions", "local", "threat-detection",

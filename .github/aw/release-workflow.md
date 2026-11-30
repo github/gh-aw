@@ -31,6 +31,21 @@ workflow_dispatch (release_type: patch | minor | major)
 
 The agent job is the **only** job that uses the agentic engine. All other jobs are standard GitHub Actions steps.
 
+## Key Rules
+
+- **Agent job stays read-only** — all release-note and release-description writes must route through `update-release`; never use direct `gh`, API, or GitHub write-tool mutations
+- **Use `operation: "prepend"`** so highlights appear before the auto-generated GitHub notes; never `replace`
+- **The `release` job must output `release_id`** — the agent needs the database ID to reference the correct release
+- **Pre-fetch all data in `steps:`** before the agent runs; write compact JSON to `/tmp/gh-aw/agent/release-data/`
+- **Include `cli-proxy: true`** in the agent `tools:` block to allow `gh` and `jq` use inside the sandbox
+- **Declare `contents: write` per-job**, not globally — only the jobs that push tags or create releases need it
+- **Set `threat-detection: false`** in `safe-outputs:` — release bodies contain code snippets that trigger false positives
+- **Network**: classic jobs installing packages need the ecosystem entry (e.g. `go`, `node`); the agent job itself only needs `defaults`
+
+Read the sections below when writing the workflow: the frontmatter template, classic jobs (`config`, `build`, `release`), the agent job (pre-fetch step and prompt), common additions (scan, SBOM, attestation, gates) and the reference implementation `.github/workflows/release.md`.
+
+<!-- instruction-prefix-end -->
+
 ## Frontmatter Template
 
 ```yaml
@@ -228,17 +243,6 @@ Pre-fetched in `/tmp/gh-aw/agent/release-data/`:
 Use `operation: "prepend"` so the highlights appear before the GitHub-generated release notes.
 Do not replace the auto-generated notes — prepend only.
 ```
-
-## Key Rules
-
-- **Agent job stays read-only** — all release-note and release-description writes must route through `update-release`; never use direct `gh`, API, or GitHub write-tool mutations
-- **Use `operation: "prepend"`** so highlights appear before the auto-generated GitHub notes; never `replace`
-- **The `release` job must output `release_id`** — the agent needs the database ID to reference the correct release
-- **Pre-fetch all data in `steps:`** before the agent runs; write compact JSON to `/tmp/gh-aw/agent/release-data/`
-- **Include `cli-proxy: true`** in the agent `tools:` block to allow `gh` and `jq` use inside the sandbox
-- **Declare `contents: write` per-job**, not globally — only the jobs that push tags or create releases need it
-- **Set `threat-detection: false`** in `safe-outputs:` — release bodies contain code snippets that trigger false positives
-- **Network**: classic jobs installing packages need the ecosystem entry (e.g. `go`, `node`); the agent job itself only needs `defaults`
 
 ## Common Additions
 

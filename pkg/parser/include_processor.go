@@ -232,7 +232,7 @@ func applyRelaxedIncludedFrontmatterValidation(filePath string, frontmatter map[
 	}
 	unexpectedFields := collectUnexpectedIncludedFrontmatterFields(frontmatter)
 	if len(unexpectedFields) > 0 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
 			fmt.Sprintf("Ignoring unexpected frontmatter fields in %s: %s",
 				filePath, strings.Join(unexpectedFields, ", "))))
 	}
@@ -240,7 +240,7 @@ func applyRelaxedIncludedFrontmatterValidation(filePath string, frontmatter map[
 	filteredFrontmatter := filterIncludedFrontmatterForRelaxedValidation(frontmatter, isAgentFile)
 	if len(filteredFrontmatter) > 0 {
 		if err := ValidateIncludedFileFrontmatterWithSchemaAndLocation(filteredFrontmatter, filePath); err != nil {
-			fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
 				fmt.Sprintf("Invalid configuration in %s: %v", filePath, err)))
 		}
 	}

@@ -35,28 +35,24 @@ var routingLog = logger.New("cli:routing_command")
 const (
 	routingHistoryBranchPrefix = "memory/adaptive-routing/"
 	routingRecentRuns          = 20
-	// Until live routing exists, status reports evidence only.
-	routingNoRecommendation = "No recommendation yet; observe mode records evidence, and the decision engine arrives with live routing."
+	routingObserveOnlyNote     = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
 )
 
 var routingWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 
 // routingHistoryState is state.json, version 2. Fields keep the history's order.
 type routingHistoryState struct {
-	V                      int                             `json:"v"`
-	Workflow               string                          `json:"workflow"`
-	Seq                    int64                           `json:"seq"`
-	Generation             *routingGeneration              `json:"generation"`
-	ResetAfterRun          int64                           `json:"reset_after_run"`
-	LastRun                int64                           `json:"last_run"`
-	FirstWriteRun          int64                           `json:"first_write_run,omitempty"`
-	ReconciledThrough      *int64                          `json:"reconciled_through,omitempty"`
-	UnresolvedRuns         *[]int64                        `json:"unresolved_runs,omitempty"`
-	UnresolvedRunIDs       map[string]string               `json:"unresolved_run_ids,omitempty"`
-	UnresolvedLookupCursor *int64                          `json:"unresolved_lookup_cursor,omitempty"`
-	Unexplained            int64                           `json:"unexplained"`
-	Scopes                 map[string]*routingHistoryScope `json:"scopes"`
-	Updated                *routingUpdated                 `json:"updated"`
+	V                 int                             `json:"v"`
+	Workflow          string                          `json:"workflow"`
+	Seq               int64                           `json:"seq"`
+	Generation        *routingGeneration              `json:"generation"`
+	ResetAfterRun     int64                           `json:"reset_after_run"`
+	LastRun           int64                           `json:"last_run"`
+	ReconciledThrough *int64                          `json:"reconciled_through,omitempty"`
+	UnresolvedRuns    *[]int64                        `json:"unresolved_runs,omitempty"`
+	Unexplained       int64                           `json:"unexplained"`
+	Scopes            map[string]*routingHistoryScope `json:"scopes"`
+	Updated           *routingUpdated                 `json:"updated"`
 }
 
 type routingGeneration struct {
@@ -72,6 +68,8 @@ type routingUpdated struct {
 type routingHistoryScope struct {
 	Incumbent      *string                        `json:"incumbent"`
 	LastRole       *string                        `json:"last_role"`
+	LastLiveRole   *string                        `json:"last_live_role,omitempty"`
+	LastReason     *string                        `json:"last_reason,omitempty"`
 	LastSuccessSeq int64                          `json:"last_success_seq"`
 	Pairs          map[string]*routingHistoryPair `json:"pairs"`
 }
@@ -101,17 +99,20 @@ type routingSummary struct {
 
 // routingRunLine is one runs.jsonl line.
 type routingRunLine struct {
-	Run     string   `json:"run"`
-	Number  int64    `json:"number"`
-	At      string   `json:"at"`
-	Scope   *string  `json:"scope"`
-	Mode    *string  `json:"mode"`
-	Role    *string  `json:"role"`
-	Pair    *string  `json:"pair"`
-	Outcome *string  `json:"outcome"`
-	Credits *float64 `json:"credits"`
-	Counted bool     `json:"counted"`
-	Note    *string  `json:"note"`
+	Run        string   `json:"run"`
+	Number     int64    `json:"number"`
+	At         string   `json:"at"`
+	Generation *string  `json:"generation,omitempty"`
+	Scope      *string  `json:"scope"`
+	Mode       *string  `json:"mode"`
+	Role       *string  `json:"role"`
+	Pair       *string  `json:"pair"`
+	Outcome    *string  `json:"outcome"`
+	Credits    *float64 `json:"credits"`
+	Counted    bool     `json:"counted"`
+	Note       *string  `json:"note"`
+	Reason     *string  `json:"reason,omitempty"`
+	Capacity   *int64   `json:"capacity,omitempty"`
 }
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
@@ -128,16 +129,21 @@ type RoutingStatus struct {
 	Updated           *routingUpdated      `json:"updated"`
 	Recommendation    *string              `json:"recommendation"`
 	Note              string               `json:"note"`
+	NoTurnSkips       int                  `json:"no_turn_skips,omitempty"`
+	NoTurnCapacities  map[string]int       `json:"no_turn_capacities,omitempty"`
 	Scopes            []RoutingScopeStatus `json:"scopes"`
 	Recent            RoutingRecentRuns    `json:"recent"`
 }
 
 // RoutingScopeStatus is one scope's evidence.
 type RoutingScopeStatus struct {
-	Scope     string              `json:"scope"`
-	Incumbent *string             `json:"incumbent"`
-	LastRole  *string             `json:"last_role"`
-	Pairs     []RoutingPairStatus `json:"pairs"`
+	Scope        string              `json:"scope"`
+	Incumbent    *string             `json:"incumbent"`
+	LastRole     *string             `json:"last_role"`
+	LastReason   *string             `json:"last_reason,omitempty"`
+	AllSuspended bool                `json:"all_suspended,omitempty"`
+	NextAction   string              `json:"next_action,omitempty"`
+	Pairs        []RoutingPairStatus `json:"pairs"`
 }
 
 // RoutingPairStatus is one pair's evidence, with its rates as of the last write.
@@ -191,15 +197,17 @@ type routingAPI interface {
 func NewRoutingCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "routing",
-		Short: "Show or reset what adaptive routing has recorded for a workflow",
-		Long: `Show or reset what adaptive routing has recorded for a workflow.
+		Short: "Show or reset what routing learning has recorded for a workflow",
+		Long: `Show or reset what routing learning has recorded for a workflow.
 
-A workflow with learning: observe under model-routing keeps its ordinary router pick, and each
-run's model and effort, verdict and cost are recorded on its
-memory/adaptive-routing/<workflow> branch.
+A workflow with learning: observe under model-routing records each run's model,
+effort, verdict and cost on its memory/adaptive-routing/<workflow> branch without
+changing which model runs. Setting learning: true lets the firewall use that
+evidence to keep reliable incumbents, test promising rivals and switch when
+warranted.
 
 Available subcommands:
-  - status - Show each workflow's routing evidence
+  - status - Show each workflow's routing learning evidence and next action
   - reset  - Start a workflow's routing history afresh`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` routing status                  # List the routing histories in this repository
   ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef     # Show one workflow's evidence
@@ -316,47 +324,203 @@ func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]routin
 	return lines, nil
 }
 
-// buildRoutingStatus turns the history into the status view, pairs by most runs first.
-func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []routingRunLine) RoutingStatus {
-	status := RoutingStatus{
-		Workflow: workflowID, Branch: branch, Head: head, Generation: state.Generation, LastRun: state.LastRun,
-		ResetAfterRun: state.ResetAfterRun, ReconciledThrough: state.ReconciledThrough, UnresolvedRuns: state.UnresolvedRuns,
-		Unexplained: state.Unexplained, Updated: state.Updated,
-		Note: routingNoRecommendation, Scopes: []RoutingScopeStatus{},
+func routingPairBase(pairName string) string {
+	if idx := strings.LastIndex(pairName, "@"); idx >= 0 {
+		return pairName[:idx]
 	}
-	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
-		scope := state.Scopes[name]
-		view := RoutingScopeStatus{Scope: name, Incumbent: scope.Incumbent, LastRole: scope.LastRole, Pairs: []RoutingPairStatus{}}
-		for pairName, pair := range scope.Pairs {
-			entry := RoutingPairStatus{Pair: pairName, Credits: pair.Credits, ModelCredits: pair.ModelCredits, Bills: pair.Bills,
-				Streak: pair.Streak, Tests: pair.Tests, Suspended: pair.Suspended}
-			if pair.Summary != nil {
-				entry.Runs, entry.Rate, entry.Hopeful = pair.Summary.Runs, &pair.Summary.Rate, &pair.Summary.Hopeful
+	return pairName
+}
+
+func collectScopeSuspensions(scope *routingHistoryScope) (suspendedBases map[string]struct{}, hasUsablePair bool, dueProbes []string) {
+	suspendedBases = map[string]struct{}{}
+	for _, pairName := range slices.Sorted(maps.Keys(scope.Pairs)) {
+		if pair := scope.Pairs[pairName]; pair != nil && pair.Suspended != nil {
+			suspendedBases[routingPairBase(pairName)] = struct{}{}
+			if scope.LastSuccessSeq > pair.Suspended.SinceSeq {
+				dueProbes = append(dueProbes, pairName)
 			}
-			view.Pairs = append(view.Pairs, entry)
 		}
-		slices.SortFunc(view.Pairs, func(a, b RoutingPairStatus) int {
-			if a.Runs != b.Runs {
-				return int(b.Runs - a.Runs)
+	}
+	for pairName, pair := range scope.Pairs {
+		if pair != nil {
+			if _, suspended := suspendedBases[routingPairBase(pairName)]; !suspended {
+				hasUsablePair = true
+				break
 			}
-			return strings.Compare(a.Pair, b.Pair)
-		})
-		status.Scopes = append(status.Scopes, view)
+		}
+	}
+	return suspendedBases, hasUsablePair, dueProbes
+}
+
+// routingScopeNextAction derives the human-readable next intended action from post-run
+// state.json without reimplementing AWF's bandit math.
+func routingScopeNextAction(scope *routingHistoryScope, allSuspended bool, currentMode string, unexplained int64) string {
+	suspendedBases, hasUsablePair, dueProbes := collectScopeSuspensions(scope)
+	shareRole := scope.LastLiveRole
+	if shareRole == nil {
+		shareRole = scope.LastRole
+	}
+	shareTaken := shareRole != nil && (*shareRole == "test" || *shareRole == "probe")
+	incumbent := ""
+	if scope.Incumbent != nil {
+		incumbent = *scope.Incumbent
+	}
+	_, incSuspended := suspendedBases[routingPairBase(incumbent)]
+	usableIncumbent := incumbent != "" && !incSuspended
+
+	switch {
+	case currentMode == "observe" || (currentMode == "" && scope.LastRole != nil && *scope.LastRole == "observe"):
+		return "observe mode (ordinary pick runs)"
+	case unexplained >= 2:
+		return "exploration paused (2+ unexplained runs; run gh aw routing reset to resume)"
+	case len(suspendedBases) > 0 && !hasUsablePair && allSuspended:
+		return "all candidates suspended; check workflow health before resetting"
+	case len(suspendedBases) > 0 && !hasUsablePair:
+		return "all recorded candidates suspended; next run serves highest-rate suspended pair (or an untried candidate)"
+	case len(dueProbes) > 0 && !shareTaken:
+		return "probe due for " + strings.Join(dueProbes, ", ")
+	case len(dueProbes) > 0 && usableIncumbent:
+		return "serve incumbent " + incumbent + " (share taken; probe pending for " + strings.Join(dueProbes, ", ") + ")"
+	case len(dueProbes) > 0:
+		return "choose replacement incumbent from usable router picks (share taken; probe pending for " + strings.Join(dueProbes, ", ") + ")"
+	case usableIncumbent && shareTaken:
+		return "serve incumbent " + incumbent + " (share taken; rival tests wait for next eligible run)"
+	case usableIncumbent:
+		return "serve incumbent " + incumbent + " (test eligible rivals within capacity)"
+	case incumbent != "":
+		return "choose replacement incumbent from usable router picks (stored incumbent " + incumbent + " is suspended)"
+	default:
+		return "choose initial incumbent from eligible router picks"
+	}
+}
+
+// summarizeRoutingRunLines extracts no-turn skip counts and recent run tallies.
+func summarizeRoutingRunLines(lines []routingRunLine) (int, map[string]int, RoutingRecentRuns) {
+	noTurnSkips := 0
+	noTurnCapacities := map[string]int{}
+	for _, line := range lines {
+		if line.Reason != nil && *line.Reason == "no_turn" {
+			noTurnSkips++
+			capKey := "unknown"
+			if line.Capacity != nil && *line.Capacity >= 0 {
+				capKey = strconv.FormatInt(*line.Capacity, 10)
+			}
+			noTurnCapacities[capKey]++
+		}
 	}
 	recent := lines[max(0, len(lines)-routingRecentRuns):]
-	status.Recent = RoutingRecentRuns{Runs: len(recent), NotCounted: map[string]int{}, Lines: recent}
+	summary := RoutingRecentRuns{Runs: len(recent), NotCounted: map[string]int{}, Lines: recent}
 	for _, line := range recent {
 		if line.Counted {
-			status.Recent.Counted++
+			summary.Counted++
 			continue
 		}
 		reason := "unknown"
 		if line.Note != nil {
 			reason = *line.Note
 		}
-		status.Recent.NotCounted[reason]++
+		summary.NotCounted[reason]++
+	}
+	if len(noTurnCapacities) == 0 {
+		noTurnCapacities = nil
+	}
+	return noTurnSkips, noTurnCapacities, summary
+}
+
+func buildRoutingScopeStatus(name string, scope *routingHistoryScope, currentMode string, unexplained int64) RoutingScopeStatus {
+	lastReason := scope.LastReason
+	allSuspended := lastReason != nil && *lastReason == "all_suspended"
+	view := RoutingScopeStatus{
+		Scope: name, Incumbent: scope.Incumbent, LastRole: scope.LastRole,
+		LastReason: lastReason, AllSuspended: allSuspended,
+		NextAction: routingScopeNextAction(scope, allSuspended, currentMode, unexplained),
+		Pairs:      make([]RoutingPairStatus, 0, len(scope.Pairs)),
+	}
+	for pairName, pair := range scope.Pairs {
+		entry := RoutingPairStatus{Pair: pairName, Credits: pair.Credits, ModelCredits: pair.ModelCredits, Bills: pair.Bills,
+			Streak: pair.Streak, Tests: pair.Tests, Suspended: pair.Suspended}
+		if pair.Summary != nil {
+			entry.Runs, entry.Rate, entry.Hopeful = pair.Summary.Runs, &pair.Summary.Rate, &pair.Summary.Hopeful
+		}
+		view.Pairs = append(view.Pairs, entry)
+	}
+	slices.SortFunc(view.Pairs, func(a, b RoutingPairStatus) int {
+		if a.Runs != b.Runs {
+			return int(b.Runs - a.Runs)
+		}
+		return strings.Compare(a.Pair, b.Pair)
+	})
+	return view
+}
+
+// buildRoutingStatus turns the history into the status view, pairs by most runs first.
+func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []routingRunLine) RoutingStatus {
+	noTurnSkips, noTurnCapacities, recent := summarizeRoutingRunLines(lines)
+	status := RoutingStatus{
+		Workflow: workflowID, Branch: branch, Head: head, Generation: state.Generation, LastRun: state.LastRun,
+		ResetAfterRun: state.ResetAfterRun, ReconciledThrough: state.ReconciledThrough, UnresolvedRuns: state.UnresolvedRuns,
+		Unexplained: state.Unexplained, Updated: state.Updated, Note: routingObserveOnlyNote,
+		NoTurnSkips: noTurnSkips, NoTurnCapacities: noTurnCapacities, Scopes: []RoutingScopeStatus{}, Recent: recent,
+	}
+	currentMode := latestRecordedMode(state.Generation, lines)
+	hasLiveScope, hasAllSuspended := false, false
+	var primaryRecommendation string
+	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
+		view := buildRoutingScopeStatus(name, state.Scopes[name], currentMode, state.Unexplained)
+		hasAllSuspended = hasAllSuspended || view.AllSuspended
+		scopeLive := currentMode == "live" || (currentMode == "" && view.LastRole != nil && *view.LastRole != "observe")
+		if scopeLive {
+			hasLiveScope = true
+			if primaryRecommendation == "" {
+				primaryRecommendation = fmt.Sprintf("%s: %s", name, view.NextAction)
+			}
+		}
+		status.Scopes = append(status.Scopes, view)
+	}
+	if currentMode == "live" || hasLiveScope {
+		if primaryRecommendation != "" {
+			status.Recommendation = &primaryRecommendation
+		}
+		status.Note = liveRoutingStatusNote(hasAllSuspended, state.Unexplained)
 	}
 	return status
+}
+
+func latestRecordedMode(gen *routingGeneration, lines []routingRunLine) string {
+	bestNum := int64(-1)
+	bestMode := ""
+	for _, line := range lines {
+		if line.Mode == nil || *line.Mode == "" || line.Number <= 0 {
+			continue
+		}
+		if line.Note != nil && (*line.Note == "older_definition" || *line.Note == "before_reset") {
+			continue
+		}
+		if gen != nil {
+			if line.Generation != nil && *line.Generation != gen.Hash {
+				continue
+			}
+			if line.Number < gen.SinceRun {
+				continue
+			}
+		}
+		if line.Number >= bestNum {
+			bestNum = line.Number
+			bestMode = *line.Mode
+		}
+	}
+	return bestMode
+}
+
+func liveRoutingStatusNote(hasAllSuspended bool, unexplained int64) string {
+	switch {
+	case hasAllSuspended:
+		return "Warning: at least one scope served all_suspended on its last run; every candidate failing usually indicates a workflow issue rather than a model regression."
+	case unexplained >= 2:
+		return "Last recorded live run paused exploration after 2 or more unexplained runs; run gh aw routing reset to resume if live learning remains enabled."
+	default:
+		return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
+	}
 }
 
 func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, out io.Writer, jsonOutput bool) error {
@@ -425,33 +589,57 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 		line("  Reconciled:  ", reconciled)
 	}
 	line("  Unexplained: ", strconv.FormatInt(status.Unexplained, 10))
+	if status.NoTurnSkips > 0 {
+		line("  No-turn skips: ", formatNoTurnSkips(status.NoTurnSkips, status.NoTurnCapacities))
+	}
 	line(console.FormatInfoMessage(status.Note))
 	if len(status.Scopes) == 0 {
 		line("\nNo evidence recorded yet.")
 	}
+	liveActive := status.Recommendation != nil
 	for _, scope := range status.Scopes {
 		text.WriteString("\n")
-		text.WriteString(routingScopeTable(scope))
+		text.WriteString(routingScopeTable(scope, liveActive))
+		if scope.NextAction != "" {
+			line("  Next action: ", scope.NextAction)
+		}
 	}
 	if recent := status.Recent; recent.Runs > 0 {
-		summary := fmt.Sprintf("\nRecent runs (last %d): %d counted", recent.Runs, recent.Counted)
-		if len(recent.NotCounted) > 0 {
-			reasons := make([]string, 0, len(recent.NotCounted))
-			for _, reason := range slices.Sorted(maps.Keys(recent.NotCounted)) {
-				reasons = append(reasons, fmt.Sprintf("%s %d", reason, recent.NotCounted[reason]))
-			}
-			summary += "; did not count: " + strings.Join(reasons, ", ")
-		}
-		line(summary)
+		line(formatRecentRoutingSummary(recent))
 	}
 	_, err := io.WriteString(w, text.String())
 	return err
 }
 
-func routingScopeTable(scope RoutingScopeStatus) string {
+func formatNoTurnSkips(count int, capacities map[string]int) string {
+	if len(capacities) == 0 {
+		return strconv.Itoa(count)
+	}
+	parts := make([]string, 0, len(capacities))
+	for _, capKey := range slices.Sorted(maps.Keys(capacities)) {
+		parts = append(parts, fmt.Sprintf("capacity %s: %d", capKey, capacities[capKey]))
+	}
+	return fmt.Sprintf("%d (%s)", count, strings.Join(parts, ", "))
+}
+
+func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
+	summary := fmt.Sprintf("\nRecent runs (last %d): %d counted", recent.Runs, recent.Counted)
+	if len(recent.NotCounted) == 0 {
+		return summary
+	}
+	reasons := make([]string, 0, len(recent.NotCounted))
+	for _, reason := range slices.Sorted(maps.Keys(recent.NotCounted)) {
+		reasons = append(reasons, fmt.Sprintf("%s %d", reason, recent.NotCounted[reason]))
+	}
+	return summary + "; did not count: " + strings.Join(reasons, ", ")
+}
+
+func routingScopeTable(scope RoutingScopeStatus, liveActive bool) string {
 	title := scope.Scope
 	switch {
-	case scope.LastRole != nil && *scope.LastRole == "observe":
+	case scope.AllSuspended:
+		title += " [ALL SUSPENDED]"
+	case !liveActive && scope.LastRole != nil && *scope.LastRole == "observe":
 		title += " (observe: ordinary pick)"
 	case scope.Incumbent != nil:
 		title += " (incumbent " + *scope.Incumbent + ")"
@@ -537,9 +725,6 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 // fields are preserved, clearing only obligations at or below latestRun.
 func resetRoutingState(state routingHistoryState, latestRun int64, at string) routingHistoryState {
 	state.ResetAfterRun = latestRun
-	if state.LastRun <= latestRun {
-		state.FirstWriteRun = 0
-	}
 	if state.ReconciledThrough != nil {
 		reconciled := max(*state.ReconciledThrough, latestRun)
 		state.ReconciledThrough = &reconciled
@@ -554,23 +739,6 @@ func resetRoutingState(state routingHistoryState, latestRun int64, at string) ro
 		slices.Sort(kept)
 		kept = slices.Compact(kept)
 		state.UnresolvedRuns = &kept
-	}
-	if len(state.UnresolvedRunIDs) > 0 {
-		keptIDs := map[string]string{}
-		for key, runID := range state.UnresolvedRunIDs {
-			runNum, err := strconv.ParseInt(key, 10, 64)
-			if err == nil && runNum > latestRun && runID != "" {
-				keptIDs[key] = runID
-			}
-		}
-		if len(keptIDs) > 0 {
-			state.UnresolvedRunIDs = keptIDs
-		} else {
-			state.UnresolvedRunIDs = nil
-		}
-	}
-	if len(state.UnresolvedRunIDs) == 0 || (state.UnresolvedLookupCursor != nil && *state.UnresolvedLookupCursor <= latestRun) {
-		state.UnresolvedLookupCursor = nil
 	}
 	state.Scopes = map[string]*routingHistoryScope{}
 	state.Unexplained = 0

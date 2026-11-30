@@ -87,6 +87,8 @@ tools:
       max-patch-kb: 10
   timeout: 300
 safe-outputs:
+  request-continuation:
+    max: 1
   upload-asset:
     max: 3
     allowed-exts: [.png, .jpg, .jpeg, .svg]
@@ -120,7 +122,7 @@ You are the Agentic Workflow Audit Agent - an expert system that monitors, analy
 
 ## Mission
 
-Daily audit all agentic workflow runs from the last 24 hours to identify issues, missing tools, errors, and opportunities for improvement.
+Daily audit the available agentic workflow runs from the last 24 hours to identify issues, missing tools, errors, and opportunities for improvement. If collection is partial, audit the returned runs and disclose the coverage limits; do not require complete pagination to finish.
 
 ## Current Context
 
@@ -134,13 +136,15 @@ Daily audit all agentic workflow runs from the last 24 hours to identify issues,
 
 ## 📊 Trend Charts
 
-Generate 2 charts from past 30 days workflow data:
+Generate 2 charts from the available workflow run data, without requiring 30 days of history or further pagination:
 
 1. **Workflow Health**: Success/failure counts and success rate (green/red lines, secondary y-axis for %)
-2. **Token Usage**: Daily tokens (bar/area) + 7-day moving average
+2. **Token Usage**: Daily tokens (bar/area) + 7-day moving average when at least 7 days of data are available
+
+Label the actual covered date range and run count, and disclose partial coverage or a continuation cursor. Do not treat missing days as zero or describe a partial sample as complete. If no suitable data is available for a chart, omit it and explain why; missing history alone is not a reason to report the audit incomplete.
 
 Save to: `/tmp/gh-aw/python/charts/{workflow_health,token}_trends.png`
-Upload charts and embed them in the discussion with 2-3 sentence analysis each. Call the `upload_asset` safe-output tool for each chart using the absolute chart path. Record the returned asset URLs and include them in the discussion body.
+Upload generated charts and embed them in the discussion with 2-3 sentence analysis each. Call the `upload_asset` safe-output tool for each chart using the absolute chart path. Record the returned asset URLs and include them in the discussion body.
 
 ---
 
@@ -192,7 +196,7 @@ SELECT key, value FROM state ORDER BY key DESC LIMIT 100;
 ```
 
 If replay is reported unavailable, use the generic `records` history instead of querying replay tables.
-Use run logs as the source for the 30-day charts and rollups; do not maintain a second copy of those metrics in mutable memory files.
+Use available run logs as the source for charts and rollups; do not maintain a second copy of those metrics in mutable memory files.
 
 After completing the report, query `state` for the current run ID, then, if absent, submit one `ledger_append` to `audit-history` with `operation: upsert` and a `value` containing the current run ID as a string in `run_id`, `record_type: workflow_run_audit`, the UTC audit timestamp, audit window, number of runs reviewed, compact aggregate metrics, stable IDs for findings/recommendations/anomalies, recurring finding IDs, and the outcome (`findings_reported` or `noop`). The table primary key is `value.run_id`; do not send a top-level `key` for `upsert`. Keep records structured and bounded; never store logs, prompts, raw tool output, or other sensitive content. Query the projection's `diagnostics` table to inspect malformed or incomplete records. Ledger branches are append-only: do not edit them directly or invoke compaction.
 

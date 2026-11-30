@@ -23,12 +23,11 @@ add-reviewer
 add_comment
 agentic
 agentic-ops
-agentic-token-optimizer
 agentic-workflows
+agentId
 AGENTS.md
 ai-credits
 aic
-allow-action-refs
 allowed-branches
 allowed-domains
 allowed-files
@@ -60,6 +59,7 @@ claude
 client-id
 close-issue
 close-pull-request
+Codespaces
 codex
 compilation
 compile
@@ -77,7 +77,6 @@ discussion
 discussions
 dispatch-repository
 dispatch-workflow
-docker-host
 DOCKER_HOST
 domains
 dry-run
@@ -98,7 +97,6 @@ experiment
 experiments
 fail-fast
 fallback-to-issue
-feature-flags
 fetch-depth
 file-glob
 firewall
@@ -109,6 +107,7 @@ frontmatter
 gemini
 gemini-flash
 GEMINI_API_KEY
+getToken
 gh-aw
 gh-proxy
 GH_HOST
@@ -128,7 +127,9 @@ integrity
 issue
 issue-ops
 issue_comment
+issue_number
 issues
+job_id
 json
 label
 label-ops
@@ -147,6 +148,7 @@ mcp-server
 mcp-servers
 merge
 min-integrity
+min_samples
 missing-data
 missing-tool
 model
@@ -155,9 +157,9 @@ network
 network.allowed
 no-op
 noop
+OIDC
 on.github-app
 on.needs
-on.skip-author-associations
 openai
 OPENAI_API_KEY
 opencode
@@ -167,7 +169,6 @@ organization
 otlp
 outcomes
 PAT
-paths-ignore
 permissions
 persist-credentials
 playwright
@@ -193,14 +194,13 @@ report-incomplete
 report_incomplete
 report_missing_tool
 repository_dispatch
+REQUEST_CHANGES
 required-labels
 required-title-prefix
 resolve-pull-request-review-thread
-run-failure
 run-name
 run-success
 run_id
-runner-guard
 runs-on
 runtime
 safe-output
@@ -209,11 +209,11 @@ safe_outputs
 safeoutputs
 sandbox
 schedule
+secrecy
 secret-masking
 secrets
 self-hosted
 set-issue-type
-settings.json
 sink-visibility
 skip-if-match
 slash-command

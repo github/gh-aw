@@ -44,6 +44,17 @@ describe("v4 protocol bounds", () => {
       expect(() => limits.observationRefreshBudget(claims, maximum)).toThrow();
   });
 
+  it("clamps the refresh budget to the remaining commit operations", () => {
+    expect(limits.observationRefreshBudget(128)).toBe(128);
+    expect(limits.observationRefreshBudget(129)).toBe(127);
+    expect(limits.observationRefreshBudget(10, 0)).toBe(0);
+  });
+
+  it("reports the limit name and size in resource_limit errors", () => {
+    expect(() => limits.boundedBytes("x".repeat(30), 10, "payload")).toThrow(/payload exceeds 10 canonical bytes/);
+    expect(() => limits.boundedBytes("", 10, "payload")).not.toThrow();
+  });
+
   it("measures canonical UTF-8 bytes", () => {
     expect(() => limits.boundedBytes({ text: "é".repeat(5) }, 21, "value")).not.toThrow();
     expect(() => limits.boundedBytes({ text: "é".repeat(5) }, 20, "value")).toThrow(expect.objectContaining({ code: "resource_limit" }));

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 )
@@ -126,7 +127,7 @@ func (c *Compiler) parsePushToPullRequestBranchConstraints(configMap map[string]
 				config.IfNoChanges = value
 			default:
 				if c.verbose {
-					fmt.Fprintf(os.Stderr, "Warning: invalid if-no-changes value '%s', using default 'warn'\n", value)
+					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("invalid if-no-changes value '%s', using default 'warn'", value)))
 				}
 			}
 		}

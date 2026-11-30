@@ -47,6 +47,8 @@ tools:
   github:
     mode: local
 safe-outputs:
+  request-continuation:
+    max: 1
   create-issue:
     expires: 7d
     title-prefix: "[cache-strategy] "

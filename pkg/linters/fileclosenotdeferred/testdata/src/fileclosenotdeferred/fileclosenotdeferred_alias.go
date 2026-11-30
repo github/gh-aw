@@ -4,7 +4,7 @@ import xos "os"
 
 // flagged: aliased os import still resolves to os package
 func ReadFileManualCloseAliased() error {
-	file, err := xos.Open("test.txt") // want `file Close\(\) should be deferred immediately after successful open to prevent resource leaks`
+	file, err := xos.Open("test.txt") // want `manual file Close\(\) should also have a deferred Close\(\) to prevent resource leaks`
 	if err != nil {
 		return err
 	}

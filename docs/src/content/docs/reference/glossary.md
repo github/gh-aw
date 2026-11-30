@@ -888,7 +888,7 @@ An experimental top-level frontmatter field that installs [Agent Plugins](https:
 
 ### Custom Provider (`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`)
 
-A deployment pattern where the `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` environment variable routes an engine's API calls to a non-default, OpenAI- or Anthropic-compatible endpoint. When set, gh-aw passes the configured model through verbatim and automatically emits `apiProxy.modelFallback.enabled: false` so the API proxy does not rewrite provider-specific model slugs (for example `anthropic/claude-sonnet-5` on OpenRouter) that are absent from the built-in model catalog, which would otherwise cause an HTTP 404 `model_not_found` error. See [`sandbox.agent.model-fallback`](#sandboxagentruntime) and [AI Engines Reference](/gh-aw/reference/engines/).
+A deployment pattern where the `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` environment variable routes an engine's API calls to a non-default, OpenAI- or Anthropic-compatible endpoint. When set, gh-aw passes the configured model through verbatim and automatically emits `apiProxy.modelFallback.enabled: false` to prevent automatic substitution of provider-specific model IDs or deployment names. See [`sandbox.agent.model-fallback`](#sandboxagentruntime) and [AI Engines Reference](/gh-aw/reference/engines/).
 
 ### Driver Crash (`driver_crash`)
 
@@ -1048,7 +1048,7 @@ An experimental feature that chooses a model and reasoning effort for the main a
 
 ### Adaptive Routing (`model-routing.learning`)
 
-Set `learning: observe` under `model-routing` to record the selected model and reasoning effort, the outcome and the cost of each eligible run in [repo-memory](/gh-aw/reference/repo-memory/). Observation does not change the router's pick. A run that did not route or whose agent made no request is recorded as `no_agent` and does not count as a success or failure. Inspect results with `gh aw routing status`. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
+Set `learning: observe` under `model-routing` to record the selected model and reasoning effort, the outcome, and the cost of each eligible run on a dedicated `memory/adaptive-routing/<workflow>` branch (without requiring `tools.repo-memory`). Observation does not change the router's pick. A run that did not route or whose agent made no request is recorded as `no_agent` and does not count as a success or failure. Inspect results with `gh aw routing status`. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
 
 ### Default AI Credits Pricing (`models.default-ai-credits-pricing`)
 

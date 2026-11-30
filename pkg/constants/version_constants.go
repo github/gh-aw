@@ -1,5 +1,8 @@
 package constants
 
+// AWFPrivateHostSocketDirsMinVersion is the first release that verifies private host socket isolation.
+const AWFPrivateHostSocketDirsMinVersion Version = "v0.29.21"
+
 // Version represents a software version string.
 // This semantic type distinguishes version strings from arbitrary strings,
 // enabling future validation logic (e.g., semver parsing) and making
@@ -89,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.2.0"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.29.21"
+const DefaultFirewallVersion Version = "v0.29.22"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy supports
 // OpenAI Workload Identity Federation.
@@ -115,6 +118,14 @@ const AWFModelRoutingMinVersion Version = "v0.28.29"
 
 // AWFCostOnlyModelRoutingMinVersion is the first AWF release that rejects cost-speed routing goals.
 const AWFCostOnlyModelRoutingMinVersion Version = "v0.29.17"
+
+// AWFModelRoutingFallbackMinVersion is the first AWF release that supports
+// deterministic eligible-model fallback and apiProxy.routing.endpoints filtering.
+const AWFModelRoutingFallbackMinVersion Version = "v0.29.21"
+
+// AWFRoutingSupportedEffortsMinVersion is the first AWF release that accepts
+// apiProxy.routing.supportedEfforts and allowNoEffort.
+const AWFRoutingSupportedEffortsMinVersion Version = "v0.29.22"
 
 // AWFCloudHypervisorModelRoutingMinVersion is the first AWF release whose
 // primary-agent model routing supports the cloud-hypervisor runtime.
@@ -297,7 +308,7 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultMCPGatewayVersion Version = "v0.5.15"
+const DefaultMCPGatewayVersion Version = "v0.5.16"
 
 // MCPGAzureOIDCMinVersion is the first MCPG release supporting Azure federation.
 const MCPGAzureOIDCMinVersion Version = "v0.5.12"

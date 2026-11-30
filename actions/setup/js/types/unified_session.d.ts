@@ -246,6 +246,50 @@ export interface ModelRoutingData {
   fallbackTier?: "standard" | "premium" | "unclassified" | "lightweight" | "none" | null;
 }
 
+/** Measured or estimated per-pair credits recorded in a routing-learning selection receipt. */
+export interface FirewallRoutingLearningCost {
+  credits: number;
+  basis: "measured" | "estimated";
+}
+
+/** Incumbent transition recorded in a routing-learning selection receipt. */
+export interface FirewallRoutingLearningIncumbent {
+  before: string | null;
+  after: string | null;
+}
+
+/** Concurrency turn, in-flight count, and challenger capacity recorded in a routing-learning receipt. */
+export interface FirewallRoutingLearningConcurrency {
+  turn: boolean;
+  /** @asType integer */
+  in_flight: number;
+  capacity: number | null;
+}
+
+/** Routing-learning selection receipt written by the AWF host before the primary starts. */
+export interface FirewallRoutingLearningData {
+  /** @asType integer */
+  v?: number;
+  workflow?: string;
+  run?: {
+    id: string;
+    /** @asType integer */
+    attempt: number;
+  };
+  generation?: string | null;
+  mode?: "observe" | "live" | null;
+  scope?: string | null;
+  role?: "observe" | "serve" | "test" | "probe" | "ordinary";
+  exploreAllowed?: boolean;
+  selected?: string;
+  ordinary?: string;
+  would?: string | null;
+  incumbent?: FirewallRoutingLearningIncumbent | null;
+  costs?: Record<string, FirewallRoutingLearningCost>;
+  concurrency?: FirewallRoutingLearningConcurrency | null;
+  reason?: string;
+}
+
 /** Proxy-written upstream error response, projected without bodies, headers or messages. */
 export interface FirewallUpstreamErrorData {
   requestId?: string;
@@ -346,15 +390,40 @@ export interface ModelEndpointMismatchData {
   endpoint?: string;
 }
 
-export interface ModelResolutionData {
+export interface ModelResolutionSuccessData {
   engine: string;
   role: string;
   configured_model: string;
-  resolved_model: string | null;
+  /** @minLength 1 */
+  resolved_model: string;
   provider: string | null;
-  status: "resolved" | "exact" | "failed";
-  cause: "model_unavailable" | "catalog_unavailable" | "unsupported_endpoint" | null;
+  status: "resolved" | "exact";
+  cause: null;
+  /** Selected reasoning effort for tier-fallback resolution (null when omitted-effort is selected); absent on legacy records. */
+  effort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+  /** Coding tier chosen by tier-fallback resolution; absent on legacy records. */
+  tier?: "standard" | "premium" | "unclassified" | "lightweight" | "none" | null;
+  /** Non-routed model selection source (for example tier_fallback); absent on legacy records. */
+  selection_source?: "tier_fallback" | null;
 }
+
+export interface ModelResolutionFailureData {
+  engine: string;
+  role: string;
+  configured_model: string;
+  resolved_model: null;
+  provider: string | null;
+  status: "failed";
+  cause: "model_unavailable" | "catalog_unavailable" | "unsupported_endpoint" | "no_eligible_candidate";
+  /** Omitted or null on failed resolution records. */
+  effort?: null;
+  /** Omitted or null on failed resolution records. */
+  tier?: null;
+  /** Non-routed model selection source (for example tier_fallback); absent on legacy records. */
+  selection_source?: "tier_fallback" | null;
+}
+
+export type ModelResolutionData = ModelResolutionSuccessData | ModelResolutionFailureData;
 
 export interface UnifiedModelRoutingData {
   status?: JsonValue;
@@ -787,6 +856,7 @@ export interface WorkflowInfoData {
   mcpgVersion?: JsonValue;
   model?: JsonValue;
   requestedModel?: JsonValue;
+  fallbackModel?: JsonValue;
   modelRouting?: UnifiedModelRoutingData;
   modelSelection?: ModelSelectionData;
   triggerType?: JsonValue;
@@ -1002,6 +1072,7 @@ export interface UnifiedSessionEventDataMap {
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;
   "firewall.model_routing": ModelRoutingData;
+  "firewall.routing_learning": FirewallRoutingLearningData;
   "firewall.upstream_error": FirewallUpstreamErrorData;
   "model_routing.outcome": ModelRoutingOutcomeData;
   "model_endpoint.mismatch": ModelEndpointMismatchData;

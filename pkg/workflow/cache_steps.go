@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/workflow/cachepolicy"
 	"github.com/goccy/go-yaml"
 )
@@ -21,7 +22,7 @@ func generateCacheSteps(builder *strings.Builder, data *WorkflowData, verbose bo
 	caches, err := parseCacheStepConfigs(data.Cache)
 	if err != nil {
 		if verbose {
-			fmt.Fprintf(os.Stderr, "Warning: Failed to parse cache configuration: %v\n", err)
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to parse cache configuration: %v", err)))
 		}
 		return
 	}

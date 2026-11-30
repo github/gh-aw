@@ -75,28 +75,31 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 // trigger-reaction cleanup.
 func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName string, safeOutputJobNames []string) ([]string, error) {
 	steps := c.buildConclusionSetupSteps(data)
+	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
 	steps = append(steps, c.buildWorkQueueTerminationStep(data)...)
 	steps = append(steps, c.buildConclusionWorkQueueSummaryStep(data)...)
 	if isWorkQueueParticipant(data) {
 		// Queue outputs and failure reports are settled only in their trusted Claim pass.
 		// Native job failure is diagnostic, not authority for anonymous follow-up writes.
-		steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName)...)
+		steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName, hasAddCommentJob)...)
+		_, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
+		steps = append(steps, c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)...)
 		return c.appendConclusionUsageSteps(steps, data)
 	}
-	steps = append(steps, c.buildConclusionRequestContinuationStep(data, mainJobName)...)
-	steps = append(steps, c.buildConclusionNoOpStep(data, mainJobName)...)
-	steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName)...)
-	steps = append(steps, c.buildConclusionMissingToolStep(data, mainJobName)...)
-	steps = append(steps, c.buildConclusionReportIncompleteStep(data, mainJobName)...)
+	steps = append(steps, c.buildConclusionRequestContinuationStep(data, mainJobName, hasAddCommentJob)...)
+	steps = append(steps, c.buildConclusionNoOpStep(data, mainJobName, hasAddCommentJob)...)
+	steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName, hasAddCommentJob)...)
+	steps = append(steps, c.buildConclusionMissingToolStep(data, mainJobName, hasAddCommentJob)...)
+	steps = append(steps, c.buildConclusionReportIncompleteStep(data, mainJobName, hasAddCommentJob)...)
 	messagesJSON := serializeConclusionMessagesJSON(data)
 	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
 	steps = append(steps, steeringTokenSteps...)
-	agentFailureSteps, err := c.buildAgentFailureStep(data, mainJobName, messagesJSON, steeringToken)
+	agentFailureSteps, err := c.buildAgentFailureStep(data, mainJobName, messagesJSON, steeringToken, hasAddCommentJob)
 	if err != nil {
 		return nil, err
 	}
 	steps = append(steps, agentFailureSteps...)
-	failedJobsSteps, err := c.buildConclusionReportFailedJobsStep(data, mainJobName)
+	failedJobsSteps, err := c.buildConclusionReportFailedJobsStep(data, mainJobName, hasAddCommentJob)
 	if err != nil {
 		return nil, err
 	}
@@ -108,8 +111,8 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 		if data.SafeOutputs != nil && data.SafeOutputs.AddComments != nil {
 			token = data.SafeOutputs.AddComments.GitHubToken
 		}
-		if slices.Contains(safeOutputJobNames, "add_comment") {
-			stepCondition = "always() && !(needs.add_comment.outputs.comment_id)"
+		if hasAddCommentJob {
+			stepCondition = conclusionCommentStepCondition(stepCondition, hasAddCommentJob)
 		}
 		envVars := c.buildConclusionScriptEnvVars(data, mainJobName, safeOutputJobNames, messagesJSON)
 		if err := c.addSafeOutputDomainEnvVars(&envVars, data); err != nil {
@@ -148,7 +151,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageArtifactCollectionStep(IsDetectionJobEnabled(data.SafeOutputs))...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStep(data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), c.getActionPin, usageEnv...)...)
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(artifactPrefixExprForDownstreamJob(data), usesExperimentsBroker(data), c.getActionPin)...)
 	if data.AdmissionEnabled {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
@@ -197,6 +200,9 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 			}
 		}
 		if conclusionDetectionMayCreateIssue(data) {
+			conclusionPerms.Set(PermissionIssues, PermissionWrite)
+		}
+		if isSteeringIssueEnabled(data) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
@@ -479,9 +485,13 @@ func buildUsageSafeJobResultsEnv(safeJobNames []string, jobs map[string]*SafeJob
 }
 
 func buildUsageActivityGenerationStep(hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, gradersEnv ...string) []string {
+	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, pinAction, gradersEnv...)
+}
+
+func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, gradersEnv ...string) []string {
 	steps := []string{
 		"      - name: Generate usage activity summary and unified session\n",
-		"        if: always()\n",
+		"        if: " + condition + "\n",
 		"        continue-on-error: true\n",
 		fmt.Sprintf("        uses: %s\n", pinAction("actions/github-script")),
 	}

@@ -22,7 +22,7 @@ func parseTokenUsageFile(filePath string) (*TokenUsageSummary, error) {
 	}
 	summary := buildTokenUsageSummary(entries, duplicateRecordCount)
 	if summary != nil {
-		summary.Warnings = append(summary.Warnings, warnings...)
+		applyTokenUsageCompletenessWarnings(summary, warnings)
 	}
 	return summary, nil
 }
@@ -31,24 +31,18 @@ func buildTokenUsageSummary(entries []TokenUsageEntry, duplicateRecordCount int)
 	summary := &TokenUsageSummary{
 		ByModel:     make(map[string]*ModelTokenUsage),
 		agentModels: make(map[string]*ModelTokenUsage),
+		aicComplete: true,
 	}
 	if len(entries) == 0 {
 		tokenUsageLog.Print("No token usage entries found")
 		return nil
 	}
 
+	summary.inputTokensFound = true
+	summary.outputTokensFound = true
 	for _, entry := range entries {
-		if summary.endpoint == "" {
-			summary.endpoint = entry.Path
-		}
-		// Aggregate totals
-		summary.TotalInputTokens += entry.InputTokens
-		summary.TotalOutputTokens += entry.OutputTokens
-		summary.TotalCacheReadTokens += entry.CacheReadTokens
-		summary.TotalCacheWriteTokens += entry.CacheWriteTokens
-		summary.TotalRequests++
-		summary.TotalDurationMs += entry.DurationMs
-		summary.TotalResponseBytes += entry.ResponseBytes
+		aggregateTokenUsageEntryTotals(summary, entry)
+		summary.aicComplete = summary.aicComplete && tokenUsageEntryHasAIC(entry)
 
 		// Aggregate by model
 		model := entry.Model
@@ -82,12 +76,67 @@ func buildTokenUsageSummary(entries []TokenUsageEntry, duplicateRecordCount int)
 		summary.TotalCacheReadTokens, summary.TotalCacheWriteTokens, summary.TotalRequests)
 
 	populateAICFromTokenUsageEntries(summary, entries)
+	summary.aicComplete = summary.aicComplete && summary.AICFound && !tokenUsageWarningsIndicateIncompleteAIC(summary.Warnings)
 	if duplicateRecordCount > 0 {
 		addTokenUsageWarning(summary, fmt.Sprintf("%d duplicate token usage record(s) were ignored by event and request_id.", duplicateRecordCount))
 	}
 	summary.AmbientContext = extractAmbientContextMetrics(entries)
 
 	return summary
+}
+
+func applyTokenUsageCompletenessWarnings(summary *TokenUsageSummary, warnings []string) {
+	summary.Warnings = append(slices.Clone(warnings), summary.Warnings...)
+	if tokenUsageWarningsContainRejectedRecord(warnings) {
+		summary.inputTokensFound = false
+		summary.outputTokensFound = false
+	}
+	if tokenUsageWarningsIndicateIncompleteAIC(warnings) {
+		summary.aicComplete = false
+	}
+}
+
+func tokenUsageWarningsContainRejectedRecord(warnings []string) bool {
+	for _, warning := range warnings {
+		lower := strings.ToLower(warning)
+		if strings.Contains(lower, "malformed usage record") || strings.Contains(lower, "invalid usage fields") {
+			return true
+		}
+	}
+	return false
+}
+
+func tokenUsageWarningsIndicateIncompleteAIC(warnings []string) bool {
+	for _, warning := range warnings {
+		lower := strings.ToLower(warning)
+		if strings.Contains(lower, "duplicate token usage record") {
+			continue
+		}
+		if strings.Contains(lower, "unpriced usage") ||
+			strings.Contains(lower, "malformed usage record") ||
+			strings.Contains(lower, "invalid usage fields") ||
+			strings.Contains(lower, "no usable accounting") ||
+			strings.Contains(lower, "cannot inspect") ||
+			strings.Contains(lower, "may be incomplete") {
+			return true
+		}
+	}
+	return false
+}
+
+func aggregateTokenUsageEntryTotals(summary *TokenUsageSummary, entry TokenUsageEntry) {
+	if summary.endpoint == "" {
+		summary.endpoint = entry.Path
+	}
+	summary.TotalInputTokens += entry.InputTokens
+	summary.TotalOutputTokens += entry.OutputTokens
+	summary.inputTokensFound = summary.inputTokensFound && (entry.inputTokensPresent || entry.InputTokens > 0)
+	summary.outputTokensFound = summary.outputTokensFound && (entry.outputTokensPresent || entry.OutputTokens > 0)
+	summary.TotalCacheReadTokens += entry.CacheReadTokens
+	summary.TotalCacheWriteTokens += entry.CacheWriteTokens
+	summary.TotalRequests++
+	summary.TotalDurationMs += entry.DurationMs
+	summary.TotalResponseBytes += entry.ResponseBytes
 }
 
 func scanTokenUsageEntries(filePath string) ([]TokenUsageEntry, int, error) {

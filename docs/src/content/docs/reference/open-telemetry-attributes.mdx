@@ -5,6 +5,9 @@ sidebar:
   order: 205
 ---
 
+import { Image } from 'astro:assets';
+import episodeHops from '../../../assets/diagrams/open-telemetry-attributes-2026-11-30.svg';
+
 This page is the low-level attribute inventory for built-in OpenTelemetry emitted by GitHub Agentic Workflows.
 
 For setup and usage, see [OpenTelemetry](/gh-aw/reference/open-telemetry/).
@@ -243,6 +246,8 @@ The episode ID stays fixed across hops. Each child records its immediate caller'
     <tr><td><code>gh-aw.root.workflow_id</code></td><td>Root workflow identifier.</td></tr>
   </tbody>
 </table>
+
+<Image src={episodeHops} alt="Three workflow hops share an episode ID; each child hop points to its immediate caller as its parent." />
 
 ## Adoption summary attributes
 

@@ -1252,6 +1252,15 @@
             "model_effort": {
               "type": "string"
             },
+            "model_tier": {
+              "type": "string"
+            },
+            "model_selection_source": {
+              "type": "string"
+            },
+            "model_resolution_cause": {
+              "type": "string"
+            },
             "model_routing_status": {
               "type": "string"
             },

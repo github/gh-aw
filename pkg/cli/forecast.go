@@ -89,7 +89,7 @@ func RunForecast(config ForecastConfig) error {
 	if !config.Verbose && !config.JSONOutput {
 		label := fmt.Sprintf("Forecasting %d workflow(s) using %d-day history → projecting per %s",
 			len(workflowIDs), config.Days, config.Period)
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(label))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(label))
 	}
 
 	spinner := console.NewSpinner("Sampling workflow run history…")

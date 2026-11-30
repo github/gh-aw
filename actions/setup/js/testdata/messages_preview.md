@@ -1864,7 +1864,7 @@ This signal was detected from engine runtime logs. A quoted payload is not guara
 
 - Do **not** retry the identical rejected command.
 - Do not bypass the denial with unapproved helper commands, pipelines, temporary files, or shell expansions.
-- For permitted CLI calls, prefer one single-quoted JSON object argument. Inside JSON strings, encode newlines as `\n`, double quotes as `\"`, backslashes as `\\`, and apostrophes as `\u0027`; Unicode can remain literal.
+- For permitted CLI calls, prefer one single-quoted JSON object argument. Inside JSON strings, encode newlines as `\n`, double quotes as `\"`, backslashes as `\\`, and apostrophes as `\u0027`; Unicode can remain literal. Type `\u0027` as exactly six literal characters (backslash, `u`, `0`, `0`, `2`, `7`); never `\x27`, `\u00027`, or a raw/curly apostrophe. If unsure, rephrase to avoid apostrophes.
 
 ```bash
 safeoutputs add_comment '{"item_number":42,"body":"### Result\n\nIt\u0027s ready.\nQuoted text: \"hello\".\nLiteral path: C:\\temp\\file.txt"}'
@@ -2137,6 +2137,12 @@ Use the provider key matching your engine: `github-copilot` (Copilot), `anthropi
 Switch to a model name that the AWF pricing system recognizes directly (e.g. `gpt-4.1`, `claude-sonnet-4-5`, `gemini-2.0-flash`).
 
 </details>
+
+---
+
+## Template: unverified_initial_commit.md
+
+GitHub did not verify the initial commit signature (verified=false, reason=Synthetic diagnostic reason); refusing to publish branch 'synthetic-branch'. Whether GitHub signs commits created through the REST Git API depends on the publishing credential class. Change the credential used to publish the branch to one whose API-created commits GitHub verifies, such as a GitHub App installation token or the workflow GITHUB_TOKEN. Check handler-specific token overrides and, for fork branches, head-github-token or head-github-app; a shared safe-outputs github-app does not override them. GITHUB_TOKEN may not trigger follow-up CI without a separate trigger credential.
 
 ---
 

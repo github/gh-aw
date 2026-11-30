@@ -13,6 +13,7 @@ const { checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
 const { backfillCommitObjects } = require("./git_helpers.cjs");
 const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactSecrets, redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
 const { createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
@@ -110,6 +111,32 @@ class PushSignedCommitsUnsupportedShape extends Error {
     super(message);
     this.name = "PushSignedCommitsUnsupportedShape";
   }
+}
+
+const VERIFICATION_REASONS = new Set([
+  "expired_key",
+  "not_signing_key",
+  "gpgverify_error",
+  "gpgverify_unavailable",
+  "unsigned",
+  "unknown_signature_type",
+  "no_user",
+  "unverified_email",
+  "bad_email",
+  "unknown_key",
+  "malformed_signature",
+  "invalid",
+  "valid",
+]);
+
+/**
+ * Reduces a GitHub commit verification reason to a known, log-safe token.
+ * @param {unknown} reason
+ * @returns {string}
+ */
+function sanitizeVerificationReason(reason) {
+  if (typeof reason !== "string") return "missing";
+  return VERIFICATION_REASONS.has(reason) ? reason : "unrecognized";
 }
 
 /** Sentinel error class for synthesized-payload policy violations. */
@@ -441,6 +468,7 @@ async function resolveLocalHeadSha(cwd) {
  * @param {string} [opts.pushRemoteUrl] - Optional explicit git remote URL used for direct git push fallback
  * @param {string} [opts.pushToken] - Optional token used when pushing to pushRemoteUrl
  * @param {boolean} [opts.signedCommits=true] - When false, skip GraphQL signed commits and use git push directly
+ * @param {"graphql" | "rest"} [opts.initialCommit="graphql"] - API used for the first commit on a new branch
  * @param {boolean} [opts.allowGitPushFallback=true] - When false, refuse any fallback path that would use direct git push
  * @param {boolean} [opts.requireBaseRefMatch=false] - Commit only while the remote head is still baseRef; a moved head is reported without rebasing or falling back to git push
  * @param {boolean} [opts.requireExistingBranch=false] - Never recreate a deleted target branch
@@ -462,6 +490,7 @@ async function pushSignedCommits({
   pushRemoteUrl,
   pushToken,
   signedCommits = true,
+  initialCommit = "graphql",
   allowGitPushFallback = true,
   requireBaseRefMatch = false,
   requireExistingBranch = false,
@@ -471,6 +500,9 @@ async function pushSignedCommits({
   resolveRebaseConflict,
   assertTransportUnchanged,
 }) {
+  if (initialCommit !== "graphql" && initialCommit !== "rest") {
+    throw new Error(`${ERR_VALIDATION}: initial-commit must be 'graphql' or 'rest'`);
+  }
   const effectiveCurrentRepo = currentRepo || `${owner}/${repo}`;
   const temporaryIdMap = loadTemporaryIdMapFromResolved(resolvedTemporaryIds, {
     defaultRepo: effectiveCurrentRepo,
@@ -870,7 +902,7 @@ async function pushSignedCommits({
           if (requireBaseRefMatch) throw new PushSignedCommitsBaseMoved(branch, baseRefOid, undefined);
           // Branch does not exist on the remote yet.
           // createCommitOnBranch requires the branch to already exist – it does NOT auto-create branches.
-          // Create the first commit before publishing the ref, so branch-push CI
+          // REST mode creates the first commit before publishing the ref, so branch-push CI
           // never sees a new branch pointing at the base commit.
           core.info(`pushSignedCommits: branch ${branch} not yet on the remote, resolving parent OID for first commit`);
           if (baseRefOid !== undefined) {
@@ -883,92 +915,112 @@ async function pushSignedCommits({
           if (!expectedHeadOid) {
             throw new Error(`${ERR_API}: Could not resolve OID for new branch ${branch}`);
           }
-          assertTransportUnchanged?.();
-          const parent = await githubClient.rest.git.getCommit({ owner, repo, commit_sha: expectedHeadOid });
-          const objectBatch = createClaimEffectBatch();
-          const createInitialObject = callback => withClaimEffectBatch(objectBatch, callback);
-          let createdCommit;
-          try {
-            createdCommit = await createInitialObject(async () => {
-              /** @type {Array<{path: string, mode: "100644", type: "blob", sha: string | null}>} */
-              const tree = [];
-              for (const addition of additions) {
-                assertTransportUnchanged?.();
-                const blob = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths: [addition.path] }, () =>
-                  githubClient.rest.git.createBlob({ owner, repo, content: addition.contents, encoding: "base64" })
-                );
-                tree.push({ path: addition.path, mode: "100644", type: "blob", sha: blob.data.sha });
-              }
-              for (const deletion of deletions) tree.push({ path: deletion.path, mode: "100644", type: "blob", sha: null });
-              assertTransportUnchanged?.();
-              const treeOid = tree.length
-                ? (await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createTree({ owner, repo, base_tree: parent.data.tree.sha, tree }))).data.sha
-                : parent.data.tree.sha;
-              assertTransportUnchanged?.();
-              return withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createCommit({ owner, repo, message, tree: treeOid, parents: [expectedHeadOid] }));
-            });
-          } catch (error) {
-            discardClaimEffectBatch(objectBatch);
-            throw error;
-          }
-          const firstOid = createdCommit?.data?.sha;
-          if (typeof firstOid !== "string" || firstOid.length === 0) {
-            discardClaimEffectBatch(objectBatch);
-            throw new Error(`${ERR_API}: REST createCommit did not return a valid commit OID`);
-          }
-          if (createdCommit?.data?.verification?.verified !== true) {
-            discardClaimEffectBatch(objectBatch);
-            throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: GitHub did not verify the initial commit signature; refusing to publish branch '${branch}'`);
-          }
-          core.info(`pushSignedCommits: creating remote branch ${branch} at first signed commit ${firstOid}`);
-          try {
-            assertTransportUnchanged?.();
-            await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () =>
-              githubClient.rest.git.createRef({
-                owner,
-                repo,
-                ref: `refs/heads/${branch}`,
-                sha: firstOid,
-              })
-            );
-            core.info(`pushSignedCommits: remote branch ${branch} created successfully`);
-            lastOid = firstOid;
-            continue;
-          } catch (createRefError) {
+          if (initialCommit === "graphql") {
+            core.info(`pushSignedCommits: creating remote branch ${branch} at parent OID ${expectedHeadOid}`);
             try {
               assertTransportUnchanged?.();
+              await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createRef({ owner, repo, ref: `refs/heads/${branch}`, sha: expectedHeadOid }));
+            } catch (createRefError) {
+              assertTransportUnchanged?.();
+              /** @type {any} */
+              const err = createRefError;
+              const status = err && typeof err === "object" ? err.status : undefined;
+              const message = getErrorMessage(createRefError);
+              if (status !== 422 || !/reference.*already exists/i.test(message)) throw createRefError;
+              const refreshedOid = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
+              if (!refreshedOid) throw new Error(`${ERR_API}: Could not resolve remote branch OID for ${branch} after concurrent creation`);
+              expectedHeadOid = refreshedOid;
+            }
+          } else {
+            assertTransportUnchanged?.();
+            const parent = await githubClient.rest.git.getCommit({ owner, repo, commit_sha: expectedHeadOid });
+            const objectBatch = createClaimEffectBatch();
+            const createInitialObject = callback => withClaimEffectBatch(objectBatch, callback);
+            let createdCommit;
+            try {
+              createdCommit = await createInitialObject(async () => {
+                /** @type {Array<{path: string, mode: "100644", type: "blob", sha: string | null}>} */
+                const tree = [];
+                for (const addition of additions) {
+                  assertTransportUnchanged?.();
+                  const blob = await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths: [addition.path] }, () =>
+                    githubClient.rest.git.createBlob({ owner, repo, content: addition.contents, encoding: "base64" })
+                  );
+                  tree.push({ path: addition.path, mode: "100644", type: "blob", sha: blob.data.sha });
+                }
+                for (const deletion of deletions) tree.push({ path: deletion.path, mode: "100644", type: "blob", sha: null });
+                assertTransportUnchanged?.();
+                const treeOid = tree.length
+                  ? (await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createTree({ owner, repo, base_tree: parent.data.tree.sha, tree }))).data.sha
+                  : parent.data.tree.sha;
+                assertTransportUnchanged?.();
+                return withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () => githubClient.rest.git.createCommit({ owner, repo, message, tree: treeOid, parents: [expectedHeadOid] }));
+              });
             } catch (error) {
               discardClaimEffectBatch(objectBatch);
               throw error;
             }
-            /** @type {any} */
-            const err = createRefError;
-            const status = err && typeof err === "object" ? err.status : undefined;
-            const message = err && typeof err === "object" ? String(err.message || "") : "";
-            // If the branch was created concurrently between our ls-remote check and this call,
-            // GitHub returns 422 "Reference refs/heads/<branch> already exists". Treat that as success and continue.
-            if (status === 422 && /reference.*already exists/i.test(message)) {
-              core.info(`pushSignedCommits: remote branch ${branch} was created concurrently (422 Reference already exists); continuing with signed commits`);
-              let refreshedOid;
+            const firstOid = createdCommit?.data?.sha;
+            if (typeof firstOid !== "string" || firstOid.length === 0) {
+              discardClaimEffectBatch(objectBatch);
+              throw new Error(`${ERR_API}: REST createCommit did not return a valid commit OID`);
+            }
+            if (createdCommit?.data?.verification?.verified !== true) {
+              discardClaimEffectBatch(objectBatch);
+              const reason = sanitizeVerificationReason(createdCommit?.data?.verification?.reason);
+              core.warning(`pushSignedCommits: initial commit signature check: verified=false reason=${reason}`);
+              throw new PushSignedCommitsPolicyViolation(`${ERR_VALIDATION}: ${renderTemplateFromFile(getPromptPath("unverified_initial_commit.md"), { reason, branch }).trimEnd()}`);
+            }
+            core.info(`pushSignedCommits: creating remote branch ${branch} at first signed commit ${firstOid}`);
+            try {
+              assertTransportUnchanged?.();
+              await withGitClaimEffects({ github: githubClient, repository: `${owner}/${repo}`, branch, paths }, () =>
+                githubClient.rest.git.createRef({
+                  owner,
+                  repo,
+                  ref: `refs/heads/${branch}`,
+                  sha: firstOid,
+                })
+              );
+              core.info(`pushSignedCommits: remote branch ${branch} created successfully`);
+              lastOid = firstOid;
+              continue;
+            } catch (createRefError) {
               try {
-                refreshedOid = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
+                assertTransportUnchanged?.();
               } catch (error) {
                 discardClaimEffectBatch(objectBatch);
                 throw error;
               }
-              if (!refreshedOid) {
+              /** @type {any} */
+              const err = createRefError;
+              const status = err && typeof err === "object" ? err.status : undefined;
+              const message = err && typeof err === "object" ? String(err.message || "") : "";
+              // If the branch was created concurrently between our ls-remote check and this call,
+              // GitHub returns 422 "Reference refs/heads/<branch> already exists". Treat that as success and continue.
+              if (status === 422 && /reference.*already exists/i.test(message)) {
+                core.info(`pushSignedCommits: remote branch ${branch} was created concurrently (422 Reference already exists); continuing with signed commits`);
+                let refreshedOid;
+                try {
+                  refreshedOid = await lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken);
+                } catch (error) {
+                  discardClaimEffectBatch(objectBatch);
+                  throw error;
+                }
+                if (!refreshedOid) {
+                  discardClaimEffectBatch(objectBatch);
+                  throw new Error(`${ERR_API}: Could not resolve remote branch OID for ${branch} after concurrent creation`);
+                }
+                expectedHeadOid = refreshedOid;
+                if (refreshedOid === firstOid) {
+                  lastOid = firstOid;
+                  continue;
+                }
                 discardClaimEffectBatch(objectBatch);
-                throw new Error(`${ERR_API}: Could not resolve remote branch OID for ${branch} after concurrent creation`);
+              } else {
+                discardClaimEffectBatch(objectBatch);
+                throw createRefError;
               }
-              expectedHeadOid = refreshedOid;
-              if (refreshedOid === firstOid) {
-                lastOid = firstOid;
-                continue;
-              }
-              discardClaimEffectBatch(objectBatch);
-            } else {
-              discardClaimEffectBatch(objectBatch);
-              throw createRefError;
             }
           }
         } else {

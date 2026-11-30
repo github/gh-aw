@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,7 +55,7 @@ func generateLegacyPiModelAvailabilityFindings(run WorkflowRun) []AuditFinding {
 	}
 	logData, err := readModelAvailabilityArtifact(run.LogsPath, "agent-stdio.log", 32<<20)
 	if err != nil {
-		if !os.IsNotExist(err) {
+		if !errors.Is(err, fs.ErrNotExist) {
 			auditReportLog.Printf("Could not read model availability startup log: %v", err)
 		}
 		return nil
@@ -277,6 +278,13 @@ func appendModelAvailabilityRecommendations(recommendations []Recommendation, fi
 			recommendations = append(recommendations, Recommendation{
 				Priority: "high",
 				Action:   "Choose a model that supports the endpoint the engine calls, and recompile the workflow",
+				Reason:   finding.Description,
+				Example:  "gh aw models --refresh-observed=false --logs-dir <audit-output-dir>",
+			})
+		case AuditFindingNoEligibleModelCandidate:
+			recommendations = append(recommendations, Recommendation{
+				Priority: "high",
+				Action:   "Relax models.allowed/blocked or adjust engine and effort constraints so at least one advertised model is eligible",
 				Reason:   finding.Description,
 				Example:  "gh aw models --refresh-observed=false --logs-dir <audit-output-dir>",
 			})

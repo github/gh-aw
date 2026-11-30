@@ -11,6 +11,8 @@ permissions:
   copilot-requests: write
 tracker-id: safe-outputs-conformance
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github

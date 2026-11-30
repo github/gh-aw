@@ -92,6 +92,7 @@
       { "if": { "properties": { "type": { "const": "firewall.event" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/RuntimeObservationData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.http_access" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAccessData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.model_routing" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ModelRoutingData" } } } },
+      { "if": { "properties": { "type": { "const": "firewall.routing_learning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallRoutingLearningData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.steering" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallSteeringData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.token_usage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/UsageReportData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.upstream_error" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallUpstreamErrorData" } } } },
@@ -670,6 +671,49 @@
       },
       "additionalProperties": false
     },
+    "FirewallRoutingLearningConcurrency": {
+      "type": "object",
+      "properties": { "turn": { "type": "boolean" }, "in_flight": { "type": "integer" }, "capacity": { "type": ["number", "null"] } },
+      "required": ["turn", "in_flight", "capacity"],
+      "additionalProperties": false,
+      "description": "Concurrency turn, in-flight count, and challenger capacity recorded in a routing-learning receipt."
+    },
+    "FirewallRoutingLearningCost": {
+      "type": "object",
+      "properties": { "credits": { "type": "number" }, "basis": { "type": "string", "enum": ["measured", "estimated"] } },
+      "required": ["credits", "basis"],
+      "additionalProperties": false,
+      "description": "Measured or estimated per-pair credits recorded in a routing-learning selection receipt."
+    },
+    "FirewallRoutingLearningData": {
+      "type": "object",
+      "properties": {
+        "v": { "type": "integer" },
+        "workflow": { "type": "string" },
+        "run": { "type": "object", "properties": { "id": { "type": "string" }, "attempt": { "type": "integer" } }, "required": ["id", "attempt"], "additionalProperties": false },
+        "generation": { "type": ["string", "null"] },
+        "mode": { "type": ["string", "null"], "enum": ["observe", "live", null] },
+        "scope": { "type": ["string", "null"] },
+        "role": { "type": "string", "enum": ["observe", "serve", "test", "probe", "ordinary"] },
+        "exploreAllowed": { "type": "boolean" },
+        "selected": { "type": "string" },
+        "ordinary": { "type": "string" },
+        "would": { "type": ["string", "null"] },
+        "incumbent": { "anyOf": [{ "$ref": "#/definitions/FirewallRoutingLearningIncumbent" }, { "type": "null" }] },
+        "costs": { "$ref": "#/definitions/Record%3Cstring%2CFirewallRoutingLearningCost%3E" },
+        "concurrency": { "anyOf": [{ "$ref": "#/definitions/FirewallRoutingLearningConcurrency" }, { "type": "null" }] },
+        "reason": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "description": "Routing-learning selection receipt written by the AWF host before the primary starts."
+    },
+    "FirewallRoutingLearningIncumbent": {
+      "type": "object",
+      "properties": { "before": { "type": ["string", "null"] }, "after": { "type": ["string", "null"] } },
+      "required": ["before", "after"],
+      "additionalProperties": false,
+      "description": "Incumbent transition recorded in a routing-learning selection receipt."
+    },
     "FirewallSteeringData": {
       "type": "object",
       "properties": {
@@ -1182,16 +1226,41 @@
       "required": ["endpoints"],
       "additionalProperties": false
     },
-    "ModelResolutionData": {
+    "ModelResolutionData": { "anyOf": [{ "$ref": "#/definitions/ModelResolutionSuccessData" }, { "$ref": "#/definitions/ModelResolutionFailureData" }] },
+    "ModelResolutionFailureData": {
       "type": "object",
       "properties": {
         "engine": { "type": "string" },
         "role": { "type": "string" },
         "configured_model": { "type": "string" },
-        "resolved_model": { "type": ["string", "null"] },
+        "resolved_model": { "type": "null" },
         "provider": { "type": ["string", "null"] },
-        "status": { "type": "string", "enum": ["resolved", "exact", "failed"] },
-        "cause": { "type": ["string", "null"], "enum": ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", null] }
+        "status": { "type": "string", "const": "failed" },
+        "cause": { "type": "string", "enum": ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", "no_eligible_candidate"] },
+        "effort": { "type": "null", "description": "Omitted or null on failed resolution records." },
+        "tier": { "type": "null", "description": "Omitted or null on failed resolution records." },
+        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", null], "description": "Non-routed model selection source (for example tier_fallback); absent on legacy records." }
+      },
+      "required": ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"],
+      "additionalProperties": false
+    },
+    "ModelResolutionSuccessData": {
+      "type": "object",
+      "properties": {
+        "engine": { "type": "string" },
+        "role": { "type": "string" },
+        "configured_model": { "type": "string" },
+        "resolved_model": { "type": "string", "minLength": 1 },
+        "provider": { "type": ["string", "null"] },
+        "status": { "type": "string", "enum": ["resolved", "exact"] },
+        "cause": { "type": "null" },
+        "effort": {
+          "type": ["string", "null"],
+          "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null],
+          "description": "Selected reasoning effort for tier-fallback resolution (null when omitted-effort is selected); absent on legacy records."
+        },
+        "tier": { "type": ["string", "null"], "enum": ["standard", "premium", "unclassified", "lightweight", "none", null], "description": "Coding tier chosen by tier-fallback resolution; absent on legacy records." },
+        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", null], "description": "Non-routed model selection source (for example tier_fallback); absent on legacy records." }
       },
       "required": ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"],
       "additionalProperties": false
@@ -1290,6 +1359,7 @@
       "required": ["plugin", "repository", "ref", "path", "status"],
       "additionalProperties": false
     },
+    "Record<string,FirewallRoutingLearningCost>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/FirewallRoutingLearningCost" } },
     "Record<string,JsonValue>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/JsonValue" } },
     "RoutingCountedObservationData": {
       "type": "object",
@@ -1581,6 +1651,7 @@
         "mcpgVersion": { "$ref": "#/definitions/JsonValue" },
         "model": { "$ref": "#/definitions/JsonValue" },
         "requestedModel": { "$ref": "#/definitions/JsonValue" },
+        "fallbackModel": { "$ref": "#/definitions/JsonValue" },
         "modelRouting": { "$ref": "#/definitions/UnifiedModelRoutingData" },
         "modelSelection": { "$ref": "#/definitions/ModelSelectionData" },
         "triggerType": { "$ref": "#/definitions/JsonValue" },

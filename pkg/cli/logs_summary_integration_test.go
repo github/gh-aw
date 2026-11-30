@@ -217,6 +217,7 @@ func TestRunSummaryPreventsReprocessing(t *testing.T) {
 
 // TestListArtifactsExcludesSummary verifies that the summary file itself is not listed as an artifact
 func TestListArtifactsExcludesSummary(t *testing.T) {
+	t.Parallel()
 	tmpDir := testutil.TempDir(t, "test-*")
 	runDir := filepath.Join(tmpDir, "run-77777")
 	if err := os.MkdirAll(runDir, 0755); err != nil {

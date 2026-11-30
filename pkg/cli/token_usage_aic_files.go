@@ -19,14 +19,22 @@ func sumAICFromUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map
 }
 
 func summarizeUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map[string]struct{}) (*TokenUsageSummary, bool, error) {
-	combined := &TokenUsageSummary{ByModel: make(map[string]*ModelTokenUsage), agentModels: make(map[string]*ModelTokenUsage)}
+	if seenAWFRequestIDs == nil {
+		seenAWFRequestIDs = make(map[string]struct{})
+	}
+	combined := &TokenUsageSummary{
+		ByModel: make(map[string]*ModelTokenUsage), agentModels: make(map[string]*ModelTokenUsage),
+		aicComplete: true,
+	}
 	hadAWFRecords := false
 	awfDuplicateRecordCount := 0
+	rejectedRecord := false
 	for _, filePath := range filePaths {
 		entries, duplicateRecordCount, awfSchemaRecordFound, fileWarnings, err := scanTokenUsageEntriesWithSeen(filePath, nil)
 		if err != nil {
 			return nil, false, err
 		}
+		rejectedRecord = rejectedRecord || tokenUsageWarningsContainRejectedRecord(fileWarnings)
 		if isKnownAWFTokenUsageJSONLFile(filePath) || awfSchemaRecordFound {
 			hadAWFRecords = hadAWFRecords || len(entries) > 0
 			// Once a file matches the AWF token-usage schema, parse the file as one
@@ -39,11 +47,14 @@ func summarizeUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map[
 			}
 			duplicateRecordCount += mirroredRecordCount
 			awfDuplicateRecordCount += duplicateRecordCount
-			combined.Warnings = append(combined.Warnings, fileWarnings...)
 			// Each proxy stream has its own cumulative counter. Never apply a
 			// detection counter to an agent stream's running total.
 			if summary := buildTokenUsageSummary(entries, 0); summary != nil {
+				applyTokenUsageCompletenessWarnings(summary, fileWarnings)
 				mergeTokenUsageSummary(combined, summary)
+			} else if len(fileWarnings) > 0 {
+				combined.Warnings = append(combined.Warnings, fileWarnings...)
+				combined.aicComplete = false
 			}
 			continue
 		}
@@ -55,15 +66,22 @@ func summarizeUsageJSONLFilesWithSeen(filePaths []string, seenAWFRequestIDs map[
 		combined.TotalAIC += fileAIC
 		combined.AICFound = combined.AICFound || fileFound
 		combined.Warnings = append(combined.Warnings, fileWarnings...)
+		combined.aicComplete = combined.aicComplete && !tokenUsageWarningsIndicateIncompleteAIC(fileWarnings)
 	}
 
 	if awfDuplicateRecordCount > 0 {
 		combined.Warnings = append(combined.Warnings, fmt.Sprintf("%d duplicate token usage record(s) were ignored by event and request_id.", awfDuplicateRecordCount))
 	}
+	if rejectedRecord {
+		combined.inputTokensFound = false
+		combined.outputTokensFound = false
+	}
 	return combined, hadAWFRecords, nil
 }
 
 func mergeTokenUsageSummary(combined, summary *TokenUsageSummary) {
+	combined.aicComplete = combined.aicComplete && summary.aicComplete
+	mergeTokenUsageRecordCompleteness(combined, summary)
 	combined.TotalInputTokens += summary.TotalInputTokens
 	combined.TotalOutputTokens += summary.TotalOutputTokens
 	combined.TotalCacheReadTokens += summary.TotalCacheReadTokens
@@ -114,6 +132,21 @@ func mergeTokenUsageSummary(combined, summary *TokenUsageSummary) {
 			combined.agentModels[model] = &ModelTokenUsage{Provider: usage.Provider}
 		}
 		combined.agentModels[model].Requests += usage.Requests
+	}
+}
+
+func mergeTokenUsageRecordCompleteness(combined, summary *TokenUsageSummary) {
+	hadRequests := combined.TotalRequests > 0
+	hasRequests := summary.TotalRequests > 0
+	if !hasRequests {
+		return
+	}
+	if hadRequests {
+		combined.inputTokensFound = combined.inputTokensFound && summary.inputTokensFound
+		combined.outputTokensFound = combined.outputTokensFound && summary.outputTokensFound
+	} else {
+		combined.inputTokensFound = summary.inputTokensFound
+		combined.outputTokensFound = summary.outputTokensFound
 	}
 }
 

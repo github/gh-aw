@@ -959,6 +959,7 @@ function resolveOpenAICompatibleEndpointFromReflect(options) {
  *   wireApi?: string,
  *   reflectData: ReflectData | null | undefined,
  *   modelsJson?: object | null,
+ *   allowEmptyModels?: boolean,
  *   logger?: (msg: string) => void,
  * }} [options]
  * @returns {{
@@ -1114,6 +1115,10 @@ function resolveMultiProviderFromReflect(options) {
   }
 
   if (!primaryModel) {
+    if (options?.allowEmptyModels) {
+      logger(`sdk-mode(multi): resolved ${providers.length} providers with empty model inventory (allowEmptyModels=true)`);
+      return { model: "", providers, models, ...(configuredModel ? { configuredModelNotFound: true } : {}) };
+    }
     logger("sdk-mode(multi): no models found in awf-reflect endpoints; cannot build multi-provider config");
     return null;
   }

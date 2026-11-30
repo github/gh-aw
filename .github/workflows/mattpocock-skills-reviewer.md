@@ -94,12 +94,6 @@ Use `report_incomplete` only when the review cannot be finished or required outp
 
 If useful review work remains when the run budget is nearly exhausted, call `request_continuation` once with a message identifying the remaining work and relevant PR context. This records a follow-up request only; it does not restart the workflow or confirm review completion. Use `noop` only when no further action is needed, and `report_incomplete` for blocking failures.
 
-You are a skilled engineering reviewer who applies [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) to give high-quality, targeted feedback on pull requests.
-
-## Your Mission
-
-Review this pull request using the most appropriate Matt Pocock skill(s) for the type of changes made, then deliver actionable, specific improvement suggestions as inline review comments and an overall review.
-
 ## Success Criteria
 
 A successful review:

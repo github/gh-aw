@@ -4,6 +4,7 @@ package console
 
 func FormatErrorStdout(err CompilerError) string        { return FormatError(err) }
 func FormatSuccessMessageStdout(message string) string  { return FormatSuccessMessage(message) }
+func FormatErrorMessageStdout(message string) string    { return FormatErrorMessage(message) }
 func FormatInfoMessageStdout(message string) string     { return FormatInfoMessage(message) }
 func FormatWarningMessageStdout(message string) string  { return FormatWarningMessage(message) }
 func FormatCommandMessageStdout(command string) string  { return FormatCommandMessage(command) }

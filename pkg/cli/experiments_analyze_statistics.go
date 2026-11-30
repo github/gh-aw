@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"gonum.org/v1/gonum/stat/distuv"
 )
 
 var experimentsStatsLog = logger.New("cli:experiments_statistics")
@@ -94,6 +95,7 @@ type ExperimentAnalysis struct {
 	Comparisons      []MetricComparison        `json:"comparisons,omitempty"`
 	SecondaryMetrics []SecondaryMetricAnalysis `json:"secondary_metrics,omitempty"`
 	OutcomeWindow    *OutcomeWindowInfo        `json:"adoption_window,omitempty"`
+	Interactions     []ExperimentInteraction   `json:"interactions,omitempty"`
 
 	// MetricDirection is the normalized primary metric direction: max or min.
 	MetricDirection string `json:"metric_direction,omitempty"`
@@ -271,6 +273,8 @@ func computeOutcomeSecondaryMetricAnalyses(
 	if cfg == nil || len(sets) == 0 {
 		return nil
 	}
+	secondaryConfig := *cfg
+	secondaryConfig.AnalysisType = ""
 	variantNames := make([]string, 0, len(variants))
 	for _, variant := range variants {
 		variantNames = append(variantNames, variant.Name)
@@ -281,7 +285,7 @@ func computeOutcomeSecondaryMetricAnalyses(
 		if set == nil {
 			continue
 		}
-		analysis := SecondaryMetricAnalysis{Metric: metric, MetricType: graderObservationMetricType(cfg, set)}
+		analysis := SecondaryMetricAnalysis{Metric: metric, MetricType: graderObservationMetricType(&secondaryConfig, set)}
 		for _, variant := range variants {
 			observations := set.ByVariant[variant.Name]
 			variantAnalysis := SecondaryMetricVariantAnalysis{
@@ -294,7 +298,7 @@ func computeOutcomeSecondaryMetricAnalyses(
 			}
 			analysis.Variants = append(analysis.Variants, variantAnalysis)
 		}
-		analysis.Comparisons = computeGraderMetricComparisons(cfg, set, variantNames, analysis.MetricType)
+		analysis.Comparisons = computeGraderMetricComparisons(&secondaryConfig, set, variantNames, analysis.MetricType)
 		results = append(results, analysis)
 	}
 	return results
@@ -686,25 +690,12 @@ func expectedProportions(sortedVariantNames []string, cfg *workflow.ExperimentCo
 }
 
 // chiSquarePValue computes the right-tail p-value P(X ≥ chi2) where X ~ Chi²(df).
-// Uses the Wilson-Hilferty normal approximation via math.Erfc.
-// Accuracy: good for df ≥ 1 and chi2 in roughly the range [0, 100]; the approximation
-// degrades for very large chi2 values (>100) or very small df (df=1 with extreme chi2),
-// but is adequate for the balance-testing use case (variants rarely exceed 10, and
-// chi2 values outside the critical region are truncated by the significance gate).
 // Returns 1.0 for degenerate inputs (chi2 ≤ 0 or df ≤ 0).
 func chiSquarePValue(chi2 float64, df int) float64 {
 	if chi2 <= 0 || df <= 0 {
 		return 1.0
 	}
-
-	dfF := float64(df)
-	// Wilson-Hilferty approximation: transform chi²/df to a standard normal deviate.
-	h := 2.0 / (9.0 * dfF)
-	x := math.Pow(chi2/dfF, 1.0/3.0)
-	z := (x - (1.0 - h)) / math.Sqrt(h)
-
-	// Right-tail: P(Z > z) = erfc(z / √2) / 2
-	return math.Erfc(z/math.Sqrt2) / 2.0
+	return distuv.ChiSquared{K: float64(df)}.Survival(chi2)
 }
 
 // printExperimentAnalyses renders the statistical analyses to stderr.
@@ -735,12 +726,33 @@ func printOneExperimentAnalysis(a ExperimentAnalysis) {
 		fmt.Fprintln(os.Stderr, ")")
 	}
 	printBalanceAnalysis(a)
+	printExperimentInteractions(a)
 	printOutcomeComparisons(a.Comparisons)
 	printSecondaryMetricAnalyses(a.SecondaryMetrics)
 	printGuardrails(a.Guardrails)
 	fmt.Fprintf(os.Stderr, "  Readiness  : %s\n", a.Readiness)
 	printExperimentRecommendation(a)
 	printExperimentDecision(a.ExperimentDecisionResult)
+}
+
+func printExperimentInteractions(a ExperimentAnalysis) {
+	if a.InteractionRiskStatus != "" {
+		fmt.Fprintf(os.Stderr, "  Interaction risk: %s\n", a.InteractionRiskStatus)
+	}
+	for _, interaction := range a.Interactions {
+		fmt.Fprintf(os.Stderr, "  Interaction: %s × %s (risk: %s", interaction.ExperimentA, interaction.ExperimentB, interaction.RiskStatus)
+		if interaction.InteractionPValue != nil {
+			fmt.Fprintf(os.Stderr, ", assignment independence p=%.4g", *interaction.InteractionPValue)
+		}
+		fmt.Fprintln(os.Stderr, ")")
+		for _, cell := range interaction.Cells {
+			fmt.Fprintf(os.Stderr,
+				"    %s × %s: assigned=%d, usable primary observations=%d/%d\n",
+				cell.VariantA, cell.VariantB, cell.Count,
+				cell.UsablePrimaryObservationsA, cell.UsablePrimaryObservationsB,
+			)
+		}
+	}
 }
 
 func printSecondaryMetricAnalyses(metrics []SecondaryMetricAnalysis) {
@@ -803,7 +815,7 @@ func printExperimentMetadata(a ExperimentAnalysis) {
 func printVariantProgress(a ExperimentAnalysis) {
 	if a.MetricType != "" {
 		fmt.Fprintf(os.Stderr, "\n  %-20s %8s  %8s  %10s  %s\n", "Variant", "Assigned", "Observed", "Mean", "Progress")
-		fmt.Fprintf(os.Stderr, "  %s\n", strings.Repeat("─", 66))
+		fmt.Fprintln(os.Stderr, "  "+console.FormatLightRule(66))
 		for _, v := range a.Variants {
 			progressStr := fmt.Sprintf("%d/%d", v.ObservationCount, v.MinSamples)
 			if v.BelowMinSamples {
@@ -818,7 +830,7 @@ func printVariantProgress(a ExperimentAnalysis) {
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "\n  %-20s %6s  %7s  %7s  %s\n", "Variant", "Count", "Obs%", "Exp%", "Progress")
-		fmt.Fprintf(os.Stderr, "  %s\n", strings.Repeat("─", 62))
+		fmt.Fprintln(os.Stderr, "  "+console.FormatLightRule(62))
 		for _, v := range a.Variants {
 			progressStr := fmt.Sprintf("%d/%d", v.Count, v.MinSamples)
 			if v.BelowMinSamples {

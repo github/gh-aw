@@ -278,7 +278,7 @@ func markdownPerRunFields(run PerRunFirewallBreakdown) (string, string, string, 
 func renderCrossRunReportPretty(report *CrossRunAuditReport) {
 	crossRunRenderLog.Printf("Rendering cross-run report as pretty output: runs_analyzed=%d, runs_with_data=%d, deny_rate=%.1f%%",
 		report.RunsAnalyzed, report.RunsWithData, report.Summary.OverallDenyRate*100)
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Audit Report — Cross-Run Analysis"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Audit Report — Cross-Run Analysis"))
 	fmt.Fprintln(os.Stderr)
 
 	renderPrettyExecutiveSummary(report)
@@ -323,7 +323,7 @@ func renderPrettyModelRouting(routing *ModelRoutingLogsSummary) {
 }
 
 func renderPrettyExecutiveSummary(report *CrossRunAuditReport) {
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Executive Summary"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Executive Summary"))
 	fmt.Fprintf(os.Stderr, "  Runs analyzed:              %d\n", report.RunsAnalyzed)
 	fmt.Fprintf(os.Stderr, "  Runs with firewall data:    %d\n", report.RunsWithData)
 	fmt.Fprintf(os.Stderr, "  Runs without firewall data: %d\n", report.RunsWithoutData)
@@ -338,7 +338,7 @@ func renderPrettyMetricsTrend(mt MetricsTrendData) {
 	if mt.TotalTokens == 0 && mt.TotalTurns == 0 && mt.AvgDurationNs == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Metrics Trends"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Metrics Trends"))
 	renderPrettyTokenTrend(mt)
 	renderPrettyTurnTrend(mt)
 	renderPrettyDurationTrend(mt)
@@ -398,7 +398,7 @@ func renderPrettyErrorTrend(report *CrossRunAuditReport) {
 	if et.TotalErrors == 0 && et.TotalWarnings == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Error Trend"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Error Trend"))
 	fmt.Fprintf(os.Stderr, "  Runs with errors:  %d/%d (%.0f%%)\n",
 		et.RunsWithErrors, report.RunsAnalyzed,
 		safePercent(et.RunsWithErrors, report.RunsAnalyzed))

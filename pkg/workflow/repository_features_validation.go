@@ -282,12 +282,12 @@ func getRepositoryFeatures(repo string, verbose bool) (*RepositoryFeatures, erro
 		// Log success messages only if we haven't logged them before
 		if _, alreadyLogged := repositoryFeaturesLoggedCache.LoadOrStore(repo, true); !alreadyLogged && verbose {
 			if actualFeatures.HasDiscussions {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(
-					fmt.Sprintf("✓ Repository %s has discussions enabled", repo)))
+				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
+					fmt.Sprintf("Repository %s has discussions enabled", repo)))
 			}
 			if actualFeatures.HasIssues {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(
-					fmt.Sprintf("✓ Repository %s has issues enabled", repo)))
+				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
+					fmt.Sprintf("Repository %s has issues enabled", repo)))
 			}
 		}
 	}

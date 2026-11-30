@@ -48,7 +48,7 @@ func TestGetDomainEcosystem(t *testing.T) {
 			expected: "containers",
 		},
 
-		// Fonts ecosystem (takes priority over chrome for fonts.googleapis.com)
+		// Fonts ecosystem
 		{
 			name:     "fonts ecosystem - fonts.googleapis.com",
 			domain:   "fonts.googleapis.com",
@@ -91,7 +91,7 @@ func TestGetDomainEcosystem(t *testing.T) {
 			domain:   "redirector.gvt1.com",
 			expected: "chrome",
 		},
-		// Java ecosystem takes priority over chrome for its Google domains
+		// Java ecosystem
 		{
 			name:     "java ecosystem - maven.google.com (not chrome)",
 			domain:   "maven.google.com",
@@ -102,16 +102,16 @@ func TestGetDomainEcosystem(t *testing.T) {
 			domain:   "dl.google.com",
 			expected: "java",
 		},
-		// Linux package repositories take priority over chrome for packages.cloud.google.com
+		// Linux package repositories
 		{
 			name:     "linux-distros ecosystem - packages.cloud.google.com (not chrome)",
 			domain:   "packages.cloud.google.com",
 			expected: "linux-distros",
 		},
 		{
-			name:     "chrome ecosystem - www.googleapis.com (not defaults)",
+			name:     "unclassified Google API host",
 			domain:   "www.googleapis.com",
-			expected: "chrome",
+			expected: "",
 		},
 
 		// Deno ecosystem
@@ -457,6 +457,15 @@ func TestThreatDetectionNetworkAllowedCompatibilityAlias(t *testing.T) {
 
 	assert.Equal(t, engineDefaults, expanded,
 		"legacy network.allowed threat-detection alias must expand to the Copilot detection domain set")
+	assert.Equal(t, []string{
+		"api.business.githubcopilot.com",
+		"api.enterprise.githubcopilot.com",
+		"api.github.com",
+		"api.githubcopilot.com",
+		"api.individual.githubcopilot.com",
+		"github.com",
+		"host.docker.internal",
+	}, expanded, "deduplicating the alias must preserve its existing permissions")
 	assert.NotContains(t, expanded, "telemetry.enterprise.githubcopilot.com",
 		"legacy threat-detection alias must not allow vendor telemetry")
 }
@@ -481,13 +490,13 @@ func TestEmbeddedDomainSets(t *testing.T) {
 	sets := getLoadedDomainSets()
 
 	assert.Contains(t, sets.Ecosystems, "defaults")
-	assert.Contains(t, sets.Ecosystems, "threat-detection")
+	assert.NotContains(t, sets.Ecosystems, "threat-detection")
 	assert.Contains(t, sets.Ecosystems, "gemini-vendor")
 	assert.Contains(t, sets.EngineDefaults, "copilot")
 	assert.NotContains(t, sets.EngineDefaults["pi"], "api.githubcopilot.com")
 	assert.Equal(t, []string{"github.com", "localhost"}, sets.SanitizationDefaults)
-	assert.Equal(t, sets.EngineDefaults["threat-detection"], sets.Ecosystems["threat-detection"],
-		"legacy network.allowed threat-detection alias must stay in sync with Copilot detection defaults")
+	assert.Contains(t, sets.EngineDefaults, "threat-detection",
+		"legacy network.allowed threat-detection alias uses the single engine default definition")
 }
 
 func TestGetThreatDetectionAllowedDomains(t *testing.T) {
@@ -721,9 +730,10 @@ func TestGetAllowedDomains_VariousCombinations(t *testing.T) {
 			expectContains: []string{"fonts.googleapis.com", "fonts.gstatic.com"},
 		},
 		{
-			name:           "chrome ecosystem",
-			allowed:        []string{"chrome"},
-			expectContains: []string{"*.google.com", "*.googleapis.com", "*.gvt1.com"},
+			name:              "chrome ecosystem",
+			allowed:           []string{"chrome"},
+			expectContains:    []string{"accounts.google.com", "android.clients.google.com", "www.google.com", "content-autofill.googleapis.com", "safebrowsing.googleapis.com", "optimizationguide-pa.googleapis.com", "update.googleapis.com", "*.gvt1.com"},
+			expectNotContains: []string{"*.google.com", "*.googleapis.com"},
 		},
 		{
 			name:           "deno ecosystem",

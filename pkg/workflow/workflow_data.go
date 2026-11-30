@@ -89,6 +89,7 @@ type WorkflowData struct {
 	TokenBrokerCopilotTask         bool // Use the broker for Copilot task creation and assignment
 	WebhookSubscriptions           []WebhookSubscription
 	Connectors                     map[string]*WorkflowConnector
+	connectorInferenceAuth         *connectorInferenceAuthProvenance
 	Permissions                    string
 	Network                        string // top-level network permissions configuration
 	Concurrency                    string // workflow-level concurrency configuration
@@ -186,7 +187,8 @@ type WorkflowData struct {
 	DriveMemoryConfig              *DriveMemoryConfig              // parsed drive-memory configuration
 	CommentMemoryConfig            *CommentMemoryConfig            // parsed tools.comment-memory configuration
 	RepoMemoryConfig               *RepoMemoryConfig               // parsed repo-memory configuration
-	RoutingLearningMode            string                          // "observe" when push_routing_history records the run in the routing history, else ""
+	RoutingLearningMode            string                          // "observe" or "live" when routing learning is enabled, else ""
+	AutoModelRouting               *AutoModelRoutingOutcome        // outcome of normalizing an authored main-agent model: auto / copilot/auto value
 	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)

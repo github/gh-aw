@@ -106,8 +106,8 @@ func (c *Compiler) validateAgentFile(workflowData *WorkflowData, markdownPath st
 	}
 
 	if c.verbose {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(
-			"✓ Agent file exists: "+agentPath))
+		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
+			"Agent file exists: "+agentPath))
 	}
 
 	return nil
@@ -427,7 +427,7 @@ func (c *Compiler) validateWorkflowRunBranches(workflowData *WorkflowData, markd
 	}
 	if _, hasBranches := workflowRunMap["branches"]; hasBranches {
 		if c.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("✓ workflow_run trigger has branch restrictions"))
+			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("workflow_run trigger has branch restrictions"))
 		}
 		return nil
 	}

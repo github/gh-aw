@@ -8,16 +8,12 @@ const { getPromptPath } = require("./messages_core.cjs");
 const { buildGeneratedFooterBlocks } = require("./markdown_body_helpers.cjs");
 const { sanitizeTitle } = require("./sanitize_title.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
-
-const WIP_TITLE_MARKER = "[WIP] ";
-const MAX_ISSUE_TITLE_LENGTH = 256;
-const MAX_STEERING_TITLE_BODY_LENGTH = MAX_ISSUE_TITLE_LENGTH - WIP_TITLE_MARKER.length;
+const { buildWipSteeringIssueTitle, MAX_STEERING_WORKFLOW_NAME_LENGTH } = require("./steering_issue_title.cjs");
 
 async function main() {
   const workflowName = process.env.GH_AW_WORKFLOW_NAME || context.workflow || "Agentic workflow";
   const runUrl = buildWorkflowRunUrl(context, context.repo);
-  const coreTitle = sanitizeTitle(`${workflowName}: work in progress`, "", MAX_STEERING_TITLE_BODY_LENGTH);
-  const title = `${WIP_TITLE_MARKER}${coreTitle}`;
+  const title = buildWipSteeringIssueTitle(sanitizeTitle(workflowName, "", MAX_STEERING_WORKFLOW_NAME_LENGTH));
   const steeringBody = parseReportMarkdown(fs.readFileSync(getPromptPath("steering_issue_body.md"), "utf8"), {
     context: {
       run_url: runUrl,

@@ -84,7 +84,9 @@ const {
   extractModelIds,
   fetchAWFReflect,
   fetchModelsFromUrl,
+  getCatalogModelEntry,
   inferProviderTypeForModel,
+  inferWireApiForModel,
   resolveMultiProviderFromReflect,
   normalizeReflectProviderName,
   REFLECT_PROVIDER_ALIASES,
@@ -107,8 +109,18 @@ const { applyModelFallback } = require("./model_fallback.cjs");
 const { parseMultiProviderJson, qualifyModelForMultiProvider, isCopilotProviderName } = require("./copilot_sdk_multi_provider.cjs");
 const { copilotSessionContext, getCopilotMessageRefusal } = require("./copilot_session.cjs");
 const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
-const { resolveAWFModelRoutingSelection, isModelAvailableInReflectData, getAWFModelRoutingPolicy, getAWFModelRoutingFailureCode } = require("./awf_model_routing.cjs");
-const { recordAWFModelRoutingOutcome } = require("./awf_model_routing.cjs");
+const {
+  resolveAWFModelRoutingSelection,
+  isModelAvailableInReflectData,
+  getAWFModelRoutingPolicy,
+  getAWFModelRoutingFailureCode,
+  recordAWFModelRoutingOutcome,
+  canonicalSelectorProvider,
+  canUseAWFMainModelSelector,
+  hasAWFModelRecovery,
+  parseAutomaticModelSelector,
+  selectModelFromAWF,
+} = require("./awf_model_routing.cjs");
 const COPILOT_ROUTING_POLICY = getAWFModelRoutingPolicy("copilot");
 const { loadModelsJson } = require("./model_costs.cjs");
 const { applyCopilotWireAPI: configureCopilotWireAPI, warnCopilotSubagentEndpoints, recordModelEndpointMismatch, getSupportedEndpoints, MODEL_ENDPOINT_FIX } = require("./copilot_wire_api.cjs");
@@ -368,7 +380,7 @@ function isModelNotSupportedError(output) {
 }
 
 /**
- * Resolve native command-line model overrides before alias and endpoint inference.
+ * Resolve native command-line model overrides (`--model` / `-m`) before alias and endpoint inference.
  * @param {string[]} args
  * @param {string} defaultModel
  */
@@ -380,8 +392,17 @@ function resolveCopilotInvocationModel(args, defaultModel) {
       i++;
       continue;
     }
-    if (args[i] !== "--model" && !args[i].startsWith("--model=")) continue;
-    const value = args[i] === "--model" ? args[++i] : args[i].slice("--model=".length);
+    const arg = args[i];
+    let value;
+    if (arg === "--model" || arg === "-m") {
+      value = args[++i];
+    } else if (arg.startsWith("--model=")) {
+      value = arg.slice("--model=".length);
+    } else if (arg.startsWith("-m=")) {
+      value = arg.slice("-m=".length);
+    } else {
+      continue;
+    }
     if (!value?.trim() || value.startsWith("-")) throw new Error("Copilot --model requires a non-empty model value");
     if (hasOverride && model !== value.trim()) throw new Error("Conflicting Copilot --model arguments; specify one invocation model");
     model = value.trim();
@@ -390,8 +411,29 @@ function resolveCopilotInvocationModel(args, defaultModel) {
   return { model, hasOverride };
 }
 
-/** @param {string[]} args @param {string} resolvedModel @param {string | null} [effort] */
-function applyCopilotInvocationModel(args, resolvedModel, effort = null) {
+/**
+ * Extract an explicit CLI `--reasoning-effort` value, if present before `--`.
+ * @param {string[]} args
+ * @returns {string | null}
+ */
+function extractCopilotCLIEffortFlag(args) {
+  for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+    if (args[i] === "--prompt" || args[i] === "-p") {
+      i++;
+      continue;
+    }
+    if (args[i] === "--reasoning-effort" && i + 1 < args.length) {
+      return String(args[++i] || "").trim() || null;
+    }
+    if (args[i].startsWith("--reasoning-effort=")) {
+      return args[i].slice("--reasoning-effort=".length).trim() || null;
+    }
+  }
+  return null;
+}
+
+/** @param {string[]} args @param {string} resolvedModel @param {string | null} [effort] @param {{ allowAllRoutingEfforts?: boolean }} [options] */
+function applyCopilotInvocationModel(args, resolvedModel, effort = null, options = {}) {
   const result = [];
   let i = 0;
   for (; i < args.length && args[i] !== "--"; i++) {
@@ -400,14 +442,24 @@ function applyCopilotInvocationModel(args, resolvedModel, effort = null) {
       continue;
     }
     if (args[i] === "--reasoning-effort" || args[i].startsWith("--reasoning-effort=")) effort = null;
-    if (args[i] === "--model") {
-      result.push("--model", resolvedModel);
+    if (args[i] === "--model" || args[i] === "-m") {
+      result.push(args[i], resolvedModel);
       i++;
-    } else result.push(args[i].startsWith("--model=") ? `--model=${resolvedModel}` : args[i]);
+    } else if (args[i].startsWith("--model=")) {
+      result.push(`--model=${resolvedModel}`);
+    } else if (args[i].startsWith("-m=")) {
+      result.push(`-m=${resolvedModel}`);
+    } else {
+      result.push(args[i]);
+    }
   }
   if (effort !== null && effort !== "auto") {
-    // Copilot CLI's native reasoning-effort flag supports low, medium, and high.
-    if (!["low", "medium", "high"].includes(effort)) throw new Error("Copilot model suffix ?effort= expects low, medium, or high");
+    if (options.allowAllRoutingEfforts) {
+      if (!isRoutingReasoningEffort(effort)) throw new Error(`Unsupported Copilot reasoning effort "${effort}"`);
+    } else if (!["low", "medium", "high"].includes(effort)) {
+      // Copilot CLI's ?effort= model suffix supports low, medium, and high.
+      throw new Error("Copilot model suffix ?effort= expects low, medium, or high");
+    }
     result.push("--reasoning-effort", effort);
   }
   for (; i < args.length; i++) result.push(args[i]);
@@ -618,23 +670,229 @@ function classifyUnlistedReflectModel(model, reflectData) {
 }
 
 /**
+ * Determine the canonical AWF selector provider for Copilot CLI or SDK launches.
+ * SDK mode can run against native Anthropic or OpenAI when configured without Copilot.
+ * @param {{ copilotSDKMode: boolean, reflectData: any, env?: NodeJS.ProcessEnv }} options
+ * @returns {string}
+ */
+function resolveCopilotSelectorProvider({ copilotSDKMode, reflectData, env = process.env }) {
+  if (!copilotSDKMode) return "copilot";
+  const explicitProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER || "");
+  if (explicitProvider) return explicitProvider;
+  const configured = (Array.isArray(reflectData?.endpoints) ? reflectData.endpoints : []).filter(ep => ep?.configured === true);
+  if (configured.some(ep => REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(ep.provider)))) return "copilot";
+  if (configured.length === 1) return canonicalSelectorProvider(configured[0].provider, "copilot");
+  return "copilot";
+}
+
+/**
+ * Invoke AWF POST /select-model for non-routed automatic Copilot launches (CLI and SDK)
+ * when sandboxed, `/reflect` advertises `/select-model`, `engine.model-catalog` is enabled,
+ * and no concrete override pin is set.
+ * @param {{
+ *   args: string[],
+ *   copilotSDKMode: boolean,
+ *   awfReflectData: any,
+ *   configuredModel: string,
+ *   configuredWireAPI?: string,
+ *   env?: NodeJS.ProcessEnv,
+ *   fetchImpl?: typeof fetch,
+ *   logger?: (msg: string) => void,
+ * }} options
+ * @returns {Promise<{ selected: boolean, args: string[], selection?: any, mappedEffort?: string | null, sdkQualifiedModel?: string }>}
+ */
+async function applyCopilotTierSelector(options) {
+  const env = options.env || process.env;
+  const logger = options.logger || log;
+  if (typeof env.COPILOT_PROVIDER_WIRE_MODEL === "string" && env.COPILOT_PROVIDER_WIRE_MODEL.trim()) {
+    return { selected: false, args: options.args };
+  }
+  if (!canUseAWFMainModelSelector(options.awfReflectData, env)) {
+    return { selected: false, args: options.args };
+  }
+  const awfConfig = loadAwfConfigData();
+  const aliasMap = awfConfig?.apiProxy?.models ?? loadModelAliasMap({ reflectData: options.awfReflectData, env });
+  const selectorProvider = resolveCopilotSelectorProvider({ copilotSDKMode: options.copilotSDKMode, reflectData: options.awfReflectData, env });
+  const autoMatch = parseAutomaticModelSelector(options.configuredModel, { aliasMap, engineProvider: selectorProvider });
+  if (!autoMatch) {
+    return { selected: false, args: options.args };
+  }
+  const cliEffort = options.copilotSDKMode ? null : extractCopilotCLIEffortFlag(options.args);
+  const effortOverride = cliEffort || autoMatch.effortOverride || null;
+  const result = await selectModelFromAWF({
+    engine: "copilot",
+    driver: options.copilotSDKMode ? "sdk" : "cli",
+    provider: autoMatch.providerPrefix || selectorProvider,
+    wireApi: options.configuredWireAPI,
+    effortOverride,
+    configuredModel: options.configuredModel,
+    reflectData: options.awfReflectData,
+    env,
+    logger,
+    fetchImpl: options.fetchImpl,
+  });
+  if (result.status !== "selected") {
+    return { selected: false, args: options.args };
+  }
+  const { selection, mappedEffort } = result;
+  env.COPILOT_MODEL = selection.wire_model;
+  const wireApi = selection.endpoint === "/responses" ? "responses" : selection.endpoint === "/chat/completions" ? "completions" : "";
+  if (!options.configuredWireAPI && wireApi) {
+    env.COPILOT_PROVIDER_WIRE_API = wireApi;
+  }
+  let nextArgs = options.args;
+  let sdkQualifiedModel = "";
+  if (!options.copilotSDKMode) {
+    nextArgs = applyCopilotInvocationModel(options.args, selection.wire_model, cliEffort ? null : mappedEffort, { allowAllRoutingEfforts: true });
+  } else {
+    if (mappedEffort) {
+      env.GH_AW_COPILOT_ROUTING_EFFORT = mappedEffort;
+      env.GH_AW_COPILOT_TIER_EFFORT = "1";
+    } else {
+      delete env.GH_AW_COPILOT_ROUTING_EFFORT;
+      delete env.GH_AW_COPILOT_TIER_EFFORT;
+    }
+    sdkQualifiedModel = selection.provider === "copilot" ? `${selection.endpoint === "/responses" ? "copilot-responses" : "copilot-completions"}/${selection.wire_model}` : `${selection.provider}/${selection.wire_model}`;
+  }
+  logger(`inference routing: mode=awf-tier-selector model=${selection.wire_model} effort=${selection.effort || "(unset)"} endpoint=${selection.endpoint}`);
+  return { selected: true, args: nextArgs, selection, mappedEffort, sdkQualifiedModel };
+}
+
+/**
+ * Bind an unlisted concrete pin (or verbatim/tier-selected model) to an unambiguous configured
+ * provider and wire API so AWF recovery, fallbackModels, or a fresh selector pick can proceed.
+ * Returns null if binding is ambiguous or AWF recovery is inactive.
+ * @param {{
+ *   configuredModel: string,
+ *   wireApi?: string,
+ *   reflectData: any,
+ *   multiProvider: ReturnType<typeof resolveMultiProviderFromReflect>,
+ *   modelsJson?: object | null,
+ *   awfConfig?: any,
+ *   allowWithoutRecovery?: boolean,
+ *   logger?: (msg: string) => void,
+ * }} options
+ * @returns {{ bound: ReturnType<typeof resolveMultiProviderFromReflect> | null, ambiguityError?: string }}
+ */
+function bindUnlistedCopilotSDKPin(options) {
+  const logger = options.logger || log;
+  const { configuredModel, reflectData } = options;
+  const configuredWireApi = String(options.wireApi || "")
+    .trim()
+    .toLowerCase();
+  const resolved =
+    options.multiProvider && Array.isArray(options.multiProvider.providers) && options.multiProvider.providers.length > 0
+      ? options.multiProvider
+      : options.allowWithoutRecovery
+        ? resolveMultiProviderFromReflect({ model: configuredModel, wireApi: options.wireApi, reflectData, modelsJson: options.modelsJson, allowEmptyModels: true, logger })
+        : null;
+  const baseProviders = resolved && Array.isArray(resolved.providers) ? resolved.providers : [];
+  const baseModels = resolved && Array.isArray(resolved.models) ? resolved.models : [];
+  if (!configuredModel || baseProviders.length === 0) {
+    return { bound: null };
+  }
+  const { id, prefix, providers: scopedProviders } = scopeModelToReflectProviders(configuredModel);
+  if (!id) return { bound: null };
+  const configuredEndpoints = (Array.isArray(reflectData?.endpoints) ? reflectData.endpoints : []).filter(ep => ep?.configured === true);
+  const resolveCopilotProvider = () => {
+    const wireApi = configuredWireApi === "responses" || configuredWireApi === "completions" ? configuredWireApi : inferWireApiForModel("openai", id, getCatalogModelEntry(options.modelsJson ?? null, id, "github-copilot")) || "completions";
+    return baseProviders.find(p => p.name === `copilot-${wireApi}`) || baseProviders.find(p => isCopilotProviderName(p.name));
+  };
+
+  /** @type {{ name: string, type: "openai" | "azure" | "anthropic", baseUrl: string, wireApi?: "completions" | "responses" } | undefined} */
+  let targetProvider;
+  let targetReflectProvider = "";
+
+  if (prefix) {
+    targetProvider = baseProviders.find(p => p.name.toLowerCase() === prefix.toLowerCase());
+    if (targetProvider) {
+      targetReflectProvider = isCopilotProviderName(targetProvider.name) ? "copilot" : canonicalSelectorProvider(targetProvider.name);
+    } else if (scopedProviders === REFLECT_PROVIDER_ALIASES.github) {
+      targetProvider = resolveCopilotProvider();
+      targetReflectProvider = "copilot";
+    } else if (scopedProviders) {
+      targetProvider = baseProviders.find(p => scopedProviders.has(normalizeReflectProviderName(p.name)));
+      targetReflectProvider = canonicalSelectorProvider(prefix);
+    }
+  } else {
+    if (configuredEndpoints.length > 1) {
+      const names = configuredEndpoints.map(ep => String(ep.provider || "unknown")).join(", ");
+      return {
+        bound: null,
+        ambiguityError: `Cannot bind unlisted model '${configuredModel}' unambiguously across multiple configured providers (${names}); specify an explicit <provider>/<model> prefix.`,
+      };
+    }
+    if (configuredEndpoints.length === 1) {
+      const singleProvider = normalizeReflectProviderName(configuredEndpoints[0].provider);
+      if (REFLECT_PROVIDER_ALIASES.github.has(singleProvider)) {
+        targetProvider = resolveCopilotProvider();
+        targetReflectProvider = "copilot";
+      } else {
+        targetProvider = baseProviders.find(p => canonicalSelectorProvider(p.name) === canonicalSelectorProvider(singleProvider)) || baseProviders[0];
+        targetReflectProvider = canonicalSelectorProvider(singleProvider);
+      }
+    }
+  }
+
+  if (!targetProvider || (!options.allowWithoutRecovery && !hasAWFModelRecovery(reflectData, targetReflectProvider, options.awfConfig))) {
+    return { bound: null };
+  }
+
+  // Carry the pinned model's explicit or catalog-inferred wire API into non-Copilot non-Anthropic
+  // provider entries instead of inheriting another model's protocol from the reflected inventory.
+  /** @type {"responses" | "completions" | null} */
+  let resolvedWireApi = configuredWireApi === "responses" ? "responses" : configuredWireApi === "completions" ? "completions" : null;
+  if (!targetProvider.name.startsWith("copilot-") && targetProvider.type !== "anthropic" && !resolvedWireApi && !options.allowWithoutRecovery) {
+    // Require an exact provider-and-model catalog match (do not strip suffixes like -utility).
+    /** @type {any} */
+    const modelsCatalog = options.modelsJson;
+    const providerModels = modelsCatalog?.providers?.[targetReflectProvider]?.models;
+    const exactEntry = providerModels && Object.prototype.hasOwnProperty.call(providerModels, id) ? providerModels[id] : null;
+    const rawPinWire = String(exactEntry?.wire_api || exactEntry?.wireApi || "")
+      .trim()
+      .toLowerCase();
+    if (rawPinWire === "responses" || rawPinWire === "completions") {
+      resolvedWireApi = rawPinWire;
+    } else {
+      return {
+        bound: null,
+        ambiguityError: `Cannot determine wire API for unlisted ${targetReflectProvider} model '${configuredModel}'; set COPILOT_PROVIDER_WIRE_API explicitly.`,
+      };
+    }
+  }
+  const providers = !targetProvider.name.startsWith("copilot-") && targetProvider.type !== "anthropic" && resolvedWireApi ? baseProviders.map(p => (p.name === targetProvider.name ? { ...p, wireApi: resolvedWireApi } : p)) : baseProviders;
+
+  const qualified = `${targetProvider.name}/${id}`;
+  const hasEntry = baseModels.some(m => m.provider === targetProvider.name && m.id === id);
+  const models = hasEntry ? baseModels : [...baseModels, { id, provider: targetProvider.name }];
+  logger(
+    options.allowWithoutRecovery
+      ? `copilot-sdk driver mode: binding '${configuredModel}' directly to provider '${targetProvider.name}' as '${qualified}'`
+      : `copilot-sdk driver mode: model '${configuredModel}' is absent from /reflect, but AWF recovery/fallback is active for provider '${targetReflectProvider}'; handing off '${qualified}' to AWF`
+  );
+  return { bound: { model: qualified, providers, models } };
+}
+
+/**
  * Resolve the Copilot SDK multi-provider configuration from AWF /reflect data.
  *
  * Without a router selection, a configured model must be listed on a configured /reflect
- * endpoint (scoped to its provider when prefixed). When it is not, or no catalogue is
- * available, one bounded /reflect refresh is attempted; if the model is still absent, this
- * records the failure and stops the process before the SDK starts rather than running a
- * different model (see https://github.com/github/gh-aw/issues/70317). A `model_unavailable`
- * result from a complete initial catalogue wins over a degraded refresh, as in
- * `resolveConfiguredModelWithRefresh`.
+ * endpoint (scoped to its provider when prefixed) unless `engine.model-catalog: false`,
+ * a validated POST /select-model pick (`tierSelected`), or AWF has active recovery /
+ * fallbackModels and the driver can bind provider and wire API unambiguously. When absent
+ * from the initial snapshot, one bounded /reflect refresh is attempted before falling back
+ * to handoff or failing closed.
  *
  * @param {{
  *   configuredModel: string,
  *   requestedModel?: string,
  *   routed?: boolean,
+ *   tierSelected?: boolean,
  *   wireApi?: string,
  *   reflectData: any,
  *   modelsJson?: object | null,
+ *   awfConfig?: any,
+ *   env?: NodeJS.ProcessEnv,
  *   refetchReflectData?: () => Promise<object|null>,
  *   logger?: (msg: string) => void,
  * }} options `configuredModel` is the model after alias resolution; `requestedModel` is the
@@ -643,6 +901,8 @@ function classifyUnlistedReflectModel(model, reflectData) {
  */
 async function resolveCopilotSDKMultiProvider(options) {
   const logger = options.logger || log;
+  const env = options.env || process.env;
+  const catalogDisabled = isModelCatalogDisabled(env);
   const configuredModel = String(options.configuredModel || "").trim();
   const resolve = reflectData => resolveMultiProviderFromReflect({ model: configuredModel, wireApi: options.wireApi, reflectData, modelsJson: options.modelsJson, logger });
   const isUnavailable = (multiProvider, reflectData) => (!multiProvider || Boolean(multiProvider.configuredModelNotFound)) && !isModelListedOnConfiguredReflectEndpoint(configuredModel, reflectData);
@@ -652,10 +912,25 @@ async function resolveCopilotSDKMultiProvider(options) {
     return multiProvider;
   }
 
+  if (catalogDisabled && multiProvider) {
+    const handoff = bindUnlistedCopilotSDKPin({
+      configuredModel,
+      wireApi: options.wireApi,
+      reflectData: initialReflectData,
+      multiProvider,
+      modelsJson: options.modelsJson,
+      allowWithoutRecovery: true,
+      logger,
+    });
+    if (handoff.bound) return handoff.bound;
+  }
+
   logger(`copilot-sdk driver mode: configured model '${configuredModel}' is not listed on any configured awf-reflect endpoint; refreshing awf-reflect once`);
   const refreshed = options.refetchReflectData ? await options.refetchReflectData() : null;
+  let effectiveReflect = initialReflectData;
   if (refreshed) {
     multiProvider = resolve(refreshed);
+    effectiveReflect = refreshed;
     if (!isUnavailable(multiProvider, refreshed)) {
       return multiProvider;
     }
@@ -664,6 +939,28 @@ async function resolveCopilotSDKMultiProvider(options) {
   const initialReason = classifyUnlistedReflectModel(configuredModel, initialReflectData);
   const refreshedReason = refreshed ? classifyUnlistedReflectModel(configuredModel, refreshed) : initialReason;
   const reason = initialReason === "model_unavailable" ? initialReason : refreshedReason;
+
+  const awfConfig = options.awfConfig !== undefined ? options.awfConfig : loadAwfConfigData();
+  const allowDirect = catalogDisabled || Boolean(options.tierSelected);
+  // Only hand off an unlisted concrete pin to AWF recovery when the live catalogue is complete
+  // (model_unavailable), never when discovery itself failed (catalog_unavailable).
+  const handoff =
+    allowDirect || reason === "model_unavailable"
+      ? bindUnlistedCopilotSDKPin({
+          configuredModel,
+          wireApi: options.wireApi,
+          reflectData: effectiveReflect,
+          multiProvider,
+          modelsJson: options.modelsJson,
+          awfConfig,
+          allowWithoutRecovery: allowDirect,
+          logger,
+        })
+      : { bound: null };
+  if (handoff.bound) {
+    return handoff.bound;
+  }
+
   // Report the catalogue the failure reason came from: the latest one, unless only the initial one was complete.
   const reflectData = refreshed && (reason === "catalog_unavailable" || refreshedReason === "model_unavailable") ? refreshed : initialReflectData;
   const requestedModel = String(options.requestedModel || configuredModel).trim();
@@ -674,8 +971,9 @@ async function resolveCopilotSDKMultiProvider(options) {
     .map(endpoint => `${String(endpoint.provider || "unknown")} (${formatInferenceEndpointForLog(endpoint.base_url || endpoint.models_url)}, ${Array.isArray(endpoint.models) ? `${endpoint.models.length} models` : "no model list"})`)
     .join(", ");
   const resolvedNote = configuredModel !== requestedModel ? ` (resolved to '${configuredModel}')` : "";
+  const ambiguityNote = handoff.ambiguityError ? ` ${handoff.ambiguityError}` : "";
   logger(
-    `copilot-sdk driver mode: ${failure.message} Configured model '${requestedModel}'${resolvedNote} is not listed on the configured awf-reflect endpoints checked: ${checked || "(none)"}. Refusing to start the Copilot SDK with a different model.`
+    `copilot-sdk driver mode: ${failure.message} Configured model '${requestedModel}'${resolvedNote} is not listed on the configured awf-reflect endpoints checked: ${checked || "(none)"}.${ambiguityNote} Refusing to start the Copilot SDK with a different model.`
   );
   recordModelResolution({ engine: "copilot", role: "main", configured_model: requestedModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason });
   if (failure.reason === "model_unavailable") {
@@ -1793,6 +2091,8 @@ async function main() {
   // Model-selection evidence records the requested identifier: `auto` for routed runs,
   // otherwise the configured model or alias (or the fallback) before alias resolution.
   let selectionConfiguredModel = configuredCopilotModel;
+  /** @type {{ selected: boolean, args: string[], selection?: any, mappedEffort?: string | null, sdkQualifiedModel?: string }} */
+  let tierSelectorResult = { selected: false, args: resolvedArgs };
   if (modelRoutingSelection) {
     selectionConfiguredModel = "auto";
     if (!copilotSDKMode) {
@@ -1801,18 +2101,40 @@ async function main() {
     }
   } else {
     selectionConfiguredModel = applyModelFallback(process.env, "COPILOT_MODEL", log) || configuredCopilotModel;
-    const resolvedModel = await applyCopilotModelAliasResolution({
-      awfReflectData,
-      logger: log,
-      refetchReflectData,
-    });
-    if (!copilotSDKMode) {
-      // Split after alias resolution so effort inherited from the alias is also applied.
-      const { base, params } = splitModelIdentifier(resolvedModel);
-      const effort = params.get("effort");
-      if (effort !== null && effort !== "auto") process.env.COPILOT_MODEL = base;
-      if (invocationModel?.hasOverride || effort !== null) {
-        resolvedArgs = applyCopilotInvocationModel(resolvedArgs, process.env.COPILOT_MODEL || "", effort);
+    if (!harness.shouldSkipForPreexistingNoop()) {
+      try {
+        tierSelectorResult = await applyCopilotTierSelector({
+          args: resolvedArgs,
+          copilotSDKMode,
+          awfReflectData,
+          configuredModel: selectionConfiguredModel,
+          configuredWireAPI,
+          env: process.env,
+          logger: log,
+        });
+      } catch (failure) {
+        if (!(failure instanceof ModelAliasResolutionError)) throw failure;
+        log(`copilot tier model selection failed: ${failure.message} — refusing to start Copilot`);
+        process.exit(1);
+        return;
+      }
+    }
+    if (tierSelectorResult.selected) {
+      resolvedArgs = tierSelectorResult.args;
+    } else {
+      const resolvedModel = await applyCopilotModelAliasResolution({
+        awfReflectData,
+        logger: log,
+        refetchReflectData,
+      });
+      if (!copilotSDKMode) {
+        // Split after alias resolution so effort inherited from the alias is also applied.
+        const { base, params } = splitModelIdentifier(resolvedModel);
+        const effort = params.get("effort");
+        if (effort !== null && effort !== "auto") process.env.COPILOT_MODEL = base;
+        if (invocationModel?.hasOverride || effort !== null) {
+          resolvedArgs = applyCopilotInvocationModel(resolvedArgs, process.env.COPILOT_MODEL || "", effort);
+        }
       }
     }
   }
@@ -1822,7 +2144,7 @@ async function main() {
         modelsJson: loadModelsJson(),
         awfReflectData,
         configuredModel: configuredCopilotModel,
-        overrideSource: modelRoutingSelection && !configuredWireAPI ? "routing" : "override",
+        overrideSource: (modelRoutingSelection || tierSelectorResult.selected) && !configuredWireAPI ? "routing" : "override",
         logger: log,
       });
     } catch (err) {
@@ -1836,9 +2158,7 @@ async function main() {
   // Pre-flight: skip the agent entirely when a noop has already been written by a prior step.
   // A noop indicates the work is complete or there is nothing to do — starting the agent
   // (and, in SDK mode, probing provider listener readiness below) would be wasteful and
-  // potentially harmful. This must run before the provider-listener readiness gate so a
-  // legitimate noop exit is never turned into an infrastructure-incomplete failure by an
-  // unrelated listener being unavailable.
+  // potentially harmful.
   if (harness.shouldSkipForPreexistingNoop()) {
     process.exit(0);
   }
@@ -1867,13 +2187,14 @@ async function main() {
   let subagentModelsJson = "";
   let primaryProviderName = "";
   if (copilotSDKMode) {
-    const configuredModel = modelRoutingSelection?.wire_model || process.env.COPILOT_MODEL || "";
+    const configuredModel = modelRoutingSelection?.wire_model || tierSelectorResult.sdkQualifiedModel || process.env.COPILOT_MODEL || "";
     const modelsJson = loadModelsJson();
 
     let multiProvider = await resolveCopilotSDKMultiProvider({
       configuredModel,
       requestedModel: selectionConfiguredModel,
       routed: Boolean(modelRoutingSelection),
+      tierSelected: tierSelectorResult.selected,
       wireApi: process.env.COPILOT_PROVIDER_WIRE_API,
       reflectData: awfReflectData,
       modelsJson,
@@ -1919,13 +2240,36 @@ async function main() {
         refetchReflectData,
         providerConfig: multiProvider,
         refreshProviderConfig: async reflectData => {
-          multiProvider = resolveMultiProviderFromReflect({
+          const previous = multiProvider || { model: "", providers: [], models: [] };
+          const rebuilt = resolveMultiProviderFromReflect({
             model: configuredModel,
             wireApi: process.env.COPILOT_PROVIDER_WIRE_API,
             reflectData,
             modelsJson,
+            allowEmptyModels: true,
             logger: log,
-          }) || { model: "", providers: [], models: [] };
+          });
+          if (rebuilt && rebuilt.model) {
+            multiProvider = rebuilt;
+          } else {
+            // Re-bind the already-validated main model (and its wireApi) onto the refreshed
+            // providers; keep the prior binding intact if the refresh dropped that provider.
+            const prevSlash = previous.model.indexOf("/");
+            const prevProviderName = prevSlash > 0 ? previous.model.slice(0, prevSlash) : "";
+            const prevWireApi = previous.providers.find(p => p.name === prevProviderName)?.wireApi || process.env.COPILOT_PROVIDER_WIRE_API;
+            const rebound = previous.model
+              ? bindUnlistedCopilotSDKPin({
+                  configuredModel: previous.model,
+                  wireApi: prevWireApi,
+                  reflectData,
+                  multiProvider: rebuilt,
+                  modelsJson,
+                  allowWithoutRecovery: true,
+                  logger: log,
+                }).bound
+              : null;
+            multiProvider = rebound || previous;
+          }
           return multiProvider;
         },
         logger: log,
@@ -2678,7 +3022,11 @@ if (typeof module !== "undefined" && module.exports) {
     isDetectionPhase,
     isModelNotSupportedError,
     resolveCopilotInvocationModel,
+    extractCopilotCLIEffortFlag,
     applyCopilotInvocationModel,
+    resolveCopilotSelectorProvider,
+    applyCopilotTierSelector,
+    bindUnlistedCopilotSDKPin,
     prepareCopilotModelSession,
     computeStartupRetryEligible,
     isHTTP400ResponseError,

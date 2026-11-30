@@ -120,14 +120,14 @@ func displayActionlintSummary() {
 	}
 
 	// Create visual separator
-	separator := strings.Repeat("━", 60)
+	separator := console.FormatRule(60)
 
 	fmt.Fprintf(os.Stderr, "\n%s\n", separator)
-	fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Actionlint Summary"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Actionlint Summary"))
 	fmt.Fprintf(os.Stderr, "%s\n\n", separator)
 
 	// Show total workflows checked
-	fmt.Fprintf(os.Stderr, "%s\n",
+	fmt.Fprintln(os.Stderr,
 		console.FormatSuccessMessage(fmt.Sprintf("Checked %d workflow(s)", actionlintStats.TotalWorkflows)))
 
 	// Show total issues found
@@ -141,7 +141,7 @@ func displayActionlintSummary() {
 		} else if actionlintStats.TotalWarnings > 0 {
 			issueText += fmt.Sprintf(" (%d warning(s))", actionlintStats.TotalWarnings)
 		}
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(issueText))
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(issueText))
 
 		// Break down by error kind if we have multiple kinds
 		if len(actionlintStats.ErrorsByKind) > 0 {
@@ -156,9 +156,9 @@ func displayActionlintSummary() {
 		msg := fmt.Sprintf("No lint issues found, but %d actionlint invocation(s) failed. "+
 			"This likely indicates a tooling or integration error, not a workflow problem.",
 			actionlintStats.IntegrationErrors)
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatWarningMessage(msg))
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(msg))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n",
+		fmt.Fprintln(os.Stderr,
 			console.FormatSuccessMessage("No issues found"))
 	}
 
@@ -235,7 +235,7 @@ func runActionlintOnFilesWithOptions(ctx context.Context, lockFiles []string, ve
 		return nil
 	}
 	actionlintLog.Printf("Running actionlint on %d file(s): %v (verbose=%t, strict=%t)", len(lockFiles), lockFiles, verbose, strict)
-	fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("Running actionlint on %d file(s)", len(lockFiles))))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Running actionlint on %d file(s)", len(lockFiles))))
 	maybePrintActionlintVersion(ctx)
 
 	gitRoot, relPaths, err := resolveActionlintPaths(lockFiles)
@@ -352,7 +352,7 @@ func maybePrintActionlintVersion(ctx context.Context) {
 		actionlintLog.Printf("Could not fetch actionlint version: %v", err)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Using actionlint "+version))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Using actionlint "+version))
 }
 
 func resolveActionlintPaths(lockFiles []string) (string, []string, error) {
@@ -450,14 +450,14 @@ func actionlintShellQuoteArg(arg string) string {
 func printActionlintRunMessage(lockFiles, relPaths []string, verboseHint string, options actionlintRunOptions) {
 	integrationStatus := buildActionlintIntegrationStatus(options.IncludeShellcheck, options.IncludePyflakes)
 	if len(lockFiles) == 1 {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Running actionlint ("+integrationStatus+") on "+relPaths[0]))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Running actionlint ("+integrationStatus+") on "+relPaths[0]))
 	} else {
-		fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf("Running actionlint (%s) on %d files", integrationStatus, len(lockFiles))))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Running actionlint (%s) on %d files", integrationStatus, len(lockFiles))))
 	}
 	if verboseHint == "" {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage("Run actionlint directly: "+verboseHint))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Run actionlint directly: "+verboseHint))
 }
 
 func actionlintShouldParseOutput(err error) bool {

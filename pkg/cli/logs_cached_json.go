@@ -141,7 +141,7 @@ func loadCachedLogsJSONL(path string) (*cachedLogsJSONLCache, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(os.Stderr, "%s\n", console.FormatInfoMessage(fmt.Sprintf(
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf(
 		"Found cached logs JSONL file: %s (lines=%d, runs=%d, workflow_run_lists=%d)",
 		path, recordCount, len(cache.runs), len(cache.workflowRunLists),
 	)))
@@ -580,10 +580,7 @@ func buildCachedLogsJSONLRunData(run ProcessedRun, runData RunData) *cachedLogsJ
 		data.AgentRuntime = info.AgentRuntime
 		data.FirewallVersion = info.GetFirewallVersion()
 		data.GatewayVersion = info.AwmgVersion
-		data.RunData.Model = attribution.Model
-		data.ModelEffort = attribution.Effort
-		data.ModelRoutingStatus = attribution.RoutingStatus
-		data.RequestedModel = attribution.RequestedModel
+		applyModelAttributionToRunData(&data.RunData, attribution)
 	}
 	return data
 }
@@ -908,6 +905,7 @@ func processedRunFromCachedData(data RunData, audit *AuditData, outputDir string
 		BehaviorFingerprint:  data.BehaviorFingerprint,
 		AgenticAssessments:   data.AgenticAssessments,
 		TokenUsage:           data.TokenUsageSummary,
+		ModelRouting:         data.ModelRouting,
 		WorkingSet:           data.WorkingSet,
 		ContinuationRequests: data.ContinuationRequests,
 		Ledger:               data.Ledger,

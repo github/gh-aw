@@ -19,12 +19,24 @@ const MAX_PENDING_WORK = 4096;
 // folds, so request_reused deduplicates a request through at least the next epoch.
 const RETAINED_REQUESTS = 4096;
 
+const DEFAULT_OBSERVATION_REFRESH_BUDGET = 128;
+
+/**
+ * @param {unknown} value
+ * @param {number} limit
+ * @param {string} name
+ */
 function boundedBytes(value, limit, name) {
   if (canonicalBytes(value) > limit) throw queueError("resource_limit", `${name} exceeds ${limit} canonical bytes`);
 }
 
 // External dependency refreshes share one dispatch_next commit with its Claims.
-function observationRefreshBudget(maxClaims, maximum = 128) {
+/**
+ * @param {number} maxClaims
+ * @param {number} [maximum]
+ * @returns {number}
+ */
+function observationRefreshBudget(maxClaims, maximum = DEFAULT_OBSERVATION_REFRESH_BUDGET) {
   integer(maxClaims, 1, OPERATIONS_PER_COMMIT, "max_claims");
   integer(maximum, 0, OPERATIONS_PER_COMMIT - 1, "observation refresh budget");
   return Math.min(maximum, OPERATIONS_PER_COMMIT - maxClaims);

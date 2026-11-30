@@ -9931,7 +9931,7 @@
       h(
         "p",
         { class: "cg-foot" },
-        "Illustrative: synthetic runs and numbers. Defaults: 1,000 AIC per run, 5,000 AIC per workflow per 24 h, 20 min agent step. Negative values disable a guardrail; the daily check skips dispatch and workflow_call runs."
+        "Illustrative, synthetic numbers. Defaults: 1,000 AIC/run, 5,000 AIC/workflow/24 h, 20 min agent step; negative values disable. The daily check skips manual, command, workflow_call and repository_dispatch runs."
       )
     );
     const begin = s => {
@@ -9961,7 +9961,7 @@
       group: "cost",
       experimental: "user-rate-limit",
       notes:
-        "What: Illustrative, synthetic runs passing three layers. Execution controls: experimental user-rate-limit, concurrency, and outputs that don't trigger more workflows. A daily budget, max-daily-ai-credits, skips the agent once the rolling 24-hour total is exceeded, except dispatch and workflow_call runs. Per-run stops: max-ai-credits, max-turns, timeout-minutes; defaults are 1,000 AIC per run, 5,000 per workflow per day, 20 minutes.\nWhy: Guardrails bound what a loop or misbehaving agent can spend.\nWhen: Tighten defaults for frequent triggers. Optional OpenID Connect (OIDC) admission is cooperative, not a hard spending cap.",
+        "What: Illustrative, synthetic runs passing three layers. Execution controls: experimental user-rate-limit, concurrency, and outputs that don't trigger more workflows. A daily budget, max-daily-ai-credits, skips the agent once the rolling 24-hour total is exceeded, except manual dispatch, slash or label command, workflow_call and repository_dispatch runs. Per-run stops: max-ai-credits, max-turns, timeout-minutes; defaults are 1,000 AIC per run, 5,000 per workflow per day, 20 minutes.\nWhy: Guardrails bound what a loop or misbehaving agent can spend.\nWhen: Tighten defaults for frequent triggers. Optional OpenID Connect (OIDC) admission is cooperative, not a hard spending cap.",
       enter() {
         last = 0;
         jump(0);
@@ -10774,7 +10774,7 @@
       group: "cost",
       experimental: "model: router",
       notes:
-        "What: Experimental. With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy; gh aw audit shows what it picked and why.",
+        "What: Experimental. With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
       enter() {
         t0 = last = build = si = 0;
         run = null;

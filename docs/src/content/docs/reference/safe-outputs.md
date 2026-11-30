@@ -265,10 +265,6 @@ Unprefixed safe outputs still operate on GitHub.
 
 ## Steering Issues (`steer:`)
 
-:::caution[Experimental]
-`steer` is an experimental option. `gh aw compile` emits an experimental feature warning when a workflow uses it.
-:::
-
 Set `steer: true` to create a run-scoped issue during the activation job, before the agent starts. Users can add comments containing the keyword `steer` while the run is in progress. The injected prompt identifies the exact issue and instructs the agent to read relevant user-authored comments with the GitHub MCP `issue_read` tool.
 
 When the daily AI Credits guardrail blocks agent startup, no steering issue is created. Failure reporting uses its normal existing-issue deduplication instead.
@@ -2142,6 +2138,8 @@ safe-outputs:
 
 When no terminal safe output is recorded, post-agent validation adds a `report_incomplete` signal with the detected cause. Driver exit codes and CLI audit errors distinguish runtime failures from agent behavior. Diagnostic-only outputs (`report_missing_tool` or `report_missing_data`) do not confirm task completion; silence is not treated as an intentional `noop`.
 
+Conclusion suppresses the collector-generated missing-terminal-output failure only when PR closure and head deletion during the workflow run are confirmed, the agent job succeeded, and job diagnostics are available without a redaction failure. This does not establish task completion; agent-reported incompletion and independent failures remain failures.
+
 The diagnostic tool names are `report_missing_tool` and `report_missing_data`, configured with `safe-outputs.report-missing-tool` and `safe-outputs.report-missing-data`. Legacy calls and recorded output types named `missing_tool` and `missing_data` remain supported. The old YAML keys `missing-tool` and `missing-data` are deprecated aliases; run `gh aw fix --write` to migrate them. The fix also corrects `missing-tools` to `report-missing-tool`, preserves configuration values and comments, and reports conflicts for manual resolution rather than overwriting either entry. Failure category names (`missing_tool`, `missing_data`) are unchanged.
 
 An observed `not_started` agent execution marker is classified as `agent_startup_failure`, not agent omission. Failure reports identify the failing startup step when available and direct investigation to setup and gateway logs. Missing, unreadable, invalid, or mismatched run evidence does not establish a startup failure; observed agent execution takes precedence over a stale marker.
@@ -2275,7 +2273,9 @@ See [Using a GitHub App for Authentication](/gh-aw/reference/auth/#using-a-githu
 
 ### Environment Protection (`environment:`)
 
-Specifies the deployment environment for all compiler-generated safe-output jobs (`safe_outputs`, `conclusion`, `pre_activation`, custom safe-jobs). This makes environment-scoped secrets accessible in those jobs — for example, GitHub App credentials stored as environment secrets.
+Normally specifies the deployment environment for all compiler-generated safe-output jobs (`safe_outputs`, `conclusion`, `pre_activation`, custom safe-jobs). This makes environment-scoped secrets accessible in those jobs — for example, GitHub App credentials stored as environment secrets.
+
+A potentially live [`azure-oidc` connector writer](/gh-aw/reference/connectors/#microsoft-entra-workload-identity-federation) requires a literal environment name reserved for `safe_outputs`. The compiler keeps `conclusion` and `pre_activation` outside it; other jobs cannot name that environment or select one dynamically. A global `--environment` override is not supported in this case.
 
 The top-level `environment:` field is automatically propagated to all safe-output jobs. Use `safe-outputs.environment:` to override this independently:
 

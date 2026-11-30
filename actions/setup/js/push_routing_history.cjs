@@ -23,8 +23,8 @@ const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
 const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
-const { BOUNDS, applyRun, emptyState, legacyReconciliationFloor, trimRuns } = require("./routing_history.cjs");
-const { isEligibleRun, isSavedConclusion } = require("./routing_save_guard.cjs");
+const { BOUNDS, applyRun, emptyState, legacyReconciliationFloor, receiptBound, trimRuns } = require("./routing_history.cjs");
+const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
 
@@ -36,21 +36,13 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const CLASSIFIER_PURPOSE = "routing_classification";
 // The job that runs this script, as the jobs API names it.
 const WRITER_JOB = "push_routing_history";
-const LIST_RUNS_PER_PAGE = 100;
-// GitHub Actions lists only the newest 1,000 runs that match a query, so page 10 is the last readable page.
-const MAX_LIST_PAGE = 10;
-// Listing calls one stream may make in a save. New windows open only within the first MAX_SEARCH_CALLS,
-// which leaves calls to finish the search and walk back up.
-const MAX_SEARCH_CALLS = 16;
-const MAX_LIST_CALLS = 24;
-const MAX_EARLY_INSPECTION_REQUESTS = 64;
-const MAX_DIRECT_UNRESOLVED_LOOKUPS = 10;
-const MAX_BOUNDARY_CHECKS = 4;
+// Hard ceiling on listWorkflowRuns calls across an entire save invocation (including reapply retries).
+const MAX_LIST_CALLS = 2;
 // Gaps whose higher listed neighbour is within 5 minutes of the scan can still reflect GitHub
 // Actions run-list lag; older gaps bracketed by an atomic unfiltered page are treated as deleted.
 const RECENT_GAP_MS = 5 * 60 * 1000;
 const LEVELS = new Set(["economy", "balanced", "robust"]);
-const MODES = new Set(["observe"]);
+const MODES = new Set(["observe", "live"]);
 const OUTCOMES = new Set(["success", "failure", "skip"]);
 const SKIP_REASONS = new Set(["cancelled", "infrastructure", "rate_limited", "pair_mismatch", "unknown_evidence"]);
 // AWF's provider keys, written as contract 1 names them.
@@ -76,7 +68,7 @@ function readConfig(env) {
   const generation = env.GH_AW_ROUTING_GENERATION || "";
   if (!/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(generation)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
   const mode = env.GH_AW_ROUTING_MODE || "";
-  if (!MODES.has(mode)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe, not ${JSON.stringify(mode)}`);
+  if (!MODES.has(mode)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
   const engine = env.GH_AW_ROUTING_ENGINE || "";
   const goal = env.GH_AW_ROUTING_GOAL || "";
   if (!SCOPE_PART.test(engine) || !SCOPE_PART.test(goal)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_ENGINE and GH_AW_ROUTING_GOAL must name the routing scope`);
@@ -92,18 +84,35 @@ function readConfig(env) {
     }
     if (!Array.isArray(subAgentModels)) throw new Error(`${ERR_CONFIG}: GH_AW_INFO_SUB_AGENT_MODELS must be an array`);
   }
-  return { workflow, generation, mode, scope: `${engine}/${goal}/${level}`, branch: BRANCH_PREFIX + workflow, sessionFile: env.GH_AW_ROUTING_SESSION_FILE || DEFAULT_SESSION_FILE, subAgentModels };
+  const exploreAllowedRaw = (env.GH_AW_ROUTING_EXPLORE_ALLOWED || "").trim();
+  const prepare = exploreAllowedRaw === "true" ? { explore_allowed: true } : exploreAllowedRaw === "false" ? { explore_allowed: false } : null;
+  const exploreReason = (env.GH_AW_ROUTING_EXPLORE_REASON || "").trim() || null;
+  return {
+    workflow,
+    generation,
+    mode,
+    scope: `${engine}/${goal}/${level}`,
+    branch: BRANCH_PREFIX + workflow,
+    sessionFile: env.GH_AW_ROUTING_SESSION_FILE || DEFAULT_SESSION_FILE,
+    subAgentModels,
+    prepare,
+    exploreReason,
+  };
 }
 
 /**
- * Why this run must not update the history, or "" when it may: only first attempts whose workflow
- * definition comes from the default branch are recorded.
- * @param {{attempt: number, workflowRef: string, defaultBranch: string}} run
+ * Why this run must not update the history, or "" when it may: only first attempts of eligible
+ * events (excluding non-target pull_request events) whose workflow definition comes from the
+ * default branch are recorded.
+ * @param {{attempt: number, workflowRef: string, defaultBranch: string, eventName?: string}} run
  */
-function ineligibility({ attempt, workflowRef, defaultBranch }) {
+function ineligibility({ attempt, workflowRef, defaultBranch, eventName = "" }) {
   if (attempt !== 1) return `attempt ${attempt} is a re-run; only first attempts are recorded`;
   const ref = workflowRef.slice(workflowRef.lastIndexOf("@") + 1);
   if (!defaultBranch || ref !== `refs/heads/${defaultBranch}`) return `the workflow definition comes from ${ref || "an unknown ref"}, not the default branch`;
+  if (eventName && !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
+    return `event ${eventName} is not eligible for routing history`;
+  }
   return "";
 }
 
@@ -115,6 +124,46 @@ function ineligibility({ attempt, workflowRef, defaultBranch }) {
 function readSession(file) {
   if (!fs.existsSync(file)) throw new Error(`${ERR_SYSTEM}: The run's unified session is missing (${file}); the usage artifact was not published`);
   return [...readJsonlFile(file, { strict: true })];
+}
+
+// Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts.
+const PROTECTED_RECEIPT_PATHS = new Set(["sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl"]);
+
+/** @param {unknown} p */
+function isProtectedReceiptPath(p) {
+  return typeof p === "string" && PROTECTED_RECEIPT_PATHS.has(p.replace(/\\/g, "/"));
+}
+
+/** @param {string} provider */
+const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : provider);
+
+/**
+ * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
+ * and whether at least one main request was served as selected. Requires a matching usage requestId
+ * so guard-rejected or unserved requests are never reported as the model that ran.
+ * @param {Record<string, any>[]} routing
+ * @param {Record<string, any>[]} usage
+ * @param {unknown} subAgentModels
+ */
+function servedPrimaryEvidence(routing, usage, subAgentModels) {
+  const served = new Set(usage.flatMap(u => (typeof u.requestId === "string" && u.requestId ? [u.requestId] : [])));
+  if (served.size === 0) return { actualPair: null, servedMain: false };
+  let servedMain = false;
+  /** @type {string | null} */
+  let actualPair = null;
+  for (const r of routing) {
+    if (r.stage !== "request" || r.purpose === CLASSIFIER_PURPOSE) continue;
+    if (typeof r.requestId !== "string" || !served.has(r.requestId)) continue;
+    if (r.errorSource === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
+    const role = attributeRequest(r, r.provider, subAgentModels);
+    if (role === "main") {
+      servedMain = true;
+    } else if (role === "deviated" && actualPair === null && typeof r.requestedModel === "string" && r.requestedModel) {
+      const effort = typeof r.requestedEffort === "string" && r.requestedEffort ? r.requestedEffort : "none";
+      actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requestedModel}@${effort}` : `${r.requestedModel}@${effort}`;
+    }
+  }
+  return { actualPair, servedMain };
 }
 
 /**
@@ -136,12 +185,42 @@ function sessionEvidence(events, subAgentModels) {
   /** @type {Record<string, any>[]} */
   const routing = agentRecords("firewall.model_routing").map(record => ({ ...record, request_id: record.requestId, requested_model: record.requestedModel }));
   const usage = agentRecords("firewall.token_usage");
+  const rawReceipt =
+    events
+      .flatMap(event =>
+        isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)
+          ? [event.data]
+          : []
+      )
+      .at(-1) || null;
+  /** @type {Record<string, any> | null} */
+  const receipt = rawReceipt
+    ? {
+        ...rawReceipt,
+        explore_allowed: rawReceipt.explore_allowed ?? rawReceipt.exploreAllowed,
+        ...(isRecord(rawReceipt.concurrency) ? { concurrency: { ...rawReceipt.concurrency, in_flight: rawReceipt.concurrency.in_flight ?? rawReceipt.concurrency.inFlight } } : {}),
+      }
+    : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
+  const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
   // A verdict on a pair the records do not name cannot count for any pair.
   if (observation && !pair) observation = { outcome: "skip", reason: "unknown_evidence" };
-  return { observation, pair, cost: runCost(usage, routing, subAgentModels) };
+  const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
+  const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
+  const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
+  return {
+    observation,
+    pair,
+    cost: runCost(usage, routing, subAgentModels),
+    ...(actualPair ? { actualPair } : {}),
+    ...(receipt && servedMain ? { servedMain: true } : {}),
+    ...(receipt ? { receipt } : {}),
+    ...(selectionSource ? { selectionSource } : {}),
+    ...(fallbackReason ? { fallbackReason } : {}),
+    ...(fallbackTier ? { fallbackTier } : {}),
+  };
 }
 
 /** @param {unknown} data */
@@ -160,9 +239,7 @@ function pairName(selection) {
   const model = selection.wireModel;
   if (typeof provider !== "string" || !provider || typeof model !== "string" || !model) return null;
   const effort = typeof selection.selectedEffort === "string" && selection.selectedEffort ? selection.selectedEffort : "none";
-  // Own keys only: an inherited name such as `constructor` is an ordinary provider key.
-  const name = Object.hasOwn(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : provider;
-  return `${name}/${model}@${effort}`;
+  return `${mapProviderName(provider)}/${model}@${effort}`;
 }
 
 /** @param {unknown} value @returns {number | null} */
@@ -268,6 +345,12 @@ function readHistory(workspaceDir, workflow) {
   if (!isRecord(state) || state.v !== 2 || state.workflow !== workflow || !isRecord(state.scopes)) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version 2 routing history for ${workflow}`);
   }
+  if (
+    state.generation !== null &&
+    (!isRecord(state.generation) || typeof state.generation.hash !== "string" || !/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(state.generation.hash) || !Number.isSafeInteger(state.generation.since_run) || state.generation.since_run < 1)
+  ) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid generation fence`);
+  }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
   return { state, runs };
 }
@@ -319,212 +402,10 @@ async function checkoutHistoryBranch({ githubClient, owner, repo, branch, worksp
   throw new Error(`${ERR_API}: Could not check out ${branch}`);
 }
 
-/** A run's creation time in whole seconds, rounded up so `created: "<=..."` includes it, or null. */
+/** A run's creation time in whole seconds, or null. */
 function createdSecond(run) {
   const ms = typeof run?.created_at === "string" ? Date.parse(run.created_at) : NaN;
-  return Number.isFinite(ms) ? Math.ceil(ms / 1000) : null;
-}
-
-/**
- * What the floor search needs to know about one listed page.
- * @param {any[]} runs
- * @param {boolean} last whether the page ends the listing
- */
-function pageSummary(runs, last) {
-  let minNum = Infinity;
-  let maxNum = -Infinity;
-  let oldest = Infinity;
-  let newest = -Infinity;
-  let timed = true;
-  for (const run of runs) {
-    const second = createdSecond(run);
-    if (second === null) {
-      timed = false;
-    } else {
-      oldest = Math.min(oldest, second);
-      newest = Math.max(newest, second);
-    }
-    if (Number.isInteger(run?.run_number)) {
-      minNum = Math.min(minNum, run.run_number);
-      maxNum = Math.max(maxNum, run.run_number);
-    }
-  }
-  // Runs created in the same second are listed in any order, so the page's oldest second can
-  // continue on the next page. Every later run is older than the runs created after it.
-  let settled = Infinity;
-  for (const run of runs) {
-    if ((createdSecond(run) ?? -Infinity) > oldest && Number.isInteger(run?.run_number)) settled = Math.min(settled, run.run_number);
-  }
-  return { runs, last, full: runs.length === LIST_RUNS_PER_PAGE, timed, minNum, maxNum, oldest, newest, settled };
-}
-
-/** @param {any[]} runs */
-function uniqueRuns(runs) {
-  const seen = new Set();
-  return runs.filter(run => {
-    if (run?.id == null) return true;
-    if (seen.has(run.id)) return false;
-    seen.add(run.id);
-    return true;
-  });
-}
-
-/**
- * Read one newest-first run listing from the page holding `targetRunNumber` back up toward
- * `maxRunNumber`, within a bounded number of calls.
- *
- * GitHub Actions lists only the newest 1,000 runs that match a query (pages 1 to 10). When the
- * target is older, the search continues in a window of the runs created no later than the oldest
- * second on the previous window's page 10, and the walk back up re-reads each window in turn. A
- * page holds the floor when `total_count` shows it ends the listing, or when it is full, every run
- * on it has a creation time, and the runs created after its oldest second already reach the target.
- * Pages are read in order when the target can be among a window's readable pages, which also
- * covers the walk back up; otherwise the window's last readable page is read first, and the pages
- * in between are read in order when it is already past the target. A listing without
- * a consistent `total_count` and the expected rows on each page, or a search that runs out of
- * calls, fails closed.
- * @param {(page: number, created?: string) => Promise<any>} fetchPage
- * @param {number} targetRunNumber lowest run_number we must reach (inclusive)
- * @param {number} maxRunNumber highest run_number we need to verify (inclusive)
- * @returns {Promise<{items: any[], reachedFloor: boolean, maxVerified: number, reachedStart: boolean, reachedTop: boolean, contiguousPages: Array<{page: number, created: string | undefined, batch: any[], minNum: number, maxNum: number, reachedStart: boolean, timed: boolean, oldest: number, newest: number, settled: number}>}>}
- */
-async function fetchStreamWindow(fetchPage, targetRunNumber, maxRunNumber) {
-  /** @typedef {ReturnType<typeof pageSummary>} Page */
-  /** @typedef {{created: string | undefined, total: number | null, pages: Map<number, Page>, bottom: number}} RunWindow */
-  /** @type {RunWindow[]} */
-  const windows = [];
-  let calls = 0;
-
-  /** @param {RunWindow} win @param {number} page @returns {Promise<Page | null>} */
-  const load = async (win, page) => {
-    const cached = win.pages.get(page);
-    if (cached) return cached;
-    if (calls >= MAX_LIST_CALLS) return null;
-    calls += 1;
-    const data = (await fetchPage(page, win.created))?.data;
-    const runs = data?.workflow_runs;
-    const total = data?.total_count;
-    // Changing counts can move a run onto a page we already cached. Retry on a later save.
-    if (!Array.isArray(runs) || !Number.isSafeInteger(total) || total < 0 || (win.total !== null && total !== win.total)) return null;
-    const remaining = total - (page - 1) * LIST_RUNS_PER_PAGE;
-    if (runs.length !== Math.min(LIST_RUNS_PER_PAGE, remaining)) return null;
-    win.total = total;
-    const entry = pageSummary(runs, runs.length === remaining);
-    win.pages.set(page, entry);
-    return entry;
-  };
-  /** @param {Page} entry */
-  const holdsFloor = entry => entry.last || (entry.full && entry.timed && entry.settled <= targetRunNumber);
-  const fail = () => ({
-    items: uniqueRuns(windows.flatMap(win => [...win.pages.values()].flatMap(entry => entry.runs))),
-    reachedFloor: false,
-    maxVerified: targetRunNumber - 1,
-    reachedStart: false,
-    reachedTop: false,
-    contiguousPages: [],
-  });
-
-  /** @type {number | null} */
-  let cutoff = null;
-  let floorPage = 1;
-  for (;;) {
-    if (calls >= MAX_SEARCH_CALLS) return fail();
-    /** @type {RunWindow} */
-    const win = { created: cutoff === null ? undefined : `<=${new Date(cutoff * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")}`, total: null, pages: new Map(), bottom: 0 };
-    windows.push(win);
-    const first = await load(win, 1);
-    // A listing without total_count cannot show where it ends, and a later window repeats at least
-    // the runs from the second it was cut at.
-    if (!first || win.total === null || (windows.length > 1 && first.runs.length === 0)) return fail();
-    const lastPage = Math.min(MAX_LIST_PAGE, Math.ceil(win.total / LIST_RUNS_PER_PAGE));
-    // Run numbers are unique, so a target this far below page 1 is likely past the readable pages.
-    let jump = first.minNum - targetRunNumber > (lastPage - 1) * LIST_RUNS_PER_PAGE;
-    let page = 1;
-    let entry = first;
-    while (!holdsFloor(entry) && entry.full && page < lastPage) {
-      page = jump ? lastPage : page + 1;
-      const next = await load(win, page);
-      if (!next) return fail();
-      entry = next;
-      if (jump && entry.maxNum < targetRunNumber) {
-        // Look for a nearer floor, unless we already have one and cannot afford all the skipped pages.
-        if (holdsFloor(entry) && calls + lastPage - 2 > MAX_LIST_CALLS) break;
-        jump = false;
-        page = 1;
-        entry = first;
-      }
-    }
-    if (holdsFloor(entry)) {
-      floorPage = page;
-      break;
-    }
-    if (!entry.full || !entry.timed || page !== MAX_LIST_PAGE || (cutoff !== null && entry.oldest >= cutoff)) return fail();
-    win.bottom = page;
-    cutoff = entry.oldest;
-  }
-
-  /** @type {Array<{page: number, created: string | undefined, entry: Page}>} */
-  const walked = [];
-  /** @param {typeof walked} entries */
-  const toContiguousPages = entries =>
-    [...entries]
-      .reverse()
-      .filter(({ entry }) => entry.runs.length > 0)
-      .map(({ page: pageNum, created, entry }) => ({
-        page: pageNum,
-        created,
-        batch: entry.runs,
-        minNum: entry.minNum,
-        maxNum: entry.maxNum,
-        reachedStart: entry.last,
-        timed: entry.timed,
-        oldest: entry.oldest,
-        newest: entry.newest,
-        settled: entry.settled,
-      }));
-  let w = windows.length - 1;
-  let page = floorPage;
-  for (;;) {
-    const win = windows[w];
-    if (!win.pages.has(page) && calls >= MAX_LIST_CALLS) break;
-    const entry = await load(win, page);
-    // Every page above the floor is full unless the listing lost runs between calls.
-    if (!entry || (walked.length > 0 && !entry.full)) return fail();
-    walked.push({ page, created: win.created, entry });
-    if (page > 1) {
-      page -= 1;
-    } else if (w > 0) {
-      w -= 1;
-      page = windows[w].bottom;
-    } else {
-      return {
-        items: uniqueRuns(walked.flatMap(e => e.entry.runs)),
-        reachedFloor: true,
-        maxVerified: maxRunNumber,
-        reachedStart: walked[0]?.entry.last === true,
-        reachedTop: true,
-        contiguousPages: toContiguousPages(walked),
-      };
-    }
-  }
-
-  // The unread page above can still hold runs created in the newest second read, so only runs
-  // created before it are verified.
-  const newest = walked[walked.length - 1].entry.newest;
-  const items = uniqueRuns(walked.flatMap(e => e.entry.runs));
-  let maxVerified = -Infinity;
-  for (const run of items) {
-    if ((createdSecond(run) ?? Infinity) < newest && Number.isInteger(run.run_number)) maxVerified = Math.max(maxVerified, run.run_number);
-  }
-  if (maxVerified < targetRunNumber) return fail();
-  return {
-    items,
-    reachedFloor: true,
-    maxVerified: Math.min(maxRunNumber, maxVerified),
-    reachedStart: walked[0]?.entry.last === true,
-    reachedTop: false,
-    contiguousPages: toContiguousPages(walked),
-  };
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
 /**
@@ -550,9 +431,9 @@ function indexRuns(items, reachedStart) {
 }
 
 /**
- * Inspect whether `indexed` brackets an absent `[startNum, endNum]` range with a higher listed
- * neighbour strictly older than `RECENT_GAP_MS` (5 minutes), returning the neighbours' creation
- * seconds when confirmed or `null` otherwise.
+ * Inspect whether `indexed` brackets both sides of an absent `[startNum, endNum]` range with a
+ * higher listed neighbour strictly older than `RECENT_GAP_MS` (5 minutes), returning both
+ * neighbours' creation seconds when confirmed or `null` otherwise.
  * @param {ReturnType<typeof indexRuns>} indexed
  * @param {number} startNum
  * @param {number} endNum
@@ -560,41 +441,26 @@ function indexRuns(items, reachedStart) {
  * @returns {{ higherSec: number, lowerSec: number | null } | null}
  */
 function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
-  if (!indexed || indexed.sorted.length === 0) return null;
-  if (!indexed.reachedStart && !(indexed.minNum < startNum)) return null;
+  if (!indexed || indexed.sorted.length === 0 || !(indexed.minNum < startNum)) return null;
   const higherIdx = indexed.sorted.findIndex(item => item.run_number > endNum);
-  if (higherIdx === -1) return null;
-  const lower = higherIdx > 0 ? indexed.sorted[higherIdx - 1] : null;
-  if (lower && lower.run_number >= startNum) return null;
+  if (higherIdx <= 0) return null;
+  const lower = indexed.sorted[higherIdx - 1];
+  if (lower.run_number >= startNum) return null;
   const higher = indexed.sorted[higherIdx];
   const neighbourCreatedMs = Date.parse(higher.created_at);
   if (!Number.isFinite(neighbourCreatedMs) || nowMs - neighbourCreatedMs <= RECENT_GAP_MS) return null;
   const higherSec = createdSecond(higher);
   if (higherSec === null) return null;
-  return { higherSec, lowerSec: lower ? createdSecond(lower) : null };
+  return { higherSec, lowerSec: createdSecond(lower) };
 }
 
 /**
- * Whether a verified unfiltered scan already covered both sides of `num` without an open
- * same-second tie at its edges.
- * @param {(ReturnType<typeof indexRuns> & { reachedFloor: boolean, reachedTop: boolean, maxVerified: number, bottomTimed: boolean, settledFloor: number }) | null} scan
- * @param {number} num
- */
-function scanCoversNumber(scan, num) {
-  if (!scan || !scan.reachedFloor || scan.sorted.length === 0) return false;
-  const lowerCovered = scan.reachedStart || (scan.bottomTimed && scan.settledFloor < num);
-  const upperCovered = scan.reachedTop ? scan.maxNum > num : scan.maxVerified > num;
-  return lowerCovered && upperCovered;
-}
-
-/**
- * An unseen gap `[startNum, endNum]` is confirmed deleted only when a single atomic page brackets
- * both sides, its higher listed neighbour is older than `RECENT_GAP_MS`, and neither neighbour sits
- * on an open same-second page edge where tied runs could spill onto an adjacent page or across a
- * `created` window cutoff.
+ * An unseen gap `[startNum, endNum]` is confirmed deleted only when a single atomic unfiltered
+ * page brackets both sides, its higher listed neighbour is older than `RECENT_GAP_MS`, and neither
+ * neighbour sits on an open same-second page edge where tied runs could spill onto an adjacent page.
  * @param {number} startNum
  * @param {number} endNum
- * @param {Array<ReturnType<typeof indexRuns> & { page: number, created: string | undefined, timed: boolean, oldest: number, newest: number }>} atomicPages
+ * @param {Array<ReturnType<typeof indexRuns> & { page: number, timed: boolean, oldest: number, newest: number }>} atomicPages
  * @param {number} nowMs
  */
 function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
@@ -603,79 +469,10 @@ function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
     if (!gap) continue;
     const bottomSafe = page.reachedStart || (page.timed && gap.higherSec > page.oldest && gap.lowerSec !== null && gap.lowerSec > page.oldest);
     if (!bottomSafe) continue;
-    const topSafe = (!page.created && page.page === 1) || (page.timed && gap.higherSec < page.newest && (gap.lowerSec === null || gap.lowerSec < page.newest));
+    const topSafe = page.page === 1 || (page.timed && gap.higherSec < page.newest && (gap.lowerSec === null || gap.lowerSec < page.newest));
     if (topSafe) return true;
   }
   return false;
-}
-
-/**
- * Choose an unfiltered `(perPage, page)` window (with `perPage < LIST_RUNS_PER_PAGE`) that places
- * 0-based `boundaryIndex` near the center of one atomic page, giving ~33-49 rows of overlap on
- * both sides without any timestamp filtering.
- * @param {number} boundaryIndex
- */
-function overlappingPageParams(boundaryIndex) {
-  let bestPerPage = 67;
-  let bestPage = Math.floor(boundaryIndex / bestPerPage) + 1;
-  let bestMargin = -1;
-  for (let perPage = 50; perPage < LIST_RUNS_PER_PAGE; perPage++) {
-    const page = Math.floor(boundaryIndex / perPage) + 1;
-    const start = (page - 1) * perPage;
-    const end = page * perPage - 1;
-    const margin = Math.min(boundaryIndex - start, end - boundaryIndex);
-    if (margin > bestMargin) {
-      bestMargin = margin;
-      bestPerPage = perPage;
-      bestPage = page;
-    }
-  }
-  return { perPage: bestPerPage, page: bestPage };
-}
-
-/**
- * Find the page boundary straddled by an older-than-window gap `[startNum, endNum]` across
- * verified unfiltered scans (either a non-overlapping numeric gap or a same-second/edge tie,
- * within one window or across a `created` window cutoff), returning the single-page query params
- * needed to observe both sides atomically.
- * @param {number} startNum
- * @param {number} endNum
- * @param {Array<ReturnType<typeof indexRuns> & { reachedFloor: boolean, contiguousPages: Array<{ page: number, created: string | undefined, batch: any[], minNum: number, maxNum: number, reachedStart: boolean, timed: boolean, oldest: number, newest: number }> }>} scans
- * @param {number} nowMs
- * @returns {{ created: string | undefined, perPage: number, page: number } | null}
- */
-function findOldBoundaryGap(startNum, endNum, scans, nowMs) {
-  for (const scan of scans) {
-    if (!scan?.reachedFloor) continue;
-    const gap = oldGapNeighbours(scan, startNum, endNum, nowMs);
-    if (!gap) continue;
-    for (let i = 0; i < scan.contiguousPages.length - 1; i++) {
-      const newer = scan.contiguousPages[i];
-      const older = scan.contiguousPages[i + 1];
-      const numericGap = older.maxNum < startNum && endNum < newer.minNum;
-      const bottomEdge = newer.timed && !newer.reachedStart && (gap.higherSec === newer.oldest || gap.lowerSec === newer.oldest);
-      const topEdge = older.timed && (gap.higherSec === older.newest || gap.lowerSec === older.newest);
-      if (!numericGap && !bottomEdge && !topEdge) continue;
-      if (newer.created === older.created) {
-        return { created: newer.created, ...overlappingPageParams(newer.page * LIST_RUNS_PER_PAGE) };
-      }
-      // Cross-window boundary: anchor one page-1 created query just above newer.oldest so both
-      // sides of the cutoff appear strictly inside one atomic page.
-      let anchorSec = Infinity;
-      for (const run of newer.batch) {
-        const sec = createdSecond(run);
-        if (sec !== null && sec > newer.oldest && sec < anchorSec) anchorSec = sec;
-      }
-      if (Number.isFinite(anchorSec)) {
-        return { created: `<=${new Date(anchorSec * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")}`, perPage: LIST_RUNS_PER_PAGE, page: 1 };
-      }
-    }
-    const lastPage = scan.contiguousPages.at(-1);
-    if (scan.reachedStart && lastPage && !lastPage.reachedStart && endNum < lastPage.minNum) {
-      return { created: lastPage.created, ...overlappingPageParams(lastPage.page * LIST_RUNS_PER_PAGE) };
-    }
-  }
-  return null;
 }
 
 /**
@@ -699,20 +496,22 @@ async function readRunGeneration({ githubClient, owner, repo, workflowPath, ref 
 }
 
 /**
- * Completed runs on the newest pages that the history may need to charge because their own save
- * never landed (contract 5): first attempts strictly earlier than `runNumber` whose definition
- * comes from the default branch, judged by their first attempt, not yet reconciled
- * (`run_number > floor` or in `unresolved_runs`) and not yet written. Runs that
- * `pull_request_target` started are listed under the pull request's branch, so they come from a
- * second page. Streams use bounded chunked pagination to reach back to the previous floor without
- * stalling across large gaps, ambiguous gaps are corroborated against an unfiltered run listing,
- * and missing tracked `unresolved_runs` with persisted run IDs fall back to direct `getWorkflowRun`
- * lookups so long-running obligations can always be settled.
- * @param {{githubClient: any, owner: string, repo: string, workflowFile: string, workflowPath?: string, defaultBranch: string, runId: string, runNumber: number, state: HistoryState, runs: any[], generation: string, inspectionBudget?: {remaining: number}}} options
+ * Reconcile earlier eligible first attempts whose own save never landed (contract 5) using at most
+ * 2 unfiltered `listWorkflowRuns` pages per invocation.
+ *
+ * - Empty history (`state.generation === null`): returns immediately with 0 REST calls so the first
+ *   writer establishes `reconciled_through = runNumber`.
+ * - Sequential runs (`runNumber <= floor + 1` and no pending `unresolved_runs`): returns immediately
+ *   with 0 REST calls.
+ * - Gaps or pending obligations: fetches 1 to 2 unfiltered pages (covering default-branch,
+ *   `pull_request_target`, and ineligible runs together), inspects jobs only for eligible non-success
+ *   runs, and fails closed (`verified: false`) when the gap exceeds 200 runs or the 2-call budget is
+ *   exhausted.
+ * @param {{githubClient: any, owner: string, repo: string, workflowFile: string, workflowPath?: string, defaultBranch: string, runId: string, runNumber: number, state: HistoryState, runs: any[], generation: string, listBudget?: {remaining: number}}} options
  * @returns {Promise<{listing: any[], reconciliation: import("./routing_history.cjs").ReconciliationCoverage}>}
  */
-async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath = "", defaultBranch, runId, runNumber, state, runs, generation, inspectionBudget = { remaining: MAX_EARLY_INSPECTION_REQUESTS } }) {
-  if (runNumber <= state.reset_after_run + 1 || (state.generation && state.generation.hash !== generation && runNumber <= state.generation.since_run)) {
+async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath = "", defaultBranch, runId, runNumber, state, runs, generation, listBudget = { remaining: MAX_LIST_CALLS } }) {
+  if (state.generation === null || runNumber <= state.reset_after_run + 1 || (state.generation.hash !== generation && runNumber <= state.generation.since_run)) {
     return { listing: [], reconciliation: { verified: true, unresolved: [], resolved: [] } };
   }
 
@@ -720,255 +519,109 @@ async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath 
   const legacyFloor = legacyReconciliationFloor(state, runs);
   const baseReconciled = typeof state.reconciled_through === "number" ? state.reconciled_through : legacyFloor;
   const floor = Math.max(baseReconciled, state.reset_after_run || 0);
-  const firstWrite = state.generation ? (state.first_write_run ?? 0) : runNumber;
   // Leave tracked unresolved runs at or above this writer's number for a later writer to handle.
   const prevUnresolved = new Set((Array.isArray(state.unresolved_runs) ? state.unresolved_runs : []).filter(n => Number.isInteger(n) && n > state.reset_after_run && n < runNumber));
-  const storedUnresolvedIds = state.unresolved_run_ids && typeof state.unresolved_run_ids === "object" ? state.unresolved_run_ids : {};
   const written = new Set(runs.map(line => line.run));
   const writtenNumbers = new Set(runs.map(line => line.number));
   writtenNumbers.add(runNumber);
 
-  const upperNeeded = Math.max(floor, runNumber - 1);
-  /** @param {Record<string, string>} filter */
-  const listPages = filter => (/** @type {number} */ page, /** @type {string | undefined} */ created) =>
-    githubClient.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: workflowFile, ...filter, per_page: LIST_RUNS_PER_PAGE, page, ...(created ? { created } : {}) });
-  const [defaultStream, prtStream] = await Promise.all([fetchStreamWindow(listPages({ branch: defaultBranch }), floor + 1, upperNeeded), fetchStreamWindow(listPages({ event: "pull_request_target" }), floor + 1, upperNeeded)]);
+  // Advance past contiguous runs already recorded in runs.jsonl (e.g. upgrading a legacy state).
+  let scanFloor = floor;
+  while (scanFloor + 1 < runNumber && writtenNumbers.has(scanFloor + 1)) scanFloor += 1;
 
-  let verified = defaultStream.reachedFloor && prtStream.reachedFloor;
-  let verifiedUpper = verified ? Math.min(upperNeeded, defaultStream.maxVerified, prtStream.maxVerified) : floor;
-  if (verified && runNumber > floor + 1 && verifiedUpper <= floor) verified = false;
+  if (runNumber <= scanFloor + 1 && prevUnresolved.size === 0) {
+    return { listing: [], reconciliation: { verified: true, unresolved: [], resolved: [] } };
+  }
+
+  const needsInterval = runNumber > scanFloor + 1;
+  /** @param {any[]} page1Runs */
+  const needsPage2 = page1Runs => {
+    const settled = settledMinRunNumber(page1Runs);
+    if (needsInterval && settled > scanFloor) return true;
+    if (prevUnresolved.size === 0) return false;
+    const page1Nums = new Set(page1Runs.map(r => r.run_number));
+    return [...prevUnresolved].some(n => !page1Nums.has(n) && !(settled < n));
+  };
+
+  const fetched = await fetchRecentWorkflowRuns({
+    githubClient,
+    owner,
+    repo,
+    workflowFile,
+    needsPage2,
+    budget: listBudget,
+  });
+  if (fetched.page2Error !== undefined) {
+    core.warning(`Could not list page 2 of earlier runs: ${getErrorMessage(fetched.page2Error)}`);
+  }
+  if (fetched.pages.length === 0) {
+    return { listing: [], reconciliation: { verified: false } };
+  }
 
   /** @type {Map<number, any>} */
   const eligibleByNumber = new Map();
   /** @type {Set<number>} */
   const ineligibleNumbers = new Set();
-  /** @param {any[]} items */
-  const ingestRuns = items => {
-    for (const run of items) {
-      const num = run.run_number;
-      if (!Number.isInteger(num) || num <= state.reset_after_run || num >= runNumber) continue;
-      if (!isEligibleRun(run, defaultBranch)) {
-        ineligibleNumbers.add(num);
-        continue;
-      }
-      if (!eligibleByNumber.has(num)) eligibleByNumber.set(num, run);
+  for (const run of fetched.runs) {
+    const num = run.run_number;
+    if (!Number.isInteger(num) || num <= state.reset_after_run || num >= runNumber) continue;
+    if (!isEligibleRun(run, defaultBranch)) {
+      ineligibleNumbers.add(num);
+      continue;
     }
-  };
-  ingestRuns([...defaultStream.items, ...prtStream.items]);
-
-  const missingUnresolved = [...prevUnresolved].filter(num => !writtenNumbers.has(num) && !eligibleByNumber.has(num) && !ineligibleNumbers.has(num));
-  const expectedIntervalCount = verified ? Math.max(0, verifiedUpper - floor) : 0;
-  /** @type {Set<number>} */
-  const knownInInterval = new Set();
-  if (verified && expectedIntervalCount > 0) {
-    for (const num of writtenNumbers) if (num > floor && num <= verifiedUpper) knownInInterval.add(num);
-    for (const num of eligibleByNumber.keys()) if (num > floor && num <= verifiedUpper) knownInInterval.add(num);
-    for (const num of ineligibleNumbers) if (num > floor && num <= verifiedUpper) knownInInterval.add(num);
+    if (!eligibleByNumber.has(num)) eligibleByNumber.set(num, run);
   }
-  const hasIntervalGap = verified && knownInInterval.size < expectedIntervalCount;
 
+  const upperNeeded = runNumber - 1;
+  /** @type {Set<number>} */
+  const coveredInInterval = new Set();
+  if (needsInterval) {
+    for (const num of writtenNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+    for (const num of eligibleByNumber.keys()) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+    for (const num of ineligibleNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+  }
+  const intervalComplete = needsInterval && coveredInInterval.size === upperNeeded - scanFloor;
+
+  let verified = fetched.pagesVerified;
+  if (verified && needsInterval && !fetched.reachesStart && !intervalComplete && settledMinRunNumber(fetched.runs) > scanFloor) {
+    verified = false;
+  }
+
+  const atomicPages = fetched.pages
+    .filter(p => p.valid && p.runs.length > 0)
+    .map(p => {
+      let oldest = Infinity;
+      let newest = -Infinity;
+      let timed = true;
+      for (const run of p.runs) {
+        const sec = createdSecond(run);
+        if (sec === null) {
+          timed = false;
+        } else {
+          if (sec < oldest) oldest = sec;
+          if (sec > newest) newest = sec;
+        }
+      }
+      return { ...indexRuns(p.runs, p.reachesStart), page: p.page, timed, oldest, newest };
+    });
+
+  let reconciliationCeiling = verified ? runNumber : floor;
   /** @type {number[]} */
   const unresolvedGaps = [];
-  /** @type {Array<ReturnType<typeof indexRuns> & { reachedFloor: boolean, reachedTop: boolean, maxVerified: number, bottomTimed: boolean, settledFloor: number, contiguousPages: Array<{ page: number, created: string | undefined, batch: any[], minNum: number, maxNum: number, reachedStart: boolean, timed: boolean, oldest: number, newest: number, settled: number }> }>} */
-  const unfilteredScans = [];
-  /** @type {Array<ReturnType<typeof indexRuns> & { page: number, created: string | undefined, timed: boolean, oldest: number, newest: number }>} */
-  const atomicPages = [];
-  /** @type {Set<string>} */
-  const checkedBoundaries = new Set();
-  let boundaryChecks = 0;
-
-  /** @param {Awaited<ReturnType<typeof fetchStreamWindow>>} stream */
-  const recordUnfilteredStream = stream => {
-    const oldestPage = stream.contiguousPages.at(-1);
-    const scan = {
-      ...indexRuns(stream.items, stream.reachedStart),
-      reachedFloor: stream.reachedFloor,
-      reachedTop: stream.reachedTop,
-      maxVerified: stream.maxVerified,
-      bottomTimed: oldestPage?.timed === true,
-      settledFloor: oldestPage ? oldestPage.settled : Infinity,
-      contiguousPages: stream.contiguousPages,
-    };
-    unfilteredScans.push(scan);
-    for (const page of stream.contiguousPages) {
-      atomicPages.push({
-        ...indexRuns(page.batch, page.reachedStart),
-        page: page.page,
-        created: page.created,
-        timed: page.timed,
-        oldest: page.oldest,
-        newest: page.newest,
-      });
-    }
-    ingestRuns(stream.items);
-    return scan;
-  };
-
-  /**
-   * When an older-than-window gap straddles a page boundary across separate paginated requests,
-   * issue a bounded overlapping request within the same window using a staggered `per_page` so
-   * both sides are observed atomically (recovering any shift-hidden run or confirming true deletion).
-   * @param {number} startNum
-   * @param {number} endNum
-   */
-  const verifyBoundaryGap = async (startNum, endNum) => {
-    if (isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs)) return;
-    if (boundaryChecks >= MAX_BOUNDARY_CHECKS) return;
-    const boundary = findOldBoundaryGap(startNum, endNum, unfilteredScans, nowMs);
-    if (!boundary) return;
-    const { created, perPage, page } = boundary;
-    const boundaryKey = `${created || ""}:${perPage}:${page}`;
-    if (checkedBoundaries.has(boundaryKey)) return;
-    checkedBoundaries.add(boundaryKey);
-    boundaryChecks += 1;
-    let response;
-    try {
-      response = await githubClient.rest.actions.listWorkflowRuns({
-        owner,
-        repo,
-        workflow_id: workflowFile,
-        ...(created ? { created } : {}),
-        per_page: perPage,
-        page,
-      });
-    } catch (error) {
-      // Leave unconfirmed boundary gaps unresolved on transient API errors.
-      core.warning(`Could not verify boundary gap ${startNum}-${endNum}: ${getErrorMessage(error)}`);
-      return;
-    }
-    const batch = response?.data?.workflow_runs;
-    const totalCount = response?.data?.total_count;
-    if (!Array.isArray(batch) || !Number.isSafeInteger(totalCount) || totalCount < 0) return;
-    const remaining = totalCount - (page - 1) * perPage;
-    if (remaining <= 0 || batch.length !== Math.min(perPage, remaining)) return;
-    const summary = pageSummary(batch, batch.length === remaining);
-    atomicPages.push({
-      ...indexRuns(batch, summary.last),
-      page,
-      created,
-      timed: summary.timed,
-      oldest: summary.oldest,
-      newest: summary.newest,
-    });
-    ingestRuns(batch);
-  };
-
-  /** @type {(ReturnType<typeof indexRuns> & { reachedFloor: boolean, reachedTop: boolean, maxVerified: number, bottomTimed: boolean, settledFloor: number }) | null} */
-  let intervalUnfilteredScan = null;
-  let needsIntervalGapFinalization = false;
-  if (hasIntervalGap) {
-    const sortedKnown = [...knownInInterval].sort((a, b) => a - b);
-    let earliestGap = floor + 1;
-    for (const num of sortedKnown) {
-      if (num > earliestGap) break;
-      earliestGap = num + 1;
-    }
-    const unfilteredStream = await fetchStreamWindow(listPages({}), earliestGap, verifiedUpper);
-    intervalUnfilteredScan = recordUnfilteredStream(unfilteredStream);
-    if (!unfilteredStream.reachedFloor) {
-      verified = false;
-    } else {
-      verifiedUpper = Math.min(verifiedUpper, unfilteredStream.maxVerified);
-      if (runNumber > floor + 1 && verifiedUpper <= floor) {
-        verified = false;
-      } else {
-        needsIntervalGapFinalization = true;
-      }
-    }
-  }
-
-  /** @type {Set<number>} */
-  const resolved = new Set();
-  /** @type {number | undefined} */
-  let nextLookupCursor;
-  // Resolve tracked unresolved runs that fell past the listing windows via bounded direct run-ID lookups,
-  // advancing a persisted run-number cursor across saves so every tracked ID gets checked without resonance.
-  const stillMissingUnresolved = missingUnresolved.filter(num => !eligibleByNumber.has(num) && !ineligibleNumbers.has(num));
-  const lookupCandidates = stillMissingUnresolved.filter(num => Boolean(storedUnresolvedIds[String(num)])).sort((a, b) => a - b);
-  if (lookupCandidates.length > 0 && typeof githubClient?.rest?.actions?.getWorkflowRun === "function") {
-    const prevCursor = typeof state.unresolved_lookup_cursor === "number" && Number.isInteger(state.unresolved_lookup_cursor) && state.unresolved_lookup_cursor > 0 ? state.unresolved_lookup_cursor : 0;
-    const firstAfterCursor = lookupCandidates.findIndex(num => num > prevCursor);
-    const startIndex = firstAfterCursor === -1 ? 0 : firstAfterCursor;
-    const countToCheck = Math.min(MAX_DIRECT_UNRESOLVED_LOOKUPS, lookupCandidates.length);
-    for (let i = 0; i < countToCheck; i++) {
-      const num = lookupCandidates[(startIndex + i) % lookupCandidates.length];
-      nextLookupCursor = num;
-      const storedId = storedUnresolvedIds[String(num)];
-      try {
-        const { data: run } = await githubClient.rest.actions.getWorkflowRun({ owner, repo, run_id: Number(storedId) || storedId });
-        if (run && Number.isInteger(run.run_number)) {
-          if (!isEligibleRun(run, defaultBranch)) {
-            ineligibleNumbers.add(num);
-          } else {
-            eligibleByNumber.set(num, run);
-          }
-        }
-      } catch (error) {
-        // A confirmed 404 proves the tracked run was deleted; any other error leaves it unresolved.
-        if (/** @type {any} */ error?.status === 404) resolved.add(num);
-      }
-    }
-  }
-
-  // Give ID-less unresolved runs independent unfiltered scan coverage whenever they were not already
-  // covered by the interval-gap unfiltered scan. Isolate failures locally so an API error on a deep
-  // page does not discard completed direct-ID lookups, cursor rotation, or verified interval coverage.
-  const unindexedMissing = stillMissingUnresolved.filter(num => !eligibleByNumber.has(num) && !ineligibleNumbers.has(num) && !resolved.has(num) && !storedUnresolvedIds[String(num)]);
-  const uncoveredUnindexed = unindexedMissing.filter(num => !scanCoversNumber(intervalUnfilteredScan, num));
-  if (uncoveredUnindexed.length > 0) {
-    try {
-      const minTarget = Math.min(...uncoveredUnindexed);
-      const unfilteredStream = await fetchStreamWindow(listPages({}), minTarget, upperNeeded);
-      recordUnfilteredStream(unfilteredStream);
-      // If the oldest uncovered obligation exceeds the search budget, retry once against the newest
-      // remaining uncovered obligation so an unreachable ancient entry cannot starve newer ones.
-      if (!unfilteredStream.reachedFloor && uncoveredUnindexed.length > 1) {
-        const remaining = uncoveredUnindexed.filter(num => num !== minTarget && !eligibleByNumber.has(num) && !ineligibleNumbers.has(num) && !resolved.has(num));
-        if (remaining.length > 0) {
-          const fallbackStream = await fetchStreamWindow(listPages({}), Math.max(...remaining), upperNeeded);
-          recordUnfilteredStream(fallbackStream);
-        }
-      }
-    } catch (error) {
-      core.warning(`Could not scan unfiltered runs for ID-less unresolved obligations: ${getErrorMessage(error)}`);
-    }
-  }
-
-  /** @returns {Array<[number, number]>} */
-  const intervalGaps = () => {
-    /** @type {Set<number>} */
-    const covered = new Set();
-    for (const num of writtenNumbers) if (num > floor && num <= verifiedUpper) covered.add(num);
-    for (const num of eligibleByNumber.keys()) if (num > floor && num <= verifiedUpper) covered.add(num);
-    for (const num of ineligibleNumbers) if (num > floor && num <= verifiedUpper) covered.add(num);
-    /** @type {Array<[number, number]>} */
-    const gaps = [];
-    let prev = floor;
-    for (const next of [...[...covered].sort((a, b) => a - b), verifiedUpper + 1]) {
-      if (prev + 1 <= next - 1) gaps.push([prev + 1, next - 1]);
+  if (verified && needsInterval && !intervalComplete) {
+    let prev = scanFloor;
+    for (const next of [...[...coveredInInterval].sort((a, b) => a - b), upperNeeded + 1]) {
+      const gapStart = prev + 1;
+      const gapEnd = next - 1;
       prev = next;
-    }
-    return gaps;
-  };
-
-  // Run bounded boundary checks after both unfiltered scans have been ingested so recovered runs
-  // (eligible or ineligible) are reflected before finalizing interval gaps and inspecting eligible runs.
-  if (needsIntervalGapFinalization) {
-    for (const [gapStart, gapEnd] of intervalGaps()) await verifyBoundaryGap(gapStart, gapEnd);
-  }
-  for (const num of unindexedMissing) {
-    if (eligibleByNumber.has(num) || ineligibleNumbers.has(num) || resolved.has(num)) continue;
-    await verifyBoundaryGap(num, num);
-  }
-  if (needsIntervalGapFinalization) {
-    for (const [gapStart, gapEnd] of intervalGaps()) {
+      if (gapStart > gapEnd) continue;
       if (isConfirmedDeletedGap(gapStart, gapEnd, atomicPages, nowMs)) continue;
       if (unresolvedGaps.length + (gapEnd - gapStart + 1) > BOUNDS.unresolved_runs) {
         if (gapStart - 1 > floor) {
-          // Clamp verifiedUpper below the overflowing gap so already-verified earlier coverage still advances.
-          verifiedUpper = gapStart - 1;
+          reconciliationCeiling = gapStart - 1;
         } else {
           verified = false;
+          reconciliationCeiling = floor;
           unresolvedGaps.length = 0;
         }
         break;
@@ -977,34 +630,18 @@ async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath 
     }
   }
 
-  const effectiveSinceRun = state.generation?.hash === generation ? state.generation.since_run : runNumber;
-  const fullCatchUp = verified && (runNumber <= floor + 1 || verifiedUpper >= runNumber - 1);
-  let reconciliationCeiling = verified ? (fullCatchUp ? runNumber : verifiedUpper) : floor;
-  // If catch-up outlives the first writer's row, a failed job may already have committed an evicted row.
-  if (state.first_write_run && !writtenNumbers.has(state.first_write_run)) reconciliationCeiling = floor;
-  // Before the first known definition, require positive evidence, not a guessed deletion.
-  for (let n = floor + 1; n < firstWrite && n <= reconciliationCeiling; n++) {
-    if (!writtenNumbers.has(n) && !eligibleByNumber.has(n) && !ineligibleNumbers.has(n)) {
-      reconciliationCeiling = n - 1;
-      break;
-    }
-  }
+  const effectiveSinceRun = state.generation.hash === generation ? state.generation.since_run : runNumber;
   const listing = [];
   /** @type {Set<number>} */
   const unresolved = new Set(verified ? unresolvedGaps : []);
-  /** @type {Record<string, string>} */
-  const unresolvedIds = {};
-  const reserve = () => {
-    if (inspectionBudget.remaining === 0) throw new Error("Earlier run inspection budget exhausted");
-    inspectionBudget.remaining--;
-  };
+  /** @type {Set<number>} */
+  const resolved = new Set();
   /** @type {Map<string, string | null>} */
   const definitions = new Map();
   // A pull_request_target head SHA belongs to the PR, not the base commit that supplied the workflow.
-  const definitionOf = async (/** @type {any} */ run, /** @type {boolean} */ bounded) => {
+  const definitionOf = async (/** @type {any} */ run) => {
     if (run.event === "pull_request_target" || run.head_branch !== defaultBranch || typeof run.head_sha !== "string" || !run.head_sha) return null;
     if (!definitions.has(run.head_sha)) {
-      if (bounded) reserve();
       definitions.set(run.head_sha, await readRunGeneration({ githubClient, owner, repo, workflowPath, ref: run.head_sha }));
     }
     return definitions.get(run.head_sha);
@@ -1020,116 +657,61 @@ async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath 
       if (isTrackedUnresolved) resolved.add(num);
       continue;
     }
-    const early = num > floor && num < firstWrite;
     try {
       let { status, conclusion } = run;
       // The listing describes the latest attempt. Only the first attempt can owe a save.
       if ((run.run_attempt || 1) > 1) {
-        if (early) reserve();
         const { data: firstAttempt } = await githubClient.rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: run.id, attempt_number: 1 });
         conclusion = firstAttempt.conclusion;
         status = firstAttempt.status ?? (conclusion ? "completed" : null);
       }
       if (status !== "completed") {
-        if (early) {
-          reconciliationCeiling = num - 1;
-          break;
-        }
         unresolved.add(num);
-        unresolvedIds[String(num)] = id;
         continue;
       }
       /** @type {import("./routing_history.cjs").ListedRun} */
       const listed = { id, number: num, conclusion: conclusion || "unknown" };
       let include = true;
       if (!isSavedConclusion(listed.conclusion)) {
-        if (early) reserve();
-        const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 }, (/** @type {any} */ page) => {
-          if (early && /<[^>]+>;\s*rel="next"/.test(page.headers.link || "")) reserve();
-          return page.data;
-        });
+        const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
         listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
         const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
-        // An established history records a zero-job startup failure as no_agent. Before its first
-        // writer, an empty job list cannot establish opt-in and proves no agent ran or owed a save.
-        // When jobs exist, nothing is owed by a run compiled while adaptive routing was off or for a
-        // dry run (both omit the history job), or by a run whose history job succeeded: it saved the
-        // run, or declined it, as for a pull request into another branch.
-        if ((early || jobs.length > 0) && (!writer || writer.conclusion === "success")) include = false;
+        // Nothing is owed by a run compiled while adaptive routing was off or for a dry run
+        // (both omit the history job), or by a run whose history job succeeded. A zero-job
+        // startup failure is recorded as no_agent.
+        if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
         if (include && listed.agent_ran && num <= effectiveSinceRun) {
-          const runGeneration = await definitionOf(run, early);
+          const runGeneration = await definitionOf(run);
           if (runGeneration) listed.generation = runGeneration;
         }
-        if (early && include && listed.agent_ran && !listed.generation) throw new Error("Cannot verify the earlier workflow definition");
       }
       if (include) listing.push(listed);
       if (isTrackedUnresolved) resolved.add(num);
     } catch (error) {
-      // Keep this run unresolved with its ID so a per-run API failure does not discard other
-      // resolved runs, verified interval coverage, or direct-lookup cursor progress.
+      // Keep this run unresolved so a per-run API failure does not discard other resolved runs or verified coverage.
       core.warning(`Could not inspect earlier run ${num} (${id}): ${getErrorMessage(error)}`);
-      if (early) {
-        reconciliationCeiling = num - 1;
-        break;
-      }
       unresolved.add(num);
-      unresolvedIds[String(num)] = id;
     }
   }
 
   for (const num of prevUnresolved) {
     if (eligibleByNumber.has(num) || resolved.has(num)) continue;
-    const storedId = storedUnresolvedIds[String(num)];
     if (writtenNumbers.has(num) || ineligibleNumbers.has(num)) {
       resolved.add(num);
-    } else if (!storedId && isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
+    } else if (isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
       // Expire confirmed old gap-only entries once a single atomic unfiltered page covering both sides shows them absent.
       resolved.add(num);
     } else {
-      // Retain tracked entries that have a run ID (pending direct 404/completion) or unconfirmed/recent gaps.
       unresolved.add(num);
-      if (storedId) unresolvedIds[String(num)] = storedId;
     }
   }
 
-  // Before charging a pre-history loss, rule out a later edit and rollback using this same listing.
-  const pending = listing.find(run => run.number > floor && run.number < firstWrite && run.agent_ran && run.generation === generation);
-  if (pending) {
-    const retained = new Map(runs.map(row => [row.number, row.generation]));
-    const listed = new Map(listing.map(run => [run.number, run]));
-    let lastEdit = 0;
-    let complete = runNumber >= Math.max(firstWrite, effectiveSinceRun) && reconciliationCeiling >= runNumber - 1;
-    // A late writer's listing ends at its own run, but later saved rows can already prove an edit.
-    const through = Math.max(runNumber - 1, state.last_run);
-    for (let n = pending.number + 1; complete && n <= through; n++) {
-      if (n === runNumber) continue;
-      if (ineligibleNumbers.has(n) && !eligibleByNumber.has(n)) continue;
-      const item = listed.get(n);
-      let hash = retained.get(n) || item?.generation;
-      if (!hash && eligibleByNumber.has(n)) {
-        try {
-          hash = await definitionOf(eligibleByNumber.get(n), true);
-        } catch (error) {
-          core.warning(`Could not verify the workflow definition at run ${n}: ${getErrorMessage(error)}`);
-        }
-      }
-      if (!hash) complete = false;
-      else {
-        if (item) item.generation = hash;
-        if (hash !== generation) lastEdit = n;
-      }
-    }
-    if (!complete) reconciliationCeiling = Math.min(reconciliationCeiling, pending.number - 1);
-    else for (const item of listing) if (item.agent_ran && item.number <= lastEdit) item.older_definition = true;
-  }
   return {
     listing,
     reconciliation: {
       verified,
       ...(verified && reconciliationCeiling < runNumber ? { ceiling: reconciliationCeiling } : {}),
       unresolved: [...unresolved].sort((a, b) => a - b),
-      ...(Object.keys(unresolvedIds).length > 0 ? { unresolved_ids: unresolvedIds } : {}),
-      ...(nextLookupCursor !== undefined ? { unresolved_lookup_cursor: nextLookupCursor } : {}),
       resolved: [...resolved].sort((a, b) => a - b),
     },
   };
@@ -1164,10 +746,15 @@ async function main(options = {}) {
   const config = readConfig(env);
   const { owner, repo } = ctx.repo;
   const runId = String(ctx.runId);
+  if (env.GH_AW_ROUTING_ENABLED === "false") {
+    core.info(`Not recording run ${runId} in the routing history: model routing was bypassed for this run`);
+    return;
+  }
   const attempt = Number(env.GITHUB_RUN_ATTEMPT || "1");
   const workflowRef = env.GITHUB_WORKFLOW_REF || "";
   const defaultBranch = ctx.payload?.repository?.default_branch || (await githubClient.rest.repos.get({ owner, repo })).data.default_branch;
-  const skipped = ineligibility({ attempt, workflowRef, defaultBranch });
+  const eventName = env.GITHUB_EVENT_NAME || ctx.eventName || "";
+  const skipped = ineligibility({ attempt, workflowRef, defaultBranch, eventName });
   if (skipped) {
     core.info(`Not recording run ${runId} in the routing history: ${skipped}`);
     return;
@@ -1184,13 +771,16 @@ async function main(options = {}) {
   const repoPrefix = `${owner}/${repo}/`;
   const workflowPath = workflowSpec.startsWith(repoPrefix) ? workflowSpec.slice(repoPrefix.length) : "";
   const run = { id: runId, number: Number(ctx.runNumber), attempt };
-  const inspectionBudget = { remaining: MAX_EARLY_INSPECTION_REQUESTS };
+  const listBudget = { remaining: MAX_LIST_CALLS };
   /** @type {any[]} */
   let recorded = [];
+  /** @type {string[]} */
+  let committedAnomalies = [];
   /** @param {{state: HistoryState, runs: any[]}} history */
   const record = async history => {
-    if (history.state.first_write_run === run.number || history.runs.some(entry => entry.run === runId)) {
+    if (history.runs.some(entry => entry.run === runId)) {
       recorded = [];
+      committedAnomalies = [];
       return false;
     }
     /** @type {any[]} */
@@ -1210,28 +800,62 @@ async function main(options = {}) {
         state: history.state,
         runs: history.runs,
         generation: config.generation,
-        inspectionBudget,
+        listBudget,
       }));
     } catch (error) {
       // Runs this save cannot charge stay unreconciled for the next save.
       core.warning(`Could not list earlier runs to charge unsaved ones: ${getErrorMessage(error)}`);
     }
-    const result = applyRun(history.state, history.runs, {
+    /** @type {Array<[string, string]>} */
+    const outcomeEvents = [];
+    const runEvidence = {
       workflow: config.workflow,
       run,
       at: timestamp(),
       generation: config.generation,
       mode: config.mode,
       scope: config.scope,
-      ...evidence,
-      receipt: null,
-      prepare: null,
+      observation: evidence.observation,
+      pair: evidence.pair,
+      cost: evidence.cost,
+      receipt: evidence.receipt ?? null,
+      prepare: config.prepare,
       listing,
       reconciliation,
-    });
+    };
+    const result = applyRun(history.state, history.runs, runEvidence, { events: outcomeEvents });
+    const ownLine = result.lines.find(entry => entry.run === runId);
+    const receipt = evidence.receipt ?? null;
+    if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
+      const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
+      const scopeRecord = result.state.scopes[config.scope];
+      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null) scopeRecord.last_live_role = scopeRecord.last_role;
+      if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
+        ownLine.reason = receipt.reason;
+        const cap = receipt.concurrency?.capacity;
+        if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) ownLine.capacity = cap;
+        if (scopeRecord) scopeRecord.last_reason = receipt.reason;
+      } else if (scopeRecord) {
+        delete scopeRecord.last_reason;
+      }
+    }
+    const anomalies = [];
+    if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
+    const unsavedCount = result.lines.filter(entry => entry.note === "unsaved").length;
+    if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
+    if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
+    const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
+    const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
+    if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
+    for (const [evPair, evKind] of outcomeEvents) anomalies.push(`${evPair} ${evKind}`);
     recorded = result.lines;
-    if (result.lines.length > 0) commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
-    return result.lines.length > 0;
+    if (result.lines.length > 0) {
+      committedAnomalies = anomalies;
+      commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
+      return true;
+    }
+    committedAnomalies = [];
+    return false;
   };
   if (!(await record(initial))) {
     core.info(`Run ${runId} is already in the routing history`);
@@ -1260,8 +884,60 @@ async function main(options = {}) {
   }
   const own = recorded.find(line => line.run === runId);
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
-  core.info(`Recorded run ${runId} in ${config.branch}: ${own?.pair ?? "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}`);
-  await core.summary.addRaw(`### Routing history\n\nRecorded run ${runId} in \`${config.branch}\` (${config.mode}): ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.\n`).write();
+  const anomalySuffix = committedAnomalies.length > 0 ? `; transitions/anomalies: ${committedAnomalies.join(", ")}` : "";
+  core.info(`Recorded run ${runId} in ${config.branch}: ${own?.pair ?? "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}${anomalySuffix}`);
+  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, mode: config.mode, own, evidence, config, anomalies: committedAnomalies })).write();
 }
 
-module.exports = { checkoutHistoryBranch, fetchStreamWindow, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, sessionEvidence };
+/**
+ * Render the Markdown run summary for `push_routing_history`.
+ * @param {{ runId: string, branch: string, mode: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
+ */
+function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalies }) {
+  const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
+  const lines = [`### Routing history`, ``, `Recorded run ${runId} in \`${branch}\` (${mode}): ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
+  const receipt = evidence.receipt;
+  const actualCredits = typeof evidence.cost?.credits === "number" ? `${evidence.cost.credits} actually spent` : null;
+  if (isRecord(receipt)) {
+    const details = [];
+    if (typeof receipt.ordinary === "string") details.push(`ordinary: \`${receipt.ordinary}\``);
+    if (typeof receipt.selected === "string") details.push(`selected: \`${receipt.selected}\``);
+    const observedPair = evidence.actualPair || (evidence.servedMain && own?.pair ? own.pair : null);
+    details.push(`actual: ${observedPair ? `\`${observedPair}\`` : "unknown"}`);
+    if (typeof receipt.would === "string" && receipt.would) details.push(`would: \`${receipt.would}\``);
+    if (typeof receipt.role === "string") details.push(`role: \`${receipt.role}\``);
+    if (typeof receipt.reason === "string") details.push(`reason: \`${receipt.reason}\``);
+    if (config.exploreReason) details.push(`explore: \`${config.exploreReason}\``);
+    if (details.length > 0) lines.push(``, details.join(", ") + ".");
+    if (receipt.reason === "all_suspended") {
+      lines.push(``, `> **Warning:** all eligible candidates are suspended (\`all_suspended\`). Every candidate failing usually indicates a workflow issue rather than a model regression.`);
+    } else if (receipt.reason === "selection_rejected") {
+      lines.push(``, `Routing learning selection was rejected by a per-model guard (\`selection_rejected\`); AWF served ordinary routing.`);
+    } else if (receipt.reason === "router_fallback") {
+      lines.push(``, `The router could not select a model (\`router_fallback\`); AWF served an eligible fallback pair${evidence.fallbackReason ? ` (${evidence.fallbackReason})` : ""}.`);
+    }
+    const costParts = isRecord(receipt.costs)
+      ? Object.entries(receipt.costs)
+          .filter(([, entry]) => isRecord(entry) && typeof entry.credits === "number" && (entry.basis === "measured" || entry.basis === "estimated"))
+          .map(([pair, entry]) => `\`${pair}\`: ${entry.basis} ${entry.credits} credits at selection`)
+      : [];
+    if (costParts.length > 0) {
+      lines.push(``, `Selection costs: ${costParts.join("; ")}${actualCredits ? `; ${actualCredits}` : ""}.`);
+    } else if (actualCredits) {
+      lines.push(``, `Actual bill: ${actualCredits}.`);
+    }
+  } else {
+    if (config.exploreReason) lines.push(``, `Prepare exploration: \`${config.exploreReason}\`.`);
+    if (evidence.actualPair) lines.push(``, `Actual observed pair: \`${evidence.actualPair}\`.`);
+    if (evidence.selectionSource === "fallback") {
+      lines.push(``, `Served by router fallback${evidence.fallbackReason ? ` (\`${evidence.fallbackReason}\`)` : ""}${evidence.fallbackTier ? ` in tier \`${evidence.fallbackTier}\`` : ""}.`);
+    }
+    if (actualCredits) lines.push(``, `Actual bill: ${actualCredits}.`);
+  }
+  if (anomalies.length > 0) {
+    lines.push(``, `Transitions and anomalies: ${anomalies.join("; ")}.`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+module.exports = { checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, sessionEvidence };

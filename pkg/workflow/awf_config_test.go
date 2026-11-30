@@ -2394,11 +2394,16 @@ func TestValidateAWFConfigJSON_ModelRoutingGate(t *testing.T) {
 func TestValidateAWFConfigJSON_RoutingEndpointsAndAdaptiveSummary(t *testing.T) {
 	base := `{"experimental":{"modelRouting":true},"apiProxy":{"routing":{"objective":{"goal":"cost","mode":"balanced"},"task":{"conversationFile":"/tmp/gh-aw/routing-conversation.json"},`
 	require.NoError(t, validateAWFConfigJSON(base+`"endpoints":["/responses","/chat/completions","/v1/messages"],"adaptiveSummaryFile":"/tmp/gh-aw/routing-summary.json"}}}`))
+	require.NoError(t, validateAWFConfigJSON(base+`"supportedEfforts":["none","minimal","low","medium","high","xhigh","max"],"allowNoEffort":false}}}`))
 	for _, fields := range []string{
 		`"endpoints":[]`,
 		`"endpoints":["/embeddings"]`,
 		`"endpoints":["/responses","/responses"]`,
 		`"adaptiveSummaryFile":""`,
+		`"supportedEfforts":[]`,
+		`"supportedEfforts":["off"]`,
+		`"supportedEfforts":["low","low"]`,
+		`"allowNoEffort":"false"`,
 	} {
 		t.Run(fields, func(t *testing.T) {
 			require.Error(t, validateAWFConfigJSON(base+fields+`}}}`))

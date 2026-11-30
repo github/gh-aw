@@ -409,12 +409,27 @@ describe("git simulator memory isolation", () => {
     }
     database.close();
     let fetched = false;
+    let globalsInitialized = false;
     let acceptedSignals;
     const requests = [];
+    const github = {};
+    const context = { repo: { owner: "github", repo: "gh-aw" } };
+    const exec = { exec: async (command, args) => requests.push([command, args]) };
+    const core = {};
+    const io = {};
+    const getOctokit = () => {};
     const mockRequire = name => {
+      if (name.endsWith("setup_globals.cjs"))
+        return {
+          setupGlobals: (...args) => {
+            expect(args).toEqual([core, github, context, exec, io, getOctokit]);
+            globalsInitialized = true;
+          },
+        };
       if (name.endsWith("create_ledger_projection.cjs"))
         return {
           main: async options => {
+            expect(globalsInitialized).toBe(true);
             expect(options.ledgerConfigs).toEqual([{ name: "git-simulator-lessons", type: "notes", max_record_kb: 4, max_segment_kb: 100, max_patch_kb: 16 }]);
             fetched = true;
             return [databasePath];
@@ -433,12 +448,15 @@ describe("git simulator memory isolation", () => {
       return require(name);
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    await new AsyncFunction("require", "process", "github", "context", "exec", script)(
+    await new AsyncFunction("require", "process", "github", "context", "exec", "core", "io", "getOctokit", script)(
       mockRequire,
       { env: { RUNNER_TEMP: path.join(root, "host-only"), GITHUB_WORKSPACE: workspace } },
-      {},
-      { repo: { owner: "github", repo: "gh-aw" } },
-      { exec: async (command, args) => requests.push([command, args]) }
+      github,
+      context,
+      exec,
+      core,
+      io,
+      getOctokit
     );
     expect(fetched).toBe(true);
     expect(fs.existsSync(databasePath)).toBe(false);

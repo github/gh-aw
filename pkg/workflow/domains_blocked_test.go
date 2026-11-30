@@ -93,6 +93,24 @@ func TestGetBlockedDomains(t *testing.T) {
 	}
 }
 
+func TestChromeBlockedDomainsPreserveLegacyCoverage(t *testing.T) {
+	network := &NetworkPermissions{Allowed: []string{"node"}, Blocked: []string{"chrome", "chrome"}}
+	allowed := GetAllowedDomains(network)
+	blocked := GetBlockedDomains(network)
+	assert.Contains(t, allowed, "storage.googleapis.com")
+	for _, host := range []string{"storage.googleapis.com", "generativelanguage.googleapis.com", "dl.google.com", "example.gvt1.com"} {
+		assert.Condition(t, func() bool {
+			for _, rule := range blocked {
+				if awfDomainAllowsHost(rule, host) {
+					return true
+				}
+			}
+			return false
+		}, "host %s must remain blocked", host)
+	}
+	assert.Equal(t, 1, strings.Count(formatBlockedDomains(network), "*.googleapis.com"))
+}
+
 // TestFormatBlockedDomains tests the formatBlockedDomains function
 func TestFormatBlockedDomains(t *testing.T) {
 	tests := []struct {

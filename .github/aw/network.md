@@ -81,7 +81,7 @@ Keywords expanding to curated domain lists:
 | `scala` | sbt / Scala | `repo.scala-sbt.org`, `repo1.maven.org` |
 | `zig` | Zig packages | `ziglang.org` |
 | `dev-tools` | CI/CD tools | Renovate, Codecov, shields.io, and other dev tooling |
-| `chrome` | Chrome / Chromium | `*.googleapis.com`, `*.gvt1.com` |
+| `chrome` | Chrome / Chromium | `accounts.google.com`, `android.clients.google.com`, `www.google.com`, `content-autofill.googleapis.com`, `safebrowsing.googleapis.com`, `optimizationguide-pa.googleapis.com`, `update.googleapis.com`, `*.gvt1.com` |
 | `latex` | LaTeX / TeX | `ctan.org`, `mirror.ctan.org`, `miktex.org`, `tug.org` |
 | `lean` | Lean theorem prover | `lean-lang.org`, `elan.lean-lang.org`, `reservoir.lean-lang.org` |
 | `python-native` | Python native build deps | Native toolchain mirrors for building Python packages from source |
@@ -96,6 +96,12 @@ Keywords expanding to curated domain lists:
 | `pi` | Pi gateway/GitHub transport | GitHub web, `host.docker.internal`, `raw.githubusercontent.com` |
 | `pi-base` | Pi provider-independent baseline | `github.com`, `host.docker.internal`, `raw.githubusercontent.com` |
 | `threat-detection` | Compatibility alias for Copilot threat detection | Copilot API hosts, GitHub API/web, `host.docker.internal` |
+
+The `chrome` allow-list no longer grants `*.google.com` or `*.googleapis.com`; `blocked: [chrome]` retains both wildcard blocks. Add `gemini-vendor` for direct Gemini API access, the appropriate package ecosystem (such as `node`, `go`, `dart`, `java`, or `linux-distros`), or explicit hosts and recompile. Puppeteer's Chrome for Testing needs `googlechromelabs.github.io` and `storage.googleapis.com`, both included in `node`.
+
+Load the sections below only when needed: engine domain sets, invalid shorthands, domain pattern rules, hosted web policy (`network.hosted-web`), inferring ecosystems from repository files, and common patterns. Keep `network.allowed` minimal; never widen it to bypass a firewall block without evidence.
+
+<!-- instruction-prefix-end -->
 
 ## Engine Domain Sets
 

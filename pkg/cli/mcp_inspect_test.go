@@ -22,6 +22,27 @@ func TestMCPInspectIntervalSchedule(t *testing.T) {
 	}
 }
 
+func TestDisplayDetailedToolInfoPlainConsoleOutput(t *testing.T) {
+	info := &parser.MCPServerInfo{
+		Tools: []*mcp.Tool{{
+			Name:         "example",
+			Description:  "Example tool",
+			InputSchema:  map[string]any{"type": "object"},
+			OutputSchema: map[string]any{"type": "object"},
+			Annotations:  &mcp.ToolAnnotations{ReadOnlyHint: true},
+		}},
+	}
+	output := captureAuditGroupStderr(t, func() { displayDetailedToolInfo(info, "example") })
+	for _, want := range []string{"📋 Name: example", "✅ Status: Allowed", "Read-only:", "Input Schema", "Output Schema", `"type": "object"`} {
+		if !strings.Contains(output, want) {
+			t.Errorf("missing %q in %q", want, output)
+		}
+	}
+	if strings.Contains(output, "**") || strings.Contains(output, "```") {
+		t.Errorf("unexpected Markdown markup in %q", output)
+	}
+}
+
 func TestMCPInspectSubcommand_NoArgBehaviorDocumented(t *testing.T) {
 	t.Parallel()
 	cmd := NewMCPInspectSubcommand()
@@ -194,6 +215,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 			},
 			expected: []string{
 				"To allow blocked tools",
+				"tools:\n  test-server:\n    allowed:\n      - tool1\n      - tool2\n      - tool3\n      - tool4\n",
 				"tools:",
 				"test-server:",
 				"allowed:",
@@ -217,6 +239,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 			},
 			expected: []string{
 				"All tools are currently allowed",
+				"tools:\n  open-server:\n    allowed:\n      - tool1  # Allow only specific tools\n      - tool2\n",
 				"To restrict tools",
 				"tools:",
 				"open-server:",
@@ -244,10 +267,15 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Capture output by redirecting stdout
-			// For now, just call the function to ensure it doesn't panic
-			// In a real scenario, we'd capture the output to verify content
-			displayToolAllowanceHint(tt.serverInfo)
+			output := captureAuditGroupStderr(t, func() { displayToolAllowanceHint(tt.serverInfo) })
+			for _, expected := range tt.expected {
+				if !strings.Contains(output, expected) {
+					t.Errorf("missing %q in %q", expected, output)
+				}
+			}
+			if strings.Contains(output, "```") {
+				t.Errorf("unexpected Markdown fence in %q", output)
+			}
 		})
 	}
 }
@@ -332,6 +360,7 @@ func TestMCPInspectFiltersSafeOutputs(t *testing.T) {
 }
 
 func TestFilterOutSafeOutputs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    []parser.RegistryMCPServerConfig
@@ -376,6 +405,7 @@ func TestFilterOutSafeOutputs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := filterOutSafeOutputs(tt.input)
 
 			if len(result) != len(tt.expected) {

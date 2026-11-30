@@ -62,6 +62,9 @@ func TestSmokeAndCoverageFailureContracts(t *testing.T) {
 		{
 			name: "smoke-pydantic",
 			required: []string{
+				"model: copilot/claude-haiku-5.5",
+				"Run each check once.",
+				"do not repeat it or create extra report files",
 				"run: mkdir -p generated_reports",
 				"generated_reports/smoke-pydantic-${{ github.run_id }}.txt",
 				"Wait for success, then use `read_file`",
@@ -73,6 +76,17 @@ func TestSmokeAndCoverageFailureContracts(t *testing.T) {
 			required: []string{
 				"  - shared/tla-plus.md",
 			},
+		},
+		{
+			name: "audit-workflows",
+			required: []string{
+				"audit the returned runs and disclose the coverage limits",
+				"without requiring 30 days of history or further pagination",
+				"Label the actual covered date range and run count",
+				"Do not treat missing days as zero",
+				"missing history alone is not a reason to report the audit incomplete",
+			},
+			rejected: []string{"Generate 2 charts from past 30 days workflow data"},
 		},
 		{
 			name: "daily-tlc-test-expert",

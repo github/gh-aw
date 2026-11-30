@@ -15,6 +15,8 @@ sandbox:
   agent:
     id: awf
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github
@@ -50,6 +52,8 @@ pre-agent-steps:
         const path = require("node:path");
         const { DatabaseSync } = require("node:sqlite");
         const actionsDir = path.join(process.env.RUNNER_TEMP, "gh-aw", "actions");
+        const { setupGlobals } = require(path.join(actionsDir, "setup_globals.cjs"));
+        setupGlobals(core, github, context, exec, io, getOctokit);
         const { main } = require(path.join(actionsDir, "create_ledger_projection.cjs"));
         const { isolateMemory } = require(path.join(process.env.GITHUB_WORKSPACE, "actions/setup/js/git_simulator_memory_helpers.test.cjs"));
         const ledgerName = "git-simulator-lessons";

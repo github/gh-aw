@@ -1559,3 +1559,41 @@ func f() {}
 		})
 	}
 }
+
+func TestIsContextWithCancelCall(t *testing.T) {
+	t.Parallel()
+
+	pass, file := typecheckSnippet(t, `package p
+
+import (
+	"context"
+	"time"
+)
+
+type fake struct{}
+
+func (fake) WithCancel(context.Context) {}
+
+func f(ctx context.Context) {
+	context.WithCancel(ctx)
+	context.WithTimeout(ctx, time.Second)
+	context.WithDeadline(ctx, time.Time{})
+	(context.WithCancel)(ctx)
+	context.WithValue(ctx, "k", "v")
+	fake{}.WithCancel(ctx)
+}
+`)
+
+	var got []bool
+	ast.Inspect(file, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok {
+			got = append(got, IsContextWithCancelCall(pass, call))
+		}
+		return true
+	})
+
+	want := []bool{true, true, true, true, false, false}
+	if !slices.Equal(got, want) {
+		t.Fatalf("IsContextWithCancelCall results = %v, want %v", got, want)
+	}
+}

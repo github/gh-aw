@@ -80,15 +80,22 @@ func TestInstallCopilotCLIReleaseAgeCooldown(t *testing.T) {
 	}{
 		{"cached-old", true, "3", "1.2.3", release("2000-01-01T00:00:00Z"), "", false, false},
 		{"cached-recent", true, "3", "1.2.3", release(recent), "at least 3 days old", false, false},
+		{"cached-latest-recent", true, "3", "latest", release(recent), "at least 3 days old", false, false},
+		{"cached-latest-old", true, "3", "latest", release("2000-01-01T00:00:00Z"), "", false, false},
 		{"cached-longer-cooldown", true, "7", "1.2.3", release(fourDays), "at least 7 days old", false, false},
 		{"cached-missing-time", true, "3", "1.2.3", `{"draft":false,"tag_name":"v1.2.3"}`, "metadata is invalid", false, false},
 		{"cached-invalid-time", true, "3", "1.2.3", release("not-a-date"), "metadata is invalid", false, false},
 		{"cached-wrong-tag", true, "3", "1.2.3", `{"draft":false,"tag_name":"v9.9.9","published_at":"2000-01-01T00:00:00Z"}`, "metadata is invalid", false, false},
 		{"cached-unavailable", true, "3", "1.2.3", "", "metadata is unavailable", false, false},
 		{"cached-disabled", true, "0", "1.2.3", "", "", false, false},
+		{"download-disabled", false, "0", "1.2.3", "", "", false, false},
 		{"download-recent", false, "3", "1.2.3", release(recent), "at least 3 days old", false, false},
 		{"download-old", false, "3", "1.2.3", release("2000-01-01T00:00:00Z"), "", false, false},
 		{"download-latest", false, "3", "latest", release("2000-01-01T00:00:00Z"), "", false, false},
+		{"download-latest-disabled", false, "0", "latest", release(recent), "", false, false},
+		{"download-latest-disabled-no-time", false, "0", "latest", `{"draft":false,"tag_name":"v1.2.3"}`, "", false, false},
+		{"download-latest-disabled-invalid", false, "0", "latest", `{"draft":false,"tag_name":"vlatest"}`, "metadata is invalid", false, false},
+		{"download-latest-disabled-unavailable", false, "0", "latest", "", "metadata is unavailable", false, false},
 		{"download-tampered-manifest", false, "3", "1.2.3", release("2000-01-01T00:00:00Z"), "SHA256", true, false},
 		{"negative-days", true, "-1", "1.2.3", "", "nonnegative integer", false, false},
 		{"boolean-days", true, "false", "1.2.3", "", "nonnegative integer", false, false},
@@ -179,8 +186,12 @@ esac
 			require.NoError(t, os.MkdirAll(installDir, 0o755))
 			runnerTemp := filepath.Join(dir, "runner-temp")
 			require.NoError(t, os.MkdirAll(runnerTemp, 0o700))
+			server := "https://github.com"
+			if test.name == "cached-disabled" || test.name == "download-disabled" {
+				server = "https://example.ghe.com"
+			}
 			args := []string{installerPath, test.version, "--cooldown-days", test.days}
-			if test.cached {
+			if test.cached && test.version != "latest" {
 				args = append(args, "--checksums-sha256", pin, "--prefer-toolcache")
 			}
 			cmd := exec.Command("bash", args...)
@@ -190,7 +201,7 @@ esac
 				"COPILOT_INSTALL_DIR="+installDir, "GITHUB_PATH="+filepath.Join(dir, "github-path"),
 				"PATH="+binDir+":"+os.Getenv("PATH"), "CURL_LOG="+logPath,
 				"MOCK_RELEASE="+metadataPath, "MOCK_MANIFEST="+manifestPath, "MOCK_ARCHIVE="+archivePath,
-				"GITHUB_SERVER_URL=https://github.com", "GITHUB_TOKEN=test-token",
+				"GITHUB_SERVER_URL="+server, "GITHUB_TOKEN=test-token",
 			)
 			output, err := cmd.CombinedOutput()
 			if test.wantError != "" {
@@ -202,21 +213,22 @@ esac
 				assert.FileExists(t, filepath.Join(installDir, "copilot"))
 			}
 			log, _ := os.ReadFile(logPath)
-			if test.days == "0" {
-				assert.Empty(t, log, "explicit zero must not query release metadata")
+			if test.days == "0" && test.version != "latest" {
+				assert.NotContains(t, string(log), "api.github.com", "explicit zero must not query release age for concrete versions")
+				assert.NotContains(t, string(log), "Authorization:")
 			} else if test.matchesDefault {
 				assert.NotContains(t, string(log), "api.github.com", "compiler default version must skip release metadata")
 				assert.Contains(t, string(output), "matches the compiler default version")
 			} else if strings.Contains(string(log), "api.github.com") {
 				assert.Contains(t, string(log), strings.Join([]string{"Authorization:", "Bearer", "test-token"}, " "))
 			}
-			if test.days != "0" && test.wantError == "" && !test.matchesDefault {
+			if (test.days != "0" || test.version == "latest") && test.wantError == "" && !test.matchesDefault {
 				assert.Contains(t, string(log), "https://api.github.com/repos/github/copilot-cli/releases/")
-				if test.version == "latest" {
+				if test.version == "latest" && !test.cached {
 					assert.Contains(t, string(log), "/releases/latest")
 					assert.Contains(t, string(log), "/releases/download/v1.2.3/", "bind downloads to the release whose age was checked")
 				}
-			} else if !test.tamper && !test.matchesDefault {
+			} else if test.wantError != "" && !test.tamper && !test.matchesDefault {
 				assert.NotContains(t, string(log), "/SHA256SUMS.txt", "age rejection must precede archive verification")
 			}
 			if test.cached {

@@ -5,6 +5,7 @@ package cli
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"os"
 	"strings"
 	"testing"
 
@@ -62,6 +63,27 @@ func TestResolveSecretValueForSet(t *testing.T) {
 				t.Errorf("resolveSecretValueForSet() = %v, want %v", got, tt.wantValue)
 			}
 		})
+	}
+}
+
+func TestResolveSecretValueFromDevNull(t *testing.T) {
+	input, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	original := os.Stdin
+	os.Stdin = input
+	defer func() { os.Stdin = original }()
+
+	output := captureAuditGroupStderr(t, func() {
+		_, err = resolveSecretValueForSet("", "")
+	})
+	if err == nil || err.Error() != "secret value is empty" {
+		t.Fatalf("got error %v, want secret value is empty", err)
+	}
+	if output != "" {
+		t.Fatalf("unexpected prompt or hint: %q", output)
 	}
 }
 

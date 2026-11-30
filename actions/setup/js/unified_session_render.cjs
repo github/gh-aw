@@ -30,6 +30,7 @@ const RUNTIME_TYPES = new Set([
   "firewall.http_access",
   "firewall.token_usage",
   "firewall.model_routing",
+  "firewall.routing_learning",
   "model.inventory",
   "model_routing.outcome",
   "model_endpoint.mismatch",
@@ -215,6 +216,8 @@ function eventDetail(event) {
       );
     case "firewall.model_routing":
       return fields(data, ["stage", "routed", "outcome", "selectedModel", "selectedEffort", "router"]);
+    case "firewall.routing_learning":
+      return fields(data, ["mode", "role", "reason", "selected", "ordinary", "would", "exploreAllowed"]);
     case "model_routing.outcome":
       return fields(data, ["status", "wireModel", "effectiveEndpoint", "selectedEndpoint", "effort", "appliedEffort", "failureCode"]);
     case "routing.observation":
@@ -224,7 +227,7 @@ function eventDetail(event) {
     case "model_endpoint.mismatch":
       return `${fields(data, ["category", "phase", "configured_model", "resolved_model", "wire_api", "wire_api_source", "supported_endpoints", "model", "endpoint"])} cause=${inline(data.detail)} fix=${inline(data.fix)}`;
     case "model.resolution":
-      return fields(data, ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"]);
+      return fields(data, ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause", "effort", "tier", "selection_source"]);
     case "durable.restore":
     case "durable.session":
       return fields(data, ["engine", "storage", "status", "runId", "runAttempt", "parentRunId", "artifactId", "sessionId"]);
