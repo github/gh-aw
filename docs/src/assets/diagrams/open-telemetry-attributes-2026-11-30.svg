@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 208" role="img" aria-labelledby="episode-hops-title episode-hops-desc">
+  <title id="episode-hops-title">Workflow hops in an episode</title>
+  <desc id="episode-hops-desc">Three hops share one episode ID; hop B identifies A as its parent, and hop C identifies B as its parent.</desc>
+  <rect width="760" height="208" fill="#ffffff" />
+  <rect x="16" y="16" width="728" height="176" rx="4" fill="#f6f8fa" stroke="#d0d7de" />
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="36" y="44" fill="#1f2328" font-size="16" font-weight="600">One episode ID across all hops</text>
+    <g fill="none" stroke="#0969da" stroke-width="1">
+      <path d="M 248 116 H 296" />
+      <path d="M 464 116 H 512" />
+    </g>
+    <path d="M 296 112 L 304 116 L 296 120 Z M 512 112 L 520 116 L 512 120 Z" fill="#0969da" />
+    <g fill="#ffffff" stroke="#d0d7de" stroke-width="1">
+      <rect x="48" y="76" width="200" height="80" rx="4" />
+      <rect x="304" y="76" width="160" height="80" rx="4" />
+      <rect x="520" y="76" width="192" height="80" rx="4" />
+    </g>
+    <g fill="#1f2328" font-size="16" font-weight="600">
+      <text x="64" y="104">Root hop A</text>
+      <text x="320" y="104">Child hop B</text>
+      <text x="536" y="104">Child hop C</text>
+    </g>
+    <g fill="#59636e" font-size="12">
+      <text x="64" y="132">Parent ID: omitted</text>
+      <text x="320" y="132">Parent ID: A</text>
+      <text x="536" y="132">Parent ID: B</text>
+    </g>
+    <text x="48" y="180" fill="#59636e" font-size="12">Arrows show workflow calls; each child records its immediate caller.</text>
+  </g>
+</svg>
