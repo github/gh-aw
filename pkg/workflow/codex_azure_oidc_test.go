@@ -200,16 +200,19 @@ func TestValidateOpenAIWIFEngineAuth(t *testing.T) {
 		{name: "missing identity provider ID", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, wantErr: true, errContains: "identity-provider-id"},
 		{name: "missing service account ID", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", Audience: "https://api.openai.com/v1"}, wantErr: true, errContains: "service-account-id"},
 		{name: "missing audience", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account"}, wantErr: true, errContains: "audience"},
-		{name: "older AWF release", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v0.29.10", wantErr: true, errContains: "requires AWF v0.29.11 or newer"},
-		{name: "latest AWF release", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "latest", wantErr: true, errContains: "requires AWF v0.29.11 or newer"},
-		{name: "short AWF version", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v1", wantErr: true, errContains: "requires AWF v0.29.11 or newer"},
-		{name: "older API proxy image", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:v0.29.10@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", wantErr: true, errContains: "requires an API proxy image tagged v0.29.11 or newer"},
+		{name: "older AWF release", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v0.29.10", wantErr: true, errContains: "requires AWF v0.29.21 or newer"},
+		{name: "original WIF release lacks auth reflection", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v0.29.11", wantErr: true, errContains: "requires AWF v0.29.21 or newer"},
+		{name: "last release without auth reflection", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v0.29.20", wantErr: true, errContains: "requires AWF v0.29.21 or newer"},
+		{name: "first release with auth reflection", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v0.29.21"},
+		{name: "latest AWF release", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "latest", wantErr: true, errContains: "requires AWF v0.29.21 or newer"},
+		{name: "short AWF version", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: "v1", wantErr: true, errContains: "requires AWF v0.29.21 or newer"},
+		{name: "older API proxy image", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:v0.29.20@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", wantErr: true, errContains: "requires an API proxy image tagged v0.29.21 or newer"},
 		{name: "unversioned API proxy image", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:stable@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", wantErr: true, errContains: "does not establish support for OpenAI WIF"},
 		{name: "short API proxy version", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:v1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", wantErr: true, errContains: "does not establish support for OpenAI WIF"},
 		{name: "two-part API proxy version", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:1.2@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", wantErr: true, errContains: "does not establish support for OpenAI WIF"},
-		{name: "supported API proxy image", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:0.29.11@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+		{name: "supported API proxy image", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), apiProxy: "registry.example.com/approved/api-proxy:0.29.21@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
 		{name: "model routing generated image is not an explicit override", auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion), modelRouting: true},
-		{name: "environment auth with older AWF release", env: map[string]string{"AWF_AUTH_TYPE": "github-oidc", "AWF_AUTH_PROVIDER": "openai", "AWF_AUTH_OPENAI_IDENTITY_PROVIDER_ID": "idp", "AWF_AUTH_OPENAI_SERVICE_ACCOUNT_ID": "service-account", "AWF_AUTH_OIDC_AUDIENCE": "https://api.openai.com/v1"}, version: "v0.29.10", wantErr: true, errContains: "requires AWF v0.29.11 or newer"},
+		{name: "environment auth with older AWF release", env: map[string]string{"AWF_AUTH_TYPE": "github-oidc", "AWF_AUTH_PROVIDER": "openai", "AWF_AUTH_OPENAI_IDENTITY_PROVIDER_ID": "idp", "AWF_AUTH_OPENAI_SERVICE_ACCOUNT_ID": "service-account", "AWF_AUTH_OIDC_AUDIENCE": "https://api.openai.com/v1"}, version: "v0.29.20", wantErr: true, errContains: "requires AWF v0.29.21 or newer"},
 		{name: "environment auth with supported AWF release", env: map[string]string{"AWF_AUTH_TYPE": "github-oidc", "AWF_AUTH_PROVIDER": "openai", "AWF_AUTH_OPENAI_IDENTITY_PROVIDER_ID": "idp", "AWF_AUTH_OPENAI_SERVICE_ACCOUNT_ID": "service-account", "AWF_AUTH_OIDC_AUDIENCE": "https://api.openai.com/v1"}, version: string(constants.AWFOpenAIWIFMinVersion)},
 	}
 
@@ -595,11 +598,11 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 			engineDisabled bool
 			wantErr        string
 		}{
-			{name: "old AWF", version: "v0.29.10", wantErr: "requires AWF v0.29.11 or newer"},
-			{name: "supported AWF", version: "v0.29.11"},
-			{name: "old redirected proxy", version: "v0.29.11", proxyTag: "0.29.10", wantErr: "requires an API proxy image tagged v0.29.11 or newer"},
-			{name: "supported redirected proxy", version: "v0.29.11", proxyTag: "0.29.11"},
-			{name: "disabled detector ignores old redirected proxy", version: "v0.29.11", proxyTag: "0.29.10", engineDisabled: true},
+			{name: "old AWF", version: "v0.29.20", wantErr: "requires AWF v0.29.21 or newer"},
+			{name: "supported AWF", version: "v0.29.21"},
+			{name: "old redirected proxy", version: "v0.29.21", proxyTag: "0.29.20", wantErr: "requires an API proxy image tagged v0.29.21 or newer"},
+			{name: "supported redirected proxy", version: "v0.29.21", proxyTag: "0.29.21"},
+			{name: "disabled detector ignores old redirected proxy", version: "v0.29.21", proxyTag: "0.29.20", engineDisabled: true},
 		} {
 			t.Run(authSource+"/"+tt.name, func(t *testing.T) {
 				config := &EngineConfig{
@@ -635,7 +638,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 				if tt.proxyTag != "" {
 					proxy := "registry.example.com/approved/api-proxy:" + tt.proxyTag + "@sha256:" + strings.Repeat("a", 64)
 					data.ContainerPinMappings = map[string]string{
-						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.11"): proxy,
+						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.21"): proxy,
 					}
 					resolved := buildExternalDetectorWorkflowData(data, "codex")
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
