@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-15",
-    "workflow_name": "Avenger",
-    "workflow_file": "avenger",
-    "total_aic_analyzed": 344.44,
-    "runs_audited": 2,
-    "recommendations_count": 5,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 60
-  },
-  {
     "date": "2026-10-19",
     "workflow_name": "Issue Monster",
     "workflow_file": "issue-monster",
@@ -298,5 +288,15 @@
     "recommendations_count": 5,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 5
+  },
+  {
+    "date": "2026-11-30",
+    "workflow_name": "Delight",
+    "workflow_file": "delight",
+    "total_aic_analyzed": 17.08,
+    "runs_audited": 1,
+    "recommendations_count": 2,
+    "subagent_candidates": 2,
+    "estimated_aic_savings_per_run": 4.4
   }
 ]
