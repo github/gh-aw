@@ -451,6 +451,27 @@ func TestClearLine(t *testing.T) {
 	})
 }
 
+func TestFormatRules(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		fn   func(int) string
+		char string
+	}{
+		{"section", FormatRule, "━"},
+		{"light", FormatLightRule, "─"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, width := range []int{-1, 0, 1, 60} {
+				got := tt.fn(width)
+				want := strings.Repeat(tt.char, max(width, 0))
+				if got != want {
+					t.Errorf("width %d: got %q, want %q", width, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestRenderTitleBox(t *testing.T) {
 	tests := []struct {
 		name     string

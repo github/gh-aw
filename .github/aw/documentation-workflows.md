@@ -86,6 +86,10 @@ Only docs:required:
 - Completion owner: maintainer, not agent. After safe-output push and any CI-triggering empty commit finish, read live PR head; review pages, apply `docs:complete`, and replace the single `Docs-resolution:` line with that exact final SHA + explanation. A later commit requires renewed review/resolution; never reuse the pre-push SHA.
 - Require maintainer follow-up in the agent summary; agent must not mark itself complete or write the completion resolution. Human PR-body edit emits subscribed `edited` for the final head; verify the required gate ran and passed on that head. `GITHUB_TOKEN` metadata alone cannot refresh it; an old-event rerun or earlier green check is not completion.
 
+Before implementing, read the sections below: gate (fail closed), events and credentials, limits, deterministic post-merge indexes, verification, and return contract. Fail closed when any gate input is missing.
+
+<!-- instruction-prefix-end -->
+
 ## Gate: fail closed
 
 Ordinary Actions; stable job name. PR events: `opened`, `reopened`, `synchronize`, `edited`, `labeled`, `unlabeled`, `ready_for_review`. No workflow path filters or job-level skip.

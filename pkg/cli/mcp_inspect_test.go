@@ -215,6 +215,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 			},
 			expected: []string{
 				"To allow blocked tools",
+				"tools:\n  test-server:\n    allowed:\n      - tool1\n      - tool2\n      - tool3\n      - tool4\n",
 				"tools:",
 				"test-server:",
 				"allowed:",
@@ -238,6 +239,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 			},
 			expected: []string{
 				"All tools are currently allowed",
+				"tools:\n  open-server:\n    allowed:\n      - tool1  # Allow only specific tools\n      - tool2\n",
 				"To restrict tools",
 				"tools:",
 				"open-server:",
@@ -265,10 +267,15 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Capture output by redirecting stdout
-			// For now, just call the function to ensure it doesn't panic
-			// In a real scenario, we'd capture the output to verify content
-			displayToolAllowanceHint(tt.serverInfo)
+			output := captureAuditGroupStderr(t, func() { displayToolAllowanceHint(tt.serverInfo) })
+			for _, expected := range tt.expected {
+				if !strings.Contains(output, expected) {
+					t.Errorf("missing %q in %q", expected, output)
+				}
+			}
+			if strings.Contains(output, "```") {
+				t.Errorf("unexpected Markdown fence in %q", output)
+			}
 		})
 	}
 }

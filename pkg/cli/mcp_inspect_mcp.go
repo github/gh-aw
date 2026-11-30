@@ -627,11 +627,10 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 
 	if len(blockedTools) > 0 {
 		fmt.Fprintln(os.Stderr)
-		console.PrintInfoMessage("💡 To allow blocked tools, add them to your workflow frontmatter:")
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("💡 To allow blocked tools, add them to your workflow frontmatter:"))
 
 		// Show the frontmatter syntax example
 		fmt.Fprintf(os.Stderr, "\n")
-		fmt.Fprintf(os.Stderr, "```yaml\n")
 		fmt.Fprintf(os.Stderr, "tools:\n")
 		fmt.Fprintf(os.Stderr, "  %s:\n", info.Config.Name)
 		fmt.Fprintf(os.Stderr, "    allowed:\n")
@@ -652,21 +651,18 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 			fmt.Fprintf(os.Stderr, "      # ... and %d more tools\n", len(blockedTools)-3)
 		}
 
-		fmt.Fprintf(os.Stderr, "```\n")
-
 		if len(blockedTools) > 3 {
 			fmt.Fprintln(os.Stderr)
-			console.PrintInfoMessage("📋 All blocked tools: " + strings.Join(blockedTools, ", "))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📋 All blocked tools: "+strings.Join(blockedTools, ", ")))
 		}
 	} else if len(info.Config.Allowed) == 0 {
 		// No explicit allowed list - all tools are allowed by default
 		fmt.Fprintln(os.Stderr)
-		console.PrintInfoMessage("💡 All tools are currently allowed (no 'allowed' list specified)")
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("💡 All tools are currently allowed (no 'allowed' list specified)"))
 		if len(info.Tools) > 0 {
 			fmt.Fprintln(os.Stderr)
-			console.PrintInfoMessage("To restrict tools, add an 'allowed' list to your workflow frontmatter:")
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("To restrict tools, add an 'allowed' list to your workflow frontmatter:"))
 			fmt.Fprintf(os.Stderr, "\n")
-			fmt.Fprintf(os.Stderr, "```yaml\n")
 			fmt.Fprintf(os.Stderr, "tools:\n")
 			fmt.Fprintf(os.Stderr, "  %s:\n", info.Config.Name)
 			fmt.Fprintf(os.Stderr, "    allowed:\n")
@@ -674,14 +670,13 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 			if len(info.Tools) > 1 {
 				fmt.Fprintf(os.Stderr, "      - %s\n", info.Tools[1].Name)
 			}
-			fmt.Fprintf(os.Stderr, "```\n")
 		}
 	} else {
 		// All tools are explicitly allowed
 		fmt.Fprintln(os.Stderr)
-		console.PrintSuccessMessage("✅ All available tools are explicitly allowed in your workflow")
+		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("✅ All available tools are explicitly allowed in your workflow"))
 	}
 
 	fmt.Fprintln(os.Stderr)
-	console.PrintInfoMessage("📖 For more information, see: https://github.com/github/gh-aw/blob/main/docs/tools.md")
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📖 For more information, see: https://github.com/github/gh-aw/blob/main/docs/tools.md"))
 }

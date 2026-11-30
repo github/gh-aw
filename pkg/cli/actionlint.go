@@ -120,10 +120,10 @@ func displayActionlintSummary() {
 	}
 
 	// Create visual separator
-	separator := strings.Repeat("━", 60)
+	separator := console.FormatRule(60)
 
 	fmt.Fprintf(os.Stderr, "\n%s\n", separator)
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Actionlint Summary"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Actionlint Summary"))
 	fmt.Fprintf(os.Stderr, "%s\n\n", separator)
 
 	// Show total workflows checked

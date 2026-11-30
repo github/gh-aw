@@ -1,7 +1,7 @@
 {
   "ecosystems": {
     "bazel": ["releases.bazel.build", "mirror.bazel.build", "bcr.bazel.build", "blog.bazel.build"],
-    "chrome": ["*.google.com", "*.googleapis.com", "*.gvt1.com"],
+    "chrome": ["accounts.google.com", "android.clients.google.com", "www.google.com", "content-autofill.googleapis.com", "safebrowsing.googleapis.com", "optimizationguide-pa.googleapis.com", "update.googleapis.com", "*.gvt1.com"],
     "clojure": ["repo.clojars.org", "clojars.org"],
     "codex-vendor": ["ab.chatgpt.com", "api.openai.com", "auth.openai.com"],
     "containers": ["ghcr.io", "registry.hub.docker.com", "*.docker.io", "*.docker.com", "production.cloudflare.docker.com", "dl.k8s.io", "pkgs.k8s.io", "quay.io", "mcr.microsoft.com", "gcr.io", "auth.docker.io"],
@@ -260,7 +260,6 @@
     "scala": ["repo.scala-sbt.org", "scala-ci.typesafe.com", "repo.typesafe.com", "jitpack.io", "dl.bintray.com", "scala.jfrog.io"],
     "swift": ["download.swift.org", "swift.org", "cocoapods.org", "cdn.cocoapods.org"],
     "terraform": ["releases.hashicorp.com", "apt.releases.hashicorp.com", "yum.releases.hashicorp.com", "registry.terraform.io"],
-    "threat-detection": ["api.business.githubcopilot.com", "api.enterprise.githubcopilot.com", "api.github.com", "api.githubcopilot.com", "api.individual.githubcopilot.com", "github.com", "host.docker.internal"],
     "zig": ["ziglang.org", "pkg.machengine.org", "deps.files.ghostty.org"]
   },
   "engine-defaults": {

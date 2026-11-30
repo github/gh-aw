@@ -739,18 +739,18 @@ func rootUsageFunc(cmd *cobra.Command) error {
 
 func customHelpRunE(c *cobra.Command, args []string) error {
 	if len(args) == 1 && args[0] == "all" {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("GitHub Agentic Workflows CLI - Complete Command Reference"))
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("GitHub Agentic Workflows CLI - Complete Command Reference"))
 		fmt.Fprintln(os.Stderr, "")
 		for _, subCmd := range rootCmd.Commands() {
 			if subCmd.Hidden || subCmd.Name() == "help" {
 				continue
 			}
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("═══════════════════════════════════════════════════════════════"))
-			fmt.Fprintf(os.Stderr, "\n%s\n\n", console.FormatInfoMessage(fmt.Sprintf("Command: %s %s", string(constants.CLIExtensionPrefix), subCmd.Name())))
+			fmt.Fprintln(os.Stderr, console.FormatRule(63))
+			fmt.Fprintf(os.Stderr, "\n%s\n\n", console.FormatSectionHeader(fmt.Sprintf("Command: %s %s", string(constants.CLIExtensionPrefix), subCmd.Name())))
 			_ = subCmd.Help()
 			fmt.Fprintln(os.Stderr, "")
 		}
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("═══════════════════════════════════════════════════════════════"))
+		fmt.Fprintln(os.Stderr, console.FormatRule(63))
 		fmt.Fprintln(os.Stderr, "")
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("For more information, visit: https://github.github.com/gh-aw/"))
 		return nil

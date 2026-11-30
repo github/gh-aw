@@ -217,6 +217,14 @@ Review the Syft SBOM, Grype vulnerability, and Grant license scan results in
 refresh and is the authoritative evidence for committed pins, security gates,
 finding counts, and legacy-issue closure.
 
+If required issue data is unavailable, including an integrity-filtered search
+or read that prevents verifying a family tracker or duplicates, stop
+immediately. Call `report_incomplete` with the blocker and
+unfinished work; do not retry filtered reads, create an unverified tracker,
+close issues, or call `noop`. Never treat filtered search results as proof
+that an issue does not exist. This also applies if a required safe-output call
+fails. Do not wait until all analysis is finished to report a known blocker.
+
 The separate `/tmp/gh-aw/agent/image-scan/candidate-output.txt` contains the
 best-effort refresh and candidate scan. Compare exact image digests and label
 any differences as candidate-only; never replace committed findings or infer

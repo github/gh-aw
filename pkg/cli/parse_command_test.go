@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -168,6 +169,133 @@ func TestParseCommandResolvedImports(t *testing.T) {
 	}
 }
 
+func TestParseCommandRepositoryImports(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nname: shared\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name     string
+		imports  string
+		resolved string
+	}{
+		{"repository only", "[owner/repo@main]", `[]`},
+		{"multiple repositories", "[owner/repo, other/project@v1]", `[]`},
+		{"mixed imports", "[owner/repo@main, shared.md]", `["shared.md"]`},
+		{"object form", "{aw: [owner/repo@main, shared.md]}", `["shared.md"]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			content := "---\nname: root\nimports: " + tt.imports + "\n---\n"
+			file := filepath.Join(dir, "root.md")
+			if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{file}, {"-", "--base-dir", dir}} {
+				cmd := NewParseCommand()
+				cmd.SetArgs(args)
+				cmd.SetIn(strings.NewReader(content))
+				var output bytes.Buffer
+				cmd.SetOut(&output)
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("parse %v: %v", args, err)
+				}
+				var got map[string]json.RawMessage
+				if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+					t.Fatal(err)
+				}
+				original, err := parser.ExtractFrontmatterFromContent(content)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantImports, err := json.Marshal(original.Frontmatter["imports"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got["imports"]) != string(wantImports) || string(got["resolved-imports"]) != tt.resolved {
+					t.Fatalf("parse %v: got %s", args, &output)
+				}
+			}
+		})
+	}
+}
+
+func TestParseCommandResolveRepositories(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nname: shared\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	originalResolve := resolveRefToSHAForHost
+	t.Cleanup(func() { resolveRefToSHAForHost = originalResolve })
+	var calls []string
+	resolveRefToSHAForHost = func(_ context.Context, owner, repo, ref, host string) (string, error) {
+		calls = append(calls, owner+"/"+repo+"@"+ref+"|"+host)
+		if ref == "missing" {
+			return "", errors.New("ref not found")
+		}
+		return sha, nil
+	}
+
+	content := "---\nimports:\n  aw: [owner/repo, owner/repo@v1, owner/repo@" + sha + ", shared.md, other/project@feature/branch]\n---\n"
+	file := filepath.Join(dir, "root.md")
+	if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := NewParseCommand()
+	cmd.SetArgs([]string{file})
+	cmd.SetOut(&bytes.Buffer{})
+	if err := cmd.Execute(); err != nil || len(calls) != 0 {
+		t.Fatalf("default parse: error = %v, resolver calls = %v", err, calls)
+	}
+	for _, args := range [][]string{{file, "--resolve-repositories"}, {"-", "--base-dir", dir, "--resolve-repositories"}} {
+		calls = nil
+		cmd := NewParseCommand()
+		cmd.SetArgs(args)
+		cmd.SetIn(strings.NewReader(content))
+		var output bytes.Buffer
+		cmd.SetOut(&output)
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("parse %v: %v", args, err)
+		}
+		var got struct {
+			Imports  map[string][]string `json:"imports"`
+			Resolved []string            `json:"resolved-imports"`
+		}
+		if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := "shared.md,owner/repo@" + sha + ",other/project@" + sha
+		if strings.Join(got.Resolved, ",") != want || len(got.Imports["aw"]) != 5 {
+			t.Fatalf("parse %v: got %s, want resolved-imports %s", args, &output, want)
+		}
+		wantCalls := "owner/repo@main|,owner/repo@v1|,owner/repo@" + sha + "|,other/project@feature/branch|"
+		if strings.Join(calls, ",") != wantCalls {
+			t.Fatalf("resolver calls = %v, want %s", calls, wantCalls)
+		}
+	}
+
+	for _, spec := range []string{"owner/repo@missing", "owner/repo@-bad", "owner/repo@", "bad!/repo@main"} {
+		cmd := NewParseCommand()
+		cmd.SetArgs([]string{"-", "--base-dir", dir, "--resolve-repositories"})
+		cmd.SetIn(strings.NewReader("---\nimports: [" + spec + "]\n---\n"))
+		cmd.SilenceErrors = true
+		var output bytes.Buffer
+		cmd.SetOut(&output)
+		if err := cmd.Execute(); err == nil || output.Len() != 0 {
+			t.Errorf("parse %q: error = %v, output = %s", spec, err, &output)
+		}
+	}
+}
+
+func TestParseRepositoryImportPinnedSHA(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	got, err := resolveParseRepositoryImport(context.Background(), "owner/repo@"+sha)
+	if err != nil || got != "owner/repo@"+sha {
+		t.Fatalf("got %q, error %v", got, err)
+	}
+}
+
 func TestParseCommandImportErrors(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "cycle.md"), []byte("---\nimports: [cycle.md]\n---\n"), 0600); err != nil {
@@ -180,7 +308,7 @@ func TestParseCommandImportErrors(t *testing.T) {
 		"---\nimports: [missing.md]\n---\n",
 		"---\nimports: [cycle.md]\n---\n",
 		"---\nimports: [broken.md]\n---\n",
-		"---\nimports: [owner/repo@main]\n---\n",
+		"---\nimports: [owner/repo@main, missing.md]\n---\n",
 		"---\nimports: []\nresolved-imports: keep\n---\n",
 	} {
 		cmd := NewParseCommand()

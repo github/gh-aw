@@ -224,7 +224,7 @@ func showTrialConfirmation(opts trialConfirmationOptions) error {
 	}
 
 	fmt.Fprintln(os.Stderr, "")
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"))
+	fmt.Fprintln(os.Stderr, console.FormatRule(77))
 	fmt.Fprintln(os.Stderr, "")
 
 	// Ask for confirmation using console helper
