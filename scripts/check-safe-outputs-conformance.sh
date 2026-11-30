@@ -4037,7 +4037,14 @@ check_url_redaction_contract() {
         log_high "INT-003: Compiler does not pass the effective allowed-domains union to the safe-output sanitizer (Section GP3)"
         failed=1
     fi
-    if ! grep -qiE 'userinfo' "$core"; then
+    local protocols domains
+    protocols=$(sed -n '/^function sanitizeUrlProtocols(/,/^}/p' "$core")
+    domains=$(sed -n '/^function sanitizeUrlDomains(/,/^}/p' "$core")
+    if ! grep -qF 'let normalized = s;' <<< "$protocols" ||
+        ! grep -qF 'const httpsUrlRegex =' <<< "$domains" ||
+        ! sed '/let normalized = s;/,$d' <<< "$protocols" | grep -qE '^[[:space:]]*s = stripUrlUserinfo\(s\);' ||
+        ! sed '/const httpsUrlRegex =/,$d' <<< "$domains" | grep -qE '^[[:space:]]*s = stripUrlUserinfo\(s\);' ||
+        ! sed '/const httpsUrlRegex =/,$d' <<< "$domains" | grep -qE '^[[:space:]]*s = stripProtocolRelativeUserinfo\(s\);'; then
         log_critical "INT-003: Sanitizer does not remove URL userinfo before host authorization (Section 9 T3)"
         failed=1
     fi
@@ -4083,7 +4090,7 @@ check_required_author_filters() {
     local failed=0
 
     local matcher
-    matcher=$(sed -n '/^function matchesRequiredAuthor/,/^}/p' "$helpers" 2>/dev/null)
+    matcher=$(sed -n '/^function matchesRequiredAuthor/,/^}/p' "$helpers" 2>/dev/null || true)
     if [ -z "$matcher" ]; then
         log_high "TYPE-022: matchesRequiredAuthor not found in $helpers (v1.35.0)"
         return
@@ -4113,6 +4120,12 @@ check_required_author_filters() {
         log_high "TYPE-022: update_pull_request does not evaluate required-author against the live pull request (v1.35.0)"
         failed=1
     fi
+    if ! sed -n '/^async function checkRequiredFilter(/,/^}/p' "$helpers" |
+        grep -A 3 -F 'if (requiredAuthor && !matchesRequiredAuthor(item.user, requiredAuthor)) {' |
+        grep -qF 'return { success: false, skipped: true,'; then
+        log_critical "TYPE-022: checkRequiredFilter does not skip mismatched required-author values (v1.35.0)"
+        failed=1
+    fi
     if ! grep -qF 'matchesRequiredAuthor(pullRequest.user, requiredAuthor)' actions/setup/js/push_to_pull_request_branch.cjs 2>/dev/null; then
         log_critical "TYPE-022: push_to_pull_request_branch does not evaluate required-author before push (v1.35.0)"
         failed=1
@@ -4135,24 +4148,38 @@ check_required_author_filters
 echo "Running TYPE-023: set_issue_status Schema and Security..."
 check_set_issue_status() {
     local handler="actions/setup/js/set_issue_status.cjs"
-    local tools="pkg/workflow/js/safe_outputs_tools.json"
+    local tools
     local failed=0
 
     if [ ! -f "$handler" ]; then
         log_high "TYPE-023: set_issue_status handler missing: $handler"
         return
     fi
-    if command -v jq >/dev/null 2>&1 && [ -f "$tools" ]; then
-        if ! jq -e '.[] | select(.name == "set_issue_status") | .inputSchema | (.required | index("status")) and (.additionalProperties == false)' "$tools" >/dev/null 2>&1; then
-            log_high "TYPE-023: set_issue_status MCP schema must require status and set additionalProperties: false"
+    for tools in pkg/workflow/js/safe_outputs_tools.json actions/setup/js/safe_outputs_tools.json; do
+        if ! python3 - "$tools" <<'PY' >/dev/null 2>&1
+import json, sys
+with open(sys.argv[1]) as f:
+    tools = json.load(f)
+matches = [t for t in tools if t.get("name") == "set_issue_status"]
+if len(matches) != 1:
+    sys.exit(1)
+schema = matches[0]["inputSchema"]
+if not isinstance(schema["required"], list) or "status" not in schema["required"] or schema["additionalProperties"] is not False:
+    sys.exit(1)
+PY
+        then
+            log_high "TYPE-023: Cannot validate set_issue_status MCP schema in $tools (status required, additionalProperties false)"
             failed=1
         fi
-    fi
-    if ! grep -qE 'allow_close !== true' "$handler" || ! grep -qE 'allow_reopen !== true' "$handler"; then
+    done
+    local close_guard='if (expected.state === "closed" && (current.state === "open" || current.state_reason !== expected.state_reason) && config.allow_close !== true)'
+    local reopen_guard='if (current.state === "closed" && (expected.state === "open" || current.state_reason !== expected.state_reason) && config.allow_reopen !== true)'
+    if ! grep -qF "$close_guard" "$handler" || ! grep -qF "$reopen_guard" "$handler"; then
         log_critical "TYPE-023: set_issue_status lifecycle transitions are not gated by allow-close/allow-reopen"
         failed=1
     fi
-    if ! grep -qE 'ERR_PERMISSION\}: (Closing|Reopening)' "$handler"; then
+    if ! grep -A 1 -F "$close_guard" "$handler" | grep -qF 'throw new Error(`${ERR_PERMISSION}: Closing' ||
+        ! grep -A 1 -F "$reopen_guard" "$handler" | grep -qF 'throw new Error(`${ERR_PERMISSION}: Reopening'; then
         log_high "TYPE-023: Unauthorized lifecycle transitions are not rejected with ERR_PERMISSION"
         failed=1
     fi
@@ -4189,7 +4216,7 @@ check_issue_intent_opt_in() {
             failed=1
         fi
     done
-    if grep -rqE 'issue_intent (!==|===) false|issue_intent \?\? true' --include='*.cjs' --exclude='*.test.cjs' actions/setup/js 2>/dev/null; then
+    if grep -rqE 'issue_intent !== false|issue_intent \?\? true' --include='*.cjs' --exclude='*.test.cjs' actions/setup/js 2>/dev/null; then
         log_high "TYPE-024: A handler still treats issue-intent as enabled by default"
         failed=1
     fi
@@ -4209,7 +4236,8 @@ check_issue_intent_opt_in
 echo "Running TYPE-025: create_project_status_update Default Max..."
 check_project_status_update_default_max() {
     local failed=0
-    if ! grep -qF 'config.Max = defaultIntStr(1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
+    if ! grep -qF 'config.Max = defaultIntStr(1)' pkg/workflow/create_project_status_update.go 2>/dev/null ||
+        ! grep -qF 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
         log_medium "TYPE-025: Config parser does not default create-project-status-update max to 1"
         failed=1
     fi
@@ -4217,7 +4245,7 @@ check_project_status_update_default_max() {
         log_medium "TYPE-025: Runtime validation config does not default create_project_status_update max to 1"
         failed=1
     fi
-    if ! grep -qF 'config.max || 1' actions/setup/js/create_project_status_update.cjs 2>/dev/null; then
+    if ! grep -qE 'config\.max \|\| 1[[:space:]]*;' actions/setup/js/create_project_status_update.cjs 2>/dev/null; then
         log_medium "TYPE-025: Handler does not default create_project_status_update max to 1"
         failed=1
     fi
@@ -4247,13 +4275,25 @@ check_missing_terminal_suppression() {
         log_low "EXEC-003: No missing-terminal suppression found (suppression is optional; failure handling is preserved)"
         return
     fi
-    local cond
-    for cond in 'agentConclusion === "success"' 'collectorFailureCause === "missing_terminal_safe_output"' 'items?.length === 1' 'reportIncompleteItems[0].reason === collectorEmptyOutputCause' 'isDeletedPRHeadDuringRun()' 'failureDiagnostics.agentConclusion === "success"' '!failureDiagnostics.secretRedactionFailed' '!failureDiagnostics.attributionUnavailable'; do
-        if ! grep -qF "$cond" <<< "$block"; then
-            log_critical "EXEC-003: Missing-terminal suppression lacks required guard: $cond (v1.36.0)"
-            failed=1
-        fi
-    done
+    if ! python3 -c '
+import re, sys
+block = sys.stdin.read()
+outer = r"""agentConclusion === "success" &&
+collectorEmptyOutputCause === "missing_terminal_safe_output" &&
+agentOutputResult.collectorFailureCause === "missing_terminal_safe_output" &&
+agentOutputResult.items?.length === 1 &&
+reportIncompleteItems.length === 1 &&
+reportIncompleteItems[0].reason === collectorEmptyOutputCause &&
+!modelEndpointMismatchError &&
+!modelNotSupportedError &&
+(await isDeletedPRHeadDuringRun())"""
+inner = """!failureDiagnostics.attributionUnavailable && failureDiagnostics.agentConclusion === "success" && !failureDiagnostics.secretRedactionFailed"""
+pattern = r"if\s*\(\s*" + r"\s+".join(map(re.escape, outer.split())) + r"\s*\)\s*\{\s*failureDiagnostics \?\?= await getFailedAgentDiagnostics\(\);\s*if\s*\(\s*" + r"\s+".join(map(re.escape, inner.split())) + r"\s*\)\s*\{\s*deletedPRHeadMissingCompletion = true;"
+sys.exit(0 if re.search(pattern, block) else 1)
+' <<< "$block"; then
+        log_critical "EXEC-003: Missing-terminal suppression does not require the complete collector, success, diagnostics and PR-deletion predicate (v1.36.0)"
+        failed=1
+    fi
     if ! grep -qF 'head_ref_deleted' "$file"; then
         log_high "EXEC-003: PR head deletion is not confirmed from head_ref_deleted events (v1.36.0)"
         failed=1
