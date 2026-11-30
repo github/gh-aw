@@ -38,6 +38,7 @@ tools:
     - "*"
   edit:
 imports:
+  - shared/reporting.md
   - uses: shared/daily-pr-base.md
     with:
       title-prefix: "[elixir-credo] "

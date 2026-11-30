@@ -82,6 +82,7 @@ safe-outputs:
     max: 1
 timeout-minutes: 45
 imports:
+  - shared/reporting.md
   - shared/aw-logs-24h-fetch-setup.md
   - uses: shared/daily-audit-base.md
     with:

@@ -81,6 +81,7 @@ steps:
       echo "Wrote pre-fetched merged PRs to /tmp/gh-aw/agent/merged-prs.json"
 
 imports:
+  - shared/reporting.md
   - shared/pr-safe-output-defaults.md
   - shared/mcp-pagination.md
   - shared/github-guard-policy.md
