@@ -36,7 +36,7 @@ The `--timeout` flag uses different formats depending on the command:
 | `health` | Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
 | `value` | Positive Go duration | `5m` | `--timeout 10m` | Rejected |
 | `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
-| `logs episode` | Go duration | `5m` | `--timeout 10m` | Rejected |
+| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
 | `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
 | `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |
 
@@ -188,7 +188,7 @@ The command works outside a Git repository, requires no authentication or networ
 
 #### `init`
 
-Initialize repository for agentic workflows. Configures `.gitattributes`, creates the dispatcher skill file (`.github/skills/agentic-workflows/SKILL.md`), and performs non-interactive setup. With the Copilot engine (`--engine copilot`), it also creates the Agentic Workflows custom agent (`.github/agents/agentic-workflows.md`) and enables MCP server integration by default (use `--no-mcp`/`--no-agent` to skip these Copilot-specific artifacts). Use `--no-skill` to skip dispatcher skill creation. Non-Copilot engines skip Copilot-specific artifacts; see [Initializing for non-Copilot engines](#initializing-for-non-copilot-engines).
+Initialize repository for agentic workflows. Configures `.gitattributes` (unless `--no-gitattributes` is set), creates the dispatcher skill file (`.github/skills/agentic-workflows/SKILL.md`), and performs non-interactive setup. With the Copilot engine (`--engine copilot`), it also creates the Agentic Workflows custom agent (`.github/agents/agentic-workflows.md`) and enables MCP server integration by default (use `--no-mcp`/`--no-agent` to skip these Copilot-specific artifacts). Use `--no-skill` to skip dispatcher skill creation. Non-Copilot engines skip Copilot-specific artifacts; see [Initializing for non-Copilot engines](#initializing-for-non-copilot-engines).
 
 Initialization can use a token SAML-authorized for a different organization: if the public skill file-list API returns HTTP 403, `init` fetches the list from `raw.githubusercontent.com` without authentication. If that also fails, it warns and uses the bundled list. Creating a pull request still requires authorization for the target repository.
 
@@ -198,6 +198,7 @@ gh aw init --engine claude              # Skip Copilot-specific artifacts
 gh aw init --no-mcp                     # Skip MCP server integration (Copilot engine)
 gh aw init --no-skill                   # Skip dispatcher skill creation
 gh aw init --no-agent                   # Skip custom agent creation (Copilot engine)
+gh aw init --no-gitattributes           # Skip .gitattributes configuration
 gh aw init --codespaces                 # Configure Codespaces for current repo only
 gh aw init --codespaces=repo1,repo2     # Configure Codespaces with additional repos
 gh aw init --completions                # Install shell completions
@@ -205,7 +206,7 @@ gh aw init --create-pull-request        # Initialize and open a pull request
 gh aw init --create-pull-request --auto-merge  # Initialize, open a PR, and enable auto-merge
 ```
 
-**Options:** `--engine/-e`, `--no-mcp`, `--no-skill`, `--no-agent`, `--codespaces`, `--completions`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
+**Options:** `--engine/-e`, `--no-mcp`, `--no-skill`, `--no-agent`, `--no-gitattributes`, `--codespaces`, `--completions`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
 
 ##### Initializing for non-Copilot engines
 
@@ -213,7 +214,7 @@ With `--engine claude`, `--engine codex`, `--engine gemini`, or `--engine pi`, `
 
 | Artifact | Copilot engine | Other engines | Replacement for other engines |
 |---|:---:|:---:|---|
-| `.gitattributes` entries for compiled `.lock.yml` files | ✅ | ✅ | Not needed — created for every engine |
+| `.gitattributes` entries for compiled `.lock.yml` files | ✅ | ✅ | Created for every engine unless `--no-gitattributes` is set |
 | Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | Not needed — created for every engine; the instructions are plain Markdown that any agent can be pointed at |
 | Custom agent `.github/agents/agentic-workflows.md` | ✅ | ❌ | Use the dispatcher skill, or author an agent file in your own agent's format (Claude Code subagents, Codex prompts) from the same instructions |
 | MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Register `gh aw mcp-server` in your own MCP host configuration — see [GH-AW as an MCP Server](/gh-aw/reference/gh-aw-as-mcp-server/) |
@@ -917,7 +918,7 @@ gh aw logs episode 1234567890 --repo owner/repo \
 | `--start-date`, `--end-date` | Seven days ago, now | Candidate creation-time window, including explicitly recorded parents and roots. Accepts dates, RFC3339 timestamps, and relative dates. |
 | `--max-runs` | `100` | Distinct candidates examined, including the seed, nonmembers, and failed lookups. |
 | `--max-api-requests` | `500` | REST requests initiated by the collector, including metadata, discovery pages, artifact inventories, and archive downloads. Artifact-storage redirect transfers are excluded. |
-| `--timeout` | `5m` | Collection deadline, expressed as a duration. |
+| `--timeout` | `5m` | Positive collection deadline in integer minutes or as a Go duration. |
 | `--output/-o` | `.github/aw/logs` | Compact artifacts, isolated by host, repository, run, attempt, and immutable artifact ID. |
 | `--json/-j` | Disabled | Standard logs JSON plus `episode_retrieval` bounds, counters, stop reasons, and evidence gaps. |
 | `--delivery` | Disabled | Report safe-output delivery for episode members. |
@@ -1576,7 +1577,7 @@ gh aw connector linear setup --repo owner/repo --phase agent
 gh aw connector linear setup --input 'reader-secret="LINEAR_DEV_READ_KEY"'
 ```
 
-`setup` displays binding types, endpoints, credential names, scopes, and provisioning guidance without reading or writing secret values. It is offline by default. Unlike other commands' repository-targeting `--repo` flags, connector setup's `--repo/-r OWNER/REPO` is a read-only check of repository secret and variable names; it prints suggested provisioning commands but does not run them. Missing settings are informational, while an inventory failure returns an error. Setup does not select capabilities or establish provider authorization.
+`setup` displays binding types, endpoints, credential names, scopes, and provisioning guidance without reading or writing secret values. It is offline by default. Connector setup's `--repo/-r owner/repo` is a read-only check of repository secret and variable names and does not accept a host prefix; it prints suggested provisioning commands but does not run them. Missing settings are informational, while an inventory failure returns an error. Setup does not select capabilities or establish provider authorization.
 
 `test` requires `--phase` and `--capability`. Agent/context read tests contact the declared provider with that phase's configured credentials. Safe-output tests always stage without credentials or provider requests. Trigger tests project native fixture JSON offline without deploying or enrolling a receiver. Test arguments must satisfy the declaration's types and exact resource grants.
 

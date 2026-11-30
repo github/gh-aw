@@ -48,6 +48,9 @@ With --no-skill flag:
 With --no-agent flag:
 - Skips creating the custom agent
 
+With --no-gitattributes flag:
+- Skips updating .gitattributes
+
 With --codespaces flag:
 - Updates existing .devcontainer/devcontainer.json if present, otherwise creates new file at default location
 - Configures permissions for current repo: actions:write, contents:write, discussions:write, issues:write, pull-requests:write, workflows:write
@@ -70,6 +73,7 @@ After running this command, you can:
   ` + string(constants.CLIExtensionPrefix) + ` init --no-mcp                       # Skip MCP configuration
   ` + string(constants.CLIExtensionPrefix) + ` init --no-skill                     # Skip dispatcher skill creation
   ` + string(constants.CLIExtensionPrefix) + ` init --no-agent                     # Skip custom agent creation
+  ` + string(constants.CLIExtensionPrefix) + ` init --no-gitattributes             # Skip .gitattributes configuration
   ` + string(constants.CLIExtensionPrefix) + ` init --codespaces                   # Configure Codespaces for current repo only
   ` + string(constants.CLIExtensionPrefix) + ` init --codespaces=repo1,repo2       # Codespaces with additional repos
   ` + string(constants.CLIExtensionPrefix) + ` init --completions                  # Install shell completions
@@ -82,6 +86,7 @@ After running this command, you can:
 			noMcp, _ := cmd.Flags().GetBool("no-mcp")
 			noSkill, _ := cmd.Flags().GetBool("no-skill")
 			noAgent, _ := cmd.Flags().GetBool("no-agent")
+			noGitattributes, _ := cmd.Flags().GetBool("no-gitattributes")
 			engineOverride, _ := cmd.Flags().GetString("engine")
 			codespaceReposStr, _ := cmd.Flags().GetString("codespaces")
 			codespaceEnabled := cmd.Flags().Changed("codespaces")
@@ -131,6 +136,7 @@ After running this command, you can:
 				Ctx:              cmd.Context(),
 				Verbose:          verbose,
 				Engine:           engineOverride,
+				NoGitattributes:  noGitattributes,
 				Skill:            !noSkill,
 				Agent:            !noAgent,
 				MCP:              mcp,
@@ -155,6 +161,7 @@ After running this command, you can:
 	cmd.Flags().Bool("no-mcp", false, "Skip configuring gh-aw MCP server integration for GitHub Copilot Agent")
 	cmd.Flags().Bool("no-skill", false, "Skip creating the agentic-workflows dispatcher skill")
 	cmd.Flags().Bool("no-agent", false, "Skip creating the agentic-workflows custom agent")
+	cmd.Flags().Bool("no-gitattributes", false, "Skip updating .gitattributes file")
 	cmd.Flags().String("codespaces", "", "Create devcontainer.json for GitHub Codespaces with agentic workflow support. Specify comma-separated repository names in the same organization (e.g., repo1,repo2), or use without a value for the current repo only")
 	// Allow --codespaces without a value (e.g. "gh aw init --codespaces").
 	// pflag treats NoOptDefVal="" as "flag requires a value", so we use a single space as

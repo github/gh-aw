@@ -29,6 +29,49 @@ func TestInitAutoMergeRequiresPR(t *testing.T) {
 	require.ErrorContains(t, InitRepository(InitOptions{AutoMerge: true}), "--auto-merge requires --create-pull-request")
 }
 
+func TestInitCommandNoGitattributes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		skip     bool
+		existing bool
+	}{
+		{name: "default"},
+		{name: "skip missing", skip: true},
+		{name: "skip existing", skip: true, existing: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			chdirForTest(t, dir)
+			require.NoError(t, exec.Command("git", "init").Run())
+			t.Setenv("CI", "true")
+			path := filepath.Join(dir, ".gitattributes")
+			if tc.existing {
+				require.NoError(t, os.WriteFile(path, []byte("existing\n"), 0o644))
+			}
+			cmd := NewInitCommand()
+			args := []string{"--no-skill", "--no-agent", "--no-mcp"}
+			if tc.skip {
+				args = append(args, "--no-gitattributes")
+			}
+			cmd.SetArgs(args)
+			require.NoError(t, cmd.Execute())
+			switch {
+			case tc.existing:
+				content, err := os.ReadFile(path)
+				require.NoError(t, err)
+				require.Equal(t, "existing\n", string(content))
+			case tc.skip:
+				require.NoFileExists(t, path)
+			default:
+				content, err := os.ReadFile(path)
+				require.NoError(t, err)
+				require.Contains(t, string(content), ".lock.yml")
+			}
+			require.FileExists(t, filepath.Join(dir, ".vscode", "settings.json"))
+		})
+	}
+}
+
 func TestInitCommandAutoMergePropagation(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

@@ -166,7 +166,7 @@ func TestCLIDocsDocumentTimeoutFlagFormats(t *testing.T) {
 	assert.Contains(t, text, "| `audit` | Go duration | `0` | `--timeout 5m` | No additional deadline |")
 	assert.Contains(t, text, "| `health` | Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |")
 	assert.Contains(t, text, "| `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |")
-	assert.Contains(t, text, "| `logs episode` | Go duration | `5m` | `--timeout 10m` | Rejected |")
+	assert.Contains(t, text, "| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |")
 	assert.Contains(t, text, "| `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |")
 	assert.Contains(t, text, "| `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |")
 	assert.Equal(t, 2, strings.Count(text, "`--repos`, `--interactive/-i`, `--dry-run`"))
