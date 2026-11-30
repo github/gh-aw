@@ -720,8 +720,9 @@ async function selectModelFromAWF(options) {
     recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: selectedProvider });
   }
-  if ((effort === null && options.allowNoEffort === false) || (effort !== null && !constraints.supported_efforts.includes(effort))) {
-    const detail = effort === null ? "AWF model selector omitted a required effort." : `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}.`;
+  if (effort !== null && !constraints.supported_efforts.includes(effort)) {
+    const detail = `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`;
+    if (!options.supportedEfforts) throw new Error(detail);
     logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
     recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "no_eligible_candidate" });
     const error = new ModelAliasResolutionError(configuredModel || "auto", "no_eligible_candidate", { provider: selectedProvider });

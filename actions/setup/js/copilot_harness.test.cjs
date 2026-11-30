@@ -6188,13 +6188,13 @@ process.stdout.write("done\\n");`
     expect(record).not.toHaveProperty("selection_source");
   });
 
-  it("rejects omitted required effort, failing startup only for a workflow-declared agent", async () => {
+  it.each([null, "high"])("rejects incompatible selected effort %s, failing startup only for a workflow-declared agent", async effort => {
     const child = { "reviewer.agent.md": autoAgent };
     const options = {
       reflect: selectorReflect(),
       env: { COPILOT_MODEL: "claude-sonnet-5.5" },
       cliArgs: ["--reasoning-effort", "medium"],
-      selectorResponses: [selected("claude-haiku-4.5", null)],
+      selectorResponses: [selected("claude-haiku-5.5", effort)],
     };
     const repository = await runHarness({ ...options, agents: child });
     expect(repository.result.status, repository.result.stderr).toBe(0);

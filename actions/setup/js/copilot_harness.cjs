@@ -1245,6 +1245,10 @@ async function resolveCopilotSubagentModels(options) {
       }
       if (selected.status === "selected") {
         const { selection } = selected;
+        if (effortOverride !== null && selection.effort !== effortOverride) {
+          failSelection(`AWF did not select the CLI session's required '${effortOverride}' reasoning effort.`);
+          continue;
+        }
         if (selection.provider !== cliProvider || selection.endpoint !== endpoints[0] || (cliFamily && copilotCLIModelFamily(selection.wire_model) !== cliFamily)) {
           failSelection(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}, outside the CLI session's provider, endpoint, or model family.`);
           continue;
