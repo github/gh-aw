@@ -1750,3 +1750,9 @@ conclusion each run is low value.
 - The ahead cell (219) could not reach `push_to_pull_request_branch` because no PR was created.
 - Expect other cells to hit the same error for the same reason.
 - The `config-simulator` definition in `.claude/agents/` is truncated at Step 2 (unterminated heredoc, Steps 3-6 missing). The cells were run inline instead.
+## Run 46353277117 (2026-11-30): local observations only
+
+- Selected cells 220-223: tiny-shallow-single-xlarge-{ahead-multi, ahead-merge_msg, diverged-single, diverged-multi}.
+- No safe-output outcome was observed, so no cell was recorded in git-sim-state.json.
+- Local PR-range patch for a 4000 KB payload measured 4046-4047 KB (1 or 3 patch files), about 1% under the 4096 KB default create-pull-request cap. Follow-up push patch: about 600 bytes.
+- create_pull_request takes commits from the workspace checkout, not from /tmp sim repos. Submitting simulated content needs workspace git operations, which the simulator rules forbid.
