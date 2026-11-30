@@ -23,6 +23,10 @@ Base persona-to-trigger/tool/output facts are canonical in the [Persona-to-Patte
 | Designer or design-governance review | `pull_request` with `paths:` scoped to UI, design-token, copy, or asset files | `github` (`gh-proxy`); optional `playwright`; `add-comment` on the PR | State the review rubric (for example accessibility, token consistency, asset policy), and call `noop` when scoped files are unchanged |
 | Legal / compliance / documentation-policy review | `pull_request` with scoped `paths:` or `schedule` for recurring audits | `github` (`gh-proxy`); `add-comment` for findings; `create-issue` only for violations needing follow-up | Classify findings against the policy, search for existing open issues before escalating, and call `noop` when there is no in-scope change or violation |
 
+Load only the matching section below: milestone slip / dependency escalation, backend review, PR analyzer escalation, incident dedup-key templates (`workflow_run`, `deployment_status`), compliance review (with scheduled-audit example), or coverage analysis. Apply its trigger choice, safe-output and `noop` rules instead of the defaults above when the request matches.
+
+<!-- instruction-prefix-end -->
+
 ## Milestone slip / dependency-escalation trigger decision
 
 Coordination-style requests (for example "tell me when a milestone is slipping" or "flag blocked cross-team dependencies") are often ambiguous between a recurring digest and an event-driven alert. Use this decision order:

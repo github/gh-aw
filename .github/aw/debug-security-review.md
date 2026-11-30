@@ -123,6 +123,10 @@ enable workflows, provision secrets, elevate credentials or retry dispatch.
   Keep earlier verdict scoped to recorded hashes; do not apply it to later changes.
   Continue static work; no unreviewed execution or upload.
 
+Before any decision, read the remaining sections below (binary questions, decision, user-visible result). Never authorize a session without them.
+
+<!-- instruction-prefix-end -->
+
 ## Binary Questions
 
 [BinEval-style](evals.md): YES = property holds. Judge reachable changed code,

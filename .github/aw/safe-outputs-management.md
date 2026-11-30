@@ -4,6 +4,10 @@ description: Safe-output reference for update, label, milestone, project, releas
 
 # Safe Outputs: Management and Delivery
 
+Configure update, label, milestone, project, release, and upload safe outputs. Keep the agent read-only; use the [shared rules](safe-outputs.md#shared-rules) and [runtime controls](safe-outputs-runtime.md). Before selecting an operation, read its complete entry below for parameters, limits, targets, and failure behavior. Use `close-issue`, not `update-issue`, to close with a comment.
+
+<!-- instruction-prefix-end -->
+
 - `update-issue:` - Update issue title, body, labels, assignees, or milestone (NOT for closing - use close-issue instead)
 
   ```yaml

@@ -22,8 +22,8 @@ For workflows that **persist state across runs** — deduplication, incremental 
 | Baselines that must survive cache expiry (e.g. security findings, dedup lists) | `repo-memory` |
 | Bounded append-only structured event history and built-in current-state projections | `tools.ledger` — see [ledger.md](ledger.md) |
 | Reusable lessons need semantic consolidation beyond deterministic cleanup | [Scheduled dreaming](#scheduled-dreaming) only when cheaper options cannot meet the need |
-| Human-readable wiki pages for knowledge accumulation | `repo-memory` with `wiki: true` |
-| Persist notes/state inline on the triggering issue or PR | `comment-memory` |
+| Human-readable wiki pages for knowledge accumulation | `repo-memory` with `wiki: true` — see [memory-wiki-comment.md](memory-wiki-comment.md) |
+| Persist notes/state inline on the triggering issue or PR | `comment-memory` — see [memory-wiki-comment.md](memory-wiki-comment.md) |
 | Private-preview GitHub Drives backend (enrolled repos only) | `drive-memory` — see [drive-memory.md](drive-memory.md) |
 
 **Default to `cache-memory` unless you have a specific reason to use `repo-memory`.** Do not suggest `drive-memory` unless the repository is confirmed enrolled in the GitHub Drives private preview.
@@ -50,6 +50,10 @@ Before writing new persistent files, check whether GitHub and Git already expose
 - Persist **watermarks** (timestamp, commit SHA, PR number) instead of full snapshots.
 - Treat built-in history as source of truth; store only incremental resume state.
 - For cheap bounded queries (latest 20-100 items), recompute from GitHub/git instead of storing derived datasets.
+
+Read only the section below for the selected backend: `cache-memory` (configuration, validation, branch scoping, deduplication, baselines, filename safety), `repo-memory` (configuration, ledger, tradeoffs), scheduled dreaming, wiki/comment memory, stateful scanning, summary comparison and anti-patterns.
+
+<!-- instruction-prefix-end -->
 
 ---
 
@@ -305,87 +309,9 @@ merely because a workflow uses memory.
 
 ---
 
-## `repo-memory` with `wiki: true` — GitHub Wiki Backend
+## `repo-memory` with `wiki: true` and `comment-memory`
 
-`repo-memory` variant that stores files in the **GitHub Wiki** (`<repo>.wiki.git`) instead of a branch.
-
-### When to use
-
-- Structured, human-readable documentation pages
-- Knowledge for **human consumption** (browsable wikis)
-- Living knowledge base or FAQ
-
-### Configuration
-
-```yaml
-tools:
-  repo-memory:
-    wiki: true
-    allowed-extensions: [".md"]
-```
-
-The compiler creates a separate `push_repo_memory` job with `contents: write`; the main agent job stays read-only.
-
-Use GitHub Wiki conventions: `[[Page Name]]` for internal links, hyphens instead of spaces in filenames.
-
-### Tradeoffs
-
-| ✅ Pros | ❌ Cons |
-|---|---|
-| Browsable in the GitHub Wiki UI | Produces Git commits to wiki repo |
-| Great for human-readable knowledge bases | Restricted to `.md` files in practice |
-| Standard Markdown with wiki link syntax | Less suitable for structured JSON state |
-| Separate from main repo history | |
-
----
-
-## `comment-memory` — Managed Comment Persistence
-
-Uses a `<gh-aw-comment-memory>` XML block in an issue/PR comment as persistent memory. The agent edits markdown files under `/tmp/gh-aw/comment-memory/`; the safe-output processor syncs changes back to the managed comment.
-
-### When to use
-
-- Workflow notes/statuses visible inline on the triggering issue or PR
-- State tied to a specific issue or PR lifecycle
-- Running track records (status tables, checklists, summaries) readable without leaving the issue
-
-Do NOT use for high-volume ephemeral state (use `cache-memory`), long-lived knowledge bases (use `repo-memory`), or cross-issue data.
-
-### Configuration
-
-```yaml
-tools:
-  comment-memory: true   # enable with defaults
-```
-
-Advanced:
-
-```yaml
-tools:
-  comment-memory:
-    memory-id: status          # Optional: identifier in XML marker (default: "default")
-    target: triggering         # Optional: "triggering" (default), "*", or explicit number
-    target-repo: owner/other   # Optional: cross-repository
-    max: 1                     # Optional: max updates per run (default: 1)
-    footer: false              # Optional: omit AI-generated footer (default: true)
-```
-
-### How it works
-
-1. **Pre-agent**: reads `<gh-aw-comment-memory id="<memory-id>">` and writes to `/tmp/gh-aw/comment-memory/<memory_id>.md`.
-2. **Agent**: edits the markdown file directly — no safe-output tool call needed.
-3. **Post-agent**: processor reads edited file and upserts the managed comment, replacing only the XML-fenced block.
-
-Multiple memory IDs in one comment are supported; each maps to a separate `*.md` file.
-
-### Tradeoffs
-
-| ✅ Pros | ❌ Cons |
-|---|---|
-| Visible in GitHub UI inline on the issue/PR | Requires `issues:write` or `pull-requests:write` |
-| No separate branch or cache | One comment block per `memory-id` per target |
-| Agent edits plain markdown — no tool call needed | Not suited for large structured data |
-| Tied to issue/PR lifecycle | Not available without a triggering issue or PR |
+For `repo-memory` with `wiki: true` (GitHub Wiki backend; human-readable pages) and `comment-memory` (managed XML block in a triggering issue/PR comment; state tied to that issue/PR lifecycle), read [memory-wiki-comment.md](memory-wiki-comment.md) for when to use, configuration, behavior and tradeoffs.
 
 ---
 
