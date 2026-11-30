@@ -685,7 +685,12 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	// When model is not configured, map the GitHub org variable to COPILOT_MODEL so users can set a default.
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
-			env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(modelEnvVar, compilerenv.DefaultModelCopilot, constants.CopilotBYOKDefaultModel)
+			fallbackModel := constants.CopilotBYOKDefaultModel
+			if isDetectionRun(workflowData) {
+				catalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+				fallbackModel = compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
+			}
+			env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(modelEnvVar, compilerenv.DefaultModelCopilot, fallbackModel)
 		}
 		copilotExecLog.Printf("Setting %s env var for model: %s", constants.CopilotCLIModelEnvVar, workflowData.Model)
 		env[constants.CopilotCLIModelEnvVar] = workflowData.Model

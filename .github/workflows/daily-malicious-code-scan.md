@@ -12,6 +12,8 @@ permissions:
   security-events: read
   copilot-requests: write
 tracker-id: malicious-code-scan
+checkout:
+  fetch-depth: 300
 engine:
   id: copilot
   copilot-sdk: true
@@ -70,15 +72,14 @@ When suspicious patterns are detected, generate code-scanning alerts (not standa
 
 ## Analysis Framework
 
-### 1. Fetch Git History (Setup)
+### 1. Verify Local Git History (Setup)
 
-Since this is a fresh clone, fetch the complete git history:
-Generate reusable artifacts once for sections 2-4.
+The authenticated checkout provides the latest 300 commits before the credential-free agent starts.
+Use local history for commit enumeration and patches; GitHub API context is optional, not a prerequisite for scanning.
+Do not fetch history from the agent. If `git rev-parse --is-shallow-repository` returns `true` and the oldest reachable commit is newer than three days ago, call `report_incomplete` with the coverage gap and stop; never report a clean scan.
+Generate reusable artifacts once for sections 2-4:
 
 ```bash
-# Fetch all history for analysis
-git fetch --unshallow || echo "Repository already has full history"
-
 # Files changed in last 3 days (used by sections 2 and 3)
 git log --since="3 days ago" --name-only --pretty=format: | sort | uniq > /tmp/gh-aw/agent/changed_files.txt
 
@@ -248,7 +249,7 @@ When suspicious patterns are found, create code-scanning alerts with this struct
 
 A successful malicious code scan:
 
-- ✅ Fetches git history for last 3 days
+- ✅ Uses local git history to cover the last 3 days
 - ✅ Identifies all files changed in the analysis window
 - ✅ Scans for secret exfiltration patterns
 - ✅ Detects out-of-context code
