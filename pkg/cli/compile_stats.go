@@ -348,7 +348,7 @@ func displayStatsTable(statsList []*WorkflowStats) {
 	fmt.Fprint(os.Stderr, console.RenderTable(tableConfig))
 
 	// Print summary
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("Summary:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Summary:"))
 	if len(statsList) > maxDisplay {
 		fmt.Fprintln(os.Stderr, console.FormatListItemStderr(fmt.Sprintf("Showing top %d of %d workflows (sorted by size)", maxDisplay, len(statsList))))
 	}
