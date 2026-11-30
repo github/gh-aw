@@ -206,18 +206,19 @@ describe("Claude sub-agent models (Typist run 39415087125)", () => {
     expect(run.logs).toContainEqual(expect.stringContaining(`warning: cannot read custom agent ${repositoryPath}`));
   });
 
-  it("claude_inherit_uses_main_without_subagent_record", async () => {
+  it.each(["inherit", undefined])("claude model %s uses main without subagent record", async model => {
     const run = layout();
-    const persona = "---\nname: persona-evaluator\nmodel: inherit\n---\nPersona.\n";
-    stageInline(run, "claude", { "persona-evaluator": persona });
-    const before = fs.readFileSync(path.join(run.workspaceDir, ".claude/agents/persona-evaluator.md"), "utf8");
+    const agent = typistAgent().replace("model: small", model ? `model: ${model}` : "");
+    expect(frontmatterOf(agent).model).toBe(model);
+    stageInline(run, "claude", { "duplicate-type-finder": agent });
+    const before = fs.readFileSync(path.join(run.workspaceDir, ".claude/agents/duplicate-type-finder.md"), "utf8");
 
     const outcome = await applyClaudeSubagentModels({ reflectData: runs.typistReflect(), provider: "anthropic", workspaceDir: run.workspaceDir, agentsBaseDir: run.agentsBaseDir, env: run.env, logger: run.logger });
 
     expect(outcome).toEqual({ ok: true, resolutions: [] });
     expect(run.records()).toEqual([]);
-    expect(fs.readFileSync(path.join(run.workspaceDir, ".claude/agents/persona-evaluator.md"), "utf8")).toBe(before);
-    expect(frontmatterOf(before).model).toBe("inherit");
+    expect(fs.readFileSync(path.join(run.workspaceDir, ".claude/agents/duplicate-type-finder.md"), "utf8")).toBe(before);
+    expect(frontmatterOf(before).model).toBe(model);
   });
 
   it("claude_native_aliases_use_shared_resolution", async () => {
