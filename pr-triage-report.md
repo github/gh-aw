@@ -1,8 +1,8 @@
 ### Overview
 
 - Repository: `github/gh-aw`
-- Run: [§46330167468](https://github.com/github/gh-aw/actions/runs/46330167468)
-- Scanned open PRs: 20
+- Run: [§46367199825](https://github.com/github/gh-aw/actions/runs/46367199825)
+- Scanned open PRs: 30
 - Eligible open app/github-copilot PRs: 0
 - After author + cooldown filters: 0 eligible PRs
 
@@ -14,31 +14,34 @@
 - Categorized by priority: low=0, medium=0, high=0
 - Recommended actions: auto_merge=0, fast_track=0, batch_review=0, defer=0, close=0
 
-### Top-priority PRs
+#### Top-priority PRs
 
-- None. The visible open backlog contains no `app/github-copilot` pull requests after the author and freshness filters.
+- None. No open `app/github-copilot` PRs remained after the author and freshness filters.
 
-### Auto-merge candidates
-
-- None.
-
-### Fast-track items
+#### Auto-merge candidates
 
 - None.
 
-### Batch opportunities
+#### Fast-track items
 
 - None.
 
-### Close candidates
+#### Batch opportunities
+
+- None.
+
+#### Close candidates
 
 - None.
 
 ### Key trends and next actions
 
-- The repository currently has an active PR backlog, but none match the `app/github-copilot` author requirement.
-- No eligible Copilot-authored PRs remained after the freshness gate, so the run produced no labels or comments.
-- Re-run after the one-hour cooldown window has passed for active Copilot PRs or once a matching agent-authored PR appears.
+- 30 open PRs were scanned in this run; none matched the `app/github-copilot` author requirement.
+- The 1-hour freshness gate excluded any recently updated PRs from the eligible set.
+- No labels or comments were added because no eligible Copilot-authored PRs remained after filtering.
+- Re-run after the cooldown window passes or when a qualifying Copilot-authored PR appears.
 
-**References:**
-- [§46330167468](https://github.com/github/gh-aw/actions/runs/46330167468)
+### References
+
+- [§46367199825](https://github.com/github/gh-aw/actions/runs/46367199825)
+
