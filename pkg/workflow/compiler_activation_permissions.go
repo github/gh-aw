@@ -36,6 +36,22 @@ func activationJobNeedsAppToken(ctx *activationJobBuildContext) bool {
 		hasMaxDailyAICGuardrail(ctx.data)
 }
 
+// interactionPermissionsOptions builds the reaction/status-comment options for the
+// given "on" section (empty when the trigger is unknown, e.g. workflow_call).
+func (ctx *activationJobBuildContext) interactionPermissionsOptions(onSection string) activationInteractionPermissionsOptions {
+	return activationInteractionPermissionsOptions{
+		onSection:                         onSection,
+		hasReaction:                       ctx.hasReaction,
+		reactionIncludesIssues:            ctx.reactionIssues,
+		reactionIncludesPullRequests:      ctx.reactionPullRequests,
+		reactionIncludesDiscussions:       ctx.reactionDiscussions,
+		hasStatusComment:                  ctx.hasStatusComment,
+		statusCommentIncludesIssues:       ctx.statusCommentIssues,
+		statusCommentIncludesPullRequests: ctx.statusCommentPRs,
+		statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
+	}
+}
+
 func buildActivationAppTokenPermissions(ctx *activationJobBuildContext) *Permissions {
 	appPerms := NewPermissions()
 	addActivationAppInteractionPermissions(appPerms, ctx)
@@ -47,50 +63,21 @@ func buildActivationAppTokenPermissions(ctx *activationJobBuildContext) *Permiss
 func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activationJobBuildContext) {
 	addActivationInteractionPermissions(
 		appPerms,
-		activationInteractionPermissionsOptions{
-			onSection:                         ctx.data.On,
-			hasReaction:                       ctx.hasReaction,
-			reactionIncludesIssues:            ctx.reactionIssues,
-			reactionIncludesPullRequests:      ctx.reactionPullRequests,
-			reactionIncludesDiscussions:       ctx.reactionDiscussions,
-			hasStatusComment:                  ctx.hasStatusComment,
-			statusCommentIncludesIssues:       ctx.statusCommentIssues,
-			statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-			statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
-		},
+		ctx.interactionPermissionsOptions(ctx.data.On),
 	)
 	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
 		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
 		if syntheticOn != "" {
 			addActivationInteractionPermissions(
 				appPerms,
-				activationInteractionPermissionsOptions{
-					onSection:                         syntheticOn,
-					hasReaction:                       ctx.hasReaction,
-					reactionIncludesIssues:            ctx.reactionIssues,
-					reactionIncludesPullRequests:      ctx.reactionPullRequests,
-					reactionIncludesDiscussions:       ctx.reactionDiscussions,
-					hasStatusComment:                  ctx.hasStatusComment,
-					statusCommentIncludesIssues:       ctx.statusCommentIssues,
-					statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-					statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
-				},
+				ctx.interactionPermissionsOptions(syntheticOn),
 			)
 		}
 	}
 	if hasWorkflowCallTrigger(ctx.data.On) && (ctx.hasReaction || ctx.hasStatusComment) {
 		addActivationInteractionPermissions(
 			appPerms,
-			activationInteractionPermissionsOptions{
-				hasReaction:                       ctx.hasReaction,
-				reactionIncludesIssues:            ctx.reactionIssues,
-				reactionIncludesPullRequests:      ctx.reactionPullRequests,
-				reactionIncludesDiscussions:       ctx.reactionDiscussions,
-				hasStatusComment:                  ctx.hasStatusComment,
-				statusCommentIncludesIssues:       ctx.statusCommentIssues,
-				statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-				statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
-			},
+			ctx.interactionPermissionsOptions(""),
 		)
 	}
 }
@@ -155,17 +142,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	if c.activationBlockedVersionIssueEnabled(ctx) {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	addActivationInteractionPermissionsMap(permsMap, activationInteractionPermissionsOptions{
-		onSection:                         ctx.data.On,
-		hasReaction:                       ctx.hasReaction,
-		reactionIncludesIssues:            ctx.reactionIssues,
-		reactionIncludesPullRequests:      ctx.reactionPullRequests,
-		reactionIncludesDiscussions:       ctx.reactionDiscussions,
-		hasStatusComment:                  ctx.hasStatusComment,
-		statusCommentIncludesIssues:       ctx.statusCommentIssues,
-		statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-		statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
-	})
+	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.On))
 	return permsMap
 }
 
@@ -237,17 +214,7 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
 		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
 		if syntheticOn != "" {
-			addActivationInteractionPermissionsMap(permsMap, activationInteractionPermissionsOptions{
-				onSection:                         syntheticOn,
-				hasReaction:                       ctx.hasReaction,
-				reactionIncludesIssues:            ctx.reactionIssues,
-				reactionIncludesPullRequests:      ctx.reactionPullRequests,
-				reactionIncludesDiscussions:       ctx.reactionDiscussions,
-				hasStatusComment:                  ctx.hasStatusComment,
-				statusCommentIncludesIssues:       ctx.statusCommentIssues,
-				statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-				statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
-			})
+			addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(syntheticOn))
 		}
 	}
 }
@@ -271,16 +238,7 @@ func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionS
 		return
 	}
 	compilerActivationJobLog.Print("workflow_call trigger detected; applying broad interaction permissions for reactions/status-comments")
-	addBroadActivationInteractionPermissions(permsMap, activationInteractionPermissionsOptions{
-		hasReaction:                       ctx.hasReaction,
-		reactionIncludesIssues:            ctx.reactionIssues,
-		reactionIncludesPullRequests:      ctx.reactionPullRequests,
-		reactionIncludesDiscussions:       ctx.reactionDiscussions,
-		hasStatusComment:                  ctx.hasStatusComment,
-		statusCommentIncludesIssues:       ctx.statusCommentIssues,
-		statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-		statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
-	})
+	addBroadActivationInteractionPermissions(permsMap, ctx.interactionPermissionsOptions(""))
 }
 
 func (c *Compiler) addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
