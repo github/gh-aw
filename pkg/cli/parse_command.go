@@ -23,6 +23,8 @@ func NewParseCommand() *cobra.Command {
 		Long: `Parse a local Markdown file, or exact Markdown content from stdin using "-".
 Print the parser's frontmatter as a JSON object. When imports are present,
 resolved-imports lists their transitive closure in dependency order.
+Repository-only imports remain in imports but are not included in resolved-imports;
+they are checked out at workflow runtime, not resolved by parse.
 Imports from stdin are resolved relative to the current directory or --base-dir.
 This does not validate the workflow schema, compile, install, or execute workflows.
 Missing or empty frontmatter produces {}. Malformed frontmatter is an error.`,
@@ -95,9 +97,6 @@ func resolveParseImports(frontmatter map[string]any, source, baseDir string) err
 			return parser.FormatImportCycleError(cycle)
 		}
 		return err
-	}
-	if len(imports.RepositoryImports) > 0 {
-		return fmt.Errorf("cannot resolve repository imports in parse: %v", imports.RepositoryImports)
 	}
 	for path, content := range imports.MetadataDocuments {
 		if strings.HasPrefix(path, parser.BuiltinPathPrefix) {

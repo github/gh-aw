@@ -168,6 +168,57 @@ func TestParseCommandResolvedImports(t *testing.T) {
 	}
 }
 
+func TestParseCommandRepositoryImports(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nname: shared\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name     string
+		imports  string
+		resolved string
+	}{
+		{"repository only", "[owner/repo@main]", `[]`},
+		{"multiple repositories", "[owner/repo, other/project@v1]", `[]`},
+		{"mixed imports", "[owner/repo@main, shared.md]", `["shared.md"]`},
+		{"object form", "{aw: [owner/repo@main, shared.md]}", `["shared.md"]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			content := "---\nname: root\nimports: " + tt.imports + "\n---\n"
+			file := filepath.Join(dir, "root.md")
+			if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{file}, {"-", "--base-dir", dir}} {
+				cmd := NewParseCommand()
+				cmd.SetArgs(args)
+				cmd.SetIn(strings.NewReader(content))
+				var output bytes.Buffer
+				cmd.SetOut(&output)
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("parse %v: %v", args, err)
+				}
+				var got map[string]json.RawMessage
+				if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+					t.Fatal(err)
+				}
+				original, err := parser.ExtractFrontmatterFromContent(content)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantImports, err := json.Marshal(original.Frontmatter["imports"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got["imports"]) != string(wantImports) || string(got["resolved-imports"]) != tt.resolved {
+					t.Fatalf("parse %v: got %s", args, &output)
+				}
+			}
+		})
+	}
+}
+
 func TestParseCommandImportErrors(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "cycle.md"), []byte("---\nimports: [cycle.md]\n---\n"), 0600); err != nil {
@@ -180,7 +231,7 @@ func TestParseCommandImportErrors(t *testing.T) {
 		"---\nimports: [missing.md]\n---\n",
 		"---\nimports: [cycle.md]\n---\n",
 		"---\nimports: [broken.md]\n---\n",
-		"---\nimports: [owner/repo@main]\n---\n",
+		"---\nimports: [owner/repo@main, missing.md]\n---\n",
 		"---\nimports: []\nresolved-imports: keep\n---\n",
 	} {
 		cmd := NewParseCommand()
