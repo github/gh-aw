@@ -155,6 +155,10 @@ gh aw audit 1234567890 --repo HOST/OWNER/REPO --json > audit.json
 jq '{status: .overview.status, conclusion: .overview.conclusion, errors, missing_tools, tool_usage}' audit.json
 ```
 
+Load the sections below only when needed: how agentic workflows work (structure, execution flow, key components, compilation) and common issues and solutions (missing tools, permissions, safe inputs/outputs, network access).
+
+<!-- instruction-prefix-end -->
+
 ## How Agentic Workflows Work
 
 Locate the first failing boundary, not just the final job conclusion.

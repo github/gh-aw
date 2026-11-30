@@ -4,6 +4,10 @@ description: Core GitHub Actions frontmatter fields supported by GitHub Agentic 
 
 ## Complete Frontmatter Schema
 
+See [syntax.md](syntax.md) for the schema index. Before setting any field below, read its complete entry for type, defaults, and security limits. Treat `pkg/parser/schemas/main_workflow_schema.json` as authoritative if an entry conflicts with it.
+
+<!-- instruction-prefix-end -->
+
 The YAML frontmatter supports these fields:
 
 ### Core GitHub Actions Fields

@@ -143,6 +143,7 @@ View complete ecosystem domain lists in the [ecosystem domains source](https://g
 ## Learn More
 
 - [Network Permissions Reference](/gh-aw/reference/network/) - Complete network configuration reference
+- [Runner HTTP proxy settings](/gh-aw/reference/self-hosted-runners/#runner-http-proxy-settings) - Proxy configuration for self-hosted runners
 - [Playwright Reference](/gh-aw/reference/playwright/) - Browser automation and network requirements
 - [Security Guide](/gh-aw/introduction/architecture/) - Security best practices
 - [Troubleshooting](/gh-aw/troubleshooting/common-issues/) - Common issues and solutions

@@ -171,6 +171,10 @@ orchestrator (frontier model)
 
 ---
 
+Read the sections below when authoring the workflow.
+
+<!-- instruction-prefix-end -->
+
 ## Workflow Frontmatter Template
 
 ```yaml

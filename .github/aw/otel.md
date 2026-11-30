@@ -67,6 +67,10 @@ jq -r '.resourceSpans[]?.scopeSpans[]?.spans[]? | select(.status.code==2) | [.na
 
 An empty result does not establish zero usage. For backend queries, filter resource identity at the resource level and job or measurement fields at the span level. Follow trace/span identity when combining backend exports with local mirrors.
 
+Load the sections below only when needed: measurement selection, metrics, emitter coverage, and discrepancies with the specification. Treat this reference as background; verify current behavior against code before asserting it.
+
+<!-- instruction-prefix-end -->
+
 ## Measurement selection
 
 Choose the owning span first, then the attribute. Missing attributes mean unknown; they are not zero.

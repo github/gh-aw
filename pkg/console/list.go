@@ -5,6 +5,8 @@ package console
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
 
 	"charm.land/huh/v2"
 	"github.com/github/gh-aw/pkg/logger"
@@ -34,7 +36,7 @@ func ShowInteractiveList(title string, items []ListItem) (string, error) {
 	// terminal on stderr for rendering.
 	if !tty.IsStderrTerminal() {
 		listLog.Print("Non-TTY detected, falling back to text list")
-		return showTextList(title, items)
+		return showTextList(title, items, os.Stdin)
 	}
 
 	// Build huh options, combining title and description into the option label
@@ -65,7 +67,7 @@ func ShowInteractiveList(title string, items []ListItem) (string, error) {
 }
 
 // showTextList displays a non-interactive numbered list for non-TTY environments
-func showTextList(title string, items []ListItem) (string, error) {
+func showTextList(title string, items []ListItem, reader io.Reader) (string, error) {
 	listLog.Printf("Showing text list: title=%s, items=%d", title, len(items))
 	out := stderrWriter()
 
@@ -79,7 +81,7 @@ func showTextList(title string, items []ListItem) (string, error) {
 	fmt.Fprintf(out, "\nSelect (1-%d): ", len(items))
 
 	var choice int
-	_, err := fmt.Scanf("%d", &choice)
+	_, err := fmt.Fscanf(reader, "%d", &choice)
 	if err != nil {
 		return "", fmt.Errorf("invalid input: %w", err)
 	}

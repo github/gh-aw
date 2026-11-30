@@ -508,6 +508,16 @@ func formatSectionHeaderWithTTY(header string, ttyCheck func() bool, environ []s
 	return applyStdoutStyleWithTTY(styles.Header, header, ttyCheck, environ)
 }
 
+// FormatRule returns a plain section rule of the requested width.
+func FormatRule(width int) string {
+	return strings.Repeat("━", max(0, width))
+}
+
+// FormatLightRule returns a plain table separator of the requested width.
+func FormatLightRule(width int) string {
+	return strings.Repeat("─", max(0, width))
+}
+
 // RenderTitleBox renders a title with a double border box in TTY mode
 func RenderTitleBox(title string, width int) []string {
 	if tty.IsStderrTerminal() {
@@ -522,7 +532,7 @@ func RenderTitleBox(title string, width int) []string {
 		return []string{box}
 	}
 
-	separator := strings.Repeat("━", width)
+	separator := FormatRule(width)
 	return []string{separator, "  " + title, separator}
 }
 

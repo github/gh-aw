@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -33,13 +34,20 @@ type PromptForm struct {
 func NewForm(groups ...*huh.Group) *PromptForm {
 	accessible := IsAccessibleMode()
 	clearOnRun := tty.IsStderrTerminal() && !accessible
-	form := huh.NewForm(groups...).WithTheme(styles.HuhTheme).WithAccessible(accessible)
+	out := stderrWriter()
+	// Bubble Tea needs stderr's file descriptor to detect the terminal size.
+	formOutput := io.Writer(os.Stderr)
+	if accessible {
+		formOutput = out
+	}
+	form := huh.NewForm(groups...).WithTheme(styles.HuhTheme).WithAccessible(accessible).
+		WithOutput(formOutput).WithInput(os.Stdin)
 	if clearOnRun {
 		form = form.WithHeight(promptReservedRows)
 	}
 	return &PromptForm{
 		Form:       form,
-		out:        stderrWriter(),
+		out:        out,
 		clearOnRun: clearOnRun,
 	}
 }
