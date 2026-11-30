@@ -1928,6 +1928,7 @@ jobs:
           GH_AW_FAILURE_ISSUE_NUMBER: ${{ steps.handle_agent_failure.outputs.failure_issue_number }}
           GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}
           GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
+          GH_AW_SAFE_OUTPUTS_DIR: /tmp/gh-aw
           GH_AW_NEEDS: ${{ toJSON(needs) }}
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
