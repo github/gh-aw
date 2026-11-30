@@ -54,20 +54,21 @@ const sizeOf = value => Buffer.byteLength(JSON.stringify(value), "utf8");
 const firstDenial = denials => EXPLORE_REASONS.find(r => denials.has(r)) || "clear";
 
 /**
- * Whether a non-completed run can still hold an active live test. Pre-start runs older than
- * STALE_SECONDS (30 min) are rejected as `stale_run` if they later start, and any other
- * non-completed run older than max(24h, lookback) is treated as a stuck Actions zombie rather
- * than permanently occupying `in_flight` capacity. Untimed runs fail closed (counted as active).
+ * Whether a non-completed run can still hold an active live test. In overlapping mode, pre-start
+ * runs older than STALE_SECONDS (30 min) are rejected as `stale_run` if they later start. In
+ * either mode, any non-completed run older than max(24h, lookback) is treated as a stuck Actions
+ * zombie rather than permanently occupying `in_flight` capacity. Untimed runs fail closed (active).
  * @param {any} run
  * @param {number} nowS
  * @param {number} lookbackS
+ * @param {string} concurrencyMode
  */
-function isActiveInFlightHolder(run, nowS, lookbackS) {
+function isActiveInFlightHolder(run, nowS, lookbackS, concurrencyMode) {
   if (run.status === "completed") return false;
   const createdS = typeof run.created_at === "string" ? epochSeconds(run.created_at) : NaN;
   if (!Number.isFinite(createdS)) return true;
   const ageS = nowS - createdS;
-  if (PRE_START_STATUSES.has(run.status) && ageS > STALE_SECONDS) return false;
+  if (concurrencyMode === "overlapping" && PRE_START_STATUSES.has(run.status) && ageS > STALE_SECONDS) return false;
   if (ageS > Math.max(MAX_IN_FLIGHT_SECONDS, lookbackS)) return false;
   return true;
 }
@@ -187,7 +188,7 @@ function computeTurns(input, activeHoldersOut) {
   const earlierEligible = [...merged.values()].filter(r => r.run_number < thisNum && isEligibleRun(r, defaultBranch)).sort((a, b) => a.run_number - b.run_number);
 
   if (concurrencyMode === "queued") {
-    const activeNumbers = earlierEligible.filter(r => isActiveInFlightHolder(r, nowS, lookbackS)).map(r => r.run_number);
+    const activeNumbers = earlierEligible.filter(r => isActiveInFlightHolder(r, nowS, lookbackS, concurrencyMode)).map(r => r.run_number);
     if (activeHoldersOut) activeHoldersOut.push(...activeNumbers);
     return { allowed: reason === "clear", turn: true, in_flight: activeNumbers.length, reason, used };
   }
@@ -199,7 +200,7 @@ function computeTurns(input, activeHoldersOut) {
     if (!holders.has(qh)) holders.set(qh, r);
   }
   const activeNumbers = [...holders.values()]
-    .filter(r => isActiveInFlightHolder(r, nowS, lookbackS))
+    .filter(r => isActiveInFlightHolder(r, nowS, lookbackS, concurrencyMode))
     .map(r => r.run_number)
     .sort((a, b) => a - b);
   if (activeHoldersOut) activeHoldersOut.push(...activeNumbers);

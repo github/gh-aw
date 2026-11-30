@@ -975,13 +975,18 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(zombieDecision).toMatchObject({ allowed: true, turn: true, in_flight: 0, reason: "clear" });
 
-    // Queued mode also ignores zombie runs sitting on page 1.
+    // Queued mode ignores >24h zombie runs on page 1, but keeps 31-min-old queued runs counted
+    // because stale_run applies only to overlapping mode.
     expect(
       computeTurns({
         listing: {
           pages_verified: true,
           reaches_start: true,
-          runs: [...baseRuns, { id: 2139, run_number: 2139, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-05-15T07:53:08Z" }],
+          runs: [
+            ...baseRuns,
+            { id: 5137, run_number: 5137, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:22:00Z" },
+            { id: 2139, run_number: 2139, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-05-15T07:53:08Z" },
+          ],
         },
         this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
         concurrency_mode: "queued",
@@ -992,7 +997,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         default_branch: "main",
         now,
       })
-    ).toMatchObject({ allowed: true, turn: true, in_flight: 0, reason: "clear" });
+    ).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
 
     // 29-min-old queued run (#5137) and 5h in_progress run (#5120) still count (in_flight: 2).
     const activeDecision = computeTurns({
