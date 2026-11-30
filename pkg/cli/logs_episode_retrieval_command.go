@@ -20,7 +20,7 @@ type episodeTimeoutValue struct {
 }
 
 func (v episodeTimeoutValue) Set(value string) error {
-	if minutes, err := strconv.ParseInt(value, 0, 0); err == nil {
+	if minutes, err := strconv.ParseInt(value, 10, 64); err == nil {
 		value = strconv.FormatInt(minutes, 10) + "m"
 	}
 	return v.Value.Set(value)
