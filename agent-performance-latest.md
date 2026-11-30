@@ -1,4 +1,12 @@
-# Agent Performance Analyzer - Latest Run (2026-11-29)
+# Agent Performance Analyzer - Latest Run (2026-11-30)
+
+## 2026-11-30 run (noop)
+- Data basis: `metrics/latest.json` (2026-11-30T03:18Z) is partial: logs hit a 60s deadline at batch 26 (497 runs), and quality, engagement and safe-output fields are null. Scores use executed-run success rate only. No output sampling. Lifecycle snapshot partial (checkpoint 2026-11-24, deferred 2923), so it is not mixed into run counts.
+- Ranking (n>=3 executed, snapshot): ai-moderator 2/14 (14.3%); auto-triage-issues 5/10; avenger 2/3; pr-specification-reviewer 30/40 (75.0%); smoke-work-queue-dispatcher 3/4; code-scanning-dispatcher 4/5; daily-go-test-parallelizer 8/9; test-quality-sentinel 32/36; smoke-work-queue-worker 11/12; pr-sous-chef 87/91 (95.6%). Top: mattpocock-skills-reviewer 29/29, auditor 20/20, issue-monster 7/7. design-decision-gate shows 0 executed and impeccable-skills-reviewer 1/1 (insufficient data).
+- Snapshot artifacts, not regressions: ai-moderator (Workflow Health says no failures in the last 30 live runs); pr-specification-reviewer 75% here vs 144/159 (90.6%) in the 11-29 API window, so the partial log window undercounts; avenger 2/3 vs live about 23/24 (#82307). auto-triage-issues 5/10 is tracked by #82274 and #82325 (Workflow Health owns).
+- Prompt audit: no change to the 11-29 verdicts. Matt Pocock KEEP (92.1% at 24h); Design Decision Gate KEEP (above ecosystem average; snapshot 0 executed is a gap, not a failure); Impeccable insufficient data.
+- Search: `search_issues` for open pr-specification-reviewer issues returned one match, #82452. The integrity policy filtered it (lower than "approved"), so it is unreadable and unverified. No action taken.
+- Decision: noop. Weekly discussion published 11-29 (next due 2026-12-06). No new issue, since every finding is a snapshot artifact or already tracked by Workflow Health.
 
 ## 2026-11-29 run (weekly discussion)
 - Data basis: `latest.json` (2026-11-29T03:12Z) is partial for logs, but the 24h run-count window is complete: 22 workflows with executed >= 3 (879 executed, 819 successful, 93.2%). Ecosystem: 1,023 executed, 906 successful (88.6%). Compared with the 11-17 scored snapshot, which remains the last complete one.
