@@ -414,6 +414,7 @@ describe("Claude automatic sub-agent tier selection", () => {
   ])("applies and records $appliedEffort on $provider with Claude Code $version and session effort $sessionEffort", async ({ version, sessionEffort, appliedEffort, agentEffort, supported, provider }) => {
     const run = layout();
     run.env.CLAUDE_CODE_EFFORT_LEVEL = sessionEffort;
+    run.env.GH_AW_ENGINE_CWD = run.dir;
     stageInline(run, "claude", { reviewer: agent("auto") });
     const managedDir = path.join(run.agentsBaseDir, ".claude");
     const stagedPath = path.join(managedDir, "agents", "reviewer.md");
@@ -421,10 +422,11 @@ describe("Claude automatic sub-agent tier selection", () => {
     fs.writeFileSync(stagedPath, staged);
     const { pluginDir } = claudeBareCapabilities(["--bare"], managedDir, path.join(run.dir, "agent"));
     const fetchSelectModel = selector(appliedEffort, { provider });
+    versionCommand(run, version);
     // Keep the trusted staged metadata; recompiling the fixture would strip the existing field.
-    const outcome = await engineSubagentModels.applyClaudeSubagentModels(applyOptions(run, { provider: provider === "copilot" ? "github" : provider, claudeCommand: versionCommand(run, version), fetchSelectModel, pluginDir }));
+    const outcome = await engineSubagentModels.applyClaudeSubagentModels(applyOptions(run, { provider: provider === "copilot" ? "github" : provider, claudeCommand: "./claude", fetchSelectModel, pluginDir }));
 
-    expect(outcome).toMatchObject({ ok: true, resolutions: [{ name: "reviewer", model: selectedModel }] });
+    expect(outcome, run.logs.join("\n")).toMatchObject({ ok: true, resolutions: [{ name: "reviewer", model: selectedModel }] });
     expect(fetchSelectModel).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/select-model$/), expect.objectContaining({ method: "POST" }));
     expect(JSON.parse(fetchSelectModel.mock.calls[0][1].body)).toEqual({
       provider,

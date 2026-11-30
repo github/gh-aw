@@ -706,7 +706,7 @@ async function applyClaudeSubagentModels(options) {
     const auto = automaticSelector(agent.model);
     if (!auto || (auto.providerPrefix && auto.providerPrefix !== selectorProvider)) continue;
     try {
-      const selected = await selectClaudeSubagentModel(agent.name, auto, selectorProvider, () => (supportsAgentEffort ??= claudeSupportsSubagentEffort(options.claudeCommand || "claude")), options, env);
+      const selected = await selectClaudeSubagentModel(agent.name, auto, selectorProvider, () => (supportsAgentEffort ??= claudeSupportsSubagentEffort(options.claudeCommand || "claude", env)), options, env);
       if (selected) selections.set(agent.name, selected);
     } catch (error) {
       logger(`claude sub-agent '${agent.name}': ${getErrorMessage(error)}. Refusing to start Claude with an unresolved automatic sub-agent model.`);
