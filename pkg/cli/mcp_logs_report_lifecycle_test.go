@@ -13,6 +13,7 @@ import (
 )
 
 func TestMCPLogsReportACLAllowsPrivateFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "report.json")
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	require.NoError(t, err)
@@ -21,6 +22,7 @@ func TestMCPLogsReportACLAllowsPrivateFile(t *testing.T) {
 }
 
 func TestMCPLogsReportLifecycle(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	first := &mcpLogsReportCache{tempDir: base}
 	second := &mcpLogsReportCache{tempDir: base}
@@ -56,6 +58,7 @@ func TestMCPLogsReportLifecycle(t *testing.T) {
 }
 
 func TestMCPLogsReportDigestValidation(t *testing.T) {
+	t.Parallel()
 	cache := &mcpLogsReportCache{tempDir: t.TempDir()}
 	t.Cleanup(func() { require.NoError(t, cache.close()) })
 	const report = `{"runs":[]}`
