@@ -88,6 +88,9 @@ func FormatListHeader(header string) string       { return header }
 func FormatListItem(item string) string           { return "  • " + item }
 func FormatSectionHeader(header string) string    { return header }
 
+func FormatRule(width int) string      { return strings.Repeat("━", max(0, width)) }
+func FormatLightRule(width int) string { return strings.Repeat("─", max(0, width)) }
+
 // FormatErrorChain formats an error and its full unwrapped chain.
 // In the WASM build there is no rich terminal styling; the top-level error
 // message is sufficient for the JSON-based diagnostics that WASM consumers
@@ -124,7 +127,7 @@ func RenderTable(config TableConfig) string {
 // RenderTableStderr preserves the WASM tab-separated table representation.
 
 func RenderTitleBox(title string, width int) []string {
-	separator := strings.Repeat("=", width)
+	separator := FormatRule(width)
 	return []string{separator, "  " + title, separator}
 }
 
