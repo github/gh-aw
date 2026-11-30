@@ -9,12 +9,50 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
+
+func TestEpisodeRetrievalTimeoutFlag(t *testing.T) {
+	for _, tc := range []struct {
+		input   string
+		want    time.Duration
+		invalid bool
+	}{
+		{input: "5", want: 5 * time.Minute},
+		{input: "5m", want: 5 * time.Minute},
+		{input: "30s", want: 30 * time.Second},
+		{input: "0", want: 0},
+		{input: "-1", want: -time.Minute},
+		{input: "bad", invalid: true},
+		{input: "9999999999999999999", invalid: true},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			cmd := newLogsEpisodeCommand()
+			err := cmd.ParseFlags([]string{"--timeout=" + tc.input})
+			if tc.invalid {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got, err := cmd.Flags().GetDuration("timeout")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+			opts := episodeRetrievalTestOptions(t)
+			opts.Timeout = got
+			collector := episodeCollector{opts: opts}
+			if tc.want <= 0 {
+				require.ErrorContains(t, collector.initializeScope(), "--timeout")
+			} else {
+				require.NoError(t, collector.initializeScope())
+			}
+		})
+	}
+}
 
 func TestEpisodeRetrievalPreservesWorkflowArguments(t *testing.T) {
 	for _, args := range [][]string{
