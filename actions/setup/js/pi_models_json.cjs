@@ -202,16 +202,19 @@ function resolvePiApiForProvider(provider) {
 }
 
 /**
- * Load AWF config JSON if present (used to check apiProxy.fallbackModels when
- * /reflect omits model_fallback_effective).
+ * Load the optional runtime copy of the AWF config.
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {boolean} [rejectUnreadable]
  * @returns {any}
  */
-function loadPiAwfConfig(env = process.env) {
+function loadPiAwfConfig(env = process.env, rejectUnreadable = false) {
+  const configPath = env.GH_AW_AWF_CONFIG_PATH || path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "awf-config.json");
   try {
-    const configPath = env.GH_AW_AWF_CONFIG_PATH || path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "awf-config.json");
     return JSON.parse(fs.readFileSync(configPath, "utf8"));
-  } catch {
+  } catch (error) {
+    if (rejectUnreadable && (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT")) {
+      throw new Error(`Cannot read AWF config for Pi model routing at ${configPath}`, { cause: error });
+    }
     return null;
   }
 }
@@ -415,12 +418,13 @@ function resolvePiReasoningForModel({ provider, modelId, reflectData }) {
 /**
  * @param {any} reflectData
  * @param {string} [overrideApi]
+ * @param {unknown[] | null} [routingEndpoints]
  * @returns {{selection: any, error: string|null}}
  */
-function resolvePiModelRouting(reflectData, overrideApi) {
+function resolvePiModelRouting(reflectData, overrideApi, routingEndpoints = null) {
   const mappedOverride = overrideApi ? PI_API_ROUTING_ENDPOINTS[String(overrideApi).trim()] : "";
-  const allowedEndpoints = mappedOverride ? [mappedOverride] : PI_ROUTING_ENDPOINTS;
-  const result = resolveAWFModelRoutingSelection(reflectData, true, allowedEndpoints, PI_ROUTING_POLICY.allowEndpointOverride);
+  const allowedEndpoints = !routingEndpoints && mappedOverride ? [mappedOverride] : PI_ROUTING_ENDPOINTS;
+  const result = resolveAWFModelRoutingSelection(reflectData, true, allowedEndpoints, !routingEndpoints && PI_ROUTING_POLICY.allowEndpointOverride);
   if (result.error || !result.selection) {
     recordAWFModelRoutingOutcome({
       status: reflectData?.routing?.status === "failed" ? "failed" : "rejected",
@@ -428,6 +432,19 @@ function resolvePiModelRouting(reflectData, overrideApi) {
       detail: result.error,
     });
     return { selection: null, error: result.error || "AWF model routing selection is missing" };
+  }
+  if (routingEndpoints) {
+    const { endpoint } = result.selection;
+    const error =
+      overrideApi !== undefined && endpoint !== mappedOverride
+        ? `AWF /reflect selected endpoint ${endpoint}, which conflicts with engine.config.model.api "${overrideApi}"`
+        : !routingEndpoints.includes(endpoint)
+          ? `AWF /reflect selected endpoint ${endpoint}, which is not configured in apiProxy.routing.endpoints`
+          : null;
+    if (error) {
+      recordAWFModelRoutingOutcome({ status: "rejected", failure_code: "unsupported_endpoint", detail: error });
+      return { selection: null, error };
+    }
   }
   const mappedEffort = mapAWFRoutingEffort("pi", result.selection.effort);
   if (mappedEffort.error) {
@@ -529,10 +546,13 @@ async function main(options = {}) {
 
   const piConfig = parsePiConfig();
   const overrides = piConfig.model || {};
+  // The compiler only emits endpoint constraints for AWF releases and proxy images that honor them.
+  const configuredEndpoints = routingRequired ? loadPiAwfConfig(process.env, true)?.apiProxy?.routing?.endpoints : undefined;
+  const routingEndpoints = Array.isArray(configuredEndpoints) && configuredEndpoints.length > 0 ? configuredEndpoints : null;
   /** @type {any} */
   let routingSelection = null;
   if (routingRequired) {
-    const result = resolvePiModelRouting(reflectData, overrides.api);
+    const result = resolvePiModelRouting(reflectData, overrides.api, routingEndpoints);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Pi`);
     routingSelection = result.selection;
     modelId = routingSelection.wire_model;
@@ -701,18 +721,22 @@ async function main(options = {}) {
   const { baseUrl, source } = resolveGatewayBaseUrl({ provider, fallbackPort, reflectData, logger });
   logger(`resolved gateway baseUrl=${baseUrl} (source=${source}, provider=${provider}, fallbackPort=${fallbackPort})`);
 
-  let api =
-    tierSelection && PI_ROUTING_ENDPOINT_APIS[tierSelection.endpoint]
-      ? PI_ROUTING_ENDPOINT_APIS[tierSelection.endpoint]
-      : resolvePiApiForModel({
-          provider,
-          modelId,
-          model: catalogModel,
-          modelsJson,
-          wireApi: routingRequired ? getAWFRoutingModel(reflectData, modelId)?.wire_api : undefined,
-          overrideApi: overrides.api,
-          logger,
-        });
+  let api;
+  if (routingSelection && routingEndpoints) {
+    api = PI_ROUTING_ENDPOINT_APIS[routingSelection.endpoint];
+  } else if (tierSelection && PI_ROUTING_ENDPOINT_APIS[tierSelection.endpoint]) {
+    api = PI_ROUTING_ENDPOINT_APIS[tierSelection.endpoint];
+  } else {
+    api = resolvePiApiForModel({
+      provider,
+      modelId,
+      model: catalogModel,
+      modelsJson,
+      wireApi: routingRequired ? getAWFRoutingModel(reflectData, modelId)?.wire_api : undefined,
+      overrideApi: overrides.api,
+      logger,
+    });
+  }
   if (routingRequired) {
     const result = resolveAndRecordPiModelRoutingEndpoint({ reflectData, modelId, api, selection: routingSelection });
     if (result.error) throw new Error(`${result.error}; refusing to start Pi`);
@@ -740,6 +764,7 @@ async function main(options = {}) {
     api = overrides.api;
   }
   Object.assign(metadata, overrides);
+  if (routingEndpoints && overrides.api !== undefined) metadata.api = api;
   const reasoning = resolvePiReasoningForModel({ provider, modelId, reflectData });
   if (reasoning !== undefined) {
     metadata.reasoning = reasoning;
