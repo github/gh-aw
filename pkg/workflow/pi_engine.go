@@ -93,6 +93,9 @@ func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
 		}
 	}
 	model := workflowData.Model
+	if model == "" && len(workflowData.ModelMappings[""]) > 0 {
+		model = workflowData.ModelMappings[""][0]
+	}
 	if !strings.Contains(model, "/") {
 		// No provider prefix — default to Copilot (backward compatibility).
 		return UniversalLLMBackendCopilot
@@ -312,15 +315,37 @@ func (e *PiEngine) GetAgentManifestPathPrefixes() []string {
 	return []string{".pi/"}
 }
 
+func hasPiCustomAPITarget(data *WorkflowData) bool {
+	return hasCustomLLMAPITarget(data) || (data != nil && data.EngineConfig != nil && strings.TrimSpace(data.EngineConfig.APITarget) != "")
+}
+
 // GetExecutionSteps returns the GitHub Actions steps for executing the Pi CLI.
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
 func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
-	if workflowData.Model == "" {
+	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	if workflowData.Model == "" && !hasDeferredDefaultAlias {
 		withModel := *workflowData
-		withModel.Model = "copilot/gpt-5.4"
-		if resolvePiBackend(workflowData) == UniversalLLMBackendCopilot && isFirewallEnabled(workflowData) {
-			withModel.Model = "copilot/auto"
+		if len(workflowData.ModelMappings[""]) > 0 {
+			// On unsandboxed or model-catalog: false compatibility paths, keep the first authored default entry.
+			withModel.Model = workflowData.ModelMappings[""][0]
+		} else {
+			withModel.Model = "copilot/gpt-5.4"
+			if isFirewallEnabled(workflowData) && !modelCatalogDisabled {
+				switch resolvePiBackend(workflowData) {
+				case UniversalLLMBackendCopilot:
+					withModel.Model = "copilot/auto"
+				case UniversalLLMBackendCodex:
+					if apiProxySupportsModelSelector(workflowData) && !hasPiCustomAPITarget(workflowData) {
+						withModel.Model = "openai/auto"
+					}
+				case UniversalLLMBackendAnthropic:
+					if apiProxySupportsModelSelector(workflowData) && !hasPiCustomAPITarget(workflowData) {
+						withModel.Model = "anthropic/auto"
+					}
+				}
+			}
 		}
 		workflowData = &withModel
 	}
@@ -334,7 +359,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string)
 
 	// Resolve backend and profile early so we can use them when building piArgs.
 	modelRouting := isModelRoutingEnabled(workflowData)
-	modelConfigured := workflowData.Model != "" && !modelRouting
+	modelConfigured := (workflowData.Model != "" || hasDeferredDefaultAlias) && !modelRouting
 	backend := resolvePiBackend(workflowData)
 	profile := piProviderProfile(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
@@ -420,8 +445,47 @@ func piModelIsAlias(workflowData *WorkflowData) bool {
 	return ok
 }
 
+// piModelIsAuto reports whether the configured Pi model is an automatic selector
+// spelling (auto, copilot/auto, openai/auto, anthropic/auto, with optional parameters).
+func piModelIsAuto(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.Model == "" {
+		return false
+	}
+	if workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled {
+		return false
+	}
+	key, _, _ := strings.Cut(extractPiModelID(workflowData.Model), "?")
+	return strings.EqualFold(strings.TrimSpace(key), "auto")
+}
+
+func piHasCLIModelFlag(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.EngineConfig == nil {
+		return false
+	}
+	args := workflowData.EngineConfig.Args
+	limit := findPiDoubleDash(args)
+	if limit < 0 {
+		limit = len(args)
+	}
+	for i := 0; i < limit; i++ {
+		arg := args[i]
+		if arg == "--model" || strings.HasPrefix(arg, "--model=") || arg == "-m" || strings.HasPrefix(arg, "-m=") {
+			return true
+		}
+		if piValueFlags[arg] && i+1 < limit {
+			i++
+		}
+	}
+	return false
+}
+
 func piModelRequiresRuntimeResolution(workflowData *WorkflowData) bool {
-	return workflowData != nil && (piModelIsAlias(workflowData) || hasExpressionMarker(workflowData.Model))
+	if workflowData == nil {
+		return false
+	}
+	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	return hasDeferredDefaultAlias || piHasCLIModelFlag(workflowData) || piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || hasExpressionMarker(workflowData.Model)
 }
 
 // GetErrorDetectionScriptId returns the host-runner script that detects agent errors,
@@ -474,6 +538,9 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	var piCommand string
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig.Driver)
+		if piModelsJSONSetup != "" && !isModelRoutingEnabled(workflowData) && piModelRequiresRuntimeResolution(workflowData) {
+			piCommand = `GH_AW_PI_MODEL="aw-gateway/$(cat ` + piResolvedModelFile + `)" ` + piCommand
+		}
 		piLog.Printf("Pi: using driver mode with driver=%s", workflowData.EngineConfig.Driver)
 	} else {
 		routingEnv := ""
@@ -481,30 +548,36 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 		if isModelRoutingEnabled(workflowData) {
 			routingEnv = `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-routing-model)" GH_AW_PI_NATIVE_PROVIDER="aw-gateway" `
 			modelArg = ` --model "aw-gateway/$(cat /tmp/gh-aw/pi-routing-model)"`
+			piArgs = stripPiModelFlags(piArgs)
 		} else if piModelsJSONSetup != "" && piModelRequiresRuntimeResolution(workflowData) {
 			modelArg = ` --model "aw-gateway/$(cat ` + piResolvedModelFile + `)"`
+			piArgs = stripPiModelFlags(piArgs)
 		} else if workflowData.Model != "" {
 			// Keep model expressions in env, never in the shell source.
 			if piModelsJSONSetup != "" {
 				modelArg = ` --model "aw-gateway/${GH_AW_PI_MODEL#*/}"`
+				piArgs = stripPiModelFlags(piArgs)
 			} else {
 				modelArg = ` --model "${GH_AW_PI_NATIVE_PROVIDER}/${GH_AW_PI_MODEL#*/}"`
 			}
 		}
+		// Keep managed flags before any user-supplied `--` separator so positional text stays after `--`.
+		beforeDash, afterDash := splitPiArgsAtDoubleDash(piArgs)
+		trailingArgs := ""
+		if len(afterDash) > 0 {
+			trailingArgs = " " + shellJoinArgs(afterDash)
+		}
 		piCommand = fmt.Sprintf(
-			`cat /tmp/gh-aw/aw-prompts/user.txt | %s%s %s%s%s --append-system-prompt /tmp/gh-aw/aw-prompts/system.txt --extension "${RUNNER_TEMP}/gh-aw/actions/pi_provider.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_steering_extension.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_tool_policy.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_subagent_extension.cjs" --extension builtin:mcp --extension builtin:codemode --extension builtin:tool-search 2>&1 | tee %s`,
-			routingEnv, commandName, shellJoinArgs(piArgs), piBareWorkflowSkillArgs(workflowData), modelArg, PiStreamingLogFile)
+			`cat /tmp/gh-aw/aw-prompts/user.txt | %s%s %s%s%s --append-system-prompt /tmp/gh-aw/aw-prompts/system.txt --extension "${RUNNER_TEMP}/gh-aw/actions/pi_provider.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_steering_extension.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_tool_policy.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_subagent_extension.cjs" --extension builtin:mcp --extension builtin:codemode --extension builtin:tool-search%s 2>&1 | tee %s`,
+			routingEnv, commandName, shellJoinArgs(beforeDash), piBareWorkflowSkillArgs(workflowData), modelArg, trailingArgs, PiStreamingLogFile)
 	}
 	if !driverConfigured && piSessionSettings(workflowData).Export {
 		piCommand += fmt.Sprintf(` && (export GH_AW_AGENT_OUTPUT="%s" && %s "%s/pi_session_export.cjs")`, PiStreamingLogFile, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
-	if isModelRoutingEnabled(workflowData) && piModelsJSONSetup != "" {
+	if piModelsJSONSetup != "" {
 		piCommand = piModelsJSONSetup + piRuntimeCommand + " && " + piCommand
 	} else {
-		if piModelsJSONSetup != "" {
-			piCommand = piModelsJSONSetup + piCommand
-		}
 		piCommand = piRuntimeCommand + " && " + piCommand
 	}
 	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + "mkdir -p " + constants.TmpSandboxAgentLogsDir + " && " + piCommand
@@ -651,34 +724,104 @@ const PiSessionDirectory = constants.TmpGhAwAgentDir + "pi-sessions"
 // managed agent directory with the bare-mode --skill arguments.
 const piWorkflowSkillArgsFile = "workflow-skill-args"
 
+// piValueFlags lists Pi 1.6.0 CLI options and short aliases that unconditionally
+// consume the next token as a value (even if it is `--` or starts with `-`).
+var piValueFlags = map[string]bool{
+	"--provider": true, "--model": true, "--api-key": true,
+	"--system-prompt": true, "--append-system-prompt": true,
+	"--name": true, "-n": true, "--session": true, "--session-id": true,
+	"--fork": true, "--session-dir": true, "--models": true,
+	"--tools": true, "-t": true, "--exclude-tools": true, "-xt": true,
+	"--thinking": true, "--export": true, "--extension": true, "-e": true,
+	"--skill": true, "--prompt-template": true, "--theme": true,
+}
+
+func findPiDoubleDash(args []string) int {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			return i
+		}
+		if piValueFlags[args[i]] && i+1 < len(args) {
+			i++
+		}
+	}
+	return -1
+}
+
+func splitPiArgsAtDoubleDash(args []string) (before, after []string) {
+	if idx := findPiDoubleDash(args); idx >= 0 {
+		return args[:idx], args[idx:]
+	}
+	return args, nil
+}
+
+// stripPiModelFlags removes --model / -m / --provider arguments when pi_models_json.cjs
+// supplies the authoritative resolved aw-gateway model via /tmp/gh-aw/pi-model.
+func stripPiModelFlags(args []string) []string {
+	limit := findPiDoubleDash(args)
+	if limit < 0 {
+		limit = len(args)
+	}
+	result := make([]string, 0, len(args))
+	for i := 0; i < limit; i++ {
+		if (args[i] == "--model" || args[i] == "-m" || args[i] == "--provider") && i+1 < limit {
+			i++
+			continue
+		}
+		if strings.HasPrefix(args[i], "--model=") || strings.HasPrefix(args[i], "-m=") || strings.HasPrefix(args[i], "--provider=") {
+			continue
+		}
+		if piValueFlags[args[i]] && i+1 < limit {
+			result = append(result, args[i], args[i+1])
+			i++
+			continue
+		}
+		result = append(result, args[i])
+	}
+	if limit < len(args) {
+		result = append(result, args[limit:]...)
+	}
+	return result
+}
+
 // filterPiArgs removes redundant Pi CLI flags and prevents fixed model or thinking
 // options from overriding a routed selection.
 func filterPiArgs(args []string, modelRouting bool) []string {
+	limit := findPiDoubleDash(args)
+	if limit < 0 {
+		limit = len(args)
+	}
 	filtered := make([]string, 0, len(args))
-	skipValue := false
-	for _, arg := range args {
-		if skipValue {
-			skipValue = false
-			if !strings.HasPrefix(arg, "-") {
-				continue
-			}
-		}
+	for i := 0; i < limit; i++ {
+		arg := args[i]
 		if arg == "--yolo" || strings.HasPrefix(arg, "--yolo=") {
 			piLog.Printf("Pi: dropping redundant arg %q because Pi runs in yolo mode by default", arg)
 			continue
 		}
 		if modelRouting {
-			if arg == "--model" || arg == "--thinking" {
+			if (arg == "--model" || arg == "-m" || arg == "--thinking" || arg == "--provider") && i+1 < limit {
 				piLog.Printf("Pi: dropping routed override %q", arg)
-				skipValue = true
+				i++
 				continue
 			}
-			if strings.HasPrefix(arg, "--model=") || strings.HasPrefix(arg, "--thinking=") {
+			if strings.HasPrefix(arg, "--model=") || strings.HasPrefix(arg, "-m=") || strings.HasPrefix(arg, "--thinking=") || strings.HasPrefix(arg, "--provider=") {
 				piLog.Printf("Pi: dropping routed override %q", arg)
 				continue
 			}
+		} else if value, found := strings.CutPrefix(arg, "--thinking="); found {
+			// Pi CLI expects the two-token `--thinking <level>` form; `--thinking=<level>` is misparsed.
+			filtered = append(filtered, "--thinking", value)
+			continue
+		}
+		if piValueFlags[arg] && i+1 < limit {
+			filtered = append(filtered, arg, args[i+1])
+			i++
+			continue
 		}
 		filtered = append(filtered, arg)
+	}
+	if limit < len(args) {
+		filtered = append(filtered, args[limit:]...)
 	}
 
 	return filtered

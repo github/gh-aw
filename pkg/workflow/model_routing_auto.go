@@ -339,9 +339,18 @@ func FormatAutoModelRoutingWarning(outcome *AutoModelRoutingOutcome) string {
 			"Run 'gh aw fix --write' to rewrite it to model: router. "+
 			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel)
 	}
-	return fmt.Sprintf("model: %s is deprecated; kept existing auto behavior because %s. "+
-		"To migrate, remove the blocker and switch to model: router, or pin a concrete model. "+
-		"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason)
+	providerHint := ""
+	if outcome.AuthoredModel == "copilot/auto" && (outcome.EngineID == string(constants.ClaudeEngine) || outcome.EngineID == string(constants.CodexEngine)) {
+		providerHint = " (and set engine.model-provider: github to keep GitHub Copilot inference)"
+	}
+	if outcome.Reason == "engine.model-routing is false" {
+		return fmt.Sprintf("model: %s is deprecated; kept non-routed automatic selection because %s. "+
+			"Omit model%s to keep automatic selection with model-routing: false, or pin an explicit model or alias. "+
+			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason, providerHint)
+	}
+	return fmt.Sprintf("model: %s is deprecated; kept non-routed automatic selection because %s. "+
+		"To migrate, remove the blocker and switch to model: router, omit model%s (with model-routing: false) for non-routed automatic selection, or pin an explicit model or alias. "+
+		"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason, providerHint)
 }
 
 func formatImportedAutoModelRoutingWarning(outcome *AutoModelRoutingOutcome) string {
@@ -355,9 +364,18 @@ func formatImportedAutoModelRoutingWarning(outcome *AutoModelRoutingOutcome) str
 			"Set model: router in this workflow (or check all consumers before updating the imported workflow). "+
 			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel)
 	}
-	return fmt.Sprintf("imported model: %s is deprecated; kept existing auto behavior because %s. "+
-		"Override model in this workflow (or check all consumers before updating the imported workflow) to switch to model: router once the blocker is removed, or pin a concrete model. "+
-		"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason)
+	providerHint := ""
+	if outcome.AuthoredModel == "copilot/auto" && (outcome.EngineID == string(constants.ClaudeEngine) || outcome.EngineID == string(constants.CodexEngine)) {
+		providerHint = " (setting engine.model-provider: github to keep GitHub Copilot inference)"
+	}
+	if outcome.Reason == "engine.model-routing is false" {
+		return fmt.Sprintf("imported model: %s is deprecated; kept non-routed automatic selection because %s. "+
+			"Override model in this workflow, or check all consumers before removing model from the imported workflow%s to keep automatic selection with model-routing: false, or pin an explicit model or alias. "+
+			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason, providerHint)
+	}
+	return fmt.Sprintf("imported model: %s is deprecated; kept non-routed automatic selection because %s. "+
+		"Override model in this workflow (or check all consumers before updating the imported workflow) to switch to model: router once the blocker is removed, remove model%s with model-routing: false for non-routed automatic selection, or pin an explicit model or alias. "+
+		"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason, providerHint)
 }
 
 // InspectAutoModelRouting runs the compiler's full parse and two-stage

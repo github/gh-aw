@@ -12,6 +12,47 @@ const { openPiDurableSession } = require("./durable_native_session.cjs");
 
 const DEFAULT_AGENT_DIR = "/tmp/gh-aw/pi-agent-dir";
 const DEFAULT_SESSION_DIR = "/tmp/gh-aw/agent/pi-sessions";
+// Pi 1.6.0 CLI options and short aliases that unconditionally consume the next token
+// as a value (even if it is `--` or starts with `-`), matching dist/cli/args.js.
+const PI_VALUE_FLAGS = new Set([
+  "--provider",
+  "--model",
+  "--api-key",
+  "--system-prompt",
+  "--append-system-prompt",
+  "--name",
+  "-n",
+  "--session",
+  "--session-id",
+  "--fork",
+  "--session-dir",
+  "--models",
+  "--tools",
+  "-t",
+  "--exclude-tools",
+  "-xt",
+  "--thinking",
+  "--export",
+  "--extension",
+  "-e",
+  "--skill",
+  "--prompt-template",
+  "--theme",
+]);
+
+/**
+ * Find the end-of-options `--` separator while skipping values consumed by Pi's
+ * value-taking options (such as `--name --` or `-n --`).
+ * @param {string[]} args
+ * @returns {number}
+ */
+function findPiDoubleDash(args) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--") return i;
+    if (PI_VALUE_FLAGS.has(args[i]) && i + 1 < args.length) i++;
+  }
+  return -1;
+}
 
 /** @param {string} [command] @param {typeof execFileSync} [execute] @param {string} [minimumVersion] */
 function verifyPiVersion(command = process.env.GH_AW_PI_COMMAND || "pi", execute = execFileSync, minimumVersion = "1.0.0") {
@@ -34,6 +75,22 @@ function verifyPiVersion(command = process.env.GH_AW_PI_COMMAND || "pi", execute
 /** @param {string|null|undefined} effort */
 function verifyPiThinkingEffort(effort) {
   if (effort === "max") verifyPiVersion(undefined, undefined, "1.3.0");
+}
+
+/**
+ * Whether the installed Pi CLI supports `max` thinking effort (Pi v1.3.0+).
+ * Returns false only when an installed Pi binary explicitly reports < 1.3.0.
+ * @param {string} [command]
+ * @param {typeof execFileSync} [execute]
+ * @returns {boolean}
+ */
+function piSupportsMaxThinkingLevel(command = process.env.GH_AW_PI_COMMAND || "pi", execute = execFileSync) {
+  try {
+    verifyPiVersion(command, execute, "1.3.0");
+    return true;
+  } catch (error) {
+    return !/for effort=max/.test(getErrorMessage(error));
+  }
 }
 
 /** @param {string} [command] */
@@ -142,7 +199,9 @@ function applyResolvedPiModel() {
 function preparePiRuntime(config = parsePiConfig()) {
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
-  const routingSelection = readPiModelRoutingSelection(agentDir);
+  const routed = process.env.GH_AW_MODEL_ROUTING === "1";
+  const persistedSelection = readPiModelRoutingSelection(agentDir, routed);
+  const routingSelection = routed ? persistedSelection : null;
   if (!routingSelection) applyResolvedPiModel();
   const settingsPath = path.join(agentDir, "settings.json");
   let installedSettings = {};
@@ -171,16 +230,21 @@ function preparePiRuntime(config = parsePiConfig()) {
   if (routingSelection) {
     if (routingSelection.mapped_effort) settings.defaultThinkingLevel = routingSelection.mapped_effort;
     else delete settings.defaultThinkingLevel;
+  } else if (persistedSelection && !config.settings?.defaultThinkingLevel) {
+    if (persistedSelection.mapped_effort) settings.defaultThinkingLevel = persistedSelection.mapped_effort;
+    else delete settings.defaultThinkingLevel;
   }
   verifyPiThinkingEffort(settings.defaultThinkingLevel);
   for (const rawArgs of [process.env.GH_AW_PI_ARGS, process.env.GH_AW_PI_SUBAGENT_ARGS]) {
     if (!rawArgs) continue;
     const args = JSON.parse(rawArgs);
     if (Array.isArray(args)) {
-      for (let i = 0; i < args.length; i++) {
-        if (args[i] === "--") break;
-        if (args[i] === "--thinking") verifyPiThinkingEffort(args[++i]);
+      const limit = findPiDoubleDash(args);
+      const end = limit >= 0 ? limit : args.length;
+      for (let i = 0; i < end; i++) {
+        if (args[i] === "--thinking" && i + 1 < end) verifyPiThinkingEffort(args[++i]);
         else if (args[i] === "--thinking=max") verifyPiThinkingEffort("max");
+        else if (PI_VALUE_FLAGS.has(args[i]) && i + 1 < end) i++;
       }
     }
   }
@@ -203,7 +267,7 @@ function preparePiRuntime(config = parsePiConfig()) {
   // Bare mode disables skill discovery; explicitly load only the inline skills activation staged.
   const skillPaths = process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : [];
   writeWorkflowSkillArgs(agentDir, skillPaths);
-  return { agentDir, settings, config, routingSelection, skillPaths, durableSession };
+  return { agentDir, settings, config, routingSelection, tierSelection: routed ? null : persistedSelection, skillPaths, durableSession };
 }
 
 /** @param {string} agentDir */
@@ -215,20 +279,24 @@ function stagePiArtifacts(agentDir) {
 }
 
 /**
+ * Read the AWF model selection written by pi_models_json.cjs (`model-routing-selection.json`).
+ * Mandatory and fail-closed when routed (`required === true`); optional for non-routed tier runs.
  * @param {string} agentDir
+ * @param {boolean} [required]
  * @returns {{wire_model: string, mapped_effort: string|null}|null}
  */
-function readPiModelRoutingSelection(agentDir) {
-  if (process.env.GH_AW_MODEL_ROUTING !== "1") return null;
+function readPiModelRoutingSelection(agentDir, required = process.env.GH_AW_MODEL_ROUTING === "1") {
   const selectionPath = path.join(agentDir, "model-routing-selection.json");
   let selection;
   try {
     selection = JSON.parse(fs.readFileSync(selectionPath, "utf8"));
   } catch (error) {
+    if (!required) return null;
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`AWF model routing selection is unavailable to Pi: ${message}`);
   }
   if (typeof selection?.wire_model !== "string" || !selection.wire_model) {
+    if (!required) return null;
     throw new Error("AWF model routing selection has no wire model; refusing to start Pi");
   }
   return { wire_model: selection.wire_model, mapped_effort: typeof selection.mapped_effort === "string" ? selection.mapped_effort : null };
@@ -295,6 +363,9 @@ module.exports = {
   readPiModelRoutingSelection,
   verifyPiVersion,
   verifyPiThinkingEffort,
+  piSupportsMaxThinkingLevel,
+  PI_VALUE_FLAGS,
+  findPiDoubleDash,
   DEFAULT_AGENT_DIR,
   DEFAULT_SESSION_DIR,
 };

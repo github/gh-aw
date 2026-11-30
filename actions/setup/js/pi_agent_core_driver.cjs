@@ -35,7 +35,7 @@ function jsonEvent(event) {
 async function main(options = {}) {
   const sdk = options.sdk || (await loadPiSDK());
   const emit = options.emit || (event => process.stdout.write(JSON.stringify(event) + "\n"));
-  const { agentDir, settings, config, routingSelection, skillPaths, durableSession } = preparePiRuntime();
+  const { agentDir, settings, config, routingSelection, tierSelection, skillPaths, durableSession } = preparePiRuntime();
   if (routingSelection) {
     process.env.GH_AW_PI_MODEL = `aw-gateway/${routingSelection.wire_model}`;
     process.env.GH_AW_PI_NATIVE_PROVIDER = "aw-gateway";
@@ -83,7 +83,9 @@ async function main(options = {}) {
           ? sdk.SessionManager.forkFrom(sessionOptions.fork, cwd, DEFAULT_SESSION_DIR, sessionOptions.id ? { id: sessionOptions.id } : undefined)
           : sdk.SessionManager.create(cwd, DEFAULT_SESSION_DIR, sessionOptions.id ? { id: sessionOptions.id } : undefined);
   // Native resume prefers historical effort unless the current run supplies it explicitly.
-  const thinkingLevel = durableSession?.id ? (routingSelection?.mapped_effort ?? (model ? settingsManager.getModelThinkingLevel(model.provider, model.id) : undefined) ?? settingsManager.getDefaultThinkingLevel() ?? "medium") : undefined;
+  const thinkingLevel = durableSession?.id
+    ? (routingSelection?.mapped_effort ?? tierSelection?.mapped_effort ?? (model ? settingsManager.getModelThinkingLevel(model.provider, model.id) : undefined) ?? settingsManager.getDefaultThinkingLevel() ?? "medium")
+    : undefined;
   const { session, modelFallbackMessage } = await sdk.createAgentSession({
     cwd,
     agentDir,

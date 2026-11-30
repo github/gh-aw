@@ -10,7 +10,7 @@ sidebar:
 **Version**: 0.1.0  
 **Status**: Working Draft  
 **Date**: 2026-05-10  
-**Last Updated**: 2026-11-20<br>
+**Last Updated**: 2026-11-30<br>
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -138,9 +138,10 @@ The following fields previously existed in schema but were missed in spec CLI ma
 |---|---|---|
 | `apiProxy.anthropicAutoCache` | `--anthropic-auto-cache` | `pkg/workflow/awf_config_test.go` |
 | `apiProxy.anthropicCacheTailTtl` | `--anthropic-cache-tail-ttl` | `pkg/workflow/awf_config_test.go` |
-| `apiProxy.models` | config-only (model alias rewriting) | `pkg/workflow/awf_config_test.go` |
+| `apiProxy.models` | config-only (model alias rewriting; omitted when `engine.model-catalog: false`) | `pkg/workflow/awf_config_test.go`, `pkg/workflow/model_routing_policy_test.go` |
 | `apiProxy.modelMultipliers` | config-only (AI Credits accounting) | `pkg/workflow/awf_config_test.go` |
-| `apiProxy.modelFallback` | config-only (model fallback policy; set `sandbox.agent.model-fallback: false` to prevent deployment-name rewriting for BYOK Azure) | `pkg/workflow/awf_config_test.go` (`TestAWFConfig_ModelFallback*`) |
+| `apiProxy.modelFallback` | config-only (AWF v0.29.22+ same-provider coding-tier runtime recovery; legacy `strategy: middle_power` is a deprecated no-op; custom targets default off, and explicit chains or connector inference always disable automatic substitution) | `pkg/workflow/awf_config_test.go` (`TestBuildAWFConfigJSON`), `pkg/workflow/engine_fallback_awf_test.go` |
+| `apiProxy.routing.supportedEfforts`, `apiProxy.routing.allowNoEffort` | config-only (AWF and API-proxy image v0.29.22+; compiler emits driver-supported efforts matching non-routed `POST /select-model`, excluding `max` on Pi 1.0 to 1.2, and leaving effort-free models eligible via the upstream `allowNoEffort: true` default) | `pkg/workflow/model_routing_policy_test.go` (`TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts`), `pkg/workflow/awf_config_test.go` |
 | `apiProxy.fallbackModels` | config-only (AWF v0.28.31+ ordered request-level fallback; `engine.fallback-models` uses this for concrete same-provider chains, with model-policy and budget guards unchanged) | `pkg/workflow/engine_fallback_awf_test.go` |
 | `apiProxy.enableTokenSteering` | config-only (set `sandbox.agent.token-steering: false` to turn off AWF budget notices) | `pkg/workflow/awf_config_test.go` |
 | `apiProxy.maxRuns` | config-only (LLM invocation hard cap) | `pkg/workflow/awf_config_test.go` |

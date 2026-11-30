@@ -200,7 +200,7 @@ func normalizeHeredocDelimiters(content string) string {
 func PrettifyToolName(toolName string) string {
 	// Handle MCP tools: "mcp__github__search_issues" -> "github_search_issues"
 	// Avoid colons and leave underscores as-is
-	if strings.HasPrefix(toolName, "mcp__") {
+	if withoutPrefix, hasPrefix := strings.CutPrefix(toolName, "mcp__"); hasPrefix {
 		parts := strings.Split(toolName, "__")
 		if len(parts) >= 3 {
 			provider := parts[1]
@@ -208,7 +208,7 @@ func PrettifyToolName(toolName string) string {
 			return fmt.Sprintf("%s_%s", provider, method)
 		}
 		// If format is unexpected, just remove the mcp__ prefix
-		return strings.TrimPrefix(toolName, "mcp__")
+		return withoutPrefix
 	}
 
 	// Handle bash specially - keep as "bash"

@@ -1198,4 +1198,26 @@ func TestClaudeEngineModelRoutingExecutionStep(t *testing.T) {
 	require.NotContains(t, step, "ANTHROPIC_MODEL:")
 	require.NotContains(t, step, "GH_AW_MODEL_AGENT_CLAUDE:")
 	require.NotContains(t, step, "--model")
+	require.Contains(t, step, "AWF_REFLECT_ENABLED: 1")
+}
+
+func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
+	engine := NewClaudeEngine()
+	sandboxed := &WorkflowData{
+		Name:               "sandboxed-claude",
+		EngineConfig:       &EngineConfig{ID: "claude"},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		ParsedTools:        NewTools(map[string]any{}),
+	}
+	sandboxedStep := strings.Join([]string(engine.GetExecutionSteps(sandboxed, "test-log")[0]), "\n")
+	require.Contains(t, sandboxedStep, "AWF_REFLECT_ENABLED: 1")
+
+	unsandboxed := &WorkflowData{
+		Name:          "unsandboxed-claude",
+		EngineConfig:  &EngineConfig{ID: "claude"},
+		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
+		ParsedTools:   NewTools(map[string]any{}),
+	}
+	unsandboxedStep := strings.Join([]string(engine.GetExecutionSteps(unsandboxed, "test-log")[0]), "\n")
+	require.NotContains(t, unsandboxedStep, "AWF_REFLECT_ENABLED")
 }

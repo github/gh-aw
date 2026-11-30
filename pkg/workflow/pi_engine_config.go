@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 )
@@ -191,10 +192,28 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 	if config.Command != "" {
 		env["GH_AW_PI_COMMAND"] = config.Command
 	}
-	if config.Driver == "pi_rpc_driver.cjs" {
-		encoded, err := json.Marshal(e.buildPiArgs(data))
+	piArgs := e.buildPiArgs(data)
+	limit := findPiDoubleDash(piArgs)
+	if limit < 0 {
+		limit = len(piArgs)
+	}
+	hasModelOrThinkingArg := false
+	for i := 0; i < limit; i++ {
+		arg := piArgs[i]
+		if arg == "--thinking" || strings.HasPrefix(arg, "--thinking=") ||
+			arg == "--model" || strings.HasPrefix(arg, "--model=") ||
+			arg == "-m" || strings.HasPrefix(arg, "-m=") {
+			hasModelOrThinkingArg = true
+			break
+		}
+		if piValueFlags[arg] && i+1 < limit {
+			i++
+		}
+	}
+	if config.Driver == "pi_rpc_driver.cjs" || hasModelOrThinkingArg {
+		encoded, err := json.Marshal(piArgs)
 		if err != nil {
-			panic(fmt.Sprintf("BUG: cannot encode Pi RPC arguments: %v", err))
+			panic(fmt.Sprintf("BUG: cannot encode Pi arguments: %v", err))
 		}
 		env["GH_AW_PI_ARGS"] = string(encoded)
 	}

@@ -24,14 +24,13 @@ const BRANCH_PREFIX = "memory/adaptive-routing/";
 const STATE_FILE = "state.json";
 const TURN_WINDOW_SECONDS = 900;
 const STALE_SECONDS = 30 * 60;
+const MAX_IN_FLIGHT_SECONDS = 24 * 60 * 60;
 const RECENT_GAP_SECONDS = 5 * 60;
 const UNEXPLAINED_STOP = 2;
 const SUMMARY_PAIRS = 32;
 const SUMMARY_BYTES = 16 * 1024;
 const MAX_RERUN_ATTEMPT_LOOKUPS = 16;
-// Query pre-start statuses before in_progress in monotonic lifecycle order so a run advancing
-// toward in_progress between queries cannot vanish from both responses.
-const ACTIVE_STATUSES = Object.freeze(["requested", "pending", "waiting", "queued", "in_progress"]);
+const PRE_START_STATUSES = new Set(["requested", "pending", "queued"]);
 
 const EXPLORE_REASONS = Object.freeze(["observe", "rerun", "earlier_run_unsaved", "stale_run", "listing_incomplete", "listing_failed", "before_reset", "older_definition", "unexplained_runs"]);
 const VALID_MODES = new Set(["live", "observe"]);
@@ -53,6 +52,26 @@ const sizeOf = value => Buffer.byteLength(JSON.stringify(value), "utf8");
 
 /** @param {Set<string>} denials */
 const firstDenial = denials => EXPLORE_REASONS.find(r => denials.has(r)) || "clear";
+
+/**
+ * Whether a non-completed run can still hold an active live test. In overlapping mode, pre-start
+ * runs older than STALE_SECONDS (30 min) are rejected as `stale_run` if they later start. In
+ * either mode, any non-completed run older than max(24h, lookback) is treated as a stuck Actions
+ * zombie rather than permanently occupying `in_flight` capacity. Untimed runs fail closed (active).
+ * @param {any} run
+ * @param {number} nowS
+ * @param {number} lookbackS
+ * @param {string} concurrencyMode
+ */
+function isActiveInFlightHolder(run, nowS, lookbackS, concurrencyMode) {
+  if (run.status === "completed") return false;
+  const createdS = typeof run.created_at === "string" ? epochSeconds(run.created_at) : NaN;
+  if (!Number.isFinite(createdS)) return true;
+  const ageS = nowS - createdS;
+  if (concurrencyMode === "overlapping" && PRE_START_STATUSES.has(run.status) && ageS > STALE_SECONDS) return false;
+  if (ageS > Math.max(MAX_IN_FLIGHT_SECONDS, lookbackS)) return false;
+  return true;
+}
 
 /**
  * Pure turn and in-flight computation for AW-3 (contract 2, steps 1, 3, 4, 5 and 7).
@@ -138,8 +157,9 @@ function computeTurns(input, activeHoldersOut) {
     historyIncomplete = coverage.listingIncomplete;
   }
 
+  const lookbackS = STALE_SECONDS + maxRunTimeMinutes * 60;
   const oldestCreatedS = ordered.length > 0 ? epochSeconds(ordered[0].created_at) : null;
-  const reachesLookback = concurrencyMode !== "overlapping" || reachesStart || (oldestCreatedS !== null && nowS - oldestCreatedS >= STALE_SECONDS + maxRunTimeMinutes * 60);
+  const reachesLookback = concurrencyMode !== "overlapping" || reachesStart || (oldestCreatedS !== null && nowS - oldestCreatedS >= lookbackS);
   const fetchFailed = Boolean(listing.fetch_failed);
   const isIncomplete = fetchFailed || listing.pages_verified !== true || historyIncomplete || !reachesLookback || Boolean(rawOlderActiveUnknown);
 
@@ -168,7 +188,7 @@ function computeTurns(input, activeHoldersOut) {
   const earlierEligible = [...merged.values()].filter(r => r.run_number < thisNum && isEligibleRun(r, defaultBranch)).sort((a, b) => a.run_number - b.run_number);
 
   if (concurrencyMode === "queued") {
-    const activeNumbers = earlierEligible.filter(r => r.status !== "completed").map(r => r.run_number);
+    const activeNumbers = earlierEligible.filter(r => isActiveInFlightHolder(r, nowS, lookbackS, concurrencyMode)).map(r => r.run_number);
     if (activeHoldersOut) activeHoldersOut.push(...activeNumbers);
     return { allowed: reason === "clear", turn: true, in_flight: activeNumbers.length, reason, used };
   }
@@ -180,7 +200,7 @@ function computeTurns(input, activeHoldersOut) {
     if (!holders.has(qh)) holders.set(qh, r);
   }
   const activeNumbers = [...holders.values()]
-    .filter(r => r.status !== "completed")
+    .filter(r => isActiveInFlightHolder(r, nowS, lookbackS, concurrencyMode))
     .map(r => r.run_number)
     .sort((a, b) => a - b);
   if (activeHoldersOut) activeHoldersOut.push(...activeNumbers);
@@ -484,50 +504,14 @@ function writeSummaryFileExclusive(targetFile, content) {
 }
 
 /**
- * Query active workflow-run statuses in monotonic lifecycle order (pre-start before in_progress)
- * so a run advancing toward in_progress between calls cannot vanish from both responses.
- * @param {{ githubClient: any, owner: string, repo: string, workflowFile: string }} opts
- */
-async function fetchActiveRuns({ githubClient, owner, repo, workflowFile }) {
-  /** @type {any[]} */
-  const activeRuns = [];
-  const seen = new Set();
-  let olderActiveUnknown = false;
-  for (const status of ACTIVE_STATUSES) {
-    let data;
-    try {
-      ({ data } = await githubClient.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: workflowFile, status, per_page: LIST_PER_PAGE, page: 1 }));
-    } catch {
-      olderActiveUnknown = true;
-      continue;
-    }
-    const runs = data?.workflow_runs;
-    const total = data?.total_count;
-    if (!Array.isArray(runs) || !Number.isSafeInteger(total) || total > LIST_PER_PAGE || runs.length !== Math.min(LIST_PER_PAGE, total)) {
-      olderActiveUnknown = true;
-    }
-    if (Array.isArray(runs)) {
-      for (const r of runs) {
-        const key = `${r.id ?? ""}:${r.run_number}:${r.run_attempt || 1}:${r.status ?? ""}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          activeRuns.push(r);
-        }
-      }
-    }
-  }
-  return { activeRuns, olderActiveUnknown };
-}
-
-/**
  * Enrich eligible re-runs above `savedFloor` (or in `pendingUnresolved`) with attempt 1's conclusion.
- * @param {{ githubClient: any, owner: string, repo: string, defaultBranch: string, runNumber: number, savedFloor: number, pendingUnresolved: Set<number>, allRuns: any[], activeRuns: any[] }} opts
+ * @param {{ githubClient: any, owner: string, repo: string, defaultBranch: string, runNumber: number, savedFloor: number, pendingUnresolved: Set<number>, allRuns: any[] }} opts
  */
-async function enrichRerunAttempts({ githubClient, owner, repo, defaultBranch, runNumber, savedFloor, pendingUnresolved, allRuns, activeRuns }) {
+async function enrichRerunAttempts({ githubClient, owner, repo, defaultBranch, runNumber, savedFloor, pendingUnresolved, allRuns }) {
   if (typeof githubClient?.rest?.actions?.getWorkflowRunAttempt !== "function") return allRuns;
   /** @type {Map<number, any>} */
   const rerunIds = new Map();
-  for (const r of [...allRuns, ...activeRuns]) {
+  for (const r of allRuns) {
     const n = r.run_number;
     if (n === runNumber || (n <= savedFloor && !pendingUnresolved.has(n))) continue;
     if ((r.run_attempt || 1) > 1 && r.first_attempt_conclusion === undefined && isEligibleRun(r, defaultBranch) && !rerunIds.has(n)) {
@@ -551,14 +535,11 @@ async function enrichRerunAttempts({ githubClient, owner, repo, defaultBranch, r
       attempt1ByNum.set(n, null);
     }
   }
-  const attach = (/** @type {any} */ r) => (attempt1ByNum.has(r.run_number) ? { ...r, first_attempt_conclusion: attempt1ByNum.get(r.run_number) } : r);
-  for (let i = 0; i < activeRuns.length; i += 1) activeRuns[i] = attach(activeRuns[i]);
-  return allRuns.map(attach);
+  return allRuns.map((/** @type {any} */ r) => (attempt1ByNum.has(r.run_number) ? { ...r, first_attempt_conclusion: attempt1ByNum.get(r.run_number) } : r));
 }
 
 /**
- * Fetch 1 or 2 newest unfiltered pages plus independent non-completed runs (when the listing does
- * not reach workflow start) and attempt-1 conclusions for any visible eligible re-runs.
+ * Fetch 1 or 2 newest unfiltered pages and attempt-1 conclusions for any visible eligible re-runs.
  *
  * @param {{
  *   githubClient: any,
@@ -578,7 +559,7 @@ async function enrichRerunAttempts({ githubClient, owner, repo, defaultBranch, r
  */
 async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, defaultBranch, runId, runNumber, attempt, mode, concurrencyMode, maxRunTimeMinutes, nowIso, state }) {
   if (mode === "observe" && concurrencyMode === "queued") {
-    return { listing: null, thisRun: { run_number: runNumber, run_attempt: attempt, created_at: nowIso }, activeRuns: [], olderActiveUnknown: false };
+    return { listing: null, thisRun: { run_number: runNumber, run_attempt: attempt, created_at: nowIso } };
   }
 
   const nowS = epochSeconds(nowIso);
@@ -587,12 +568,24 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
   const savedFloor = Math.max(typeof state?.reconciled_through === "number" ? state.reconciled_through : 0, resetAfter);
   const pendingUnresolved = new Set(Array.isArray(state?.unresolved_runs) ? state.unresolved_runs.filter(n => Number.isSafeInteger(n) && n > resetAfter && n !== runNumber) : []);
 
+  /** @param {any[]} runs */
+  const oldestCreatedSeconds = runs => {
+    let oldest = Infinity;
+    for (const r of runs) {
+      const createdS = typeof r?.created_at === "string" ? epochSeconds(r.created_at) : NaN;
+      if (!Number.isFinite(createdS)) return NaN;
+      if (createdS < oldest) oldest = createdS;
+    }
+    return oldest;
+  };
+
   /** @param {any[]} page1Runs */
   const needsPage2 = page1Runs => {
     const byNum = new Map();
     for (const r of page1Runs) if (!byNum.has(r.run_number)) byNum.set(r.run_number, r);
-    const oldest = [...byNum.values()].sort((a, b) => a.run_number - b.run_number)[0];
-    if (concurrencyMode === "overlapping" && (!oldest || nowS - epochSeconds(oldest.created_at) < lookbackS)) return true;
+    const oldestS = oldestCreatedSeconds(page1Runs);
+    // Require strictly older than lookbackS so runs created in the exact cutoff second cannot spill onto page 2 unseen.
+    if (concurrencyMode === "overlapping" && (!Number.isFinite(oldestS) || nowS - oldestS <= lookbackS)) return true;
     if (mode !== "live") return false;
     const reachesFloor = savedFloor > 0 ? settledMinRunNumber(page1Runs) <= savedFloor : state !== null && !state.last_run;
     return !reachesFloor || ![...pendingUnresolved].every(n => byNum.has(n));
@@ -605,7 +598,7 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
   let fetchFailed = false;
   try {
     const fetched = await fetchRecentWorkflowRuns({ githubClient, owner, repo, workflowFile, needsPage2 });
-    if (fetched.pages.length === 0) return { listing: null, thisRun: null, activeRuns: [], olderActiveUnknown: false };
+    if (fetched.pages.length === 0) return { listing: null, thisRun: null };
     allRuns = fetched.runs;
     reachesStart = fetched.reachesStart;
     pagesVerified = fetched.pagesVerified;
@@ -613,16 +606,18 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
     if (pagesVerified && !reachesStart && mode === "live" && savedFloor > 0 && settledMinRunNumber(allRuns) > savedFloor) {
       pagesVerified = false;
     }
+    if (pagesVerified && !reachesStart && concurrencyMode === "overlapping") {
+      const oldestS = oldestCreatedSeconds(allRuns);
+      if (!Number.isFinite(oldestS) || nowS - oldestS <= lookbackS) pagesVerified = false;
+    }
   } catch {
-    return { listing: null, thisRun: null, activeRuns: [], olderActiveUnknown: false };
+    return { listing: null, thisRun: null };
   }
 
   // An absent history branch alone is not proof that no earlier opted-in run lost its first save.
   if (mode === "live" && state === null && !reachesStart) pagesVerified = false;
 
-  const { activeRuns, olderActiveUnknown } = concurrencyMode === "overlapping" && !reachesStart ? await fetchActiveRuns({ githubClient, owner, repo, workflowFile }) : { activeRuns: [], olderActiveUnknown: false };
-
-  let ownListed = allRuns.find(r => r.run_number === runNumber) || activeRuns.find(r => r.run_number === runNumber);
+  let ownListed = allRuns.find(r => r.run_number === runNumber);
   if (!ownListed && typeof githubClient?.rest?.actions?.getWorkflowRun === "function") {
     try {
       const { data } = await githubClient.rest.actions.getWorkflowRun({ owner, repo, run_id: Number(runId) || runId });
@@ -638,14 +633,12 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
   }
 
   if (mode === "live") {
-    allRuns = await enrichRerunAttempts({ githubClient, owner, repo, defaultBranch, runNumber, savedFloor, pendingUnresolved, allRuns, activeRuns });
+    allRuns = await enrichRerunAttempts({ githubClient, owner, repo, defaultBranch, runNumber, savedFloor, pendingUnresolved, allRuns });
   }
 
   return {
     listing: { runs: allRuns, pages_verified: pagesVerified, reaches_start: reachesStart, ...(fetchFailed ? { fetch_failed: true } : {}) },
     thisRun: { run_number: runNumber, run_attempt: attempt, created_at: typeof ownListed?.created_at === "string" ? ownListed.created_at : nowIso },
-    activeRuns,
-    olderActiveUnknown,
   };
 }
 
@@ -784,8 +777,6 @@ async function main(options = {}) {
         reset_after_run: activeState ? activeState.reset_after_run : 0,
         reconciled_through: activeState && Object.hasOwn(activeState, "reconciled_through") ? activeState.reconciled_through : null,
         unresolved_runs: activeState && Object.hasOwn(activeState, "unresolved_runs") ? activeState.unresolved_runs : [],
-        active_runs: fetched.activeRuns,
-        older_active_unknown: fetched.olderActiveUnknown,
       },
       countedHolders
     );

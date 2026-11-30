@@ -127,11 +127,11 @@ func integrityReference(uses string, reusable bool) (string, bool) {
 		}
 		return "", false
 	}
-	if strings.HasPrefix(uses, "docker://") {
+	if dockerReference, hasDockerPrefix := strings.CutPrefix(uses, "docker://"); hasDockerPrefix {
 		if reusable {
 			return malformed, true
 		}
-		image, digest, pinned := strings.Cut(strings.TrimPrefix(uses, "docker://"), "@")
+		image, digest, pinned := strings.Cut(dockerReference, "@")
 		if !integrityDockerPattern.MatchString(image) || pinned && !integrityDigestPattern.MatchString(digest) {
 			return "Malformed Docker action reference; use a valid image followed by an immutable sha256, sha384, or sha512 digest", true
 		}

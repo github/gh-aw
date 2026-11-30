@@ -354,6 +354,102 @@ PY
     assert_imp006_failure 'does not require pull_request_number for wildcard targets (RRC-004)'
 )
 
+# Exercise the recent conformance checks against isolated regressions.
+(
+    fixture="$FIXTURE_ROOT/recent"
+    mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow/js" "$fixture/pkg/parser/schemas"
+    for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs; do
+        cp "$REPO_ROOT/actions/setup/js/$file" "$fixture/actions/setup/js/$file"
+    done
+    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safe_outputs_validation_config.go js/safe_outputs_tools.json; do
+        cp "$REPO_ROOT/pkg/workflow/$file" "$fixture/pkg/workflow/$file"
+    done
+    cp "$REPO_ROOT/pkg/parser/schemas/main_workflow_schema.json" "$fixture/pkg/parser/schemas/"
+    log_critical() { echo "CRITICAL: $1"; }
+    log_high() { echo "HIGH: $1"; }
+    log_medium() { echo "MEDIUM: $1"; }
+    log_low() { echo "LOW: $1"; }
+    log_pass() { echo "PASS: $1"; }
+    for name in check_url_redaction_contract check_required_author_filters check_set_issue_status check_issue_intent_opt_in check_project_status_update_default_max check_missing_terminal_suppression; do
+        eval "$(sed -n "/^$name() {/,/^}/p" "$SCRIPT_DIR/check-safe-outputs-conformance.sh")"
+        (cd "$fixture" && "$name" >"$OUTPUT")
+        if ! grep -q '^PASS:' "$OUTPUT"; then
+            echo "FAIL: $name must pass on the unmodified fixture"
+            cat "$OUTPUT"
+            exit 1
+        fi
+    done
+    assert_regression() {
+        local check="$1" path="$2" old="$3" new="$4" expected="$5"
+        cp "$fixture/$path" "$fixture/original"
+        python3 - "$fixture/$path" "$old" "$new" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+assert sys.argv[2] in text
+path.write_text(text.replace(sys.argv[2], sys.argv[3], 1))
+PY
+        (cd "$fixture" && "$check" >"$OUTPUT")
+        if ! grep -qF "$expected" "$OUTPUT" || grep -q '^PASS:' "$OUTPUT"; then
+            echo "FAIL: $check must report $expected"
+            cat "$OUTPUT"
+            exit 1
+        fi
+        mv "$fixture/original" "$fixture/$path"
+    }
+    core=actions/setup/js/sanitize_content_core.cjs
+    assert_regression check_url_redaction_contract "$core" 's = stripUrlUserinfo(s);' 's = s;' 'CRITICAL: INT-003:'
+    assert_regression check_url_redaction_contract "$core" $'s = stripUrlUserinfo(s);\n  s = stripProtocolRelativeUserinfo(s);' $'s = s;\n  s = stripProtocolRelativeUserinfo(s);' 'CRITICAL: INT-003:'
+    assert_regression check_url_redaction_contract "$core" 's = stripProtocolRelativeUserinfo(s);' 's = s;' 'CRITICAL: INT-003:'
+    helpers=actions/setup/js/safe_output_helpers.cjs
+    assert_regression check_required_author_filters "$helpers" 'if (requiredAuthor && !matchesRequiredAuthor(item.user, requiredAuthor)) {' 'if (false) {' 'CRITICAL: TYPE-022:'
+    mv "$fixture/$helpers" "$fixture/original"
+    (cd "$fixture" && check_required_author_filters >"$OUTPUT")
+    grep -q 'HIGH: TYPE-022: matchesRequiredAuthor not found' "$OUTPUT"
+    mv "$fixture/original" "$fixture/$helpers"
+    for file in pkg/workflow/js/safe_outputs_tools.json actions/setup/js/safe_outputs_tools.json; do
+        mv "$fixture/$file" "$fixture/original"
+        (cd "$fixture" && check_set_issue_status >"$OUTPUT")
+        grep -q 'HIGH: TYPE-023: Cannot validate' "$OUTPUT"
+        ! grep -q '^PASS:' "$OUTPUT"
+        mv "$fixture/original" "$fixture/$file"
+        assert_regression check_set_issue_status "$file" '"name": "set_issue_status"' '"name": "removed_issue_status"' 'HIGH: TYPE-023: Cannot validate'
+    done
+    status=actions/setup/js/set_issue_status.cjs
+    assert_regression check_set_issue_status "$status" '&& config.allow_close !== true)' '&& true)' 'CRITICAL: TYPE-023:'
+    assert_regression check_set_issue_status "$status" '&& config.allow_reopen !== true)' '&& true)' 'CRITICAL: TYPE-023:'
+    assert_regression check_set_issue_status "$status" '${ERR_PERMISSION}: Closing' '${ERR_API}: Closing' 'HIGH: TYPE-023:'
+    assert_regression check_set_issue_status "$status" '${ERR_PERMISSION}: Reopening' '${ERR_API}: Reopening' 'HIGH: TYPE-023:'
+    assert_regression check_set_issue_status "$status" 'throw new Error(`${ERR_PERMISSION}: Closing' 'core.warning(`${ERR_PERMISSION}: Closing' 'HIGH: TYPE-023:'
+    assert_regression check_set_issue_status "$status" 'throw new Error(`${ERR_PERMISSION}: Reopening' 'core.warning(`${ERR_PERMISSION}: Reopening' 'HIGH: TYPE-023:'
+    echo 'if (config.issue_intent === false) {}' >"$fixture/actions/setup/js/explicit_opt_out.cjs"
+    (cd "$fixture" && check_issue_intent_opt_in >"$OUTPUT")
+    grep -q '^PASS: TYPE-024:' "$OUTPUT"
+    echo 'if (config.issue_intent !== false) {}' >"$fixture/actions/setup/js/explicit_opt_out.cjs"
+    (cd "$fixture" && check_issue_intent_opt_in >"$OUTPUT")
+    grep -q '^HIGH: TYPE-024:' "$OUTPUT"
+    rm "$fixture/actions/setup/js/explicit_opt_out.cjs"
+    assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
+    assert_regression check_project_status_update_default_max actions/setup/js/create_project_status_update.cjs 'config.max || 1;' 'config.max || 10;' 'MEDIUM: TYPE-025:'
+    failure=actions/setup/js/handle_agent_failure.cjs
+    assert_regression check_missing_terminal_suppression "$failure" 'agentConclusion === "success" &&' 'agentConclusion === "success" ||' 'CRITICAL: EXEC-003:'
+    assert_regression check_missing_terminal_suppression "$failure" 'agentOutputResult.collectorFailureCause === "missing_terminal_safe_output" &&' 'true &&' 'CRITICAL: EXEC-003:'
+    assert_regression check_missing_terminal_suppression "$failure" 'collectorEmptyOutputCause === "missing_terminal_safe_output" &&' 'true &&' 'CRITICAL: EXEC-003:'
+)
+
+node - "$REPO_ROOT/actions/setup/js/safe_output_helpers.cjs" <<'JS'
+const assert = require("node:assert/strict");
+global.core = { info() {} };
+const { checkRequiredFilter } = require(process.argv[2]);
+const client = { rest: { issues: { get: async () => ({ data: { user: { login: "other", type: "User" } } }) } } };
+(async () => {
+  const mismatch = await checkRequiredFilter(client, { owner: "owner", repo: "repo" }, 1, [], "", "test", "expected");
+  assert.equal(mismatch?.skipped, true);
+  assert.equal(mismatch?.success, false);
+  assert.equal(await checkRequiredFilter(client, { owner: "owner", repo: "repo" }, 1, [], "", "test", "other"), null);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+JS
+
 bash "$SCRIPT_DIR/check-safe-outputs-transport-integrity_test.sh"
 
 (cd "$REPO_ROOT" && bash "$SCRIPT_DIR/check-safe-outputs-conformance.sh" 2>&1 | sed -E $'s/\033\\[[0-9;]*[[:alpha:]]//g' >"$OUTPUT") || true

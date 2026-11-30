@@ -21,6 +21,10 @@ describe("copilot_routing_effort.cjs", () => {
     expect(resolveRoutingReasoningEffort({ GH_AW_MODEL_ROUTING: "1", GH_AW_COPILOT_ROUTING_EFFORT: effort })).toBe(effort);
   });
 
+  it.each(["none", "minimal", "low", "medium", "high", "xhigh", "max"])("forwards %s to the SDK session when tier selector is active", effort => {
+    expect(resolveRoutingReasoningEffort({ GH_AW_COPILOT_TIER_EFFORT: "1", GH_AW_COPILOT_ROUTING_EFFORT: effort })).toBe(effort);
+  });
+
   it("does not forward an effort when routing is disabled or the effort is unknown or unset", () => {
     expect(resolveRoutingReasoningEffort({ GH_AW_COPILOT_ROUTING_EFFORT: "max" })).toBeUndefined();
     expect(resolveRoutingReasoningEffort({ GH_AW_MODEL_ROUTING: "1", GH_AW_COPILOT_ROUTING_EFFORT: "extreme" })).toBeUndefined();
