@@ -39,10 +39,12 @@ const path = require("path");
 const { fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
-const { loadPiSDK, nativePiProvider, parsePiConfig, stagePiArtifacts } = require("./pi_runtime.cjs");
+const { loadPiSDK, nativePiProvider, parsePiConfig, piSupportsMaxThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
-const { canonicalModelProvider, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveEngineModel } = require("./resolve_model_alias.cjs");
+const { canonicalModelProvider, isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveEngineModel } = require("./resolve_model_alias.cjs");
 const {
+  PI_ROUTING_ENDPOINT_APIS,
+  PI_API_ROUTING_ENDPOINTS,
   resolveAWFModelRoutingSelection,
   getAWFRoutingModel,
   getAWFRoutingModelAmbiguityError,
@@ -50,15 +52,13 @@ const {
   recordAWFModelRoutingOutcome,
   getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
+  canUseAWFMainModelSelector,
+  hasAWFModelRecovery,
+  parseAutomaticModelSelector,
+  selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
 
 const DEFAULT_PI_CODING_AGENT_DIR = "/tmp/gh-aw/pi-agent-dir";
-const PI_ROUTING_ENDPOINT_APIS = Object.freeze({
-  "/v1/messages": "anthropic-messages",
-  "/responses": "openai-responses",
-  "/chat/completions": "openai-completions",
-});
-const PI_API_ROUTING_ENDPOINTS = Object.freeze(Object.fromEntries(Object.entries(PI_ROUTING_ENDPOINT_APIS).map(([endpoint, api]) => [api, endpoint])));
 const PI_ROUTING_POLICY = getAWFModelRoutingPolicy("pi");
 const PI_ROUTING_ENDPOINTS = PI_ROUTING_POLICY.endpoints;
 const COPILOT_CLAUDE_SONNET_5_CONTEXT_WINDOW = 1000000;
@@ -190,14 +190,56 @@ function resolvePiApiForProvider(provider) {
 }
 
 /**
- * Fail before inference when a completed proxy model inventory excludes the selected model.
- * Throws ModelAliasResolutionError with cause model_unavailable, the same cause and
- * message Copilot uses for an unavailable configured model.
+ * Load AWF config JSON if present (used to check apiProxy.fallbackModels when
+ * /reflect omits model_fallback_effective).
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {any}
+ */
+function loadPiAwfConfig(env = process.env) {
+  try {
+    const configPath = env.GH_AW_AWF_CONFIG_PATH || path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "awf-config.json");
+    return JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract an explicit Pi CLI `--thinking` argument from `GH_AW_PI_ARGS`, if present.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string | null}
+ */
+function extractPiCLIThinkingOverride(env = process.env) {
+  if (!env.GH_AW_PI_ARGS) return null;
+  try {
+    const args = JSON.parse(env.GH_AW_PI_ARGS);
+    if (!Array.isArray(args)) return null;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--") break;
+      if (args[i] === "--thinking" && i + 1 < args.length) return String(args[++i] || "").trim() || null;
+      if (typeof args[i] === "string" && args[i].startsWith("--thinking=")) return args[i].slice("--thinking=".length).trim() || null;
+    }
+  } catch {
+    // Ignore invalid JSON; pi_runtime.cjs validates GH_AW_PI_ARGS.
+  }
+  return null;
+}
+
+/**
+ * Fail before inference when a completed proxy model inventory excludes the selected model,
+ * unless `engine.model-catalog: false` is set or AWF has active recovery/fallbackModels and
+ * Pi can bind the unlisted pin unambiguously via catalog metadata or `engine.config.model.api`.
+ * Throws ModelAliasResolutionError with cause model_unavailable when failing closed.
  *
- * @param {{ provider: string, modelId: string, configuredModel?: string, reflectData?: any, logger?: (msg: string) => void }} options
+ * @param {{ provider: string, modelId: string, configuredModel?: string, reflectData?: any, awfConfig?: any, allowRecoveryHandoff?: boolean, hasApiMetadata?: boolean, env?: NodeJS.ProcessEnv, logger?: (msg: string) => void }} options
  */
 function validatePiModelAvailability(options) {
   const { provider, modelId, configuredModel, reflectData, logger = () => {} } = options;
+  const env = options.env || process.env;
+  if (isModelCatalogDisabled(env)) {
+    logger("awf-reflect: model availability check skipped (engine.model-catalog is false)");
+    return;
+  }
   if (!reflectData) {
     logger("awf-reflect: model availability check skipped (reflection data unavailable)");
     return;
@@ -234,6 +276,19 @@ function validatePiModelAvailability(options) {
   if (advertisedModels.includes(normalizedModelId)) {
     logger(`awf-reflect: model availability confirmed (provider=${endpoint.provider}, model=${modelId})`);
     return;
+  }
+  if (options.allowRecoveryHandoff) {
+    const awfConfig = options.awfConfig !== undefined ? options.awfConfig : loadPiAwfConfig(env);
+    if (hasAWFModelRecovery(reflectData, endpoint.provider, awfConfig)) {
+      if (options.hasApiMetadata) {
+        logger(`awf-reflect: model "${modelId}" is absent from ${endpoint.provider} inventory, but AWF recovery/fallback is active and wire API is bound; handing off to AWF`);
+        return;
+      }
+      logger(`warning: awf-reflect model availability check failed (provider=${endpoint.provider}, model=${modelId}, missing API metadata for AWF recovery handoff)`);
+      const error = new ModelAliasResolutionError(configuredModel || modelId, "model_unavailable", { provider: canonicalModelProvider(endpoint.provider) });
+      error.message = `Pi cannot bind unlisted model "${modelId}" on ${endpoint.provider} for AWF recovery without Pi catalog metadata or engine.config.model.api; ${error.message}`;
+      throw error;
+    }
   }
   logger(`warning: awf-reflect model availability check failed (provider=${endpoint.provider}, model=${modelId})`);
   const error = new ModelAliasResolutionError(configuredModel || modelId, "model_unavailable", { provider: canonicalModelProvider(endpoint.provider) });
@@ -306,10 +361,13 @@ function resolvePiReasoningForModel({ provider, modelId, reflectData }) {
 
 /**
  * @param {any} reflectData
+ * @param {string} [overrideApi]
  * @returns {{selection: any, error: string|null}}
  */
-function resolvePiModelRouting(reflectData) {
-  const result = resolveAWFModelRoutingSelection(reflectData, true, PI_ROUTING_ENDPOINTS, PI_ROUTING_POLICY.allowEndpointOverride);
+function resolvePiModelRouting(reflectData, overrideApi) {
+  const mappedOverride = overrideApi ? PI_API_ROUTING_ENDPOINTS[String(overrideApi).trim()] : "";
+  const allowedEndpoints = mappedOverride ? [mappedOverride] : PI_ROUTING_ENDPOINTS;
+  const result = resolveAWFModelRoutingSelection(reflectData, true, allowedEndpoints, PI_ROUTING_POLICY.allowEndpointOverride);
   if (result.error || !result.selection) {
     recordAWFModelRoutingOutcome({
       status: reflectData?.routing?.status === "failed" ? "failed" : "rejected",
@@ -373,7 +431,7 @@ function resolveAndRecordPiModelRoutingEndpoint({ reflectData, modelId, api, sel
   return result;
 }
 
-/** @param {{ loadSDK?: typeof loadPiSDK, loadModelsJson?: typeof loadModelsJson, fetchReflect?: typeof fetchAWFReflect, logger?: (message: string) => void }} [options] */
+/** @param {{ loadSDK?: typeof loadPiSDK, loadModelsJson?: typeof loadModelsJson, fetchReflect?: typeof fetchAWFReflect, fetchSelectModel?: typeof fetch, piSupportsMax?: boolean, logger?: (message: string) => void }} [options] */
 async function main(options = {}) {
   const outputLogger = options.logger || DEFAULT_LOGGER;
   const logger = message => outputLogger(escapeControlCharacters(message));
@@ -387,6 +445,7 @@ async function main(options = {}) {
   const provider = routingRequired ? "github" : process.env.GH_AW_LLM_PROVIDER || "github";
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_PI_CODING_AGENT_DIR;
   const outputPath = process.env.GH_AW_PI_MODELS_JSON_PATH || path.join(agentDir, "models.json");
+  const modelFile = process.env.GH_AW_PI_MODEL_FILE || "/tmp/gh-aw/pi-model";
 
   if ((!modelId && !routingRequired) || !apiKeyEnvVar || !Number.isFinite(fallbackPort)) {
     logger("fatal: missing required env vars (GH_AW_PI_MODEL or GH_AW_PI_MODEL_ID, GH_AW_PI_GATEWAY_SECRET_ENV, GH_AW_PI_GATEWAY_FALLBACK_PORT)");
@@ -411,10 +470,12 @@ async function main(options = {}) {
     throw new Error("Pi Azure OIDC requires a fresh AWF /reflect response with a configured OpenAI endpoint using github-oidc/azure; refusing to start");
   }
 
+  const piConfig = parsePiConfig();
+  const overrides = piConfig.model || {};
   /** @type {any} */
   let routingSelection = null;
   if (routingRequired) {
-    const result = resolvePiModelRouting(reflectData);
+    const result = resolvePiModelRouting(reflectData, overrides.api);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Pi`);
     routingSelection = result.selection;
     modelId = routingSelection.wire_model;
@@ -430,62 +491,118 @@ async function main(options = {}) {
       return null;
     }
   };
+  const catalogDisabled = isModelCatalogDisabled(process.env);
   const configuredModelForResolution = routingRequired ? modelId : configuredModel || modelId;
+  /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string } | null} */
+  let tierSelection = null;
+  let preAW2aLock = false;
   if (!routingRequired) {
-    // Shared "resolve configured model" step: aliases resolve to the newest live match on
-    // the configured provider, exact ids stay exact, and Copilot's `auto` stays a gateway sentinel.
-    const resolution = await resolveEngineModel({
-      engine: "pi",
-      role: "main",
-      configuredModel: configuredModelForResolution,
-      provider,
-      aliasMap: loadModelAliasMap({ reflectData, envVar: "GH_AW_PI_MODEL_ALIASES" }),
-      reflectData,
-      refetchReflectData,
-      preserveAuto: true,
-      normalize: result => result.modelId,
-      logger,
-    });
-    if (resolution.reflectData) reflectData = resolution.reflectData;
-    modelId = resolution.engineModel;
-  }
-
-  try {
-    validatePiModelAvailability({ provider, modelId, configuredModel: configuredModelForResolution, reflectData, logger });
-  } catch (error) {
-    if (error instanceof ModelAliasResolutionError && !routingRequired) {
-      recordModelResolution({ engine: "pi", role: "main", configured_model: configuredModelForResolution, resolved_model: null, provider: error.provider || null, status: "failed", cause: error.reason });
+    const aliasMap = catalogDisabled ? null : loadModelAliasMap({ reflectData, envVar: "GH_AW_PI_MODEL_ALIASES" });
+    const autoMatch = catalogDisabled ? null : parseAutomaticModelSelector(configuredModelForResolution, { aliasMap, engineProvider: provider });
+    // Pre-AW-2a locks (such as smoke-pi.lock.yml) run pi_runtime.cjs before pi_models_json.cjs
+    // and launch `pi --model aw-gateway/auto`, so settings.json already exists while pi-model does not.
+    preAW2aLock = Boolean(autoMatch) && fs.existsSync(path.join(agentDir, "settings.json")) && !fs.existsSync(modelFile);
+    if (!preAW2aLock && autoMatch && canUseAWFMainModelSelector(reflectData, process.env)) {
+      const cliThinking = extractPiCLIThinkingOverride(process.env);
+      const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
+      const effortOverride = cliThinking || settingsThinking || autoMatch.effortOverride || null;
+      const piSupportsMax = options.piSupportsMax !== undefined ? options.piSupportsMax : piSupportsMaxThinkingLevel();
+      const selected = await selectModelFromAWF({
+        engine: "pi",
+        provider: autoMatch.providerPrefix || provider,
+        piModelApi: overrides.api,
+        piSupportsMax,
+        effortOverride,
+        configuredModel: configuredModelForResolution,
+        reflectData,
+        logger,
+        fetchImpl: options.fetchSelectModel,
+      });
+      if (selected.status === "selected") {
+        modelId = selected.selection.wire_model;
+        tierSelection = {
+          wire_model: modelId,
+          mapped_effort: !cliThinking && !settingsThinking ? selected.mappedEffort : null,
+          endpoint: selected.selection.endpoint,
+        };
+      } else if (selected.status === "unsupported_provider" && autoMatch.providerPrefix === "openai") {
+        // Restore legacy concrete OpenAI default when AWF rejects a custom OpenAI-compatible target.
+        modelId = "gpt-5.4";
+        logger("model selector: OpenAI target is unsupported by /select-model; falling back to legacy default gpt-5.4");
+      }
     }
-    throw error;
+    if (!tierSelection && !(autoMatch && modelId === "gpt-5.4")) {
+      // Compatibility branch (concrete pins, shadowed aliases, engine.model-catalog: false,
+      // older AWF without /select-model, pre-AW-2a locks, or unsupported_provider).
+      const resolution = await resolveEngineModel({
+        engine: "pi",
+        role: "main",
+        configuredModel: configuredModelForResolution,
+        provider,
+        aliasMap,
+        reflectData,
+        refetchReflectData,
+        preserveAuto: true,
+        normalize: result => result.modelId,
+        logger,
+      });
+      if (resolution.reflectData) reflectData = resolution.reflectData;
+      modelId = resolution.engineModel;
+    }
   }
-  if (!routingRequired) {
-    const modelFile = process.env.GH_AW_PI_MODEL_FILE || "/tmp/gh-aw/pi-model";
-    fs.mkdirSync(path.dirname(modelFile), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(modelFile, modelId, { encoding: "utf8", mode: 0o600 });
-  }
-  const { baseUrl, source } = resolveGatewayBaseUrl({ provider, fallbackPort, reflectData, logger });
-  logger(`resolved gateway baseUrl=${baseUrl} (source=${source}, provider=${provider}, fallbackPort=${fallbackPort})`);
 
-  const overrides = parsePiConfig().model || {};
   const nativeProvider = routingRequired ? nativePiProvider("github") : nativePiProvider(process.env.GH_AW_PI_NATIVE_PROVIDER || provider);
   const modelsJson = (options.loadModelsJson || loadModelsJson)();
   let catalogModel;
-  if (["reasoning", "input", "contextWindow", "maxTokens"].every(key => Object.hasOwn(overrides, key))) {
+  const hasFullExplicitMetadata = ["reasoning", "input", "contextWindow", "maxTokens"].every(key => Object.hasOwn(overrides, key));
+  if (hasFullExplicitMetadata) {
     logger(`using explicit model metadata for ${nativeProvider}/${modelId}`);
   } else {
     const sdk = await (options.loadSDK || loadPiSDK)();
     const runtime = await sdk.ModelRuntime.create({ modelsPath: null });
     catalogModel = runtime.getModel(nativeProvider, modelId.split("?")[0]);
   }
-  let api = resolvePiApiForModel({
-    provider,
-    modelId,
-    model: catalogModel,
-    modelsJson,
-    wireApi: routingRequired ? getAWFRoutingModel(reflectData, modelId)?.wire_api : undefined,
-    overrideApi: routingRequired ? undefined : overrides.api,
-    logger,
-  });
+  const catalogProvider = ["github", "copilot", "github-copilot"].includes(provider) ? "github-copilot" : provider;
+  const catalogEntry = getCatalogModelEntry(modelsJson, modelId, catalogProvider);
+  const hasApiMetadata = Boolean(overrides.api || catalogModel?.api || catalogEntry?.wire_api || catalogEntry?.wireApi);
+
+  try {
+    if (!tierSelection) {
+      validatePiModelAvailability({
+        provider,
+        modelId,
+        configuredModel: configuredModelForResolution,
+        reflectData,
+        allowRecoveryHandoff: true,
+        hasApiMetadata,
+        logger,
+      });
+    }
+  } catch (error) {
+    if (error instanceof ModelAliasResolutionError && !routingRequired) {
+      recordModelResolution({ engine: "pi", role: "main", configured_model: configuredModelForResolution, resolved_model: null, provider: error.provider || null, status: "failed", cause: error.reason });
+    }
+    throw error;
+  }
+  if (!routingRequired && !preAW2aLock) {
+    fs.mkdirSync(path.dirname(modelFile), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(modelFile, modelId, { encoding: "utf8", mode: 0o600 });
+  }
+  const { baseUrl, source } = resolveGatewayBaseUrl({ provider, fallbackPort, reflectData, logger });
+  logger(`resolved gateway baseUrl=${baseUrl} (source=${source}, provider=${provider}, fallbackPort=${fallbackPort})`);
+
+  let api =
+    tierSelection && PI_ROUTING_ENDPOINT_APIS[tierSelection.endpoint]
+      ? PI_ROUTING_ENDPOINT_APIS[tierSelection.endpoint]
+      : resolvePiApiForModel({
+          provider,
+          modelId,
+          model: catalogModel,
+          modelsJson,
+          wireApi: routingRequired ? getAWFRoutingModel(reflectData, modelId)?.wire_api : undefined,
+          overrideApi: overrides.api,
+          logger,
+        });
   if (routingRequired) {
     const result = resolveAndRecordPiModelRoutingEndpoint({ reflectData, modelId, api, selection: routingSelection });
     if (result.error) throw new Error(`${result.error}; refusing to start Pi`);
@@ -540,22 +657,28 @@ async function main(options = {}) {
       reflectData = refreshed;
       agents = prepare(reflectData);
     }
-    const seen = new Set([modelId]);
+    // Deduplicate emitted gateway metadata separately from availability checks so a sub-agent
+    // pinning the same unlisted model as a main-agent recovery handoff still fails closed.
+    const validatedSubagents = new Set();
+    const emittedModels = new Set([modelId]);
     for (const agent of agents) {
-      if (seen.has(agent.modelId)) continue;
-      seen.add(agent.modelId);
-      try {
-        validatePiModelAvailability({ provider, modelId: agent.modelId, configuredModel: agent.requested, reflectData, logger });
-      } catch (error) {
-        if (error instanceof ModelAliasResolutionError) {
-          // Replace the earlier "exact"/"resolved" record for every role sharing the unavailable model.
-          for (const failed of agents) {
-            if (failed.modelId !== agent.modelId) continue;
-            recordModelResolution({ engine: "pi", role: failed.name, configured_model: failed.requested, resolved_model: null, provider: error.provider || null, status: "failed", cause: error.reason });
+      if (!validatedSubagents.has(agent.modelId)) {
+        validatedSubagents.add(agent.modelId);
+        try {
+          validatePiModelAvailability({ provider, modelId: agent.modelId, configuredModel: agent.requested, reflectData, logger });
+        } catch (error) {
+          if (error instanceof ModelAliasResolutionError) {
+            // Replace the earlier "exact"/"resolved" record for every role sharing the unavailable model.
+            for (const failed of agents) {
+              if (failed.modelId !== agent.modelId) continue;
+              recordModelResolution({ engine: "pi", role: failed.name, configured_model: failed.requested, resolved_model: null, provider: error.provider || null, status: "failed", cause: error.reason });
+            }
           }
+          throw error;
         }
-        throw error;
       }
+      if (emittedModels.has(agent.modelId)) continue;
+      emittedModels.add(agent.modelId);
       const catalogModel = runtime.getModel(nativeProvider, agent.modelId);
       const childApi = resolvePiApiForModel({ provider, modelId: agent.modelId, model: catalogModel, modelsJson, logger });
       const childMetadata = {};
@@ -578,6 +701,9 @@ async function main(options = {}) {
     const routingModelFile = process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE || "/tmp/gh-aw/pi-routing-model";
     fs.mkdirSync(path.dirname(routingModelFile), { recursive: true, mode: 0o700 });
     fs.writeFileSync(routingModelFile, modelId, { encoding: "utf8", mode: 0o600 });
+  } else if (tierSelection) {
+    fs.mkdirSync(agentDir, { recursive: true });
+    fs.writeFileSync(path.join(agentDir, "model-routing-selection.json"), JSON.stringify({ wire_model: tierSelection.wire_model, mapped_effort: tierSelection.mapped_effort }), { encoding: "utf8", mode: 0o600 });
   }
   logger(`wrote ${outputPath}`);
 }

@@ -1442,6 +1442,7 @@ jobs:
         env:
           ANTHROPIC_BASE_URL: http://api-proxy:10002
           ANTHROPIC_MODEL: ${{ needs.activation.outputs.model-routing != 'true' && (needs.activation.outputs.model-selector) || '' }}
+          AWF_REFLECT_ENABLED: 1
           BASH_DEFAULT_TIMEOUT_MS: 600000
           BASH_MAX_TIMEOUT_MS: 600000
           CLAUDE_CODE_DISABLE_FAST_MODE: 1

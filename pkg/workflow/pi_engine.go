@@ -312,15 +312,36 @@ func (e *PiEngine) GetAgentManifestPathPrefixes() []string {
 	return []string{".pi/"}
 }
 
+func hasPiCustomAPITarget(data *WorkflowData) bool {
+	return hasCustomLLMAPITarget(data) || (data != nil && data.EngineConfig != nil && strings.TrimSpace(data.EngineConfig.APITarget) != "")
+}
+
 // GetExecutionSteps returns the GitHub Actions steps for executing the Pi CLI.
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
 func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
 	if workflowData.Model == "" {
 		withModel := *workflowData
-		withModel.Model = "copilot/gpt-5.4"
-		if resolvePiBackend(workflowData) == UniversalLLMBackendCopilot && isFirewallEnabled(workflowData) {
-			withModel.Model = "copilot/auto"
+		if len(workflowData.ModelMappings[""]) > 0 {
+			// Respect an authored default model alias (models[""]) instead of synthesizing auto.
+			withModel.Model = workflowData.ModelMappings[""][0]
+		} else {
+			withModel.Model = "copilot/gpt-5.4"
+			modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+			if isFirewallEnabled(workflowData) && !modelCatalogDisabled {
+				switch resolvePiBackend(workflowData) {
+				case UniversalLLMBackendCopilot:
+					withModel.Model = "copilot/auto"
+				case UniversalLLMBackendCodex:
+					if apiProxySupportsModelSelector(workflowData) && !hasPiCustomAPITarget(workflowData) {
+						withModel.Model = "openai/auto"
+					}
+				case UniversalLLMBackendAnthropic:
+					if apiProxySupportsModelSelector(workflowData) && !hasPiCustomAPITarget(workflowData) {
+						withModel.Model = "anthropic/auto"
+					}
+				}
+			}
 		}
 		workflowData = &withModel
 	}
@@ -420,8 +441,21 @@ func piModelIsAlias(workflowData *WorkflowData) bool {
 	return ok
 }
 
+// piModelIsAuto reports whether the configured Pi model is an automatic selector
+// spelling (auto, copilot/auto, openai/auto, anthropic/auto, with optional parameters).
+func piModelIsAuto(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.Model == "" {
+		return false
+	}
+	if workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled {
+		return false
+	}
+	key, _, _ := strings.Cut(extractPiModelID(workflowData.Model), "?")
+	return strings.EqualFold(strings.TrimSpace(key), "auto")
+}
+
 func piModelRequiresRuntimeResolution(workflowData *WorkflowData) bool {
-	return workflowData != nil && (piModelIsAlias(workflowData) || hasExpressionMarker(workflowData.Model))
+	return workflowData != nil && (piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || hasExpressionMarker(workflowData.Model))
 }
 
 // GetErrorDetectionScriptId returns the host-runner script that detects agent errors,
@@ -499,12 +533,9 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 		piCommand += fmt.Sprintf(` && (export GH_AW_AGENT_OUTPUT="%s" && %s "%s/pi_session_export.cjs")`, PiStreamingLogFile, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
-	if isModelRoutingEnabled(workflowData) && piModelsJSONSetup != "" {
+	if piModelsJSONSetup != "" {
 		piCommand = piModelsJSONSetup + piRuntimeCommand + " && " + piCommand
 	} else {
-		if piModelsJSONSetup != "" {
-			piCommand = piModelsJSONSetup + piCommand
-		}
 		piCommand = piRuntimeCommand + " && " + piCommand
 	}
 	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + "mkdir -p " + constants.TmpSandboxAgentLogsDir + " && " + piCommand

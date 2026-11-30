@@ -289,6 +289,16 @@ describe("Pi runtime configuration", () => {
     expect(nativePiProvider("openrouter")).toBe("openrouter");
     expect(nativePiProvider("codex")).toBe("openai");
   });
+
+  it("applies non-routed model-routing-selection.json effort only when defaultThinkingLevel is unset", () => {
+    const agentDir = path.join(dir, "agent");
+    fs.mkdirSync(agentDir, { recursive: true });
+    fs.writeFileSync(path.join(agentDir, "model-routing-selection.json"), JSON.stringify({ wire_model: "claude-sonnet-5", mapped_effort: "medium" }), "utf8");
+    const prepared = preparePiRuntime({});
+    expect(prepared.routingSelection).toBeNull();
+    expect(prepared.settings.defaultThinkingLevel).toBe("medium");
+    expect(preparePiRuntime({ settings: { defaultThinkingLevel: "high" } }).settings.defaultThinkingLevel).toBe("high");
+  });
 });
 
 // network.firewall: false (no AWF): no /reflect catalogue can exist on the run.

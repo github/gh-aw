@@ -6162,3 +6162,213 @@ process.stdout.write("done\\n");`
     });
   });
 });
+
+describe("Copilot non-routed AWF POST /select-model and unlisted-pin recovery handoff", () => {
+  const { applyCopilotTierSelector, resolveCopilotInvocationModel } = require("./copilot_harness.cjs");
+  const selectorReflect = {
+    models_fetch_complete: true,
+    endpoints: [{ provider: "copilot", configured: true, models_url: "http://api-proxy:10002/models", models: ["gpt-5.6-luna", "claude-sonnet-5"] }],
+    model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+  };
+
+  it("CLI mode replaces -m auto in place, honors runtime wire API and --reasoning-effort, and preserves COPILOT_PROVIDER_WIRE_MODEL", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-tier-cli-"));
+    try {
+      expect(resolveCopilotInvocationModel(["-m", "auto", "--prompt", "hi"], "")).toEqual({ model: "auto", hasOverride: true });
+
+      let body = null;
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir, COPILOT_MODEL: "auto" };
+      const res = await applyCopilotTierSelector({
+        args: ["-m", "auto", "--prompt", "hi"],
+        copilotSDKMode: false,
+        awfReflectData: selectorReflect,
+        configuredModel: "auto",
+        configuredWireAPI: "responses",
+        env,
+        fetchImpl: async (_url, init) => {
+          body = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+        logger: () => {},
+      });
+      expect(body).toEqual({
+        provider: "copilot",
+        endpoints: ["/responses"],
+        supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      });
+      expect(res.selected).toBe(true);
+      expect(res.args).toEqual(["-m", "gpt-5.6-luna", "--prompt", "hi", "--reasoning-effort", "medium"]);
+      expect(env.COPILOT_MODEL).toBe("gpt-5.6-luna");
+
+      const fetchSkipped = vi.fn();
+      const wirePin = await applyCopilotTierSelector({
+        args: [],
+        copilotSDKMode: false,
+        awfReflectData: selectorReflect,
+        configuredModel: "auto",
+        env: { AWF_REFLECT_ENABLED: "1", COPILOT_PROVIDER_WIRE_MODEL: "gpt-5.6-sol", GH_AW_TMP_DIR: tmpDir },
+        fetchImpl: fetchSkipped,
+        logger: () => {},
+      });
+      expect(wirePin.selected).toBe(false);
+      expect(fetchSkipped).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("SDK mode carries selected provider and endpoint into qualification and sets GH_AW_COPILOT_TIER_EFFORT", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-tier-sdk-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir, COPILOT_MODEL: "" };
+      const res = await applyCopilotTierSelector({
+        args: [],
+        copilotSDKMode: true,
+        awfReflectData: selectorReflect,
+        configuredModel: "",
+        env,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "selected", provider: "copilot", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: "xhigh", tier: "standard", selection_source: "tier_fallback" }),
+        }),
+        logger: () => {},
+      });
+      expect(res.selected).toBe(true);
+      expect(res.sdkQualifiedModel).toBe("copilot-responses/gpt-5.6-luna");
+      expect(env.GH_AW_COPILOT_ROUTING_EFFORT).toBe("xhigh");
+      expect(env.GH_AW_COPILOT_TIER_EFFORT).toBe("1");
+
+      // Stale initial /reflect (models: null) must refresh once and bind the validated selector pick.
+      const staleReflect = {
+        models_fetch_complete: false,
+        endpoints: [{ provider: "copilot", configured: true, models_url: "http://api-proxy:10002/models", models: null }],
+        model_selector: selectorReflect.model_selector,
+      };
+      const refetch = vi.fn().mockResolvedValue(selectorReflect);
+      const sdkConfig = await resolveCopilotSDKMultiProvider({
+        configuredModel: res.sdkQualifiedModel,
+        requestedModel: "",
+        routed: false,
+        tierSelected: true,
+        wireApi: "responses",
+        reflectData: staleReflect,
+        refetchReflectData: refetch,
+        logger: () => {},
+      });
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(sdkConfig.model).toBe("copilot-responses/gpt-5.6-luna");
+
+      // Even if the bounded refresh still has no inventory (models: null), a validated selector pick binds directly.
+      const emptyRefresh = vi.fn().mockResolvedValue(staleReflect);
+      const directBound = await resolveCopilotSDKMultiProvider({
+        configuredModel: res.sdkQualifiedModel,
+        requestedModel: "",
+        routed: false,
+        tierSelected: true,
+        wireApi: "responses",
+        reflectData: staleReflect,
+        refetchReflectData: emptyRefresh,
+        logger: () => {},
+      });
+      expect(directBound.model).toBe("copilot-responses/gpt-5.6-luna");
+      expect(directBound.providers).toContainEqual(expect.objectContaining({ name: "copilot-responses", wireApi: "responses" }));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips POST /select-model and binds literal auto verbatim when engine.model-catalog is false", async () => {
+    const fetchImpl = vi.fn();
+    const env = { AWF_REFLECT_ENABLED: "1", GH_AW_MODEL_CATALOG: "false" };
+    const skipped = await applyCopilotTierSelector({
+      args: [],
+      copilotSDKMode: true,
+      awfReflectData: selectorReflect,
+      configuredModel: "auto",
+      env,
+      fetchImpl,
+      logger: () => {},
+    });
+    expect(skipped.selected).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const bound = await resolveCopilotSDKMultiProvider({
+      configuredModel: "auto",
+      requestedModel: "auto",
+      reflectData: selectorReflect,
+      env,
+      logger: () => {},
+    });
+    expect(bound.model).toBe("copilot-completions/auto");
+  });
+
+  it("hands off an unlisted concrete pin to AWF recovery when binding is unambiguous and fails clearly when ambiguous", async () => {
+    const recoveryReflect = {
+      models_fetch_complete: true,
+      endpoints: [{ provider: "copilot", configured: true, models_url: "http://api-proxy:10002/models", models: ["gpt-5.6-luna"] }],
+      model_fallback_effective: { copilot: { enabled: true, excludeEngines: [], suppressed: false } },
+    };
+    const handedOff = await resolveCopilotSDKMultiProvider({
+      configuredModel: "retired-model",
+      requestedModel: "retired-model",
+      reflectData: recoveryReflect,
+      refetchReflectData: async () => recoveryReflect,
+      logger: () => {},
+    });
+    expect(handedOff.model).toBe("copilot-completions/retired-model");
+    expect(handedOff.models).toContainEqual({ id: "retired-model", provider: "copilot-completions" });
+
+    // Unlisted native OpenAI pin with explicit wireApi carries wireApi into the SDK provider entry.
+    const openaiReflect = {
+      models_fetch_complete: true,
+      endpoints: [{ provider: "openai", configured: true, models_url: "http://api-proxy:10000/v1/models", models: ["gpt-4o"] }],
+      model_fallback_effective: { openai: { enabled: false, excludeEngines: [], suppressed: false } },
+    };
+    const openaiHandoff = await resolveCopilotSDKMultiProvider({
+      configuredModel: "openai/retired-openai-model",
+      requestedModel: "openai/retired-openai-model",
+      wireApi: "responses",
+      reflectData: openaiReflect,
+      awfConfig: { apiProxy: { fallbackModels: ["gpt-5.6-luna"] } },
+      refetchReflectData: async () => openaiReflect,
+      logger: () => {},
+    });
+    expect(openaiHandoff.model).toBe("openai/retired-openai-model");
+    expect(openaiHandoff.providers).toContainEqual(expect.objectContaining({ name: "openai", wireApi: "responses" }));
+
+    const multiProviderReflect = {
+      models_fetch_complete: true,
+      endpoints: [
+        { provider: "copilot", configured: true, models_url: "http://api-proxy:10002/models", models: ["gpt-5.6-luna"] },
+        { provider: "openai", configured: true, models_url: "http://api-proxy:10000/v1/models", models: ["gpt-5.6-sol"] },
+      ],
+      model_fallback_effective: {
+        copilot: { enabled: true, excludeEngines: [], suppressed: false },
+        openai: { enabled: true, excludeEngines: [], suppressed: false },
+      },
+    };
+    const logs = [];
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(code => {
+      throw new Error(`exit ${code}`);
+    });
+    try {
+      await expect(
+        resolveCopilotSDKMultiProvider({
+          configuredModel: "retired-model",
+          requestedModel: "retired-model",
+          reflectData: multiProviderReflect,
+          refetchReflectData: async () => multiProviderReflect,
+          logger: msg => logs.push(msg),
+        })
+      ).rejects.toThrow("exit 1");
+      expect(logs.join("\n")).toContain("Cannot bind unlisted model 'retired-model' unambiguously across multiple configured providers");
+    } finally {
+      exitSpy.mockRestore();
+    }
+  });
+});

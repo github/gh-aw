@@ -1287,5 +1287,209 @@ describe("pi_models_json.cjs", () => {
       process.exitCode = 0;
       expect(stderrOutput.some(line => line.includes("fatal: missing required env vars"))).toBe(true);
     });
+
+    it("calls POST /select-model with Pi static model.api, Pi 1.0-1.2 effort narrowing, and writes model-selection.json", async () => {
+      const modelFile = path.join(tmpDir, "pi-model");
+      process.env.GH_AW_PI_MODEL = "copilot/auto";
+      process.env.GH_AW_PI_MODEL_FILE = modelFile;
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { api: "anthropic-messages" } });
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+
+      let captured = null;
+      await piModelsJson.main({
+        loadSDK,
+        piSupportsMax: false,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["claude-sonnet-5"] }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel: async (_url, init) => {
+          captured = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+      });
+
+      expect(captured).toEqual({
+        provider: "copilot",
+        endpoints: ["/v1/messages"],
+        supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"],
+      });
+      expect(fs.readFileSync(modelFile, "utf8")).toBe("claude-sonnet-5");
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "model-routing-selection.json"), "utf8"))).toEqual({
+        wire_model: "claude-sonnet-5",
+        mapped_effort: "medium",
+      });
+      const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
+      expect(written.providers["aw-gateway"].api).toBe("anthropic-messages");
+      expect(written.providers["aw-gateway"].models[0].id).toBe("claude-sonnet-5");
+    });
+
+    it("preserves pre-AW-2a smoke-pi.lock.yml compatibility when settings.json exists before pi-model", async () => {
+      const modelFile = path.join(tmpDir, "pi-model");
+      fs.writeFileSync(path.join(tmpDir, "settings.json"), JSON.stringify({ enableInstallTelemetry: false }), "utf8");
+      process.env.GH_AW_PI_MODEL = "copilot/auto";
+      process.env.GH_AW_PI_MODEL_FILE = modelFile;
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+
+      const fetchSelectModel = vi.fn();
+      await piModelsJson.main({
+        loadSDK,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["claude-sonnet-5"] }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel,
+      });
+
+      expect(fetchSelectModel).not.toHaveBeenCalled();
+      expect(fs.existsSync(modelFile)).toBe(false);
+      const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
+      expect(written.providers["aw-gateway"].models[0].id).toBe("auto");
+    });
+
+    it("skips POST /select-model and /reflect membership validation when engine.model-catalog is false", async () => {
+      const modelFile = path.join(tmpDir, "pi-model");
+      process.env.GH_AW_PI_MODEL = "copilot/unlisted-custom-model";
+      process.env.GH_AW_PI_MODEL_FILE = modelFile;
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.GH_AW_MODEL_CATALOG = "false";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+
+      const fetchSelectModel = vi.fn();
+      await piModelsJson.main({
+        loadSDK,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna"] }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel,
+      });
+
+      expect(fetchSelectModel).not.toHaveBeenCalled();
+      expect(fs.readFileSync(modelFile, "utf8")).toBe("unlisted-custom-model");
+    });
+
+    it("hands off unlisted concrete pin to AWF recovery when API metadata exists and fails clearly without it", async () => {
+      const recoveryReflect = {
+        models_fetch_complete: true,
+        endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna"] }],
+        model_fallback_effective: { copilot: { enabled: true, excludeEngines: [], suppressed: false } },
+      };
+      expect(() =>
+        piModelsJson.validatePiModelAvailability({
+          provider: "github",
+          modelId: "retired-model",
+          configuredModel: "copilot/retired-model",
+          reflectData: recoveryReflect,
+          allowRecoveryHandoff: true,
+          hasApiMetadata: true,
+          logger: () => {},
+        })
+      ).not.toThrow();
+
+      expect(() =>
+        piModelsJson.validatePiModelAvailability({
+          provider: "github",
+          modelId: "retired-model",
+          configuredModel: "copilot/retired-model",
+          reflectData: recoveryReflect,
+          allowRecoveryHandoff: true,
+          hasApiMetadata: false,
+          logger: () => {},
+        })
+      ).toThrow(/cannot bind unlisted model "retired-model" on copilot for AWF recovery without Pi catalog metadata or engine\.config\.model\.api/);
+
+      // Sub-agent validation (allowRecoveryHandoff omitted/false) keeps fail-closed model_unavailable.
+      expect(() =>
+        piModelsJson.validatePiModelAvailability({
+          provider: "github",
+          modelId: "retired-model",
+          configuredModel: "copilot/retired-model",
+          reflectData: recoveryReflect,
+          hasApiMetadata: true,
+          logger: () => {},
+        })
+      ).toThrow(/Pi model "retired-model" is not advertised/);
+    });
+
+    it("honors static engine.config.model.api on routed Pi launches", async () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { api: "openai-completions" } });
+      process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "pi-routing-model");
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+
+      const loadClaudeCatalogSDK = async () => ({
+        ModelRuntime: {
+          create: async () => ({
+            getModel: () => ({ id: "claude-sonnet-5", api: "anthropic-messages", reasoning: true }),
+          }),
+        },
+      });
+
+      await piModelsJson.main({
+        loadSDK: loadClaudeCatalogSDK,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            routing: {
+              status: "selected",
+              selection: { provider: "copilot", model: "github-copilot/claude-sonnet-5", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "medium" },
+            },
+            endpoints: [
+              {
+                provider: "copilot",
+                configured: true,
+                port: 10002,
+                models: ["claude-sonnet-5"],
+                routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions"] }],
+              },
+            ],
+          },
+        }),
+      });
+
+      const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
+      expect(written.providers["aw-gateway"].api).toBe("openai-completions");
+    });
   });
 });

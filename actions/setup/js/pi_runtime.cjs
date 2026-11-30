@@ -36,6 +36,22 @@ function verifyPiThinkingEffort(effort) {
   if (effort === "max") verifyPiVersion(undefined, undefined, "1.3.0");
 }
 
+/**
+ * Whether the installed Pi CLI supports `max` thinking effort (Pi v1.3.0+).
+ * Returns false only when an installed Pi binary explicitly reports < 1.3.0.
+ * @param {string} [command]
+ * @param {typeof execFileSync} [execute]
+ * @returns {boolean}
+ */
+function piSupportsMaxThinkingLevel(command = process.env.GH_AW_PI_COMMAND || "pi", execute = execFileSync) {
+  try {
+    verifyPiVersion(command, execute, "1.3.0");
+    return true;
+  } catch (error) {
+    return !/for effort=max/.test(getErrorMessage(error));
+  }
+}
+
 /** @param {string} [command] */
 function resolvePiExecutable(command = process.env.GH_AW_PI_COMMAND || "pi") {
   const candidates =
@@ -142,7 +158,9 @@ function applyResolvedPiModel() {
 function preparePiRuntime(config = parsePiConfig()) {
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
-  const routingSelection = readPiModelRoutingSelection(agentDir);
+  const routed = process.env.GH_AW_MODEL_ROUTING === "1";
+  const persistedSelection = readPiModelRoutingSelection(agentDir, routed);
+  const routingSelection = routed ? persistedSelection : null;
   if (!routingSelection) applyResolvedPiModel();
   const settingsPath = path.join(agentDir, "settings.json");
   let installedSettings = {};
@@ -171,6 +189,8 @@ function preparePiRuntime(config = parsePiConfig()) {
   if (routingSelection) {
     if (routingSelection.mapped_effort) settings.defaultThinkingLevel = routingSelection.mapped_effort;
     else delete settings.defaultThinkingLevel;
+  } else if (persistedSelection?.mapped_effort && !config.settings?.defaultThinkingLevel) {
+    settings.defaultThinkingLevel = persistedSelection.mapped_effort;
   }
   verifyPiThinkingEffort(settings.defaultThinkingLevel);
   for (const rawArgs of [process.env.GH_AW_PI_ARGS, process.env.GH_AW_PI_SUBAGENT_ARGS]) {
@@ -215,20 +235,24 @@ function stagePiArtifacts(agentDir) {
 }
 
 /**
+ * Read the AWF model selection written by pi_models_json.cjs (`model-routing-selection.json`).
+ * Mandatory and fail-closed when routed (`required === true`); optional for non-routed tier runs.
  * @param {string} agentDir
+ * @param {boolean} [required]
  * @returns {{wire_model: string, mapped_effort: string|null}|null}
  */
-function readPiModelRoutingSelection(agentDir) {
-  if (process.env.GH_AW_MODEL_ROUTING !== "1") return null;
+function readPiModelRoutingSelection(agentDir, required = process.env.GH_AW_MODEL_ROUTING === "1") {
   const selectionPath = path.join(agentDir, "model-routing-selection.json");
   let selection;
   try {
     selection = JSON.parse(fs.readFileSync(selectionPath, "utf8"));
   } catch (error) {
+    if (!required) return null;
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`AWF model routing selection is unavailable to Pi: ${message}`);
   }
   if (typeof selection?.wire_model !== "string" || !selection.wire_model) {
+    if (!required) return null;
     throw new Error("AWF model routing selection has no wire model; refusing to start Pi");
   }
   return { wire_model: selection.wire_model, mapped_effort: typeof selection.mapped_effort === "string" ? selection.mapped_effort : null };
@@ -295,6 +319,7 @@ module.exports = {
   readPiModelRoutingSelection,
   verifyPiVersion,
   verifyPiThinkingEffort,
+  piSupportsMaxThinkingLevel,
   DEFAULT_AGENT_DIR,
   DEFAULT_SESSION_DIR,
 };

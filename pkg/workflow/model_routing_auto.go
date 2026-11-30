@@ -339,8 +339,13 @@ func FormatAutoModelRoutingWarning(outcome *AutoModelRoutingOutcome) string {
 			"Run 'gh aw fix --write' to rewrite it to model: router. "+
 			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel)
 	}
-	return fmt.Sprintf("model: %s is deprecated; kept existing auto behavior because %s. "+
-		"To migrate, remove the blocker and switch to model: router, or pin a concrete model. "+
+	if outcome.Reason == "engine.model-routing is false" {
+		return fmt.Sprintf("model: %s is deprecated; kept non-routed automatic selection because %s. "+
+			"Omit model to keep automatic selection with model-routing: false, or pin an explicit model or alias. "+
+			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason)
+	}
+	return fmt.Sprintf("model: %s is deprecated; kept non-routed automatic selection because %s. "+
+		"To migrate, remove the blocker and switch to model: router, omit model (with model-routing: false) for non-routed automatic selection, or pin an explicit model or alias. "+
 		"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason)
 }
 
@@ -355,8 +360,13 @@ func formatImportedAutoModelRoutingWarning(outcome *AutoModelRoutingOutcome) str
 			"Set model: router in this workflow (or check all consumers before updating the imported workflow). "+
 			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel)
 	}
-	return fmt.Sprintf("imported model: %s is deprecated; kept existing auto behavior because %s. "+
-		"Override model in this workflow (or check all consumers before updating the imported workflow) to switch to model: router once the blocker is removed, or pin a concrete model. "+
+	if outcome.Reason == "engine.model-routing is false" {
+		return fmt.Sprintf("imported model: %s is deprecated; kept non-routed automatic selection because %s. "+
+			"Override or remove model in the imported workflow to keep automatic selection with model-routing: false, or pin an explicit model or alias. "+
+			"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason)
+	}
+	return fmt.Sprintf("imported model: %s is deprecated; kept non-routed automatic selection because %s. "+
+		"Override model in this workflow (or check all consumers before updating the imported workflow) to switch to model: router once the blocker is removed, omit model (with model-routing: false) for non-routed automatic selection, or pin an explicit model or alias. "+
 		"See https://github.github.com/gh-aw/reference/model-routing/", outcome.AuthoredModel, outcome.Reason)
 }
 

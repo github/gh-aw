@@ -45,7 +45,8 @@ func TestPiEngine_GetExecutionSteps_AutoModels(t *testing.T) {
 			steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 			require.Len(t, steps, 1)
 			stepText := strings.Join(steps[0], "\n")
-			assert.Contains(t, stepText, `--model "aw-gateway/${GH_AW_PI_MODEL#*/}"`)
+			assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
+			assert.Less(t, strings.Index(stepText, "/pi_models_json.cjs"), strings.Index(stepText, "/pi_runtime.cjs"))
 			expectedModel := model
 			if expectedModel == "" {
 				expectedModel = "copilot/auto"
@@ -61,20 +62,80 @@ func TestPiEngine_GetExecutionSteps_AutoModels(t *testing.T) {
 }
 
 func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
+	t.Run("v0.29.22+ defaults to openai/auto", func(t *testing.T) {
+		workflowData := &WorkflowData{
+			Name:               "test-pi-openai-default",
+			EngineConfig:       &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		require.Len(t, steps, 1)
+		stepText := strings.Join(steps[0], "\n")
+		assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: openai/auto")
+		assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
+		assert.Contains(t, stepText, "GH_AW_LLM_PROVIDER=openai")
+		assert.NotContains(t, stepText, "--model aw-gateway/auto")
+	})
+
+	t.Run("older AWF pin without /select-model retains copilot/gpt-5.4 default", func(t *testing.T) {
+		workflowData := &WorkflowData{
+			Name:               "test-pi-openai-default-old-awf",
+			EngineConfig:       &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.21"}},
+		}
+		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		require.Len(t, steps, 1)
+		stepText := strings.Join(steps[0], "\n")
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
+		assert.NotContains(t, stepText, "openai/auto")
+	})
+
+	t.Run("custom API target retains copilot/gpt-5.4 default instead of openai/auto", func(t *testing.T) {
+		workflowData := &WorkflowData{
+			Name:               "test-pi-openai-default-custom-target",
+			EngineConfig:       &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI, APITarget: "https://custom.openai.example/v1"},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		require.Len(t, steps, 1)
+		stepText := strings.Join(steps[0], "\n")
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
+		assert.NotContains(t, stepText, "openai/auto")
+	})
+
+	t.Run("authored models default alias is preserved instead of synthesizing auto", func(t *testing.T) {
+		workflowData := &WorkflowData{
+			Name:               "test-pi-authored-default-alias",
+			ModelMappings:      map[string][]string{"": {"copilot/claude-sonnet-5"}},
+			EngineConfig:       &EngineConfig{ID: "pi"},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		require.Len(t, steps, 1)
+		stepText := strings.Join(steps[0], "\n")
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/claude-sonnet-5")
+		assert.NotContains(t, stepText, "copilot/auto")
+	})
+}
+
+func TestPiEngine_GetExecutionSteps_DefaultWithAnthropicProvider(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:               "test-pi-openai-default",
-		EngineConfig:       &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
+		Name:               "test-pi-anthropic-default",
+		EngineConfig:       &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic},
 		ParsedTools:        NewTools(map[string]any{}),
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	stepText := strings.Join(steps[0], "\n")
-	assert.Contains(t, stepText, `--model "aw-gateway/${GH_AW_PI_MODEL#*/}"`)
-	assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
-	assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
-	assert.Contains(t, stepText, "GH_AW_LLM_PROVIDER=openai")
-	assert.NotContains(t, stepText, "--model aw-gateway/auto")
+	assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: anthropic/auto")
+	assert.Contains(t, stepText, "GH_AW_LLM_PROVIDER=anthropic")
 }
 
 func TestPiEngine_GetExecutionSteps_DefaultWithoutGateway(t *testing.T) {
@@ -675,7 +736,7 @@ func TestPiEngine_GetExecutionSteps_AliasModelResolvedAtRuntime(t *testing.T) {
 	}{
 		{model: "copilot/opus", wantAlias: true},
 		{model: "copilot/claude-opus-5.5"},
-		{model: "copilot/auto"},
+		{model: "copilot/auto", wantAlias: true},
 	} {
 		t.Run(tt.model, func(t *testing.T) {
 			workflowData := &WorkflowData{

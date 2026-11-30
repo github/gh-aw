@@ -173,11 +173,11 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		routing := config.WorkflowData.EngineConfig.ModelRouting
 		var endpoints []string
 		if apiProxySupportsRoutingEndpoints(config.WorkflowData) {
-			endpoints = modelRoutingEngineEndpoints(config.EngineName)
+			endpoints = modelRoutingEngineEndpointsForWorkflow(config.EngineName, config.WorkflowData)
 		}
 		var supportedEfforts []string
 		if apiProxySupportsRoutingEfforts(config.WorkflowData) {
-			supportedEfforts = modelRoutingEngineSupportedEfforts(config.EngineName)
+			supportedEfforts = modelRoutingEngineSupportedEffortsForWorkflow(config.EngineName, config.WorkflowData)
 		}
 		var adaptiveSummaryFile string
 		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
@@ -320,7 +320,9 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
-	if config.WorkflowData != nil && len(config.WorkflowData.ModelMappings) > 0 {
+	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
+	if config.WorkflowData != nil && len(config.WorkflowData.ModelMappings) > 0 &&
+		(config.WorkflowData.EngineConfig == nil || !config.WorkflowData.EngineConfig.ModelCatalogDisabled) {
 		apiProxy.Models = config.WorkflowData.ModelMappings
 		awfConfigLog.Printf("Models section: %d alias entries", len(config.WorkflowData.ModelMappings))
 	}

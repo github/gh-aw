@@ -510,9 +510,11 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *WorkflowData) map[str
 	if HasMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = constants.McpServersJsonPathExpr
 	}
-	// In sandbox (AWF) mode, set git identity so the first commit succeeds inside the container.
+	// In sandbox (AWF) mode, set git identity so the first commit succeeds inside the container
+	// and enable AWF /reflect discovery consistently with Copilot, Codex, and Pi.
 	if isFirewallEnabled(workflowData) {
 		maps.Copy(env, getGitIdentityEnvVars())
+		env["AWF_REFLECT_ENABLED"] = "1"
 	}
 	applyClaudeTimeoutEnvVars(env, workflowData)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
