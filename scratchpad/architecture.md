@@ -1,6 +1,6 @@
 # Architecture Diagram
 
-> Last updated: 2026-11-23 · Source: [Workflow run](https://github.com/github/gh-aw/actions/runs/45140538836)
+> Last updated: 2026-11-30 · Source: [Workflow run](https://github.com/github/gh-aw/actions/runs/46383864768)
 
 ## Overview
 
@@ -19,15 +19,16 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 │ workflow ─▶ parser, console, workqueue, actionpins (SHA pins), connectors (declarations)       │
 │ workflow ─▶ workflow/{actions,aw,lint,taint,...} (compiler internals)                          │
 │ parser ─▶ console, githubapi (API), workflow/actionslanguageservice                            │
-│ workqueue ─▶ parser, console, githubapi;  cli ─▶ github, modelsdev, scanfindings               │
+│ workqueue ─▶ envutil, logger;  cli ─▶ github, modelsdev, scanfindings                          │
 │ cli ─▶ lifecycle (safe-output rules and evidence)                                              │
 │ cmd/linters ─▶ linters ─▶ linters/* (Go analyzers)                                             │
 ├────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ UTILITIES                                                                                      │
 │ cli/workflow/parser ─▶ fileutil, gitutil, logger, stringutil, constants                        │
 │ workflow ─▶ setutil, sliceutil, typeutil, validationerror;  parser ─▶ validationerror          │
-│ console ─▶ colorwriter, logger, styles, tty;  logger ─▶ colorwriter, styles, timeutil          │
-│ actionpins ─▶ gitutil, semverutil;  agentdrain ─▶ logger, setutil, sliceutil                   │
+│ console ─▶ colorwriter, logger, stringutil, styles, tty                                        │
+│ logger ─▶ colorwriter, styles, timeutil                                                        │
+│ actionpins ─▶ console, gitutil, logger, semverutil;  agentdrain ─▶ logger, setutil, sliceutil  │
 └────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
