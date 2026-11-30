@@ -19,7 +19,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | Type | Kind | Description |
 |------|------|-------------|
 | `FrontmatterResult` | struct | Result of extracting frontmatter from markdown content |
-| `ImportCache` | struct | Thread-safe cache of resolved imports to avoid redundant fetches |
+| `ImportCache` | struct | Per-compilation cache of resolved imports to avoid redundant fetches |
 | `ImportDirectiveMatch` | struct | Parsed `@import` or `@include` directive line |
 | `ImportError` | struct | Structured error for import resolution failures |
 | `ImportCycleError` | struct | Structured error for circular import chains |
@@ -69,6 +69,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `ProcessImportsFromFrontmatterWithSource` | `func(frontmatter map[string]any, baseDir string, cache *ImportCache, ...) (*ImportsResult, error)` | Resolves all `@import` directives in frontmatter, merging imported configs |
 | `ParseImportDirective` | `func(line string) *ImportDirectiveMatch` | Parses a single `@import` or `@include` line |
 | `NewImportCache` | `func(repoRoot string) *ImportCache` | Creates a new import cache rooted at the repository |
+| `(*ImportCache).SetRequireStablePaths` | `func(required bool)` | Requires remote imports to use stable cache paths when enabled |
 | `(*ImportCache).SetReadOnly` | `func(readOnly bool)` | Prevents cache writes and downloads while allowing existing cached content to be read |
 | `(*ImportCache).ReadFile` | `func(path string) ([]byte, error)` | Reads a cache path through confined directory handles; rejects symlinks and non-regular files |
 | `ExpandIncludesWithManifest` | `func(content, baseDir string, extractTools bool) (string, []string, error)` | Expands `@include` directives in markdown body and returns included file paths |

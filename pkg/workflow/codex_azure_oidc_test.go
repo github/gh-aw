@@ -533,6 +533,7 @@ func TestCodexOpenAIWIFEnvironmentDetectorIsKeyless(t *testing.T) {
 	}{
 		{name: "inherited detector", override: "    enabled: true\n"},
 		{name: "same-engine override", override: "    engine:\n      id: codex\n"},
+		{name: "same-engine override with Copilot model prefix", override: "    model: copilot/auto\n    engine:\n      id: codex\n"},
 		{name: "detector-only environment", override: `    engine:
       id: codex
       env:

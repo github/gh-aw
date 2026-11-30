@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { loadPiSDK, nativePiProvider, preparePiRuntime, DEFAULT_SESSION_DIR } = require("./pi_runtime.cjs");
+const { loadPiSDK, nativePiProvider, preparePiRuntime, resolvePiMainThinkingLevel, DEFAULT_SESSION_DIR } = require("./pi_runtime.cjs");
 const { sanitizeProviderErrorMessage } = require("./pi_provider_error.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 
@@ -84,7 +84,13 @@ async function main(options = {}) {
           : sdk.SessionManager.create(cwd, DEFAULT_SESSION_DIR, sessionOptions.id ? { id: sessionOptions.id } : undefined);
   // Native resume prefers historical effort unless the current run supplies it explicitly.
   const thinkingLevel = durableSession?.id
-    ? (routingSelection?.mapped_effort ?? tierSelection?.mapped_effort ?? (model ? settingsManager.getModelThinkingLevel(model.provider, model.id) : undefined) ?? settingsManager.getDefaultThinkingLevel() ?? "medium")
+    ? resolvePiMainThinkingLevel({
+        resumedSDK: true,
+        routingSelection,
+        tierSelection,
+        configuredThinking: model ? settingsManager.getModelThinkingLevel(model.provider, model.id) : undefined,
+        defaultThinking: settingsManager.getDefaultThinkingLevel(),
+      })
     : undefined;
   const { session, modelFallbackMessage } = await sdk.createAgentSession({
     cwd,

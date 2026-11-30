@@ -21,21 +21,7 @@ engine:
         - .kiro/
     network:
       defaults:
-        - host.docker.internal
-        - github.com
-        - raw.githubusercontent.com
-        - api.github.com
-        - objects.githubusercontent.com
-        # The harness downloads the pinned CLI archive from this host.
-        - prod.download.cli.kiro.dev
-        - management.us-east-1.kiro.dev
-        - codewhisperer.us-east-1.amazonaws.com
-        # Concrete identity endpoint for Kiro authentication:
-        # https://kiro.dev/docs/privacy-and-security/firewalls/
-        - cognito-identity.us-east-1.amazonaws.com
-        - q.us-east-1.amazonaws.com
-      provider-domains:
-        kiro: runtime.us-east-1.kiro.dev
+        - gh-aw-native-engine
     execution:
       command-name: kiro-cli
       args:
@@ -251,11 +237,12 @@ imports:
 
 Configure the `KIRO_API_KEY` GitHub Actions secret with an API key from Kiro.
 Kiro serves the selected model through its own API, so this engine does not use
-universal provider routing.
+universal provider routing. Add `network: { allowed: [kiro-vendor] }` to the
+importing workflow for direct inference, authentication, and CLI download access.
 
-Network defaults cover the concrete API, authentication, and CLI download hosts,
-not every `kiro.dev` subdomain. Telemetry and application assets are excluded
-from defaults. To opt into telemetry, explicitly add
+The `kiro-vendor` opt-in covers concrete API, authentication, and CLI download
+hosts, not every `kiro.dev` subdomain. Telemetry and application assets are
+excluded. To opt into telemetry, explicitly add
 `client-telemetry.us-east-1.amazonaws.com` and
 `prod.us-east-1.telemetry.kiro.aws.dev` to the importing workflow's
 `network.allowed`. The passing run cited in
