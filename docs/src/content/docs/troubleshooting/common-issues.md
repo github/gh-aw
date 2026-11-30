@@ -101,7 +101,7 @@ For each symptom, check the [runner Docker requirements](/gh-aw/reference/self-h
 | --- | --- |
 | AWF or Docker daemon fails to start | Run `docker info` and `docker compose version` on the runner; ensure the daemon is running and accessible to the runner user. |
 | CLI proxy cannot connect to its upstream proxy or GitHub API | Check the step log for DNS or connection errors, and configure the runner's proxy settings and network access before startup. |
-| MCP gateway reports `Docker daemon is not accessible` | Check that the gateway can access the Docker Unix socket and that the runner has the socket's owning-group access. |
+| MCP gateway reports `Docker daemon is not accessible` | Check that the gateway can access the Docker Unix socket and that the runner has the socket's owning-group access. For ARC DinD, the runner typically uses a TCP `DOCKER_HOST`; share the DinD socket with the runner and set `GH_AW_DOCKER_SOCK_PATH` and `GH_AW_DOCKER_SOCK_GID` at the runner level. See [Docker socket override](/gh-aw/reference/self-hosted-runners/#docker-socket-override-for-split-daemon-topologies). |
 
 For `runner.topology: arc-dind`, follow the detailed ARC guidance for [CLI proxy connection failures](/gh-aw/reference/arc-dind-copilot-agent/#awf-cli-proxy-could-not-connect-to-the-external-difc-proxy) and [MCP gateway Docker socket failures](/gh-aw/reference/arc-dind-copilot-agent/#docker-daemon-is-not-accessible-in-mcp-gateway).
 
