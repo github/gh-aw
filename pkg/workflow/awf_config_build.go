@@ -175,6 +175,10 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		if apiProxySupportsRoutingEndpoints(config.WorkflowData) {
 			endpoints = modelRoutingEngineEndpoints(config.EngineName)
 		}
+		var supportedEfforts []string
+		if apiProxySupportsRoutingEfforts(config.WorkflowData) {
+			supportedEfforts = modelRoutingEngineSupportedEfforts(config.EngineName)
+		}
 		var adaptiveSummaryFile string
 		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
 			adaptiveSummaryFile = awfRoutingLearningSummaryRuntimePathExpr
@@ -184,6 +188,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			Objective:           AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
 			Task:                AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
 			Endpoints:           endpoints,
+			SupportedEfforts:    supportedEfforts,
 			AdaptiveSummaryFile: adaptiveSummaryFile,
 		}
 	}

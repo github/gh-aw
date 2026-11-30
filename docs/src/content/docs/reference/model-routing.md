@@ -91,6 +91,8 @@ On AWF v0.29.21 and newer (when the `apiProxy` image is also v0.29.21 or newer),
 
 Workflows pinned to an older AWF release or an older `apiProxy` image omit `apiProxy.routing.endpoints` so older AWF strict config schemas remain compatible.
 
+With AWF and `apiProxy` v0.29.22 or newer, `gh-aw` also emits `apiProxy.routing.supportedEfforts` to exclude reasoning levels the engine cannot drive. Claude accepts `low`, `medium`, `high`, `xhigh`, and `max`; Copilot, Codex, and Pi accept all seven AWF effort values, including `none` and `minimal`. Naturally effort-free models remain eligible. Older pins omit this field.
+
 ### Native Anthropic and OpenAI routing
 
 For [Claude on Anthropic](/gh-aw/reference/engines/claude/) or [Codex on OpenAI](/gh-aw/reference/engines/codex/), set a router value explicitly. Routing uses your configured provider and its billing; it does not switch accounts or providers to find a model.

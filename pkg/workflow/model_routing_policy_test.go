@@ -307,3 +307,49 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
+	for _, tc := range []struct {
+		engine string
+		want   []string
+	}{
+		{engine: "copilot", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		{engine: "claude", want: []string{"low", "medium", "high", "xhigh", "max"}},
+		{engine: "codex", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		{engine: "pi", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+	} {
+		t.Run(tc.engine, func(t *testing.T) {
+			data := routedPolicyWorkflowData(tc.engine, "", nil, nil, nil)
+			require.True(t, apiProxySupportsRoutingEfforts(data))
+			routing := buildRoutedAPIProxyConfig(t, tc.engine, data)["routing"].(map[string]any)
+			require.Equal(t, anySlice(tc.want), routing["supportedEfforts"])
+			require.NotContains(t, routing, "allowNoEffort", "drivers permit effort-free models by default")
+		})
+	}
+
+	for _, tc := range []struct {
+		name, version, imageTag string
+		want                    bool
+	}{
+		{name: "matching releases", version: "v0.29.22", imageTag: "0.29.22", want: true},
+		{name: "older firewall", version: "v0.29.21", imageTag: "0.29.22"},
+		{name: "older proxy", version: "v0.29.22", imageTag: "0.29.21"},
+		{name: "latest firewall", version: "latest", imageTag: "0.29.22"},
+		{name: "latest proxy", version: "v0.29.22", imageTag: "latest"},
+		{name: "unknown proxy version", version: "v0.29.22", imageTag: "development"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := routedPolicyWorkflowData("claude", tc.version, nil, nil, []string{"claude-sonnet-5"})
+			setRoutingCandidateModelsProxyImage(data, tc.imageTag)
+			require.Equal(t, tc.want, apiProxySupportsRoutingEfforts(data))
+			routing := buildRoutedAPIProxyConfig(t, "claude", data)["routing"].(map[string]any)
+			if tc.want {
+				require.Equal(t, anySlice(modelRoutingEngineSupportedEfforts("claude")), routing["supportedEfforts"])
+			} else {
+				require.NotContains(t, routing, "supportedEfforts")
+			}
+		})
+	}
+	require.Nil(t, modelRoutingEngineSupportedEfforts("custom"))
+	require.False(t, apiProxySupportsRoutingEfforts(nil))
+}

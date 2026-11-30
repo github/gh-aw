@@ -675,7 +675,7 @@ func TestGetContainerPin_DefaultMCPGatewayReleaseDigest(t *testing.T) {
 	image := constants.DefaultMCPGatewayContainer + ":" + string(constants.DefaultMCPGatewayVersion)
 	pin, ok := GetContainerPin(image)
 	require.True(t, ok, "Expected embedded container pin for %s", image)
-	assert.Equal(t, "sha256:3f6567e6db31d820e43031fa17a745e5a056fd074604192a884ac12a443ff5c1", pin.Digest)
+	assert.Equal(t, "sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059", pin.Digest)
 	assert.Equal(t, image+"@"+pin.Digest, pin.PinnedImage)
 }
 

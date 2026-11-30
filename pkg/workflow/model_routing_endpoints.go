@@ -23,6 +23,27 @@ func modelRoutingEngineEndpoints(engineName string) []string {
 	}
 }
 
+// modelRoutingEngineSupportedEfforts matches mapAWFRoutingEffort in awf_model_routing.cjs.
+func modelRoutingEngineSupportedEfforts(engineName string) []string {
+	switch strings.ToLower(engineName) {
+	case "claude":
+		return []string{"low", "medium", "high", "xhigh", "max"}
+	case "copilot", "codex", "pi":
+		return []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+	default:
+		return nil
+	}
+}
+
+func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
+	if !apiProxySupportsRoutingEndpoints(data) ||
+		!awfVersionAtLeast(getFirewallConfig(data), constants.AWFRoutingSupportedEffortsMinVersion) {
+		return false
+	}
+	tag, found := imageReferenceTag(getSandboxAgentImages(data)[awfImageRoleAPIProxy])
+	return found && versionAtLeast(tag, "", string(constants.AWFRoutingSupportedEffortsMinVersion))
+}
+
 // apiProxySupportsRoutingFallback reports whether the workflow's effective AWF
 // release and apiProxy image support router fallback (AWF v0.29.21+). Unlike
 // apiProxySupportsRoutingEndpoints, it can be called before ModelRouting is
