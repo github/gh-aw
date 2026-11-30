@@ -20,10 +20,10 @@ permissions:
   pull-requests: read
   copilot-requests: write
 name: Smoke Pi
+model-routing: false
 engine:
   id: pi
   model-provider: github
-  model-routing: false
   config: '{"mcp":{"exposure":"direct"}}'
   fallback-models:
     - copilot/gpt-5.6-luna
