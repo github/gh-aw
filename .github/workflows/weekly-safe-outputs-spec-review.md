@@ -28,6 +28,7 @@ sandbox:
   agent:
     id: awf
 imports:
+  - shared/reporting.md
   - shared/pr-safe-output-defaults.md
   - shared/github-guard-policy.md
 
