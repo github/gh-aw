@@ -1672,6 +1672,81 @@ describe("pi_models_json.cjs", () => {
         expect(models[0]).toMatchObject({ id: "fresh-model", reasoning: true, thinkingLevelMap: { high: "high" } });
       });
 
+      it.each([false, true])("allows an unused catalogue mapping to change without changing the main effort (automatic main=%s)", async automatic => {
+        process.env.GH_AW_PI_MODEL = automatic ? "copilot/auto" : "copilot/claude-sonnet-5";
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "high" } });
+        const fetchSelectModel = vi.fn();
+        if (automatic) fetchSelectModel.mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions", effort: "high" }));
+        fetchSelectModel.mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }));
+        const reasoningCatalog = catalog.map(model => ({ ...model, reasoning: true, thinkingLevelMap: { high: "high", xhigh: "high" } }));
+        await runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => reasoningCatalog.find(model => model.id === id) }) },
+          }),
+          fetchSelectModel,
+        });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toHaveLength(1);
+        expect(models[0].thinkingLevelMap).toMatchObject({ xhigh: "xhigh" });
+        if (automatic) expect(models[0].thinkingLevelMap.high).toBe("high");
+      });
+
+      it.each(["configured default", "installed default", "child arguments", "model-specific setting"])("preserves a pinned sibling's inherited effort from %s", async source => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        if (source === "configured default") process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "xhigh" } });
+        if (source === "installed default") fs.writeFileSync(path.join(tmpDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "xhigh" }));
+        if (source === "child arguments") process.env.GH_AW_PI_SUBAGENT_ARGS = '["--print","--thinking=xhigh"]';
+        if (source === "model-specific setting") process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "low", modelThinkingLevels: { "aw-gateway/claude-sonnet-5": "xhigh" } } });
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+      });
+
+      it("uses child arguments ahead of a shared thinking default when checking a pinned sibling", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "xhigh" } });
+        process.env.GH_AW_PI_SUBAGENT_ARGS = '["--thinking=low"]';
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+          fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+        });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models[1].thinkingLevelMap.xhigh).toBe("xhigh");
+      });
+
+      it("does not change fallback mappings used when Pi clamps an unsupported inherited level", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "high" } });
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+      });
+
+      it("allows unrelated mapping changes without changing a clamped pinned sibling's effort", async () => {
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "high" } });
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+          fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "low" }),
+        });
+        const model = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models[1];
+        expect(model.thinkingLevelMap).toMatchObject({ high: null, xhigh: "high", low: "low" });
+      });
+
       it.each(["claude-sonnet-5?effort=high", "sonnet?effort=high"])("does not disable a pinned or alias-resolved sibling's reasoning: %s", async model => {
         writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model }, "Help.");
         await expect(

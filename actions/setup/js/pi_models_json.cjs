@@ -39,7 +39,7 @@ const path = require("path");
 const { fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
-const { findPiDoubleDash, loadPiSDK, nativePiProvider, parsePiConfig, PI_VALUE_FLAGS, piSupportsMaxThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
+const { applyPiThinkingSelection, findPiDoubleDash, loadPiSDK, nativePiProvider, parsePiConfig, PI_VALUE_FLAGS, piSupportsMaxThinkingLevel, readPiSettings, stagePiArtifacts } = require("./pi_runtime.cjs");
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
 const {
   buildProviderCatalog,
@@ -54,6 +54,7 @@ const {
   splitModelIdentifier,
 } = require("./resolve_model_alias.cjs");
 const {
+  ROUTING_REASONING_EFFORTS,
   PI_ROUTING_ENDPOINT_APIS,
   PI_API_ROUTING_ENDPOINTS,
   resolveAWFModelRoutingSelection,
@@ -73,6 +74,7 @@ const {
 const DEFAULT_PI_CODING_AGENT_DIR = "/tmp/gh-aw/pi-agent-dir";
 const PI_ROUTING_POLICY = getAWFModelRoutingPolicy("pi");
 const PI_ROUTING_ENDPOINTS = PI_ROUTING_POLICY.endpoints;
+const PI_THINKING_LEVELS = ROUTING_REASONING_EFFORTS.map(effort => (effort === "none" ? "off" : effort));
 const COPILOT_CLAUDE_SONNET_5_CONTEXT_WINDOW = 1000000;
 const CONTROL_CHARACTERS_RE = /[\u0000-\u001f\u007f-\u009f]/g;
 
@@ -410,6 +412,26 @@ function resolvePiReasoningForModel({ provider, modelId, reflectData }) {
   }
   if (supports?.reasoningEffort === false) return false;
   return undefined;
+}
+
+/** @param {any} model @param {string} thinking */
+function piThinkingMapping(model, thinking) {
+  if (!model.reasoning) return null;
+  const supported = PI_THINKING_LEVELS.filter(level => {
+    const mapped = model.thinkingLevelMap?.[level];
+    return mapped !== null && ((level !== "xhigh" && level !== "max") || mapped !== undefined);
+  });
+  // Pi clamps upward to a supported level, then falls back to the highest available level.
+  const effective = supported.find(level => PI_THINKING_LEVELS.indexOf(level) >= PI_THINKING_LEVELS.indexOf(thinking)) ?? supported.at(-1) ?? "off";
+  const mapped = model.thinkingLevelMap?.[effective];
+  return mapped === undefined ? (effective === "off" ? "none" : effective) : mapped;
+}
+
+/** @param {any} model @param {string} thinking @param {{reasoning: boolean, thinkingLevelMap: Record<string, string>}} selection */
+function hasPiThinkingMappingConflict(model, thinking, selection) {
+  const original = { ...model, reasoning: model?.reasoning ?? selection.reasoning };
+  const selected = { ...original, reasoning: selection.reasoning, thinkingLevelMap: { ...original.thinkingLevelMap, ...selection.thinkingLevelMap } };
+  return piThinkingMapping(original, thinking) !== piThinkingMapping(selected, thinking);
 }
 
 /**
@@ -781,16 +803,19 @@ async function main(options = {}) {
       reflectData = refreshed;
       agents = await prepare(reflectData);
     }
-    if (agents.some(agent => agent.selectedEndpoint && agent.modelId === modelId)) {
-      const mainAWFSelection = routingSelection || tierSelection;
-      if (mainAWFSelection) {
-        // A completed AWF selection supplies the main agent's shared-model requirements.
-        metadata.reasoning = mainAWFSelection.effort !== null;
-        if (mainAWFSelection.effort !== null) {
-          const mapped = mapAWFRoutingEffort("pi", mainAWFSelection.effort);
-          if (mapped.error) throw new Error(mapped.error);
-          if (mapped.effort !== null) metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, [mapped.effort]: mainAWFSelection.effort };
-        }
+    const mainAWFSelection = routingSelection || tierSelection;
+    const settings = { ...readPiSettings(agentDir), ...piConfig.settings };
+    applyPiThinkingSelection(settings, piConfig.settings, routingSelection, tierSelection);
+    const inheritedThinking = (/** @type {string} */ id) => settings.modelThinkingLevels?.[`aw-gateway/${id}`] ?? settings.defaultThinkingLevel ?? "medium";
+    const childCLIThinking = extractPiCLIThinkingOverride({ GH_AW_PI_ARGS: process.env.GH_AW_PI_SUBAGENT_ARGS });
+    const mainThinking = extractPiCLIThinkingOverride() || cliModelOverride?.thinking || inheritedThinking(modelId);
+    if (mainAWFSelection && agents.some(agent => agent.selectedEndpoint && agent.modelId === modelId)) {
+      // A completed AWF selection supplies the main agent's shared-model requirements.
+      metadata.reasoning = mainAWFSelection.effort !== null;
+      if (mainAWFSelection.effort !== null) {
+        const mapped = mapAWFRoutingEffort("pi", mainAWFSelection.effort);
+        if (mapped.error) throw new Error(mapped.error);
+        if (mapped.effort !== null) metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, [mapped.effort]: mainAWFSelection.effort };
       }
     }
     const selectedModels = new Map();
@@ -805,9 +830,8 @@ async function main(options = {}) {
         );
       }
       const reasoning = agent.selectedEffort !== null;
-      const mainEffort = agent.modelId === modelId ? metadata.thinkingLevelMap?.[agent.thinking] : undefined;
       const mainReasoning = agent.modelId === modelId ? metadata.reasoning : undefined;
-      if ((previous && previous.reasoning !== reasoning) || (typeof mainReasoning === "boolean" && mainReasoning !== reasoning) || (mainEffort !== undefined && mainEffort !== agent.selectedEffort)) {
+      if ((previous && previous.reasoning !== reasoning) || (typeof mainReasoning === "boolean" && mainReasoning !== reasoning)) {
         throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
       }
       const thinkingLevelMap = { ...previous?.thinkingLevelMap };
@@ -816,8 +840,10 @@ async function main(options = {}) {
     }
     const mainSelection = selectedModels.get(modelId);
     if (mainSelection) {
+      if (hasPiThinkingMappingConflict(metadata, mainThinking, mainSelection)) {
+        throw new Error(`Pi main agent cannot share "${modelId}" with incompatible reasoning settings; pin a different child model`);
+      }
       metadata.reasoning ??= mainSelection.reasoning;
-      metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, ...mainSelection.thinkingLevelMap };
     }
     for (const agent of agents) {
       const selection = selectedModels.get(agent.modelId);
@@ -829,12 +855,12 @@ async function main(options = {}) {
         throw new Error(`Pi sub-agent "${agent.name}" requires ${pinnedApi} for "${agent.modelId}", but its automatic sibling selected ${selection.api}; pin different child models or use compatible protocols`);
       }
       const pinnedReasoning = sharedMain ? metadata.reasoning : (resolvePiReasoningForModel({ provider, modelId: agent.modelId, reflectData }) ?? model?.reasoning);
-      const pinnedEffort = model?.thinkingLevelMap?.[agent.thinking];
-      const selectedEffort = selection.thinkingLevelMap[agent.thinking];
-      if ((typeof pinnedReasoning === "boolean" && pinnedReasoning !== selection.reasoning) || (pinnedEffort !== undefined && selectedEffort !== undefined && pinnedEffort !== selectedEffort)) {
+      const thinking = agent.thinking || childCLIThinking || inheritedThinking(agent.modelId);
+      if ((typeof pinnedReasoning === "boolean" && pinnedReasoning !== selection.reasoning) || hasPiThinkingMappingConflict({ ...model, reasoning: pinnedReasoning }, thinking, selection)) {
         throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
       }
     }
+    if (mainSelection) metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, ...mainSelection.thinkingLevelMap };
     // Deduplicate emitted gateway metadata separately from availability checks so a sub-agent
     // pinning the same unlisted model as a main-agent recovery handoff still fails closed.
     const validatedSubagents = new Set();
