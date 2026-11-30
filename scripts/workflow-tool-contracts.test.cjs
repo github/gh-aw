@@ -105,18 +105,18 @@ test("Daily Graft uses full history and fails closed on unusable graph analysis"
   assert.match(source, /each query as a separate bash call.*without pipes or redirections/);
 });
 
-test("Daily malicious code scan has full local history without agent-side fetching", () => {
+test("Daily malicious code scan has bounded local history without agent-side fetching", () => {
   const source = workflowSource("daily-malicious-code-scan");
-  assert.match(source, /checkout:\s*\n\s+fetch-depth: 0/);
+  assert.match(source, /checkout:\s*\n\s+fetch-depth: 300/);
   assert.doesNotMatch(source, /\bgit fetch\b/);
   assert.match(source, /Use local history for commit enumeration and patches/);
-  assert.match(source, /call `report_incomplete` with the coverage gap and stop; never report a clean scan/);
+  assert.match(source, /oldest reachable commit is newer than three days ago, call `report_incomplete` with the coverage gap and stop; never report a clean scan/);
 
   const lock = workflowLock("daily-malicious-code-scan");
   const checkout = lock.jobs.agent.steps.find(step => step.name === "Checkout repository (gh-aw default)");
   assert.ok(checkout, "Missing agent repository checkout");
   assert.match(checkout.uses, /^actions\/checkout@/);
-  assert.equal(checkout.with["fetch-depth"], 0);
+  assert.equal(checkout.with["fetch-depth"], 300);
   assert.equal(checkout.with["persist-credentials"], false);
 });
 
