@@ -119,6 +119,10 @@ df = df[df['timestamp'] >= cutoff_date]
 df.to_json('/tmp/gh-aw/cache-memory/trending/history.jsonl', orient='records', lines=True)
 ```
 
+Load the sections below only when needed: the complete trending script, visualization best practices (data preparation, color palettes, annotation), embedding charts in reports, and the session-analysis chart pattern.
+
+<!-- instruction-prefix-end -->
+
 **Complete Trending Example**:
 
 ```python

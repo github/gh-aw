@@ -122,6 +122,10 @@ Check shared consumers before replacing a secret or revoking an old credential.
 If compromise is suspected, escalate to the authorized operator's incident
 process rather than attempting autonomous recovery.
 
+Never create, rotate, or store credentials yourself. Read sections 5 (operator performs credential operations) and 6 (verify without inventing success) below before proposing a repair or reporting success.
+
+<!-- instruction-prefix-end -->
+
 ## 5. Require the operator to perform credential operations
 
 **The agent must elicit the operator before token or app operations.** Ask for

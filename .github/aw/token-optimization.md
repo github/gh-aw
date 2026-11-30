@@ -74,6 +74,10 @@ Treat optimization as successful only when quality remains acceptable. A quality
 
 ---
 
+Load the sections below only when needed: Technique 1 (DataOps: move compute to steps), 2 (`gh-proxy`/`cli-proxy`), 3 and 3b (inline sub-agents and skills), 4 (caveman), 5 (experiments), 6 (trigger frequency and batching), 7–11 (observability, caching, AI-credit guardrails, bounded reads) and additional resources.
+
+<!-- instruction-prefix-end -->
+
 ## Technique 1 — DataOps: Move Compute to Steps
 
 The single biggest optimization. Replace agentic data fetching with deterministic shell commands in `steps:`. Shell steps run outside the AI sandbox (no tokens) and produce structured output the agent reads directly.
