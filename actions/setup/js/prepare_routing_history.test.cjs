@@ -999,7 +999,8 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       })
     ).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
 
-    // 29-min-old queued run (#5137) and 5h in_progress run (#5120) still count (in_flight: 2).
+    // 29-min-old queued run (#5137), 43-min-old waiting run (#5136, e.g. downstream environment
+    // approval after agent ran), and 5h in_progress run (#5120) still count (in_flight: 3).
     const activeDecision = computeTurns({
       listing: {
         pages_verified: true,
@@ -1007,6 +1008,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         runs: [
           ...baseRuns,
           { id: 5137, run_number: 5137, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:24:48Z" },
+          { id: 5136, run_number: 5136, run_attempt: 1, event: "issues", head_branch: "main", status: "waiting", conclusion: null, created_at: "2026-11-30T00:10:00Z" },
           { id: 5120, run_number: 5120, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-29T19:53:48Z" },
         ],
       },
@@ -1019,7 +1021,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       default_branch: "main",
       now,
     });
-    expect(activeDecision).toMatchObject({ allowed: true, turn: true, in_flight: 2, reason: "clear" });
+    expect(activeDecision).toMatchObject({ allowed: true, turn: true, in_flight: 3, reason: "clear" });
 
     // A 31-min-old queued run in the SAME quarter-hour window as a newer run (#5137 at 00:22Z,
     // #5138 in_progress at 00:26Z) still held that quarter-hour's turn (so #5138 is not a holder),

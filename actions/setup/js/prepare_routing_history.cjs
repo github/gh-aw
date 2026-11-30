@@ -30,7 +30,7 @@ const UNEXPLAINED_STOP = 2;
 const SUMMARY_PAIRS = 32;
 const SUMMARY_BYTES = 16 * 1024;
 const MAX_RERUN_ATTEMPT_LOOKUPS = 16;
-const PRE_START_STATUSES = new Set(["requested", "pending", "waiting", "queued"]);
+const PRE_START_STATUSES = new Set(["requested", "pending", "queued"]);
 
 const EXPLORE_REASONS = Object.freeze(["observe", "rerun", "earlier_run_unsaved", "stale_run", "listing_incomplete", "listing_failed", "before_reset", "older_definition", "unexplained_runs"]);
 const VALID_MODES = new Set(["live", "observe"]);
