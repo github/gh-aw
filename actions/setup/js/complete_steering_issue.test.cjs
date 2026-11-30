@@ -197,6 +197,36 @@ describe("complete_steering_issue", () => {
     expect(body).toContain("ENG-123 (URL unavailable)");
   });
 
+  it("lists the real project status update and code-scanning autofix handler result shapes", async () => {
+    const { extractCreatedItemFromResult } = await import("./safe_output_manifest.cjs");
+    writeManifest([
+      extractCreatedItemFromResult("create_project_status_update", { success: true, status_update_id: "PVTSU_123", project_id: "PVT_456", status: "ON_TRACK" }),
+      extractCreatedItemFromResult("autofix_code_scanning_alert", { success: true, alertNumber: 12, autofixUrl: resource("security/code-scanning/12") }),
+    ]);
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
+    expect(body).toContain("project status update: PVTSU\\_123 (URL unavailable)");
+    expect(body).toContain(`](${resource("security/code-scanning/12")})`);
+  });
+
+  it("lists actual review replies and grouped-issue comments as their created resources", async () => {
+    const { extractCreatedItemFromResult } = await import("./safe_output_manifest.cjs");
+    writeManifest([
+      extractCreatedItemFromResult("reply_to_pull_request_review_comment", { success: true, comment_id: 123, reply_id: 456, reply_url: resource("pull/7#discussion_r456") }),
+      extractCreatedItemFromResult("create_issue", { success: true, grouped: true, existingIssueNumber: 12, existingIssueUrl: resource("issues/12"), commentUrl: resource("issues/12#issuecomment-789") }),
+    ]);
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
+    expect(body).toContain(`](${resource("pull/7#discussion_r456")})`);
+    expect(body).toContain(`](${resource("issues/12#issuecomment-789")})`);
+    expect(body).not.toContain("discussion_r123");
+    expect(body).not.toContain(`](${resource("issues/12")})`);
+  });
+
   it.each(["null", "[]", "{invalid"])("tolerates malformed downstream result data %s", async needs => {
     process.env.GH_AW_NEEDS = needs;
     const { main } = await import("./complete_steering_issue.cjs");

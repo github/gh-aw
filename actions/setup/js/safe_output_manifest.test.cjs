@@ -559,6 +559,53 @@ describe("safe_output_manifest", () => {
       expect(extractCreatedItemFromResult(type, result)).toMatchObject(expected);
     });
 
+    it("preserves the applied project status update identity returned by its handler", () => {
+      expect(extractCreatedItemFromResult("create_project_status_update", { success: true, status_update_id: "PVTSU_123", project_id: "PVT_456", status: "ON_TRACK" })).toEqual({
+        type: "create_project_status_update",
+        status: "success",
+        provider: "github",
+        id: "PVTSU_123",
+      });
+    });
+
+    it("preserves the applied autofix resource returned by its handler", () => {
+      expect(extractCreatedItemFromResult("autofix_code_scanning_alert", { success: true, alertNumber: 12, autofixUrl: "https://github.com/owner/repo/security/code-scanning/12" })).toEqual({
+        type: "autofix_code_scanning_alert",
+        status: "success",
+        provider: "github",
+        url: "https://github.com/owner/repo/security/code-scanning/12",
+        number: 12,
+        target: { provider: "github", number: 12 },
+      });
+    });
+
+    it("preserves the created review reply rather than its parent comment identity", () => {
+      expect(extractCreatedItemFromResult("reply_to_pull_request_review_comment", { success: true, comment_id: 123, reply_id: 456, reply_url: "https://github.com/owner/repo/pull/7#discussion_r456" })).toEqual({
+        type: "reply_to_pull_request_review_comment",
+        status: "success",
+        provider: "github",
+        url: "https://github.com/owner/repo/pull/7#discussion_r456",
+        id: 456,
+      });
+    });
+
+    it("preserves a grouped create-issue comment rather than inventing a newly created issue", () => {
+      expect(
+        extractCreatedItemFromResult("create_issue", {
+          success: true,
+          grouped: true,
+          existingIssueNumber: 12,
+          existingIssueUrl: "https://github.com/owner/repo/issues/12",
+          commentUrl: "https://github.com/owner/repo/issues/12#issuecomment-456",
+        })
+      ).toEqual({
+        type: "create_issue",
+        status: "success",
+        provider: "github",
+        url: "https://github.com/owner/repo/issues/12#issuecomment-456",
+      });
+    });
+
     it.each(["linear", "jira", "aw.github.com/linear", "custom-tracker"])("should preserve trusted %s connector identity from the runtime result", connector => {
       const item = extractCreatedItemFromResult("connector_add_comment", {
         connector,
