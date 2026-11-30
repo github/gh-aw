@@ -1658,6 +1658,52 @@ describe("pi_models_json.cjs", () => {
         expect(model).toMatchObject({ id: "claude-sonnet-5", api: "anthropic-messages", reasoning: true, thinkingLevelMap: { max: "max" } });
       });
 
+      it("shares agreeing main and child selections when capability metadata is initially unavailable", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ wire_model: "fresh-model", endpoint: "/responses", effort: "high" }));
+        await runAutomatic({
+          loadSDK,
+          fetchReflect: async () => ({ ok: true, reflectData: { models_fetch_complete: false, model_selector: { endpoint: "/select-model", method: "POST" } } }),
+          fetchSelectModel,
+        });
+        expect(fetchSelectModel).toHaveBeenCalledTimes(2);
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models).toHaveLength(1);
+        expect(models[0]).toMatchObject({ id: "fresh-model", reasoning: true, thinkingLevelMap: { high: "high" } });
+      });
+
+      it.each(["claude-sonnet-5?effort=high", "sonnet?effort=high"])("does not disable a pinned or alias-resolved sibling's reasoning: %s", async model => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model }, "Help.");
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: null }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it("does not replace a pinned sibling's API with its automatic sibling's selected API", async () => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse() })).rejects.toThrow('requires openai-completions for "claude-sonnet-5", but its automatic sibling selected anthropic-messages');
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it("does not overwrite a pinned sibling's thinking-level mapping", async () => {
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5?effort=xhigh" }, "Help.");
+        await expect(
+          runAutomatic({
+            loadSDK: async () => ({
+              ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+            }),
+            fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+          })
+        ).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
       it.each([
         [{ endpoint: "/v1/messages" }, "shared aw-gateway entry uses openai-responses"],
         [{ endpoint: "/responses", effort: null }, "incompatible reasoning settings"],

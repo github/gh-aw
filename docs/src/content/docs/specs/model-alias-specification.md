@@ -275,14 +275,12 @@ Controls the reasoning depth or thinking budget for models that support extended
 | `high` | Maximum reasoning tokens; highest quality, highest cost |
 
 **Type**: enumerated string  
-**Allowed values for ordinary model aliases**: `low`, `medium`, `high`
+**Allowed values**: `low`, `medium`, `high`\
 **Default**: provider-defined (typically `medium`)
 
-The `low`, `medium`, and `high` values are the only effort values permitted in ordinary model aliases and concrete model identifiers. Implementations MUST preserve this contract for all ordinary alias parsing and validation.
+Implementations MUST map these values to the provider's native reasoning-control API parameter. For Anthropic models this is the `thinking.budget_tokens` field; for OpenAI `o`-series models this is the `reasoning_effort` field. The exact mapping is engine-specific and outside the scope of this specification.
 
-A Pi sub-agent automatic-selector request is a distinct runtime operation, not an ordinary alias value. When the request satisfies all gating requirements in Section 8.8 rule 5, its optional `effort` value MAY be one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. The implementation MUST validate this vocabulary against the AWF selector contract. For Pi versions 1.0 through 1.2, `max` MUST be excluded from the forwarded supported-effort set. The expanded vocabulary MUST NOT be accepted for ordinary aliases.
-
-Implementations MUST map ordinary alias effort values to the provider's native reasoning-control API parameter. For automatic Pi sub-agent selection, the selected effort MUST be applied as the child's thinking level; `none` MUST explicitly disable child thinking rather than inherit a shared default. The exact mapping is engine-specific and outside the scope of this specification.
+A Pi sub-agent automatic-selector request follows the AWF effort vocabulary: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`, subject to Section 8.8 rule 5. For Pi versions 1.0 through 1.2, `max` MUST be excluded from the forwarded supported-effort set. The selected effort MUST be applied as the child's thinking level; both `none` and an omitted selected effort MUST explicitly disable child thinking rather than inherit a shared default. This automatic-selector path does not change ordinary alias parsing or validation.
 
 An implementation MUST emit a compile-time warning when `effort` is set on a model known not to support extended reasoning.
 
@@ -559,7 +557,7 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
 
    For non-routed built-in main-agent runs (`copilot`, `claude`, `codex`, `pi`), the existing conditions and compatibility behavior apply: with `AWF_REFLECT_ENABLED=1`, `engine.model-catalog` enabled, and `/reflect` advertising `POST /select-model`, an unshadowed `auto` spelling MUST invoke `POST /select-model` and record `selection_source: "tier_fallback"` together with `effort` and `tier`. `no_eligible_candidate` is terminal and MUST NOT fall back to wildcard guessing.
 
-   A Pi sub-agent MAY use automatic selection only when all of the following are true:
+   A Pi sub-agent MUST use automatic selection when all of the following are true:
 
    - the child explicitly declares an unshadowed `auto` selector as `auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`;
    - the selector is within the parent's configured provider;
@@ -568,15 +566,15 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
    - `engine.model-catalog` is enabled; and
    - the child name is not `main`.
 
-   The implementation MUST forward the Pi engine's supported endpoint constraints and supported effort constraints to AWF. The endpoint constraint MUST include the child's configured `engine.config.model.api` when present. The supported-effort constraint MUST use the selector vocabulary in Section 6.1; for Pi 1.0 through 1.2 it MUST exclude `max`.
+   The implementation MUST forward the Pi engine's supported endpoint constraints and supported effort constraints to AWF. A configured `engine.config.model.api` MUST narrow the endpoint constraint to that API. The supported-effort constraint MUST use the selector vocabulary in Section 6.1; for Pi 1.0 through 1.2 it MUST exclude `max`.
 
-   AWF selection MUST resolve one concrete model, endpoint, and effort. The implementation MUST apply the selected endpoint and thinking level to the child model metadata. An effort of `none` MUST disable child thinking explicitly. The implementation MUST record selection provenance with `role` equal to the child name, the configured selector, the resolved model, the selected effort, the selected tier, and `selection_source`.
+   AWF selection MUST resolve one concrete model, endpoint, and effort (which may be null). The implementation MUST apply the selected endpoint and thinking level to the child model metadata, using the selection as capability evidence when local metadata is absent. An effort of `none` or null MUST disable child thinking explicitly. The implementation MUST record selection provenance with `role` equal to the child name, the configured selector, the resolved model, the selected effort, the selected tier, and `selection_source`.
 
    A child with no model declaration MUST inherit the resolved parent model and MUST cause zero selector calls. Concrete child pins, shadowed `models.auto` aliases, catalogue-disabled runs, older-AWF or unsandboxed runs, unsupported-provider responses, and other compatibility paths MUST retain their existing behavior.
 
-   If `POST /select-model` returns `no_eligible_candidate`, `unsupported_provider`, or another selector error, the implementation MUST NOT silently wildcard-resolve the child. It MUST preserve the established compatibility behavior for the applicable gated-out path, or fail before child launch with the returned selector failure when the selector path was eligible and selection was requested.
+   If `POST /select-model` returns `no_eligible_candidate` or `catalog_unavailable`, or the selector request fails, the implementation MUST fail before child launch rather than silently wildcard-resolve the child. An `unsupported_provider` response MUST retain the established compatibility-resolution path.
 
-   Because Pi shares one gateway entry per model ID, the implementation MUST reject startup when children using the same model ID require incompatible endpoint or reasoning settings. The error MUST identify the conflicting model ID and the incompatible settings. The child name `main` is reserved and MUST NOT be used as a sub-agent name.
+   Because Pi shares one gateway entry per model ID, the implementation MUST reject startup when automatic children, pinned or alias-resolved siblings, or the main agent require incompatible endpoint or reasoning settings for that model. The error MUST identify the conflicting model ID and the incompatible settings. Missing capability metadata MUST NOT be treated as an explicit negative capability. The child name `main` is reserved and MUST NOT be used as a sub-agent name.
 
    Outside the gated Pi sub-agent path, `auto` retains the compatibility behavior specified for the relevant engine and execution mode.
 6. When an alias does not resolve, the step fails before the engine starts with cause `model_unavailable`. When the catalogue is incomplete (`models_fetch_complete` is not true, or the provider has no model list), the step refetches `/reflect` once; exact ids still pass through, and aliases fail with `catalog_unavailable`. A value that is both an alias name and a model id counts as an alias here, because the incomplete catalogue cannot show that the id is live.
@@ -743,7 +741,7 @@ When a resolved alias entry references another alias (e.g., `"" → sonnet`), th
 At compile time, an implementation MUST:
 
 - **V-MAF-001**: Reject model identifiers that do not conform to the grammar in Section 4.1 with a parse error.
-- **V-MAF-002**: Reject `effort` values in ordinary model aliases that are not one of `low`, `medium`, or `high`. A Pi automatic-selector request is validated at runtime under Section 8.8 rule 5 and MAY use `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`, subject to the Pi-version constraint described there.
+- **V-MAF-002**: Reject parameter values for `effort` that are not one of `low`, `medium`, `high`.
 - **V-MAF-003**: Reject parameter values for `temperature` that cannot be parsed as a decimal float in `[0.0, 2.0]`.
 - **V-MAF-004**: Reject glob patterns used in `engine.model` (glob patterns are valid only in alias list entries).
 - **V-MAF-005**: Reject alias keys that contain `/`, `?`, or `&`.
@@ -812,12 +810,12 @@ At compile time, an implementation SHOULD:
 - **T-MAF-033**: Key defined only in builtins and absent from all imports and frontmatter is preserved in merged map
 
 - **T-MAF-060**: A sandboxed Pi sub-agent with unshadowed `auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`, AWF v0.29.22+ advertising `model_selector`, and an enabled catalogue invokes `POST /select-model`; the request contains Pi endpoint and supported-effort constraints.
-- **T-MAF-061**: Pi automatic-selector efforts accept `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max` for supported Pi versions; Pi 1.0–1.2 omits or rejects `max`; ordinary aliases using `minimal`, `none`, `xhigh`, or `max` remain invalid.
+- **T-MAF-061**: Pi automatic-selector efforts accept `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max` for supported Pi versions; Pi 1.0 to 1.2 omits or rejects `max`. Ordinary alias parsing and validation remain unchanged.
 - **T-MAF-062**: A successful Pi child selection applies the selected concrete endpoint and thinking level to child metadata and records provenance with `role` equal to the child name, configured selector, resolved model, effort, tier, and `selection_source`.
 - **T-MAF-063**: A child with no model declaration inherits the resolved parent and produces zero `POST /select-model` calls.
-- **T-MAF-064**: Each gating exclusion—shadowed `models.auto`, catalogue disabled, older AWF, unsandboxed execution, unsupported provider, and concrete child pin—avoids the new selector path and preserves compatibility behavior.
-- **T-MAF-065**: `no_eligible_candidate` and selector errors do not trigger wildcard guessing; the eligible selector path fails before child launch, while gated-out compatibility paths retain their established fallback behavior.
-- **T-MAF-066**: Two Pi children sharing a model ID with incompatible endpoint or reasoning settings fail startup and identify the model ID and conflicting settings; compatible settings succeed.
+- **T-MAF-064**: Shadowed `models.auto`, catalogue-disabled or older-AWF runs, unsandboxed execution, and concrete child pins make zero selector calls. An `unsupported_provider` selector response preserves compatibility resolution.
+- **T-MAF-065**: `no_eligible_candidate`, `catalog_unavailable`, and request failures do not trigger wildcard guessing; the eligible selector path fails before child launch.
+- **T-MAF-066**: Automatic Pi children sharing a model ID with the main agent or a pinned, alias-resolved, or automatic sibling reject incompatible endpoint or reasoning settings; compatible settings succeed, including when initial capability metadata is absent.
 - **T-MAF-067**: A sub-agent named `main` is rejected.
 
 #### 12.1.4 Validation Tests
@@ -889,7 +887,7 @@ This limit prevents runaway resolution in pathological alias maps and bounds the
 
 ### 13.3 Out-of-Range `effort` and `temperature` Handling
 
-**R-MAF-S004**: Implementations MUST reject ordinary-alias `effort` values that are not one of the case-sensitive literals `low`, `medium`, or `high`. The rejection MUST occur at compile time (V-MAF-002) and identify the offending value and valid ordinary-alias values. Pi automatic-selector effort values are exempt from this ordinary-alias restriction only when validated at runtime under the gating and vocabulary requirements of Section 8.8 rule 5; `max` MUST be rejected from the supported-effort set for Pi 1.0 through 1.2.
+**R-MAF-S004**: Implementations MUST reject `effort` values that are not one of the literals `low`, `medium`, or `high` (case-sensitive). The rejection MUST occur at compile time (V-MAF-002) with an error message that identifies the offending value and the set of valid values.
 
 **R-MAF-S005**: Implementations MUST reject `temperature` values that cannot be parsed as a decimal float in the closed interval `[0.0, 2.0]`. The rejection MUST occur at compile time (V-MAF-003) with an error message that identifies the offending value and the valid range. Values that parse as a float but fall outside `[0.0, 2.0]` are a range error distinct from non-numeric values; both MUST produce a rejection.
 
@@ -961,7 +959,7 @@ This section provides a normative reference table for all MUST/SHALL requirement
 | ID | Section | Normative Requirement |
 |---|---|---|
 | V-MAF-001 | §11.1 | MUST reject model identifiers that do not conform to the §4.1 grammar |
-| V-MAF-002 | §11.1 | MUST reject ordinary-alias `effort` values not in `{low, medium, high}`; validate Pi automatic-selector effort values at runtime under §8.8 rule 5 |
+| V-MAF-002 | §11.1 | MUST reject `effort` values not in `{low, medium, high}` |
 | V-MAF-003 | §11.1 | MUST reject `temperature` values not parseable as float in `[0.0, 2.0]` |
 | V-MAF-004 | §11.1 | MUST reject glob patterns used as `engine.model` |
 | V-MAF-005 | §11.1 | MUST reject alias keys containing `/`, `?`, or `&` |
@@ -979,7 +977,7 @@ This section provides a normative reference table for all MUST/SHALL requirement
 | R-MAF-S001 | §13.1 | MUST enforce a maximum alias chain resolution depth of 10 hops; MUST abort with error code V-MAF-008 and a descriptive error naming the terminal alias key and depth ceiling on overflow |
 | R-MAF-S002 | §13.2 | MUST reject model identifier strings containing ill-formed UTF-8 bytes |
 | R-MAF-S003 | §13.2 | MUST reject valid-UTF-8 characters outside the §4.1 allowed code-point set as a V-MAF-006 violation |
-| R-MAF-S004 | §13.3 | MUST reject ordinary-alias `effort` values not in `{low, medium, high}` at compile time; apply the Pi automatic-selector exception only under §8.8 rule 5 |
+| R-MAF-S004 | §13.3 | MUST reject `effort` values not in `{low, medium, high}` at compile time with a message identifying the offending value |
 | R-MAF-S005 | §13.3 | MUST reject `temperature` values outside `[0.0, 2.0]` at compile time, distinguishing non-numeric values from out-of-range floats |
 | R-MAF-S006 | §13.4 | MUST validate the builtin alias map at process startup; MUST fail fatally if the builtin map is corrupt or contains a cycle |
 | R-MAF-S007 | §13.4 | MUST surface a clear error distinguishing builtin-map load failure from user configuration errors |
@@ -1121,7 +1119,7 @@ Model parameters are compile-time configuration values and are not derived from 
 
 - **Added**: §6.1 and §8.8 rule 5 define gated automatic model selection for explicit Pi sub-agent `auto` selectors through AWF v0.29.22+ `POST /select-model`, including endpoint and effort constraints, Pi 1.0–1.2 `max` exclusion, selected child metadata, and selection provenance.
 - **Added**: §8.7 and §8.8 rule 5 require omitted Pi child models to inherit the parent with zero selector calls, reserve the child name `main`, and reject incompatible endpoint or reasoning settings for a shared Pi model ID.
-- **Changed**: §11.1, §13.3, and compliance tests distinguish the ordinary-alias effort contract (`low|medium|high`) from the Pi automatic-selector vocabulary (`none|minimal|low|medium|high|xhigh|max`).
+- **Clarified**: Automatic-selector requests use AWF's effort vocabulary without changing ordinary alias parsing or validation; unsupported-provider responses retain compatibility resolution.
 
 ### Version 1.9.0 (Draft)
 

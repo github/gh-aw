@@ -550,7 +550,7 @@ async function main(options = {}) {
   };
   const cliModelOverride = !routingRequired ? extractPiCLIModelOverride(process.env) : null;
   const configuredModelForResolution = routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId;
-  /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string } | null} */
+  /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string, effort: string | null } | null} */
   let tierSelection = null;
   let piSupportsMax = options.piSupportsMax;
   let preAW2aLock = false;
@@ -631,6 +631,7 @@ async function main(options = {}) {
             wire_model: modelId,
             mapped_effort: !standaloneCliThinking && (!settingsThinking || Boolean(cliModelOverride?.thinking)) ? selected.mappedEffort : null,
             endpoint: selected.selection.endpoint,
+            effort: selected.selection.effort,
           };
         } else if (selected.status === "unsupported_provider" && canonicalModelProvider(effectiveSelectorProvider) === "openai") {
           // Restore legacy concrete OpenAI default when AWF rejects a custom OpenAI-compatible target.
@@ -780,6 +781,18 @@ async function main(options = {}) {
       reflectData = refreshed;
       agents = await prepare(reflectData);
     }
+    if (agents.some(agent => agent.selectedEndpoint && agent.modelId === modelId)) {
+      const mainAWFSelection = routingSelection || tierSelection;
+      if (mainAWFSelection) {
+        // A completed AWF selection supplies the main agent's shared-model requirements.
+        metadata.reasoning = mainAWFSelection.effort !== null;
+        if (mainAWFSelection.effort !== null) {
+          const mapped = mapAWFRoutingEffort("pi", mainAWFSelection.effort);
+          if (mapped.error) throw new Error(mapped.error);
+          if (mapped.effort !== null) metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, [mapped.effort]: mainAWFSelection.effort };
+        }
+      }
+    }
     const selectedModels = new Map();
     for (const agent of agents) {
       if (!agent.selectedEndpoint) continue;
@@ -793,7 +806,8 @@ async function main(options = {}) {
       }
       const reasoning = agent.selectedEffort !== null;
       const mainEffort = agent.modelId === modelId ? metadata.thinkingLevelMap?.[agent.thinking] : undefined;
-      if ((previous && previous.reasoning !== reasoning) || (agent.modelId === modelId && Boolean(metadata.reasoning) !== reasoning) || (mainEffort !== undefined && mainEffort !== agent.selectedEffort)) {
+      const mainReasoning = agent.modelId === modelId ? metadata.reasoning : undefined;
+      if ((previous && previous.reasoning !== reasoning) || (typeof mainReasoning === "boolean" && mainReasoning !== reasoning) || (mainEffort !== undefined && mainEffort !== agent.selectedEffort)) {
         throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
       }
       const thinkingLevelMap = { ...previous?.thinkingLevelMap };
@@ -802,7 +816,24 @@ async function main(options = {}) {
     }
     const mainSelection = selectedModels.get(modelId);
     if (mainSelection) {
+      metadata.reasoning ??= mainSelection.reasoning;
       metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, ...mainSelection.thinkingLevelMap };
+    }
+    for (const agent of agents) {
+      const selection = selectedModels.get(agent.modelId);
+      if (agent.selectedEndpoint || !selection) continue;
+      const sharedMain = agent.modelId === modelId;
+      const model = sharedMain ? metadata : runtime.getModel(nativeProvider, agent.modelId);
+      const pinnedApi = sharedMain ? api : resolvePiApiForModel({ provider, modelId: agent.modelId, model, modelsJson, logger });
+      if (pinnedApi !== selection.api) {
+        throw new Error(`Pi sub-agent "${agent.name}" requires ${pinnedApi} for "${agent.modelId}", but its automatic sibling selected ${selection.api}; pin different child models or use compatible protocols`);
+      }
+      const pinnedReasoning = sharedMain ? metadata.reasoning : (resolvePiReasoningForModel({ provider, modelId: agent.modelId, reflectData }) ?? model?.reasoning);
+      const pinnedEffort = model?.thinkingLevelMap?.[agent.thinking];
+      const selectedEffort = selection.thinkingLevelMap[agent.thinking];
+      if ((typeof pinnedReasoning === "boolean" && pinnedReasoning !== selection.reasoning) || (pinnedEffort !== undefined && selectedEffort !== undefined && pinnedEffort !== selectedEffort)) {
+        throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
+      }
     }
     // Deduplicate emitted gateway metadata separately from availability checks so a sub-agent
     // pinning the same unlisted model as a main-agent recovery handoff still fails closed.
