@@ -44,6 +44,9 @@ func PromptSecretInput(title, description string) (string, error) {
 		inputLog.Printf("Error running secret input form: %v", err)
 		return "", err
 	}
+	if value == "" {
+		return "", huh.ErrUserAborted
+	}
 
 	// Deliberately do NOT log the entered value; secret contents must never be emitted.
 	inputLog.Print("Secret input received")
