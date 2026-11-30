@@ -108,8 +108,16 @@ func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 }
 
 func claudeSkipsStaticSecret(provider LLMProvider, workflowData *WorkflowData) bool {
-	return provider == LLMProviderAnthropic && isAnthropicWIF(workflowData) ||
+	return provider == LLMProviderAnthropic && (isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData)) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
+}
+
+func isDatabricksOIDC(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
+		return false
+	}
+	auth := workflowData.EngineConfig.Auth
+	return auth.Type == "github-oidc" && auth.Provider == "databricks"
 }
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic

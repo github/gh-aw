@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -827,6 +829,12 @@ func validateGCPWIFEngineAuth(workflowData *WorkflowData) error {
 }
 
 func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
+	if err := validateDatabricksOIDC(workflowData); err != nil {
+		return err
+	}
+	if err := validateTargetAuthSchemes(workflowData); err != nil {
+		return err
+	}
 	if err := validateAzureWIFEngineAuth(workflowData); err != nil {
 		return err
 	}
@@ -837,6 +845,68 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 		return err
 	}
 	return c.validateThreatDetectionOpenAIWIFEngineAuth(workflowData)
+}
+
+func validateDatabricksOIDC(data *WorkflowData) error {
+	if !isDatabricksOIDC(data) {
+		return nil
+	}
+	auth := data.EngineConfig.Auth
+	if strings.TrimSpace(auth.DatabricksHost) == "" || strings.TrimSpace(auth.Audience) == "" {
+		return errors.New("engine.auth with provider=databricks requires databricks-host and audience")
+	}
+	if data.EngineConfig.ID != "claude" {
+		return errors.New("engine.id: auth.provider=databricks requires claude")
+	}
+	if !isFirewallEnabled(data) {
+		return errors.New("engine.auth with provider=databricks requires the firewall to be enabled")
+	}
+	if !strings.Contains(auth.DatabricksHost, "${{") {
+		host, err := parseDatabricksHTTPSURL(auth.DatabricksHost)
+		if err != nil || host.Path != "" || host.RawQuery != "" || host.ForceQuery || host.Fragment != "" || strings.Contains(auth.DatabricksHost, "#") {
+			return errors.New("engine.auth.databricks-host must be an HTTPS workspace origin without credentials, path, query, or fragment")
+		}
+		base := data.EngineConfig.Env["ANTHROPIC_BASE_URL"]
+		if base != "" && !strings.Contains(base, "${{") {
+			target, err := parseDatabricksHTTPSURL(base)
+			if err != nil || !strings.EqualFold(host.Hostname(), target.Hostname()) || httpsPort(host) != httpsPort(target) {
+				return errors.New("engine.env.ANTHROPIC_BASE_URL must have the same HTTPS origin as engine.auth.databricks-host")
+			}
+		}
+	}
+	return validateAWFFeatureVersion(data, "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
+}
+
+func parseDatabricksHTTPSURL(value string) (*url.URL, error) {
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Opaque != "" || strings.HasSuffix(u.Host, ":") {
+		return nil, errors.New("invalid HTTPS URL")
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return nil, errors.New("invalid HTTPS port")
+		}
+	}
+	return u, nil
+}
+
+func httpsPort(u *url.URL) string {
+	if u.Port() == "" {
+		return "443"
+	}
+	return u.Port()
+}
+
+func validateTargetAuthSchemes(data *WorkflowData) error {
+	for _, provider := range []string{"openai", "anthropic"} {
+		if target := extractAPITargetConfig(data, provider); target != nil && target.AuthScheme != "" {
+			if err := validateAWFFeatureVersion(data, "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *WorkflowData) error {
@@ -894,6 +964,10 @@ func validateOpenAIWIFEngineAuthAtPath(workflowData *WorkflowData, engineConfigP
 }
 
 func validateOpenAIWIFVersionSupport(workflowData *WorkflowData, engineConfigPath string) error {
+	return validateAWFFeatureVersion(workflowData, engineConfigPath+".auth", "OpenAI WIF", string(constants.AWFOpenAIWIFMinVersion))
+}
+
+func validateAWFFeatureVersion(workflowData *WorkflowData, configPath, feature, minVersion string) error {
 	firewallConfig := getFirewallConfig(workflowData)
 	configuredVersion := ""
 	if firewallConfig != nil {
@@ -903,12 +977,11 @@ func validateOpenAIWIFVersionSupport(workflowData *WorkflowData, engineConfigPat
 	if effectiveVersion == "" {
 		effectiveVersion = string(constants.DefaultFirewallVersion)
 	}
-	minVersion := string(constants.AWFOpenAIWIFMinVersion)
 	if !isFullSemanticVersion(effectiveVersion) || semverutil.Compare(effectiveVersion, minVersion) < 0 {
 		return NewValidationError(
-			engineConfigPath+".auth",
+			configPath,
 			effectiveVersion,
-			fmt.Sprintf("OpenAI WIF requires AWF %s or newer", minVersion),
+			fmt.Sprintf("%s requires AWF %s or newer", feature, minVersion),
 			fmt.Sprintf("The effective AWF version is %s. Set sandbox.agent.version or network.firewall.version to %s or newer.", effectiveVersion, minVersion),
 		)
 	}
@@ -920,8 +993,8 @@ func validateOpenAIWIFVersionSupport(workflowData *WorkflowData, engineConfigPat
 				return NewValidationError(
 					"sandbox.agent.images.api-proxy",
 					image,
-					fmt.Sprintf("OpenAI WIF requires an API proxy image tagged %s or newer", minVersion),
-					fmt.Sprintf("The API proxy image tag %q does not establish support for OpenAI WIF. Use a digest-pinned image with a semantic version tag of %s or newer.", imageTag, minVersion),
+					fmt.Sprintf("%s requires an API proxy image tagged %s or newer", feature, minVersion),
+					fmt.Sprintf("The API proxy image tag %q does not establish support for %s. Use a digest-pinned image with a semantic version tag of %s or newer.", imageTag, feature, minVersion),
 				)
 			}
 		}

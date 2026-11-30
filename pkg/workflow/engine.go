@@ -142,7 +142,7 @@ type InlineEngineDriver struct {
 type EngineAuthConfig struct {
 	Type     string `json:"type"`
 	Audience string `json:"audience"`
-	Provider string `json:"provider"` // "azure", "anthropic", "gcp", or "openai"
+	Provider string `json:"provider"` // "azure", "anthropic", "databricks", "gcp", or "openai"
 	// Azure WIF fields
 	AzureTenantID string `json:"azure-tenant-id"`
 	AzureClientID string `json:"azure-client-id"`
@@ -160,6 +160,8 @@ type EngineAuthConfig struct {
 	GoogleLocation                 string `json:"location"`
 	// OpenAI WIF fields
 	OpenAIIdentityProviderID string `json:"identity-provider-id"`
+	DatabricksHost           string `json:"databricks-host"`
+	DatabricksClientID       string `json:"databricks-client-id"`
 }
 
 // NetworkPermissions represents network access permissions for workflow execution
@@ -943,6 +945,8 @@ func applyEngineAuthEnv(config *EngineConfig) {
 	setEngineAuthEnv(config.Env, "AWF_AUTH_AZURE_SCOPE", config.Auth.AzureScope)
 	setEngineAuthEnv(config.Env, "AWF_AUTH_AZURE_CLOUD", config.Auth.AzureCloud)
 	setEngineAuthEnv(config.Env, "AWF_AUTH_PROVIDER", config.Auth.Provider)
+	setEngineAuthEnv(config.Env, "AWF_AUTH_DATABRICKS_HOST", config.Auth.DatabricksHost)
+	setEngineAuthEnv(config.Env, "AWF_AUTH_DATABRICKS_CLIENT_ID", config.Auth.DatabricksClientID)
 	setEngineAuthEnv(config.Env, "AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID", config.Auth.AnthropicFederationRuleID)
 	setEngineAuthEnv(config.Env, "AWF_AUTH_ANTHROPIC_ORGANIZATION_ID", config.Auth.AnthropicOrganizationID)
 	if config.Auth.Provider == "openai" {

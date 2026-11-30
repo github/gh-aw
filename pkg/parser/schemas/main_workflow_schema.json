@@ -14250,6 +14250,12 @@
                       }
                     },
                     "required": ["type"],
+                    "allOf": [
+                      {
+                        "if": { "required": ["provider"], "properties": { "provider": { "const": "databricks" } } },
+                        "else": { "properties": { "audience": { "format": "uri" } } }
+                      }
+                    ],
                     "additionalProperties": false
                   },
                   "description": {
@@ -16057,8 +16063,7 @@
                 },
                 "audience": {
                   "type": "string",
-                  "description": "OIDC audience to request from GitHub Actions for token exchange.",
-                  "format": "uri"
+                  "description": "OIDC audience to request from GitHub Actions for token exchange."
                 },
                 "azure-tenant-id": {
                   "type": "string",
@@ -16078,8 +16083,16 @@
                 },
                 "provider": {
                   "type": "string",
-                  "enum": ["azure", "anthropic", "gcp", "openai"],
-                  "description": "Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic', 'gcp', and 'openai'."
+                  "enum": ["azure", "anthropic", "databricks", "gcp", "openai"],
+                  "description": "Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic', 'databricks', 'gcp', and 'openai'."
+                },
+                "databricks-host": {
+                  "type": "string",
+                  "description": "Databricks workspace HTTPS origin, without credentials, path, query, or fragment."
+                },
+                "databricks-client-id": {
+                  "type": "string",
+                  "description": "Optional Databricks service principal client ID; omit for account-wide federation policies."
                 },
                 "federation-rule-id": {
                   "type": "string",
@@ -17858,6 +17871,11 @@
         "auth-header": {
           "type": "string",
           "description": "Custom authentication header name to use when forwarding requests to this provider's API. Overrides the provider default (\"Authorization\" for OpenAI, \"x-api-key\" for Anthropic). Example: \"api-key\" for Azure OpenAI gateways."
+        },
+        "auth-scheme": {
+          "type": "string",
+          "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+          "description": "Optional HTTP authentication scheme for static credentials, for example Bearer."
         }
       },
       "additionalProperties": false
