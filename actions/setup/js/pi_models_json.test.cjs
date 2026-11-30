@@ -191,7 +191,10 @@ describe("pi_models_json.cjs", () => {
       expect(messages.join("\n")).toContain("inference routing: mode=awf-routed model=gpt-5.6-sol effort=none endpoint=/responses");
     });
 
-    it("uses the Pi catalog API when AWF is not configured with endpoint constraints", async () => {
+    it.each([
+      { name: "no configured constraints", config: { apiProxy: { routing: {} } }, missingConfig: false },
+      { name: "missing AWF config", config: null, missingConfig: true },
+    ])("uses the Pi catalog API with $name", async ({ config, missingConfig }) => {
       const agentDir = path.join(tmpDir, "routed-claude-pi");
       const modelsPath = path.join(agentDir, "models.json");
       process.env.GH_AW_TMP_DIR = tmpDir;
@@ -200,7 +203,7 @@ describe("pi_models_json.cjs", () => {
       process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
       process.env.PI_CODING_AGENT_DIR = agentDir;
       process.env.GH_AW_PI_MODELS_JSON_PATH = modelsPath;
-      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify({ apiProxy: { routing: {} } }));
+      if (config) fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify(config));
       const messages = [];
       const reflect = {
         models_fetch_complete: true,
@@ -238,11 +241,46 @@ describe("pi_models_json.cjs", () => {
       const models = JSON.parse(fs.readFileSync(modelsPath, "utf8"));
       expect(models.providers["aw-gateway"].api).toBe("anthropic-messages");
       expect(messages.join("\n")).toContain("endpoint=/v1/messages selected_endpoint=/chat/completions");
+      expect(messages.some(message => message.startsWith("warning: AWF config not found"))).toBe(missingConfig);
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
         status: "selected",
         endpoint: "/v1/messages",
         selected_endpoint: "/chat/completions",
       });
+    });
+
+    it("rejects a reflected endpoint outside the configured constraints without a Pi API override", () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      const reflect = {
+        endpoints: [
+          {
+            provider: "github",
+            configured: true,
+            models: ["routed-model"],
+            routing_models: [{ model_id: "routed-model", candidate_metadata_complete: true, supported_endpoints: ["/responses", "/chat/completions"] }],
+          },
+        ],
+        routing: { status: "selected", selection: { provider: "github", wire_model: "routed-model", endpoint: "/responses" } },
+      };
+      expect(piModelsJson.resolvePiModelRouting(reflect, undefined, ["/chat/completions"])).toEqual({
+        selection: null,
+        error: "AWF /reflect selected endpoint /responses, which is not configured in apiProxy.routing.endpoints",
+      });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+        status: "rejected",
+        failure_code: "unsupported_endpoint",
+      });
+    });
+
+    it("stops a routed launch if the AWF config cannot be parsed", async () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, "{");
+
+      await expect(piModelsJson.main({ fetchReflect: async () => ({ ok: false }) })).rejects.toThrow("Cannot read AWF config for Pi model routing");
+      expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
     });
 
     it.each([false, undefined])("rejects incomplete metadata on the selected model (%s)", candidate_metadata_complete => {

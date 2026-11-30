@@ -207,15 +207,19 @@ function resolvePiApiForProvider(provider) {
 /**
  * Load the optional runtime copy of the AWF config.
  * @param {NodeJS.ProcessEnv} [env]
- * @param {boolean} [rejectUnreadable]
+ * @param {(msg: string) => void} [routingLogger] - Enables routed startup diagnostics and rejects unreadable configs.
  * @returns {any}
  */
-function loadPiAwfConfig(env = process.env, rejectUnreadable = false) {
+function loadPiAwfConfig(env = process.env, routingLogger) {
   const configPath = env.GH_AW_AWF_CONFIG_PATH || path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "awf-config.json");
   try {
     return JSON.parse(fs.readFileSync(configPath, "utf8"));
   } catch (error) {
-    if (!rejectUnreadable || (error instanceof Error && "code" in error && error.code === "ENOENT")) return null;
+    if (!routingLogger) return null;
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      routingLogger(`warning: AWF config not found at ${configPath}; using the Pi catalog to resolve the routed API`);
+      return null;
+    }
     throw new Error(`Cannot read AWF config for Pi model routing at ${configPath}`, { cause: error });
   }
 }
@@ -568,7 +572,7 @@ async function main(options = {}) {
   const piConfig = parsePiConfig();
   const overrides = piConfig.model || {};
   // The compiler only emits endpoint constraints for AWF releases and proxy images that honor them.
-  const configuredEndpoints = routingRequired ? loadPiAwfConfig(process.env, true)?.apiProxy?.routing?.endpoints : undefined;
+  const configuredEndpoints = routingRequired ? loadPiAwfConfig(process.env, logger)?.apiProxy?.routing?.endpoints : undefined;
   const routingEndpoints = Array.isArray(configuredEndpoints) && configuredEndpoints.length > 0 ? configuredEndpoints : null;
   /** @type {any} */
   let routingSelection = null;

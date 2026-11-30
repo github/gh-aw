@@ -91,7 +91,7 @@ On AWF v0.29.21 and newer (when the `apiProxy` image is also v0.29.21 or newer),
 
 Workflows pinned to an older AWF release or an older `apiProxy` image omit `apiProxy.routing.endpoints` so older AWF strict config schemas remain compatible.
 
-When `apiProxy.routing.endpoints` is present, Pi uses AWF's selected endpoint for the main agent, even if Pi's local model catalogue prefers another API. For example, a `/responses` selection uses Pi's `openai-responses` API even when the catalogue prefers Chat Completions. Pi stops before launch if the selection conflicts with `engine.config.model.api`. Without endpoint constraints, Pi keeps its catalogue-based API resolution and verifies the resulting endpoint against AWF.
+When `apiProxy.routing.endpoints` is present, Pi uses AWF's selected endpoint for the main agent, even if Pi's local model catalogue prefers another API. For example, a `/responses` selection uses Pi's `openai-responses` API even when the catalogue prefers Chat Completions. Pi stops before launch if the selection conflicts with `engine.config.model.api`. Without endpoint constraints, Pi keeps its catalogue-based API resolution and verifies the resulting endpoint against AWF. Pi also uses that compatibility path, with a warning, if the runtime AWF configuration file is missing.
 
 With AWF and `apiProxy` v0.29.22 or newer, `gh-aw` also emits `apiProxy.routing.supportedEfforts` to exclude reasoning levels the engine cannot drive. Claude accepts `low`, `medium`, `high`, `xhigh`, and `max`; Copilot, Codex, and Pi 1.3+ accept all seven AWF effort values (`none` through `max`), while Pi 1.0 to 1.2 excludes `max`. Naturally effort-free models remain eligible. Older pins omit this field.
 
