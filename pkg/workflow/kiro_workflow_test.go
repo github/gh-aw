@@ -47,11 +47,20 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 	}
 	domains := domainSet(t, engine.allowedDomains(data))
 	for _, host := range []string{
+		"host.docker.internal", "github.com", "api.github.com",
+		"raw.githubusercontent.com", "objects.githubusercontent.com",
+	} {
+		assert.Contains(t, domains, host)
+	}
+	vendorDomains := []string{
 		"runtime.us-east-1.kiro.dev", "management.us-east-1.kiro.dev",
 		"prod.download.cli.kiro.dev", "cognito-identity.us-east-1.amazonaws.com",
 		"codewhisperer.us-east-1.amazonaws.com", "q.us-east-1.amazonaws.com",
-	} {
-		assert.Contains(t, domains, host)
+	}
+	for _, host := range vendorDomains {
+		for rule := range domains {
+			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow vendor host %q by default", rule, host)
+		}
 	}
 	telemetry := []string{
 		"client-telemetry.us-east-1.amazonaws.com", "prod.us-east-1.telemetry.kiro.aws.dev",
@@ -61,10 +70,18 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow optional host %q", rule, host)
 		}
 	}
-	data.NetworkPermissions.Allowed = telemetry
+	data.NetworkPermissions.Allowed = []string{"kiro-vendor"}
 	optedIn := domainSet(t, engine.allowedDomains(data))
+	for _, host := range vendorDomains {
+		assert.Contains(t, optedIn, host, "vendor hosts must remain available through explicit opt-in")
+	}
+	data.NetworkPermissions.Allowed = telemetry
+	telemetryOptedIn := domainSet(t, engine.allowedDomains(data))
 	for _, host := range telemetry {
-		assert.Contains(t, optedIn, host, "telemetry must remain available through explicit opt-in")
+		assert.Contains(t, telemetryOptedIn, host, "telemetry must remain available through explicit opt-in")
+		for rule := range optedIn {
+			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow optional telemetry host %q", rule, host)
+		}
 	}
 }
 

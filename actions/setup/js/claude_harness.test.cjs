@@ -2357,4 +2357,47 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("uses POST /select-model during threat detection only for explicit/inherited auto when catalog is enabled", async () => {
+    const tmpDir = makeHarnessTempDir("claude-detection-selector-");
+    try {
+      const skippedFetch = vi.fn();
+      // Default detection alias, empty model, and model-catalog: false must never call POST /select-model.
+      const defaultEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "detection", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        fetchImpl: skippedFetch,
+      });
+      expect(defaultEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+      const emptyEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        fetchImpl: skippedFetch,
+      });
+      expect(emptyEnv.ANTHROPIC_MODEL).toBe("");
+      const noCatalogEnv = await buildClaudeChildEnv(
+        selectorReflect,
+        { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", GH_AW_MODEL_CATALOG: "false", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir },
+        () => {},
+        { fetchImpl: skippedFetch }
+      );
+      expect(noCatalogEnv.ANTHROPIC_MODEL).toBe("auto");
+      expect(skippedFetch).not.toHaveBeenCalled();
+
+      // Explicit or inherited auto during detection calls POST /select-model without writing agent/model-resolution.json.
+      let body = null;
+      const autoEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        fetchImpl: async (_url, init) => {
+          body = JSON.parse(String(init?.body || "{}"));
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+      });
+      expect(body).toMatchObject({ provider: "copilot", endpoints: ["/v1/messages"], candidate_models: ["claude-*"] });
+      expect(autoEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+      expect(autoEnv.CLAUDE_CODE_EFFORT_LEVEL).toBe("medium");
+      expect(fs.existsSync(path.join(tmpDir, "agent", "model-resolution.json"))).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

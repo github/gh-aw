@@ -205,8 +205,10 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		threatLog.Printf("Ignoring custom Copilot command for detection; using the standard Copilot CLI")
 		d.EngineConfig.Command = ""
 	}
-	if engineID == "codex" && NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub {
-		d.EngineConfig.LLMProvider = LLMProviderOpenAI
+	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
+		d.Model = data.SafeOutputs.ThreatDetection.Model
+	} else if !isModelRoutingDynamic(data) {
+		d.Model = inheritedDetectionModel(data, engineID)
 	}
 	d.EngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineID, d.EngineConfig.Env)
 	if d.EngineConfig.Env == nil {
@@ -219,6 +221,10 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
 	applyDetectorProxyLimit(data, d, engineID)
+	if engineID == "codex" && d.EngineConfig.LLMProvider == "" &&
+		(isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) || NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
+		d.EngineConfig.LLMProvider = LLMProviderOpenAI
+	}
 	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
@@ -281,6 +287,9 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 	}
 
 	config := &EngineConfig{ID: engineID}
+	if data.EngineConfig != nil {
+		config.ModelCatalogDisabled = data.EngineConfig.ModelCatalogDisabled
+	}
 	if data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
 		cooldown := *data.EngineConfig.Cooldown
 		config.Cooldown = &cooldown
@@ -429,21 +438,20 @@ func defaultDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 	suffix := strings.ToUpper(strings.ReplaceAll(engine.GetID(), "-", "_"))
 	primaryVar := "GH_AW_MODEL_DETECTION_" + suffix
 	enterpriseVar := "GH_AW_DEFAULT_MODEL_" + suffix
-	var model string
+	return compilerenv.BuildModelOverrideExpression(primaryVar, enterpriseVar, builtinDetectionModel(engine, catalogDisabled))
+}
+
+func builtinDetectionModel(engine CodingAgentEngine, catalogDisabled bool) string {
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engine.GetID()) && imported.GetDefaultDetectionModel() != "" {
-		model = imported.GetDefaultDetectionModel()
-	} else if catalogDisabled {
-		model = catalogFreeDefaultModel(engine.GetID())
-		if model == "" {
-			return compilerenv.BuildModelOverrideExpressionEmptyFallback(primaryVar, enterpriseVar)
-		}
-	} else {
-		model = engine.GetDefaultDetectionModel()
-		if model == "" {
-			model = "detection"
-		}
+		return imported.GetDefaultDetectionModel()
 	}
-	return compilerenv.BuildModelOverrideExpression(primaryVar, enterpriseVar, model)
+	if catalogDisabled {
+		return catalogFreeDefaultModel(engine.GetID())
+	}
+	if model := engine.GetDefaultDetectionModel(); model != "" {
+		return model
+	}
+	return "detection"
 }
 
 // catalogFreeDefaultModel returns the built-in default model the engine's main agent job
