@@ -1685,8 +1685,10 @@ describe("pi_models_json.cjs", () => {
         expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
       });
 
-      it("does not replace a pinned sibling's API with its automatic sibling's selected API", async () => {
-        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+      it.each(["helper", "reviewer"])("does not replace a pinned sibling's API in either fixture order (pin=%s)", async pinnedName => {
+        const autoName = pinnedName === "helper" ? "reviewer" : "helper";
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, `agents/${pinnedName}.md`), { name: pinnedName, model: "claude-sonnet-5" }, "Help.");
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, `agents/${autoName}.md`), { name: autoName, model: "auto" }, "Review.");
         await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse() })).rejects.toThrow('requires openai-completions for "claude-sonnet-5", but its automatic sibling selected anthropic-messages');
         expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
       });
