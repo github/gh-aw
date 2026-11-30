@@ -46,7 +46,7 @@ If your workflow already pins a model under `engine`, remove that pin so the top
 
 These are levels, not model names. Two runs at the same level need not use the same model.
 
-An authored main-agent `model: auto` or `model: copilot/auto` is deprecated: on eligible workflows using AWF v0.29.21 or newer, it routes the same way as `model: router` (preserving GitHub Copilot inference for `copilot/auto` on Claude and Codex). Where routing does not apply (for example with `model-routing: false`, `engine.fallback-models`, `engine.model-catalog: false`, an incompatible model policy, a custom engine, or an older AWF pin), `auto` keeps its existing behavior cleanly with a deprecation warning. Run `gh aw fix --write` to rewrite eligible workflows to `model: router`.
+An authored main-agent `model: auto` or `model: copilot/auto` is deprecated: on eligible workflows using AWF v0.29.21 or newer, it routes the same way as `model: router` (preserving GitHub Copilot inference for `copilot/auto` on Claude and Codex). Where routing does not apply (for example with `model-routing: false`, `engine.fallback-models`, `engine.model-catalog: false`, an incompatible model policy, a custom engine, or an older AWF pin), `auto` emits a deprecation warning. Run `gh aw fix --write` to rewrite eligible routed workflows to `model: router`; for non-routed workflows, omit `model` (with `model-routing: false`, and set `engine.model-provider: github` on Claude or Codex if migrating from `copilot/auto` to keep GitHub Copilot inference), or pin an explicit model or alias.
 
 The deprecated nested `engine.model-routing.goal: cost-speed` requires an AWF pin older than v0.29.17. With the default firewall, choose a cost-routing level explicitly; `cost-speed` is not an alias for `cost`.
 
@@ -84,14 +84,16 @@ Copilot and Pi can route on GitHub Copilot. Claude and Codex can also route on G
 
 On AWF v0.29.21 and newer (when the `apiProxy` image is also v0.29.21 or newer), `gh-aw` passes each engine's supported API endpoints in `apiProxy.routing.endpoints` so AWF excludes models the engine cannot drive before router ranking or fallback selection:
 
-- `copilot`: `/responses`, `/chat/completions`
+- `copilot`: `/responses`, `/chat/completions` (or `/v1/messages` for Copilot SDK on native Anthropic)
 - `claude`: `/v1/messages`
 - `codex`: `/responses`
-- `pi`: `/v1/messages`, `/responses`, `/chat/completions`
+- `pi`: `/v1/messages`, `/responses`, `/chat/completions` (narrowed to the matching endpoint when static `engine.config.model.api` is set)
 
 Workflows pinned to an older AWF release or an older `apiProxy` image omit `apiProxy.routing.endpoints` so older AWF strict config schemas remain compatible.
 
-With AWF and `apiProxy` v0.29.22 or newer, `gh-aw` also emits `apiProxy.routing.supportedEfforts` to exclude reasoning levels the engine cannot drive. Claude accepts `low`, `medium`, `high`, `xhigh`, and `max`; Copilot, Codex, and Pi accept all seven AWF effort values, including `none` and `minimal`. Naturally effort-free models remain eligible. Older pins omit this field.
+With AWF and `apiProxy` v0.29.22 or newer, `gh-aw` also emits `apiProxy.routing.supportedEfforts` to exclude reasoning levels the engine cannot drive. Claude accepts `low`, `medium`, `high`, `xhigh`, and `max`; Copilot, Codex, and Pi 1.3+ accept all seven AWF effort values (`none` through `max`), while Pi 1.0 to 1.2 excludes `max`. Naturally effort-free models remain eligible. Older pins omit this field.
+
+Non-routed built-in launches (`copilot`, `claude`, `codex`, and `pi`, such as `model-routing: false` with `model` omitted or unshadowed `auto`) use the same static endpoint and effort contract via AWF's read-only `POST /select-model` endpoint when sandboxed on AWF v0.29.22+, so non-routed automatic selection picks the same model, endpoint, and effort as router fallback. Concrete pins (`GH_AW_MODEL_AGENT_*`, `COPILOT_PROVIDER_WIRE_MODEL`, CLI `-m`/`--model`, Codex `config.toml` `model`, or an authored `models[""]` alias) bypass automatic selection. When an unlisted concrete pin is bound unambiguously to a configured provider and wire API and AWF recovery or `engine.fallback-models` is active, Copilot SDK and Pi hand it off to AWF; ambiguous multi-provider Copilot SDK pins or Pi pins lacking catalog API metadata and `engine.config.model.api` still fail clearly at launch. With `engine.model-catalog: false`, `gh-aw` omits `apiProxy.models`, makes zero selector calls, and passes the configured model verbatim.
 
 ### Native Anthropic and OpenAI routing
 

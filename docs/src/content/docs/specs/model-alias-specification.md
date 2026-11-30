@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.8.0\
+**Version**: 1.9.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-29\
 **Editor**: GitHub Agentic Workflows Team  
@@ -537,7 +537,9 @@ The runtime guard is an additional safety net and does NOT replace compile-time 
 
 ### 8.7 Empty-String Default Policy
 
-When `engine.model` is absent or empty, the implementation MUST use `""` (the empty string) as the target for resolution. If the `""` key is not present in the merged alias map, the implementation MUST pass through to the engine's own default model selection. An authored `models: { "": [...] }` entry (declared in either the main workflow frontmatter or an imported workflow) counts as an explicit model choice and MUST suppress implicit default model routing.
+When `engine.model` is absent or empty, the implementation MUST use `""` (the empty string) as the target for resolution. An authored `models: { "": [...] }` entry (declared in either the main workflow frontmatter or an imported workflow) counts as an explicit model choice, MUST suppress implicit default model routing, and MUST bypass AWF `POST /select-model` automatic tier selection.
+
+If the `""` key is not present in the merged alias map and no concrete runtime override pin is set (such as `GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, a concrete CLI `-m` / `--model` / `-c model=` flag, or a top-level Codex `config.toml` `model`), a sandboxed built-in main-agent engine (`copilot`, `claude`, `codex`, or `pi`) running non-routed with `engine.model-catalog` enabled on AWF v0.29.22 or newer (where `/reflect` advertises `model_selector` `POST /select-model`) MUST invoke `POST /select-model` with the engine's static and runtime constraints and launch with the selected concrete model and reasoning effort. When AWF is disabled, `/reflect` omits `model_selector`, `POST /select-model` returns `unsupported_provider`, `engine.model-catalog: false` is set, or the phase is not the main agent, the implementation MUST pass through to the engine's own default model selection.
 
 ### 8.8 Runtime Resolution and Provider-Prefixed Aliases
 
@@ -545,9 +547,9 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
 
 1. A configured model MAY carry a provider prefix (`copilot/opus`). When it does, the part after the prefix is looked up as the alias key, and only catalogue entries for that provider are considered. The harness's configured provider scopes an unprefixed alias in the same way.
 2. An alias, and any glob inside its entries, resolves to the newest live match (Section 8.4), skipping models that are not automatically selectable (Section 8.4.4).
-3. An exact model id MUST NOT be rewritten. A configured value whose id, after removing its provider prefix, exactly matches a live model id in that provider's `/reflect` catalogue is an exact id, even when an alias has the same name (for example `gpt-5-mini` or `gemini-3.8-flash`); the alias map is used only when there is no exact live match. Harnesses that check exact ids before launch fail with `model_unavailable` when the id is not listed; others pass it to the engine unchanged.
+3. An exact model id MUST NOT be rewritten. A configured value whose id, after removing its provider prefix, exactly matches a live model id in that provider's `/reflect` catalogue is an exact id, even when an alias has the same name (for example `gpt-5-mini` or `gemini-3.8-flash`); the alias map is used only when there is no exact live match. Harnesses that check exact ids before launch fail with `model_unavailable` when the id is not listed, unless the main-agent harness can bind the unlisted pin unambiguously to a configured provider and wire API and AWF has active runtime recovery or an explicit `apiProxy.fallbackModels` chain for that provider; other harnesses pass it to the engine unchanged.
 4. Parameters such as `?effort=` carry through as in Section 8.5.
-5. `auto` keeps each engine's own meaning (a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude). When Claude uses the Copilot provider, the harness picks the newest advertised Sonnet, Opus, or Haiku model for `auto`, skipping models that are not automatically selectable (Section 8.4.4).
+5. For non-routed built-in main-agent runs (`copilot`, `claude`, `codex`, `pi`) with `AWF_REFLECT_ENABLED=1`, `engine.model-catalog` enabled, and `/reflect` advertising `POST /select-model`, an unshadowed `auto` spelling (`auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`, when `models.auto` is not overridden by the workflow) MUST invoke `POST /select-model` and record `selection_source: "tier_fallback"` (with `effort` and `tier`) in `agent/model-resolution.json`; `no_eligible_candidate` is terminal and MUST NOT fall back to wildcard guessing. Outside that path (unsandboxed runs, older AWF pins without `model_selector`, pre-AW-2a `.lock.yml` files, `engine.model-catalog: false`, `unsupported_provider`, or non-main-agent roles), `auto` keeps each engine's compatibility behavior (a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude, or the newest advertised Claude Sonnet, Opus, or Haiku model when Claude uses the Copilot provider while skipping models marked `automatic_selection_eligible: false`).
 6. When an alias does not resolve, the step fails before the engine starts with cause `model_unavailable`. When the catalogue is incomplete (`models_fetch_complete` is not true, or the provider has no model list), the step refetches `/reflect` once; exact ids still pass through, and aliases fail with `catalog_unavailable`. A value that is both an alias name and a model id counts as an alias here, because the incomplete catalogue cannot show that the id is live.
 7. When no catalogue can exist on the run (AWF is disabled with `sandbox.agent: false`, so `AWF_REFLECT_ENABLED` is not `1`), an id declared in an explicit workflow model overlay passes through unchanged. A version-shaped built-in alias key containing a hyphen followed by a digit also passes through when its unchanged built-in provider-scoped glob matches that key (for example `gpt-5-mini`, `gpt-5.5`, or `gpt-5`). This is native-engine pass-through, not proof of model availability. Pure aliases such as `small` or `opus`, and user-defined glob aliases, fail with `catalog_unavailable`; `auto` keeps rule 5. Rules 3 and 6 apply unchanged when AWF is enabled. No bundled pricing catalog is consulted.
 
@@ -762,7 +764,7 @@ At compile time, an implementation SHOULD:
 #### 12.1.2 Resolution Tests
 
 - **T-MAF-020**: `sonnet` resolves to first catalog match for `copilot/*sonnet*` or `anthropic/*sonnet*`
-- **T-MAF-021**: `auto` resolves to `copilot/auto` for the Copilot API (passed as-is) and falls back through `large` → `sonnet` → concrete model for other providers
+- **T-MAF-021**: In compatibility alias resolution (without AWF `POST /select-model`), `auto` resolves to `copilot/auto` for the Copilot API (passed as-is) and falls back through `large` → `sonnet` → concrete model for other providers; on sandboxed built-in main-agent runs with AWF v0.29.22+ `POST /select-model`, unshadowed `auto` and omitted models (without `models[""]`) delegate to `POST /select-model` (§8.7, §8.8 rule 5)
 - **T-MAF-022**: `opus?effort=high` propagates `effort=high` to resolved concrete model
 - **T-MAF-023**: Caller `opus?effort=high` + alias entry `opus?effort=medium` → resolved with `effort=high` (caller wins)
 - **T-MAF-024**: Custom alias `deep-think: [opus?effort=high]` resolves via `opus` builtin alias
@@ -1069,6 +1071,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.9.0 (Draft)
+
+- **Changed**: §8.7, §8.8 (rules 3 and 5), and T-MAF-021 updated for AWF v0.29.22+ `POST /select-model`: sandboxed built-in main-agent runs (`copilot`, `claude`, `codex`, `pi`) with `engine.model-catalog` enabled delegate omitted models (without `models[""]`) and unshadowed `auto` to `POST /select-model`, keeping engine-native passthrough for compatibility paths (`sandbox.agent: false`, older AWF pins, pre-AW-2a locks, `engine.model-catalog: false`, `unsupported_provider`, and non-main-agent roles); unambiguous unlisted concrete pins hand off to AWF recovery or `apiProxy.fallbackModels` when active for that provider.
 
 ### Version 1.8.0 (Draft)
 

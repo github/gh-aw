@@ -301,8 +301,15 @@ func TestAutoModelRouting_IneligibleKeepsAutoWithWarning(t *testing.T) {
 			require.NotContains(t, compiled.data.AutoModelRouting.Reason, "\n", "rollback reason must be single-line")
 			require.NotContains(t, compiled.data.AutoModelRouting.Reason, "Validation failed for field", "rollback reason must be timestamp-free and concise")
 			require.Positive(t, compiled.warnings, "deprecation warning must still be emitted")
-			require.Contains(t, compiled.stderr, "kept existing auto behavior because")
+			require.Contains(t, compiled.stderr, "kept non-routed automatic selection because")
 			require.Contains(t, compiled.stderr, tc.wantReasonPart)
+			if compiled.data.AutoModelRouting.Reason == "engine.model-routing is false" {
+				require.Contains(t, compiled.stderr, "Omit model")
+				require.Contains(t, compiled.stderr, "model-routing: false")
+			} else {
+				require.Contains(t, compiled.stderr, "omit model")
+				require.Contains(t, compiled.stderr, "model-routing: false")
+			}
 		})
 	}
 }
@@ -533,7 +540,7 @@ func TestAutoModelRouting_AlreadyConfiguredRoutingPreservedAndReported(t *testin
 	require.False(t, compiled.data.AutoModelRouting.Routed)
 	require.Contains(t, compiled.stderr, "is overridden by the existing model-routing configuration")
 	require.Contains(t, compiled.stderr, "preserving your configured mode and shortlist")
-	require.NotContains(t, compiled.stderr, "kept existing auto behavior")
+	require.NotContains(t, compiled.stderr, "kept non-routed automatic selection")
 }
 
 func TestAutoModelRouting_CompileToYAMLReportsStructuredDiagnostic(t *testing.T) {

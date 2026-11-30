@@ -3070,3 +3070,204 @@ describe("Codex native sub-agent roles before spawn (github/gh-aw#70939)", () =>
     expect(stagedAfter).toEqual(recordedAgents());
   });
 });
+
+describe("Codex non-routed AWF POST /select-model tier selection", () => {
+  const { resolveCodexNonRoutedModelSelection } = require("./codex_harness.cjs");
+  const selectorReflect = {
+    endpoints: [{ provider: "openai", configured: true, models_url: "http://api-proxy:10000/v1/models", models: ["gpt-5.6-luna"] }],
+    model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["openai", "copilot"] },
+  };
+
+  it("calls POST /select-model without a gpt-* filter, replaces -m auto in place, and applies effort", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-select-model-"));
+    try {
+      let body = null;
+      const result = await resolveCodexNonRoutedModelSelection({
+        args: ["exec", "-m", "auto", "--skip-git-repo-check"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: async (_url, init) => {
+          body = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+        logger: () => {},
+      });
+      expect(body).toEqual({
+        provider: "openai",
+        endpoints: ["/responses"],
+        supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      });
+      expect(result.tierSelected).toBe(true);
+      expect(result.resolvedModel).toBe("gpt-5.6-luna");
+      expect(result.args).toEqual(["exec", "-c", 'model_reasoning_effort="medium"', "-m", "gpt-5.6-luna", "--skip-git-repo-check"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves concrete Codex TOML model pin and forwards TOML model_reasoning_effort when automatic", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-toml-pin-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), 'model = "gpt-5.6-sol"\n', "utf8");
+      const fetchImpl = vi.fn();
+      const pinned = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl,
+        logger: () => {},
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(pinned.tierSelected).toBe(false);
+
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), 'model_reasoning_effort = "high"\n', "utf8");
+      let body = null;
+      const autoWithEffort = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: async (_url, init) => {
+          body = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+        logger: () => {},
+      });
+      expect(body.effort_override).toBe("high");
+      expect(autoWithEffort.args).toEqual(["exec", "--model", "gpt-5.6-luna"]);
+
+      // Concrete -c model="..." CLI override and single-quoted TOML model pin skip POST /select-model.
+      const fetchForPins = vi.fn();
+      const cliConfigPin = await resolveCodexNonRoutedModelSelection({
+        args: ["exec", "-c", 'model="gpt-5.6-sol"'],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(cliConfigPin.tierSelected).toBe(false);
+      expect(fetchForPins).not.toHaveBeenCalled();
+
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), "model = 'gpt-5.6-sol' # pinned\n", "utf8");
+      const singleQuotedPin = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(singleQuotedPin.tierSelected).toBe(false);
+      expect(fetchForPins).not.toHaveBeenCalled();
+
+      // Attached -c=model=... short form and quoted TOML key also preserve concrete pins.
+      const attachedShortPin = await resolveCodexNonRoutedModelSelection({
+        args: ["exec", '-c=model="gpt-5.6-sol"'],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(attachedShortPin.tierSelected).toBe(false);
+
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), "'model' = 'gpt-5.6-sol'\n", "utf8");
+      const quotedKeyPin = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(quotedKeyPin.tierSelected).toBe(false);
+
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), "model = '''\ngpt-5.6-sol\n'''\n", "utf8");
+      const multilineTomlPin = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(multilineTomlPin.tierSelected).toBe(false);
+
+      // Multiline string containing [heading] does not hide a real top-level model pin below it,
+      // and model = "fake" inside a multiline string does not suppress automatic selection.
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), 'developer_instructions = """\n[Review checklist]\n"""\nmodel = "gpt-5.4"\n', "utf8");
+      const pinAfterMultilineHeader = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(pinAfterMultilineHeader.tierSelected).toBe(false);
+      expect(fetchForPins).not.toHaveBeenCalled();
+
+      // Escaped triple quotes inside a multiline basic string do not prematurely end the string.
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), 'developer_instructions = """\nExample: \\"""\n[Review checklist]\n"""\nmodel = "gpt-5.4"\n', "utf8");
+      const escapedTripleQuotePin = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: fetchForPins,
+        logger: () => {},
+      });
+      expect(escapedTripleQuotePin.tierSelected).toBe(false);
+      expect(escapedTripleQuotePin.args).toEqual(["exec"]);
+      expect(fetchForPins).not.toHaveBeenCalled();
+
+      fs.writeFileSync(path.join(tmpDir, "config.toml"), 'developer_instructions = """\nmodel = "fake-model"\n"""\n', "utf8");
+      const fakeModelInString = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null, tier: "standard", selection_source: "tier_fallback" }),
+        }),
+        logger: () => {},
+      });
+      expect(fakeModelInString.tierSelected).toBe(true);
+      expect(fakeModelInString.resolvedModel).toBe("gpt-5.6-luna");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips POST /select-model when engine.model-catalog is false", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-catalog-false-"));
+    try {
+      const fetchImpl = vi.fn();
+      const result = await resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_MODEL_CATALOG: "false", GH_AW_MODEL_AGENT_CODEX: "auto", GH_AW_TMP_DIR: tmpDir },
+        reflectData: selectorReflect,
+        codexHome: tmpDir,
+        fetchImpl,
+        logger: () => {},
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(result.resolvedModel).toBe("auto");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

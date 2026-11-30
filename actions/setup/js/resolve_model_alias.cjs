@@ -33,7 +33,7 @@ const MODEL_PROVIDER_PREFIXES = Object.freeze({
 class ModelAliasResolutionError extends Error {
   /**
    * @param {string} configuredModel
-   * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint"} [reason]
+   * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} [reason]
    * @param {{ provider?: string }} [options] The Copilot integration sentence appears only
    *   when the provider is Copilot or unknown.
    */
@@ -41,13 +41,15 @@ class ModelAliasResolutionError extends Error {
     const provider = canonicalModelProvider(options.provider || "");
     const copilot = !provider || provider === "copilot";
     super(
-      reason === "unsupported_endpoint"
-        ? `The requested model cannot be used by this engine: '${configuredModel}' does not support the endpoint the engine calls in the workflow's live model catalog. Select a model offered to this workflow for that endpoint.`
-        : reason === "model_unavailable"
-          ? copilot
-            ? `The requested model is not supported: '${configuredModel}' is not available in the workflow's live model catalog. For Copilot, availability also depends on the agentic-workflows integration, not just organization policy. Select a model offered to this workflow; enabling a missing model for that integration requires Copilot API support.`
-            : `The requested model is not supported: '${configuredModel}' is not available in the workflow's live model catalog. Select a model offered to this workflow.`
-          : `model-catalog retrieval prevented alias resolution for '${configuredModel}'`
+      reason === "no_eligible_candidate"
+        ? `No eligible model is available for automatic selection ('${configuredModel || "auto"}') under the workflow's endpoint, reasoning-effort, and model policy constraints. Select an available compatible model, or adjust the workflow's reasoning-effort and model-policy constraints.`
+        : reason === "unsupported_endpoint"
+          ? `The requested model cannot be used by this engine: '${configuredModel}' does not support the endpoint the engine calls in the workflow's live model catalog. Select a model offered to this workflow for that endpoint.`
+          : reason === "model_unavailable"
+            ? copilot
+              ? `The requested model is not supported: '${configuredModel}' is not available in the workflow's live model catalog. For Copilot, availability also depends on the agentic-workflows integration, not just organization policy. Select a model offered to this workflow; enabling a missing model for that integration requires Copilot API support.`
+              : `The requested model is not supported: '${configuredModel}' is not available in the workflow's live model catalog. Select a model offered to this workflow.`
+            : `model-catalog retrieval prevented alias resolution for '${configuredModel}'`
     );
     this.name = "ModelAliasResolutionError";
     this.configuredModel = configuredModel;

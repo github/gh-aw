@@ -3,21 +3,30 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPiSDK, resolvePiPackageFile, preparePiRuntime, nativePiProvider } = require("./pi_runtime.cjs");
+const { findPiDoubleDash, loadPiSDK, resolvePiPackageFile, preparePiRuntime, nativePiProvider, PI_VALUE_FLAGS } = require("./pi_runtime.cjs");
 const { skillArgs } = require("./pi_workflow_skills.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 
 /** @param {string[]} args @returns {string[]} */
 function rpcArgs(args) {
+  const stopIndex = findPiDoubleDash(args);
+  const limit = stopIndex >= 0 ? stopIndex : args.length;
   const result = [];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--print") continue;
-    if (args[i] === "--mode") {
-      i++;
+  for (let i = 0; i < limit; i++) {
+    const arg = args[i];
+    if (arg === "--print" || arg === "-p") continue;
+    if (arg === "--mode") {
+      if (i + 1 < limit && !args[i + 1].startsWith("-")) i++;
       continue;
     }
-    result.push(args[i]);
+    if (arg.startsWith("--mode=")) continue;
+    if (PI_VALUE_FLAGS.has(arg) && i + 1 < limit) {
+      result.push(arg, args[++i]);
+      continue;
+    }
+    result.push(arg);
   }
+  if (stopIndex >= 0) result.push(...args.slice(stopIndex));
   return result;
 }
 
@@ -37,25 +46,51 @@ async function main(options = {}) {
   const slash = configuredModel.indexOf("/");
   const provider = process.env.GH_AW_PI_NATIVE_PROVIDER || nativePiProvider(slash >= 0 ? configuredModel.slice(0, slash) : "copilot");
   const modelId = slash >= 0 ? configuredModel.slice(slash + 1) : configuredModel;
-  const model = fs.existsSync(path.join(agentDir, "models.json")) ? `aw-gateway/${modelId}` : `${provider}/${modelId}`;
+  const hasGatewayModels = fs.existsSync(path.join(agentDir, "models.json"));
+  const model = hasGatewayModels ? `aw-gateway/${modelId}` : `${provider}/${modelId}`;
   const args = rpcArgs(JSON.parse(process.env.GH_AW_PI_ARGS || '["--no-session","--no-approve"]'));
   if (durableSession) {
-    const ephemeral = args.indexOf("--no-session");
+    const dashIndex = findPiDoubleDash(args);
+    const optionEnd = dashIndex >= 0 ? dashIndex : args.length;
+    const ephemeral = args.slice(0, optionEnd).indexOf("--no-session");
     if (ephemeral >= 0) args.splice(ephemeral, 1);
-    if (!args.includes("--session")) args.push("--session-dir", durableSession.directory, "--session", durableSession.file);
-  }
-  if (routingSelection) {
-    for (let i = args.length - 1; i >= 0; i--) {
-      if (args[i] === "--model") args.splice(i, 2);
-      else if (args[i].startsWith("--model=")) args.splice(i, 1);
+    const updatedDash = findPiDoubleDash(args);
+    const insertAt = updatedDash >= 0 ? updatedDash : args.length;
+    if (!args.slice(0, insertAt).includes("--session")) {
+      args.splice(insertAt, 0, "--session-dir", durableSession.directory, "--session", durableSession.file);
     }
   }
-  args.push(...skillArgs(skillPaths));
+  const stopIndex = findPiDoubleDash(args);
+  const limit = stopIndex >= 0 ? stopIndex : args.length;
+  const stripGatewayOverrides = Boolean(routingSelection || (configuredModel && hasGatewayModels));
+  /** @type {string[]} */
+  const normalizedArgs = [];
+  for (let i = 0; i < limit; i++) {
+    const arg = args[i];
+    if (stripGatewayOverrides && (arg === "--model" || arg === "-m" || arg === "--provider") && i + 1 < limit) {
+      i++;
+      continue;
+    }
+    if (stripGatewayOverrides && (arg.startsWith("--model=") || arg.startsWith("-m=") || arg.startsWith("--provider="))) {
+      continue;
+    }
+    if (arg.startsWith("--thinking=")) {
+      normalizedArgs.push("--thinking", arg.slice("--thinking=".length));
+      continue;
+    }
+    if (PI_VALUE_FLAGS.has(arg) && i + 1 < limit) {
+      normalizedArgs.push(arg, args[++i]);
+      continue;
+    }
+    normalizedArgs.push(arg);
+  }
+  const managedArgs = [...skillArgs(skillPaths)];
   const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
-  for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs", "pi_subagent_extension.cjs"]) args.push("--extension", path.join(actionsDir, file));
-  for (const builtin of ["mcp", "codemode", "tool-search"]) args.push("--extension", `builtin:${builtin}`);
-  if (process.env.GH_AW_PI_SYSTEM_PROMPT) args.push("--append-system-prompt", process.env.GH_AW_PI_SYSTEM_PROMPT);
-  const client = new sdk.RpcClient({ cliPath: options.cliPath || resolvePiPackageFile("dist/bundle/cli.js"), cwd, args, ...(configuredModel ? { model } : {}) });
+  for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs", "pi_subagent_extension.cjs"]) managedArgs.push("--extension", path.join(actionsDir, file));
+  for (const builtin of ["mcp", "codemode", "tool-search"]) managedArgs.push("--extension", `builtin:${builtin}`);
+  if (process.env.GH_AW_PI_SYSTEM_PROMPT) managedArgs.push("--append-system-prompt", process.env.GH_AW_PI_SYSTEM_PROMPT);
+  const finalArgs = [...normalizedArgs, ...managedArgs, ...(stopIndex >= 0 ? args.slice(stopIndex) : [])];
+  const client = new sdk.RpcClient({ cliPath: options.cliPath || resolvePiPackageFile("dist/bundle/cli.js"), cwd, args: finalArgs, ...(configuredModel ? { model } : {}) });
   let settled = false;
   let terminalFailure = false;
   const unsubscribe = client.onEvent(event => {

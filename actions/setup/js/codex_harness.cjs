@@ -68,11 +68,21 @@ const { resolveRetryConfig } = require("./harness_retry_config.cjs");
 const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { hasAttemptTerminalSafeOutput } = require("./harness_safe_outputs.cjs");
 const { resolveHarnessPromptFileArgs } = require("./harness_prompt_input.cjs");
-const { applyModelFallback, injectModelFlagAfterExec, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
-const { resolveEngineModel } = require("./resolve_model_alias.cjs");
+const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
+const { loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
 const { applyCodexSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
-const { resolveAWFModelRoutingSelection, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingPolicy, getAWFModelRoutingFailureCode, resolveAWFRoutingProvider } = require("./awf_model_routing.cjs");
+const {
+  resolveAWFModelRoutingSelection,
+  mapAWFRoutingEffort,
+  recordAWFModelRoutingOutcome,
+  getAWFModelRoutingPolicy,
+  getAWFModelRoutingFailureCode,
+  resolveAWFRoutingProvider,
+  canUseAWFMainModelSelector,
+  parseAutomaticModelSelector,
+  selectModelFromAWF,
+} = require("./awf_model_routing.cjs");
 const CODEX_ROUTING_POLICY = getAWFModelRoutingPolicy("codex");
 
 // Pattern to detect OpenAI rate-limit errors.
@@ -477,6 +487,265 @@ function applyCodexRoutingEffort(args, effort) {
   const execIndex = args.indexOf("exec");
   const index = execIndex < 0 ? args.length : execIndex + 1;
   return [...args.slice(0, index), "-c", `model_reasoning_effort="${effort}"`, ...args.slice(index)];
+}
+
+/**
+ * Find the index of an unescaped closing TOML triple-quote delimiter (`"""` or `'''`).
+ * Basic strings (`"""`) respect backslash escapes; literal strings (`'''`) have no escapes.
+ * @param {string} text
+ * @param {'"""' | "'''"} delimiter
+ * @param {number} [startIndex]
+ * @returns {number}
+ */
+function findUnescapedTomlTripleQuote(text, delimiter, startIndex = 0) {
+  const basic = delimiter === '"""';
+  for (let i = startIndex; i <= text.length - 3; i++) {
+    if (basic && text[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (text.startsWith(delimiter, i)) return i;
+  }
+  return -1;
+}
+
+/**
+ * Parse a single-line or multiline TOML string value (basic, literal, triple-quoted, or bare token),
+ * ignoring trailing `#` comments outside quotes.
+ * @param {string} rawValue
+ * @returns {string}
+ */
+function parseTomlScalarString(rawValue) {
+  const trimmed = String(rawValue || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith('"""')) {
+    const match = /^"""\r?\n?([\s\S]*?)"""(?:\s*(?:#.*)?)?$/.exec(trimmed);
+    if (!match) return "";
+    try {
+      return JSON.parse(`"${match[1].replace(/\r?\n/g, "\\n").replace(/(?<!\\)"/g, '\\"')}"`).trim();
+    } catch {
+      return match[1].trim();
+    }
+  }
+  if (trimmed.startsWith("'''")) {
+    const match = /^'''\r?\n?([\s\S]*?)'''(?:\s*(?:#.*)?)?$/.exec(trimmed);
+    return match ? match[1].trim() : "";
+  }
+  if (trimmed.startsWith('"')) {
+    const match = /^"((?:\\.|[^"\\])*)"(?:\s*(?:#.*)?)?$/.exec(trimmed);
+    if (!match) return "";
+    try {
+      return JSON.parse(`"${match[1]}"`).trim();
+    } catch {
+      return match[1].trim();
+    }
+  }
+  if (trimmed.startsWith("'")) {
+    const match = /^'([^']*)'(?:\s*(?:#.*)?)?$/.exec(trimmed);
+    return match ? match[1].trim() : "";
+  }
+  return trimmed.replace(/\s*#.*$/, "").trim();
+}
+
+/**
+ * Extract a `-c` / `--config` key=value assignment when the key matches `keyName`.
+ * @param {string} expression
+ * @param {string} keyName
+ * @returns {string | null}
+ */
+function parseCodexConfigOverride(expression, keyName) {
+  const match = new RegExp(`^${keyName}\\s*=\\s*(.+)$`).exec(String(expression || "").trim());
+  if (!match) return null;
+  return parseTomlScalarString(match[1]);
+}
+
+/**
+ * Extract top-level `model` and `model_reasoning_effort` overrides from Codex CLI args
+ * (`-m`/`--model`, `-c`/`--config model=...`, `-c`/`--config model_reasoning_effort=...`)
+ * and config.toml so concrete pins are preserved and runtime efforts feed POST /select-model.
+ * @param {string[]} args
+ * @param {string} [codexHome]
+ * @returns {{ hasCliModel: boolean, cliModel: string, hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string }}
+ */
+function extractCodexRuntimeOverrides(args, codexHome = "") {
+  let hasCliModel = false;
+  let cliModel = "";
+  let hasCliEffort = false;
+  let cliEffort = "";
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") break;
+    if ((arg === "--model" || arg === "-m") && i + 1 < args.length) {
+      hasCliModel = true;
+      cliModel = String(args[++i] || "").trim();
+      continue;
+    }
+    const prefix = modelFlagPrefix(arg);
+    if (prefix) {
+      hasCliModel = true;
+      cliModel = arg.slice(prefix.length).trim();
+      continue;
+    }
+    const configExpr = (arg === "-c" || arg === "--config") && i + 1 < args.length ? String(args[++i] || "") : arg.startsWith("--config=") ? arg.slice("--config=".length) : arg.startsWith("-c=") ? arg.slice("-c=".length) : "";
+    if (!configExpr) continue;
+    const configModel = parseCodexConfigOverride(configExpr, "model");
+    if (configModel !== null) {
+      hasCliModel = true;
+      cliModel = configModel;
+      continue;
+    }
+    const configEffort = parseCodexConfigOverride(configExpr, "model_reasoning_effort");
+    if (configEffort !== null) {
+      hasCliEffort = true;
+      cliEffort = configEffort;
+    }
+  }
+  let tomlModel = "";
+  let tomlEffort = "";
+  const configPath = codexHome ? path.join(codexHome, "config.toml") : "";
+  if (configPath && fs.existsSync(configPath)) {
+    try {
+      const raw = fs.readFileSync(configPath, "utf8");
+      // Walk top-level TOML keys while tracking multiline """ / ''' string boundaries so
+      // [headers] or key = value lines inside multiline strings are never misclassified.
+      const lines = raw.split(/\r?\n/);
+      /** @type {'"""' | "'''" | null} */
+      let multiline = null;
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        if (multiline) {
+          if (findUnescapedTomlTripleQuote(lines[i], multiline, 0) >= 0) multiline = null;
+          continue;
+        }
+        if (/^\[\[?(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]])+\]\]?\s*(?:#.*)?$/.test(trimmed)) break;
+        const assignment = /^((?:"(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_.\s-])+?)\s*=\s*(.*)$/.exec(trimmed);
+        if (!assignment) continue;
+        const rawKey = assignment[1].trim();
+        const keyName = rawKey.replace(/^["']|["']$/g, "");
+        let value = assignment[2];
+        /** @type {'"""' | "'''" | null} */
+        const delimiter = value.startsWith('"""') ? '"""' : value.startsWith("'''") ? "'''" : null;
+        if (delimiter && findUnescapedTomlTripleQuote(value, delimiter, 3) < 0) {
+          if (keyName === "model" || keyName === "model_reasoning_effort") {
+            while (i + 1 < lines.length) {
+              const nextLine = lines[++i];
+              value += "\n" + nextLine;
+              if (findUnescapedTomlTripleQuote(nextLine, delimiter, 0) >= 0) break;
+            }
+          } else {
+            multiline = delimiter;
+            continue;
+          }
+        }
+        if (keyName !== "model" && keyName !== "model_reasoning_effort") continue;
+        const parsed = parseTomlScalarString(value);
+        if (!parsed) continue;
+        if (keyName === "model") tomlModel = parsed;
+        else tomlEffort = parsed;
+      }
+    } catch {
+      // Ignore unreadable TOML; downstream validation handles config errors.
+    }
+  }
+  return { hasCliModel, cliModel, hasCliEffort, cliEffort, tomlModel, tomlEffort };
+}
+
+/**
+ * Replace an automatic `-m` / `--model` / `-c model=...` flag in place with the concrete wire model.
+ * @param {string[]} args
+ * @param {string} wireModel
+ * @returns {string[]}
+ */
+function replaceCodexModelArgInPlace(args, wireModel) {
+  const updated = [...args];
+  for (let i = 0; i < updated.length; i++) {
+    const arg = updated[i];
+    if (arg === "--") break;
+    if ((arg === "--model" || arg === "-m") && i + 1 < updated.length) {
+      updated[++i] = wireModel;
+      continue;
+    }
+    const prefix = modelFlagPrefix(arg);
+    if (prefix) {
+      updated[i] = `${prefix}${wireModel}`;
+      continue;
+    }
+    if ((arg === "-c" || arg === "--config") && i + 1 < updated.length && parseCodexConfigOverride(updated[i + 1], "model") !== null) {
+      updated[++i] = `model=${JSON.stringify(wireModel)}`;
+    } else if (arg.startsWith("--config=") && parseCodexConfigOverride(arg.slice("--config=".length), "model") !== null) {
+      updated[i] = `--config=model=${JSON.stringify(wireModel)}`;
+    } else if (arg.startsWith("-c=") && parseCodexConfigOverride(arg.slice("-c=".length), "model") !== null) {
+      updated[i] = `-c=model=${JSON.stringify(wireModel)}`;
+    }
+  }
+  return updated;
+}
+
+/**
+ * Resolve Codex non-routed model selection: preserve concrete pins (env, CLI -m/--model/-c model=,
+ * TOML model, authored default alias), invoke AWF POST /select-model for automatic selection
+ * when sandboxed and advertised, and keep legacy alias/preserveAuto behind compatibility branches.
+ * @param {{
+ *   args: string[],
+ *   env?: NodeJS.ProcessEnv,
+ *   reflectData?: any,
+ *   codexHome?: string,
+ *   refetchReflectData?: () => Promise<any>,
+ *   fetchImpl?: typeof fetch,
+ *   logger?: (message: string) => void,
+ * }} options
+ * @returns {Promise<{ resolvedModel: string, args: string[], tierSelected: boolean }>}
+ */
+async function resolveCodexNonRoutedModelSelection(options) {
+  const env = options.env || process.env;
+  const logger = options.logger || log;
+  const provider = env.GH_AW_LLM_PROVIDER || "openai";
+  const codexModelEnvVar = getCodexModelEnvVar(env);
+  const envModel = codexModelEnvVar ? applyModelFallback(env, codexModelEnvVar, logger) : "";
+  const overrides = extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
+  const effectiveModel = overrides.hasCliModel ? overrides.cliModel : envModel || overrides.tomlModel || "";
+
+  if (canUseAWFMainModelSelector(options.reflectData, env)) {
+    const aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
+    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider });
+    if (autoMatch) {
+      if (effectiveModel) {
+        // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
+        normalizeCodexModel(effectiveModel, provider, { env, logger });
+      }
+      const effortOverride = overrides.cliEffort || overrides.tomlEffort || autoMatch.effortOverride || null;
+      const selected = await selectModelFromAWF({
+        engine: "codex",
+        provider,
+        effortOverride,
+        configuredModel: effectiveModel,
+        reflectData: options.reflectData,
+        env,
+        logger,
+        fetchImpl: options.fetchImpl,
+      });
+      if (selected.status === "selected") {
+        let nextArgs = overrides.hasCliModel ? replaceCodexModelArgInPlace(options.args, selected.selection.wire_model) : injectModelFlagAfterExec(options.args, selected.selection.wire_model);
+        if (!overrides.hasCliEffort && !overrides.tomlEffort && selected.mappedEffort) {
+          nextArgs = applyCodexRoutingEffort(nextArgs, selected.mappedEffort);
+        }
+        logger(`inference routing: mode=awf-tier-selector model=${selected.selection.wire_model} effort=${selected.selection.effort || "(unset)"} endpoint=${selected.selection.endpoint}`);
+        return { resolvedModel: selected.selection.wire_model, args: nextArgs, tierSelected: true };
+      }
+    }
+  }
+
+  const resolvedModel = await resolveCodexConfiguredModel({
+    model: envModel,
+    provider,
+    reflectData: options.reflectData,
+    refetchReflectData: options.refetchReflectData,
+    env,
+    logger,
+  });
+  let nextArgs = normalizeCodexModelArgs(options.args, provider, { env, logger });
+  nextArgs = injectModelFlagAfterExec(nextArgs, resolvedModel);
+  return { resolvedModel, args: nextArgs, tierSelected: false };
 }
 
 /**
@@ -955,7 +1224,6 @@ async function main() {
   }
 
   const codexModelEnvVar = getCodexModelEnvVar(process.env);
-  const modelOptions = { env: process.env, logger: log };
   const modelRoutingRequired = process.env.GH_AW_MODEL_ROUTING === "1";
   /** @type {any} */
   let reflectData = null;
@@ -987,25 +1255,25 @@ async function main() {
     log(`inference routing: mode=awf-routed model=${resolvedModel} effort=${result.selection.effort || "(unset)"} endpoint=${result.selection.endpoint}${endpointOverride}`);
   } else {
     try {
-      resolvedModel = await resolveCodexConfiguredModel({
-        model: codexModelEnvVar ? applyModelFallback(process.env, codexModelEnvVar, log) : "",
-        provider: process.env.GH_AW_LLM_PROVIDER || "openai",
+      const nonRouted = await resolveCodexNonRoutedModelSelection({
+        args: resolvedArgs,
+        env: process.env,
         reflectData,
+        codexHome: process.env.CODEX_HOME || "",
         refetchReflectData: async () => {
           if (process.env.AWF_REFLECT_ENABLED !== "1") return null;
           const refreshed = await fetchAWFReflect({ logger: log });
           return refreshed.ok && refreshed.reflectData ? refreshed.reflectData : null;
         },
-        env: process.env,
         logger: log,
       });
+      resolvedModel = nonRouted.resolvedModel;
+      resolvedArgs = nonRouted.args;
     } catch (err) {
       log(`fatal: ${getErrorMessage(err)}`);
       process.exit(1);
       return;
     }
-    resolvedArgs = normalizeCodexModelArgs(resolvedArgs, process.env.GH_AW_LLM_PROVIDER || "openai", modelOptions);
-    resolvedArgs = injectModelFlagAfterExec(resolvedArgs, resolvedModel);
   }
   if (codexModelEnvVar && resolvedModel) {
     process.env[codexModelEnvVar] = resolvedModel;
@@ -1368,6 +1636,9 @@ if (typeof module !== "undefined" && module.exports) {
     buildMissingToolPermissionIssuePayload,
     emitMissingToolPermissionIssue,
     buildCodexChildEnv,
+    extractCodexRuntimeOverrides,
+    replaceCodexModelArgInPlace,
+    resolveCodexNonRoutedModelSelection,
     resolveCodexConfiguredModel,
     resolveSafeCodexConfigPath,
     hasCodexOIDCProxy,

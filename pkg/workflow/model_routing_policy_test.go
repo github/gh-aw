@@ -269,6 +269,43 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 		}
 	})
 
+	t.Run("copilot SDK native anthropic and pi static model api narrow endpoints", func(t *testing.T) {
+		sdkAnthropic := routedPolicyWorkflowData("copilot", "", nil, nil, nil)
+		sdkAnthropic.EngineConfig.CopilotSDK = true
+		sdkAnthropic.EngineConfig.LLMProvider = LLMProviderAnthropic
+		require.Equal(t, []string{"/v1/messages"}, modelRoutingEngineEndpointsForWorkflow("copilot", sdkAnthropic))
+
+		for _, tc := range []struct {
+			api  string
+			want []string
+		}{
+			{api: "anthropic-messages", want: []string{"/v1/messages"}},
+			{api: "openai-responses", want: []string{"/responses"}},
+			{api: "openai-completions", want: []string{"/chat/completions"}},
+		} {
+			t.Run("pi "+tc.api, func(t *testing.T) {
+				piData := routedPolicyWorkflowData("pi", "", nil, nil, nil)
+				piData.EngineConfig.Config = `{"model":{"api":"` + tc.api + `"}}`
+				routing := buildRoutedAPIProxyConfig(t, "pi", piData)["routing"].(map[string]any)
+				require.Equal(t, anySlice(tc.want), routing["endpoints"])
+			})
+		}
+	})
+
+	t.Run("engine.model-catalog false omits apiProxy.models", func(t *testing.T) {
+		data := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
+			ModelMappings:      BuiltinModelAliases(),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		require.NoError(t, err)
+		var cfg map[string]any
+		require.NoError(t, json.Unmarshal([]byte(configJSON), &cfg))
+		apiProxy := cfg["apiProxy"].(map[string]any)
+		require.NotContains(t, apiProxy, "models")
+	})
+
 	t.Run("omits endpoints on older AWF pins across all engines", func(t *testing.T) {
 		for _, engine := range []string{"copilot", "claude", "codex", "pi"} {
 			t.Run(engine, func(t *testing.T) {
@@ -350,6 +387,25 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 			}
 		})
 	}
+	t.Run("pi 1.0 to 1.2 excludes max from supportedEfforts", func(t *testing.T) {
+		for _, tc := range []struct {
+			version string
+			want    []string
+		}{
+			{version: "1.0.0", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "1.2.9", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "${{ inputs.pi_version }}", want: []string{"none", "minimal", "low", "medium", "high", "xhigh"}},
+			{version: "1.3.0", want: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		} {
+			t.Run(tc.version, func(t *testing.T) {
+				data := routedPolicyWorkflowData("pi", "", nil, nil, nil)
+				data.EngineConfig.Version = tc.version
+				routing := buildRoutedAPIProxyConfig(t, "pi", data)["routing"].(map[string]any)
+				require.Equal(t, anySlice(tc.want), routing["supportedEfforts"])
+			})
+		}
+	})
+
 	require.Nil(t, modelRoutingEngineSupportedEfforts("custom"))
 	require.False(t, apiProxySupportsRoutingEfforts(nil))
 }

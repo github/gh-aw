@@ -2273,3 +2273,88 @@ describe("Claude sub-agent models before spawn (github/gh-aw#70667)", () => {
     expect(result.stderr).not.toContain("sub-agent");
   });
 });
+
+describe("Claude non-routed AWF POST /select-model tier selection", () => {
+  const selectorReflect = {
+    endpoints: [{ provider: "copilot", configured: true, models_url: "http://api-proxy:10002/models", models: ["claude-sonnet-5"] }],
+    model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot", "anthropic"] },
+  };
+
+  it("calls POST /select-model for sandboxed Claude with omitted model or auto and clears effort when null", async () => {
+    const tmpDir = makeHarnessTempDir("claude-select-model-");
+    try {
+      const requests = [];
+      const childEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: tmpDir, CLAUDE_CODE_EFFORT_LEVEL: "" }, () => {}, {
+        fetchImpl: async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body || "{}")));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+      });
+      expect(requests).toEqual([{ provider: "copilot", endpoints: ["/v1/messages"], candidate_models: ["claude-*"], supported_efforts: ["low", "medium", "high", "xhigh", "max"] }]);
+      expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+      expect(childEnv.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+
+      // Explicit user-supplied CLAUDE_CODE_EFFORT_LEVEL is preserved when AWF returns effort: null.
+      const preservedEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: tmpDir, CLAUDE_CODE_EFFORT_LEVEL: "high" }, () => {}, {
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard", selection_source: "tier_fallback" }),
+        }),
+      });
+      expect(preservedEnv.CLAUDE_CODE_EFFORT_LEVEL).toBe("high");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("forwards runtime CLI --effort override as effort_override without overwriting CLAUDE_CODE_EFFORT_LEVEL", async () => {
+    const tmpDir = makeHarnessTempDir("claude-select-effort-");
+    try {
+      let body = null;
+      const childEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        cliEffort: "high",
+        fetchImpl: async (_url, init) => {
+          body = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "high", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+      });
+      expect(body.effort_override).toBe("high");
+      expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+      expect(childEnv.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips POST /select-model and resolveClaudeAutoModel when engine.model-catalog is false", async () => {
+    const tmpDir = makeHarnessTempDir("claude-catalog-false-");
+    try {
+      const fetchImpl = vi.fn();
+      const childEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_MODEL_CATALOG: "false", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {}, { fetchImpl });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(childEnv.ANTHROPIC_MODEL).toBe("auto");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to resolveClaudeAutoModel compatibility when /reflect omits model_selector", async () => {
+    const tmpDir = makeHarnessTempDir("claude-compat-");
+    try {
+      const oldReflect = { endpoints: selectorReflect.endpoints };
+      const childEnv = await buildClaudeChildEnv(oldReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {});
+      expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
