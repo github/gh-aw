@@ -17,7 +17,7 @@ For the full self-hosted runner reference (including `runs-on` formats, framewor
 
 ## Prerequisites
 
-You need a Kubernetes cluster, `helm` and `kubectl`, and runner registration credentials (a GitHub PAT or GitHub App). The runner needs working Docker and Compose access, Node.js for framework scripts, and separate Copilot inference credentials and policy authorization. See [component prerequisites](/gh-aw/reference/enterprise-configuration/#component-versions-and-validation-evidence). The example commands do not pin or certify a chart version; validate and pin the chart, runner image, and pod configuration yourself.
+You need a Kubernetes cluster, `helm` and `kubectl`, and runner registration credentials (a GitHub PAT or GitHub App). The runner needs working Docker and Compose access and Node.js for framework scripts; Copilot access separately requires applicable licensing, inference credentials, and policy authorization. See [component prerequisites](/gh-aw/reference/enterprise-configuration/#component-versions-and-validation-evidence). The example commands do not pin or certify a chart version; validate and pin the chart, runner image, and pod configuration yourself.
 
 > [!IMPORTANT]
 > DinD (`containerMode.type="dind"`) is required for this gh-aw ARC execution path. Kubernetes mode (`containerMode.type="kubernetes"`) without a Docker daemon does not satisfy this setup.
