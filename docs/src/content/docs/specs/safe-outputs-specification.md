@@ -767,10 +767,10 @@ Implementations MUST execute validation steps in this exact sequence for all saf
 - On failure: Reject with E008 (SANITIZATION_FAILED) if unsafe content cannot be sanitized
 - Output: Sanitized operation data
 
-**Stage 4: Domain Filtering (CONDITIONAL)**
+**Stage 4: Domain Filtering**
 
-- Input: All URLs in markdown links and images
-- Check: Validate against `allowed-domains` if configured
+- Input: URL candidates in sanitized content, subject to the configured URL policy
+- Check: Validate against the effective domain allowlist (see GP3)
 - Transform: Redact unauthorized URLs
 - Output: Domain-filtered operation data
 
@@ -1332,56 +1332,30 @@ The effective value of `safe-outputs.steer` is resolved after imported workflow 
 
 **Syntax**: `allowed-domains: [<domain-pattern>, ...]`
 
-**Default**: `[]` (empty array, no domain filtering)
+**Default**: No additional domains. This does not disable filtering.
 
-**Semantics**: Specifies allowlist of domains permitted in URLs within safe output content. When non-empty, URLs to non-allowlisted domains are redacted during sanitization.
+The compiler MUST union expanded `allowed-domains` entries with the effective
+network, tool, runtime, and sanitization-default domain sets and pass the result
+to the sanitizer. Recognized ecosystem identifiers expand to their domain sets.
+GitHub server and API context URLs also contribute hostnames at runtime. The
+same setting applies to incoming text sanitization and safe-output content.
 
-**Domain Pattern Formats**:
-
-1. **Plain domain**: `github.com`, `api.example.com`
-   - Matches exact domain only
-   - Case-insensitive matching
-
-2. **Wildcard subdomain**: `*.github.io`, `*.example.com`
-   - Matches all subdomains (but not bare domain)
-   - `*.github.io` matches `user.github.io` but NOT `github.io`
-   - Case-insensitive matching
-
-3. **Protocol-specific**: `https://secure.example.com`
-   - Matches domain with specified protocol only
-   - `https://secure.example.com` allows HTTPS but blocks HTTP
-
-4. **Ecosystem identifier**: `node`, `python`, `defaults`
-   - Special identifiers for package ecosystems
-   - No domain validation performed
-
-**Pattern Validation**:
-
-Implementations MUST validate patterns at compilation time. Valid patterns match:
-
-```regex
-^(\*\.)?[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$
-```
-
-Or are recognized ecosystem identifiers (no dots, no `://`).
-
-**Redaction Behavior**:
-
-When URL domain does not match any allowlist pattern:
-
-1. Extract full URL from content
-2. Replace with `[URL redacted: unauthorized domain]`
-3. Preserve surrounding context
-4. Log redacted URL to `/tmp/gh-aw/safeoutputs/redacted-domains.log`
+Host comparison is case-insensitive. A plain domain matches itself and its
+subdomains; `*.example.com` also matches both `example.com` and its subdomains.
+At runtime, a nonempty `GH_AW_ALLOWED_DOMAINS` supplies the configured list;
+otherwise the sanitizer uses its built-in GitHub domain defaults. GitHub context
+hostnames are added in either case. Protocol filtering is separate from hostname
+matching. The runtime URL redaction contract is specified in
+[Transformation T3](#url-redaction).
 
 **Example Configuration**:
 
 ```yaml
 safe-outputs:
   allowed-domains:
-    - github.com        # Allow github.com only
-    - "*.github.io"     # Allow all *.github.io subdomains
-    - api.example.com   # Allow specific API domain
+    - github.com
+    - "*.github.io"
+    - api.example.com
 ```
 
 **Example Redaction**:
@@ -1398,7 +1372,7 @@ With `allowed-domains: [github.com, "*.github.io"]`, output:
 
 ```markdown
 See documentation at https://github.com/owner/repo
-Also check [URL redacted: unauthorized domain]
+Also check (malicious.example.com/redacted)
 Reference: https://docs.github.io/guide
 ```
 
@@ -1406,16 +1380,14 @@ Reference: https://docs.github.io/guide
 
 MUST satisfy:
 
-- Domain extraction handles all valid URL formats
-- Wildcard matching follows specified semantics
-- Case-insensitive comparison
-- Redaction preserves content structure
-- Redaction log created when domains filtered
+- URL candidates and allowlist entries follow the redaction contract in T3
+- Wildcard and case-insensitive matching follow the semantics above
+- Redaction preserves surrounding content and does not expose the URL payload
 
 MUST NOT:
 
-- Allow non-allowlisted domains when allowlist configured
-- Break valid URLs matching allowlist
+- Preserve disallowed destinations in regions covered by the URL policy
+- Alter allowed destinations except for credential removal and separator normalization
 - Lose content surrounding redacted URLs
 
 #### GP4: allowed-github-references
@@ -2377,7 +2349,7 @@ Test Case 3: Context Inclusion
 
 1. Unicode normalization
 2. Protocol filtering
-3. Domain filtering (if configured)
+3. Domain filtering under the configured URL policy
 4. Command neutralization
 5. Mention filtering
 6. Markdown safety
@@ -2576,28 +2548,65 @@ Requirements:
 
 **Transformation T2: Protocol Filtering**
 
-Allowed protocols:
+In regions covered by the URL policy, the sanitizer removes URL authority
+userinfo, redacts non-HTTPS `scheme://` URLs and the targeted single-colon
+schemes `data:`, `javascript:`, `vbscript:`, `about:`, `mailto:`, `tel:`, and
+`magnet:`, and normalizes encoded colons before protocol checks. HTTPS
+destinations remain subject to T3.
 
-- `http://`
-- `https://`
-- `mailto:`
+##### URL redaction
 
-Requirements:
+**Transformation T3: Domain Filtering**
 
-- Extract URLs via pattern matching
-- Check protocol against allowlist
-- Replace disallowed protocols: `[URL removed: unauthorized protocol]`
-- Malformed protocols: normalize or remove
+The default `allowed-only` policy MUST apply URL filtering to prose, inline code,
+and fenced code. `allowed-or-code-region` MUST apply it to non-code regions,
+but preserves URLs in inline and fenced code, including suggestion blocks.
+Other sanitization, including secret redaction, remains applicable to code.
 
-**Transformation T3: Domain Filtering** (when `allowed-domains` configured)
+In covered regions, implementations MUST filter HTTPS, protocol-relative, and
+scheme-less `www.` URL candidates, including Markdown links and images, HTML
+image sources, and bare autolinks. Protocol-relative candidates include
+recognized slash and backslash separator variants; separators inside an
+absolute URL path are not independent URL starts. Userinfo MUST be removed
+before authorization, using the actual host rather than the apparent host
+before `@`. Ignorable tab, CR, and LF in an authority MUST NOT enable host
+spoofing or cause a subsequent URL to escape inspection.
 
-Requirements:
+The comparison MUST use the parsed, case-normalized candidate hostname, including
+percent-encoded and internationalized hostnames. Configured non-IPv6 entries are
+trimmed and lowercased, not URL-decoded or IDNA-converted; authors must configure
+internationalized domains in their parsed ASCII form. Bracketed IPv6 literals MUST
+be compared in canonical form on both sides, including expanded and IPv4-mapped
+spellings. Ports do not change hostname authorization. Unparseable candidates
+and ambiguous backslashes in an authority MUST NOT be authorized as a trusted
+host. An allowed URL retains its original destination text except for userinfo
+removal or protocol-relative separator normalization.
 
-- Extract domain from each URL
-- Compare against allowed-domains list (case-insensitive)
-- Wildcard handling: `*.example.com` matches `sub.example.com` but NOT `example.com`
-- Replace non-allowed: `[URL redacted: unauthorized domain]`
-- Log redacted URLs to `/tmp/gh-aw/safeoutputs/redacted-domains.log`
+Disallowed destinations MUST lose their path, query, fragment, and credentials,
+and be replaced by a non-linking marker. A parseable host is represented as
+`(sanitized-host/redacted)`; invalid hosts use `(redacted)` or, for an
+unparseable protocol-relative candidate, `[redacted-url]`. The displayed host
+is sanitized and truncated, and a leading `www.` is neutralized to avoid a new
+autolink. Surrounding Markdown delimiters, adjacent URLs, labels, HTML
+attribute boundaries, and prose punctuation MUST remain available for
+independent processing; balanced parentheses in a URL path remain part of the
+destination. Allowed URLs and adjacent text MUST NOT be swallowed by a
+different URL's authority or redaction.
+
+For example, with only `github.com` allowed, `[image](https://[2001:db8::1]/p?secret=value)`
+becomes `[image]((2001db81/redacted))`; the path and query are not retained.
+An equivalent protocol-relative destination is subject to the same policy.
+
+The sanitizer collects redacted hostname or protocol tokens for its redacted-URL
+log; callers that write it use `/tmp/gh-aw/redacted-urls.log` by default. This
+log is not a record of URL paths, queries, or credentials.
+This content transformation is not network firewall enforcement or a guarantee
+that a permitted host, its redirects, or its content are trustworthy.
+
+Conformance evidence includes `actions/setup/js/sanitize_content.test.cjs` and
+`actions/setup/js/sanitize_content_url_boundaries.test.cjs`, covering IPv6
+canonicalization, userinfo, neighboring URLs, Markdown and HTML boundaries,
+and redaction markers.
 
 **Transformation T4: Command Neutralization**
 
@@ -2649,13 +2658,13 @@ Requirements:
 Test Case 1: Protocol Filtering
 
 - Input: `javascript:alert(1)`
-- Expected: `[URL removed: unauthorized protocol]`
+- Expected: `(redacted)`
 
 Test Case 2: Domain Filtering
 
 - Config: `allowed-domains: [github.com]`
 - Input: `https://github.com/x https://evil.com/y`
-- Expected: `https://github.com/x [URL redacted: unauthorized domain]`
+- Expected: `https://github.com/x (evil.com/redacted)`
 
 Test Case 3: Command Neutralization
 
@@ -7538,24 +7547,12 @@ Implementations MUST apply these transformations in order:
 - Remove all null bytes (`\0`, `\x00`) from strings
 - Rationale: Prevents string truncation attacks
 
-**S2: Markdown Link Validation**
+**S2–S3: URL validation for links and images**
 
-- Pattern: `[text](url)` and `<url>`
-- For each URL:
-  - Extract domain
-  - If `allowed-domains` is configured:
-    - Check domain against allowlist
-    - If not allowed: Replace with `[text]([URL redacted: unauthorized domain])`
-  - Log redacted URLs to `/tmp/gh-aw/safeoutputs/redacted-domains.log`
-
-**S3: Markdown Image Validation**
-
-- Pattern: `![alt](url)`
-- For each image URL:
-  - Extract domain
-  - If `allowed-domains` is configured:
-    - Check domain against allowlist
-    - If not allowed: Replace with `![alt]([Image URL redacted: unauthorized domain])`
+Link and image destinations, including HTML image sources, follow the
+[URL redaction contract](#url-redaction). Redaction removes the destination
+payload while preserving surrounding content; a downstream renderer MAY reject
+or replace an image whose destination has been redacted.
 
 **S4: HTML Tag Filtering** (Optional, depends on field type)
 

@@ -108,7 +108,9 @@ function persistCopilotModelSelection(env = process.env) {
     } else if (!selection.resolved_model || !selection.effective_model) {
       throw new Error("Invalid Copilot model selection models");
     }
-    if (selection.configured_model) info.requested_model ||= selection.configured_model;
+    // Only the pre-observation model can represent the original request.
+    const requestedModel = selection.configured_model || (!info.model_selection && typeof info.model === "string" ? validateModelIdentifier(splitModelIdentifier(info.model).base) : "");
+    if (requestedModel) info.requested_model ||= requestedModel;
     info.model = selection.effective_model;
     info.model_selection = selection;
     fs.mkdirSync(path.dirname(file), { recursive: true });

