@@ -2297,6 +2297,16 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       expect(requests).toEqual([{ provider: "copilot", endpoints: ["/v1/messages"], candidate_models: ["claude-*"], supported_efforts: ["low", "medium", "high", "xhigh", "max"] }]);
       expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
       expect(childEnv.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+
+      // Explicit user-supplied CLAUDE_CODE_EFFORT_LEVEL is preserved when AWF returns effort: null.
+      const preservedEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: tmpDir, CLAUDE_CODE_EFFORT_LEVEL: "high" }, () => {}, {
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard", selection_source: "tier_fallback" }),
+        }),
+      });
+      expect(preservedEnv.CLAUDE_CODE_EFFORT_LEVEL).toBe("high");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

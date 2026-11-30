@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 )
@@ -191,10 +192,14 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 	if config.Command != "" {
 		env["GH_AW_PI_COMMAND"] = config.Command
 	}
-	if config.Driver == "pi_rpc_driver.cjs" {
-		encoded, err := json.Marshal(e.buildPiArgs(data))
+	piArgs := e.buildPiArgs(data)
+	hasThinkingArg := slices.ContainsFunc(piArgs, func(arg string) bool {
+		return arg == "--thinking" || strings.HasPrefix(arg, "--thinking=")
+	})
+	if config.Driver == "pi_rpc_driver.cjs" || hasThinkingArg {
+		encoded, err := json.Marshal(piArgs)
 		if err != nil {
-			panic(fmt.Sprintf("BUG: cannot encode Pi RPC arguments: %v", err))
+			panic(fmt.Sprintf("BUG: cannot encode Pi arguments: %v", err))
 		}
 		env["GH_AW_PI_ARGS"] = string(encoded)
 	}

@@ -110,7 +110,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 	t.Run("authored models default alias is preserved instead of synthesizing auto", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:               "test-pi-authored-default-alias",
-			ModelMappings:      map[string][]string{"": {"copilot/claude-sonnet-5"}},
+			ModelMappings:      map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}},
 			EngineConfig:       &EngineConfig{ID: "pi"},
 			ParsedTools:        NewTools(map[string]any{}),
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
@@ -118,8 +118,52 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
-		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/claude-sonnet-5")
-		assert.NotContains(t, stepText, "copilot/auto")
+		assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
+		assert.NotContains(t, stepText, "GH_AW_PI_MODEL: copilot/auto")
+		assert.NotContains(t, stepText, "GH_AW_PI_MODEL: copilot/not-in-live-catalog")
+
+		// Compatibility paths (model-catalog: false or unsandboxed) keep the first authored default entry.
+		catalogFalse := &WorkflowData{
+			Name:               "test-pi-default-alias-no-catalog",
+			ModelMappings:      map[string][]string{"": {"copilot/gpt-4o"}},
+			EngineConfig:       &EngineConfig{ID: "pi", ModelCatalogDisabled: true},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(catalogFalse, "/tmp/gh-aw/agent-stdio.log")[0], "\n"), "GH_AW_PI_MODEL: copilot/gpt-4o")
+
+		// Built-in RPC driver also receives the resolved model file when models[""] is deferred.
+		rpcDefault := &WorkflowData{
+			Name:               "test-pi-default-alias-rpc",
+			ModelMappings:      map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}},
+			EngineConfig:       &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(rpcDefault, "/tmp/gh-aw/agent-stdio.log")[0], "\n"), `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
+	})
+
+	t.Run("CLI --thinking exports GH_AW_PI_ARGS for model setup and custom driver receives resolved model", func(t *testing.T) {
+		cliData := &WorkflowData{
+			Name:               "test-pi-cli-thinking",
+			Model:              "copilot/auto",
+			EngineConfig:       &EngineConfig{ID: "pi", Args: []string{"--thinking", "high"}},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		cliStep := strings.Join(NewPiEngine().GetExecutionSteps(cliData, "/tmp/gh-aw/agent-stdio.log")[0], "\n")
+		assert.Contains(t, cliStep, "GH_AW_PI_ARGS:")
+		assert.Contains(t, cliStep, "--thinking")
+
+		customDriverData := &WorkflowData{
+			Name:               "test-pi-custom-driver-auto",
+			Model:              "copilot/auto",
+			EngineConfig:       &EngineConfig{ID: "pi", Driver: "custom_pi_driver.cjs"},
+			ParsedTools:        NewTools(map[string]any{}),
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		customStep := strings.Join(NewPiEngine().GetExecutionSteps(customDriverData, "/tmp/gh-aw/agent-stdio.log")[0], "\n")
+		assert.Contains(t, customStep, `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
 	})
 }
 

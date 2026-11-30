@@ -1,7 +1,8 @@
 # ADR-82397: Use AWF Tier-Fallback Selector for Built-in Non-Routed Defaults and Auto
 
 **Date:** 2026-11-30
-**Status:** Draft
+**Status:** Accepted
+**Deciders:** rabeckett (PR author)
 **Pull Request:** [#82397](https://github.com/github/gh-aw/pull/82397)
 
 ## Context
@@ -25,7 +26,7 @@ Forces:
 
 Non-routed main-agent runs use AWF `POST /select-model` for automatic selection:
 
-1. **Selection trigger.** When `AWF_REFLECT_ENABLED` is active, `/reflect` advertises `/select-model`, the model catalog is enabled, and no concrete pin is present, an omitted `model` or unshadowed `auto` (`auto`, `copilot/auto`, `github-copilot/auto`, `auto?effort=...`) calls `/select-model`. The result (`effort`, `tier`, `selection_source: "tier_fallback"`) is recorded in `agent/model-resolution.json`.
+1. **Selection trigger.** When `AWF_REFLECT_ENABLED` is active, `/reflect` advertises `/select-model`, the model catalog is enabled, the run is in the main-agent phase, and no concrete pin is present, an omitted `model` or unshadowed `auto` (`auto`, `copilot/auto`, `github-copilot/auto`, `auto?effort=...`) calls `/select-model`. The result (`effort`, `tier`, `selection_source: "tier_fallback"`) is recorded in `agent/model-resolution.json`.
 2. **Concrete pins are preserved.** Environment variables, CLI flags (including `-m` and `-c model=`), Codex TOML `model`, and authored `models[""]` / `models.auto` bypass selection.
 3. **Shared static constraints.** Sandboxed Claude emits `AWF_REFLECT_ENABLED=1`, matching Copilot, Codex, and Pi. Static `endpoints` narrow Copilot SDK on native Anthropic and Pi with `engine.config.model.api`. Pi 1.0 to 1.2 excludes `max` from `supportedEfforts`.
 4. **Unlisted concrete pins.** When a concrete pin is absent from a complete `/reflect` catalogue and AWF has active recovery or `engine.fallback-models`, Copilot SDK and Pi hand off unambiguous bindings to AWF. Ambiguous bindings (for example, an unprefixed unknown model across multiple Copilot SDK providers) and Pi runs missing API metadata fail at launch.
@@ -49,5 +50,8 @@ Non-routed main-agent runs use AWF `POST /select-model` for automatic selection:
 
 - Sandboxed runs now depend on AWF v0.29.22+ `/select-model`. The legacy selection code stays in the tree until its compatibility branches are removed, so two selection paths remain.
 - Ambiguous Copilot SDK pins and Pi runs without API metadata now fail at launch instead of falling back silently. This is a user-visible behavior change.
-- Whether Claude Code sends an effort parameter when `CLAUDE_CODE_EFFORT_LEVEL` is unset is unverified in the PR evidence, so `allow_no_effort` handling for Claude-on-Copilot is unconfirmed.
-- The change recompiles 98 `.lock.yml` files, a wide generated-output diff to review.
+- Affected Claude and Pi workflow lock files are recompiled to carry `AWF_REFLECT_ENABLED=1` and Pi's runtime model handoff.
+
+---
+
+*This ADR was reviewed by the PR author.*

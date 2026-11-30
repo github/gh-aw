@@ -436,10 +436,18 @@ function getAWFModelSelectorURL(reflectData, reflectUrl = AWF_API_PROXY_REFLECT_
  * @returns {boolean}
  */
 function hasAWFModelRecovery(reflectData, provider, awfConfig = null) {
-  if (Array.isArray(awfConfig?.apiProxy?.fallbackModels) && awfConfig.apiProxy.fallbackModels.length > 0) {
-    return true;
-  }
   const adapter = canonicalSelectorProvider(provider);
+  const fallbackModels = awfConfig?.apiProxy?.fallbackModels;
+  if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
+    const matchesProvider = fallbackModels.some(entry => {
+      const value = String(entry || "").trim();
+      if (!value) return false;
+      const slash = value.indexOf("/");
+      if (slash <= 0) return true;
+      return !adapter || canonicalSelectorProvider(value.slice(0, slash)) === adapter;
+    });
+    if (matchesProvider) return true;
+  }
   const effectiveMap = reflectData?.model_fallback_effective;
   if (effectiveMap && typeof effectiveMap === "object" && !Array.isArray(effectiveMap) && adapter && Object.prototype.hasOwnProperty.call(effectiveMap, adapter)) {
     const effective = effectiveMap[adapter];
@@ -693,6 +701,9 @@ async function selectModelFromAWF(options) {
     logger(`model selector: incomplete selected response from POST ${url} (wire_model=${JSON.stringify(wireModel)}, endpoint=${JSON.stringify(endpoint)})`);
     recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: selectedProvider });
+  }
+  if (effort !== null && !constraints.supported_efforts.includes(effort)) {
+    throw new Error(`AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`);
   }
   const mapped = mapAWFRoutingEffort(options.engine, effort);
   if (mapped.error) {

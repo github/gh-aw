@@ -41,7 +41,18 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
 const { loadPiSDK, nativePiProvider, parsePiConfig, piSupportsMaxThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
-const { canonicalModelProvider, isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveEngineModel } = require("./resolve_model_alias.cjs");
+const {
+  buildProviderCatalog,
+  canonicalModelProvider,
+  filterAutomaticallySelectable,
+  isModelCatalogDisabled,
+  loadModelAliasMap,
+  ModelAliasResolutionError,
+  recordModelResolution,
+  resolveEngineModel,
+  resolveModelAlias,
+  splitModelIdentifier,
+} = require("./resolve_model_alias.cjs");
 const {
   PI_ROUTING_ENDPOINT_APIS,
   PI_API_ROUTING_ENDPOINTS,
@@ -53,6 +64,7 @@ const {
   getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
   canUseAWFMainModelSelector,
+  hasAuthoredDefaultAlias,
   hasAWFModelRecovery,
   parseAutomaticModelSelector,
   selectModelFromAWF,
@@ -447,7 +459,11 @@ async function main(options = {}) {
   const outputPath = process.env.GH_AW_PI_MODELS_JSON_PATH || path.join(agentDir, "models.json");
   const modelFile = process.env.GH_AW_PI_MODEL_FILE || "/tmp/gh-aw/pi-model";
 
-  if ((!modelId && !routingRequired) || !apiKeyEnvVar || !Number.isFinite(fallbackPort)) {
+  const catalogDisabled = isModelCatalogDisabled(process.env);
+  const initialAliasMap = !routingRequired && !catalogDisabled ? loadModelAliasMap({ envVar: "GH_AW_PI_MODEL_ALIASES" }) : null;
+  const hasDefaultAlias = !routingRequired && !modelId && hasAuthoredDefaultAlias(initialAliasMap);
+
+  if ((!modelId && !routingRequired && !hasDefaultAlias) || !apiKeyEnvVar || !Number.isFinite(fallbackPort)) {
     logger("fatal: missing required env vars (GH_AW_PI_MODEL or GH_AW_PI_MODEL_ID, GH_AW_PI_GATEWAY_SECRET_ENV, GH_AW_PI_GATEWAY_FALLBACK_PORT)");
     process.exitCode = 1;
     return;
@@ -491,63 +507,105 @@ async function main(options = {}) {
       return null;
     }
   };
-  const catalogDisabled = isModelCatalogDisabled(process.env);
   const configuredModelForResolution = routingRequired ? modelId : configuredModel || modelId;
   /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string } | null} */
   let tierSelection = null;
   let preAW2aLock = false;
   if (!routingRequired) {
     const aliasMap = catalogDisabled ? null : loadModelAliasMap({ reflectData, envVar: "GH_AW_PI_MODEL_ALIASES" });
-    const autoMatch = catalogDisabled ? null : parseAutomaticModelSelector(configuredModelForResolution, { aliasMap, engineProvider: provider });
-    // Pre-AW-2a locks (such as smoke-pi.lock.yml) run pi_runtime.cjs before pi_models_json.cjs
-    // and launch `pi --model aw-gateway/auto`, so settings.json already exists while pi-model does not.
-    preAW2aLock = Boolean(autoMatch) && fs.existsSync(path.join(agentDir, "settings.json")) && !fs.existsSync(modelFile);
-    if (!preAW2aLock && autoMatch && canUseAWFMainModelSelector(reflectData, process.env)) {
-      const cliThinking = extractPiCLIThinkingOverride(process.env);
-      const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
-      const effortOverride = cliThinking || settingsThinking || autoMatch.effortOverride || null;
-      const piSupportsMax = options.piSupportsMax !== undefined ? options.piSupportsMax : piSupportsMaxThinkingLevel();
-      const selected = await selectModelFromAWF({
-        engine: "pi",
-        provider: autoMatch.providerPrefix || provider,
-        piModelApi: overrides.api,
-        piSupportsMax,
-        effortOverride,
-        configuredModel: configuredModelForResolution,
-        reflectData,
-        logger,
-        fetchImpl: options.fetchSelectModel,
-      });
-      if (selected.status === "selected") {
-        modelId = selected.selection.wire_model;
-        tierSelection = {
-          wire_model: modelId,
-          mapped_effort: !cliThinking && !settingsThinking ? selected.mappedEffort : null,
-          endpoint: selected.selection.endpoint,
-        };
-      } else if (selected.status === "unsupported_provider" && autoMatch.providerPrefix === "openai") {
-        // Restore legacy concrete OpenAI default when AWF rejects a custom OpenAI-compatible target.
-        modelId = "gpt-5.4";
-        logger("model selector: OpenAI target is unsupported by /select-model; falling back to legacy default gpt-5.4");
+    if (!configuredModelForResolution && aliasMap && hasAuthoredDefaultAlias(aliasMap)) {
+      const defaultAliasMap = { ...aliasMap, __gh_aw_default__: aliasMap[""] };
+      // Resolve the full authored models[""] fallback list against the live catalog without invoking /select-model.
+      const resolveDefault = (/** @type {any} */ data) => {
+        const catalog = buildProviderCatalog({ reflectData: data, provider });
+        if (catalog.length === 0) return { resolved: null, reason: "catalog_unavailable" };
+        const selectableData = filterAutomaticallySelectable(data);
+        const wildcardCatalog = selectableData !== data ? buildProviderCatalog({ reflectData: selectableData, provider }) : catalog;
+        const resolved = resolveModelAlias("__gh_aw_default__", defaultAliasMap, catalog, { logger, wildcardCatalog });
+        return { resolved, reason: resolved ? null : "model_unavailable" };
+      };
+      let attempt = resolveDefault(reflectData);
+      if (!attempt.resolved) {
+        const refreshed = await refetchReflectData();
+        if (refreshed) {
+          reflectData = refreshed;
+          const retry = resolveDefault(reflectData);
+          attempt = attempt.reason === "model_unavailable" && !retry.resolved ? attempt : retry;
+        }
       }
-    }
-    if (!tierSelection && !(autoMatch && modelId === "gpt-5.4")) {
-      // Compatibility branch (concrete pins, shadowed aliases, engine.model-catalog: false,
-      // older AWF without /select-model, pre-AW-2a locks, or unsupported_provider).
-      const resolution = await resolveEngineModel({
-        engine: "pi",
-        role: "main",
-        configuredModel: configuredModelForResolution,
-        provider,
-        aliasMap,
-        reflectData,
-        refetchReflectData,
-        preserveAuto: true,
-        normalize: result => result.modelId,
-        logger,
-      });
-      if (resolution.reflectData) reflectData = resolution.reflectData;
-      modelId = resolution.engineModel;
+      if (!attempt.resolved) {
+        const defaultEntries = aliasMap[""];
+        const singlePin = defaultEntries.length === 1 ? String(defaultEntries[0] || "").trim() : "";
+        const singleParts = singlePin ? splitModelIdentifier(singlePin) : null;
+        const singleSlash = singleParts ? singleParts.base.indexOf("/") : -1;
+        const singleKey = singleParts ? (singleSlash >= 0 ? singleParts.base.slice(singleSlash + 1) : singleParts.base) : "";
+        const isConcretePin = Boolean(singleKey && !singleKey.includes("*") && !Object.prototype.hasOwnProperty.call(aliasMap, singleKey));
+        if (attempt.reason === "model_unavailable" && isConcretePin && singleParts) {
+          // Hand an unlisted single concrete default pin to the main-model recovery validator below.
+          modelId = singleKey + (singleParts.params.toString() ? `?${singleParts.params.toString()}` : "");
+        } else {
+          const cause = attempt.reason === "model_unavailable" ? "model_unavailable" : "catalog_unavailable";
+          recordModelResolution({ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: canonicalModelProvider(provider) || null, status: "failed", cause });
+          throw new ModelAliasResolutionError("", cause, { provider });
+        }
+      } else {
+        const parts = splitModelIdentifier(attempt.resolved);
+        const slash = parts.base.indexOf("/");
+        modelId = (slash >= 0 ? parts.base.slice(slash + 1) : parts.base) + (parts.params.toString() ? `?${parts.params.toString()}` : "");
+        recordModelResolution({ engine: "pi", role: "main", configured_model: "", resolved_model: modelId, provider: canonicalModelProvider(provider) || null, status: "resolved", cause: null });
+      }
+    } else {
+      const autoMatch = catalogDisabled ? null : parseAutomaticModelSelector(configuredModelForResolution, { aliasMap, engineProvider: provider });
+      // Pre-AW-2a locks (such as smoke-pi.lock.yml) run pi_runtime.cjs before pi_models_json.cjs
+      // and launch `pi --model aw-gateway/auto`, so settings.json already exists while pi-model does not.
+      preAW2aLock = Boolean(autoMatch) && fs.existsSync(path.join(agentDir, "settings.json")) && !fs.existsSync(modelFile);
+      if (!preAW2aLock && autoMatch && canUseAWFMainModelSelector(reflectData, process.env)) {
+        const cliThinking = extractPiCLIThinkingOverride(process.env);
+        const settingsThinking = typeof piConfig.settings?.defaultThinkingLevel === "string" ? piConfig.settings.defaultThinkingLevel.trim() : "";
+        const effortOverride = cliThinking || settingsThinking || autoMatch.effortOverride || null;
+        const piSupportsMax = options.piSupportsMax !== undefined ? options.piSupportsMax : piSupportsMaxThinkingLevel();
+        const selected = await selectModelFromAWF({
+          engine: "pi",
+          provider: autoMatch.providerPrefix || provider,
+          piModelApi: overrides.api,
+          piSupportsMax,
+          effortOverride,
+          configuredModel: configuredModelForResolution,
+          reflectData,
+          logger,
+          fetchImpl: options.fetchSelectModel,
+        });
+        if (selected.status === "selected") {
+          modelId = selected.selection.wire_model;
+          tierSelection = {
+            wire_model: modelId,
+            mapped_effort: !cliThinking && !settingsThinking ? selected.mappedEffort : null,
+            endpoint: selected.selection.endpoint,
+          };
+        } else if (selected.status === "unsupported_provider" && autoMatch.providerPrefix === "openai") {
+          // Restore legacy concrete OpenAI default when AWF rejects a custom OpenAI-compatible target.
+          modelId = "gpt-5.4";
+          logger("model selector: OpenAI target is unsupported by /select-model; falling back to legacy default gpt-5.4");
+        }
+      }
+      if (!tierSelection && !(autoMatch && modelId === "gpt-5.4")) {
+        // Compatibility branch (concrete pins, shadowed aliases, engine.model-catalog: false,
+        // older AWF without /select-model, pre-AW-2a locks, or unsupported_provider).
+        const resolution = await resolveEngineModel({
+          engine: "pi",
+          role: "main",
+          configuredModel: configuredModelForResolution,
+          provider,
+          aliasMap,
+          reflectData,
+          refetchReflectData,
+          preserveAuto: true,
+          normalize: result => result.modelId,
+          logger,
+        });
+        if (resolution.reflectData) reflectData = resolution.reflectData;
+        modelId = resolution.engineModel;
+      }
     }
   }
 
@@ -696,14 +754,18 @@ async function main(options = {}) {
   const modelsJSON = buildModelsJSON({ baseUrl, apiKeyEnvVar, modelId, api, provider, nativeProvider, contextWindow, metadata, models, logger });
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, modelsJSON, { encoding: "utf8", mode: 0o600 });
+  const selectionPath = path.join(agentDir, "model-routing-selection.json");
   if (routingSelection) {
-    fs.writeFileSync(path.join(agentDir, "model-routing-selection.json"), JSON.stringify(routingSelection), { encoding: "utf8", mode: 0o600 });
+    fs.writeFileSync(selectionPath, JSON.stringify(routingSelection), { encoding: "utf8", mode: 0o600 });
     const routingModelFile = process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE || "/tmp/gh-aw/pi-routing-model";
     fs.mkdirSync(path.dirname(routingModelFile), { recursive: true, mode: 0o700 });
     fs.writeFileSync(routingModelFile, modelId, { encoding: "utf8", mode: 0o600 });
   } else if (tierSelection) {
     fs.mkdirSync(agentDir, { recursive: true });
-    fs.writeFileSync(path.join(agentDir, "model-routing-selection.json"), JSON.stringify({ wire_model: tierSelection.wire_model, mapped_effort: tierSelection.mapped_effort }), { encoding: "utf8", mode: 0o600 });
+    fs.writeFileSync(selectionPath, JSON.stringify({ wire_model: tierSelection.wire_model, mapped_effort: tierSelection.mapped_effort }), { encoding: "utf8", mode: 0o600 });
+  } else {
+    // Clear any stale tier-selection effort from a prior run in a reused PI_CODING_AGENT_DIR.
+    fs.rmSync(selectionPath, { force: true });
   }
   logger(`wrote ${outputPath}`);
 }

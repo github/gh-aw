@@ -303,6 +303,9 @@ describe("AWF POST /select-model tier selector core", () => {
     expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: false, suppressed: true, suppression_reason: "copilot_standard_authoritative" } } }, "copilot")).toBe(false);
     expect(hasAWFModelRecovery({ model_fallback_effective: { copilot: { enabled: false, suppressed: false } } }, "copilot")).toBe(false);
     expect(hasAWFModelRecovery({}, "copilot", { apiProxy: { fallbackModels: ["gpt-5.6-luna"] } })).toBe(true);
+    // Provider-prefixed fallbackModels only authorize recovery for the matching provider.
+    expect(hasAWFModelRecovery({}, "copilot", { apiProxy: { fallbackModels: ["openai/gpt-5.6-luna"] } })).toBe(false);
+    expect(hasAWFModelRecovery({}, "openai", { apiProxy: { fallbackModels: ["openai/gpt-5.6-luna"] } })).toBe(true);
     expect(hasAWFModelRecovery({}, "copilot", {})).toBe(false);
   });
 
@@ -402,6 +405,22 @@ describe("AWF POST /select-model tier selector core", () => {
         cause: "no_eligible_candidate",
         selection_source: "tier_fallback",
       });
+
+      await expect(
+        selectModelFromAWF({
+          engine: "pi",
+          provider: "github",
+          piSupportsMax: false,
+          configuredModel: "copilot/auto",
+          reflectData: selectorReflect,
+          env: { GH_AW_TMP_DIR: tmpDir },
+          fetchImpl: async () => /** @type {any} */ ({
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "max", tier: "standard", selection_source: "tier_fallback" }),
+          }),
+        })
+      ).rejects.toThrow(/outside supported_efforts/);
 
       await expect(
         selectModelFromAWF({

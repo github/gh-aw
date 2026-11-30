@@ -490,7 +490,27 @@ function applyCodexRoutingEffort(args, effort) {
 }
 
 /**
- * Parse a single-line TOML string value (double-quoted, single-quoted literal, or bare token),
+ * Find the index of an unescaped closing TOML triple-quote delimiter (`"""` or `'''`).
+ * Basic strings (`"""`) respect backslash escapes; literal strings (`'''`) have no escapes.
+ * @param {string} text
+ * @param {'"""' | "'''"} delimiter
+ * @param {number} [startIndex]
+ * @returns {number}
+ */
+function findUnescapedTomlTripleQuote(text, delimiter, startIndex = 0) {
+  const basic = delimiter === '"""';
+  for (let i = startIndex; i <= text.length - 3; i++) {
+    if (basic && text[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (text.startsWith(delimiter, i)) return i;
+  }
+  return -1;
+}
+
+/**
+ * Parse a single-line or multiline TOML string value (basic, literal, triple-quoted, or bare token),
  * ignoring trailing `#` comments outside quotes.
  * @param {string} rawValue
  * @returns {string}
@@ -586,23 +606,41 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
   if (configPath && fs.existsSync(configPath)) {
     try {
       const raw = fs.readFileSync(configPath, "utf8");
-      // Only inspect top-level keys before the first [table] section.
-      const topSection = raw.split(/\r?\n\s*\[/)[0];
-      const topLines = topSection.split(/\r?\n/);
-      for (let i = 0; i < topLines.length; i++) {
-        const keyMatch = /^\s*(?:["'])?(model|model_reasoning_effort)(?:["'])?\s*=\s*(.+)$/.exec(topLines[i]);
-        if (!keyMatch) continue;
-        let value = keyMatch[2];
-        const tripleQuote = value.trimStart().startsWith('"""') ? '"""' : value.trimStart().startsWith("'''") ? "'''" : "";
-        if (tripleQuote) {
-          const afterOpen = value.indexOf(tripleQuote) + 3;
-          while (!value.slice(afterOpen).includes(tripleQuote) && i + 1 < topLines.length) {
-            value += "\n" + topLines[++i];
+      // Walk top-level TOML keys while tracking multiline """ / ''' string boundaries so
+      // [headers] or key = value lines inside multiline strings are never misclassified.
+      const lines = raw.split(/\r?\n/);
+      /** @type {'"""' | "'''" | null} */
+      let multiline = null;
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        if (multiline) {
+          if (findUnescapedTomlTripleQuote(lines[i], multiline, 0) >= 0) multiline = null;
+          continue;
+        }
+        if (/^\[\[?(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]])+\]\]?\s*(?:#.*)?$/.test(trimmed)) break;
+        const assignment = /^((?:"(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_.\s-])+?)\s*=\s*(.*)$/.exec(trimmed);
+        if (!assignment) continue;
+        const rawKey = assignment[1].trim();
+        const keyName = rawKey.replace(/^["']|["']$/g, "");
+        let value = assignment[2];
+        /** @type {'"""' | "'''" | null} */
+        const delimiter = value.startsWith('"""') ? '"""' : value.startsWith("'''") ? "'''" : null;
+        if (delimiter && findUnescapedTomlTripleQuote(value, delimiter, 3) < 0) {
+          if (keyName === "model" || keyName === "model_reasoning_effort") {
+            while (i + 1 < lines.length) {
+              const nextLine = lines[++i];
+              value += "\n" + nextLine;
+              if (findUnescapedTomlTripleQuote(nextLine, delimiter, 0) >= 0) break;
+            }
+          } else {
+            multiline = delimiter;
+            continue;
           }
         }
+        if (keyName !== "model" && keyName !== "model_reasoning_effort") continue;
         const parsed = parseTomlScalarString(value);
         if (!parsed) continue;
-        if (keyMatch[1] === "model") tomlModel = parsed;
+        if (keyName === "model") tomlModel = parsed;
         else tomlEffort = parsed;
       }
     } catch {

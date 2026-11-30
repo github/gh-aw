@@ -435,7 +435,8 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
         }
         const selectorProvider = copilotProvider ? "copilot" : provider;
-        const effortOverride = options.cliEffort || (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim() || autoMatch.effortOverride || null;
+        const envEffortOverride = (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
+        const effortOverride = options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
         const selected = await selectModelFromAWF({
           engine: "claude",
           provider: selectorProvider,
@@ -451,7 +452,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
           childEnv.ANTHROPIC_MODEL = selected.selection.wire_model;
           if (!options.cliEffort) {
             if (selected.mappedEffort) childEnv.CLAUDE_CODE_EFFORT_LEVEL = selected.mappedEffort;
-            else delete childEnv.CLAUDE_CODE_EFFORT_LEVEL;
+            else if (!envEffortOverride) delete childEnv.CLAUDE_CODE_EFFORT_LEVEL;
           }
           logger(`inference routing: mode=awf-tier-selector model=${selected.selection.wire_model} effort=${selected.selection.effort || "(unset)"} endpoint=${selected.selection.endpoint}`);
         }

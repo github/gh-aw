@@ -1,0 +1,15 @@
+{
+  "defaultTools": [
+    "+codemode",
+    "+tool_search"
+  ],
+  "sessionDir": "/tmp/gh-aw/agent/pi-sessions",
+  "enableInstallTelemetry": false,
+  "retry": {
+    "enabled": true,
+    "maxRetries": 2,
+    "baseDelayMs": 1000,
+    "maxAgentDelayMs": 30000
+  },
+  "defaultProjectTrust": "never"
+}

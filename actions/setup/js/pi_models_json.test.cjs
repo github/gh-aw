@@ -1491,5 +1491,40 @@ describe("pi_models_json.cjs", () => {
       const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
       expect(written.providers["aw-gateway"].api).toBe("openai-completions");
     });
+
+    it("resolves the full authored models[''] fallback list without invoking /select-model and clears stale selection", async () => {
+      const modelFile = path.join(tmpDir, "pi-model");
+      const staleSelection = path.join(tmpDir, "model-routing-selection.json");
+      fs.writeFileSync(staleSelection, JSON.stringify({ wire_model: "old-model", mapped_effort: "high" }), "utf8");
+      delete process.env.GH_AW_PI_MODEL;
+      delete process.env.GH_AW_PI_MODEL_ID;
+      process.env.GH_AW_PI_MODEL_FILE = modelFile;
+      process.env.GH_AW_PI_MODEL_ALIASES = JSON.stringify({ "": ["copilot/not-in-live-catalog", "copilot/gpt-4o"] });
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+
+      const fetchSelectModel = vi.fn();
+      await piModelsJson.main({
+        loadSDK,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-4o"] }],
+            model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+          },
+        }),
+        fetchSelectModel,
+      });
+
+      expect(fetchSelectModel).not.toHaveBeenCalled();
+      expect(fs.readFileSync(modelFile, "utf8")).toBe("gpt-4o");
+      expect(fs.existsSync(staleSelection)).toBe(false);
+    });
   });
 });

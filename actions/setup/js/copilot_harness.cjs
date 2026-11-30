@@ -838,10 +838,29 @@ function bindUnlistedCopilotSDKPin(options) {
     return { bound: null };
   }
 
-  // Carry an explicit wire API into non-Copilot non-Anthropic provider entries consumed by the SDK.
+  // Carry the pinned model's explicit or catalog-inferred wire API into non-Copilot non-Anthropic
+  // provider entries instead of inheriting another model's protocol from the reflected inventory.
   /** @type {"responses" | "completions" | null} */
-  const explicitWireApi = configuredWireApi === "responses" ? "responses" : configuredWireApi === "completions" ? "completions" : null;
-  const providers = !targetProvider.name.startsWith("copilot-") && targetProvider.type !== "anthropic" && explicitWireApi ? baseProviders.map(p => (p.name === targetProvider.name ? { ...p, wireApi: explicitWireApi } : p)) : baseProviders;
+  let resolvedWireApi = configuredWireApi === "responses" ? "responses" : configuredWireApi === "completions" ? "completions" : null;
+  if (!targetProvider.name.startsWith("copilot-") && targetProvider.type !== "anthropic" && !resolvedWireApi && !options.allowWithoutRecovery) {
+    // Require an exact provider-and-model catalog match (do not strip suffixes like -utility).
+    /** @type {any} */
+    const modelsCatalog = options.modelsJson;
+    const providerModels = modelsCatalog?.providers?.[targetReflectProvider]?.models;
+    const exactEntry = providerModels && Object.prototype.hasOwnProperty.call(providerModels, id) ? providerModels[id] : null;
+    const rawPinWire = String(exactEntry?.wire_api || exactEntry?.wireApi || "")
+      .trim()
+      .toLowerCase();
+    if (rawPinWire === "responses" || rawPinWire === "completions") {
+      resolvedWireApi = rawPinWire;
+    } else {
+      return {
+        bound: null,
+        ambiguityError: `Cannot determine wire API for unlisted ${targetReflectProvider} model '${configuredModel}'; set COPILOT_PROVIDER_WIRE_API explicitly.`,
+      };
+    }
+  }
+  const providers = !targetProvider.name.startsWith("copilot-") && targetProvider.type !== "anthropic" && resolvedWireApi ? baseProviders.map(p => (p.name === targetProvider.name ? { ...p, wireApi: resolvedWireApi } : p)) : baseProviders;
 
   const qualified = `${targetProvider.name}/${id}`;
   const hasEntry = baseModels.some(m => m.provider === targetProvider.name && m.id === id);

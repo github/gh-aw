@@ -93,6 +93,9 @@ func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
 		}
 	}
 	model := workflowData.Model
+	if model == "" && len(workflowData.ModelMappings[""]) > 0 {
+		model = workflowData.ModelMappings[""][0]
+	}
 	if !strings.Contains(model, "/") {
 		// No provider prefix — default to Copilot (backward compatibility).
 		return UniversalLLMBackendCopilot
@@ -320,14 +323,15 @@ func hasPiCustomAPITarget(data *WorkflowData) bool {
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
 func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
-	if workflowData.Model == "" {
+	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	if workflowData.Model == "" && !hasDeferredDefaultAlias {
 		withModel := *workflowData
 		if len(workflowData.ModelMappings[""]) > 0 {
-			// Respect an authored default model alias (models[""]) instead of synthesizing auto.
+			// On unsandboxed or model-catalog: false compatibility paths, keep the first authored default entry.
 			withModel.Model = workflowData.ModelMappings[""][0]
 		} else {
 			withModel.Model = "copilot/gpt-5.4"
-			modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
 			if isFirewallEnabled(workflowData) && !modelCatalogDisabled {
 				switch resolvePiBackend(workflowData) {
 				case UniversalLLMBackendCopilot:
@@ -355,7 +359,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string)
 
 	// Resolve backend and profile early so we can use them when building piArgs.
 	modelRouting := isModelRoutingEnabled(workflowData)
-	modelConfigured := workflowData.Model != "" && !modelRouting
+	modelConfigured := (workflowData.Model != "" || hasDeferredDefaultAlias) && !modelRouting
 	backend := resolvePiBackend(workflowData)
 	profile := piProviderProfile(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
@@ -455,7 +459,12 @@ func piModelIsAuto(workflowData *WorkflowData) bool {
 }
 
 func piModelRequiresRuntimeResolution(workflowData *WorkflowData) bool {
-	return workflowData != nil && (piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || hasExpressionMarker(workflowData.Model))
+	if workflowData == nil {
+		return false
+	}
+	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	return hasDeferredDefaultAlias || piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || hasExpressionMarker(workflowData.Model)
 }
 
 // GetErrorDetectionScriptId returns the host-runner script that detects agent errors,
@@ -508,6 +517,9 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	var piCommand string
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig.Driver)
+		if piModelsJSONSetup != "" && !isModelRoutingEnabled(workflowData) && piModelRequiresRuntimeResolution(workflowData) {
+			piCommand = `GH_AW_PI_MODEL="aw-gateway/$(cat ` + piResolvedModelFile + `)" ` + piCommand
+		}
 		piLog.Printf("Pi: using driver mode with driver=%s", workflowData.EngineConfig.Driver)
 	} else {
 		routingEnv := ""

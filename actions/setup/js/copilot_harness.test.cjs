@@ -6341,6 +6341,43 @@ describe("Copilot non-routed AWF POST /select-model and unlisted-pin recovery ha
     expect(openaiHandoff.model).toBe("openai/retired-openai-model");
     expect(openaiHandoff.providers).toContainEqual(expect.objectContaining({ name: "openai", wireApi: "responses" }));
 
+    // Without explicit wireApi, unlisted native OpenAI pin infers wireApi from its own catalog metadata
+    // instead of inheriting completions from an unrelated model (gpt-4o) in /reflect.
+    const inferredOpenaiHandoff = await resolveCopilotSDKMultiProvider({
+      configuredModel: "openai/gpt-5.3-codex",
+      requestedModel: "openai/gpt-5.3-codex",
+      reflectData: openaiReflect,
+      modelsJson: { providers: { openai: { models: { "gpt-5.3-codex": { wire_api: "responses" } } } } },
+      awfConfig: { apiProxy: { fallbackModels: ["openai/gpt-5.6-luna"] } },
+      refetchReflectData: async () => openaiReflect,
+      logger: () => {},
+    });
+    expect(inferredOpenaiHandoff.model).toBe("openai/gpt-5.3-codex");
+    expect(inferredOpenaiHandoff.providers).toContainEqual(expect.objectContaining({ name: "openai", wireApi: "responses" }));
+
+    // Unlisted native OpenAI deployment without explicit wireApi or catalog metadata fails clearly
+    // instead of guessing completions.
+    const unknownOpenaiLogs = [];
+    const unknownOpenaiExit = vi.spyOn(process, "exit").mockImplementation(code => {
+      throw new Error(`exit ${code}`);
+    });
+    try {
+      await expect(
+        resolveCopilotSDKMultiProvider({
+          configuredModel: "openai/custom-deployment",
+          requestedModel: "openai/custom-deployment",
+          reflectData: openaiReflect,
+          modelsJson: { providers: {} },
+          awfConfig: { apiProxy: { fallbackModels: ["openai/gpt-5.6-luna"] } },
+          refetchReflectData: async () => openaiReflect,
+          logger: msg => unknownOpenaiLogs.push(msg),
+        })
+      ).rejects.toThrow("exit 1");
+      expect(unknownOpenaiLogs.join("\n")).toContain("Cannot determine wire API for unlisted openai model 'openai/custom-deployment'");
+    } finally {
+      unknownOpenaiExit.mockRestore();
+    }
+
     const multiProviderReflect = {
       models_fetch_complete: true,
       endpoints: [
