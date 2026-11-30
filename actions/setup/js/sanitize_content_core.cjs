@@ -303,7 +303,39 @@ function boundMarkdownDestination(match, offset, text, extend = false) {
     isEscapedClosingBracket = backslashCount % 2 === 1;
   }
 
-  if (opening < 1 || text[opening - 1] !== "]" || isEscapedClosingBracket || !/^\s*<?$/.test(text.slice(opening + 1, offset))) {
+  let hasMatchingOpeningBracket = false;
+  if (opening >= 1 && text[opening - 1] === "]" && !isEscapedClosingBracket) {
+    let bracketDepth = 0;
+    for (let i = opening - 2; i >= 0; i--) {
+      if (text[i] === "]") {
+        let backslashCount = 0;
+        for (let j = i - 1; j >= 0 && text[j] === "\\"; j--) {
+          backslashCount++;
+        }
+        if (backslashCount % 2 === 0) bracketDepth++;
+      } else if (text[i] === "[") {
+        let backslashCount = 0;
+        for (let j = i - 1; j >= 0 && text[j] === "\\"; j--) {
+          backslashCount++;
+        }
+        if (backslashCount % 2 === 0) {
+          if (bracketDepth === 0) {
+            hasMatchingOpeningBracket = true;
+            break;
+          }
+          bracketDepth--;
+        }
+      }
+    }
+  }
+
+  if (
+    opening < 1 ||
+    text[opening - 1] !== "]" ||
+    isEscapedClosingBracket ||
+    !hasMatchingOpeningBracket ||
+    !/^\s*<?$/.test(text.slice(opening + 1, offset))
+  ) {
     return match;
   }
 
