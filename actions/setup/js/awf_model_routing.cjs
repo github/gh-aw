@@ -577,9 +577,10 @@ function getAWFSelectorConstraints(options) {
 
 /**
  * Call AWF's read-only POST /select-model endpoint using the shared launch-constraint contract.
- * Main-agent-phase calls record unified model-resolution provenance under `role` (default
+ * Agent-phase calls record unified model-resolution provenance under `role` (default
  * `"main"`) on `selected`, `no_eligible_candidate`, and `catalog_unavailable`. Detection calls
- * default to role `"detection"` without writing main-agent provenance. Returns
+ * default to role `"detection"` without writing main-agent provenance. A `record` callback
+ * can defer writing the record until the selection has been applied. Returns
  * `{ status: "unsupported_provider" }` for compatibility branches; throws
  * `ModelAliasResolutionError` on terminal `no_eligible_candidate` or `catalog_unavailable`.
  *
@@ -598,7 +599,7 @@ function getAWFSelectorConstraints(options) {
  *   configuredModel?: string,
  *   reflectData: any,
  *   env?: NodeJS.ProcessEnv,
- *   record?: boolean,
+ *   record?: boolean | ((record: Parameters<typeof recordModelResolution>[0]) => void),
  *   logger?: (msg: string) => void,
  *   fetchImpl?: typeof fetch,
  *   reflectUrl?: string,
@@ -644,9 +645,10 @@ async function selectModelFromAWF(options) {
   }
 
   const recordOutcome = (/** @type {any} */ fields) => {
-    if (options.record !== false) {
-      recordModelResolution({ engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields }, env);
-    }
+    if (options.record === false) return;
+    const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields };
+    if (typeof options.record === "function") options.record(record);
+    else recordModelResolution(record, env);
   };
 
   const url = getAWFModelSelectorURL(options.reflectData, options.reflectUrl || AWF_API_PROXY_REFLECT_URL);

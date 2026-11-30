@@ -282,6 +282,8 @@ Implementations MUST map these values to the provider's native reasoning-control
 
 A Pi sub-agent automatic-selector request follows the AWF effort vocabulary: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`, subject to Section 8.8 rule 5. For Pi versions 1.0 through 1.2, `max` MUST be excluded from the forwarded supported-effort set. The selected effort MUST be applied as the child's thinking level; both `none` and an omitted selected effort MUST explicitly disable child thinking rather than inherit a shared default. This automatic-selector path does not change ordinary alias parsing or validation.
 
+A Codex sub-agent automatic-selector request uses the same seven AWF effort values. An explicit `?effort=` MUST constrain the selection. The generated role MUST set `model_reasoning_effort` to the selected value; the selector MUST exclude omitted-effort choices because omitting the role field can preserve the parent or spawn-default effort. An explicit `none` effort is distinct from an omitted effort.
+
 An implementation MUST emit a compile-time warning when `effort` is set on a model known not to support extended reasoning.
 
 **Examples:**
@@ -543,7 +545,7 @@ When `engine.model` is absent or empty, the implementation MUST use `""` (the em
 
 If the `""` key is not present in the merged alias map and no concrete runtime override pin is set (such as `GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, a concrete CLI `-m` / `--model` / `-c model=` flag, or a top-level Codex `config.toml` `model`), a sandboxed built-in main-agent engine (`copilot`, `claude`, `codex`, or `pi`) running non-routed with `engine.model-catalog` enabled on AWF v0.29.22 or newer (where `/reflect` advertises `model_selector` `POST /select-model`) MUST invoke `POST /select-model` with the engine's static and runtime constraints and launch with the selected concrete model and reasoning effort. During the threat-detection phase, this requirement applies only when the effective detector model is an explicit or inherited, unshadowed `auto` value; an empty or omitted detector model retains the lightweight builtin `detection` default and MUST NOT invoke the selector solely because detection is running. When AWF is disabled, `/reflect` omits `model_selector`, `POST /select-model` returns `unsupported_provider`, `engine.model-catalog: false` is set, or the effective model is a concrete pin, the implementation MUST pass through to the engine's own model selection. An authored `models: { "": [...] }` entry continues to suppress implicit routing in every phase, including threat detection.
 
-The empty-string policy applies to the main agent only. A child model that is omitted from a Pi sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`.
+The empty-string policy applies to the main agent only. A child model that is omitted from a Pi or Codex sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`.
 
 ### 8.8 Runtime Resolution and Provider-Prefixed Aliases
 
@@ -575,6 +577,10 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
    Because Pi shares one gateway entry per model ID, the implementation MUST reject startup when automatic children, pinned or alias-resolved siblings, or the main agent require incompatible endpoint or reasoning settings for that model. The error MUST identify the conflicting model ID and the incompatible settings. Missing capability metadata MUST NOT be treated as an explicit negative capability. The child name `main` is reserved and MUST NOT be used as a sub-agent name.
 
    Thinking compatibility MUST use each consumer's effective thinking level, including inherited child arguments, model-specific settings, and the shared default. An unused catalogue mapping MUST NOT reject otherwise compatible selections, and applying a selection MUST NOT change the wire effort of a pinned sibling through an inherited or clamped level.
+
+   A workflow-declared Codex sub-agent with unshadowed `auto` within the configured provider (including `openai/auto`, `copilot/auto`, or `auto?effort=...`) MUST use `POST /select-model` when sandboxed with the catalogue enabled and AWF v0.29.22+ advertising the selector. The request MUST constrain the provider, endpoint to `/responses`, and supported efforts as in Section 6.1, and send `allow_no_effort: false`. The implementation MUST reject a selection with a different provider or endpoint, a missing or unsupported effort, or an effort that does not honor an explicit request.
+
+   Codex MUST set both `model` and `model_reasoning_effort` in the generated TOML role and record `selection_source: "tier_fallback"`, the selected tier, model, and applied effort under the child's role only after the generated roles are staged. Omitted models, `inherit`, concrete pins, workflow-defined `models.auto`, older AWF, unsandboxed and catalogue-disabled runs, and `unsupported_provider` responses retain existing behavior. Other selector failures MUST stop startup instead of falling back to alias guesses. The name `main` remains reserved.
 
    For a resumed durable SDK main agent, the current AWF selection takes precedence over model-specific settings, matching the SDK driver's effective-thinking resolver. This resume-specific precedence MUST NOT be applied to CLI or RPC main agents.
 
@@ -818,6 +824,9 @@ At compile time, an implementation SHOULD:
 - **T-MAF-065**: `no_eligible_candidate`, `catalog_unavailable`, and request failures do not trigger wildcard guessing; the eligible selector path fails before child launch.
 - **T-MAF-066**: Automatic Pi children sharing a model ID with the main agent or a pinned, alias-resolved, or automatic sibling reject incompatible endpoint or reasoning settings; compatible settings succeed, including when initial capability metadata is absent.
 - **T-MAF-067**: A sub-agent named `main` is rejected.
+- **T-MAF-068**: An eligible Codex `auto` child requests `/responses`, the configured provider and supported efforts, and excludes omitted-effort selections. An explicit child effort is enforced.
+- **T-MAF-069**: Codex writes the selected model and effort to the child's TOML role and publishes the applied choice under that child's role. An invalid selection or role-staging failure produces no successful selection record.
+- **T-MAF-070**: Codex inheritance, concrete child pins, reserved names, and compatibility paths do not invoke the selector. An `unsupported_provider` response retains compatibility resolution.
 
 #### 12.1.4 Validation Tests
 
@@ -860,6 +869,7 @@ At compile time, an implementation SHOULD:
 | Selector error and fallback behavior | T-MAF-065 | 2 | Required |
 | Shared-model endpoint/reasoning conflict | T-MAF-066 | 2 | Required |
 | Reserved sub-agent name | T-MAF-067 | 1 | Required |
+| Codex sub-agent selector and applied provenance | T-MAF-068, 069, 070 | 2 | Required |
 
 ---
 
