@@ -597,10 +597,10 @@ async function main() {
   // Auto model selection needs the configured provider's live inventory.
   const reflection = await fetchAWFReflect({ logger: log });
   let childEnv;
+  /** @type {string | null} */
+  let cliEffort = null;
   try {
     let modelEnv = process.env;
-    /** @type {string | null} */
-    let cliEffort = null;
     if (process.env.GH_AW_MODEL_ROUTING === "1") {
       initialArgs = removeClaudeRoutingOverrides(initialArgs);
     } else {
@@ -648,6 +648,7 @@ async function main() {
         provider: normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "anthropic"),
         pluginDir,
         claudeCommand: command,
+        cliEffort,
         env: childEnv,
         logger: log,
       });

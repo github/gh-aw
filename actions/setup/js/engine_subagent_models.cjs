@@ -557,30 +557,46 @@ async function selectClaudeSubagentModel(role, auto, provider, supportsAgentEffo
   const { effortOverride, omitEffortOnly, applyAgentEffort } = claudeSubagentEffortConstraints(auto, env.CLAUDE_CODE_EFFORT_LEVEL, supportsAgentEffort);
   /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
   let provenance;
-  const result = await selectModelFromAWF({
-    engine: "claude",
-    role,
-    provider,
-    configuredModel: auto.configuredModel,
-    effortOverride,
-    omitEffortOnly,
-    allowNoEffort: !effortOverride,
-    reflectData: options.reflectData,
-    logger: options.logger,
-    env,
-    fetchImpl: options.fetchSelectModel,
-    record: record => {
-      if (record.status === "resolved") provenance = record;
-      else recordModelResolution(record, env);
-    },
-  });
-  if (result.status === "unsupported_provider") return null;
+  const request = async (/** @type {string|null} */ effort, /** @type {boolean} */ omitEffort, /** @type {string} */ exactModel = "") => {
+    const result = await selectModelFromAWF({
+      engine: "claude",
+      role,
+      provider,
+      configuredModel: auto.configuredModel,
+      effortOverride: effort,
+      omitEffortOnly: omitEffort,
+      allowNoEffort: !effort,
+      candidateModels: exactModel ? [exactModel] : undefined,
+      reflectData: options.reflectData,
+      logger: options.logger,
+      env,
+      fetchImpl: options.fetchSelectModel,
+      record: record => {
+        if (record.status === "resolved") provenance = record;
+        else recordModelResolution(record, env);
+      },
+    });
+    if (result.status === "unsupported_provider") return null;
+    const { selection, mappedEffort } = result;
+    if (selection.provider !== provider || selection.endpoint !== "/v1/messages" || !/^claude-[a-zA-Z0-9._-]+$/.test(selection.wire_model)) {
+      throw new Error(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}; expected a Claude model on ${provider} /v1/messages`);
+    }
+    if (exactModel && selection.wire_model !== exactModel) {
+      throw new Error(`AWF selected '${selection.wire_model}', but only '${exactModel}' inherits Claude's CLI effort`);
+    }
+    if (effort && mappedEffort !== effort) {
+      throw new Error(`AWF selected effort '${mappedEffort ?? "(unset)"}', but the child needs '${effort}'`);
+    }
+    return result;
+  };
+  const result = await request(effortOverride, omitEffortOnly);
+  if (!result) return null;
   const { selection, mappedEffort } = result;
-  if (selection.provider !== provider || selection.endpoint !== "/v1/messages" || !/^claude-[a-zA-Z0-9._-]+$/.test(selection.wire_model)) {
-    throw new Error(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}; expected a Claude model on ${provider} /v1/messages`);
-  }
-  if (effortOverride && mappedEffort !== effortOverride) {
-    throw new Error(`AWF selected effort '${mappedEffort ?? "(unset)"}', but the child needs '${effortOverride}'`);
+  const cliEffort = options.cliEffort?.toLowerCase();
+  // The CLI session default applies only to a child on the main model with no effort of its own.
+  if (mappedEffort === null && !env.CLAUDE_CODE_EFFORT_LEVEL?.trim() && cliEffort && CLAUDE_SUPPORTED_EFFORTS.includes(cliEffort) && selection.wire_model === env.ANTHROPIC_MODEL) {
+    options.logger(`claude sub-agent '${role}': verifying '${selection.wire_model}' for inherited --effort ${cliEffort}`);
+    if (!(await request(cliEffort, false, selection.wire_model))) throw new Error(`AWF cannot verify inherited Claude CLI effort '${cliEffort}' for '${selection.wire_model}'`);
   }
   if (!provenance) throw new Error("AWF selection did not provide model-resolution provenance");
   return { configuredModel: auto.configuredModel, model: selection.wire_model, effort: applyAgentEffort ? mappedEffort : null, provenance };
@@ -613,6 +629,7 @@ async function selectClaudeSubagentModel(role, auto, provider, supportsAgentEffo
  *   agentsBaseDir?: string,
  *   aliasMap?: Record<string, string[]> | null,
  *   claudeCommand?: string,
+ *   cliEffort?: string | null,
  *   fetchSelectModel?: typeof fetch,
  *   env?: NodeJS.ProcessEnv,
  *   logger: (msg: string) => void,
