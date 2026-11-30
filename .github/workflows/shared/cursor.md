@@ -1,42 +1,4 @@
 ---
-pre-agent-steps:
-  - name: Stage checksum-verified Cursor CLI
-    shell: bash
-    run: |
-      set -euo pipefail
-      case "$RUNNER_ARCH" in
-        X64)
-          arch=x64
-          checksum=6f6bf39dd2df29dcd38643cdfab0155ce71699953889f732deec123f6562bb2d
-          ;;
-        ARM64)
-          arch=arm64
-          checksum=cbba40d90d7f699874e133a5c15bf3854cee006565bd3bb00a6c79b49d62b0d0
-          ;;
-        *)
-          echo "::error::Unsupported Cursor Agent architecture: $RUNNER_ARCH"
-          exit 1
-          ;;
-      esac
-      stage_root="$GITHUB_WORKSPACE/.gh-aw-engine-cache"
-      stage_dir="$stage_root/cursor"
-      if [[ -L "$stage_root" || -L "$stage_dir" ]]; then
-        echo "::error::Refusing to use a symlinked Cursor CLI staging directory"
-        exit 1
-      fi
-      umask 077
-      mkdir -p "$stage_dir"
-      archive="$stage_dir/cursor-agent.tar.gz"
-      if [[ -L "$archive" || (-e "$archive" && ! -f "$archive") ]]; then
-        echo "::error::Refusing to overwrite an unsafe Cursor CLI archive path"
-        exit 1
-      fi
-      temporary_archive="$(mktemp "$archive.XXXXXX")"
-      trap 'rm -f "$temporary_archive"' EXIT
-      curl --fail --location --silent --show-error --output "$temporary_archive" \
-        "https://downloads.cursor.com/lab/2026.10.14-941492e/linux/$arch/agent-cli-package.tar.gz"
-      printf '%s  %s\n' "$checksum" "$temporary_archive" | sha256sum --check --status
-      mv "$temporary_archive" "$archive"
 engine:
   id: cursor
   detection-engine: copilot
@@ -129,13 +91,15 @@ engine:
 
       const [, ...commandArgs] = process.argv.slice(2);
       const installDir = mkdtempSync(join(tmpdir(), "cursor-agent-"));
-      const workspace = process.env.GITHUB_WORKSPACE;
-      const stagedArchive = workspace ? join(workspace, ".gh-aw-engine-cache", "cursor", "cursor-agent.tar.gz") : "";
+      const archive = join(installDir, "cursor-agent.tar.gz");
+      const version = "2026.10.14-941492e";
       const releases = {
         x64: {
+          arch: "x64",
           checksum: "6f6bf39dd2df29dcd38643cdfab0155ce71699953889f732deec123f6562bb2d",
         },
         arm64: {
+          arch: "arm64",
           checksum: "cbba40d90d7f699874e133a5c15bf3854cee006565bd3bb00a6c79b49d62b0d0",
         },
       };
@@ -151,12 +115,13 @@ engine:
         }
         const release = releases[process.arch];
         if (!release) throw new Error(`Unsupported Cursor Agent architecture: ${process.arch}`);
-        if (!stagedArchive) throw new Error("GITHUB_WORKSPACE is required");
-        if (!existsSync(stagedArchive)) throw new Error("Staged Cursor Agent archive was not found");
-        if (createHash("sha256").update(readFileSync(stagedArchive)).digest("hex") !== release.checksum) {
+        const releaseURL = `https://downloads.cursor.com/lab/${version}/linux/${release.arch}/agent-cli-package.tar.gz`;
+
+        fail(spawnSync("curl", ["--fail", "--location", "--silent", "--show-error", "--output", archive, releaseURL], { stdio: "inherit" }), "Cursor Agent download");
+        if (createHash("sha256").update(readFileSync(archive)).digest("hex") !== release.checksum) {
           throw new Error("Cursor Agent download checksum did not match");
         }
-        fail(spawnSync("tar", ["-xzf", stagedArchive, "-C", installDir], { stdio: "inherit" }), "Cursor Agent extraction");
+        fail(spawnSync("tar", ["-xzf", archive, "-C", installDir], { stdio: "inherit" }), "Cursor Agent extraction");
 
         const executable = join(installDir, "dist-package", "cursor-agent");
         if (!existsSync(executable)) throw new Error("Cursor Agent executable was not found in the release archive");
@@ -177,7 +142,6 @@ engine:
         process.exitCode = 1;
       } finally {
         rmSync(installDir, { recursive: true, force: true });
-        if (stagedArchive) rmSync(stagedArchive, { force: true });
       }
     log-parser: |
       function parseLog(logContent) {
@@ -370,11 +334,8 @@ Configure the `CURSOR_API_KEY` GitHub Actions secret with an API key from the
 Cursor dashboard. Cursor serves the selected model through its own API, so this
 engine does not use universal provider routing.
 
-Cursor inference and authentication use direct Cursor endpoints. To preserve
-that access after the default policy tightening, add
-`network: { allowed: [cursor-vendor] }` to the importing workflow. The pinned
-CLI archive is downloaded and checksum-verified in a trusted pre-agent step,
-outside the AWF agent sandbox; no Cursor download host is granted to the agent.
+Cursor requires direct inference and CLI download access. Add
+`network: { allowed: [cursor-vendor] }` to the importing workflow.
 
 The Linux x64 and arm64 archives are pinned to `2026.10.14-941492e`, the
 distribution selected by the [official installer](https://cursor.com/install)

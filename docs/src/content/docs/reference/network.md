@@ -167,14 +167,13 @@ Engine domain sets are named bundles for gateway/GitHub transport. They are not 
 | `pi-base` | `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; applied before a provider prefix selects a gateway route |
 | `threat-detection` | Applied automatically only to inline Copilot threat-detection runs and available as a compatibility alias: Copilot API hosts, `api.github.com`, `github.com`, and `host.docker.internal`. Telemetry requires an explicit `copilot-vendor` opt-in. |
 | `gh-aw-native-engine` | Shared GitHub and AWF gateway transport for behavior-defined native engines: `api.github.com`, `github.com`, `host.docker.internal`, `objects.githubusercontent.com`, and `raw.githubusercontent.com` |
-| `cursor-vendor` | Direct Cursor inference endpoints: `api2.cursor.sh` and `agentn.global.api5.cursor.sh` |
-| `kiro-vendor` | Direct Kiro inference and authentication endpoints: `runtime.us-east-1.kiro.dev`, `management.us-east-1.kiro.dev`, `codewhisperer.us-east-1.amazonaws.com`, `cognito-identity.us-east-1.amazonaws.com`, and `q.us-east-1.amazonaws.com` |
+| `cursor-vendor` | Direct Cursor inference and CLI download endpoints: `api2.cursor.sh`, `agentn.global.api5.cursor.sh`, and `downloads.cursor.com` |
+| `kiro-vendor` | Direct Kiro inference, authentication, and CLI download endpoints: `runtime.us-east-1.kiro.dev`, `management.us-east-1.kiro.dev`, `codewhisperer.us-east-1.amazonaws.com`, `cognito-identity.us-east-1.amazonaws.com`, `q.us-east-1.amazonaws.com`, and `prod.download.cli.kiro.dev` |
 
 Cursor and Kiro use their vendor APIs directly rather than the AWF inference
 proxy. Workflows using either engine must opt into its vendor set in
-`network.allowed`. Their pinned CLI archives are downloaded and checksum
-verified by trusted pre-agent steps, so `downloads.cursor.com` and
-`prod.download.cli.kiro.dev` are not granted to the agent.
+`network.allowed`. This also allows the harness to download the pinned,
+checksum-verified CLI archive inside the agent sandbox.
 
 Inline Copilot detection no longer automatically allows `registry.npmjs.org`, including through the `threat-detection` alias. To keep npm lockfile metadata validation, set `features.gh-aw-detection: false`, add `node` or `registry.npmjs.org` to `network.allowed`, and recompile the workflow. Inline detection inherits only the registry host from `node`, and runtime configuration alone does not opt it in. The grant is direct host access, not read-only, and explicit `network.blocked` rules still take precedence. Without it, registry verification is unavailable; the bundled detector does not provide this metadata verification.
 

@@ -142,7 +142,7 @@ func TestNativeEngineVendorOptInPreservesMCPGatewayProxyCompatibility(t *testing
 			for _, host := range test.vendorHosts {
 				assert.Contains(t, optedInAllowList, host, "explicit vendor opt-in must restore engine API access")
 			}
-			assert.NotContains(t, optedInAllowList, test.downloadHost, "the staged CLI download must stay outside the agent allow-list")
+			assert.Contains(t, optedInAllowList, test.downloadHost, "explicit vendor opt-in must allow the CLI download")
 
 			assert.Contains(t, definition.Engine.Behaviors.MCP.ConfigAdapter, "host.docker.internal")
 			assert.Contains(t, definition.Engine.Behaviors.MCP.ConfigAdapter, "${gatewayURL}/mcp/")

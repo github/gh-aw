@@ -1,42 +1,4 @@
 ---
-pre-agent-steps:
-  - name: Stage checksum-verified Kiro CLI
-    shell: bash
-    run: |
-      set -euo pipefail
-      case "$RUNNER_ARCH" in
-        X64)
-          arch=x86_64
-          checksum=22eef4c19c42782316b0e24cdd3399024760eec9056b4298751cb99f33795ace
-          ;;
-        ARM64)
-          arch=aarch64
-          checksum=cf3fc7681cca9677e18c0d22371fe60d7921ca73ea9d751d78f9cb470c0dce6d
-          ;;
-        *)
-          echo "::error::Unsupported Kiro CLI architecture: $RUNNER_ARCH"
-          exit 1
-          ;;
-      esac
-      stage_root="$GITHUB_WORKSPACE/.gh-aw-engine-cache"
-      stage_dir="$stage_root/kiro"
-      if [[ -L "$stage_root" || -L "$stage_dir" ]]; then
-        echo "::error::Refusing to use a symlinked Kiro CLI staging directory"
-        exit 1
-      fi
-      umask 077
-      mkdir -p "$stage_dir"
-      archive="$stage_dir/kiro-cli.tar.gz"
-      if [[ -L "$archive" || (-e "$archive" && ! -f "$archive") ]]; then
-        echo "::error::Refusing to overwrite an unsafe Kiro CLI archive path"
-        exit 1
-      fi
-      temporary_archive="$(mktemp "$archive.XXXXXX")"
-      trap 'rm -f "$temporary_archive"' EXIT
-      curl --fail --location --silent --show-error --output "$temporary_archive" \
-        "https://prod.download.cli.kiro.dev/stable/2.31.1/kirocli-$arch-linux.tar.gz"
-      printf '%s  %s\n' "$checksum" "$temporary_archive" | sha256sum --check --status
-      mv "$temporary_archive" "$archive"
 engine:
   id: kiro
   detection-engine: copilot
@@ -157,15 +119,16 @@ engine:
 
       const [, ...commandArgs] = process.argv.slice(2);
       const installDir = mkdtempSync(join(tmpdir(), "kiro-cli-"));
-      const workspace = process.env.GITHUB_WORKSPACE;
-      const stagedArchive = workspace ? join(workspace, ".gh-aw-engine-cache", "kiro", "kiro-cli.tar.gz") : "";
+      const archive = join(installDir, "kiro-cli.tar.gz");
       const version = "2.31.1";
       const started = Date.now();
       const releases = {
         x64: {
+          arch: "x86_64",
           checksum: "22eef4c19c42782316b0e24cdd3399024760eec9056b4298751cb99f33795ace",
         },
         arm64: {
+          arch: "aarch64",
           checksum: "cf3fc7681cca9677e18c0d22371fe60d7921ca73ea9d751d78f9cb470c0dce6d",
         },
       };
@@ -202,7 +165,6 @@ engine:
         log("Headless API key is configured");
         const release = releases[process.arch];
         if (!release) throw new Error(`Unsupported Kiro CLI architecture: ${process.arch}`);
-        if (!stagedArchive) throw new Error("GITHUB_WORKSPACE is required");
 
         const promptPath = process.env.GH_AW_PROMPT;
         if (!promptPath) throw new Error("GH_AW_PROMPT is required");
@@ -233,12 +195,13 @@ engine:
           log("No GH_AW_MCP_CONFIG path supplied; Kiro will use its default MCP configuration");
         }
 
-        if (!existsSync(stagedArchive)) throw new Error("Staged Kiro CLI archive was not found");
-        if (createHash("sha256").update(readFileSync(stagedArchive)).digest("hex") !== release.checksum) {
+        const releaseURL = `https://prod.download.cli.kiro.dev/stable/${version}/kirocli-${release.arch}-linux.tar.gz`;
+        run("curl", ["--fail", "--location", "--silent", "--show-error", "--output", archive, releaseURL], "Kiro CLI download");
+        if (createHash("sha256").update(readFileSync(archive)).digest("hex") !== release.checksum) {
           throw new Error("Kiro CLI download checksum did not match");
         }
         log("Kiro CLI SHA-256 checksum verified");
-        run("tar", ["-xzf", stagedArchive, "-C", installDir], "Kiro CLI extraction");
+        run("tar", ["-xzf", archive, "-C", installDir], "Kiro CLI extraction");
 
         const binDir = join(installDir, "kirocli", "bin");
         const executable = join(binDir, "kiro-cli");
@@ -254,7 +217,6 @@ engine:
         process.exitCode = Number.isInteger(error?.exitCode) && error.exitCode > 0 ? error.exitCode : 1;
       } finally {
         rmSync(installDir, { recursive: true, force: true });
-        if (stagedArchive) rmSync(stagedArchive, { force: true });
         log(`Cleaned up Kiro CLI installation; total duration=${Date.now() - started}ms; exit code=${process.exitCode || 0}`);
       }
 ---
@@ -275,14 +237,11 @@ imports:
 
 Configure the `KIRO_API_KEY` GitHub Actions secret with an API key from Kiro.
 Kiro serves the selected model through its own API, so this engine does not use
-universal provider routing. Inference and authentication use direct AWS/Kiro
-endpoints; add `network: { allowed: [kiro-vendor] }` to the importing workflow
-to preserve that access after the default policy tightening. The pinned CLI
-archive is downloaded and checksum-verified in a trusted pre-agent step,
-outside the AWF agent sandbox; no Kiro download host is granted to the agent.
+universal provider routing. Add `network: { allowed: [kiro-vendor] }` to the
+importing workflow for direct inference, authentication, and CLI download access.
 
-The `kiro-vendor` opt-in grants the concrete inference and authentication
-endpoints, not every `kiro.dev` subdomain. Telemetry and application assets are
+The `kiro-vendor` opt-in covers concrete API, authentication, and CLI download
+hosts, not every `kiro.dev` subdomain. Telemetry and application assets are
 excluded. To opt into telemetry, explicitly add
 `client-telemetry.us-east-1.amazonaws.com` and
 `prod.us-east-1.telemetry.kiro.aws.dev` to the importing workflow's
