@@ -122,7 +122,7 @@ func TestAccessibleSecretInput(t *testing.T) {
 			if tt.disconnect {
 				require.NoError(t, master.Close())
 			} else {
-				_, err = master.Write([]byte(tt.input))
+				_, err = master.WriteString(tt.input)
 				require.NoError(t, err)
 			}
 			require.NoError(t, cmd.Wait())
