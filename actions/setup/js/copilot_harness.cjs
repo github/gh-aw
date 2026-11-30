@@ -117,6 +117,7 @@ const {
   recordAWFModelRoutingOutcome,
   canonicalSelectorProvider,
   canUseAWFMainModelSelector,
+  getAWFSelectorConstraints,
   hasAWFModelRecovery,
   parseAutomaticModelSelector,
   selectModelFromAWF,
@@ -1086,16 +1087,27 @@ function writeCopilotPersonalAgentCopy(agentPath, personalAgentsDir, model) {
   return target;
 }
 
+/** @param {string} model */
+function copilotCLIModelFamily(model) {
+  const { id } = scopeModelToReflectProviders(model);
+  return /^(claude|gpt|gemini|grok|o[134])(?:-|$)/i.exec(id)?.[1].toLowerCase() || "";
+}
+
+/**
+ * @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, {status: "selected"}>["selection"]} CopilotSubagentSelection
+ * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, selection?: CopilotSubagentSelection }} CopilotSubagentResolution
+ */
+
 /**
  * Resolve the declared models of Copilot sub-agents before Copilot starts, in CLI and SDK
- * mode and on routed runs. Each `model:` goes through the shared resolver (Copilot provider
- * scope, the workflow alias map, `normalizeForCopilotCLI`) and the live-catalogue check that
- * the main SDK model uses. With `providerConfig` (SDK mode), the resolved id must also qualify
- * against the SDK provider models. A sub-agent without `model:` inherits the main model and is
- * not recorded.
+ * mode and on routed runs. On supported CLI runs, unshadowed automatic models use AWF
+ * tier selection constrained by the existing session. Other declared models go through
+ * the shared alias resolver and live-catalogue check. With `providerConfig` (SDK mode),
+ * the resolved id must also qualify against the SDK provider models. A sub-agent without
+ * `model:` inherits the main model and is not recorded.
  *
- * Every sub-agent with a model gets a `model.resolution` record (role = agent name), so
- * several sub-agents sharing one dead model each get a `failed` record. Workflow-declared
+ * Model resolution is recorded per role, so several sub-agents sharing one dead model
+ * each get a `failed` record. CLI tier selections are recorded after application. Workflow-declared
  * sub-agents (the default) fail closed: when any of them fails, the first failure is thrown
  * as a ModelAliasResolutionError after all records are written; callers must not start
  * Copilot. A repository agent (`declared: false`) that fails gets a warning and a `failed`
@@ -1109,17 +1121,26 @@ function writeCopilotPersonalAgentCopy(agentPath, personalAgentsDir, model) {
  *   providerConfig?: { providers: Array<{name: string}>, models: Array<{id: string, provider: string}> } | null,
  *   refreshProviderConfig?: (reflectData: any) => Promise<{ providers: Array<{name: string}>, models: Array<{id: string, provider: string}> } | null>,
  *   aliasMap?: Record<string, string[]> | null,
+ *   cliArgs?: string[],
  *   repositoryFallback?: string,
  *   env?: NodeJS.ProcessEnv,
  *   logger?: (msg: string) => void,
  * }} options `repositoryFallback` describes what happens to a repository agent whose model fails.
- * @returns {Promise<Array<{ name: string, configuredModel: string, resolvedModel: string, model: string }>>}
+ * @returns {Promise<CopilotSubagentResolution[]>}
  *   `resolvedModel` is the resolved Copilot id; `model` is the id to hand to Copilot (qualified in SDK mode).
  */
 async function resolveCopilotSubagentModels(options) {
   const logger = options.logger || log;
   const env = options.env || process.env;
-  const declared = options.agents.filter(agent => typeof agent.model === "string" && agent.model.trim() && agent.model.trim().toLowerCase() !== "inherited");
+  const declared = options.agents.filter(agent => {
+    if (agent.name === "main") {
+      const reason = "sub-agent name 'main' is reserved for the main agent's model resolution record";
+      if (agent.declared !== false) throw new Error(`Copilot ${reason}`);
+      logger(`warning: repository agent 'main' (${agent.path || "unknown file"}): ${reason}; skipping model resolution.`);
+      return false;
+    }
+    return typeof agent.model === "string" && agent.model.trim() && agent.model.trim().toLowerCase() !== "inherited";
+  });
   if (declared.length === 0) return [];
   const aliasMap = options.aliasMap !== undefined ? options.aliasMap : (loadAwfConfigData()?.apiProxy?.models ?? loadModelAliasMap({ reflectData: options.reflectData, env }));
   let reflectData = options.reflectData;
@@ -1143,6 +1164,11 @@ async function resolveCopilotSubagentModels(options) {
   };
   // engine.model-catalog: false passes sub-agent models through verbatim, without a catalogue check.
   const liveCheck = !isModelCatalogDisabled(env) && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
+  const cliSelector = options.cliArgs && !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env);
+  const cliProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER, "copilot");
+  const cliWireApi = env.COPILOT_PROVIDER_TYPE === "anthropic" ? "messages" : env.COPILOT_PROVIDER_WIRE_API || "completions";
+  const cliFamily = cliSelector ? copilotCLIModelFamily(env.COPILOT_MODEL || "") : "";
+  const cliEffort = cliSelector ? extractCopilotCLIEffortFlag(options.cliArgs ?? []) : null;
   /** @type {InstanceType<typeof ModelAliasResolutionError>[]} */
   const failures = [];
   const resolutions = [];
@@ -1153,17 +1179,76 @@ async function resolveCopilotSubagentModels(options) {
     // unsupported-model failure, so its resolver failure is reported by the warning below.
     const agentLogger = repositoryAgent ? (/** @type {string} */ message) => (MODEL_NOT_SUPPORTED_PATTERN.test(message) ? undefined : logger(message)) : logger;
     const scope = scopeModelToReflectProviders(configuredModel);
-    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail) => {
-      recordModelResolution({ engine: "copilot", role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason }, env);
+    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail, /** @type {"tier_fallback" | undefined} */ selectionSource = undefined) => {
+      recordModelResolution(
+        { engine: "copilot", role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource },
+        env
+      );
       if (repositoryAgent) {
         logger(
-          `warning: repository agent '${agent.name}' (${agent.path || "unknown file"}) declares model '${configuredModel}', which could not be resolved (cause: ${failure.reason}); ${options.repositoryFallback || "the agent is left unchanged"}.`
+          `warning: repository agent '${agent.name}' (${agent.path || "unknown file"}) declares model '${configuredModel}', which could not be resolved (cause: ${failure.reason}); ${options.repositoryFallback || "the agent is left unchanged"}.${selectionSource && detail ? ` ${detail}` : ""}`
         );
         return;
       }
       logger(`copilot sub-agent '${agent.name}': ${failure.message}${detail ? ` ${detail}` : ""} Refusing to start Copilot with a different sub-agent model.`);
       failures.push(failure);
     };
+    const autoMatch = cliSelector && parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: cliProvider, allowEmpty: false });
+    if (autoMatch) {
+      // Copilot CLI 1.0.103 sends medium by default for reasoning-capable models
+      // on both wire APIs and omits effort for models without reasoning.
+      const effectiveEffort = cliEffort || "medium";
+      const failSelection = (/** @type {string} */ detail) => fail(new ModelAliasResolutionError(configuredModel, "no_eligible_candidate", { provider: cliProvider }), detail, "tier_fallback");
+      if (autoMatch.providerPrefix && autoMatch.providerPrefix !== cliProvider) {
+        failSelection(`The child must use the CLI session's '${cliProvider}' provider.`);
+        continue;
+      }
+      if (!isRoutingReasoningEffort(effectiveEffort) || (autoMatch.effortOverride && autoMatch.effortOverride !== effectiveEffort)) {
+        failSelection(`The child cannot set its own reasoning effort. The CLI session uses '${effectiveEffort}'.`);
+        continue;
+      }
+      const selectorOptions = {
+        engine: "copilot",
+        driver: "cli",
+        provider: cliProvider,
+        wireApi: cliWireApi,
+        candidateModels: cliFamily.startsWith("o") ? [cliFamily, `${cliFamily}-*`] : cliFamily ? [`${cliFamily}-*`] : null,
+        supportedEfforts: [effectiveEffort],
+      };
+      const { endpoints } = getAWFSelectorConstraints(selectorOptions);
+      if (endpoints.length !== 1) {
+        failSelection(`Cannot determine the CLI session endpoint from wire API '${cliWireApi}'.`);
+        continue;
+      }
+      const effortOverride = cliEffort || autoMatch.effortOverride;
+      let selected;
+      try {
+        selected = await selectModelFromAWF({
+          ...selectorOptions,
+          role: agent.name,
+          effortOverride,
+          allowNoEffort: !effortOverride,
+          configuredModel,
+          reflectData,
+          env,
+          record: false,
+          logger,
+        });
+      } catch (failure) {
+        if (!(failure instanceof ModelAliasResolutionError)) throw failure;
+        fail(failure, "", "tier_fallback");
+        continue;
+      }
+      if (selected.status === "selected") {
+        const { selection } = selected;
+        if (selection.provider !== cliProvider || selection.endpoint !== endpoints[0] || (cliFamily && copilotCLIModelFamily(selection.wire_model) !== cliFamily)) {
+          failSelection(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}, outside the CLI session's provider, endpoint, or model family.`);
+          continue;
+        }
+        resolutions.push({ name: agent.name, configuredModel, resolvedModel: selection.wire_model, model: selection.wire_model, selection });
+        continue;
+      }
+    }
     let result;
     try {
       result = await resolveEngineModel({
@@ -1238,13 +1323,14 @@ async function resolveCopilotSubagentModels(options) {
  * @param {{
  *   reflectData: any,
  *   refetchReflectData?: () => Promise<any>,
+ *   cliArgs?: string[],
  *   workingDirectory?: string,
  *   agentsBaseDir?: string,
  *   personalAgentsDir?: string,
  *   env?: NodeJS.ProcessEnv,
  *   logger?: (msg: string) => void,
  * }} options
- * @returns {Promise<Array<{ name: string, configuredModel: string, resolvedModel: string, model: string }>>}
+ * @returns {Promise<CopilotSubagentResolution[]>}
  */
 async function applyCopilotCLISubagentModels(options) {
   const logger = options.logger || log;
@@ -1259,6 +1345,7 @@ async function applyCopilotCLISubagentModels(options) {
       agents,
       reflectData: options.reflectData,
       refetchReflectData: options.refetchReflectData,
+      cliArgs: options.cliArgs ?? [],
       repositoryFallback: "Copilot CLI uses the agent file unchanged",
       env,
       logger,
@@ -1285,6 +1372,10 @@ async function applyCopilotCLISubagentModels(options) {
       logger(`copilot sub-agent '${resolution.name}': cannot write personal agent copy of ${agent.path} to ${personalAgentsDir}: ${getErrorMessage(error)}. Refusing to start Copilot with an unresolved sub-agent model.`);
       process.exit(1);
       return []; // unreachable, keeps TypeScript control-flow analysis happy
+    }
+    if (resolution.selection) {
+      const { provider, effort, tier, selection_source } = resolution.selection;
+      recordModelResolution({ engine: "copilot", role: resolution.name, configured_model: resolution.configuredModel, resolved_model: resolution.model, provider, status: "resolved", cause: null, effort, tier, selection_source }, env);
     }
   }
   return resolutions;
@@ -2171,6 +2262,7 @@ async function main() {
     await applyCopilotCLISubagentModels({
       reflectData: awfReflectData,
       refetchReflectData,
+      cliArgs: resolvedArgs,
       logger: log,
     });
   }

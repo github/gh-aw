@@ -532,6 +532,7 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
  *   candidateModels?: string[] | null,
+ *   supportedEfforts?: readonly string[],
  * }} options
  * @returns {{ provider: string, endpoints: string[], candidate_models: string[] | null, supported_efforts: string[] }}
  */
@@ -558,7 +559,7 @@ function getAWFSelectorConstraints(options) {
     supportedEfforts = options.piSupportsMax === false ? PI_PRE_1_3_SUPPORTED_EFFORTS : ROUTING_REASONING_EFFORTS;
   } else if (engine !== "codex") {
     // Copilot (CLI or SDK)
-    if (options.driver === "sdk" && provider === "anthropic") {
+    if ((options.driver === "sdk" && provider === "anthropic") || (options.driver === "cli" && wireApi === "messages")) {
       endpoints = ["/v1/messages"];
     } else if (wireApi === "responses") {
       endpoints = ["/responses"];
@@ -571,7 +572,7 @@ function getAWFSelectorConstraints(options) {
     provider,
     endpoints,
     candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels,
-    supported_efforts: [...supportedEfforts],
+    supported_efforts: [...(options.supportedEfforts ?? supportedEfforts)],
   };
 }
 
@@ -592,6 +593,7 @@ function getAWFSelectorConstraints(options) {
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
  *   candidateModels?: string[] | null,
+ *   supportedEfforts?: readonly string[],
  *   effortOverride?: string | null,
  *   allowNoEffort?: boolean,
  *   objective?: string | null,
@@ -711,8 +713,13 @@ async function selectModelFromAWF(options) {
     recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: selectedProvider });
   }
-  if (effort !== null && !constraints.supported_efforts.includes(effort)) {
-    throw new Error(`AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`);
+  if ((effort === null && options.allowNoEffort === false) || (effort !== null && !constraints.supported_efforts.includes(effort))) {
+    const detail = effort === null ? "AWF model selector omitted a required effort." : `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}.`;
+    logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
+    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "no_eligible_candidate" });
+    const error = new ModelAliasResolutionError(configuredModel || "auto", "no_eligible_candidate", { provider: selectedProvider });
+    error.message = `${error.message} ${detail}`;
+    throw error;
   }
   const mapped = mapAWFRoutingEffort(options.engine, effort);
   if (mapped.error) {
