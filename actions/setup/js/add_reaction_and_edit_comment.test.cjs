@@ -503,6 +503,19 @@ describe("add_reaction_and_edit_comment.cjs", () => {
   });
 
   describe("addCommentWithWorkflowLink() - markers", () => {
+    it("should describe scheduled runs in the started status line", async () => {
+      mockGithub.request.mockResolvedValueOnce({ data: { id: 123, html_url: "https://example.com" } });
+
+      const { addCommentWithWorkflowLink } = await loadModule();
+      await addCommentWithWorkflowLink(
+        { route: "POST /repos/{owner}/{repo}/issues/{issue_number}/comments", params: { owner: "testowner", repo: "testrepo", issue_number: 123 } },
+        "https://github.com/testowner/testrepo/actions/runs/12345",
+        "schedule"
+      );
+
+      expect(mockGithub.request).toHaveBeenCalledWith(expect.stringContaining("POST"), expect.objectContaining({ body: expect.stringContaining("has started processing this scheduled run") }));
+    });
+
     it("should include workflow-id marker when GITHUB_WORKFLOW is set", async () => {
       process.env.GITHUB_WORKFLOW = "test-workflow.yml";
       mockGithub.request.mockResolvedValueOnce({ data: { id: 123, html_url: "https://example.com" } });

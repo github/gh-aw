@@ -39,6 +39,7 @@ Create a fine-grained PAT (`GH_AW_MAIN_REPO_TOKEN`) scoped **only to `my-org/mai
 |------------|-------|---------|
 | Contents | Read-only | Checkout the repository |
 | Issues | Read & write | Create quality issues |
+| Dependabot alerts | Read-only | Check open Dependabot alerts |
 
 Store it as a secret in the **side repository**:
 
@@ -47,7 +48,7 @@ gh secret set GH_AW_MAIN_REPO_TOKEN --repo my-org/main-repo-quality
 ```
 
 > [!NOTE]
-> The default `GITHUB_TOKEN` cannot access other repositories. The explicit token must be set on both `checkout` and `safe-outputs`.
+> The default `GITHUB_TOKEN` cannot access other repositories. Set the explicit token on `checkout`, GitHub tools, and `safe-outputs`.
 
 For enhanced security, use a [GitHub App token](/gh-aw/reference/auth/#using-a-github-app-for-authentication) — minted on demand and automatically revoked after each job.
 
@@ -61,6 +62,8 @@ on: weekly on monday
 
 permissions:
   contents: read
+  vulnerability-alerts: read
+  security-events: read
 
 checkout:
   repository: my-org/main-repo
@@ -71,7 +74,7 @@ checkout:
 tools:
   github:
     github-token: ${{ secrets.GH_AW_MAIN_REPO_TOKEN }}
-    toolsets: [repos, pull_requests]
+    toolsets: [repos, pull_requests, dependabot]
   bash:
     - "npx:*"
     - "eslint:*"
