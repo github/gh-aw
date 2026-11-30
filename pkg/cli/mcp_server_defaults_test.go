@@ -13,6 +13,8 @@ import (
 // TestMCPToolElicitationDefaults verifies that MCP tools have appropriate
 // elicitation defaults configured according to SEP-1024.
 func TestMCPToolElicitationDefaults(t *testing.T) {
+	t.Parallel()
+
 	t.Run("compile workflows input describes array syntax", func(t *testing.T) {
 		schema, err := GenerateSchema[compileArgs]()
 		if err != nil {
