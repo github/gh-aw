@@ -59,6 +59,8 @@ Claude silently skips project agent files without `name`, even when the filename
 
 Aliases such as `small` in the Copilot examples below are engine-specific, not portable substitutions. Other frontmatter fields are also preserved; native tool restrictions must use the engine's syntax. Sub-agents run within the parent's engine and network configuration.
 
+For Pi, an unshadowed `model: auto` (or `<parent-provider>/auto`) selects a child model through AWF when sandboxed with model catalogues enabled on AWF v0.29.22 or newer. Selection stays within the parent provider and respects its API endpoint and the child's supported thinking levels. Omitting `model` inherits the parent model without selection. An explicit model or a `models.auto` alias also skips this selection. See [Pi sub-agents](../../docs/src/content/docs/reference/engines/pi.md#sub-agents) and [model routing](../../docs/src/content/docs/reference/model-routing.md#which-engines-can-route) for compatibility and fallback details.
+
 ---
 
 ## Engine-Specific Placement
