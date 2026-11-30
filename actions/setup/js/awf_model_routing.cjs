@@ -326,9 +326,14 @@ function getAWFRoutingModelMatches(reflectData, wireModel) {
   return matches;
 }
 
+/** @param {unknown} model @returns {model is string} */
+function isValidAWFWireModel(model) {
+  return typeof model === "string" && model.length <= 128 && /^[A-Za-z0-9._/:@-]+$/.test(model);
+}
+
 function recordAWFModelRoutingOutcome(outcome, env = process.env, filePath = path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "agent", "awf-routing-outcome.json")) {
   if (env.GH_AW_MODEL_ROUTING !== "1" || !outcome || !["selected", "failed", "rejected"].includes(outcome.status)) return false;
-  const wireModel = typeof outcome.wire_model === "string" && outcome.wire_model.length <= 128 && /^[A-Za-z0-9._/:@-]+$/.test(outcome.wire_model) ? outcome.wire_model : "";
+  const wireModel = isValidAWFWireModel(outcome.wire_model) ? outcome.wire_model : "";
   if (outcome.status === "selected" && !wireModel) return false;
   const endpoint = ROUTING_ENDPOINTS.includes(outcome.endpoint) ? outcome.endpoint : "";
   const selectedEndpoint = ROUTING_ENDPOINTS.includes(outcome.selected_endpoint) ? outcome.selected_endpoint : "";
@@ -772,5 +777,6 @@ module.exports = {
   getAWFRoutingModel,
   getAWFRoutingModelAmbiguityError,
   isModelAvailableInReflectData,
+  isValidAWFWireModel,
   recordAWFModelRoutingOutcome,
 };

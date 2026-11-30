@@ -28,7 +28,16 @@ const os = require("os");
 const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
-const { canUseAWFMainModelSelector, getAWFModelRoutingPolicy, isModelAvailableInReflectData, mapAWFRoutingEffort, parseAutomaticModelSelector, routingEndpointPaths, selectModelFromAWF } = require("./awf_model_routing.cjs");
+const {
+  canUseAWFMainModelSelector,
+  getAWFModelRoutingPolicy,
+  isModelAvailableInReflectData,
+  isValidAWFWireModel,
+  mapAWFRoutingEffort,
+  parseAutomaticModelSelector,
+  routingEndpointPaths,
+  selectModelFromAWF,
+} = require("./awf_model_routing.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN } = require("./detect_agent_errors.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
 const { getEngineSubAgentTarget } = require("./extract_inline_sub_agents.cjs");
@@ -396,6 +405,10 @@ async function resolveEngineSubagentModels(options) {
       }
       if (selected.status === "selected") {
         const { selection, mappedEffort } = selected;
+        if (!isValidAWFWireModel(selection.wire_model)) {
+          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), "AWF returned an invalid wire model ID for this Codex role.", "tier_fallback");
+          continue;
+        }
         if (selection.provider !== provider) {
           fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), `AWF selected provider "${selection.provider}" instead of "${provider}".`, "tier_fallback");
           continue;

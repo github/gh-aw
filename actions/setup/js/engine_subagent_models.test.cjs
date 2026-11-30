@@ -449,11 +449,11 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
   });
 
   it.each([
-    ["openai", "openai", "openai/auto", "gpt-5.4-mini", runs.arxivReflect],
-    ["github", "copilot", "github-copilot/auto?effort=medium", "gpt-6.1-sol", runs.purelockReflect],
-  ])("applies the selected Codex child model and effort on %s and records the applied choice", async (provider, selectorProvider, model, pin, reflectFixture) => {
+    ["openai", "openai", "openai/auto", "gpt-5.4-mini", runs.arxivReflect, modelSelection.wire_model],
+    ["github", "copilot", "github-copilot/auto?effort=medium", "gpt-6.1-sol", runs.purelockReflect, "gpt-".padEnd(128, "a")],
+  ])("applies the selected Codex child model and effort on %s and records the applied choice", async (provider, selectorProvider, model, pin, reflectFixture, wireModel) => {
     const run = codexLayout();
-    const fetch = selectorFetch({ ...modelSelection, provider: selectorProvider });
+    const fetch = selectorFetch({ ...modelSelection, provider: selectorProvider, wire_model: wireModel });
     writeCodexConfig(run, 'model_reasoning_effort = "high"\n[agents]\ndefault_subagent_reasoning_effort = "xhigh"\n');
     stageInline(run, "codex", { reviewer: agentWithModel(model), pinned: agentWithModel(`${pin}?effort=low`), inherited: agentWithModel("inherit"), omitted: agentWithModel() });
 
@@ -468,7 +468,7 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
       allow_no_effort: false,
       ...(model.includes("?effort=") ? { effort_override: "medium" } : {}),
     });
-    expect(readRole(run, "reviewer")).toMatchObject({ model: "gpt-5.3-codex", model_reasoning_effort: "medium" });
+    expect(readRole(run, "reviewer")).toMatchObject({ model: wireModel, model_reasoning_effort: "medium" });
     expect(readRole(run, "pinned")).toMatchObject({ model: pin, model_reasoning_effort: "low" });
     for (const name of ["inherited", "omitted"]) {
       expect(readRole(run, name)).not.toHaveProperty("model");
@@ -483,11 +483,13 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
       .map(line => JSON.parse(line));
     expect(events.filter(event => event.type === "model.resolution").map(event => event.data)).toEqual([
       expect.objectContaining({ role: "pinned", resolved_model: pin, status: "exact" }),
-      { engine: "codex", role: "reviewer", configured_model: model, resolved_model: "gpt-5.3-codex", provider: selectorProvider, status: "resolved", cause: null, effort: "medium", tier: "standard", selection_source: "tier_fallback" },
+      { engine: "codex", role: "reviewer", configured_model: model, resolved_model: wireModel, provider: selectorProvider, status: "resolved", cause: null, effort: "medium", tier: "standard", selection_source: "tier_fallback" },
     ]);
   });
 
   it.each([
+    ["a malformed model ID", { ...modelSelection, wire_model: "gpt 5.3" }, "catalog_unavailable", /invalid wire model ID/],
+    ["an oversized model ID", { ...modelSelection, wire_model: "gpt-".padEnd(129, "a") }, "catalog_unavailable", /invalid wire model ID/],
     ["an omitted effort", { ...modelSelection, effort: undefined }, "catalog_unavailable", /explicit reasoning effort/],
     ["a different effort", { ...modelSelection, effort: "low" }, "catalog_unavailable", /requested reasoning effort "medium"/],
     ["a different provider", { ...modelSelection, provider: "copilot" }, "catalog_unavailable", /provider "copilot"/],
