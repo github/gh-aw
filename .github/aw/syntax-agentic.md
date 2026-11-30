@@ -4,6 +4,10 @@ description: Agentic workflow specific frontmatter fields for GitHub Agentic Wor
 
 # Agentic Workflow Frontmatter Fields
 
+See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-engine.md) for `engine:`. Before setting any field below, read its complete entry for type, defaults, security limits, and interactions. Treat `pkg/parser/schemas/main_workflow_schema.json` as authoritative if an entry conflicts with it.
+
+<!-- instruction-prefix-end -->
+
 ### Agentic Workflow Specific Fields
 
 - **`description:`** - Human-readable workflow description (string)
