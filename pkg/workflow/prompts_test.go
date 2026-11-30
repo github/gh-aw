@@ -1020,6 +1020,11 @@ func TestABTestingAdvisorProvisionsCompilerResources(t *testing.T) {
 	if !ok || !slices.Contains(allowed, any("go")) {
 		t.Error("Expected Go module downloads to be allowed through the firewall")
 	}
+	for _, host := range []string{"packagefeedproxy.microsoft.io", "registry.npmjs.org"} {
+		if !slices.Contains(allowed, any(host)) {
+			t.Errorf("Expected npm validation host %q to be allowed through the firewall", host)
+		}
+	}
 	for _, required := range []string{
 		"Before discovery, run `make build`",
 		"`./gh-aw version`",
