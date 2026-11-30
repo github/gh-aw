@@ -1,18 +1,17 @@
 {
   "last_run_window": {
-    "start": "2026-11-28T07:53:05Z",
-    "end": "2026-11-29T07:53:05Z",
-    "coverage": "partial; 276 cached runs created in requested window from 2026-11-28T21:22:37Z to 2026-11-29T07:50:48Z; count-limited; earlier window missing"
+    "start": "2026-11-29T07:52:48Z",
+    "end": "2026-11-30T07:52:48Z",
+    "coverage": "Partial: 290 cached runs created 2026-11-29T19:58:31Z through 2026-11-30T07:52:48Z; count-limited; earlier requested window missing."
   },
   "key_themes": [
-    "Work queue control failures prompted a replacement P1 and assignment request while smoke dispatches succeeded",
-    "Auditor collection was intermittent; the last four successful collections skipped the agent",
-    "Copilot Session Insights passed a second scheduled run after the previously merged repair"
+    "Attribution failure led to human assignment and an open repair PR; five reviewers failed safe-output processing",
+    "Auditor collection failed again after a success, with agent skipped"
   ],
   "carry_forward_questions": [
-    "Why did code-scanning and ESLint trusted work queue controls fail and did dispatches actually occur?",
-    "Will the renewed code-scanning tracker persist long enough to resolve the issue?",
-    "Why do successful Auditor collections often skip the agent, and will collection remain reliable?",
-    "Does Copilot Session Insights sustain recovery and what was the impact of its previous missing data?"
+    "Did PR 82353 merge and does attribution succeed on the next scheduled run?",
+    "Was the reported installation rate limit responsible for all five failed reviewer publications, and did publication recover?",
+    "Why did the latest Auditor collection fail and do successful collections continue to skip its agent?",
+    "Do prior work queue control failures persist in a fully sampled window?"
   ]
 }
