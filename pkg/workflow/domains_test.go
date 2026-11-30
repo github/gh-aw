@@ -457,6 +457,15 @@ func TestThreatDetectionNetworkAllowedCompatibilityAlias(t *testing.T) {
 
 	assert.Equal(t, engineDefaults, expanded,
 		"legacy network.allowed threat-detection alias must expand to the Copilot detection domain set")
+	assert.Equal(t, []string{
+		"api.business.githubcopilot.com",
+		"api.enterprise.githubcopilot.com",
+		"api.github.com",
+		"api.githubcopilot.com",
+		"api.individual.githubcopilot.com",
+		"github.com",
+		"host.docker.internal",
+	}, expanded, "deduplicating the alias must preserve its existing permissions")
 	assert.NotContains(t, expanded, "telemetry.enterprise.githubcopilot.com",
 		"legacy threat-detection alias must not allow vendor telemetry")
 }
@@ -481,13 +490,13 @@ func TestEmbeddedDomainSets(t *testing.T) {
 	sets := getLoadedDomainSets()
 
 	assert.Contains(t, sets.Ecosystems, "defaults")
-	assert.Contains(t, sets.Ecosystems, "threat-detection")
+	assert.NotContains(t, sets.Ecosystems, "threat-detection")
 	assert.Contains(t, sets.Ecosystems, "gemini-vendor")
 	assert.Contains(t, sets.EngineDefaults, "copilot")
 	assert.NotContains(t, sets.EngineDefaults["pi"], "api.githubcopilot.com")
 	assert.Equal(t, []string{"github.com", "localhost"}, sets.SanitizationDefaults)
-	assert.Equal(t, sets.EngineDefaults["threat-detection"], sets.Ecosystems["threat-detection"],
-		"legacy network.allowed threat-detection alias must stay in sync with Copilot detection defaults")
+	assert.Contains(t, sets.EngineDefaults, "threat-detection",
+		"legacy network.allowed threat-detection alias uses the single engine default definition")
 }
 
 func TestGetThreatDetectionAllowedDomains(t *testing.T) {
