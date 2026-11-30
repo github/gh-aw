@@ -2131,6 +2131,39 @@ describe("pi_models_json.cjs", () => {
         expect(reviewerResolution?.data).toMatchObject({ resolved_model: null, status: "failed", cause: "no_eligible_candidate" });
       });
 
+      it("keeps the initial child choice when refreshed capabilities show it can share a pin", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
+        const model_selector = { endpoint: "/select-model", method: "POST" };
+        const fetchReflect = vi
+          .fn()
+          .mockResolvedValueOnce({ ok: true, reflectData: { models_fetch_complete: false, model_selector } })
+          .mockResolvedValueOnce({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              model_selector,
+              endpoints: [
+                {
+                  provider: "copilot",
+                  configured: true,
+                  models: ["gpt-5.6-luna", "claude-sonnet-5"],
+                  routing_models: [{ model_id: "claude-sonnet-5", supported_reasoning_efforts: ["high"] }],
+                },
+              ],
+            },
+          });
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses" }))
+          .mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions" }));
+        await runAutomatic({ fetchReflect, fetchSelectModel });
+        expect(fetchReflect).toHaveBeenCalledTimes(2);
+        expect(fetchSelectModel).toHaveBeenCalledTimes(2);
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models.find(model => model.id === "claude-sonnet-5")).toMatchObject({ api: "openai-completions", reasoning: true, thinkingLevelMap: { high: "high" } });
+      });
+
       it("retains a namespaced candidate beyond AWF's 64-pattern request limit", async () => {
         const namespacedId = "vendor/review-model";
         const alternatives = [...Array.from({ length: 64 }, (_, i) => `review-model-${i + 1}`), namespacedId];

@@ -281,6 +281,10 @@ async function preparePiSubagents(options) {
     refreshedCatalogue ??= options.refetchReflectData();
     return (await refreshedCatalogue) ?? reflectData;
   };
+  // Decide whether an initial choice can share a pin using fresh capability data, not a stale Pi fallback.
+  if (accept && automatic.some(({ agent }) => fixed.some(pin => pin.declaredModel && pin.modelId === agent.modelId))) {
+    await retryCatalogue();
+  }
   for (const { index, agent, selector } of automatic) {
     let selected;
     try {
