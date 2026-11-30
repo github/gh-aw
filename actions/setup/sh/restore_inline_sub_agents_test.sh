@@ -48,9 +48,15 @@ run_restore "$PLAIN"
 test -f "$PLAIN/$SUB_AGENT_DIR/reviewer.agent.md"
 
 git -C "$REPO" -c user.name=Test -c user.email=test@example.com commit --allow-empty -qm initial
+cp "$EXCLUDE" "$WORKSPACE/exclude-before-worktree"
 git -C "$REPO" worktree add -q "$WORKSPACE/linked"
 run_restore "$WORKSPACE/linked"
-git -C "$WORKSPACE/linked" check-ignore -q -- "$SUB_AGENT_DIR/reviewer.agent.md"
-test -z "$(git -C "$WORKSPACE/linked" status --short)"
+test -f "$WORKSPACE/linked/$SUB_AGENT_DIR/reviewer.agent.md"
+cmp "$WORKSPACE/exclude-before-worktree" "$EXCLUDE"
+if git -C "$WORKSPACE/linked" check-ignore -q -- "$SUB_AGENT_DIR/reviewer.agent.md"; then
+  echo "Restoring in a linked worktree modified the shared exclude file" >&2
+  exit 1
+fi
+test -n "$(git -C "$WORKSPACE/linked" status --short)"
 
 echo "Inline sub-agent restoration tests passed"

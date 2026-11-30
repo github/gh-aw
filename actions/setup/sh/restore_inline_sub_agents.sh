@@ -30,20 +30,21 @@ DST="${GITHUB_WORKSPACE}/${GH_AW_SUB_AGENT_DIR}"
 echo "[restore-sub-agents] source: $SRC"
 
 if [ -d "$SRC" ]; then
-  count=$(ls "$SRC"/*"${GH_AW_SUB_AGENT_EXT}" 2>/dev/null | wc -l || echo 0)
-  echo "[restore-sub-agents] found $count *${GH_AW_SUB_AGENT_EXT} file(s) in source"
-  ls -la "$SRC"/*"${GH_AW_SUB_AGENT_EXT}" 2>/dev/null || echo "[restore-sub-agents] no *${GH_AW_SUB_AGENT_EXT} files in source"
   mkdir -p "$DST"
   exclude=""
   prefix=""
   if [ "$(git -C "$GITHUB_WORKSPACE" rev-parse --is-inside-work-tree 2>/dev/null || true)" = "true" ]; then
-    exclude=$(git -C "$GITHUB_WORKSPACE" rev-parse --git-path info/exclude)
-    case "$exclude" in
-      /*) ;;
-      *) exclude="${GITHUB_WORKSPACE}/${exclude}" ;;
-    esac
-    prefix=$(git -C "$GITHUB_WORKSPACE" rev-parse --show-prefix)
-    mkdir -p "$(dirname "$exclude")"
+    git_dir=$(git -C "$GITHUB_WORKSPACE" rev-parse --path-format=absolute --git-dir)
+    common_dir=$(git -C "$GITHUB_WORKSPACE" rev-parse --path-format=absolute --git-common-dir)
+    if [ "$git_dir" = "$common_dir" ]; then
+      exclude=$(git -C "$GITHUB_WORKSPACE" rev-parse --git-path info/exclude)
+      case "$exclude" in
+        /*) ;;
+        *) exclude="${GITHUB_WORKSPACE}/${exclude}" ;;
+      esac
+      prefix=$(git -C "$GITHUB_WORKSPACE" rev-parse --show-prefix)
+      mkdir -p "$(dirname "$exclude")"
+    fi
   fi
   for file in "$SRC/"*"${GH_AW_SUB_AGENT_EXT}"; do
     [ -e "$file" ] || [ -L "$file" ] || continue
@@ -67,8 +68,6 @@ if [ -d "$SRC" ]; then
       echo "[restore-sub-agents] cp failed for $file"
     fi
   done
-  echo "[restore-sub-agents] destination ($DST) after copy:"
-  ls -la "$DST" 2>/dev/null || echo "[restore-sub-agents] destination directory is empty or missing"
 else
   echo "[restore-sub-agents] source directory not found — no inline sub-agents to restore"
 fi
