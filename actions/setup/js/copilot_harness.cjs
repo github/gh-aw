@@ -1096,6 +1096,7 @@ function copilotCLIModelFamily(model) {
 /**
  * @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, {status: "selected"}>["selection"]} CopilotSubagentSelection
  * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, selection?: CopilotSubagentSelection }} CopilotSubagentResolution
+ * @typedef {{ args: string[], wireApi: string }} CopilotCLISubagentSession
  */
 
 /**
@@ -1121,7 +1122,7 @@ function copilotCLIModelFamily(model) {
  *   providerConfig?: { providers: Array<{name: string}>, models: Array<{id: string, provider: string}> } | null,
  *   refreshProviderConfig?: (reflectData: any) => Promise<{ providers: Array<{name: string}>, models: Array<{id: string, provider: string}> } | null>,
  *   aliasMap?: Record<string, string[]> | null,
- *   cliArgs?: string[],
+ *   cliSession?: CopilotCLISubagentSession,
  *   repositoryFallback?: string,
  *   env?: NodeJS.ProcessEnv,
  *   logger?: (msg: string) => void,
@@ -1164,11 +1165,10 @@ async function resolveCopilotSubagentModels(options) {
   };
   // engine.model-catalog: false passes sub-agent models through verbatim, without a catalogue check.
   const liveCheck = !isModelCatalogDisabled(env) && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
-  const cliSelector = options.cliArgs && !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env);
+  const cliSession = !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env) ? options.cliSession : undefined;
   const cliProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER, "copilot");
-  const cliWireApi = env.COPILOT_PROVIDER_TYPE === "anthropic" ? "messages" : env.COPILOT_PROVIDER_WIRE_API || "completions";
-  const cliFamily = cliSelector ? copilotCLIModelFamily(env.COPILOT_MODEL || "") : "";
-  const cliEffort = cliSelector ? extractCopilotCLIEffortFlag(options.cliArgs ?? []) : null;
+  const cliFamily = cliSession ? copilotCLIModelFamily(env.COPILOT_MODEL || "") : "";
+  const cliEffort = cliSession ? extractCopilotCLIEffortFlag(cliSession.args) : null;
   /** @type {InstanceType<typeof ModelAliasResolutionError>[]} */
   const failures = [];
   const resolutions = [];
@@ -1193,8 +1193,8 @@ async function resolveCopilotSubagentModels(options) {
       logger(`copilot sub-agent '${agent.name}': ${failure.message}${detail ? ` ${detail}` : ""} Refusing to start Copilot with a different sub-agent model.`);
       failures.push(failure);
     };
-    const autoMatch = cliSelector && parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: cliProvider, allowEmpty: false });
-    if (autoMatch) {
+    const autoMatch = cliSession && parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: cliProvider, allowEmpty: false });
+    if (cliSession && autoMatch) {
       // Copilot CLI 1.0.103 sends medium by default for reasoning-capable models
       // on both wire APIs and omits effort for models without reasoning.
       const effectiveEffort = cliEffort || "medium";
@@ -1203,7 +1203,11 @@ async function resolveCopilotSubagentModels(options) {
         failSelection(`The child must use the CLI session's '${cliProvider}' provider.`);
         continue;
       }
-      if (!isRoutingReasoningEffort(effectiveEffort) || (autoMatch.effortOverride && autoMatch.effortOverride !== effectiveEffort)) {
+      if (!isRoutingReasoningEffort(effectiveEffort)) {
+        failSelection(`Unsupported Copilot CLI --reasoning-effort value '${effectiveEffort}'. Omit the flag to use the CLI default.`);
+        continue;
+      }
+      if (autoMatch.effortOverride && autoMatch.effortOverride !== effectiveEffort) {
         failSelection(`The child cannot set its own reasoning effort. The CLI session uses '${effectiveEffort}'.`);
         continue;
       }
@@ -1211,13 +1215,13 @@ async function resolveCopilotSubagentModels(options) {
         engine: "copilot",
         driver: "cli",
         provider: cliProvider,
-        wireApi: cliWireApi,
+        wireApi: cliSession.wireApi,
         candidateModels: cliFamily.startsWith("o") ? [cliFamily, `${cliFamily}-*`] : cliFamily ? [`${cliFamily}-*`] : null,
         supportedEfforts: [effectiveEffort],
       };
       const { endpoints } = getAWFSelectorConstraints(selectorOptions);
       if (endpoints.length !== 1) {
-        failSelection(`Cannot determine the CLI session endpoint from wire API '${cliWireApi}'.`);
+        failSelection(`Cannot determine the CLI session endpoint from wire API '${cliSession.wireApi}'.`);
         continue;
       }
       const effortOverride = cliEffort || autoMatch.effortOverride;
@@ -1323,7 +1327,7 @@ async function resolveCopilotSubagentModels(options) {
  * @param {{
  *   reflectData: any,
  *   refetchReflectData?: () => Promise<any>,
- *   cliArgs?: string[],
+ *   cliSession?: CopilotCLISubagentSession,
  *   workingDirectory?: string,
  *   agentsBaseDir?: string,
  *   personalAgentsDir?: string,
@@ -1345,7 +1349,7 @@ async function applyCopilotCLISubagentModels(options) {
       agents,
       reflectData: options.reflectData,
       refetchReflectData: options.refetchReflectData,
-      cliArgs: options.cliArgs ?? [],
+      cliSession: options.cliSession,
       repositoryFallback: "Copilot CLI uses the agent file unchanged",
       env,
       logger,
@@ -2229,15 +2233,18 @@ async function main() {
       }
     }
   }
+  /** @type {CopilotCLISubagentSession | undefined} */
+  let cliSession;
   if (!copilotSDKMode) {
     try {
-      applyCopilotWireAPI({
+      const wireApi = applyCopilotWireAPI({
         modelsJson: loadModelsJson(),
         awfReflectData,
         configuredModel: configuredCopilotModel,
         overrideSource: (modelRoutingSelection || tierSelectorResult.selected) && !configuredWireAPI ? "routing" : "override",
         logger: log,
       });
+      cliSession = { args: resolvedArgs, wireApi };
     } catch (err) {
       log(getErrorMessage(err));
       process.exit(1);
@@ -2258,11 +2265,11 @@ async function main() {
   // make startup depend on sub-agent model availability. Threat detection uses no
   // sub-agents, so it neither reads, resolves, records nor writes agent files.
   const resolveSubagentModels = !isDetectionPhase(process.env.GH_AW_PHASE);
-  if (!copilotSDKMode && resolveSubagentModels) {
+  if (cliSession && resolveSubagentModels) {
     await applyCopilotCLISubagentModels({
       reflectData: awfReflectData,
       refetchReflectData,
-      cliArgs: resolvedArgs,
+      cliSession,
       logger: log,
     });
   }

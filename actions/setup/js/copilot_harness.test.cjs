@@ -6107,20 +6107,33 @@ process.stdout.write("done\\n");`
   });
 
   it.each([
-    ["claude-haiku-5.5", "medium"],
-    ["claude-haiku-4.5", null],
-  ])("constrains unset CLI effort to its default or omission (%s)", async (model, effort) => {
+    ["claude-haiku-5.5", "medium", "auto"],
+    ["claude-haiku-4.5", null, "auto?effort=auto"],
+  ])("constrains unset CLI effort to its default or omission (%s)", async (model, effort, requested) => {
     const run = await runHarness({
       reflect: selectorReflect(),
       env: { COPILOT_MODEL: "claude-sonnet-5.5" },
-      inlineAgents: { "reviewer.agent.md": autoAgent },
+      inlineAgents: { "reviewer.agent.md": autoAgent.replace("model: auto", `model: ${requested}`) },
       selectorResponses: [selected(model, effort)],
     });
     expect(run.result.status, run.result.stderr).toBe(0);
     expect(run.selectorRequests).toEqual([{ provider: "copilot", endpoints: ["/chat/completions"], candidate_models: ["claude-*"], supported_efforts: ["medium"] }]);
     expect(run.started.args).not.toContain("--reasoning-effort");
     expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent(model));
-    expect(run.records).toContainEqual(expect.objectContaining({ role: "reviewer", resolved_model: model, effort, selection_source: "tier_fallback" }));
+    expect(run.records).toContainEqual(expect.objectContaining({ role: "reviewer", configured_model: requested, resolved_model: model, effort, selection_source: "tier_fallback" }));
+  });
+
+  it("reports an invalid native CLI effort flag before requesting a child selection", async () => {
+    const run = await runHarness({
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      cliArgs: ["--reasoning-effort", "auto"],
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+    });
+    expect(run.result.status).toBe(1);
+    expect(run.result.stderr).toContain("Unsupported Copilot CLI --reasoning-effort value 'auto'. Omit the flag to use the CLI default.");
+    expect(run.started).toBeNull();
+    expect(run.selectorRequests).toEqual([]);
   });
 
   it("keeps the configured provider and endpoint when the CLI main model family is unknown", async () => {
@@ -6141,6 +6154,26 @@ process.stdout.write("done\\n");`
     expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent("gpt-5.3-codex"));
   });
 
+  it.each([
+    [undefined, "/chat/completions", "claude-haiku-5.5"],
+    ["responses", "/responses", "gpt-5.3-codex"],
+  ])("constrains the child to %s wire API inferred for the main invocation", async (wireApi, endpoint, child) => {
+    const reflect = selectorReflect();
+    const main = reflect.endpoints.find(endpoint => endpoint.provider === "copilot");
+    main.models.push("deployment-alias");
+    if (wireApi) main.routing_models.push({ model_id: "deployment-alias", supported_endpoints: [endpoint], candidate_metadata_complete: true });
+    const run = await runHarness({
+      reflect,
+      env: { COPILOT_MODEL: "deployment-alias" },
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [selected(child, "medium", endpoint)],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.started.wireApi).toBe(wireApi);
+    expect(run.selectorRequests).toEqual([{ provider: "copilot", endpoints: [endpoint], supported_efforts: ["medium"] }]);
+    expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent(child));
+  });
+
   it("uses the compatibility alias when the configured provider does not support tier selection", async () => {
     const run = await runHarness({
       reflect: selectorReflect(),
@@ -6155,7 +6188,7 @@ process.stdout.write("done\\n");`
     expect(record).not.toHaveProperty("selection_source");
   });
 
-  it("keeps selector failures non-fatal for repository agents but does not wildcard-resolve declared agents", async () => {
+  it("rejects omitted required effort, failing startup only for a workflow-declared agent", async () => {
     const child = { "reviewer.agent.md": autoAgent };
     const options = {
       reflect: selectorReflect(),
