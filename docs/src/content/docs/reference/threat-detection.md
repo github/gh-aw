@@ -281,9 +281,18 @@ safe-outputs:
 
 ### Workflows Using a Custom Engine
 
-Threat detection only runs on the built-in engines. When a workflow uses a custom engine, detection runs on `copilot` by default (so it needs Copilot credentials) and the compiler emits a warning. Set `safe-outputs.threat-detection.engine` to another built-in engine, or to `false` to skip AI analysis.
+An imported engine can run bundled threat detection itself. Set `detection-engine` to the definition's own `id` and declare `behaviors.harness-script` and `behaviors.execution.command-name`. Without an opt-in or a declared replacement, custom engines fall back to `copilot` and need Copilot credentials.
 
-Custom engine definitions can ship their own default with the `detection-engine` key (`copilot`, `claude`, or `codex`), which removes the warning for every workflow using that engine:
+Self-detection requires `behaviors.secret-strategy: universal-llm-consumer`; direct-auth engines must delegate detection. When the primary and detection engines differ, configure `safe-outputs.threat-detection.model` or set `engine.models.default` in the imported definition. Use a provider-qualified model such as `copilot/gpt-5.2` unless the definition supplies the provider prefix.
+
+The harness receives its normal executable and arguments, reads the assessment from the file named by `GH_AW_PROMPT`, and records a verdict with `threat_detection_result` on `PATH`. The detection job installs the selected engine's prerequisites; it doesn't rerun the consuming workflow's `pre-agent-steps`. The legacy inline detector does not use this opt-in.
+
+A positive `safe-outputs.threat-detection.max-turns` also caps AWF API proxy requests across retries. A lower detection-engine proxy limit still applies. When `max-turns` is omitted or zero, imported engines use a proxy ceiling of 50; built-in engines retain their normal proxy limit. The proxy does not count local tool calls.
+
+> [!CAUTION]
+> The sandbox submits a candidate report. Only the host writes the final verdict, after a successful sandbox run and a separate eligibility check against the original staged evidence. This protects verdict publication; it does not restrict which tools the imported harness offers the model or establish that a structurally valid judgment is correct.
+
+Alternatively, a definition can delegate detection to `copilot`, `claude`, or `codex`:
 
 ```yaml wrap
 engine:
@@ -293,7 +302,7 @@ engine:
     # ...
 ```
 
-An explicit `safe-outputs.threat-detection.engine` in a workflow always wins over `detection-engine`.
+An explicit `safe-outputs.threat-detection.engine` selects which engine to resolve. If that engine is replaced, the compiler warns with both IDs.
 
 ## Custom Detection Steps
 

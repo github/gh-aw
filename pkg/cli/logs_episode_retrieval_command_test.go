@@ -9,12 +9,98 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
+
+func TestEpisodeRetrievalTimeoutFlag(t *testing.T) {
+	for _, tc := range []struct {
+		input   string
+		want    time.Duration
+		invalid bool
+	}{
+		{input: "5", want: 5 * time.Minute},
+		{input: "08", invalid: true},
+		{input: "010", want: 8 * time.Minute},
+		{input: "0x10", want: 16 * time.Minute},
+		{input: "5m", want: 5 * time.Minute},
+		{input: "30s", want: 30 * time.Second},
+		{input: "0", want: 0},
+		{input: "-1", want: -time.Minute},
+		{input: "bad", invalid: true},
+		{input: "9999999999999999999", invalid: true},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			cmd := newLogsEpisodeCommand()
+			err := cmd.ParseFlags([]string{"--timeout=" + tc.input})
+			if tc.invalid {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got, err := cmd.Flags().GetDuration("timeout")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+			opts := episodeRetrievalTestOptions(t)
+			opts.Timeout = got
+			collector := episodeCollector{opts: opts}
+			if tc.want <= 0 {
+				require.ErrorContains(t, collector.initializeScope(), "--timeout")
+			} else {
+				require.NoError(t, collector.initializeScope())
+			}
+		})
+	}
+}
+
+func TestEpisodeRetrievalTimeoutMatchesMinuteFlags(t *testing.T) {
+	for _, input := range []string{"010", "08", "0x10", "5m"} {
+		t.Run(input, func(t *testing.T) {
+			episode := newLogsEpisodeCommand()
+			episodeErr := episode.ParseFlags([]string{"--timeout=" + input})
+			for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(nil)} {
+				err := cmd.ParseFlags([]string{"--timeout=" + input})
+				require.Equal(t, episodeErr == nil, err == nil, cmd.Name())
+				if err != nil {
+					continue
+				}
+				minutes, err := cmd.Flags().GetInt("timeout")
+				require.NoError(t, err)
+				duration, err := episode.Flags().GetDuration("timeout")
+				require.NoError(t, err)
+				require.Equal(t, time.Duration(minutes)*time.Minute, duration, cmd.Name())
+			}
+		})
+	}
+}
+
+func TestEpisodeRetrievalTimeoutBoundValue(t *testing.T) {
+	opts := EpisodeRetrievalOptions{Timeout: 5 * time.Minute}
+	var repository string
+	var jsonOutput bool
+	cmd := &cobra.Command{}
+	addEpisodeRetrievalFlags(cmd, &opts, &repository, &jsonOutput)
+	for _, tc := range []struct {
+		input string
+		want  time.Duration
+	}{
+		{"", 5 * time.Minute},
+		{"010", 8 * time.Minute},
+		{"30s", 30 * time.Second},
+	} {
+		if tc.input != "" {
+			require.NoError(t, cmd.Flags().Set("timeout", tc.input))
+		}
+		got, err := cmd.Flags().GetDuration("timeout")
+		require.NoError(t, err)
+		require.Equal(t, tc.want, got)
+		require.Equal(t, tc.want, opts.Timeout)
+	}
+}
 
 func TestEpisodeRetrievalPreservesWorkflowArguments(t *testing.T) {
 	for _, args := range [][]string{

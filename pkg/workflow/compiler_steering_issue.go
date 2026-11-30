@@ -130,6 +130,7 @@ func (c *Compiler) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobN
 	envVars = append(envVars,
 		"          GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}\n",
 		"          GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}\n",
+		"          GH_AW_SAFE_OUTPUTS_DIR: /tmp/gh-aw\n",
 		"          GH_AW_NEEDS: ${{ toJSON(needs) }}\n",
 	)
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{

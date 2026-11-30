@@ -26,12 +26,17 @@ func normalizePythonPackageName(name string) string {
 }
 
 // pythonPackagesRoot is mounted into the agent sandbox and is not uploaded as an artifact.
-func pythonPackagesRoot(engineID string) string {
+func pythonPackagesRoot(engineID string, data *WorkflowData) string {
+	if data != nil && data.IsDetectionRun {
+		// runner.temp/gh-aw is mounted read-only at the same path in AWF,
+		// including when the Docker daemon cannot see the runner's /tmp.
+		return path.Join(constants.GhAwRootDir, "agent", engineID+"-python")
+	}
 	return constants.TmpGhAwAgentDir + engineID + "-python"
 }
 
-func pythonPackagesSitePath(engineID string) string {
-	return path.Join(pythonPackagesRoot(engineID), "site-packages")
+func pythonPackagesSitePath(engineID string, data *WorkflowData) string {
+	return path.Join(pythonPackagesRoot(engineID, data), "site-packages")
 }
 
 func (e *BehaviorDefinedEngine) pipInstallation() *EngineInstallationDefinition {
@@ -136,9 +141,16 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 	if stepName == "" {
 		stepName = "Install " + e.definition.DisplayName + " Python packages"
 	}
-	root := pythonPackagesRoot(e.definition.ID)
-	site := pythonPackagesSitePath(e.definition.ID)
+	root := pythonPackagesRoot(e.definition.ID, workflowData)
+	site := pythonPackagesSitePath(e.definition.ID, workflowData)
 	requirementsFile := path.Join(root, "requirements.txt")
+	rootArg, siteArg, requirementsArg := root, site, requirementsFile
+	if workflowData != nil && workflowData.IsDetectionRun {
+		// Paths with runner.temp belong in step env, not shell interpolation.
+		rootArg = `"${GH_AW_PYTHON_PACKAGES%/site-packages}"`
+		siteArg = `"$GH_AW_PYTHON_PACKAGES"`
+		requirementsArg = path.Join(rootArg, "requirements.txt")
+	}
 	step := GitHubActionStep{
 		"      - name: " + stepName,
 		"        env:",
@@ -157,12 +169,12 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 	step = append(step,
 		"        run: |",
 		"          set -euo pipefail",
-		"          rm -rf "+root,
-		"          mkdir -p "+site,
-		`          printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > `+requirementsFile,
+		"          rm -rf "+rootArg,
+		"          mkdir -p "+siteArg,
+		`          printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > `+requirementsArg,
 		"          python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \\",
 		"            --only-binary=:all: --require-hashes \\",
-		`            --target "$GH_AW_PYTHON_PACKAGES" --requirement `+requirementsFile,
+		`            --target "$GH_AW_PYTHON_PACKAGES" --requirement `+requirementsArg,
 		`          python3 -I -c "$GH_AW_PYTHON_VERSION_CHECK"`,
 	)
 	steps := []GitHubActionStep{step}

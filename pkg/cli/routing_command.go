@@ -207,8 +207,8 @@ evidence to keep reliable incumbents, test promising rivals and switch when
 warranted.
 
 Available subcommands:
-  - status - Show each workflow's routing learning evidence and next action
-  - reset  - Start a workflow's routing history afresh`,
+  - status - Show a workflow's adaptive routing evidence
+  - reset  - Start a workflow's adaptive routing history afresh`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` routing status                  # List the routing histories in this repository
   ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef     # Show one workflow's evidence
   ` + string(constants.CLIExtensionPrefix) + ` routing reset pr-sous-chef      # Start that workflow's history afresh`,

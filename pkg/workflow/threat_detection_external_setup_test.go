@@ -1,0 +1,101 @@
+package workflow
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/parser"
+	yamlparser "github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+)
+
+func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
+	step := GitHubActionStep{"      - name: setup", "        with:", "          if: unchanged"}
+	for _, condition := range []string{"", "${{ success() || cancelled() }}"} {
+		input := append(GitHubActionStep{}, step...)
+		want := detectionStepCondition
+		if condition != "" {
+			input = append(input, "        if: "+condition)
+			want += " && (success() || cancelled())"
+		}
+		var parsed []map[string]any
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(withDetectionStepCondition(input), "\n")), &parsed))
+		require.Equal(t, want, parsed[0]["if"])
+		require.Equal(t, map[string]any{"if": "unchanged"}, parsed[0]["with"])
+	}
+}
+
+func TestImportedDetectorSetupJob(t *testing.T) {
+	const id = "setup-test"
+	c := NewCompiler()
+	def := &EngineDefinition{ID: id, DetectionEngine: id, Version: "3.2.1", Behaviors: &EngineBehaviorDefinition{
+		Execution:     &EngineExecutionDefinition{CommandName: "python3", StepName: "Execute test", ModelEnvVarName: "MODEL"},
+		HarnessScript: "/*\nid: agentic_execution\nenv:\n  GH_AW_ENGINE_VERSION: setup-decoy\n*/",
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	c.engineCatalog.Register(def)
+	require.NoError(t, c.engineRegistry.Register(engine))
+	td := &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: id}, Model: "copilot/gpt-5.2"}
+	data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Version: "unrelated"},
+		Features: map[string]any{"gh-aw-detection": true}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: td},
+		Jobs: map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
+		enginePrerequisites: map[string]parser.EnginePrerequisites{id: {
+			Runtimes: map[string]any{"node": map[string]any{"version": "${{ needs.RUNTIME.outputs.node }}"}},
+			PreAgentSteps: `pre-agent-steps:
+  - name: Prepare detector
+    if: false
+    env:
+      VERSION: ${{ needs['prepare'].outputs.version }}
+    run: echo needs.unused.outputs.is_literal
+`,
+		}},
+	}
+	for _, override := range []string{"", "4.5.6"} {
+		td.EngineConfig.Version = override
+		want := override
+		if want == "" {
+			want = def.Version
+		}
+		job, err := c.buildDetectionJob(data)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"agent", "activation", "prepare", "Runtime"}, job.Needs)
+		var steps []struct {
+			Name string
+			ID   string
+			If   string
+			Env  map[string]string
+		}
+		// Read just the two renderer outputs; the job also includes comments
+		// and unrelated setup steps which aren't part of this contract.
+		setup := c.buildInstallDetectionEngineForExternalDetectorStep(data)
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(setup, "")), &steps))
+		found := false
+		for _, step := range steps {
+			require.Contains(t, step.If, detectionStepCondition, step.Name)
+			if step.Name == "Prepare detector" {
+				found = true
+				require.Equal(t, detectionStepCondition+" && (false)", step.If)
+				require.Equal(t, want, step.Env["GH_AW_ENGINE_VERSION"])
+			}
+		}
+		require.True(t, found)
+		steps = nil
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.buildExternalDetectorExecutionStep(data), "")), &steps))
+		found = false
+		for _, step := range steps {
+			if step.ID == "detection_agentic_execution" {
+				found = true
+				require.Equal(t, want, step.Env["GH_AW_ENGINE_VERSION"])
+			}
+		}
+		require.True(t, found)
+	}
+	delete(data.Jobs, "prepare")
+	_, err = c.buildDetectionJob(data)
+	require.ErrorContains(t, err, `unknown job "prepare"`)
+
+	def.Behaviors.Execution = nil
+	_, err = c.buildDetectionJob(data)
+	require.ErrorContains(t, err, "requires behaviors.execution.command-name")
+}

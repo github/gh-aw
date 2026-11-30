@@ -614,6 +614,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash actions/setup/sh/collect_usage_artifact_files_test.sh
 	bash actions/setup/sh/copy_gh_aw_binary_for_mcp_test.sh
 	bash actions/setup/sh/generate_git_patch_test.sh
+	bash actions/setup/sh/restore_inline_sub_agents_test.sh
 	bash actions/setup/sh/audit_pre_agent_workspace_test.sh
 	bash actions/setup/sh/commit_cache_memory_git_test.sh
 	bash actions/setup/sh/setup_cache_memory_git_test.sh

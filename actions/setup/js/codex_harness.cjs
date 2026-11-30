@@ -707,7 +707,7 @@ async function resolveCodexNonRoutedModelSelection(options) {
 
   if (canUseAWFMainModelSelector(options.reflectData, env)) {
     const aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
-    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider });
+    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
     if (autoMatch) {
       if (effectiveModel) {
         // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).

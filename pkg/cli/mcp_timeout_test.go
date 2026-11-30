@@ -181,6 +181,7 @@ func TestMCPTimeoutChild(t *testing.T) {
 }
 
 func TestMCPCompileProgressSnapshot(t *testing.T) {
+	t.Parallel()
 	progressPath := filepath.Join(t.TempDir(), "results.json")
 	want := []ValidationResult{{
 		Workflow: "done.md", Valid: false,
@@ -201,11 +202,13 @@ func TestMCPCompileProgressSnapshot(t *testing.T) {
 }
 
 func TestMCPCompileProgressSensitivePublication(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("requires POSIX file permissions")
 	}
 	for _, existing := range []string{"temporary file", "destination file", "temporary symlink", "destination symlink"} {
 		t.Run(existing, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			progressPath := filepath.Join(dir, "results.json")
 			existingPath := progressPath
@@ -264,6 +267,7 @@ func TestMCPCompileProgressSensitivePublication(t *testing.T) {
 }
 
 func TestMCPCompileProgressPublicationFailureCleanup(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	progressPath := filepath.Join(dir, "results.json")
 	require.NoError(t, os.Mkdir(progressPath, 0o700))
@@ -282,6 +286,7 @@ func TestMCPCompileProgressPublicationFailureCleanup(t *testing.T) {
 }
 
 func TestMCPCompileProgressPreservesCanonicalMetadata(t *testing.T) {
+	t.Parallel()
 	progressDir, err := os.MkdirTemp("", "gh-aw-mcp-compile-")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(progressDir) })
@@ -306,6 +311,7 @@ func TestMCPCompileProgressPreservesCanonicalMetadata(t *testing.T) {
 }
 
 func TestMCPCompileProgressStopsAtResponseBudget(t *testing.T) {
+	t.Parallel()
 	progressDir, err := os.MkdirTemp("", "gh-aw-mcp-compile-")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(progressDir) })

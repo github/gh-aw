@@ -2062,11 +2062,11 @@ describe("Claude sub-agent models before spawn (github/gh-aw#70667)", () => {
     const agents = fs.existsSync(dir) ? Object.fromEntries(fs.readdirSync(dir).map(name => [name, fs.readFileSync(path.join(dir, name), "utf8")])) : {};
     const recordPath = path.join(process.env.GH_AW_TMP_DIR, "agent", "model-resolution.json");
     const records = fs.existsSync(recordPath) ? JSON.parse(fs.readFileSync(recordPath, "utf8")) : [];
-    fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ agents, records }) + "\\n");
+    fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ agents, records, args: process.argv.slice(2), effort: process.env.CLAUDE_CODE_EFFORT_LEVEL }) + "\\n");
     process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done" }) + "\\n");
   `;
 
-  function runWithStagedAgent({ agentContent, stagedContent, reflectData = runs.typistReflect(), env = {} }) {
+  function runWithStagedAgent({ agentContent, stagedContent, reflectData = runs.typistReflect(), env = {}, extraArgs = [] }) {
     const dir = makeHarnessTempDir("claude-subagents-");
     const ostmp = path.join(dir, "ostmp");
     const workspace = path.join(dir, "workspace");
@@ -2083,6 +2083,7 @@ describe("Claude sub-agent models before spawn (github/gh-aw#70667)", () => {
       const { result, calls } = runHarnessWithStub({
         stubScript,
         reflectData,
+        extraArgs,
         extraEnv: {
           TMPDIR: ostmp,
           GITHUB_WORKSPACE: workspace,
@@ -2115,6 +2116,79 @@ describe("Claude sub-agent models before spawn (github/gh-aw#70667)", () => {
     const resolved = { engine: "claude", role: "duplicate-type-finder", configured_model: "small", resolved_model: "claude-haiku-5-5", provider: "anthropic", status: "resolved", cause: null };
     expect(calls[0].records).toContainEqual(resolved);
     expect(records).toContainEqual(resolved);
+  });
+
+  it.each([
+    { scenario: "the main selection sets the environment override", cli: false, supportsAgentEffort: true, sameModel: false, selectedEffort: "medium", recheck: false, appliedEffort: "medium", agentEffort: undefined },
+    { scenario: "an older CLI child inherits the same-model default", cli: true, supportsAgentEffort: false, sameModel: true, selectedEffort: null, recheck: true, appliedEffort: "medium", agentEffort: undefined },
+    { scenario: "a newer CLI child with omitted effort inherits the same-model default", cli: true, supportsAgentEffort: true, sameModel: true, selectedEffort: null, recheck: true, appliedEffort: "medium", agentEffort: undefined },
+    { scenario: "another model does not inherit the CLI default", cli: true, supportsAgentEffort: false, sameModel: false, selectedEffort: null, recheck: false, appliedEffort: null, agentEffort: undefined },
+    { scenario: "a selected per-agent effort overrides the CLI default", cli: true, supportsAgentEffort: true, sameModel: true, selectedEffort: "high", recheck: false, appliedEffort: "high", agentEffort: "high" },
+  ])("constrains child auto before spawn when $scenario", ({ cli, supportsAgentEffort, sameModel, selectedEffort, recheck, appliedEffort, agentEffort }) => {
+    const dir = makeHarnessTempDir("claude-subagent-session-effort-");
+    try {
+      const mainModel = "claude-sonnet-5-5";
+      const childModel = sameModel ? mainModel : "claude-haiku-5-5";
+      const requestLog = path.join(dir, "selector-requests.jsonl");
+      const preload = path.join(dir, "select-model.cjs");
+      fs.writeFileSync(
+        preload,
+        `
+        const fs = require("fs");
+        const requestLog = ${JSON.stringify(requestLog)};
+        require(${JSON.stringify(require.resolve("./claude_runtime.cjs"))}).claudeSupportsSubagentEffort = () => ${supportsAgentEffort};
+        const responses = ${JSON.stringify([{ wire_model: mainModel, effort: "medium" }, { wire_model: childModel, effort: selectedEffort }, ...(recheck ? [{ wire_model: childModel, effort: "medium" }] : [])])};
+        globalThis.fetch = async (url, init) => {
+          if (!String(url).endsWith("/select-model")) throw new Error("unexpected fetch: " + url);
+          fs.appendFileSync(requestLog, init.body + "\\n");
+          const response = responses.shift();
+          if (!response) throw new Error("unexpected selector request");
+          return Response.json({ status: "selected", provider: "anthropic", endpoint: "/v1/messages", tier: "standard", ...response });
+        };
+        `,
+        "utf8"
+      );
+      const { result, calls } = runWithStagedAgent({
+        agentContent: typistAgent().replace("model: small", "model: auto"),
+        reflectData: { ...runs.typistReflect(), model_selector: { endpoint: "/select-model", method: "POST" } },
+        extraArgs: cli ? ["--effort=medium"] : [],
+        env: {
+          NODE_OPTIONS: `--require=${JSON.stringify(preload)}`,
+          AWF_REFLECT_ENABLED: "1",
+          GH_AW_PHASE: "agent",
+          GH_AW_MODEL_ROUTING: "0",
+          ANTHROPIC_MODEL: "auto",
+          CLAUDE_CODE_EFFORT_LEVEL: "",
+        },
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls).toHaveLength(1);
+      const requests = fs
+        .readFileSync(requestLog, "utf8")
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      expect(requests).toHaveLength(recheck ? 3 : 2);
+      expect(requests[1]).toMatchObject({ provider: "anthropic", endpoints: ["/v1/messages"], candidate_models: ["claude-*"] });
+      if (cli) {
+        expect(requests[0].effort_override).toBe("medium");
+        expect(requests[1]).not.toHaveProperty("effort_override");
+        expect(requests[1].supported_efforts).toEqual(supportsAgentEffort ? ["low", "medium", "high", "xhigh", "max"] : []);
+        expect(calls[0].args).toContain("--effort=medium");
+      } else {
+        expect(requests[0]).not.toHaveProperty("effort_override");
+        expect(requests[1]).toMatchObject({ effort_override: "medium", allow_no_effort: false });
+      }
+      if (recheck) expect(requests[2]).toMatchObject({ provider: "anthropic", endpoints: ["/v1/messages"], candidate_models: [childModel], effort_override: "medium", allow_no_effort: false });
+      expect(calls[0].effort).toBe(cli ? "" : "medium");
+      const loaded = JSON.parse(calls[0].agents["duplicate-type-finder.md"].split("\n", 3)[1]);
+      expect(loaded).toMatchObject({ name: "duplicate-type-finder", model: childModel });
+      expect(loaded.effort).toBe(agentEffort);
+      expect(calls[0].records).toContainEqual(expect.objectContaining({ role: "duplicate-type-finder", configured_model: "auto", resolved_model: childModel, effort: appliedEffort, selection_source: "tier_fallback" }));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("claude_declared_dead_or_unknown_model_fails_before_spawn", () => {
@@ -2353,6 +2427,49 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       const oldReflect = { endpoints: selectorReflect.endpoints };
       const childEnv = await buildClaudeChildEnv(oldReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {});
       expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("uses POST /select-model during threat detection only for explicit/inherited auto when catalog is enabled", async () => {
+    const tmpDir = makeHarnessTempDir("claude-detection-selector-");
+    try {
+      const skippedFetch = vi.fn();
+      // Default detection alias, empty model, and model-catalog: false must never call POST /select-model.
+      const defaultEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "detection", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        fetchImpl: skippedFetch,
+      });
+      expect(defaultEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+      const emptyEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        fetchImpl: skippedFetch,
+      });
+      expect(emptyEnv.ANTHROPIC_MODEL).toBe("");
+      const noCatalogEnv = await buildClaudeChildEnv(
+        selectorReflect,
+        { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", GH_AW_MODEL_CATALOG: "false", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir },
+        () => {},
+        { fetchImpl: skippedFetch }
+      );
+      expect(noCatalogEnv.ANTHROPIC_MODEL).toBe("auto");
+      expect(skippedFetch).not.toHaveBeenCalled();
+
+      // Explicit or inherited auto during detection calls POST /select-model without writing agent/model-resolution.json.
+      let body = null;
+      const autoEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+        fetchImpl: async (_url, init) => {
+          body = JSON.parse(String(init?.body || "{}"));
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "medium", tier: "standard", selection_source: "tier_fallback" }),
+          };
+        },
+      });
+      expect(body).toMatchObject({ provider: "copilot", endpoints: ["/v1/messages"], candidate_models: ["claude-*"] });
+      expect(autoEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
+      expect(autoEnv.CLAUDE_CODE_EFFORT_LEVEL).toBe("medium");
+      expect(fs.existsSync(path.join(tmpDir, "agent", "model-resolution.json"))).toBe(false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

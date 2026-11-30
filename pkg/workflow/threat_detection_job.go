@@ -9,7 +9,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	yamlparser "github.com/goccy/go-yaml"
 )
 
 // buildDetectionJob creates a separate detection job that runs after the agent job.
@@ -30,6 +32,47 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if !IsDetectionJobEnabled(data.SafeOutputs) {
 		threatLog.Print("Threat detection engine disabled with no custom steps, skipping detection job")
 		return nil, nil
+	}
+	detectionEngineID := c.getThreatDetectionEngineID(data)
+	needs := []string{string(constants.AgentJobName), string(constants.ActivationJobName)}
+	if !isThreatDetectionCapableEngineID(detectionEngineID) {
+		engine, err := c.getAgenticEngine(detectionEngineID)
+		if err != nil {
+			return nil, fmt.Errorf("resolving imported detection engine %q: %w", detectionEngineID, err)
+		}
+		imported, ok := engine.(*BehaviorDefinedEngine)
+		if !ok || imported.GetID() != detectionEngineID {
+			return nil, fmt.Errorf("detection engine %q does not have a behavior-defined execution", detectionEngineID)
+		}
+		if _, exists := data.enginePrerequisites[detectionEngineID]; !exists {
+			return nil, fmt.Errorf("self-detecting imported engine %q has no captured runtime/setup prerequisites; import its definition instead of declaring it inline", detectionEngineID)
+		}
+		model := data.SafeOutputs.ThreatDetection.Model
+		if model == "" {
+			model = inheritedDetectionModel(data, detectionEngineID)
+		}
+		if model == "" {
+			model = imported.GetDefaultDetectionModel()
+		}
+		providerPrefix := ""
+		if behavior := imported.behavior(); behavior != nil && behavior.Execution != nil {
+			providerPrefix = behavior.Execution.ModelEnvProviderPrefix
+		}
+		provider, name, qualified := strings.Cut(model, "/")
+		if model == "" || (!isExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
+			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
+		}
+		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+			detectionData := c.externalDetectorSetupData(data, detectionEngineID)
+			if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
+				return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
+			}
+			prerequisiteJobs, err := detectorPrerequisiteJobs(data.enginePrerequisites[detectionEngineID], detectionData.EngineConfig.Version, data.Jobs, needs)
+			if err != nil {
+				return nil, fmt.Errorf("imported detection engine %q prerequisites: %w", detectionEngineID, err)
+			}
+			needs = append(needs, prerequisiteJobs...)
+		}
 	}
 
 	var steps []string
@@ -83,9 +126,6 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		"aic":                    "${{ steps.parse_detection_token_usage.outputs.aic }}",
 	}
 
-	// Detection job depends on agent job and activation job (for trace ID)
-	needs := []string{string(constants.AgentJobName), string(constants.ActivationJobName)}
-
 	// Scan the effective detection engine config for needs.<customJob>.outputs.*
 	// expressions and add the referenced custom jobs as direct dependencies of the
 	// detection job. Use the effective env (same-engine inheritance + detection-specific overrides)
@@ -94,7 +134,6 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineConfig != nil {
 		detectionSpecificEnv = data.SafeOutputs.ThreatDetection.EngineConfig.Env
 	}
-	detectionEngineID := c.getThreatDetectionEngineID(data)
 	effectiveDetectionEnv := mergeThreatDetectionEngineEnv(data, detectionEngineID, detectionSpecificEnv)
 	var engineConfigBuilder strings.Builder
 	for _, envValue := range effectiveDetectionEnv {
@@ -271,4 +310,67 @@ func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction
 		DownloadPath: constants.TmpGhAwDir,
 		StepName:     "Download activation artifact",
 	}, pinAction)
+}
+
+// Inspect Actions expressions, not YAML source text: ordinary script text is
+// not a dependency, and a bare step condition is already an expression.
+func detectorPrerequisiteJobs(prereqs parser.EnginePrerequisites, version string, jobs map[string]any, needs []string) ([]string, error) {
+	var section struct {
+		Steps []map[string]any `yaml:"pre-agent-steps"`
+	}
+	if err := yamlparser.Unmarshal([]byte(prereqs.PreAgentSteps), &section); err != nil {
+		return nil, err
+	}
+	references := make(map[string]struct{})
+	var inspect func(any)
+	inspect = func(value any) {
+		switch v := value.(type) {
+		case map[string]any:
+			for _, child := range v {
+				inspect(child)
+			}
+		case []any:
+			for _, child := range v {
+				inspect(child)
+			}
+		case string:
+			for _, path := range interpolationReferences(v) {
+				if len(path) >= 2 {
+					root := [2]string(path)
+					if strings.EqualFold(root[0], "needs") {
+						references[strings.ToLower(root[1])] = struct{}{}
+					}
+				}
+			}
+		}
+	}
+	inspect(prereqs.Runtimes)
+	inspect(version)
+	for _, step := range section.Steps {
+		if condition, ok := step["if"].(string); ok && !isExpression(condition) {
+			step["if"] = "${{ " + condition + " }}"
+		}
+		inspect(step)
+	}
+	var result []string
+	for _, ref := range sliceutil.SortedKeys(references) {
+		if slices.Contains(needs, ref) {
+			continue
+		}
+		if isBuiltinJobName(ref) {
+			return nil, fmt.Errorf("built-in job %q is not available to detection setup", ref)
+		}
+		name := ""
+		for job := range jobs {
+			if strings.EqualFold(job, ref) {
+				name = job
+				break
+			}
+		}
+		if name == "" {
+			return nil, fmt.Errorf("unknown job %q in detection setup needs expression", ref)
+		}
+		result = append(result, name)
+	}
+	return result, nil
 }

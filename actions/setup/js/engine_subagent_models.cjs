@@ -4,20 +4,19 @@
 /**
  * Claude and Codex sub-agent model resolution before the engine CLI starts.
  *
- * Every declared sub-agent model goes through the shared "resolve configured model" step
+ * Ordinary model pins and aliases go through the shared "resolve configured model" step
  * (`resolveEngineModel`) in the engine's provisioned provider scope, then a live check
  * against the configured AWF `/reflect` endpoints of that provider. `/reflect` is refreshed
- * at most once for the whole batch. Each sub-agent with a model gets a `model.resolution`
- * record whose role is the agent name; `inherit` (Claude's native inheritance instruction)
- * means the main model and gets no record.
+ * at most once for the whole batch. The `model.resolution` record uses the agent name as
+ * its role; `inherit` means the main model and gets no record.
  *
  * Claude: workflow-declared inline agents fail closed and their generated workspace copy
- * gets the concrete id; repository agents are resolved and recorded, but their files are
- * never changed — a warning says when the resolved id is not applied.
+ * gets the concrete id and applicable effort. Repository agents' files are never changed.
+ * Built-in auto on the selector path is skipped for repository agents with a warning.
  *
  * Codex: workflow-declared inline agents fail closed; each staged Markdown agent becomes a
- * native TOML role file in `$CODEX_HOME/agents` carrying the resolved concrete id, because
- * Codex discovers custom agents only from TOML role files.
+ * native TOML role file in `$CODEX_HOME/agents` carrying the resolved concrete id and any
+ * applied effort. Unshadowed `auto` uses AWF's tier selector when available.
  *
  * The sub-agent name `main` is reserved for both engines: it is the role of the main model's
  * `model.resolution` record, which a sub-agent record with the same role would replace. A
@@ -29,11 +28,23 @@ const os = require("os");
 const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
-const { isModelAvailableInReflectData, routingEndpointPaths } = require("./awf_model_routing.cjs");
+const {
+  CLAUDE_SUPPORTED_EFFORTS,
+  canonicalSelectorProvider,
+  canUseAWFMainModelSelector,
+  getAWFModelRoutingPolicy,
+  isModelAvailableInReflectData,
+  isValidAWFWireModel,
+  mapAWFRoutingEffort,
+  parseAutomaticModelSelector,
+  routingEndpointPaths,
+  selectModelFromAWF,
+} = require("./awf_model_routing.cjs");
+const { claudeSupportsSubagentEffort } = require("./claude_runtime.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN } = require("./detect_agent_errors.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
 const { getEngineSubAgentTarget } = require("./extract_inline_sub_agents.cjs");
-const { isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { canonicalModelProvider, isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 
 /** The `model.resolution` role of the engine's main model; no sub-agent may use it. */
 const RESERVED_SUBAGENT_NAME = "main";
@@ -137,14 +148,18 @@ function listMarkdownAgentFiles(directory, logger, options = {}) {
  * block-scalar continuation lines, and derive Claude's required description from its name.
  * @param {string} content
  * @param {string} model
+ * @param {string|null} [effort] null clears the field; undefined preserves it
  * @returns {string}
  */
-function replaceAgentModel(content, model) {
+function replaceAgentModel(content, model, effort) {
   const { editMarkdownMetadata, readMarkdownMetadata } = require("./markdown_metadata.cjs");
   if (typeof readMarkdownMetadata("agent", content).value.model !== "string") throw new Error("expected exactly one top-level string 'model:' scalar in the frontmatter");
   return editMarkdownMetadata(content, metadata => {
     if (typeof metadata.model !== "string") throw new Error("expected exactly one top-level string 'model:' scalar in the frontmatter");
-    return { ...metadata, model, ...(typeof metadata.name === "string" ? { description: metadata.name } : {}) };
+    const updated = { ...metadata, model, ...(typeof metadata.name === "string" ? { description: metadata.name } : {}) };
+    if (effort === null) delete updated.effort;
+    else if (effort !== undefined) updated.effort = effort;
+    return updated;
   });
 }
 
@@ -263,6 +278,7 @@ function restrictReflectToEndpoint(reflectData, providers, wireApi) {
  *   normalize: (model: string) => string,
  *   reflectData: any,
  *   refetchReflectData?: () => Promise<any>,
+ *   fetchSelectModel?: typeof fetch,
  *   aliasMap?: Record<string, string[]> | null,
  *   wireApi?: string,
  *   appliedParams?: string[],
@@ -274,6 +290,7 @@ function restrictReflectToEndpoint(reflectData, providers, wireApi) {
  * @returns {Promise<{
  *   resolutions: Array<{ name: string, configuredModel: string, model: string, status: string, params?: Record<string, string> }>,
  *   failures: Array<{ name: string, configuredModel: string, fatal: boolean, failure: InstanceType<typeof ModelAliasResolutionError> }>,
+ *   selectedRecords: Array<Parameters<typeof recordModelResolution>[0]>,
  * }>}
  */
 async function resolveEngineSubagentModels(options) {
@@ -282,7 +299,7 @@ async function resolveEngineSubagentModels(options) {
   const providers = reflectProvidersFor(options.provider);
   const withModel = options.agents.filter(agent => agent.invalidModel !== undefined || (typeof agent.model === "string" && agent.model.trim() && agent.model.trim().toLowerCase() !== "inherit"));
   /** @type {Awaited<ReturnType<typeof resolveEngineSubagentModels>>} */
-  const outcome = { resolutions: [], failures: [] };
+  const outcome = { resolutions: [], failures: [], selectedRecords: [] };
   if (withModel.length === 0) return outcome;
   const aliasMap = options.aliasMap !== undefined ? options.aliasMap : loadModelAliasMap({ reflectData: options.reflectData, env });
   let reflectData = options.reflectData;
@@ -311,6 +328,7 @@ async function resolveEngineSubagentModels(options) {
   const liveCheck = !catalogDisabled && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
   const wireApi = catalogDisabled ? "" : options.wireApi || "";
   const appliedParams = new Set(options.appliedParams || []);
+  const canSelectCodexChild = engine === "codex" && canUseAWFMainModelSelector(reflectData, env);
   // The engine id an alias resolves to without the endpoint constraint, or null; never recorded.
   const resolveUnconstrained = (/** @type {string} */ configuredModel, /** @type {any} */ data, /** @type {(resolution: { resolvedModel: string }) => string} */ engineId) => {
     try {
@@ -328,8 +346,8 @@ async function resolveEngineSubagentModels(options) {
   for (const agent of withModel) {
     const configuredModel = agent.invalidModel !== undefined ? agent.invalidModel : String(agent.model).trim();
     const agentLogger = agent.fatal ? logger : (/** @type {string} */ message) => (MODEL_NOT_SUPPORTED_PATTERN.test(message) ? undefined : logger(message));
-    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail) => {
-      recordModelResolution({ engine, role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason }, env);
+    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail, /** @type {"tier_fallback" | undefined} */ selectionSource = undefined) => {
+      recordModelResolution({ engine, role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource }, env);
       outcome.failures.push({ name: agent.name, configuredModel, fatal: agent.fatal, failure });
       if (agent.fatal) {
         logger(`${engine} sub-agent '${agent.name}': ${failure.message}${detail ? ` ${detail}` : ""} Refusing to start ${engine === "claude" ? "Claude" : "Codex"} with a different sub-agent model.`);
@@ -343,7 +361,7 @@ async function resolveEngineSubagentModels(options) {
       continue;
     }
 
-    const { base } = splitModelIdentifier(configuredModel);
+    const { base, params: configuredParams } = splitModelIdentifier(configuredModel);
     const slash = base.indexOf("/");
     const prefix = slash > 0 ? base.slice(0, slash) : "";
     if (prefix && ![...reflectProvidersFor(prefix)].some(name => providers.has(name))) {
@@ -361,6 +379,62 @@ async function resolveEngineSubagentModels(options) {
         return false;
       }
     };
+    const warnUnappliedParams = (/** @type {string} */ model, /** @type {string[]} */ keys) => {
+      const unapplied = keys.filter(key => !appliedParams.has(key));
+      if (unapplied.length > 0) logger(`${engine} sub-agent '${agent.name}': model parameters (${unapplied.join(", ")}) in '${model}' are not applied to the agent definition`);
+    };
+
+    const auto = canSelectCodexChild ? parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: options.provider, allowEmpty: false }) : null;
+    if (auto) {
+      const provider = canonicalModelProvider(options.provider);
+      let selected;
+      try {
+        selected = await selectModelFromAWF({
+          engine,
+          role: agent.name,
+          configuredModel,
+          provider,
+          effortOverride: auto.effortOverride,
+          // Omitting the role's effort preserves Codex's parent or spawn-default effort.
+          allowNoEffort: false,
+          reflectData,
+          env,
+          logger,
+          fetchImpl: options.fetchSelectModel,
+          record: record => {
+            if (record.status === "resolved") outcome.selectedRecords.push(record);
+          },
+        });
+      } catch (error) {
+        const failure = error instanceof ModelAliasResolutionError ? error : new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider });
+        fail(failure, error instanceof ModelAliasResolutionError ? "" : getErrorMessage(error), "tier_fallback");
+        continue;
+      }
+      if (selected.status === "selected") {
+        const { selection, mappedEffort } = selected;
+        if (!isValidAWFWireModel(selection.wire_model)) {
+          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), "AWF returned an invalid wire model ID for this Codex role.", "tier_fallback");
+          continue;
+        }
+        if (selection.provider !== provider) {
+          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), `AWF selected provider "${selection.provider}" instead of "${provider}".`, "tier_fallback");
+          continue;
+        }
+        if (!getAWFModelRoutingPolicy(engine).endpoints.includes(selection.endpoint)) {
+          fail(new ModelAliasResolutionError(configuredModel, "unsupported_endpoint", { provider }), `AWF selected endpoint "${selection.endpoint}", but Codex sub-agents require /responses.`, "tier_fallback");
+          continue;
+        }
+        if (mappedEffort === null || (auto.effortOverride && mappedEffort !== auto.effortOverride)) {
+          const detail = mappedEffort === null ? "AWF did not select an explicit reasoning effort for this Codex role." : `AWF selected reasoning effort "${mappedEffort}" instead of the requested reasoning effort "${auto.effortOverride}".`;
+          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), detail, "tier_fallback");
+          continue;
+        }
+        warnUnappliedParams(configuredModel, [...configuredParams.keys()]);
+        outcome.resolutions.push({ name: agent.name, configuredModel, model: selection.wire_model, status: "resolved", params: { effort: mappedEffort } });
+        continue;
+      }
+    }
+
     const constrain = (/** @type {any} */ data) => (wireApi && !isLiveExact(data) ? restrictReflectToEndpoint(data, providers, wireApi) : data);
     const failEndpoint = (/** @type {string} */ model) =>
       fail(
@@ -438,12 +512,94 @@ async function resolveEngineSubagentModels(options) {
       }
     }
     const params = Object.fromEntries(splitModelIdentifier(result.resolvedModel).params);
-    const unapplied = Object.keys(params).filter(key => !appliedParams.has(key));
-    if (unapplied.length > 0) logger(`${engine} sub-agent '${agent.name}': model parameters (${unapplied.join(", ")}) in '${result.resolvedModel}' are not applied to the agent definition`);
+    warnUnappliedParams(result.resolvedModel, Object.keys(params));
     logger(`${engine} sub-agent '${agent.name}': model '${configuredModel}' -> '${model}'`);
     outcome.resolutions.push({ name: agent.name, configuredModel, model, status: result.status, ...(Object.keys(params).length > 0 ? { params } : {}) });
   }
   return outcome;
+}
+
+/**
+ * @param {NonNullable<ReturnType<typeof parseAutomaticModelSelector>>} auto
+ * @param {string|undefined} sessionEffort
+ * @param {() => boolean} supportsAgentEffort
+ */
+function claudeSubagentEffortConstraints(auto, sessionEffort, supportsAgentEffort) {
+  const { params } = splitModelIdentifier(auto.configuredModel);
+  if ([...params.keys()].some(key => key !== "effort")) throw new Error("Claude automatic sub-agent models support only the effort model parameter");
+  const requestedEffort = auto.effortOverride;
+  if (requestedEffort && !CLAUDE_SUPPORTED_EFFORTS.includes(requestedEffort)) {
+    throw new Error(`Unsupported Claude sub-agent effort '${requestedEffort}'; expected ${CLAUDE_SUPPORTED_EFFORTS.join(", ")}`);
+  }
+  const envEffort = (sessionEffort || "").trim().toLowerCase();
+  if (envEffort) {
+    const omitEffortOnly = envEffort === "auto" || envEffort === "unset";
+    if (!omitEffortOnly && !CLAUDE_SUPPORTED_EFFORTS.includes(envEffort)) throw new Error(`Unsupported CLAUDE_CODE_EFFORT_LEVEL '${envEffort}'`);
+    if (requestedEffort && requestedEffort !== envEffort) {
+      throw new Error(`Cannot apply Claude sub-agent effort '${requestedEffort}': CLAUDE_CODE_EFFORT_LEVEL='${envEffort}' takes precedence`);
+    }
+    return { effortOverride: omitEffortOnly ? null : envEffort, omitEffortOnly, applyAgentEffort: false };
+  }
+  const applyAgentEffort = supportsAgentEffort();
+  if (requestedEffort && !applyAgentEffort) throw new Error(`Cannot apply Claude sub-agent effort '${requestedEffort}': per-agent effort requires Claude Code 2.1.257 or newer`);
+  return { effortOverride: requestedEffort, omitEffortOnly: !applyAgentEffort, applyAgentEffort };
+}
+
+/**
+ * @param {string} role
+ * @param {NonNullable<ReturnType<typeof parseAutomaticModelSelector>>} auto
+ * @param {string} provider
+ * @param {() => boolean} supportsAgentEffort
+ * @param {Parameters<typeof applyClaudeSubagentModels>[0]} options
+ * @param {NodeJS.ProcessEnv} env
+ */
+async function selectClaudeSubagentModel(role, auto, provider, supportsAgentEffort, options, env) {
+  const { effortOverride, omitEffortOnly, applyAgentEffort } = claudeSubagentEffortConstraints(auto, env.CLAUDE_CODE_EFFORT_LEVEL, supportsAgentEffort);
+  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
+  let provenance;
+  const request = async (/** @type {string|null} */ effort, /** @type {boolean} */ omitEffort, /** @type {string} */ exactModel = "") => {
+    const result = await selectModelFromAWF({
+      engine: "claude",
+      role,
+      provider,
+      configuredModel: auto.configuredModel,
+      effortOverride: effort,
+      supportedEfforts: omitEffort ? [] : undefined,
+      allowNoEffort: !effort,
+      candidateModels: exactModel ? [exactModel] : undefined,
+      reflectData: options.reflectData,
+      logger: options.logger,
+      env,
+      fetchImpl: options.fetchSelectModel,
+      record: record => {
+        if (record.status === "resolved") provenance = record;
+        else recordModelResolution(record, env);
+      },
+    });
+    if (result.status === "unsupported_provider") return null;
+    const { selection, mappedEffort } = result;
+    if (selection.provider !== provider || selection.endpoint !== "/v1/messages" || !/^claude-[a-zA-Z0-9._-]+$/.test(selection.wire_model)) {
+      throw new Error(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}; expected a Claude model on ${provider} /v1/messages`);
+    }
+    if (exactModel && selection.wire_model !== exactModel) {
+      throw new Error(`AWF selected '${selection.wire_model}', but only '${exactModel}' inherits Claude's CLI effort`);
+    }
+    if (effort && mappedEffort !== effort) {
+      throw new Error(`AWF selected effort '${mappedEffort ?? "(unset)"}', but the child needs '${effort}'`);
+    }
+    return result;
+  };
+  const result = await request(effortOverride, omitEffortOnly);
+  if (!result) return null;
+  const { selection, mappedEffort } = result;
+  const cliEffort = options.cliEffort?.toLowerCase();
+  // The CLI session default applies only to a child on the main model with no effort of its own.
+  if (mappedEffort === null && !env.CLAUDE_CODE_EFFORT_LEVEL?.trim() && cliEffort && CLAUDE_SUPPORTED_EFFORTS.includes(cliEffort) && selection.wire_model === env.ANTHROPIC_MODEL) {
+    options.logger(`claude sub-agent '${role}': verifying '${selection.wire_model}' for inherited --effort ${cliEffort}`);
+    if (!(await request(cliEffort, false, selection.wire_model))) throw new Error(`AWF cannot verify inherited Claude CLI effort '${cliEffort}' for '${selection.wire_model}'`);
+  }
+  if (!provenance) throw new Error("AWF selection did not provide model-resolution provenance");
+  return { configuredModel: auto.configuredModel, model: selection.wire_model, effort: applyAgentEffort ? mappedEffort : null, provenance };
 }
 
 /**
@@ -454,8 +610,9 @@ async function resolveEngineSubagentModels(options) {
  * cannot be read, parsed, resolved or written, `ok` is false and Claude must not start. Repository agents
  * in `<workingDirectory>/.claude/agents` are resolved and recorded, but their files are left
  * unchanged: Claude Code ranks project agents above user agents, so no file-based override
- * exists without editing tracked content. Agent files without a `name` are skipped because
- * Claude Code does not register them.
+ * exists without editing tracked content. When the AWF selector is available, built-in
+ * automatic selection in repository agents is skipped without resolving or recording a model.
+ * Agent files without a `name` are skipped because Claude Code does not register them.
  *
  * With `engine.bare: true`, Claude loads the workflow agents through the temporary plugin in
  * `pluginDir`, whose `agents` entry links to the staged directory. That link is replaced by a
@@ -471,6 +628,9 @@ async function resolveEngineSubagentModels(options) {
  *   workingDirectory?: string,
  *   agentsBaseDir?: string,
  *   aliasMap?: Record<string, string[]> | null,
+ *   claudeCommand?: string,
+ *   cliEffort?: string | null,
+ *   fetchSelectModel?: typeof fetch,
  *   env?: NodeJS.ProcessEnv,
  *   logger: (msg: string) => void,
  * }} options
@@ -512,6 +672,14 @@ async function applyClaudeSubagentModels(options) {
   }
   const declaredPaths = new Set(declared.map(agent => agent.workspacePath));
   const declaredNames = new Set(declared.map(agent => agent.name));
+  const selectorProvider = canonicalSelectorProvider(options.provider);
+  const canSelect = canUseAWFMainModelSelector(options.reflectData, env);
+  let aliasMap = options.aliasMap;
+  const automaticSelector = (/** @type {string|undefined} */ model) => {
+    if (!canSelect || !model || model.toLowerCase() === "inherit") return null;
+    if (aliasMap === undefined) aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
+    return parseAutomaticModelSelector(model, { aliasMap, engineProvider: selectorProvider, allowEmpty: false });
+  };
   const repository = [];
   for (const agent of listMarkdownAgentFiles(path.resolve(workingDirectory, ".claude", "agents"), logger)) {
     if (declaredPaths.has(path.resolve(agent.path))) continue;
@@ -524,24 +692,46 @@ async function applyClaudeSubagentModels(options) {
       continue;
     }
     if (declaredNames.has(agent.name)) continue;
+    if (automaticSelector(agent.model)) {
+      logger(`warning: repository agent '${agent.name}' (${agent.path}) declares automatic model '${agent.model}'; the agent file is left unchanged, so automatic selection is not applied.`);
+      continue;
+    }
     repository.push({ ...agent, name: agent.name });
+  }
+  /** @type {Map<string, NonNullable<Awaited<ReturnType<typeof selectClaudeSubagentModel>>>>} */
+  const selections = new Map();
+  /** @type {boolean | undefined} */
+  let supportsAgentEffort;
+  for (const agent of declared) {
+    const auto = automaticSelector(agent.model);
+    if (!auto || (auto.providerPrefix && auto.providerPrefix !== selectorProvider)) continue;
+    try {
+      const selected = await selectClaudeSubagentModel(agent.name, auto, selectorProvider, () => (supportsAgentEffort ??= claudeSupportsSubagentEffort(options.claudeCommand || "claude", env)), options, env);
+      if (selected) selections.set(agent.name, selected);
+    } catch (error) {
+      logger(`claude sub-agent '${agent.name}': ${getErrorMessage(error)}. Refusing to start Claude with an unresolved automatic sub-agent model.`);
+      return { ok: false, resolutions: [] };
+    }
   }
   const { resolutions, failures } = await resolveEngineSubagentModels({
     engine: "claude",
     agents: [
-      ...declared.map(agent => ({ name: agent.name, model: agent.model, invalidModel: agent.invalidModel, path: agent.path, fatal: true, origin: "workflow sub-agent" })),
+      ...declared.filter(agent => !selections.has(agent.name)).map(agent => ({ name: agent.name, model: agent.model, invalidModel: agent.invalidModel, path: agent.path, fatal: true, origin: "workflow sub-agent" })),
       ...repository.map(agent => ({ name: agent.name, model: agent.model, invalidModel: agent.invalidModel, path: agent.path, fatal: false, origin: "repository agent" })),
     ],
     provider: options.provider,
     normalize: model => normalizeClaudeModel(model, options.provider, env, { reflectData: options.reflectData, logger }),
     reflectData: options.reflectData,
     refetchReflectData: options.refetchReflectData,
-    aliasMap: options.aliasMap,
+    aliasMap,
     nonFatalOutcome: "Claude Code uses the agent file unchanged",
     env,
     logger,
   });
   if (failures.some(failure => failure.fatal)) return { ok: false, resolutions };
+  for (const [name, { configuredModel, model }] of selections) {
+    resolutions.push({ name, configuredModel, model, status: "resolved" });
+  }
 
   /** @type {Map<string, string>} */
   const resolvedDefinitions = new Map();
@@ -558,7 +748,7 @@ async function applyClaudeSubagentModels(options) {
     }
     try {
       const staged = fs.readFileSync(agent.path, "utf8");
-      const content = resolution.model === resolution.configuredModel ? staged : replaceAgentModel(staged, resolution.model);
+      const content = resolution.model === resolution.configuredModel ? staged : replaceAgentModel(staged, resolution.model, selections.get(resolution.name)?.effort);
       resolvedDefinitions.set(agent.fileName, content);
       const existing = fs.existsSync(agent.workspacePath) ? fs.readFileSync(agent.workspacePath, "utf8") : null;
       if (existing !== content) {
@@ -579,6 +769,7 @@ async function applyClaudeSubagentModels(options) {
       return { ok: false, resolutions };
     }
   }
+  for (const selection of selections.values()) recordModelResolution(selection.provenance, env);
   return { ok: true, resolutions };
 }
 
@@ -768,11 +959,10 @@ function prepareCodexRoleDirectory(codexHome, names) {
  * 0.163.0), so the Markdown agents staged by the activation job in
  * `<agentsBaseDir>/.codex/agents` are converted into `<codexHome>/agents/<name>.toml` with
  * the declared block name (also used as the required role `description`), the Markdown body as
- * `developer_instructions` and the resolved concrete model. The effective `?effort=` model
- * parameter (the agent's own, else the one its alias carries) becomes
- * `model_reasoning_effort`; an agent without a model (or with `inherit`) inherits the main
- * model. Roles inherit the main agent's provider, tools and MCP servers, so no tool list is
- * written.
+ * `developer_instructions` and the resolved concrete model. The AWF-selected effort or
+ * effective `?effort=` model parameter becomes `model_reasoning_effort`; an agent without
+ * a model (or with `inherit`) inherits the main model. Roles inherit the main agent's
+ * provider, tools and MCP servers, so no tool list is written.
  *
  * Workflow-declared agents fail closed: when one cannot be read, parsed, resolved or written,
  * declares a non-string model or an effort Codex does not accept, uses the reserved name
@@ -784,6 +974,7 @@ function prepareCodexRoleDirectory(codexHome, names) {
  * @param {{
  *   reflectData: any,
  *   refetchReflectData?: () => Promise<any>,
+ *   fetchSelectModel?: typeof fetch,
  *   provider: string,
  *   codexHome?: string,
  *   agentsBaseDir?: string,
@@ -799,7 +990,6 @@ async function applyCodexSubagentModels(options) {
   const { normalizeCodexModel } = require("./model_fallback.cjs");
   const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
   const { serializeConfig } = require("./codex_config.cjs");
-  const { getAWFModelRoutingPolicy, mapAWFRoutingEffort } = require("./awf_model_routing.cjs");
   const agentsBaseDir = options.agentsBaseDir || path.join(os.tmpdir(), "gh-aw");
   const directory = path.resolve(agentsBaseDir, inlineArtifactTarget("SUB_AGENT", getEngineSubAgentTarget("codex")).dir);
   /** @type {string[]} */
@@ -878,13 +1068,14 @@ async function applyCodexSubagentModels(options) {
     }
   }
 
-  const { resolutions, failures } = await resolveEngineSubagentModels({
+  const { resolutions, failures, selectedRecords } = await resolveEngineSubagentModels({
     engine: "codex",
     agents: agents.map(agent => ({ name: agent.name, model: agent.model, invalidModel: agent.invalidModel, path: agent.path, fatal: true, origin: "workflow sub-agent" })),
     provider: options.provider,
     normalize: model => normalizeCodexModel(model, options.provider, { env, logger }),
     reflectData: options.reflectData,
     refetchReflectData: options.refetchReflectData,
+    fetchSelectModel: options.fetchSelectModel,
     aliasMap: options.aliasMap,
     wireApi: getAWFModelRoutingPolicy("codex").endpoints[0],
     appliedParams: ["effort"],
@@ -953,6 +1144,7 @@ async function applyCodexSubagentModels(options) {
     }
     return { ok: false, agents: names, resolutions, failures };
   }
+  for (const record of selectedRecords) recordModelResolution(record, env);
   return { ok: true, agents: names, resolutions, failures };
 }
 

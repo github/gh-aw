@@ -3,6 +3,7 @@ package workflow
 
 import (
 	"maps"
+	"path"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -12,6 +13,23 @@ import (
 )
 
 var threatLog = logger.New("workflow:threat_detection")
+
+func importedDetectorProviderDomains(network *EngineNetworkDefinition, model string) []string {
+	if network == nil {
+		return nil
+	}
+	// Do not inherit the definition's installation and browsing defaults.
+	provider, _, qualified := strings.Cut(model, "/")
+	if !qualified {
+		provider = network.DefaultProvider
+	}
+	if domain := network.ProviderDomains[strings.ToLower(provider)]; domain != "" {
+		return []string{domain}
+	}
+	return nil
+}
+
+const defaultThreatDetectionMaxTurns = 50
 
 // detectionStepCondition is the if condition applied to inline detection steps.
 // Detection steps only run when the detection guard determines there's output to analyze.
@@ -187,15 +205,30 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		threatLog.Printf("Ignoring custom Copilot command for detection; using the standard Copilot CLI")
 		d.EngineConfig.Command = ""
 	}
-	if engineID == "codex" && NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub {
-		d.EngineConfig.LLMProvider = LLMProviderOpenAI
+	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
+		d.Model = data.SafeOutputs.ThreatDetection.Model
+	} else if !isModelRoutingDynamic(data) {
+		d.Model = inheritedDetectionModel(data, engineID)
 	}
 	d.EngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineID, d.EngineConfig.Env)
+	if d.EngineConfig.Env == nil {
+		d.EngineConfig.Env = make(map[string]string)
+	}
+	if !isThreatDetectionCapableEngineID(engineID) {
+		home := path.Join(constants.GhAwRootDir, "agent", engineID+"-python-home")
+		d.EngineConfig.Env["HOME"] = home
+		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
+		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
+	}
+	applyDetectorProxyLimit(data, d, engineID)
+	if engineID == "codex" && d.EngineConfig.LLMProvider == "" &&
+		(isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) || NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
+		d.EngineConfig.LLMProvider = LLMProviderOpenAI
+	}
 	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
-	if d.EngineConfig.APITarget == "" && data.EngineConfig != nil &&
-		ResolveEngineID(data) == engineID {
+	if d.EngineConfig.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == engineID {
 		d.EngineConfig.APITarget = data.EngineConfig.APITarget
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
@@ -206,6 +239,23 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		d.EngineConfig.HarnessMaxRetries = "0"
 	}
 	return d
+}
+
+func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
+	var maxTurns *int
+	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
+		maxTurns = data.SafeOutputs.ThreatDetection.MaxTurns
+	}
+	limit := defaultThreatDetectionMaxTurns
+	if maxTurns != nil && *maxTurns > 0 {
+		limit = *maxTurns
+	} else if isThreatDetectionCapableEngineID(engineID) {
+		// Preserve the built-in proxy default unless a turn limit was requested.
+		return
+	}
+	if d.EngineConfig.MaxRuns <= 0 || d.EngineConfig.MaxRuns > limit {
+		d.EngineConfig.MaxRuns = limit
+	}
 }
 
 // resolveExternalDetectorEngineConfig determines the EngineConfig used to install and
@@ -236,6 +286,9 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 	}
 
 	config := &EngineConfig{ID: engineID}
+	if data.EngineConfig != nil {
+		config.ModelCatalogDisabled = data.EngineConfig.ModelCatalogDisabled
+	}
 	if data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
 		cooldown := *data.EngineConfig.Cooldown
 		config.Cooldown = &cooldown
@@ -362,7 +415,8 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if engineID != detectionEngineID && len(data.ModelMappings[data.Model]) > 0 {
 		return ""
 	}
-	if engineID == "" || engineID == "pi" || isThreatDetectionCapableEngineID(engineID) {
+	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&
+		(engineID == "" || engineID == "pi" || isThreatDetectionCapableEngineID(engineID))) {
 		return data.Model
 	}
 	return ""
@@ -380,22 +434,23 @@ func defaultDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 	if model := compilerenv.ResolveDefaultDetectionModel(""); model != "" {
 		return model
 	}
-	suffix := strings.ToUpper(engine.GetID())
+	suffix := strings.ToUpper(strings.ReplaceAll(engine.GetID(), "-", "_"))
 	primaryVar := "GH_AW_MODEL_DETECTION_" + suffix
 	enterpriseVar := "GH_AW_DEFAULT_MODEL_" + suffix
-	var model string
-	if catalogDisabled {
-		model = catalogFreeDefaultModel(engine.GetID())
-		if model == "" {
-			return compilerenv.BuildModelOverrideExpressionEmptyFallback(primaryVar, enterpriseVar)
-		}
-	} else {
-		model = engine.GetDefaultDetectionModel()
-		if model == "" {
-			model = "detection"
-		}
+	return compilerenv.BuildModelOverrideExpression(primaryVar, enterpriseVar, builtinDetectionModel(engine, catalogDisabled))
+}
+
+func builtinDetectionModel(engine CodingAgentEngine, catalogDisabled bool) string {
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engine.GetID()) && imported.GetDefaultDetectionModel() != "" {
+		return imported.GetDefaultDetectionModel()
 	}
-	return compilerenv.BuildModelOverrideExpression(primaryVar, enterpriseVar, model)
+	if catalogDisabled {
+		return catalogFreeDefaultModel(engine.GetID())
+	}
+	if model := engine.GetDefaultDetectionModel(); model != "" {
+		return model
+	}
+	return "detection"
 }
 
 // catalogFreeDefaultModel returns the built-in default model the engine's main agent job

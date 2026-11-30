@@ -120,6 +120,97 @@ exec threat_detection_result --prompt-injection=false --secret-leak=false --mali
   });
 });
 
+it("runs an imported harness with literal argv and consumes only its corrected verdict", () => {
+  const root = fixture();
+  const actions = path.join(root, "gh-aw/actions");
+  fs.mkdirSync(actions, { recursive: true });
+  fs.writeFileSync(
+    path.join(actions, "pydantic-ai_harness.cjs"),
+    `
+const fs = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const assert = require("node:assert/strict");
+assert.deepEqual(process.argv.slice(2), ["python3", "-m", "fixture.harness"]);
+assert.equal(process.cwd(), process.env.GH_AW_ENGINE_CWD);
+assert.ok(process.cwd().includes("threat-harness-"));
+assert.equal(fs.readFileSync(".fixture/config.json", "utf8"), '{"private":true}');
+assert.match(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8"), /threat_detection_result/);
+const report = patch => spawnSync("threat_detection_result", ["--prompt-injection=false", "--secret-leak=true", "--malicious-patch=" + patch, "--reason=fixture evidence"], {encoding:"utf8"});
+const rejected = report(true);
+assert.notEqual(rejected.status, 0);
+assert.match(rejected.stderr, /not eligible/);
+assert.ok(!Object.hasOwn(process.env, "THREAT_DETECTION_RESULT_FILE"));
+assert.equal(report(false).status, 0);
+`
+  );
+  const env = {
+    ...process.env,
+    RUNNER_TEMP: root,
+    GH_AW_DETECTION_CONTINUE_ON_ERROR: "false",
+    GH_AW_MODEL_DETECTION_PYDANTIC_AI: "provider/model",
+  };
+  const stage = run(
+    root,
+    process.execPath,
+    [
+      path.join(__dirname, "stage_threat_detection_runtime.cjs"),
+      "pydantic-ai",
+      Buffer.from(JSON.stringify(["python3", "-m", "fixture.harness"])).toString("base64"),
+      Buffer.from(JSON.stringify([{ path: ".fixture/config.json", content: '{"private":true}' }])).toString("base64"),
+    ],
+    env
+  );
+  expect(stage.status, stage.stderr).toBe(0);
+  expect(JSON.parse(fs.readFileSync(path.join(root, "gh-aw/threat-detection-runtime/launch.json"), "utf8")).model).toBe("provider/model");
+  const detect = run(root, process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "gh-aw/threat-detection-runtime/launch.json", "--output", "verdict.json", "artifacts"], env);
+  expect(detect.status, detect.stderr).toBe(1);
+  expect(detect.stderr).toContain("[imported-harness] Detection harness started");
+  const output = path.join(root, "github-output");
+  const host = run(root, process.execPath, [path.join(__dirname, "conclude_threat_detection.cjs"), "verdict.json"], { ...env, RUN_DETECTION: "true", GITHUB_OUTPUT: output });
+  expect(host.status).toBe(1);
+  expect(fs.readFileSync(output, "utf8").split("\n")).toEqual(expect.arrayContaining(["reason=threat_detected", "threat_kinds=secret_leak"]));
+});
+
+it("does not publish an imported report when the engine exits unsuccessfully", () => {
+  const root = fixture();
+  const actions = path.join(root, "gh-aw/actions");
+  fs.mkdirSync(actions, { recursive: true });
+  fs.writeFileSync(
+    path.join(actions, "test-engine_harness.cjs"),
+    `const { spawnSync } = require("node:child_process");
+const result = spawnSync("threat_detection_result", ["--prompt-injection=false", "--secret-leak=false", "--malicious-patch=false"], { encoding: "utf8" });
+if (result.status !== 0) process.exit(2);
+process.exit(1);`
+  );
+  const env = { ...process.env, RUNNER_TEMP: root, GH_AW_DETECTION_CONTINUE_ON_ERROR: "false" };
+  const stage = run(root, process.execPath, [path.join(__dirname, "stage_threat_detection_runtime.cjs"), "test-engine", Buffer.from(JSON.stringify(["test"])).toString("base64")], env);
+  expect(stage.status, stage.stderr).toBe(0);
+  const detect = run(root, process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "gh-aw/threat-detection-runtime/launch.json", "--output", "verdict.json", "artifacts"], env);
+  expect(detect.status).toBe(2);
+  expect(detect.stderr).toContain("reason=engine_error exit=2");
+  expect(fs.existsSync(path.join(root, "verdict.json"))).toBe(false);
+});
+
+describe("host candidate publication", () => {
+  it.each(["missing", "ineligible", "symlink", "malformed"])("does not publish a %s candidate", scenario => {
+    const root = fixture();
+    const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] };
+    // Files named like final outputs in the writable directory are not inputs.
+    const candidate = path.join(root, "handoff/report.json");
+    const decoy = path.join(root, "handoff/detection_result.json");
+    fs.mkdirSync(path.dirname(candidate));
+    fs.writeFileSync(decoy, JSON.stringify(clean));
+    if (scenario === "symlink") fs.symlinkSync(decoy, candidate);
+    if (scenario === "malformed") fs.writeFileSync(candidate, "{}");
+    if (scenario === "ineligible") fs.writeFileSync(candidate, JSON.stringify({ ...clean, secret_leak: true, malicious_patch: true, reasons: ["private"] }));
+    const output = path.join(root, "detection_result.json");
+    const { publishCandidate } = require("./publish_threat_detection.cjs");
+    expect(() => publishCandidate(candidate, path.join(root, "artifacts"), output)).toThrow();
+    expect(fs.existsSync(output)).toBe(false);
+    expect(fs.existsSync(path.join(root, "detection_result_full.json"))).toBe(false);
+  });
+});
+
 describe("result destinations", () => {
   it("does not leave a stale conventional sidecar when full output is disabled", () => {
     const root = fixture();

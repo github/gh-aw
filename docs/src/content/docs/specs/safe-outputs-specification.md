@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.36.0<br>
+**Version**: 1.37.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-11-28<br>
+**Publication Date**: 2026-11-30<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -1315,7 +1315,7 @@ MUST NOT:
 
 **Default**: `false`
 
-**Semantics**: When `true`, activation MUST create a workflow-repository issue before agent execution and expose its number and URL to the agent prompt. The agent MAY read user-authored issue comments containing the `steer` keyword. The conclusion phase MUST update the validated issue with the failure title and body when failure reporting is active, rather than creating a separate failure issue; on successful completion, it SHOULD close the issue and link a created pull request when available.
+**Semantics**: When `true`, activation MUST create a workflow-repository issue before agent execution and expose its number and URL to the agent prompt. The agent MAY read user-authored issue comments containing the `steer` keyword. The conclusion phase MUST update the validated issue with the failure title and body when failure reporting is active, rather than creating a separate failure issue. On successful completion, it MUST publish a summary of successfully applied safe-output items before closing the issue. The summary MUST read only `safe-output-items.jsonl` manifests at the safe-output root and under claim directories; it MUST include entries with `status: "success"` and MUST exclude failed, staged, deferred, and security-advisory outputs. Supported items include created issues, pull requests, comments, discussions, reviews, projects and project status updates, and code-scanning alerts. The summary MUST deduplicate canonical resource URLs and identifier-only records by type, provider, repository, and resource ID; for comments and reviews, the resource ID MUST identify the comment or review rather than its parent issue or pull request. If the manifest is unavailable, the trusted `created_pr_number` or `created_pr_url` output MUST be used as a fallback when present. Each published comment MUST be no longer than 65,536 UTF-16 code units; larger summaries MUST be split into comments without dropping items. Each chunk MUST be retried for transient failures. If any chunk remains unpublished, conclusion MUST fail visibly and MUST leave the steering issue open.
 
 This mode requires top-level `issues: read` permission for comment reads. The activation and conclusion jobs require `issues: write` through the global safe-output credential (`safe-outputs.github-token` or `safe-outputs.github-app`); a GitHub App token MUST be minted with `issues: write`.
 
@@ -8650,6 +8650,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 **Version 1.36.0** (2026-11-28):
 
 - **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
+
+**Version 1.37.0** (2026-11-30):
+
+- **Specified**: Steering completion summaries use only successfully applied, non-staged manifest items, exclude security advisories, preserve the direct pull-request fallback, deduplicate by canonical URL or stable resource identity, and split oversized summaries without closing the issue after a failed publication.
 
 **Version 1.35.0** (2026-11-26):
 

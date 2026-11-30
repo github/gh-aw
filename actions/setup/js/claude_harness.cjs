@@ -429,7 +429,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
     if (canUseAWFMainModelSelector(reflectData, env)) {
       const aliasMap = loadModelAliasMap({ reflectData, env });
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider });
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
       if (autoMatch) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
@@ -597,10 +597,10 @@ async function main() {
   // Auto model selection needs the configured provider's live inventory.
   const reflection = await fetchAWFReflect({ logger: log });
   let childEnv;
+  /** @type {string | null} */
+  let cliEffort = null;
   try {
     let modelEnv = process.env;
-    /** @type {string | null} */
-    let cliEffort = null;
     if (process.env.GH_AW_MODEL_ROUTING === "1") {
       initialArgs = removeClaudeRoutingOverrides(initialArgs);
     } else {
@@ -647,7 +647,9 @@ async function main() {
         refetchReflectData: async () => (await fetchAWFReflect({ logger: log })).reflectData || null,
         provider: normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "anthropic"),
         pluginDir,
-        env: process.env,
+        claudeCommand: command,
+        cliEffort,
+        env: childEnv,
         logger: log,
       });
     } catch (error) {
