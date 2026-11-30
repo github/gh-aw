@@ -51,7 +51,7 @@ describe("pi_models_json.cjs", () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-models-json-test-"));
     process.env.GH_AW_TMP_DIR = tmpDir;
     process.env.GH_AW_PI_MODEL_FILE = path.join(tmpDir, "pi-model");
-    process.env.GH_AW_AWF_CONFIG_PATH = path.join(tmpDir, "missing-awf-config.json");
+    process.env.GH_AW_AWF_CONFIG_PATH = path.join(tmpDir, "awf-config.json");
     delete process.env.GH_AW_PI_MODEL;
   });
 
@@ -137,7 +137,10 @@ describe("pi_models_json.cjs", () => {
       expect(piModelsJson.resolvePiModelRouting(reflect).error).toContain(error);
     });
 
-    it("writes the selected model, endpoint API, and mapped effort for Pi", async () => {
+    it.each([
+      { name: "direct selection", selected_endpoint: undefined },
+      { name: "AWF endpoint override", selected_endpoint: "/chat/completions" },
+    ])("uses endpoint-constrained AWF's selection over the Pi catalog API ($name)", async ({ selected_endpoint }) => {
       const agentDir = path.join(tmpDir, "routed-pi");
       const modelsPath = path.join(agentDir, "models.json");
       const routingModelPath = path.join(tmpDir, "routed-model");
@@ -147,6 +150,8 @@ describe("pi_models_json.cjs", () => {
       process.env.PI_CODING_AGENT_DIR = agentDir;
       process.env.GH_AW_PI_MODELS_JSON_PATH = modelsPath;
       process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = routingModelPath;
+      delete process.env.GH_AW_AWF_CONFIG_PATH;
+      fs.writeFileSync(path.join(tmpDir, "awf-config.json"), JSON.stringify({ apiProxy: { routing: { endpoints: ["/v1/messages", "/responses", "/chat/completions"] } } }));
       const messages = [];
       const reflect = {
         models_fetch_complete: true,
@@ -157,18 +162,18 @@ describe("pi_models_json.cjs", () => {
             port: 10002,
             base_url: "http://api-proxy:10002",
             models: ["gpt-5.6-sol"],
-            routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/responses"] }],
+            routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/responses", "/chat/completions"] }],
           },
         ],
         routing: {
           status: "selected",
-          selection: { provider: "github", model: "github-copilot/gpt-5.6-sol", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses" },
+          selection: { provider: "github", model: "github-copilot/gpt-5.6-sol", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses", selected_endpoint },
         },
       };
       await piModelsJson.main({
         fetchReflect: async () => ({ ok: true, reflectData: reflect }),
         loadModelsJson: () => ({ data: [] }),
-        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ api: "openai-responses" }) }) } }),
+        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ api: "openai-completions" }) }) } }),
         logger: message => messages.push(message),
       });
       const models = JSON.parse(fs.readFileSync(modelsPath, "utf8"));
@@ -177,12 +182,21 @@ describe("pi_models_json.cjs", () => {
       expect(fs.readFileSync(routingModelPath, "utf8")).toBe("gpt-5.6-sol");
       expect(JSON.parse(fs.readFileSync(path.join(agentDir, "model-routing-selection.json"), "utf8"))).toMatchObject({
         wire_model: "gpt-5.6-sol",
+        endpoint: "/responses",
         mapped_effort: "off",
+      });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+        status: "selected",
+        endpoint: "/responses",
+        selected_endpoint: "/responses",
       });
       expect(messages.join("\n")).toContain("inference routing: mode=awf-routed model=gpt-5.6-sol effort=none endpoint=/responses");
     });
 
-    it("uses the Pi catalog API rather than AWF's selected endpoint for Claude models", async () => {
+    it.each([
+      { name: "no configured constraints", config: { apiProxy: { routing: {} } }, missingConfig: false },
+      { name: "missing AWF config", config: null, missingConfig: true },
+    ])("uses the Pi catalog API with $name", async ({ config, missingConfig }) => {
       const agentDir = path.join(tmpDir, "routed-claude-pi");
       const modelsPath = path.join(agentDir, "models.json");
       process.env.GH_AW_TMP_DIR = tmpDir;
@@ -191,6 +205,7 @@ describe("pi_models_json.cjs", () => {
       process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
       process.env.PI_CODING_AGENT_DIR = agentDir;
       process.env.GH_AW_PI_MODELS_JSON_PATH = modelsPath;
+      if (config) fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify(config));
       const messages = [];
       const reflect = {
         models_fetch_complete: true,
@@ -228,11 +243,46 @@ describe("pi_models_json.cjs", () => {
       const models = JSON.parse(fs.readFileSync(modelsPath, "utf8"));
       expect(models.providers["aw-gateway"].api).toBe("anthropic-messages");
       expect(messages.join("\n")).toContain("endpoint=/v1/messages selected_endpoint=/chat/completions");
+      expect(messages.some(message => message.startsWith("warning: AWF config not found"))).toBe(missingConfig);
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
         status: "selected",
         endpoint: "/v1/messages",
         selected_endpoint: "/chat/completions",
       });
+    });
+
+    it("rejects a reflected endpoint outside the configured constraints without a Pi API override", () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      const reflect = {
+        endpoints: [
+          {
+            provider: "github",
+            configured: true,
+            models: ["routed-model"],
+            routing_models: [{ model_id: "routed-model", candidate_metadata_complete: true, supported_endpoints: ["/responses", "/chat/completions"] }],
+          },
+        ],
+        routing: { status: "selected", selection: { provider: "github", wire_model: "routed-model", endpoint: "/responses" } },
+      };
+      expect(piModelsJson.resolvePiModelRouting(reflect, undefined, ["/chat/completions"])).toEqual({
+        selection: null,
+        error: "AWF /reflect selected endpoint /responses, which is not configured in apiProxy.routing.endpoints",
+      });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+        status: "rejected",
+        failure_code: "unsupported_endpoint",
+      });
+    });
+
+    it("stops a routed launch if the AWF config cannot be parsed", async () => {
+      process.env.GH_AW_MODEL_ROUTING = "1";
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, "{");
+
+      await expect(piModelsJson.main({ fetchReflect: async () => ({ ok: false }) })).rejects.toThrow("Cannot read AWF config for Pi model routing");
+      expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
     });
 
     it.each([false, undefined])("rejects incomplete metadata on the selected model (%s)", candidate_metadata_complete => {
@@ -1534,7 +1584,10 @@ describe("pi_models_json.cjs", () => {
       ).toThrow(/Pi model "retired-model" is not advertised/);
     });
 
-    it("honors static engine.config.model.api on routed Pi launches", async () => {
+    it.each([
+      { endpoint: "/chat/completions", rejects: false },
+      { endpoint: "/v1/messages", rejects: true },
+    ])("honors the static Pi API constraint when endpoint-constrained AWF selects $endpoint", async ({ endpoint, rejects }) => {
       process.env.GH_AW_MODEL_ROUTING = "1";
       process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
       process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
@@ -1545,6 +1598,7 @@ describe("pi_models_json.cjs", () => {
       process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { api: "openai-completions" } });
       process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "pi-routing-model");
       delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+      fs.writeFileSync(process.env.GH_AW_AWF_CONFIG_PATH, JSON.stringify({ apiProxy: { routing: { endpoints: ["/chat/completions"] } } }));
 
       const loadClaudeCatalogSDK = async () => ({
         ModelRuntime: {
@@ -1554,15 +1608,16 @@ describe("pi_models_json.cjs", () => {
         },
       });
 
-      await piModelsJson.main({
+      const launch = piModelsJson.main({
         loadSDK: loadClaudeCatalogSDK,
+        loadModelsJson: () => ({ data: [] }),
         fetchReflect: async () => ({
           ok: true,
           reflectData: {
             models_fetch_complete: true,
             routing: {
               status: "selected",
-              selection: { provider: "copilot", model: "github-copilot/claude-sonnet-5", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "medium" },
+              selection: { provider: "copilot", model: "github-copilot/claude-sonnet-5", wire_model: "claude-sonnet-5", endpoint, effort: "medium" },
             },
             endpoints: [
               {
@@ -1570,15 +1625,27 @@ describe("pi_models_json.cjs", () => {
                 configured: true,
                 port: 10002,
                 models: ["claude-sonnet-5"],
-                routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions"] }],
+                routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions", "/v1/messages"] }],
               },
             ],
           },
         }),
       });
 
-      const written = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8"));
-      expect(written.providers["aw-gateway"].api).toBe("openai-completions");
+      const modelsPath = path.join(tmpDir, "models.json");
+      if (rejects) {
+        await expect(launch).rejects.toThrow('AWF /reflect selected endpoint /v1/messages, which conflicts with engine.config.model.api "openai-completions"');
+        expect(fs.existsSync(modelsPath)).toBe(false);
+        expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
+          status: "rejected",
+          failure_code: "unsupported_endpoint",
+        });
+      } else {
+        await launch;
+        const gateway = JSON.parse(fs.readFileSync(modelsPath, "utf8")).providers["aw-gateway"];
+        expect(gateway.api).toBe("openai-completions");
+        expect(gateway.models[0].api ?? gateway.api).toBe("openai-completions");
+      }
     });
 
     it("resolves the full authored models[''] fallback list without invoking /select-model and clears stale selection", async () => {

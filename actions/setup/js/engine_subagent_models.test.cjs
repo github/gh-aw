@@ -14,6 +14,7 @@ const { claudeBareCapabilities, removeClaudePlugin } = require("./claude_runtime
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 const { readDocumentMetadata, prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { recordModelResolution } = require("./resolve_model_alias.cjs");
+const { writeUnifiedSession } = require("./unified_session.cjs");
 const runs = require("./fixtures/claude_codex_subagent_runs.cjs");
 
 const repoRoot = path.resolve(path.dirname(require.resolve("./engine_subagent_models.cjs")), "../../..");
@@ -402,6 +403,10 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
     fs.writeFileSync(path.join(run.codexHome, "config.toml"), content);
   };
   const bodyOf = content => extractFrontmatterAndBody(content).markdown.trim();
+  const withSelector = (reflectData = runs.arxivReflect()) => ({ ...reflectData, model_selector: { endpoint: "/select-model", method: "POST" } });
+  const modelSelection = { status: "selected", provider: "openai", wire_model: "gpt-5.3-codex", endpoint: "/responses", effort: "medium", tier: "standard" };
+  const selectorFetch = (payload = modelSelection) => vi.fn(async () => Response.json(payload));
+  const agentWithModel = model => `---\ndescription: Reviews a result\n${model ? `model: ${model}\n` : ""}---\nReview the result.\n`;
 
   it.each([
     ["ab-testing-advisor", ["field-presence-checker", "workflow-characterizer"]],
@@ -441,6 +446,106 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
     });
     expect(run.records()).toEqual([{ engine: "codex", role: "paper-screener", configured_model: "small", resolved_model: "gpt-5-mini-2025-08-07", provider: "openai", status: "resolved", cause: null }]);
     expect(run.logs.join("\n")).not.toMatch(/not applied|not loaded/);
+  });
+
+  it.each([
+    ["openai", "openai", "openai/auto", "gpt-5.4-mini", runs.arxivReflect, modelSelection.wire_model],
+    ["github", "copilot", "github-copilot/auto?effort=medium", "gpt-6.1-sol", runs.purelockReflect, "gpt-".padEnd(128, "a")],
+  ])("applies the selected Codex child model and effort on %s and records the applied choice", async (provider, selectorProvider, model, pin, reflectFixture, wireModel) => {
+    const run = codexLayout();
+    const fetch = selectorFetch({ ...modelSelection, provider: selectorProvider, wire_model: wireModel });
+    writeCodexConfig(run, 'model_reasoning_effort = "high"\n[agents]\ndefault_subagent_reasoning_effort = "xhigh"\n');
+    stageInline(run, "codex", { reviewer: agentWithModel(model), pinned: agentWithModel(`${pin}?effort=low`), inherited: agentWithModel("inherit"), omitted: agentWithModel() });
+
+    const outcome = await apply(run, { provider, reflectData: withSelector(reflectFixture()), fetchSelectModel: fetch });
+
+    expect(outcome).toMatchObject({ ok: true, failures: [] });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/select-model$/), expect.objectContaining({ method: "POST" }));
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      provider: selectorProvider,
+      endpoints: ["/responses"],
+      supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      allow_no_effort: false,
+      ...(model.includes("?effort=") ? { effort_override: "medium" } : {}),
+    });
+    expect(readRole(run, "reviewer")).toMatchObject({ model: wireModel, model_reasoning_effort: "medium" });
+    expect(readRole(run, "pinned")).toMatchObject({ model: pin, model_reasoning_effort: "low" });
+    for (const name of ["inherited", "omitted"]) {
+      expect(readRole(run, name)).not.toHaveProperty("model");
+      expect(readRole(run, name)).not.toHaveProperty("model_reasoning_effort");
+    }
+
+    writeUnifiedSession({ rootDir: run.env.GH_AW_TMP_DIR, engine: "codex" });
+    const events = fs
+      .readFileSync(path.join(run.env.GH_AW_TMP_DIR, "usage", "aw_session.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(events.filter(event => event.type === "model.resolution").map(event => event.data)).toEqual([
+      expect.objectContaining({ role: "pinned", resolved_model: pin, status: "exact" }),
+      { engine: "codex", role: "reviewer", configured_model: model, resolved_model: wireModel, provider: selectorProvider, status: "resolved", cause: null, effort: "medium", tier: "standard", selection_source: "tier_fallback" },
+    ]);
+  });
+
+  it.each([
+    ["a malformed model ID", { ...modelSelection, wire_model: "gpt 5.3" }, "catalog_unavailable", /invalid wire model ID/],
+    ["an oversized model ID", { ...modelSelection, wire_model: "gpt-".padEnd(129, "a") }, "catalog_unavailable", /invalid wire model ID/],
+    ["an omitted effort", { ...modelSelection, effort: undefined }, "catalog_unavailable", /explicit reasoning effort/],
+    ["a different effort", { ...modelSelection, effort: "low" }, "catalog_unavailable", /requested reasoning effort "medium"/],
+    ["a different provider", { ...modelSelection, provider: "copilot" }, "catalog_unavailable", /provider "copilot"/],
+    ["a non-Responses endpoint", { ...modelSelection, endpoint: "/chat/completions" }, "unsupported_endpoint", /\/chat\/completions/],
+    ["no eligible candidate", { status: "no_eligible_candidate", provider: "openai" }, "no_eligible_candidate", /no_eligible_candidate/],
+  ])("refuses to stage an automatic Codex child when AWF returns %s", async (_label, payload, cause, diagnostic) => {
+    const run = codexLayout();
+    writeCodexConfig(run, 'model_reasoning_effort = "high"\n');
+    stageInline(run, "codex", { reviewer: agentWithModel("auto?effort=medium") });
+
+    const outcome = await apply(run, { reflectData: withSelector(), fetchSelectModel: selectorFetch(payload) });
+
+    expect(outcome.ok).toBe(false);
+    expect(roleFiles(run)).toEqual([]);
+    expect(run.logs.join("\n")).toMatch(diagnostic);
+    expect(run.records()).toEqual([expect.objectContaining({ role: "reviewer", resolved_model: null, status: "failed", cause, selection_source: "tier_fallback" })]);
+  });
+
+  it("rejects copilot/auto on an OpenAI Codex run without calling AWF", async () => {
+    const run = codexLayout();
+    const fetch = selectorFetch();
+    stageInline(run, "codex", { reviewer: agentWithModel("copilot/auto") });
+
+    const outcome = await apply(run, { reflectData: withSelector(), fetchSelectModel: fetch });
+
+    expect(outcome).toMatchObject({ ok: false, failures: [{ name: "reviewer", failure: { reason: "model_unavailable" } }] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(roleFiles(run)).toEqual([]);
+  });
+
+  it.each([
+    ["older AWF", {}, runs.arxivReflect(), "gpt-6.1-sol", 0],
+    ["an unsandboxed run", { AWF_REFLECT_ENABLED: "0" }, null, null, 0],
+    ["a disabled catalogue", { GH_AW_MODEL_CATALOG: "false" }, withSelector(), "auto", 0],
+    ["a workflow-defined auto alias", { GH_AW_MODEL_ALIASES: '{"auto":["openai/gpt-5.4-mini?effort=low"]}' }, withSelector(), "gpt-5.4-mini", 0],
+    ["an unsupported provider response", {}, withSelector(), "gpt-6.1-sol", 1],
+  ])("keeps Codex's compatibility path with %s", async (_label, env, reflectData, resolvedModel, selectorCalls) => {
+    const run = codexLayout();
+    const fetch = selectorFetch({ status: "unsupported_provider", provider: "openai" });
+    Object.assign(run.env, env);
+    stageInline(run, "codex", { reviewer: agentWithModel("auto") });
+
+    const outcome = await apply(run, { reflectData, fetchSelectModel: fetch });
+
+    expect(fetch).toHaveBeenCalledTimes(selectorCalls);
+    if (resolvedModel === null) {
+      expect(outcome.ok).toBe(false);
+      expect(run.records()[0]).toMatchObject({ role: "reviewer", status: "failed", cause: "catalog_unavailable" });
+      expect(roleFiles(run)).toEqual([]);
+    } else {
+      expect(outcome.ok).toBe(true);
+      const role = readRole(run, "reviewer");
+      expect(role.model).toBe(resolvedModel);
+      if (env.GH_AW_MODEL_ALIASES) expect(role.model_reasoning_effort).toBe("low");
+    }
+    expect(run.records()[0]).not.toHaveProperty("selection_source");
   });
 
   it("writes one native role per recorded arXiv agent with the exact live ids", async () => {
@@ -591,13 +696,14 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
 
   it("fails closed for a workflow-declared sub-agent named main and keeps the main record", async () => {
     const run = codexLayout();
-    const agents = arxivAgents();
-    stageInline(run, "codex", { main: agents["paper-screener"], "paper-screener": agents["paper-screener"] });
+    const fetch = selectorFetch();
+    stageInline(run, "codex", { main: agentWithModel("auto"), "paper-screener": arxivAgents()["paper-screener"] });
     recordModelResolution(runs.arxivMainModelResolution.data, run.env);
 
-    const outcome = await apply(run);
+    const outcome = await apply(run, { reflectData: withSelector(), fetchSelectModel: fetch });
 
     expect(outcome).toEqual({ ok: false, agents: ["main", "paper-screener"], resolutions: [], failures: [] });
+    expect(fetch).not.toHaveBeenCalled();
     expect(run.records()).toEqual([runs.arxivMainModelResolution.data]);
     expect(run.logs).toContainEqual(expect.stringContaining("the sub-agent name 'main' is reserved for the Codex main model's resolution record. Rename the agent in the workflow. Refusing to start Codex."));
     expect(roleFiles(run)).toEqual([]);
@@ -733,7 +839,8 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
 
   it("removes partially written role files after a write failure", async () => {
     const run = codexLayout();
-    stageInline(run, "codex", arxivAgents());
+    const fetch = selectorFetch();
+    stageInline(run, "codex", { "automatic-reviewer": agentWithModel("auto"), "paper-screener": arxivAgents()["paper-screener"] });
     const originalWriteFileSync = fs.writeFileSync;
     const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => {
       if (String(file).endsWith("paper-screener.toml")) throw new Error("disk full");
@@ -742,13 +849,15 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
 
     let outcome;
     try {
-      outcome = await apply(run);
+      outcome = await apply(run, { reflectData: withSelector(), fetchSelectModel: fetch });
     } finally {
       writeSpy.mockRestore();
     }
 
     expect(outcome.ok).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(roleFiles(run)).toEqual([]);
+    expect(run.records().some(record => record.role === "automatic-reviewer")).toBe(false);
   });
 
   it("codex_no_declared_agents_is_noop", async () => {

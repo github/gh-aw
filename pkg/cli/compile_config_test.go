@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
 
 func TestCompileConfig_ShellcheckEnabled(t *testing.T) {
 	t.Parallel()
@@ -28,14 +32,20 @@ func TestCompileConfig_ShellcheckEnabled(t *testing.T) {
 			},
 			wantEnabled: true,
 		},
+		{
+			name: "validate and strict do not enable shellcheck",
+			config: CompileConfig{
+				Validate: true,
+				Strict:   true,
+			},
+			wantEnabled: false,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := tt.config.shellcheckEnabled(); got != tt.wantEnabled {
-				t.Fatalf("shellcheckEnabled() = %v, want %v", got, tt.wantEnabled)
-			}
+			require.Equal(t, tt.wantEnabled, tt.config.shellcheckEnabled(), "shellcheckEnabled()")
 		})
 	}
 }
