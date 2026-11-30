@@ -187,6 +187,11 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		threatLog.Printf("Ignoring custom Copilot command for detection; using the standard Copilot CLI")
 		d.EngineConfig.Command = ""
 	}
+	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
+		d.Model = data.SafeOutputs.ThreatDetection.Model
+	} else if !isModelRoutingDynamic(data) {
+		d.Model = inheritedDetectionModel(data, engineID)
+	}
 	if engineID == "codex" && NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub {
 		d.EngineConfig.LLMProvider = LLMProviderOpenAI
 	}
