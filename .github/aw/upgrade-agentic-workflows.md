@@ -189,6 +189,10 @@ After fixing all errors:
 > [!NOTE]
 > If you used the `gh aw upgrade` command in step 2, agent files and instructions have already been updated. The manual refresh step below is only needed if you followed the manual upgrade process.
 
+Read the remaining sections below before finishing: creating outputs (success and failure report templates), best practices, and important notes.
+
+<!-- instruction-prefix-end -->
+
 ## Creating Outputs
 
 After completing the upgrade:

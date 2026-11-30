@@ -22,6 +22,10 @@ Decision-model usage remains part of normal proxy accounting.
 - `issue-intent:` (boolean, experimental, default `false`) on `close-issue`, `add-labels`, `set-issue-type`, `set-issue-field`, `assign-to-user`, and `assign-to-agent` — `true` opts in to issue-intent metadata (rationale/confidence/suggest) fields and their schema requirements on that tool's payload.
 - `normalize-closing-keywords:` (boolean) on body-carrying handlers (`create-issue`, `add-comment`, `create-pull-request`, …) — strips backticks around recognized issue-closing keywords so they stay active.
 
+Before configuring custom jobs, scripts, actions, global options, or reading output variables, read the complete entry below for parameters, permissions, and failure behavior.
+
+<!-- instruction-prefix-end -->
+
 - `jobs:` - Custom safe-output jobs registered as MCP tools for third-party integrations
 
   ```yaml
