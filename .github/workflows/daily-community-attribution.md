@@ -356,10 +356,40 @@ steps:
       } > "$DATA_DIR/readme_community_section_tier012.md"
 
       echo "✓ Generated readme_community_section_tier012.md"
+
+      # Splice the Tier 0-2 section into README.md deterministically so the agent
+      # never has to rewrite the (large) section itself. The agent only inserts
+      # Tier 3 lines with small edit-tool changes.
+      SECTION="$DATA_DIR/readme_community_section_tier012.md"
+      README_STATUS="unchanged"
+      if [ -f README.md ] && grep -q '^\[@' "$SECTION"; then
+        if grep -q '^## 🌍 Community Contributions' README.md; then
+          awk -v sec="$SECTION" '
+            /^## 🌍 Community Contributions/ { while ((getline line < sec) > 0) print line; skip = 1; next }
+            skip && /^## / { skip = 0 }
+            !skip { print }
+          ' README.md > "$DATA_DIR/README_updated.md"
+        else
+          awk -v sec="$SECTION" '
+            /^## Contributing/ { contrib = 1; print; next }
+            contrib && /^## / { while ((getline line < sec) > 0) print line; contrib = 0; done = 1 }
+            { print }
+            END { if (!done) { print ""; while ((getline line < sec) > 0) print line } }
+          ' README.md > "$DATA_DIR/README_updated.md"
+        fi
+        if ! cmp -s README.md "$DATA_DIR/README_updated.md"; then
+          cp "$DATA_DIR/README_updated.md" README.md
+          README_STATUS="changed"
+        fi
+      fi
+      echo "$README_STATUS" > "$DATA_DIR/readme_status.txt"
+      cp README.md "$DATA_DIR/README_current.md" 2>/dev/null || true
+      echo "✓ README.md Tier 0-2 section: $README_STATUS"
       echo ""
       echo "Data available in $DATA_DIR/:"
       echo "  attribution_by_author.json          — Tier 0-2 issues grouped by author (agent-ready)"
       echo "  readme_community_section_tier012.md — pre-formatted README section (Tier 0-2 only)"
+      echo "  readme_status.txt                   — whether the pre-step changed README.md (changed/unchanged)"
 features:
   gh-aw-detection: true
 evals:
@@ -372,6 +402,8 @@ evals:
 # Daily Community Attribution Updater
 
 Use only commands listed under `tools.bash`, one standalone command per call. Do not combine commands with shell operators unless the complete command is explicitly allowlisted. If a required operation is blocked, stop and report it instead of probing command variants.
+
+Never use heredocs, redirection (`>`, `>>`), subshells, `python3`, `git`, `cd`, or `sed -i`; these are denied and repeated denials abort the run. Modify files only with the edit tool.
 
 Maintain an up-to-date **🌍 Community Contributions** section in `README.md`
 and an all-time **Community Contributors** wiki page by attributing all
@@ -391,8 +423,8 @@ All data is in `/tmp/gh-aw/agent/community-data/`. Use `cat` to read files — n
 shell pipelines or data-processing scripts are needed:
 
 ```bash
-# Pre-formatted README section (Tier 0-2 only — agent adds Tier 3 results):
-cat /tmp/gh-aw/agent/community-data/readme_community_section_tier012.md
+# Whether the pre-step already rewrote README.md with the Tier 0-2 section:
+cat /tmp/gh-aw/agent/community-data/readme_status.txt
 
 # Tier 0-2 issues grouped by author (structured JSON, agent-ready):
 cat /tmp/gh-aw/agent/community-data/attribution_by_author.json
@@ -404,7 +436,7 @@ cat /tmp/gh-aw/agent/community-data/tier3_candidates_capped.json
 head -80 /tmp/gh-aw/agent/community-data/README_current.md
 
 # Existing wiki page (if any):
-cat /tmp/gh-aw/repo-memory-default/Community-Contributors.md
+cat /tmp/gh-aw/repo-memory/default/Community-Contributors.md
 ```
 
 ## Workflow
@@ -437,7 +469,7 @@ are deferred to the next run — do not attempt to process them.
 {{#if experiments.prompt_style == 'concise'}}
 ### 2. Update Wiki Page
 
-Read the existing wiki at `/tmp/gh-aw/repo-memory-default/Community-Contributors.md`
+Read the existing wiki at `/tmp/gh-aw/repo-memory/default/Community-Contributors.md`
 (empty/missing on first run). Merge all confirmed attributions without duplicating
 entries. Group by author (alphabetical), issues descending. Keep under 9 KB (remove
 oldest entries from most-prolific author if needed). Format:
@@ -446,7 +478,7 @@ oldest entries from most-prolific author if needed). Format:
 ### 2. Update the Community Contributors Wiki Page
 
 Read the existing wiki page at
-`/tmp/gh-aw/repo-memory-default/Community-Contributors.md` (empty/missing on
+`/tmp/gh-aw/repo-memory/default/Community-Contributors.md` (empty/missing on
 first run).  Merge all confirmed attributions — both newly found ones and all
 previously recorded ones — without duplicating entries.
 
@@ -482,24 +514,26 @@ The wiki page format:
 - Do not add entries for unresolved or ambiguous candidates (Tier 4)
 
 Write the updated content back to
-`/tmp/gh-aw/repo-memory-default/Community-Contributors.md` using the edit tool.
+`/tmp/gh-aw/repo-memory/default/Community-Contributors.md` using the edit tool.
 {{#endif}}
 
 {{#if experiments.prompt_style == 'concise'}}
 ### 3. Build Community Section
 
-Start from `readme_community_section_tier012.md` (pre-formatted Tier 0-2 content).
-Insert Tier 3 entries (sorted, alphabetical author order). Ignore Tier 4 items
-in `README.md` output. Leave a blank line after the last entry.
+The pre-step already wrote the Tier 0-2 section into `README.md`. Do not rewrite
+or re-read the whole section. For each Tier 3 attribution only: if the author has
+a line, use the edit tool to bump its count; otherwise insert one new line in
+alphabetical order. Ignore Tier 4 items in `README.md`.
 {{#else}}
 ### 3. Build the Community Contributions Section
 
-The pre-step has already produced a formatted starting point in
-`readme_community_section_tier012.md` — read it with `cat`. This file contains
-the complete Tier 0–2 `## 🌍 Community Contributions` section in the correct
-format. If there are Tier 3 attributions, insert them into the paragraph
-(maintaining alphabetical author order). Do not re-format the Tier 0–2 entries;
-only add new lines.
+The pre-step has already written the complete Tier 0–2
+`## 🌍 Community Contributions` section into `README.md` (see
+`readme_status.txt`). Do not rewrite, regenerate, or re-read the whole section.
+If there are Tier 3 attributions, apply each one with a single small edit-tool
+change: bump the count on the author's existing line (use `grep -n` on
+`README.md` to locate it), or insert one new line in alphabetical author order.
+Do not re-format the Tier 0–2 entries.
 
 The expected format (for reference):
 
@@ -528,16 +562,17 @@ above) so that the next markdown header renders correctly.
 {{#if experiments.prompt_style == 'concise'}}
 ### 4. Update README.md
 
-Replace `## 🌍 Community Contributions` in `README.md` with the new content
-(or append after `## Contributing` if absent). Use edit tool.
+Already done by the pre-step for Tier 0-2; only apply the Tier 3 line edits
+from step 3 with the edit tool. `README.md` changed if `readme_status.txt` says
+`changed` or you made a Tier 3 edit.
 {{#else}}
 ### 4. Update README.md
 
-Replace the existing `## 🌍 Community Contributions` section in `README.md`
-with the newly generated content, or append it after the `## Contributing`
-section if it does not yet exist.
-
-Use the edit tool to make the change in-place.
+The pre-step already replaced (or inserted after `## Contributing`) the
+`## 🌍 Community Contributions` section in `README.md` with the Tier 0–2
+content. Only apply the Tier 3 line edits from step 3, using the edit tool.
+Treat `README.md` as changed if `readme_status.txt` says `changed` or you made a
+Tier 3 edit.
 {{#endif}}
 
 {{#if experiments.prompt_style == 'concise'}}
@@ -592,8 +627,8 @@ and the Community Contributors wiki page.
 
 This workflow uses the Copilot engine — max-turns is not available. Follow these rules to avoid runaway token consumption:
 
-- **Use `cat` on pre-formatted files** — `readme_community_section_tier012.md` and `attribution_by_author.json` are ready to use directly; do not run bash pipelines or data-processing scripts on them
-- **Read each data file at most once** — do not re-read `attribution_by_author.json`, `readme_community_section_tier012.md`, or `README_current.md`
+- **Use `cat` on pre-formatted files** — `readme_status.txt` and `attribution_by_author.json` are ready to use directly; do not run bash pipelines or data-processing scripts on them
+- **Read each data file at most once** — do not re-read `attribution_by_author.json`, `readme_status.txt`, or `README_current.md`
 - **Tier 3 cap enforced in pre-step** — `tier3_candidates_capped.json` contains at most 5 issues; process only those, then stop
 - **At most 1 `issue_read` call per Tier 3 candidate** — call `issue_read` with `method: "get_comments"` once per issue to look for indirect linkage; do not chain further lookups from the results
 - **Stop immediately after the safe-output call** — once `create_pull_request` or `noop` is called, halt without any further tool calls or reasoning
