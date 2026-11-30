@@ -4,14 +4,88 @@ package cli_test
 
 import (
 	"encoding/json"
+	"errors"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/cli"
 )
+
+// TestSpec_Types_NumericID validates the JSON number and string forms documented
+// in README.md, "Additional exported symbols (verified 2026-10-06)".
+func TestSpec_Types_NumericID(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  cli.NumericID
+	}{
+		{name: "JSON number", input: "42", want: 42},
+		{name: "JSON string", input: `"42"`, want: 42},
+		{name: "int64 number retains precision", input: "9223372036854775807", want: 9223372036854775807},
+		{name: "int64 string retains precision", input: `"9223372036854775807"`, want: 9223372036854775807},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got cli.NumericID
+			require.NoError(t, json.Unmarshal([]byte(tt.input), &got), "NumericID should accept the documented integer representation %s", tt.input)
+			assert.Equal(t, tt.want, got, "NumericID should preserve the integer identifier in %s", tt.input)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_CommandConstructors validates the commands named in the
+// README's additional exported function and symbol tables.
+func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
+	tests := []struct {
+		name string
+		new  func() *cobra.Command
+	}{
+		{name: "models", new: cli.NewModelsCommand},
+		{name: "sessions", new: cli.NewSessionsCommand},
+		{name: "work", new: cli.NewWorkCommand},
+		{name: "format", new: cli.NewFormatCommand},
+		{name: "graders", new: cli.NewGradersCommand},
+		{name: "json-schema", new: cli.NewJSONSchemaCommand},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			command := tt.new()
+			require.NotNil(t, command, "the constructor should return the documented %s command", tt.name)
+			assert.True(t, command.Name() == tt.name || command.HasAlias(tt.name),
+				"the constructor should expose the README's %s command as a name or alias", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_GuidedErrorUnwrap validates the README's "Additional
+// functions and methods" contract for inspecting the underlying error chain.
+func TestSpec_PublicAPI_GuidedErrorUnwrap(t *testing.T) {
+	tests := []struct {
+		name      string
+		cause     error
+		wantTyped bool
+	}{
+		{name: "sentinel cause", cause: errors.New("documented guided error cause")},
+		{name: "typed cause", cause: &strconv.NumError{Func: "ParseInt", Num: "invalid", Err: strconv.ErrSyntax}, wantTyped: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			guided := &cli.GuidedError{Cause: tt.cause}
+			assert.Same(t, tt.cause, guided.Unwrap(), "Unwrap should return the underlying Cause")
+			require.ErrorIs(t, guided, tt.cause, "errors.Is should find the underlying Cause")
+			if tt.wantTyped {
+				var got *strconv.NumError
+				require.ErrorAs(t, guided, &got, "errors.As should find the underlying typed Cause")
+				assert.Same(t, tt.cause, got, "errors.As should expose the original typed error")
+			}
+		})
+	}
+}
 
 // TestSpec_PublicAPI_ValidateWorkflowName validates the documented behavior.
 // Spec: empty names and names with invalid characters return errors.
@@ -458,17 +532,6 @@ func TestSpec_PublicAPI_UpdateFieldInFrontmatter(t *testing.T) {
 			wantErr:       false,
 			checkContains: "my workflow",
 		},
-		{
-			// SPEC_AMBIGUITY: The README spec says "Sets a field in frontmatter YAML" without
-			// specifying the error-path for content without frontmatter. The implementation
-			// creates a new frontmatter block in this case rather than returning an error.
-			name:          "creates frontmatter when content has none",
-			content:       "# Just markdown with no frontmatter",
-			fieldName:     "description",
-			fieldValue:    "value",
-			wantErr:       false,
-			checkContains: "value",
-		},
 	}
 
 	for _, tt := range tests {
@@ -487,25 +550,11 @@ func TestSpec_PublicAPI_UpdateFieldInFrontmatter(t *testing.T) {
 // TestSpec_PublicAPI_SetFieldInOnTrigger validates the documented on: trigger field update.
 // Spec: "Sets a field inside the on: trigger block"
 func TestSpec_PublicAPI_SetFieldInOnTrigger(t *testing.T) {
-	t.Run("adds on: block when not present", func(t *testing.T) {
-		content := "---\ndescription: my workflow\n---\n\n# Content"
-		result, err := cli.SetFieldInOnTrigger(content, "schedule", "daily")
-		require.NoError(t, err, "SetFieldInOnTrigger should not error when on: block is absent")
-		assert.Contains(t, result, "on:", "result should contain on: block")
-		assert.Contains(t, result, "schedule", "result should contain the new field")
-	})
-
 	t.Run("sets field inside existing on: block", func(t *testing.T) {
 		content := "---\ndescription: my workflow\non:\n    push: true\n---\n\n# Content"
 		result, err := cli.SetFieldInOnTrigger(content, "schedule", "daily")
 		require.NoError(t, err, "SetFieldInOnTrigger should not error with existing on: block")
 		assert.Contains(t, result, "schedule", "result should contain the new field in the on: block")
-	})
-
-	t.Run("returns error when no frontmatter found", func(t *testing.T) {
-		content := "# No frontmatter here"
-		_, err := cli.SetFieldInOnTrigger(content, "schedule", "daily")
-		assert.Error(t, err, "SetFieldInOnTrigger should return error when no frontmatter found")
 	})
 }
 
@@ -537,81 +586,12 @@ func TestSpec_PublicAPI_UpdateScheduleInOnBlock(t *testing.T) {
 		require.NoError(t, err, "UpdateScheduleInOnBlock should not error for valid content")
 		assert.Contains(t, result, "0 10 * * 1-5", "result should contain the updated cron expression")
 	})
-
-	t.Run("returns error for content without frontmatter lines", func(t *testing.T) {
-		content := "# Just markdown"
-		_, err := cli.UpdateScheduleInOnBlock(content, "0 9 * * *")
-		assert.Error(t, err, "UpdateScheduleInOnBlock should return error when no frontmatter lines present")
-	})
 }
 
-// TestSpec_PublicAPI_CalculateWorkflowHealth validates the pure health computation documented in the spec.
-// Spec: "Pure health computation for a single workflow"
-func TestSpec_PublicAPI_CalculateWorkflowHealth(t *testing.T) {
-	t.Run("returns N/A display values for empty runs", func(t *testing.T) {
-		health := cli.CalculateWorkflowHealth("my-workflow", nil, 80.0)
-		assert.Equal(t, "my-workflow", health.WorkflowName, "WorkflowName should be the provided name")
-		assert.Equal(t, "N/A", health.DisplayRate, "DisplayRate should be N/A for empty runs")
-		assert.Equal(t, "→", health.Trend, "Trend should be stable for empty runs")
-		assert.Equal(t, 0, health.TotalRuns, "TotalRuns should be 0 for empty runs")
-	})
+// SPEC_AMBIGUITY: README.md documents health calculations only at a high level.
+// Exact empty-run defaults, trend windows, threshold inclusivity, and aggregate
+// weighting are unspecified, so specification tests do not prescribe them.
 
-	t.Run("counts successful and failed runs correctly", func(t *testing.T) {
-		runs := []cli.WorkflowRun{
-			{WorkflowName: "my-workflow", Conclusion: "success"},
-			{WorkflowName: "my-workflow", Conclusion: "success"},
-			{WorkflowName: "my-workflow", Conclusion: "failure"},
-		}
-		health := cli.CalculateWorkflowHealth("my-workflow", runs, 80.0)
-		assert.Equal(t, 3, health.TotalRuns, "TotalRuns should count all runs")
-		assert.Equal(t, 2, health.SuccessCount, "SuccessCount should count runs with success conclusion")
-		assert.Equal(t, 1, health.FailureCount, "FailureCount should count failure-conclusion runs")
-		assert.InDelta(t, 66.67, health.SuccessRate, 0.1, "SuccessRate should be the percentage of successes")
-	})
-
-	t.Run("sets BelowThresh true when success rate is below threshold", func(t *testing.T) {
-		runs := []cli.WorkflowRun{
-			{WorkflowName: "my-workflow", Conclusion: "failure"},
-			{WorkflowName: "my-workflow", Conclusion: "failure"},
-		}
-		health := cli.CalculateWorkflowHealth("my-workflow", runs, 80.0)
-		assert.True(t, health.BelowThresh, "BelowThresh should be true when success rate is below threshold")
-	})
-
-	t.Run("sets BelowThresh false when success rate meets threshold", func(t *testing.T) {
-		runs := []cli.WorkflowRun{
-			{WorkflowName: "my-workflow", Conclusion: "success"},
-			{WorkflowName: "my-workflow", Conclusion: "success"},
-			{WorkflowName: "my-workflow", Conclusion: "success"},
-			{WorkflowName: "my-workflow", Conclusion: "success"},
-		}
-		health := cli.CalculateWorkflowHealth("my-workflow", runs, 80.0)
-		assert.False(t, health.BelowThresh, "BelowThresh should be false when all runs succeed")
-		assert.Equal(t, 4, health.SuccessCount, "SuccessCount should count all successful runs")
-	})
-}
-
-// TestSpec_PublicAPI_CalculateHealthSummary validates the aggregate health computation documented in the spec.
-// Spec: "Aggregate health computation"
-func TestSpec_PublicAPI_CalculateHealthSummary(t *testing.T) {
-	t.Run("returns correct totals for empty workflow list", func(t *testing.T) {
-		summary := cli.CalculateHealthSummary(nil, "30d", 80.0)
-		assert.Equal(t, "30d", summary.Period, "Period should match the input period")
-		assert.Equal(t, 0, summary.TotalWorkflows, "TotalWorkflows should be 0 for empty input")
-		assert.Equal(t, 0, summary.HealthyWorkflows, "HealthyWorkflows should be 0 for empty input")
-	})
-
-	t.Run("counts healthy workflows and preserves period", func(t *testing.T) {
-		whs := []cli.WorkflowHealth{
-			{WorkflowName: "wf-a", SuccessRate: 90.0, BelowThresh: false},
-			{WorkflowName: "wf-b", SuccessRate: 50.0, BelowThresh: true},
-			{WorkflowName: "wf-c", SuccessRate: 100.0, BelowThresh: false},
-		}
-		summary := cli.CalculateHealthSummary(whs, "7d", 80.0)
-		assert.Equal(t, "7d", summary.Period, "Period should be preserved in the summary")
-		assert.Equal(t, 3, summary.TotalWorkflows, "TotalWorkflows should equal input workflow count")
-		assert.Equal(t, 2, summary.HealthyWorkflows, "HealthyWorkflows should count workflows with SuccessRate >= threshold")
-		assert.Equal(t, 1, summary.BelowThreshold, "BelowThreshold should count workflows with BelowThresh set")
-		assert.Len(t, summary.Workflows, 3, "Workflows should include all input workflows")
-	})
-}
+// SPEC_AMBIGUITY: The README does not define whether frontmatter editing creates
+// missing frontmatter or on: blocks, or returns errors when they are absent.
+// Only edits inside existing frontmatter and on: blocks are asserted here.
