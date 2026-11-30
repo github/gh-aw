@@ -20,7 +20,7 @@ permissions:
   pull-requests: read
   copilot-requests: write
 name: Smoke DeepSeek Harness
-model: copilot/auto
+model: copilot/claude-haiku-5.5
 engine:
   id: deepseek-harness
 strict: true

@@ -19,7 +19,7 @@ permissions:
   issues: read
   pull-requests: read
 name: Smoke OpenCode
-model: copilot/auto
+model: copilot/claude-haiku-5.5
 engine:
   id: opencode
 strict: true
