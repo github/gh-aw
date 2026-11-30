@@ -267,7 +267,7 @@ func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 	}
 	ignored := ignoredArtifactPaths(root, files)
 	for _, file := range files {
-		if ignored[file] {
+		if _, ok := ignored[file]; ok {
 			continue
 		}
 		if content, err := os.ReadFile(file); err == nil {
@@ -278,8 +278,8 @@ func scanRepositoryArtifactMetadata(root string, scan func(string, string)) {
 	}
 }
 
-func ignoredArtifactPaths(root string, files []string) map[string]bool {
-	ignored := make(map[string]bool)
+func ignoredArtifactPaths(root string, files []string) map[string]struct{} {
+	ignored := make(map[string]struct{})
 	if len(files) == 0 {
 		return ignored
 	}
@@ -301,14 +301,19 @@ func ignoredArtifactPaths(root string, files []string) map[string]bool {
 	output, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+		if errors.As(err, &exitErr) {
+			if exitErr.ExitCode() != 1 {
+				workflowLog.Printf("Cannot check ignored artifact metadata paths in %s: %v: %s", root, err, exitErr.Stderr)
+				return ignored
+			}
+		} else {
 			workflowLog.Printf("Cannot check ignored artifact metadata paths in %s: %v", root, err)
 			return ignored
 		}
 	}
-	for _, path := range bytes.Split(output, []byte{0}) {
+	for path := range bytes.SplitSeq(output, []byte{0}) {
 		if file, ok := paths[string(path)]; ok {
-			ignored[file] = true
+			ignored[file] = struct{}{}
 		}
 	}
 	return ignored
