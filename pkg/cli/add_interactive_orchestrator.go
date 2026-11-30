@@ -448,9 +448,9 @@ func (c *AddInteractiveConfig) confirmChanges(workflowFiles, initFiles []string)
 // and the workflow files are live on GitHub.
 func (c *AddInteractiveConfig) showFinalInstructions() {
 	fmt.Fprintln(os.Stderr, "")
-	fmt.Fprintln(os.Stderr, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	fmt.Fprintln(os.Stderr, console.FormatRule(40))
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("🎉 Addition complete!"))
-	fmt.Fprintln(os.Stderr, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+	fmt.Fprintln(os.Stderr, console.FormatRule(40))
 	fmt.Fprintln(os.Stderr, "")
 
 	// Show summary with workflow name(s)
