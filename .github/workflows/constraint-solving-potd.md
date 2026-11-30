@@ -11,6 +11,8 @@ permissions:
   models: read
 
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: copilot
   bare: true
