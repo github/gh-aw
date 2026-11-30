@@ -233,6 +233,8 @@ const CREATE_ITEM_TYPES = new Set([
   "reply_to_pull_request_review_comment",
   "create_code_scanning_alert",
   "autofix_code_scanning_alert",
+  "create_security_advisory",
+  "add_security_advisory_comment",
 ]);
 
 /**

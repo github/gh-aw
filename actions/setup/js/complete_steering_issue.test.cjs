@@ -1,5 +1,14 @@
 // @ts-check
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+
+const manifestRoot = path.join(import.meta.dirname, ".complete-steering-issue-fixtures");
+const resource = suffix => `https://github.com/owner/repo/${suffix}`;
+const writeManifest = (items, root = manifestRoot) => {
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, "safe-output-items.jsonl"), items.map(item => JSON.stringify(item)).join("\n"));
+};
 
 describe("complete_steering_issue", () => {
   let originalGlobals;
@@ -12,6 +21,8 @@ describe("complete_steering_issue", () => {
       context: global.context,
     };
     originalEnv = { ...process.env };
+    fs.mkdirSync(manifestRoot, { recursive: true });
+    process.env.GH_AW_SAFE_OUTPUTS_DIR = manifestRoot;
     global.core = { info: vi.fn(), warning: vi.fn(), debug: vi.fn(), setFailed: vi.fn() };
     global.context = { repo: { owner: "owner", repo: "repo" } };
     global.github = {
@@ -38,23 +49,167 @@ describe("complete_steering_issue", () => {
     global.github = originalGlobals.github;
     global.context = originalGlobals.context;
     process.env = originalEnv;
+    fs.rmSync(manifestRoot, { recursive: true, force: true });
     vi.useRealTimers();
     vi.resetModules();
   });
 
   it("closes the steering issue and links the created pull request", async () => {
-    process.env.GH_AW_CREATED_PR_NUMBER = "7";
-    process.env.GH_AW_CREATED_PR_URL = "https://github.com/owner/repo/pull/7";
+    writeManifest([{ type: "create_pull_request", status: "success", url: resource("pull/7"), number: 7 }]);
     const { main } = await import("./complete_steering_issue.cjs");
     await main();
 
     expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(
       expect.objectContaining({
         issue_number: 42,
-        body: "The workflow completed successfully and created [pull request \\#7](https://github.com/owner/repo/pull/7).",
+        body: expect.stringContaining("[https://github.com/owner/repo/pull/7](https://github.com/owner/repo/pull/7)"),
       })
     );
     expect(global.github.rest.issues.update).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42, title: "Test workflow: completed", state: "closed", state_reason: "completed" });
+  });
+
+  it("lists every successful creation, including multiple outputs of the same type and claim-scoped results", async () => {
+    const { extractCreatedItemFromResult } = await import("./safe_output_manifest.cjs");
+    const creations = [
+      ["create_issue", "issues/1"],
+      ["create_issue", "issues/2"],
+      ["create_pull_request", "pull/7"],
+      ["add_comment", "issues/1#issuecomment-11"],
+      ["add_comment", "issues/1#issuecomment-12"],
+      ["create_discussion", "discussions/3"],
+      ["add_comment", "discussions/3#discussioncomment-13"],
+      ["create_pull_request_review_comment", "pull/7#discussion_r14"],
+      ["submit_pull_request_review", "pull/7#pullrequestreview-15"],
+      ["reply_to_pull_request_review_comment", "pull/7#discussion_r16"],
+      ["create_project", "https://github.com/orgs/owner/projects/4"],
+      ["create_project_status_update", "https://github.com/orgs/owner/projects/4#issuecomment-17"],
+      ["create_code_scanning_alert", "security/code-scanning/5"],
+      ["autofix_code_scanning_alert", "security/code-scanning/6"],
+      ["create_security_advisory", "security/advisories/GHSA-2345-6789-cfgh"],
+      ["add_security_advisory_comment", "security/advisories/GHSA-2345-6789-cfgh#advisory-comment-18"],
+    ].map(([type, suffix]) => ({ type, url: suffix.startsWith("https:") ? suffix : resource(suffix) }));
+    writeManifest(creations.map(({ type, url }) => extractCreatedItemFromResult(type, { success: true, url, repo: "owner/repo", pull_request_number: 7 })));
+    writeManifest([{ type: "create_issue", status: "success", url: resource("issues/8") }, creations[0]], path.join(manifestRoot, "claims", "claim-1"));
+
+    const { main, buildCompletionReport } = await import("./complete_steering_issue.cjs");
+    const report = buildCompletionReport(manifestRoot);
+    expect(report.children[2]).toMatchObject({ type: "list", ordered: false, items: expect.any(Array), agentTainted: false });
+    expect(report.children[2].items).toHaveLength(creations.length + 1);
+    await main();
+
+    const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
+    for (const { url } of creations) expect(body).toContain(`](${url})`);
+    expect(body).toContain(`](${resource("issues/8")})`);
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ state: "closed" }));
+  });
+
+  it("deduplicates canonical resource URLs without collapsing separate comments", async () => {
+    writeManifest([
+      { type: "add_comment", status: "success", url: `${resource("issues/1#issuecomment-11")}` },
+      { type: "add_comment", status: "success", url: `${resource("issues/1")}?token=private#issuecomment-11` },
+      { type: "add_comment", status: "success", url: resource("issues/1#issuecomment-12") },
+    ]);
+    const { buildCompletionReport } = await import("./complete_steering_issue.cjs");
+    const report = buildCompletionReport(manifestRoot);
+    expect(report.children[2].items).toHaveLength(2);
+    expect(JSON.stringify(report)).not.toContain("private");
+  });
+
+  it("excludes failed, staged, deferred, non-creation, legacy, malformed, and unsafe results", async () => {
+    writeManifest([
+      null,
+      [],
+      "not an item",
+      { type: "create_issue", status: "failure", url: resource("issues/1") },
+      { type: "create_issue", status: "staged", url: resource("issues/2") },
+      { type: "create_issue", status: "success", staged: true, url: resource("issues/3") },
+      { type: "create_issue", status: "deferred", url: resource("issues/4") },
+      { type: "create_issue", url: resource("issues/5") },
+      { type: "update_issue", status: "success", url: resource("issues/6") },
+      { type: "noop", status: "success", url: resource("issues/7") },
+      { type: "create_issue", status: "success", url: "javascript:alert(1)" },
+      { type: "create_issue", status: "success", url: "https://attacker.example/issues/1" },
+      { type: "create_issue", status: "success", url: 123 },
+      { type: "create_issue", status: "success" },
+    ]);
+    fs.writeFileSync(path.join(manifestRoot, "safeoutputs.jsonl"), JSON.stringify({ type: "create_issue", status: "success", url: resource("issues/99") }));
+    process.env.GH_AW_CREATED_PR_NUMBER = "100";
+    process.env.GH_AW_CREATED_PR_URL = resource("pull/100");
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: "The workflow completed successfully." }));
+    expect(global.github.rest.issues.update).toHaveBeenCalled();
+  });
+
+  it("recovers valid manifest entries around malformed lines", async () => {
+    fs.writeFileSync(
+      path.join(manifestRoot, "safe-output-items.jsonl"),
+      [JSON.stringify({ type: "create_issue", status: "success", url: resource("issues/1") }), "{bad json", JSON.stringify({ type: "create_discussion", status: "success", url: resource("discussions/2") })].join("\n")
+    );
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.core.warning).toHaveBeenCalledWith("Ignoring malformed safe-output manifest entry at line 2");
+    const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
+    expect(body).toContain(`](${resource("issues/1")})`);
+    expect(body).toContain(`](${resource("discussions/2")})`);
+    expect(global.github.rest.issues.update).toHaveBeenCalled();
+  });
+
+  it.each(["missing", "empty", "unreadable"])("preserves closure with a %s manifest", async state => {
+    if (state === "empty") writeManifest([]);
+    if (state === "unreadable") fs.mkdirSync(path.join(manifestRoot, "safe-output-items.jsonl"));
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: "The workflow completed successfully." }));
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ state: "closed" }));
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it("splits oversized lists into bounded comments without dropping or duplicating items", async () => {
+    writeManifest(Array.from({ length: 1000 }, (_, index) => ({ type: "create_issue", status: "success", url: resource(`issues/${index + 1}`) })));
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+
+    expect(global.github.rest.issues.createComment.mock.calls.length).toBeGreaterThan(1);
+    const bodies = global.github.rest.issues.createComment.mock.calls.map(([{ body }]) => body);
+    for (const body of bodies) expect(body.length).toBeLessThanOrEqual(65536);
+    for (let index = 1; index <= 1000; index++) expect(bodies.filter(body => body.includes(`](${resource(`issues/${index}`)})`))).toHaveLength(1);
+    expect(global.core.warning).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.update).toHaveBeenCalled();
+  });
+
+  it("lists successful items with no canonical URL using their recorded identity", async () => {
+    writeManifest([
+      { type: "create_issue", status: "success", number: 12, repo: "owner/other" },
+      { type: "add_comment", status: "success", id: 123 },
+      { type: "create_discussion", status: "success", id: "D_123" },
+      { type: "create_issue", status: "success", identifier: "ENG-123" },
+    ]);
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+    const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
+    expect(body).toContain("owner/other \\#12 (URL unavailable)");
+    expect(body).toContain("comment: 123 (URL unavailable)");
+    expect(body).toContain("discussion: D\\_123 (URL unavailable)");
+    expect(body).toContain("ENG-123 (URL unavailable)");
+  });
+
+  it.each(["null", "[]", "{invalid"])("tolerates malformed downstream result data %s", async needs => {
+    process.env.GH_AW_NEEDS = needs;
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+    expect(global.github.rest.issues.update).toHaveBeenCalled();
+  });
+
+  it("keeps the issue open when a downstream job was cancelled", async () => {
+    process.env.GH_AW_NEEDS = JSON.stringify({ safe_outputs: { result: "cancelled" } });
+    const { main } = await import("./complete_steering_issue.cjs");
+    await main();
+    expect(global.github.rest.issues.createComment).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.update).not.toHaveBeenCalled();
   });
 
   it("removes WIP even when no pull request was created", async () => {
