@@ -368,7 +368,7 @@ func TestLogsSchemaAICCoverage(t *testing.T) {
 			require.NoError(t, json.Unmarshal(data, &value), "unmarshal %s output", tt.schemaName)
 			for _, coverage := range tt.valid {
 				tt.mutate(value, coverage)
-				assert.NoError(t, resolved.Validate(value), "valid coverage %q should be accepted", coverage)
+				require.NoError(t, resolved.Validate(value), "valid coverage %q should be accepted", coverage)
 			}
 			for _, coverage := range tt.invalid {
 				tt.mutate(value, coverage)

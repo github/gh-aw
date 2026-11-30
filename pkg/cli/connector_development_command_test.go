@@ -174,6 +174,7 @@ func TestConnectorDevelopmentRepoFlagHasShortAlias(t *testing.T) {
 	require.NotNil(t, flag)
 	require.Equal(t, "r", flag.Shorthand)
 	require.Contains(t, flag.Usage, "read-only; setup only")
+	require.Contains(t, flag.Usage, "owner/repo format only")
 }
 
 func TestConnectorDevelopmentSetupStability(t *testing.T) {

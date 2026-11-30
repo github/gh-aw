@@ -381,7 +381,7 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 			require.Equal(t, tc.want, apiProxySupportsRoutingEfforts(data))
 			routing := buildRoutedAPIProxyConfig(t, "claude", data)["routing"].(map[string]any)
 			if tc.want {
-				require.Equal(t, anySlice(modelRoutingEngineSupportedEfforts("claude")), routing["supportedEfforts"])
+				require.Equal(t, anySlice([]string{"low", "medium", "high", "xhigh", "max"}), routing["supportedEfforts"])
 			} else {
 				require.NotContains(t, routing, "supportedEfforts")
 			}
@@ -406,6 +406,6 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 		}
 	})
 
-	require.Nil(t, modelRoutingEngineSupportedEfforts("custom"))
+	require.Nil(t, modelRoutingEngineSupportedEffortsForWorkflow("custom", nil))
 	require.False(t, apiProxySupportsRoutingEfforts(nil))
 }

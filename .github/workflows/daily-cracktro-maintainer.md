@@ -51,6 +51,8 @@ tools:
     - "bash .github/skills/cracktro/refresh/*"
     - "curl *"
     - "kill *"
+imports:
+  - shared/reporting.md
 safe-outputs:
   create-pull-request:
     title-prefix: "[cracktro] "

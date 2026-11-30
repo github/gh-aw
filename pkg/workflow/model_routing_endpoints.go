@@ -56,13 +56,9 @@ func modelRoutingEngineEndpointsForWorkflow(engineName string, data *WorkflowDat
 	}
 }
 
-// modelRoutingEngineSupportedEfforts matches mapAWFRoutingEffort in awf_model_routing.cjs.
-func modelRoutingEngineSupportedEfforts(engineName string) []string {
-	return modelRoutingEngineSupportedEffortsForWorkflow(engineName, nil)
-}
-
 // modelRoutingEngineSupportedEffortsForWorkflow returns the static AWF supported
 // reasoning efforts for an engine and workflow configuration (Pi 1.0 to 1.2 excludes max).
+// It matches mapAWFRoutingEffort in awf_model_routing.cjs.
 func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *WorkflowData) []string {
 	switch strings.ToLower(engineName) {
 	case "claude":
