@@ -210,7 +210,7 @@ test("Dependabot missing-read diagnostics require a terminal incomplete outcome 
 test("API report collection cannot stand in for reporting or a submitted safe output", () => {
   const source = workflowSource("api-consumption-report");
   const prefix = instructionPrefix(source);
-  assert.match(prefix, /Use the shared 24-hour\s+prefetch from \*\*Step 1\*\*/);
+  assert.match(prefix, /shared 24-hour\s+prefetch from \*\*Step 1\*\*, then complete/);
   assert.match(prefix, /complete\s+\*\*Steps 2–6\*\*/);
   assert.match(prefix, /Do not query GitHub for more runs or artifacts/);
   assert.match(prefix, /`safeoutputs create_discussion`.*JSON payload\s+\(`title` and `body`\) and wait for its response/);
