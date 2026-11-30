@@ -91,6 +91,20 @@ If no lock file is generated, fix the reported errors, confirm `.github/workflow
 
 Import paths are relative to the repository root, for example `.github/workflows/shared/tools.md`; verify the expected files with `git status`. A workflow can import only one file from `.github/agents/`. If compilation hangs, check for circular imports and remove the cycle.
 
+## Runner Docker and Proxy Startup Failures
+
+If AWF, the CLI proxy, or the MCP gateway fails to start on a self-hosted Linux runner, first inspect the agent execution step log. For ARC DinD, also check `$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/awf-startup-error.json` for AWF startup details, when generated. A `cli-proxy.log` file is not guaranteed; see [Finding AWF logs](/gh-aw/reference/arc-dind-copilot-agent/#finding-awf-logs).
+
+For each symptom, check the [runner Docker requirements](/gh-aw/reference/self-hosted-runners/#docker) and [runner HTTP proxy settings](/gh-aw/reference/self-hosted-runners/#runner-http-proxy-settings):
+
+| Startup symptom | First check and corrective action |
+| --- | --- |
+| AWF or Docker daemon fails to start | Run `docker info` and `docker compose version` on the runner; ensure the daemon is running and accessible to the runner user. |
+| CLI proxy cannot connect to its upstream proxy or GitHub API | Check the step log for DNS or connection errors, and configure the runner's proxy settings and network access before startup. |
+| MCP gateway reports `Docker daemon is not accessible` | Check that the gateway can access the Docker Unix socket and that the runner has the socket's owning-group access. |
+
+For `runner.topology: arc-dind`, follow the detailed ARC guidance for [CLI proxy connection failures](/gh-aw/reference/arc-dind-copilot-agent/#awf-cli-proxy-could-not-connect-to-the-external-difc-proxy) and [MCP gateway Docker socket failures](/gh-aw/reference/arc-dind-copilot-agent/#docker-daemon-is-not-accessible-in-mcp-gateway).
+
 ## Tool Configuration Issues
 
 ### GitHub Tools Not Available
