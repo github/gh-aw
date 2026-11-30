@@ -40,12 +40,13 @@ const stepScript = name =>
 const indexScript = stepScript("Index scan logs with fixed queries");
 
 describe("daily container image scan analysis", () => {
-  it("reports incomplete immediately when required issue data is filtered or unavailable", () => {
-    expect(source).toContain("integrity-filtered search\nor read that prevents verifying a family tracker or duplicates, stop\nimmediately");
-    expect(source).toContain("Call `report_incomplete` with the blocker and\nunfinished work");
-    expect(source).toContain("do not retry filtered reads, create an unverified tracker,\nclose issues, or call `noop`");
-    expect(source).toContain("Never treat filtered search results as proof\nthat an issue does not exist");
-    expect(source).toContain("This also applies if a required safe-output call\nfails");
+  it("instructs the agent to report incomplete when required issue data is filtered or unavailable", () => {
+    const normalizedSource = source.replace(/\s+/g, " ");
+    expect(normalizedSource).toContain("integrity-filtered search or read that prevents verifying a family tracker or duplicates, stop immediately");
+    expect(normalizedSource).toContain("Call `report_incomplete` with the blocker and unfinished work");
+    expect(normalizedSource).toContain("do not retry filtered reads, create an unverified tracker, close issues, or call `noop`");
+    expect(normalizedSource).toContain("Never treat filtered search results as proof that an issue does not exist");
+    expect(normalizedSource).toContain("This also applies if a required safe-output call fails");
     expect(JSON.parse(JSON.parse(handlerConfigLine[1])).report_incomplete).toBeDefined();
   });
 
