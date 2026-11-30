@@ -174,6 +174,18 @@ See also: [token-optimization.md](token-optimization.md) and [workflow-patterns.
 
 ---
 
+## Limitations
+
+- gh-aw does not interpret sub-agent `engine:`, `tools:`, `network:`, or `mcp-servers:` fields as workflow configuration. Preserved fields are interpreted by the engine, if supported.
+- Sub-agents cannot define their own safe-output jobs.
+- Sub-agent blocks must appear in the main workflow file body; they are not resolved inside imported shared files.
+
+Read the complete PR Review Assistant example below only when a full working sub-agent workflow is needed.
+
+<!-- instruction-prefix-end -->
+
+---
+
 ## Full Example
 
 ```markdown
@@ -203,11 +215,3 @@ You receive a unified diff. Describe each changed file in one sentence,
 focusing on *what changed* and *why it matters*. Ignore formatting-only
 changes. Return a bulleted list, one bullet per file.
 ```
-
----
-
-## Limitations
-
-- gh-aw does not interpret sub-agent `engine:`, `tools:`, `network:`, or `mcp-servers:` fields as workflow configuration. Preserved fields are interpreted by the engine, if supported.
-- Sub-agents cannot define their own safe-output jobs.
-- Sub-agent blocks must appear in the main workflow file body; they are not resolved inside imported shared files.

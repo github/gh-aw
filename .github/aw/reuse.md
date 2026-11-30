@@ -86,6 +86,26 @@ tools:
 | `array` | List of values |
 | `object` | Sub-fields via `${{ github.aw.import-inputs.<name>.<subkey> }}` |
 
+## Compile-Time Behaviour
+
+- Imports resolved at **compile time**; `.lock.yml` loads shared `.md` bodies at **runtime** — edits to shared bodies take effect next run without recompile.
+- **`inlined-imports: true`** — bundles imported content at compile time (required for ruleset status check workflows). Cannot combine with `.github/agents/` file imports.
+- Changes to the `imports:` list require recompile: `gh aw compile <workflow-name>`.
+- Editing only the *body* of a shared `.md` (not its frontmatter) does **not** require recompile.
+
+## Quick Checklist: Extracting a Shared Component
+
+1. Identify the repeated frontmatter block or prompt section
+2. Create `.github/workflows/shared/<name>.md` with the content
+3. Add `import-schema:` if values differ per consumer
+4. Replace duplicates with an `imports:` entry
+5. Recompile: `gh aw compile` (or `gh aw compile <name>`)
+6. Verify: `gh aw compile --strict`
+
+Load the sections below only when needed: refactoring patterns with full examples (extract MCP/tool config, shared prompt, `import-schema:`, multiple imports, shared safe-output job), external imports (`gh aw add`/`gh aw update`, publishable fields) and the recommended directory layout.
+
+<!-- instruction-prefix-end -->
+
 ---
 
 ## Refactoring Patterns
@@ -274,23 +294,3 @@ import-schema:
     └── org/repo/<sha>/
         └── workflows_shared_component.md
 ```
-
----
-
-## Compile-Time Behaviour
-
-- Imports resolved at **compile time**; `.lock.yml` loads shared `.md` bodies at **runtime** — edits to shared bodies take effect next run without recompile.
-- **`inlined-imports: true`** — bundles imported content at compile time (required for ruleset status check workflows). Cannot combine with `.github/agents/` file imports.
-- Changes to the `imports:` list require recompile: `gh aw compile <workflow-name>`.
-- Editing only the *body* of a shared `.md` (not its frontmatter) does **not** require recompile.
-
----
-
-## Quick Checklist: Extracting a Shared Component
-
-1. Identify the repeated frontmatter block or prompt section
-2. Create `.github/workflows/shared/<name>.md` with the content
-3. Add `import-schema:` if values differ per consumer
-4. Replace duplicates with an `imports:` entry
-5. Recompile: `gh aw compile` (or `gh aw compile <name>`)
-6. Verify: `gh aw compile --strict`

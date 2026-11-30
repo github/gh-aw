@@ -56,6 +56,10 @@ For the selected feature, establish:
 | Human control | Identify previews, review gates, ownership, cancellation, correction, and escalation. Do not promise rollback where external effects are irreversible. |
 | Lifecycle | Consider first use, normal operation, failure/recovery, and changes in schemas, providers, permissions, or retention. |
 
+Before writing any assessment output, read the remaining sections below: the six-principle assessment, gh-aw failure-mode prompts, and the evidence and risk rubric. They are required for every review; do not report findings without the rubric's evidence contract.
+
+<!-- instruction-prefix-end -->
+
 ## Six-principle assessment
 
 ### Fairness

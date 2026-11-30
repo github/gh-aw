@@ -351,18 +351,13 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)
-	if awfVersionAtLeast(firewallConfig, constants.AWFExcludeEnvMinVersion) {
+	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}
-	effectiveVersion := string(constants.DefaultFirewallVersion)
-	if firewallConfig != nil && firewallConfig.Version != "" {
-		effectiveVersion = firewallConfig.Version
-	}
-	return fmt.Errorf(
-		"mcp-servers.<name>.auth.type: github-oidc requires AWF %s or newer to keep Actions OIDC credentials out of the agent container.\n\nThe effective AWF version is %s. Set firewall.version to %s or newer",
-		constants.AWFExcludeEnvMinVersion,
-		effectiveVersion,
-		constants.AWFExcludeEnvMinVersion,
+	return buildAWFExcludeEnvVersionError(
+		"mcp-servers.<name>.auth.type: github-oidc",
+		"Actions OIDC credentials",
+		firewallConfig,
 	)
 }
 
@@ -376,13 +371,23 @@ func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
 	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}
+	return buildAWFExcludeEnvVersionError(
+		"codex with the GitHub provider",
+		"GitHub credentials",
+		firewallConfig,
+	)
+}
+
+func buildAWFExcludeEnvVersionError(subject, credentials string, firewallConfig *FirewallConfig) error {
 	effectiveVersion := string(constants.DefaultFirewallVersion)
 	if firewallConfig != nil && firewallConfig.Version != "" {
 		effectiveVersion = firewallConfig.Version
 	}
 	return fmt.Errorf(
-		"codex with the GitHub provider requires AWF %s or newer to keep GitHub credentials out of the agent container.\n\nThe effective AWF version is %s. Set firewall.version to %s or newer",
+		"%s requires AWF %s or newer to keep %s out of the agent container.\n\nThe effective AWF version is %s. Set firewall.version to %s or newer",
+		subject,
 		constants.AWFExcludeEnvMinVersion,
+		credentials,
 		effectiveVersion,
 		constants.AWFExcludeEnvMinVersion,
 	)

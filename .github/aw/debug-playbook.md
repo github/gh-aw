@@ -53,6 +53,10 @@ Keep codes/severity; advisory/pending/skipped/policy-denied may be intentional.
 | `agentic_delegated_context_present`|Delegation/context.|Deduplicate; advisory, not always error.|
 | `workflow_succeeded`|Downstream effect.|Verify effect; conclusion alone insufficient.|
 
+Look up the code or symptom in the sections below only when needed: agent, model and proxy classifications, model availability (inspect cached models, same-run inventory, compare one success), completion and safe-output errors, merge guard codes, parser and ledger diagnostics, work-queue codes, and unmapped codes. Report an unmapped code instead of guessing.
+
+<!-- instruction-prefix-end -->
+
 ## Agent, model, and proxy classifications
 
 Inspect `agent-stdio.log`/`agent_execution.json`/errors/reflection/proxy/[inventory](#model-availability).
