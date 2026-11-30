@@ -400,16 +400,18 @@ function hasAWFModelSelector(reflectData) {
 }
 
 /**
- * Shared main-agent gate for non-routed AWF POST /select-model calls:
+ * Shared gate for non-routed AWF POST /select-model calls:
  * requires sandboxed AWF /reflect advertising /select-model, enabled model catalog,
- * and main-agent phase (excluding detection/evals, which remain scoped to AW-2b).
+ * and an agent or detection phase (excluding evals and other phases).
  * @param {any} reflectData
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {boolean}
  */
 function canUseAWFMainModelSelector(reflectData, env = process.env) {
-  const phase = String(env.GH_AW_PHASE || "").trim();
-  if (phase && phase !== "agent") return false;
+  const phase = String(env.GH_AW_PHASE || "")
+    .trim()
+    .toLowerCase();
+  if (phase && phase !== "agent" && phase !== "detection") return false;
   return env.AWF_REFLECT_ENABLED === "1" && !isModelCatalogDisabled(env) && hasAWFModelSelector(reflectData);
 }
 
@@ -482,17 +484,17 @@ function isAutoAliasShadowed(aliasMap) {
 
 /**
  * Detect whether a configured model string represents an unshadowed automatic selection
- * (`""`, `auto`, `copilot/auto`, `github-copilot/auto`, `github/auto`, or `<engineProvider>/auto`,
- * with optional `?effort=...` parameter).
+ * (`""` when `allowEmpty !== false`, `auto`, `copilot/auto`, `github-copilot/auto`,
+ * `github/auto`, or `<engineProvider>/auto`, with optional `?effort=...` parameter).
  * @param {string|null|undefined} configuredModel
- * @param {{ aliasMap?: Record<string, string[]>|null, engineProvider?: string }} [options]
+ * @param {{ aliasMap?: Record<string, string[]>|null, engineProvider?: string, allowEmpty?: boolean }} [options]
  * @returns {{ configuredModel: string, providerPrefix: string, effortOverride: string|null } | null}
  */
 function parseAutomaticModelSelector(configuredModel, options = {}) {
   const raw = String(configuredModel || "").trim();
   const aliasMap = options.aliasMap || null;
   if (!raw) {
-    if (hasAuthoredDefaultAlias(aliasMap)) return null;
+    if (options.allowEmpty === false || hasAuthoredDefaultAlias(aliasMap)) return null;
     return { configuredModel: "", providerPrefix: "", effortOverride: null };
   }
   const { base, params } = splitModelIdentifier(raw);
@@ -575,9 +577,10 @@ function getAWFSelectorConstraints(options) {
 
 /**
  * Call AWF's read-only POST /select-model endpoint using the shared launch-constraint contract.
- * Records unified model-resolution provenance under `role` (default `"main"`) on `selected`,
- * `no_eligible_candidate`, and `catalog_unavailable`. Returns `{ status: "unsupported_provider" }`
- * so callers can route unsupported providers through compatibility branches; throws
+ * Main-agent-phase calls record unified model-resolution provenance under `role` (default
+ * `"main"`) on `selected`, `no_eligible_candidate`, and `catalog_unavailable`. Detection calls
+ * default to role `"detection"` without writing main-agent provenance. Returns
+ * `{ status: "unsupported_provider" }` for compatibility branches; throws
  * `ModelAliasResolutionError` on terminal `no_eligible_candidate` or `catalog_unavailable`.
  *
  * @param {{
@@ -609,7 +612,10 @@ function getAWFSelectorConstraints(options) {
 async function selectModelFromAWF(options) {
   const logger = options.logger ?? (() => {});
   const env = options.env || process.env;
-  const role = options.role ?? "main";
+  const phase = String(env.GH_AW_PHASE || "")
+    .trim()
+    .toLowerCase();
+  const role = options.role ?? (phase === "detection" ? "detection" : "main");
   const configuredModel = String(options.configuredModel || "").trim();
   const constraints = getAWFSelectorConstraints(options);
   const rawEffortOverride = typeof options.effortOverride === "string" ? options.effortOverride.trim().toLowerCase() : "";
