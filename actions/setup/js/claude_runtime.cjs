@@ -8,11 +8,21 @@
 const { iterateJsonl, iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("node:child_process");
 const { countPermissionDeniedIssues, extractDeniedCommands } = require("./permission_denied_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { getSafeOutputsByteOffset } = require("./harness_safe_outputs.cjs");
 
 const CLAUDE_RESUME_PROMPT = "Continue the interrupted task using the existing session. Preserve completed work and staged safe outputs; do not repeat them. Complete only unfinished work.";
+
+/** @param {string} command */
+function claudeSupportsSubagentEffort(command) {
+  const version = execFileSync(command, ["--version"], { encoding: "utf8", timeout: 10000, maxBuffer: 4096 }).trim();
+  const match = /^v?(\d+)\.(\d+)\.(\d+) \(Claude Code\)$/.exec(version);
+  if (!match) throw new Error(`Cannot determine Claude Code sub-agent effort support from version '${version}'`);
+  const [major, minor, patch] = match.slice(1).map(Number);
+  return major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 257)));
+}
 
 /** @param {string} output @returns {Array<Record<string, any>>} */
 function claudeRecords(output) {
@@ -148,6 +158,7 @@ function removeClaudePlugin(pluginDir) {
 
 module.exports = {
   CLAUDE_RESUME_PROMPT,
+  claudeSupportsSubagentEffort,
   claudeRecords,
   claudeFailureEvidence,
   hasClaudeSessionProgress,

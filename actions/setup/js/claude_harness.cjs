@@ -647,7 +647,8 @@ async function main() {
         refetchReflectData: async () => (await fetchAWFReflect({ logger: log })).reflectData || null,
         provider: normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "anthropic"),
         pluginDir,
-        env: process.env,
+        claudeCommand: command,
+        env: childEnv,
         logger: log,
       });
     } catch (error) {

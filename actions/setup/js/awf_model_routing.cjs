@@ -532,6 +532,7 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
  *   candidateModels?: string[] | null,
+ *   omitEffortOnly?: boolean,
  * }} options
  * @returns {{ provider: string, endpoints: string[], candidate_models: string[] | null, supported_efforts: string[] }}
  */
@@ -571,7 +572,7 @@ function getAWFSelectorConstraints(options) {
     provider,
     endpoints,
     candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels,
-    supported_efforts: [...supportedEfforts],
+    supported_efforts: options.omitEffortOnly ? [] : [...supportedEfforts],
   };
 }
 
@@ -579,7 +580,8 @@ function getAWFSelectorConstraints(options) {
  * Call AWF's read-only POST /select-model endpoint using the shared launch-constraint contract.
  * Main-agent-phase calls record unified model-resolution provenance under `role` (default
  * `"main"`) on `selected`, `no_eligible_candidate`, and `catalog_unavailable`. Detection calls
- * default to role `"detection"` without writing main-agent provenance. Returns
+ * default to role `"detection"` without writing main-agent provenance. Set `deferSelectionRecord`
+ * when the caller must apply the selection before recording it with `recordSelection()`. Returns
  * `{ status: "unsupported_provider" }` for compatibility branches; throws
  * `ModelAliasResolutionError` on terminal `no_eligible_candidate` or `catalog_unavailable`.
  *
@@ -592,6 +594,7 @@ function getAWFSelectorConstraints(options) {
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
  *   candidateModels?: string[] | null,
+ *   omitEffortOnly?: boolean,
  *   effortOverride?: string | null,
  *   allowNoEffort?: boolean,
  *   objective?: string | null,
@@ -599,13 +602,14 @@ function getAWFSelectorConstraints(options) {
  *   reflectData: any,
  *   env?: NodeJS.ProcessEnv,
  *   record?: boolean,
+ *   deferSelectionRecord?: boolean,
  *   logger?: (msg: string) => void,
  *   fetchImpl?: typeof fetch,
  *   reflectUrl?: string,
  *   timeoutMs?: number,
  * }} options
  * @returns {Promise<
- *   | { status: "selected", selection: { provider: string, wire_model: string, endpoint: string, effort: string | null, tier: string | null, selection_source: "tier_fallback" }, mappedEffort: string | null }
+ *   | { status: "selected", selection: { provider: string, wire_model: string, endpoint: string, effort: string | null, tier: string | null, selection_source: "tier_fallback" }, mappedEffort: string | null, recordSelection: () => void }
  *   | { status: "unsupported_provider", provider: string }
  * >}
  */
@@ -718,14 +722,16 @@ async function selectModelFromAWF(options) {
   if (mapped.error) {
     throw new Error(mapped.error);
   }
-  recordOutcome({
-    resolved_model: wireModel,
-    provider: canonicalModelProvider(selectedProvider) || null,
-    status: "resolved",
-    cause: null,
-    effort,
-    tier,
-  });
+  const recordSelection = () =>
+    recordOutcome({
+      resolved_model: wireModel,
+      provider: canonicalModelProvider(selectedProvider) || null,
+      status: "resolved",
+      cause: null,
+      effort,
+      tier,
+    });
+  if (!options.deferSelectionRecord) recordSelection();
   logger(`model selector: engine=${options.engine} role=${role} provider=${selectedProvider} selected=${wireModel} endpoint=${endpoint} effort=${effort || "(unset)"} tier=${tier || "(unset)"}`);
   return {
     status: "selected",
@@ -738,6 +744,7 @@ async function selectModelFromAWF(options) {
       selection_source: "tier_fallback",
     },
     mappedEffort: mapped.effort,
+    recordSelection,
   };
 }
 

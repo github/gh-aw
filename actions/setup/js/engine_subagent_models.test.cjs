@@ -14,6 +14,7 @@ const { claudeBareCapabilities, removeClaudePlugin } = require("./claude_runtime
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 const { readDocumentMetadata, prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { recordModelResolution } = require("./resolve_model_alias.cjs");
+const { writeUnifiedSession } = require("./unified_session.cjs");
 const runs = require("./fixtures/claude_codex_subagent_runs.cjs");
 
 const repoRoot = path.resolve(path.dirname(require.resolve("./engine_subagent_models.cjs")), "../../..");
@@ -377,6 +378,127 @@ describe("Claude sub-agent models (Typist run 39415087125)", () => {
 
   it("replaces the model scalar and derives Claude's description without changing instructions or tools", () => {
     expect(replaceAgentModel('---\nname: "a"\nmodel: small\ntools: Read\n---\nBody model: small\n', "claude-haiku-5-5")).toBe('---\n{"model":"claude-haiku-5-5","name":"a","tools":"Read","description":"a"}\n---\nBody model: small\n');
+  });
+});
+
+describe("Claude automatic sub-agent tier selection", () => {
+  const selectorReflect = () => ({ ...runs.typistReflect(), model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["anthropic", "copilot"] } });
+  const agent = model => `---\ndescription: Reviews changes\n${model ? `model: ${model}\n` : ""}---\nReview the changes.\n`;
+  const selectedModel = "claude-haiku-5-5";
+  const selector = (effort, fields = {}) => vi.fn(async () => Response.json({ status: "selected", provider: "anthropic", wire_model: selectedModel, endpoint: "/v1/messages", effort, tier: "lightweight", ...fields }));
+  const versionCommand = (run, version) => {
+    const command = path.join(run.dir, "claude");
+    fs.writeFileSync(command, `#!/bin/sh\nprintf '%s\\n' '${version} (Claude Code)'\n`, { mode: 0o700 });
+    return command;
+  };
+  const apply = (run, options = {}) =>
+    applyClaudeSubagentModels({
+      reflectData: selectorReflect(),
+      provider: "anthropic",
+      workspaceDir: run.workspaceDir,
+      agentsBaseDir: run.agentsBaseDir,
+      env: run.env,
+      logger: run.logger,
+      ...options,
+    });
+
+  const supportedEfforts = ["low", "medium", "high", "xhigh", "max"];
+  it.each([
+    { version: "2.1.257", sessionEffort: undefined, appliedEffort: "high", agentEffort: "high", supported: supportedEfforts, provider: "anthropic" },
+    { version: "2.1.256", sessionEffort: undefined, appliedEffort: null, agentEffort: null, supported: [], provider: "anthropic" },
+    { version: "2.1.328", sessionEffort: "medium", appliedEffort: "medium", agentEffort: null, supported: supportedEfforts, provider: "copilot" },
+    { version: "2.1.328", sessionEffort: "unset", appliedEffort: null, agentEffort: null, supported: [], provider: "anthropic" },
+  ])("applies and records $appliedEffort on $provider with Claude Code $version and session effort $sessionEffort", async ({ version, sessionEffort, appliedEffort, agentEffort, supported, provider }) => {
+    const run = layout();
+    run.env.CLAUDE_CODE_EFFORT_LEVEL = sessionEffort;
+    stageInline(run, "claude", { reviewer: agent("auto") });
+    const managedDir = path.join(run.agentsBaseDir, ".claude");
+    const stagedPath = path.join(managedDir, "agents", "reviewer.md");
+    const staged = fs.readFileSync(stagedPath, "utf8");
+    const { pluginDir } = claudeBareCapabilities(["--bare"], managedDir, path.join(run.dir, "agent"));
+    const fetchSelectModel = selector(appliedEffort, { provider });
+    const outcome = await apply(run, { provider: provider === "copilot" ? "github" : provider, claudeCommand: versionCommand(run, version), fetchSelectModel, pluginDir });
+
+    expect(outcome).toMatchObject({ ok: true, resolutions: [{ name: "reviewer", model: selectedModel }] });
+    expect(fetchSelectModel).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/select-model$/), expect.objectContaining({ method: "POST" }));
+    expect(JSON.parse(fetchSelectModel.mock.calls[0][1].body)).toEqual({
+      provider,
+      endpoints: ["/v1/messages"],
+      candidate_models: ["claude-*"],
+      supported_efforts: supported,
+      ...(sessionEffort === "medium" ? { effort_override: "medium", allow_no_effort: false } : {}),
+    });
+    const workspaceCopy = fs.readFileSync(path.join(run.workspaceDir, ".claude", "agents", "reviewer.md"), "utf8");
+    const pluginCopy = fs.readFileSync(path.join(pluginDir, "agents", "reviewer.md"), "utf8");
+    expect(frontmatterOf(workspaceCopy)).toEqual({ name: "reviewer", description: "reviewer", model: selectedModel, ...(agentEffort ? { effort: agentEffort } : {}) });
+    expect(pluginCopy).toBe(workspaceCopy);
+    expect(fs.readFileSync(stagedPath, "utf8")).toBe(staged);
+
+    writeUnifiedSession({ rootDir: run.env.GH_AW_TMP_DIR, engine: "claude", warn: run.logger });
+    const events = fs
+      .readFileSync(path.join(run.env.GH_AW_TMP_DIR, "usage", "aw_session.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(events.filter(event => event.type === "model.resolution").map(event => event.data)).toEqual([
+      { engine: "claude", role: "reviewer", configured_model: "auto", resolved_model: selectedModel, provider, status: "resolved", cause: null, effort: appliedEffort, tier: "lightweight", selection_source: "tier_fallback" },
+    ]);
+  });
+
+  it.each([
+    { version: "2.1.328", sessionEffort: "medium", message: "CLAUDE_CODE_EFFORT_LEVEL='medium' takes precedence" },
+    { version: "2.1.256", sessionEffort: undefined, message: "per-agent effort requires Claude Code 2.1.257 or newer" },
+  ])("rejects an explicit child effort that Claude cannot apply ($message)", async ({ version, sessionEffort, message }) => {
+    const run = layout();
+    run.env.CLAUDE_CODE_EFFORT_LEVEL = sessionEffort;
+    stageInline(run, "claude", { reviewer: agent("auto?effort=high") });
+    const fetchSelectModel = selector("high");
+    expect(await apply(run, { claudeCommand: versionCommand(run, version), fetchSelectModel })).toEqual({ ok: false, resolutions: [] });
+    expect(fetchSelectModel).not.toHaveBeenCalled();
+    expect(run.records()).toEqual([]);
+    expect(run.logs).toContainEqual(expect.stringContaining(`Cannot apply Claude sub-agent effort 'high': ${message}`));
+  });
+
+  it("does not apply or record a selection that ignored the active effort override", async () => {
+    const run = layout();
+    run.env.CLAUDE_CODE_EFFORT_LEVEL = "medium";
+    stageInline(run, "claude", { reviewer: agent("auto") });
+    const workspacePath = path.join(run.workspaceDir, ".claude", "agents", "reviewer.md");
+    const before = fs.readFileSync(workspacePath, "utf8");
+    expect(await apply(run, { fetchSelectModel: selector("high") })).toEqual({ ok: false, resolutions: [] });
+    expect(run.logs).toContainEqual(expect.stringContaining("AWF selected effort 'high', but the child needs 'medium'"));
+    expect(run.records()).toEqual([]);
+    expect(fs.readFileSync(workspacePath, "utf8")).toBe(before);
+  });
+
+  it("leaves a tracked auto agent, inheritance, and omitted models unchanged without selecting or recording a model", async () => {
+    const run = layout();
+    stageInline(run, "claude", { inherited: agent("inherit"), omitted: agent() });
+    const agentsDir = path.join(run.workspaceDir, ".claude", "agents");
+    const repositoryAgent = "---\nname: repo-reviewer\nmodel: auto\n---\nReview.\n";
+    fs.writeFileSync(path.join(agentsDir, "repo-reviewer.md"), repositoryAgent);
+    const before = Object.fromEntries(fs.readdirSync(agentsDir).map(name => [name, fs.readFileSync(path.join(agentsDir, name), "utf8")]));
+    const fetchSelectModel = selector("high");
+
+    expect(await apply(run, { fetchSelectModel })).toEqual({ ok: true, resolutions: [] });
+    expect(fetchSelectModel).not.toHaveBeenCalled();
+    expect(run.records()).toEqual([]);
+    expect(run.logs).toContainEqual(expect.stringContaining("declares automatic model 'auto'; the agent file is left unchanged"));
+    for (const [name, contents] of Object.entries(before)) expect(fs.readFileSync(path.join(agentsDir, name), "utf8")).toBe(contents);
+  });
+
+  it("preserves authored auto aliases and the catalogue opt-out", async () => {
+    const run = layout();
+    stageInline(run, "claude", { reviewer: agent("auto") });
+    const fetchSelectModel = selector("high");
+    const aliasMap = { auto: ["claude-sonnet-5-5"] };
+    const authored = await apply(run, { aliasMap, fetchSelectModel });
+    expect(authored).toMatchObject({ ok: true, resolutions: [{ name: "reviewer", model: "claude-sonnet-5-5" }] });
+
+    run.env.GH_AW_MODEL_CATALOG = "false";
+    const disabled = await apply(run, { aliasMap, fetchSelectModel });
+    expect(disabled).toMatchObject({ ok: true, resolutions: [{ name: "reviewer", model: "sonnet" }] });
+    expect(fetchSelectModel).not.toHaveBeenCalled();
   });
 });
 
