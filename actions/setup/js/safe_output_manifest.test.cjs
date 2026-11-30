@@ -265,6 +265,10 @@ describe("safe_output_manifest", () => {
       expect(CREATE_ITEM_TYPES.has("create_discussion")).toBe(true);
       expect(CREATE_ITEM_TYPES.has("create_pull_request")).toBe(true);
       expect(CREATE_ITEM_TYPES.has("create_project")).toBe(true);
+      expect(CREATE_ITEM_TYPES.has("create_code_scanning_alert")).toBe(true);
+      expect(CREATE_ITEM_TYPES.has("autofix_code_scanning_alert")).toBe(true);
+      expect(CREATE_ITEM_TYPES.has("create_security_advisory")).toBe(false);
+      expect(CREATE_ITEM_TYPES.has("add_security_advisory_comment")).toBe(false);
     });
 
     it("should not include update/delete types", () => {

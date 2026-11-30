@@ -12,12 +12,15 @@ const { CREATE_ITEM_TYPES } = require("./safe_output_manifest.cjs");
 const { canonicalSafeOutputUrl, projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { TMP_GH_AW_PATH } = require("./constants.cjs");
 
+const COMMENT_AND_REVIEW_TYPES = new Set(["add_comment", "create_pull_request_review_comment", "submit_pull_request_review", "reply_to_pull_request_review_comment"]);
+
 /**
  * Read only the executor's applied-item manifests, never the agent's requests.
  * @param {string} root
+ * @param {Record<string, any>} [pullRequestFallback]
  * @returns {import("./report_ast.cjs").ReportBlock[][]}
  */
-function createdItemList(root) {
+function createdItemList(root, pullRequestFallback) {
   const manifests = [path.join(root, "safe-output-items.jsonl")];
   try {
     for (const entry of fs.readdirSync(path.join(root, "claims"), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -29,44 +32,54 @@ function createdItemList(root) {
   const seen = new Set();
   /** @type {import("./report_ast.cjs").ReportBlock[][]} */
   const items = [];
+  const appendItem = item => {
+    if (!item || item.status !== "success" || item.staged === true || !CREATE_ITEM_TYPES.has(item.type)) return;
+    const url = canonicalSafeOutputUrl(item.url);
+    if (item.url != null && item.url !== "" && !url) return;
+    const identity = projectSafeOutputData(item);
+    const number = identity.number > 0 ? `#${identity.number}` : "";
+    const itemId = typeof item.id === "string" && /^[A-Za-z0-9_:-]{1,200}$/.test(item.id) ? item.id : Number.isSafeInteger(item.id) && item.id > 0 ? String(item.id) : "";
+    const isCommentOrReview = COMMENT_AND_REVIEW_TYPES.has(item.type);
+    const identifier = isCommentOrReview ? itemId || identity.identifier || number : identity.identifier || number || itemId;
+    if (!url && !identifier) return;
+    const stableIdentity = isCommentOrReview ? itemId || identity.identifier : identity.identifier || number || itemId;
+    const identityKey = stableIdentity ? `identity:${item.type}:${identity.provider || ""}:${identity.repo || ""}:${stableIdentity}` : undefined;
+    const dedupeKeys = isCommentOrReview && identityKey ? [identityKey] : url ? [`url:${url}`, ...(item.type === "create_pull_request" && identityKey ? [identityKey] : [])] : [identityKey].filter(Boolean);
+    if (dedupeKeys.some(key => seen.has(key))) return;
+    for (const key of dedupeKeys) seen.add(key);
+    const kind = item.type.replace(/^(?:create_|add_|submit_|reply_to_|autofix_)/, "").replaceAll("_", " ");
+    /** @type {import("./report_ast.cjs").ReportInline[]} */
+    const children = [{ type: "text", value: `${kind}: `, agentTainted: false }];
+    if (url) children.push({ type: "link", url, agentTainted: false, children: [{ type: "text", value: url, agentTainted: false }] });
+    else children.push({ type: "text", value: `${identity.repo ? `${identity.repo} ` : ""}${identifier} (URL unavailable)`, agentTainted: false });
+    items.push([
+      {
+        type: "paragraph",
+        agentTainted: false,
+        children,
+      },
+    ]);
+  };
   for (const manifest of manifests) {
     try {
       for (const item of readJsonlFile(manifest, { onError: (_error, line) => core.warning(`Ignoring malformed safe-output manifest entry at line ${line}`) })) {
-        if (!item || item.status !== "success" || item.staged === true || !CREATE_ITEM_TYPES.has(item.type)) continue;
-        const url = canonicalSafeOutputUrl(item.url);
-        if (item.url != null && item.url !== "" && !url) continue;
-        if (url && seen.has(url)) continue;
-        const identity = projectSafeOutputData(item);
-        const number = identity.number > 0 ? `#${identity.number}` : "";
-        const identifier = identity.identifier || number || (typeof item.id === "string" && /^[A-Za-z0-9_:-]{1,200}$/.test(item.id) ? item.id : Number.isSafeInteger(item.id) && item.id > 0 ? String(item.id) : "");
-        if (!url && !identifier) continue;
-        if (url) seen.add(url);
-        const kind = item.type.replace(/^(?:create_|add_|submit_|reply_to_|autofix_)/, "").replaceAll("_", " ");
-        /** @type {import("./report_ast.cjs").ReportInline[]} */
-        const children = [{ type: "text", value: `${kind}: `, agentTainted: false }];
-        if (url) children.push({ type: "link", url, agentTainted: false, children: [{ type: "text", value: url, agentTainted: false }] });
-        else children.push({ type: "text", value: `${identity.repo ? `${identity.repo} ` : ""}${identifier} (URL unavailable)`, agentTainted: false });
-        items.push([
-          {
-            type: "paragraph",
-            agentTainted: false,
-            children,
-          },
-        ]);
+        appendItem(item);
       }
     } catch (error) {
       if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) core.warning(`Unable to read safe-output items manifest: ${getErrorMessage(error)}`);
     }
   }
+  if (pullRequestFallback) appendItem(pullRequestFallback);
   return items;
 }
 
 /**
  * @param {string} root
+ * @param {Record<string, any>} [pullRequestFallback]
  * @returns {import("./report_ast.cjs").Report}
  */
-function buildCompletionReport(root) {
-  const items = createdItemList(root);
+function buildCompletionReport(root, pullRequestFallback) {
+  const items = createdItemList(root, pullRequestFallback);
   /** @type {import("./report_ast.cjs").Report} */
   const report = {
     type: "report",
@@ -99,7 +112,7 @@ function renderCompletionComments(report) {
 
 async function main() {
   const issueNumber = Number.parseInt(process.env.GH_AW_STEERING_ISSUE_NUMBER || "", 10);
-  if (!Number.isSafeInteger(issueNumber) || issueNumber <= 0) {
+  if (!Number.isFinite(issueNumber) || !Number.isSafeInteger(issueNumber) || issueNumber <= 0) {
     core.info("No steering issue to complete");
     return;
   }
@@ -129,6 +142,7 @@ async function main() {
   try {
     const issueParams = { ...context.repo, issue_number: issueNumber };
     let commented = false;
+    let commentFailed = false;
     await withRetry(
       async () => {
         let { data: issue } = await github.rest.issues.get(issueParams);
@@ -138,11 +152,26 @@ async function main() {
         if (!commented) {
           commented = true;
           try {
-            for (const body of renderCompletionComments(buildCompletionReport(process.env.GH_AW_SAFE_OUTPUTS_DIR || TMP_GH_AW_PATH))) {
-              await github.rest.issues.createComment({ ...issueParams, body });
+            const pullRequestNumber = Number(process.env.GH_AW_CREATED_PR_NUMBER || "");
+            const pullRequestUrl = canonicalSafeOutputUrl(process.env.GH_AW_CREATED_PR_URL);
+            const hasPullRequestNumber = Number.isFinite(pullRequestNumber) && Number.isSafeInteger(pullRequestNumber) && pullRequestNumber > 0;
+            const pullRequestFallback = {
+              type: "create_pull_request",
+              status: "success",
+              ...(hasPullRequestNumber ? { number: pullRequestNumber } : {}),
+              ...(pullRequestUrl ? { url: pullRequestUrl } : {}),
+              repo: `${context.repo.owner}/${context.repo.repo}`,
+            };
+            const comments = renderCompletionComments(buildCompletionReport(process.env.GH_AW_SAFE_OUTPUTS_DIR || TMP_GH_AW_PATH, pullRequestFallback));
+            for (const [index, body] of comments.entries()) {
+              await withRetry(() => github.rest.issues.createComment({ ...issueParams, body }), { ...RATE_LIMIT_RETRY_CONFIG, maxRetries: 3 }, `post steering issue completion comment ${index + 1}/${comments.length}`);
             }
           } catch (error) {
-            core.warning(`Failed to comment on steering issue #${issueNumber}: ${getErrorMessage(error)}`);
+            commentFailed = true;
+            const message = `Failed to publish completion comments on steering issue #${issueNumber}; leaving it open: ${getErrorMessage(error)}`;
+            core.warning(message);
+            core.setFailed(message);
+            return;
           }
           ({ data: issue } = await github.rest.issues.get(issueParams));
           if (issue.state !== "open" || issue.pull_request) {
@@ -160,6 +189,7 @@ async function main() {
       { ...RATE_LIMIT_RETRY_CONFIG, maxRetries: 3 },
       `close steering issue #${issueNumber}`
     );
+    if (commentFailed) return;
     core.info(`Closed steering issue #${issueNumber}`);
   } catch (error) {
     core.setFailed(`Failed to close steering issue #${issueNumber}: ${getErrorMessage(error)}`);

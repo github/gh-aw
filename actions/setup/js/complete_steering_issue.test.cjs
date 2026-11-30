@@ -94,11 +94,14 @@ describe("complete_steering_issue", () => {
     const { main, buildCompletionReport } = await import("./complete_steering_issue.cjs");
     const report = buildCompletionReport(manifestRoot);
     expect(report.children[2]).toMatchObject({ type: "list", ordered: false, items: expect.any(Array), agentTainted: false });
-    expect(report.children[2].items).toHaveLength(creations.length + 1);
+    expect(report.children[2].items).toHaveLength(creations.length - 1);
     await main();
 
     const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
-    for (const { url } of creations) expect(body).toContain(`](${url})`);
+    for (const { type, url } of creations) {
+      if (type.includes("security_advisory")) expect(body).not.toContain(url);
+      else expect(body).toContain(`](${url})`);
+    }
     expect(body).toContain(`](${resource("issues/8")})`);
     expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ state: "closed" }));
   });
@@ -133,8 +136,6 @@ describe("complete_steering_issue", () => {
       { type: "create_issue", status: "success" },
     ]);
     fs.writeFileSync(path.join(manifestRoot, "safeoutputs.jsonl"), JSON.stringify({ type: "create_issue", status: "success", url: resource("issues/99") }));
-    process.env.GH_AW_CREATED_PR_NUMBER = "100";
-    process.env.GH_AW_CREATED_PR_URL = resource("pull/100");
     const { main } = await import("./complete_steering_issue.cjs");
     await main();
 
@@ -157,13 +158,15 @@ describe("complete_steering_issue", () => {
     expect(global.github.rest.issues.update).toHaveBeenCalled();
   });
 
-  it.each(["missing", "empty", "unreadable"])("preserves closure with a %s manifest", async state => {
+  it.each(["missing", "empty", "unreadable"])("preserves the created pull request fallback with a %s manifest", async state => {
     if (state === "empty") writeManifest([]);
     if (state === "unreadable") fs.mkdirSync(path.join(manifestRoot, "safe-output-items.jsonl"));
+    process.env.GH_AW_CREATED_PR_NUMBER = "100";
+    process.env.GH_AW_CREATED_PR_URL = resource("pull/100");
     const { main } = await import("./complete_steering_issue.cjs");
     await main();
 
-    expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: "The workflow completed successfully." }));
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("[https://github.com/owner/repo/pull/100](https://github.com/owner/repo/pull/100)") }));
     expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ state: "closed" }));
     expect(global.core.setFailed).not.toHaveBeenCalled();
   });
@@ -184,15 +187,24 @@ describe("complete_steering_issue", () => {
   it("lists successful items with no canonical URL using their recorded identity", async () => {
     writeManifest([
       { type: "create_issue", status: "success", number: 12, repo: "owner/other" },
-      { type: "add_comment", status: "success", id: 123 },
+      { type: "add_comment", status: "success", id: 123, number: 7, repo: "owner/repo" },
+      { type: "add_comment", status: "success", id: 456, number: 7, repo: "owner/repo" },
+      { type: "submit_pull_request_review", status: "success", id: 789, number: 7, repo: "owner/repo" },
       { type: "create_discussion", status: "success", id: "D_123" },
       { type: "create_issue", status: "success", identifier: "ENG-123" },
     ]);
+    writeManifest([{ type: "add_comment", status: "success", id: 123, number: 7, repo: "owner/repo" }], path.join(manifestRoot, "claims", "claim-1"));
+    writeManifest([{ type: "submit_pull_request_review", status: "success", id: 789, number: 7, repo: "owner/repo" }], path.join(manifestRoot, "claims", "claim-2"));
     const { main } = await import("./complete_steering_issue.cjs");
     await main();
     const { body } = global.github.rest.issues.createComment.mock.calls[0][0];
     expect(body).toContain("owner/other \\#12 (URL unavailable)");
-    expect(body).toContain("comment: 123 (URL unavailable)");
+    expect(body).toContain("comment: owner/repo 123 (URL unavailable)");
+    expect(body).toContain("comment: owner/repo 456 (URL unavailable)");
+    expect(body.match(/comment: owner\/repo 123 \(URL unavailable\)/g)).toHaveLength(1);
+    expect(body).toContain("pull request review: owner/repo 789 (URL unavailable)");
+    expect(body.match(/pull request review: owner\/repo 789 \(URL unavailable\)/g)).toHaveLength(1);
+    expect(body).not.toContain("\\#7 (URL unavailable)");
     expect(body).toContain("discussion: D\\_123 (URL unavailable)");
     expect(body).toContain("ENG-123 (URL unavailable)");
   });
@@ -316,14 +328,29 @@ describe("complete_steering_issue", () => {
     expect(global.core.info).toHaveBeenCalledWith("Keeping steering issue #42 open as the agent failure issue");
   });
 
-  it("still closes the issue when the completion comment is rate limited", async () => {
-    global.github.rest.issues.createComment.mockRejectedValue(Object.assign(new Error("API rate limit exceeded for installation"), { status: 403 }));
+  it("retries a rate-limited completion comment before closing the issue", async () => {
+    vi.useFakeTimers();
+    global.github.rest.issues.createComment.mockRejectedValueOnce(Object.assign(new Error("API rate limit exceeded for installation"), { status: 403 })).mockResolvedValueOnce({ data: {} });
+    const { main } = await import("./complete_steering_issue.cjs");
+    const completion = main();
+    await vi.runAllTimersAsync();
+    await completion;
+
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledTimes(2);
+    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, state: "closed" }));
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it("fails visibly and leaves the issue open when a later completion chunk cannot be published", async () => {
+    writeManifest(Array.from({ length: 1000 }, (_, index) => ({ type: "create_issue", status: "success", url: resource(`issues/${index + 1}`) })));
+    global.github.rest.issues.createComment.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(Object.assign(new Error("Resource not accessible by integration"), { status: 403 }));
     const { main } = await import("./complete_steering_issue.cjs");
     await main();
 
-    expect(global.core.warning).toHaveBeenCalledWith("Failed to comment on steering issue #42: API rate limit exceeded for installation");
-    expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, state: "closed" }));
-    expect(global.core.setFailed).not.toHaveBeenCalled();
+    expect(global.github.rest.issues.createComment).toHaveBeenCalledTimes(2);
+    expect(global.github.rest.issues.update).not.toHaveBeenCalled();
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("leaving it open"));
+    expect(global.core.info).not.toHaveBeenCalledWith("Closed steering issue #42");
   });
 
   it("retries a rate-limited closure without duplicating the completion comment", async () => {
