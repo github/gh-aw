@@ -58,6 +58,8 @@ evals:
     question: Did the agent measure the fleet-wide agent-job failure rate over the last 24 hours with run counts?
   - id: tracked_vs_novel_split
     question: Did the agent separate failures belonging to known chronic-failure workflows from novel failures?
+  - id: qualifying_health_work_issue_requested
+    question: If an actionable novel cluster, confirmed untracked schedule blind spot, or eligible unverified multi-workflow cluster was found, did the agent request one actionable issue with concrete follow-up work; otherwise, did it avoid creating an issue?
   - id: schedule_heartbeat_checked
     question: Did the agent check every schedule-triggered workflow's most recent run against its expected cadence and report any blind spots?
 sandbox:
@@ -200,12 +202,12 @@ Concrete, actionable next steps, each tied to a cluster or a chronic offender.
 Create **at most one** focused work issue when **any** of the following hold:
 
 - There is at least one **actionable novel** failure cluster not covered by an existing open issue. A cluster is eligible regardless of its run count or number of affected workflows; do not suppress a concrete fix simply because it falls below an impact threshold; or
-- Phase 6 found at least one schedule blind spot not already covered by an existing open issue.
-- Open-issue search is incomplete or its results cannot be verified, but a failure cluster affects **two or more distinct workflows**. In this case create a **triage issue**, clearly mark novelty and root cause as unverified, and make the work to complete coverage and check for an existing issue the first action. Do not present an unverified cluster as a confirmed regression.
+- Phase 6 found at least one schedule blind spot confirmed not to be covered by an existing open issue; or
+- Open-issue search is incomplete, filtered, or its results cannot be verified, but a failure cluster affects **two or more distinct workflows**. In this case create a **triage issue**, clearly mark novelty and root cause as unverified, and make the work to complete coverage and check for an existing issue the first action. Do not present an unverified cluster as a confirmed regression.
 
-Combine related actionable findings into the single issue. Give it a stable title based on the failing step and normalized error signature, or the affected workflow for a schedule blind spot; omit run IDs and dates from the title so title deduplication can prevent repeat issues. The body must describe concrete investigation or remediation work and include the cluster's error signature, affected workflows, representative run IDs, measured fleet rate, and tracked/novel split. For an unverified triage issue, state what evidence is missing and list the verification steps. For a schedule blind spot, include affected workflow(s), last observed run timestamp, expected cadence, and gap size. Include a clear completion criterion. The configured labels, including `cookie`, are applied automatically.
+When any condition is met, **request one `create_issue` safe output**; do not leave qualifying work only in the discussion's Recommendations. Combine related actionable findings into the single issue. Give it a stable title based on the failing step and normalized error signature, or the affected workflow for a schedule blind spot; omit run IDs and dates from the title so title deduplication can prevent repeat issues. The body must describe concrete investigation or remediation work and include the cluster's error signature, affected workflows, representative run IDs, measured fleet rate, and tracked/novel split. For an unverified triage issue, state what evidence is missing and list the verification steps. For a schedule blind spot, include affected workflow(s), last observed run timestamp, expected cadence, and gap size. Include a clear completion criterion. The configured labels, including `cookie`, are applied automatically.
 
-Do not open an issue that merely restates the aggregate rate when every failure is already tracked, or a schedule blind spot already covered by an open issue — reference the existing issue instead. If issue search is incomplete and no qualifying multi-workflow cluster exists, do not create an issue.
+Do not open an issue that merely restates the aggregate rate when every failure is already tracked, or a schedule blind spot already covered by an open issue — reference the existing issue instead. If issue search is incomplete or filtered and no qualifying multi-workflow cluster exists, do not create an issue.
 
 ## No-Op Criteria
 
