@@ -74,6 +74,10 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
       if (model) args.push("-c", `model=${model}`);
       if (provider) args.push("-c", `model_provider=${provider}`);
       args.push("-c", "web_search=disabled", "-c", "fetch=disabled", "--skip-git-repo-check");
+      if (artifactsDir) {
+        // Codex needs mounted detector inputs in its sandbox; AWF mounts them read-only.
+        args.push("--add-dir", artifactsDir);
+      }
       if (sink) {
         // Codex always includes its cwd in workspace-write. Make that
         // workspace the private result directory, never the repository.
