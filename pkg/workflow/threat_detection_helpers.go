@@ -192,11 +192,11 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 	} else if !isModelRoutingDynamic(data) {
 		d.Model = inheritedDetectionModel(data, engineID)
 	}
-	if engineID == "codex" && (isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) ||
-		NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
+	d.EngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineID, d.EngineConfig.Env)
+	if engineID == "codex" && d.EngineConfig.LLMProvider == "" &&
+		(isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) || NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
 		d.EngineConfig.LLMProvider = LLMProviderOpenAI
 	}
-	d.EngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineID, d.EngineConfig.Env)
 	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
@@ -392,19 +392,17 @@ func defaultDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 	suffix := strings.ToUpper(engine.GetID())
 	primaryVar := "GH_AW_MODEL_DETECTION_" + suffix
 	enterpriseVar := "GH_AW_DEFAULT_MODEL_" + suffix
-	var model string
+	return compilerenv.BuildModelOverrideExpression(primaryVar, enterpriseVar, builtinDetectionModel(engine, catalogDisabled))
+}
+
+func builtinDetectionModel(engine CodingAgentEngine, catalogDisabled bool) string {
 	if catalogDisabled {
-		model = catalogFreeDefaultModel(engine.GetID())
-		if model == "" {
-			return compilerenv.BuildModelOverrideExpressionEmptyFallback(primaryVar, enterpriseVar)
-		}
-	} else {
-		model = engine.GetDefaultDetectionModel()
-		if model == "" {
-			model = "detection"
-		}
+		return catalogFreeDefaultModel(engine.GetID())
 	}
-	return compilerenv.BuildModelOverrideExpression(primaryVar, enterpriseVar, model)
+	if model := engine.GetDefaultDetectionModel(); model != "" {
+		return model
+	}
+	return "detection"
 }
 
 // catalogFreeDefaultModel returns the built-in default model the engine's main agent job
