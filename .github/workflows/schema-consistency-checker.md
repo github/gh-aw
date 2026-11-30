@@ -14,7 +14,6 @@ concurrency:
   job-discriminator: ${{ github.run_id }}
 permissions:
   contents: read
-  discussions: read
   issues: read
   pull-requests: read
   copilot-requests: write
@@ -30,7 +29,7 @@ tools:
   bash: ["*"]
   github:
     mode: local
-    toolsets: [default, discussions]
+    toolsets: [default]
   cache-memory:
     key: schema-consistency-cache-${{ github.workflow }}
 timeout-minutes: 30
@@ -38,11 +37,22 @@ checkout:
   - fetch-depth: 1
     current: true
 imports:
-  - uses: shared/daily-audit-base.md
-    with:
-      title-prefix: "[Schema Consistency] "
-      expires: 1d
+  - shared/reporting.md
   - shared/otlp.md
+safe-outputs:
+  create-issue:
+    title-prefix: "[schema-consistency] "
+    labels: [automation, needs-triage]
+    deduplicate-by-title: true
+    max: 5
+  noop:
+evals:
+  - id: actionable-findings-create-issues
+    question: When the analysis finds novel, sufficiently evidenced inconsistencies, does the agent create a separate actionable issue for each, within the five-issue limit? Return UNKNOWN when no novel findings are present.
+  - id: tracked-findings-noop
+    question: When there are no novel actionable findings, does the agent avoid creating issues and call noop?
+  - id: degraded-awf-drift-not-filed
+    question: When canonical AWF config sources are unavailable or stale, does the agent avoid creating issues based on AWF drift while still reporting other verified findings?
 pre-agent-steps:
   - name: Pre-compute schema analysis data
     run: |
@@ -304,7 +314,7 @@ You are an expert system that detects inconsistencies between:
 
 ## Mission
 
-Analyze the repository to find inconsistencies across these four key areas and create a discussion report with actionable findings.
+Analyze the repository to find inconsistencies across these four key areas and create separate, actionable GitHub issues for novel findings.
 
 Before reporting AWF config-source drift, read `/tmp/gh-aw/agent/awf-config-drift.json`. When `degraded` is true, report canonical-source unavailability as a non-authoritative warning only. Do not fail a required check, create a corrective pull request, or create a drift issue from the incomplete or stale AWF comparison.
 
@@ -558,66 +568,41 @@ cat > /tmp/gh-aw/cache-memory/strategies.json << 'EOF'
 EOF
 ```
 
-### Step 5: Create Discussion
+### Step 5: Create Actionable Issues
 
-**⚠️ MANDATORY STEP**: After completing your analysis, you **MUST** call the `create_discussion` safe-output tool with your findings report. **DO NOT just write the report in your output text** — you MUST actually invoke the tool. The workflow will fail if you skip this step.
+Create one GitHub issue for each novel, sufficiently evidenced finding that can
+be fixed independently. Create no more than five issues, prioritizing the most
+important findings. Do not bundle unrelated findings into one issue.
 
-Use this discussion format for the content you pass to `create_discussion`:
+Before creating an issue, search existing open and recently closed issues for
+the same root cause. Skip findings that are already tracked. Keep each title
+short and stable across runs: do not include a date, run ID, or changing metric.
+The configured title prefix and exact-title deduplication provide an additional
+duplicate guard; do not use a global skip condition, because one tracked finding
+must not suppress newly discovered, unrelated work.
 
-## Discussion Report Format
-
-Create a well-structured discussion report:
+Each issue body must give maintainers concrete work to resolve the finding:
 
 ```markdown
-# 🔍 Schema Consistency Check - [DATE]
+### Problem
+Describe the specific inconsistency and its user or maintainer impact.
 
-## Summary
+### Evidence
+Include exact repository paths and line numbers, plus the observed behavior
+that confirms the mismatch.
 
-- **Inconsistencies Found**: [NUMBER]
-- **Categories Analyzed**: Schema, Parser, Documentation, Workflows
-- **Strategy Used**: [STRATEGY NAME]
-- **New Strategy**: [YES/NO]
+### Work to Fix
+- [ ] State the specific implementation or documentation changes needed.
+- [ ] Identify relevant tests or validation to add or update.
 
-## Critical Issues
-
-[List high-priority inconsistencies that could cause bugs]
-
-## Documentation Gaps
-
-[List areas where docs don't match reality]
-
-## Schema Improvements Needed
-
-[List schema enhancements needed]
-
-## Parser Updates Required
-
-[List parser code that needs updates]
-
-## Workflow Violations
-
-[List workflows using invalid/undocumented features]
-
-## Recommendations
-
-1. [Specific actionable recommendation]
-2. [Specific actionable recommendation]
-3. [...]
-
-## Strategy Performance
-
-- **Strategy Used**: [NAME]
-- **Findings**: [COUNT]
-- **Effectiveness**: [HIGH/MEDIUM/LOW]
-- **Should Reuse**: [YES/NO]
-
-## Next Steps
-
-- [ ] Fix schema definitions
-- [ ] Update parser validation
-- [ ] Update documentation
-- [ ] Fix workflow files
+### Acceptance Criteria
+- State the behavior or documentation that will be correct after the fix.
 ```
+
+Only file issues for actionable findings supported by local evidence. Do not
+create an issue from an incomplete or stale AWF config-source comparison. If no
+novel actionable findings remain after deduplication, call `noop` with a brief
+explanation. Do not create a discussion report.
 
 ## Important Guidelines
 
@@ -653,7 +638,7 @@ Create a well-structured discussion report:
 You have access to:
 - **bash**: Any command (use grep, jq, find, cat, etc.)
 - **edit**: Create/modify files in cache memory
-- **github**: Read repository data, discussions
+- **github**: Read repository data and search existing issues
 
 ## Success Criteria
 
@@ -662,7 +647,7 @@ A successful run:
 - ✅ Uses or creates an effective detection strategy
 - ✅ Updates cache with strategy results
 - ✅ Finds at least one category of inconsistencies OR confirms consistency
-- ✅ Creates a detailed discussion report
-- ✅ Provides actionable recommendations
+- ✅ Creates separate issues for novel, evidence-backed findings with concrete fix work, or calls `noop` when none remain
+- ✅ Avoids filing issues from degraded or stale AWF source comparisons
 
-Begin your analysis now. Check the cache, choose a strategy, execute it, and **call `create_discussion` with your findings** to complete the workflow.
+Begin your analysis now. Check the cache, choose a strategy, execute it, search for duplicate issues, and create issues for novel actionable findings. Call `noop` if no new issues are warranted.
