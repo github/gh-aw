@@ -49,6 +49,19 @@ const sanitizers = [
   ["deferred mentions", text => sanitizeContent(text, { deferMentions: true })],
 ];
 
+it("filters many bare URLs without rescanning their prefixes", () => {
+  for (const prefix of ["", "<img "]) {
+    const input = prefix + "https://outside.invalid/x ".repeat(8000) + "![image](https://github.com@outside.invalid/x)";
+    const expected = prefix + "(outside.invalid/redacted) ".repeat(8000) + "![image]((outside.invalid/redacted))";
+    expect(sanitizeUrlDomains(input, ["github.com"])).toBe(expected);
+  }
+});
+
+it("filters URLs in many unfinished Markdown destinations", () => {
+  const input = "![image](https://outside.invalid/x ".repeat(8000);
+  expect(sanitizeUrlDomains(input, ["github.com"])).toBe("![image]((outside.invalid/redacted) ".repeat(8000));
+});
+
 describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries under %s", policy => {
   describe.each(sanitizers)("%s sanitization", (_name, sanitize) => {
     it.each(urls)("keeps %s redaction inside the original image", (url, redacted) => {

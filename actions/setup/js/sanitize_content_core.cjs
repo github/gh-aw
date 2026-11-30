@@ -268,88 +268,88 @@ function stripUrlIgnorableWhitespace(authority) {
 
 /**
  * Keep URL matches inside their enclosing Markdown destination or image attribute.
- * @param {string} match
- * @param {number} offset
  * @param {string} text
- * @param {boolean} [extend] Include the complete explicitly delimited destination
- * @returns {string}
+ * @returns {(match: string, offset: number, extend?: boolean) => string}
  */
-function boundMarkdownDestination(match, offset, text, extend = false) {
-  const tagStart = text.lastIndexOf("<", offset);
-  const attribute = text.slice(tagStart, offset).match(/^<img\b[^<>]*\b(?:src|alt)\s*=\s*(["']?)$/i);
-  if (attribute) {
-    const end = extend && !attribute[1] ? text.slice(offset).search(/[\t\n\f\r >]/) + offset : text.indexOf(attribute[1] || ">", offset);
-    if (end >= offset) return extend ? text.slice(offset, end) : match.slice(0, Math.min(match.length, end - offset));
-  }
+function createMarkdownDestinationBounder(text) {
+  let scanned = 0;
+  let tagStart = -1;
+  let inImageTag = false;
+  let bracketDepth = 0;
+  let lastMatchedBracket = -1;
+  let backslashes = 0;
+  /** @type {Map<number, number> | undefined} */
+  let closingParentheses;
 
-  let depth = 0;
-  let opening = -1;
-  for (let i = offset - 1; i >= 0; i--) {
-    if (text[i] === ")") depth++;
-    else if (text[i] === "(") {
-      if (depth === 0) {
-        opening = i;
-        break;
+  return (match, offset, extend = false) => {
+    // Matches arrive in order, so record context once instead of rescanning
+    // the whole prefix for every URL.
+    while (scanned < offset) {
+      const char = text[scanned];
+      if (char === "<") {
+        tagStart = scanned;
+        inImageTag = /^<img\b/i.test(text.slice(scanned, scanned + 5));
+      } else if (char === ">") {
+        inImageTag = false;
       }
-      depth--;
-    }
-  }
-  let isEscapedClosingBracket = false;
-  if (opening >= 1 && text[opening - 1] === "]") {
-    let backslashCount = 0;
-    for (let j = opening - 2; j >= 0 && text[j] === "\\"; j--) {
-      backslashCount++;
-    }
-    isEscapedClosingBracket = backslashCount % 2 === 1;
-  }
-
-  let hasMatchingOpeningBracket = false;
-  if (opening >= 1 && text[opening - 1] === "]" && !isEscapedClosingBracket) {
-    let bracketDepth = 0;
-    for (let i = opening - 2; i >= 0; i--) {
-      if (text[i] === "]") {
-        let backslashCount = 0;
-        for (let j = i - 1; j >= 0 && text[j] === "\\"; j--) {
-          backslashCount++;
-        }
-        if (backslashCount % 2 === 0) bracketDepth++;
-      } else if (text[i] === "[") {
-        let backslashCount = 0;
-        for (let j = i - 1; j >= 0 && text[j] === "\\"; j--) {
-          backslashCount++;
-        }
-        if (backslashCount % 2 === 0) {
-          if (bracketDepth === 0) {
-            hasMatchingOpeningBracket = true;
-            break;
+      if (char === "\\") {
+        backslashes++;
+      } else {
+        if (backslashes % 2 === 0) {
+          if (char === "[") bracketDepth++;
+          else if (char === "]" && bracketDepth > 0) {
+            bracketDepth--;
+            lastMatchedBracket = scanned;
           }
-          bracketDepth--;
+        }
+        backslashes = 0;
+      }
+      scanned++;
+    }
+
+    if (inImageTag) {
+      let end = offset - 1;
+      const quote = text[end] === '"' || text[end] === "'" ? text[end--] : "";
+      while (end >= 0 && /\s/.test(text[end])) end--;
+      if (text[end] === "=") {
+        end--;
+        while (end >= 0 && /\s/.test(text[end])) end--;
+        const attributeStart = end - 2;
+        const attribute = text.slice(attributeStart, end + 1).toLowerCase();
+        if (attributeStart >= tagStart + 4 && (attribute === "src" || attribute === "alt") && !/\w/.test(text[attributeStart - 1])) {
+          const valueEnd = extend && !quote ? text.slice(offset).search(/[\t\n\f\r >]/) + offset : text.indexOf(quote || ">", offset);
+          if (valueEnd >= offset) return extend ? text.slice(offset, valueEnd) : match.slice(0, Math.min(match.length, valueEnd - offset));
         }
       }
     }
-  }
 
-  if (opening < 1 || text[opening - 1] !== "]" || isEscapedClosingBracket || !hasMatchingOpeningBracket || !/^\s*<?$/.test(text.slice(opening + 1, offset))) {
-    return match;
-  }
+    let opening = offset - 1;
+    if (text[opening] === "<") opening--;
+    while (opening >= 0 && /\s/.test(text[opening])) opening--;
+    if (opening < 1 || text[opening] !== "(" || lastMatchedBracket !== opening - 1) return match;
 
-  depth = 1;
-  for (let i = opening + 1; i < text.length; i++) {
-    if (text[i] === "\\") {
-      i++;
-      continue;
-    }
-    if (text[i] === "(") depth++;
-    else if (text[i] === ")" && --depth === 0) {
-      if (extend) {
-        const angleEnd = text[offset - 1] === "<" ? text.indexOf(">", offset) : -1;
-        const destination = text.slice(offset, angleEnd >= offset && angleEnd < i ? angleEnd : i);
-        return angleEnd >= offset ? destination : destination.match(/^\S*/)?.[0] || "";
+    if (!closingParentheses) {
+      closingParentheses = new Map();
+      /** @type {number[]} */
+      const openings = [];
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === "(") openings.push(i);
+        else if (text[i] === ")" && openings.length) {
+          const start = openings.pop();
+          if (start !== undefined) closingParentheses.set(start, i);
+        }
       }
-      return match.slice(0, Math.max(0, Math.min(match.length, i - offset)));
     }
-  }
-  return match;
+    const closing = closingParentheses.get(opening);
+    if (closing === undefined) return match;
+    if (extend) {
+      const angleEnd = text[offset - 1] === "<" ? text.indexOf(">", offset) : -1;
+      const destination = text.slice(offset, angleEnd >= offset && angleEnd < closing ? angleEnd : closing);
+      return angleEnd >= offset ? destination : destination.match(/^\S*/)?.[0] || "";
+    }
+    return match.slice(0, Math.max(0, Math.min(match.length, closing - offset)));
+  };
 }
 
 /**
@@ -357,16 +357,17 @@ function boundMarkdownDestination(match, offset, text, extend = false) {
  * later URLs inside text the original regex would otherwise have consumed.
  * @param {string} text
  * @param {RegExp} regex
- * @param {(match: RegExpExecArray, text: string) => { consumed: string, replacement: string }} replaceMatch
+ * @param {(match: RegExpExecArray, text: string, boundDestination: (match: string, offset: number, extend?: boolean) => string) => { consumed: string, replacement: string }} replaceMatch
  * @returns {string}
  */
 function replaceBoundedUrlMatches(text, regex, replaceMatch) {
   let output = "";
   let cursor = 0;
+  const boundDestination = createMarkdownDestinationBounder(text);
   regex.lastIndex = 0;
   let match;
   while ((match = regex.exec(text)) !== null) {
-    const { consumed, replacement } = replaceMatch(match, text);
+    const { consumed, replacement } = replaceMatch(match, text, boundDestination);
     if (!consumed) {
       regex.lastIndex = match.index + match[0].length;
       continue;
@@ -451,9 +452,9 @@ function stripUrlUserinfo(s) {
   // newline and more prose untouched.
   // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- URL_AUTHORITY_ATOM is a fixed regular-expression fragment.
   const schemeUserinfoRegex = new RegExp(`([a-z][a-z0-9+.-]{0,30}://)((?:${URL_AUTHORITY_ATOM})*)`, "gi");
-  return replaceBoundedUrlMatches(s, schemeUserinfoRegex, (captures, text) => {
+  return replaceBoundedUrlMatches(s, schemeUserinfoRegex, (captures, text, boundDestination) => {
     const [match, scheme] = captures;
-    const consumed = boundMarkdownDestination(match, captures.index, text);
+    const consumed = boundDestination(match, captures.index);
     const authority = consumed.slice(scheme.length);
     const cleaned = cleanUrlAuthority(authority);
     if (cleaned === null) return { consumed, replacement: consumed };
@@ -498,9 +499,9 @@ function stripUrlUserinfo(s) {
 function stripProtocolRelativeUserinfo(s) {
   // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- URL_AUTHORITY_ATOM is a fixed regular-expression fragment.
   const protoRelativeUserinfoRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)((?:${URL_AUTHORITY_ATOM})*)`, "gi");
-  return replaceBoundedUrlMatches(s, protoRelativeUserinfoRegex, (captures, text) => {
+  return replaceBoundedUrlMatches(s, protoRelativeUserinfoRegex, (captures, text, boundDestination) => {
     const [match, prefix, slashes] = captures;
-    const url = boundMarkdownDestination(match.slice(prefix.length), captures.index + prefix.length, text);
+    const url = boundDestination(match.slice(prefix.length), captures.index + prefix.length);
     const consumed = prefix + url;
     const authority = url.slice(slashes.length);
     const cleaned = cleanUrlAuthority(authority);
@@ -736,9 +737,9 @@ function sanitizeUrlDomains(s, allowed) {
   });
 
   // Pass 2: handle remaining explicit https:// URLs
-  s = replaceBoundedUrlMatches(s, httpsUrlRegex, (captures, text) => {
+  s = replaceBoundedUrlMatches(s, httpsUrlRegex, (captures, text, boundDestination) => {
     const [match] = captures;
-    const consumed = boundMarkdownDestination(match, captures.index, text, true);
+    const consumed = boundDestination(match, captures.index, true);
     return { consumed, replacement: applyDomainFilter(consumed) };
   });
 
@@ -773,12 +774,12 @@ function sanitizeUrlDomains(s, allowed) {
   // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- domainAuthority and URL_START_DELIMITERS are fixed regular-expression fragments.
   const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)(${domainAuthority})((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
-  s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
+  s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text, boundDestination) => {
     const [, prefix, _separator, authority, path = ""] = captures;
     // Normalize the separator to "//" so a backslash form can never survive as
     // an allowed URL in a shape the regex would not re-examine.
     const url = `//${authority}${path}`;
-    const boundedUrl = boundMarkdownDestination(url, captures.index + prefix.length, text, true);
+    const boundedUrl = boundDestination(url, captures.index + prefix.length, true);
     const consumed = text.slice(captures.index, captures.index + prefix.length + boundedUrl.length);
 
     try {
