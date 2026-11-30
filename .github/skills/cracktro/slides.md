@@ -1339,7 +1339,7 @@ Experimental: with model: router, each run gets the cheapest model and reasoning
 
 #### Keywords
 
-router, cheapest model, reasoning effort, model selection, experimental
+router, cheapest model, reasoning effort, model selection, experimental, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out
 
 #### Captions
 
