@@ -360,7 +360,7 @@ coding agent (BYOK). Import this file and set `engine: opencode` to use it:
 ```yaml
 engine:
   id: opencode
-model: copilot/auto
+model: copilot/claude-haiku-5.5
 imports:
   - shared/opencode.md
 ```

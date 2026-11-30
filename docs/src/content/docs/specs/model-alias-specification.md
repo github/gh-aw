@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.12.0\
+**Version**: 1.13.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -593,6 +593,10 @@ The built-in aliases ship with the setup action (`model_aliases.json`, a copy of
 
 The harness logs the configured and resolved model and writes a runner record to `agent/model-resolution.json`, projected into the unified session as `model.resolution`. Engines without the shared step (Gemini and declarative engines) receive the configured model unchanged, and the compiler warns when such an engine is given an alias.
 
+For a non-routed Pi main launch selected by `POST /select-model`, the implementation **MUST** apply the selected effort as gateway-model capability evidence, even when the earlier `/reflect` snapshot or local Pi catalog is stale or lacks that capability. The selected effort takes precedence over `engine.config.model.reasoning`, which supplies capability metadata when AWF has not established it. The implementation **MUST** map effort `none` to Pi `off`. An omitted effort (`effort: null`) **MUST** disable reasoning and prevent Pi from supplying a default thinking level. Explicit thinking-level requests and configured `thinkingLevelMap` entries **MUST** retain their existing precedence.
+
+The shared-entry compatibility rule also applies when only the Pi main agent uses the selector. The implementation **MUST** reject a main selection that would change the effective reasoning of an explicitly configured child sharing that entry. A child with no model declaration still inherits the main model without another selector request.
+
 The informative [TLA+ discovery model and TLC configuration](https://github.com/github/gh-aw/tree/main/specs/model-alias)
 cover one supported harness and one configured model, from compiler handoff through selection or failure.
 The model checks exact-ID precedence, a single catalog refresh after failed alias resolution, preservation
@@ -826,9 +830,10 @@ At compile time, an implementation SHOULD:
 - **T-MAF-065**: `no_eligible_candidate`, `catalog_unavailable`, and request failures do not trigger wildcard guessing; the eligible selector path fails before child launch.
 - **T-MAF-066**: Automatic Pi children sharing a model ID with the main agent or a pinned, alias-resolved, or automatic sibling reject incompatible endpoint or reasoning settings; compatible settings succeed, including when initial capability metadata is absent.
 - **T-MAF-067**: A sub-agent named `main` is rejected.
-- **T-MAF-068**: An eligible Codex `auto` child requests `/responses`, the configured provider and supported efforts, and excludes omitted-effort selections. An explicit child effort is enforced.
-- **T-MAF-069**: Codex writes the selected model and effort to the child's TOML role and publishes the applied choice under that child's role. An invalid selection or role-staging failure produces no successful selection record.
-- **T-MAF-070**: Codex inheritance, concrete child pins, reserved names, and compatibility paths do not invoke the selector. A mismatched provider prefix fails without a selector request. An `unsupported_provider` response retains compatibility resolution.
+- **T-MAF-068**: A non-routed Pi main launch applies selected `medium`, `xhigh`, `none`, and null efforts correctly, including endpoint selection, gateway settings, stale capability metadata, and unified-session selection provenance; `none` maps to `off`, null disables default thinking, and explicit Pi thinking overrides retain precedence. An incompatible child pin sharing the main gateway entry is rejected, while compatible pins and inherited choices continue to work.
+- **T-MAF-069**: An eligible Codex `auto` child requests `/responses`, the configured provider and supported efforts, and excludes omitted-effort selections. An explicit child effort is enforced.
+- **T-MAF-070**: Codex writes the selected model and effort to the child's TOML role and publishes the applied choice under that child's role. An invalid selection or role-staging failure produces no successful selection record.
+- **T-MAF-071**: Codex inheritance, concrete child pins, reserved names, and compatibility paths do not invoke the selector. A mismatched provider prefix fails without a selector request. An `unsupported_provider` response retains compatibility resolution.
 
 #### 12.1.4 Validation Tests
 
@@ -871,7 +876,8 @@ At compile time, an implementation SHOULD:
 | Selector error and fallback behavior | T-MAF-065 | 2 | Required |
 | Shared-model endpoint/reasoning conflict | T-MAF-066 | 2 | Required |
 | Reserved sub-agent name | T-MAF-067 | 1 | Required |
-| Codex sub-agent selector and applied provenance | T-MAF-068, 069, 070 | 2 | Required |
+| Pi main-launch selector effort and capability application | T-MAF-068 | 2 | Required |
+| Codex sub-agent selector and applied provenance | T-MAF-069, 070, 071 | 2 | Required |
 
 ---
 
@@ -949,6 +955,12 @@ This section maps normative sections of this specification to the implementation
 | §11.1 Syntax Validation | V-MAF-001 through V-MAF-006 compile-time checks | `pkg/workflow/model_alias_validation.go`, `pkg/workflow/model_aliases.go` |
 | §11.2 Semantic Validation | V-MAF-010 cycle detection, V-MAF-011 unknown param warning, V-MAF-012 effort warning | `pkg/workflow/model_alias_validation.go` |
 | §11.3 Resolution Validation | V-MAF-020 alias with no live match. There is no compile-time catalogue check: the shared runtime step fails with `model_unavailable` (or `catalog_unavailable` when discovery is incomplete), and the compiler warns when an engine without that step is given an alias | `actions/setup/js/resolve_model_alias.cjs` (`resolveEngineModel`), `pkg/workflow/configured_model_validation.go` (`warnEngineCannotResolveModelAlias`) |
+
+### §8.8 Pi main-launch selector application
+
+| Spec Section | Description | Implementation File(s) |
+|---|---|---|
+| §8.8 Pi main-launch selector application | Selected effort capability evidence, `none` to `off`, null-effort reasoning disablement, and thinking-override precedence | `actions/setup/js/pi_models_json.cjs`; `actions/setup/js/pi_models_json.test.cjs` |
 
 ### Loop Detection Test Reference (§8.6 / V-MAF-010)
 
@@ -1128,10 +1140,14 @@ Model parameters are compile-time configuration values and are not derived from 
 
 ## Change Log
 
-### Version 1.12.0 (Draft)
+### Version 1.13.0 (Draft)
 
 - **Added**: §6.1 and §8.8 rule 5 define gated automatic tier selection for workflow-declared Codex sub-agents, including provider, endpoint, supported-effort, explicit-effort, generated-role, provenance, inheritance, and compatibility-path requirements.
-- **Added**: Conformance tests T-MAF-068 through T-MAF-070 and the corresponding compliance checklist entry for Codex sub-agent automatic selection and applied provenance.
+- **Added**: Conformance tests T-MAF-069 through T-MAF-071 and the corresponding compliance checklist entry for Codex sub-agent automatic selection and applied provenance.
+
+### Version 1.12.0 (Draft)
+
+- **Added**: §8.8 specifies Pi main-launch application of the selected `POST /select-model` effort as gateway capability evidence, including stale `/reflect` or local-catalog handling, `none` to `off`, null-effort reasoning disablement, and precedence for explicit Pi thinking overrides.
 
 ### Version 1.11.0 (Draft)
 
