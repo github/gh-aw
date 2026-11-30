@@ -17,6 +17,8 @@ network:
   allowed:
   - defaults
   - go
+  - packagefeedproxy.microsoft.io
+  - registry.npmjs.org
 imports:
 - shared/lock-safe-pull-request.md
 - shared/otlp.md
