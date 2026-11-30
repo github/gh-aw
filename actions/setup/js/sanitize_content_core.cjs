@@ -728,7 +728,7 @@ function sanitizeUrlDomains(s, allowed) {
   //   2: separator (// or a backslash variant)
   //   3: authority (host with optional userinfo/port)
   //   4: optional path/query/fragment
-  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)([^\\s/?#\\\\]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
+  const protoRelativeUrlRegex = new RegExp(`(^|${URL_START_DELIMITERS})([/\\\\]{2})(?!\\*www\\.)([^\\s/?#]+)((?:[/?#](?:(?![/\\\\]{2})[^\\s,"'<>\`])*)?)`, "gi");
 
   s = replaceBoundedUrlMatches(s, protoRelativeUrlRegex, (captures, text) => {
     const [match, prefix, _separator, authority, path = ""] = captures;
