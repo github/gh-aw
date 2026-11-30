@@ -40,6 +40,16 @@ const stepScript = name =>
 const indexScript = stepScript("Index scan logs with fixed queries");
 
 describe("daily container image scan analysis", () => {
+  it("instructs the agent to report incomplete when required issue data is filtered or unavailable", () => {
+    const normalizedSource = source.replace(/\s+/g, " ");
+    expect(normalizedSource).toContain("integrity-filtered search or read that prevents verifying a family tracker or duplicates, stop immediately");
+    expect(normalizedSource).toContain("Call `report_incomplete` with the blocker and unfinished work");
+    expect(normalizedSource).toContain("do not retry filtered reads, create an unverified tracker, close issues, or call `noop`");
+    expect(normalizedSource).toContain("Never treat filtered search results as proof that an issue does not exist");
+    expect(normalizedSource).toContain("This also applies if a required safe-output call fails");
+    expect(JSON.parse(JSON.parse(handlerConfigLine[1])).report_incomplete).toBeDefined();
+  });
+
   it.each(["ghcr.io/github/gh-aw-node", "node:lts-alpine"])("uses the same immutable %s pin in the compiler caches and every compiled manifest", async image => {
     const cachePaths = ["../../../.github/aw/actions-lock.json", "../../../pkg/actionpins/data/action_pins.json", "../../../pkg/workflow/data/action_pins.json"];
     const pins = cachePaths.map(path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")).containers[image].pinned_image);
