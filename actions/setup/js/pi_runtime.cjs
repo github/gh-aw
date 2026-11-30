@@ -196,6 +196,46 @@ function applyResolvedPiModel() {
   process.env.GH_AW_PI_MODEL = slash > 0 ? `${configured.slice(0, slash)}/${resolved}` : resolved;
 }
 
+/** @param {string} agentDir @returns {Record<string, any>} */
+function readPiSettings(agentDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(agentDir, "settings.json"), "utf8"));
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+    return {};
+  }
+}
+
+/**
+ * @param {Record<string, any>} settings
+ * @param {Record<string, any> | undefined} configured
+ * @param {{mapped_effort: string | null} | null} routingSelection
+ * @param {{mapped_effort: string | null} | null} tierSelection
+ */
+function applyPiThinkingSelection(settings, configured, routingSelection, tierSelection) {
+  if (routingSelection) {
+    if (routingSelection.mapped_effort) settings.defaultThinkingLevel = routingSelection.mapped_effort;
+    else delete settings.defaultThinkingLevel;
+  } else if (tierSelection && !configured?.defaultThinkingLevel) {
+    if (tierSelection.mapped_effort) settings.defaultThinkingLevel = tierSelection.mapped_effort;
+    else delete settings.defaultThinkingLevel;
+  }
+}
+
+/**
+ * @param {{
+ *   resumedSDK: boolean,
+ *   routingSelection?: {mapped_effort: string | null} | null,
+ *   tierSelection?: {mapped_effort: string | null} | null,
+ *   configuredThinking?: string | null,
+ *   defaultThinking?: string | null,
+ * }} options
+ */
+function resolvePiMainThinkingLevel(options) {
+  const selected = options.resumedSDK ? (options.routingSelection?.mapped_effort ?? options.tierSelection?.mapped_effort) : undefined;
+  return selected ?? options.configuredThinking ?? options.defaultThinking ?? "medium";
+}
+
 function preparePiRuntime(config = parsePiConfig()) {
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
@@ -204,12 +244,7 @@ function preparePiRuntime(config = parsePiConfig()) {
   const routingSelection = routed ? persistedSelection : null;
   if (!routingSelection) applyResolvedPiModel();
   const settingsPath = path.join(agentDir, "settings.json");
-  let installedSettings = {};
-  try {
-    installedSettings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
-  } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
-  }
+  const installedSettings = readPiSettings(agentDir);
   const settings = {
     ...installedSettings,
     defaultTools: [...new Set([...(Array.isArray(installedSettings.defaultTools) ? installedSettings.defaultTools : []), "+codemode", "+tool_search"])],
@@ -227,13 +262,7 @@ function preparePiRuntime(config = parsePiConfig()) {
     },
     defaultProjectTrust: "never",
   };
-  if (routingSelection) {
-    if (routingSelection.mapped_effort) settings.defaultThinkingLevel = routingSelection.mapped_effort;
-    else delete settings.defaultThinkingLevel;
-  } else if (persistedSelection && !config.settings?.defaultThinkingLevel) {
-    if (persistedSelection.mapped_effort) settings.defaultThinkingLevel = persistedSelection.mapped_effort;
-    else delete settings.defaultThinkingLevel;
-  }
+  applyPiThinkingSelection(settings, config.settings, routingSelection, persistedSelection);
   verifyPiThinkingEffort(settings.defaultThinkingLevel);
   for (const rawArgs of [process.env.GH_AW_PI_ARGS, process.env.GH_AW_PI_SUBAGENT_ARGS]) {
     if (!rawArgs) continue;
@@ -331,7 +360,7 @@ async function main() {
     const sdk = await loadPiSDK();
     const provider = process.env.GH_AW_PI_NATIVE_PROVIDER || nativePiProvider("copilot");
     const { preparePiSubagents } = require("./pi_subagent_config.cjs");
-    preparePiSubagents({
+    await preparePiSubagents({
       agentDir,
       sdk,
       provider,
@@ -359,6 +388,9 @@ module.exports = {
   resolvePiPackageFile,
   nativePiProvider,
   preparePiRuntime,
+  readPiSettings,
+  applyPiThinkingSelection,
+  resolvePiMainThinkingLevel,
   stagePiArtifacts,
   readPiModelRoutingSelection,
   verifyPiVersion,

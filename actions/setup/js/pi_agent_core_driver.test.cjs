@@ -93,6 +93,7 @@ describe("Pi coding-agent SDK driver", () => {
     { name: "native first-run default with no current effort", settings: {}, expected: "medium" },
     { name: "routed effort off over fixed and model-specific effort", settings: { defaultThinkingLevel: "high", modelThinkingLevels: { "aw-gateway/gpt-5.4": "low" } }, routedEffort: "off", expected: "off" },
     { name: "routed effort low", settings: { defaultThinkingLevel: "high" }, routedEffort: "low", expected: "low" },
+    { name: "routed effort high over model-specific xhigh", settings: { modelThinkingLevels: { "aw-gateway/gpt-5.4": "xhigh" } }, routedEffort: "high", expected: "high" },
   ])("overrides saved high effort with $name on durable SDK resume", async ({ settings, routedEffort, expected }) => {
     const sessionDirectory = path.join(dir, "state/durable-sessions/pi");
     const sessionFile = path.join(sessionDirectory, "session.jsonl");

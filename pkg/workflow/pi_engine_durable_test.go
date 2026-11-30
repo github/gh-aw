@@ -30,6 +30,11 @@ func TestCompilePiDurableNativeModes(t *testing.T) {
 			require.Contains(t, string(lock), "/tmp/gh-aw/agent/durable-sessions/pi/session.jsonl")
 			require.Contains(t, string(lock), `GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve"]'`)
 			require.NotContains(t, string(lock), "pi_durable_")
+			if test.name == "SDK" {
+				require.Contains(t, string(lock), "GH_AW_PI_DRIVER: pi_agent_core_driver.cjs")
+			} else {
+				require.NotContains(t, string(lock), "GH_AW_PI_DRIVER:")
+			}
 			if test.config != "" {
 				require.Contains(t, string(lock), test.config[len("  driver: "):len(test.config)-1])
 			}
