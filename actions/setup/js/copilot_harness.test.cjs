@@ -5923,7 +5923,7 @@ Module._load = function(request, ...args) {
    * working directory; `inlineAgents` are workflow-declared sub-agents, staged under `<os.tmpdir()>/gh-aw`
    * and restored (untracked) into the workspace as `restore_inline_sub_agents.sh` does.
    */
-  async function runHarness({ sdk = false, agents = {}, inlineAgents = {}, workspaceAgents = {}, noop = false, reflect = recordedReflect(), env: envOverrides = {} }) {
+  async function runHarness({ sdk = false, agents = {}, inlineAgents = {}, workspaceAgents = {}, noop = false, reflect = recordedReflect(), env: envOverrides = {}, cliArgs = [], selectorResponses = [] }) {
     const dir = tempDir("copilot-subagent-harness-");
     const markdownMetadata = require("../../../scripts/markdown_metadata_test_adapter.cjs").prepareMarkdownFixtures(...Object.values(agents), ...Object.values(inlineAgents), ...Object.values(workspaceAgents));
     fs.writeFileSync(path.join(dir, "aw_info.json"), JSON.stringify(require("./markdown_metadata.cjs").metadataManifestFields(markdownMetadata)));
@@ -5960,10 +5960,18 @@ Module._load = function(request, ...args) {
     }
     fs.writeFileSync(path.join(dir, "reflect.json"), JSON.stringify(reflect));
     const preloadPath = path.join(dir, "reflect-preload.cjs");
+    const selectorRequestsPath = path.join(dir, "selector-requests.jsonl");
     fs.writeFileSync(
       preloadPath,
       `const body = require("fs").readFileSync(${JSON.stringify(path.join(dir, "reflect.json"))}, "utf8");
 require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).fetchAWFReflect = async () => ({ ok: true, reflectData: JSON.parse(body) });
+const selectorResponses = ${JSON.stringify(selectorResponses)};
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (new URL(url).pathname !== "/select-model") return realFetch(url, init);
+  require("fs").appendFileSync(${JSON.stringify(selectorRequestsPath)}, init.body + "\\n");
+  return Response.json(selectorResponses.shift() || { status: "no_eligible_candidate", provider: JSON.parse(init.body).provider });
+};
 if (${providerPort} && process.argv[1].endsWith("copilot_harness.cjs")) require("net").createServer(socket => socket.end()).listen(${providerPort}, "127.0.0.1").unref();`
     );
     const stubPath = path.join(dir, "copilot-stub.cjs");
@@ -5976,7 +5984,7 @@ const agentsDir = path.join(process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_W
 const readAgents = dir => (fs.existsSync(dir) ? Object.fromEntries(fs.readdirSync(dir).filter(name => name.endsWith(".agent.md")).map(name => [name, fs.readFileSync(path.join(dir, name), "utf8")])) : {});
 const agentFiles = readAgents(agentsDir);
 const personalAgents = readAgents(path.join(process.env.COPILOT_HOME, "agents"));
-fs.writeFileSync(${JSON.stringify(startedPath)}, JSON.stringify({ args, agentFiles, personalAgents, subagentModels: process.env.GH_AW_COPILOT_SDK_SUBAGENT_MODELS || null }));
+fs.writeFileSync(${JSON.stringify(startedPath)}, JSON.stringify({ args, agentFiles, personalAgents, wireApi: process.env.COPILOT_PROVIDER_WIRE_API, subagentModels: process.env.GH_AW_COPILOT_SDK_SUBAGENT_MODELS || null }));
 if (args.includes("--session-id")) {
   const model = args.includes("--model") ? args[args.lastIndexOf("--model") + 1] : process.env.COPILOT_MODEL;
   const sessionDir = path.join(process.env.COPILOT_HOME, "session-state", args[args.indexOf("--session-id") + 1]);
@@ -6021,7 +6029,7 @@ process.stdout.write("done\\n");`
       delete env[key];
     if (noop) env.GH_AW_SAFE_OUTPUTS = safeOutputsPath;
     Object.assign(env, { AWF_REFLECT_ENABLED: "1", GH_AW_AWF_CONFIG_PATH: awfConfigPath, COPILOT_MODEL: "gpt-5.3-codex", ...(sdk ? { COPILOT_SDK_URI: `http://127.0.0.1:${sdkPort}` } : {}) }, envOverrides);
-    const result = spawnSync(process.execPath, ["copilot_harness.cjs", process.execPath, ...(sdk ? [stubPath, sidecarPath] : [stubPath, "--prompt", "Hello"])], {
+    const result = spawnSync(process.execPath, ["copilot_harness.cjs", process.execPath, ...(sdk ? [stubPath, sidecarPath] : [stubPath, "--prompt", "Hello", ...cliArgs])], {
       cwd: path.dirname(require.resolve("./copilot_harness.cjs")),
       env,
       encoding: "utf8",
@@ -6029,10 +6037,18 @@ process.stdout.write("done\\n");`
     });
     return {
       result,
+      rootDir: dir,
       workspace,
       engineCwd,
       started: fs.existsSync(startedPath) ? JSON.parse(fs.readFileSync(startedPath, "utf8")) : null,
       records: readRecords(dir),
+      selectorRequests: fs.existsSync(selectorRequestsPath)
+        ? fs
+            .readFileSync(selectorRequestsPath, "utf8")
+            .trim()
+            .split("\n")
+            .map(line => JSON.parse(line))
+        : [],
       agentFile: name => fs.readFileSync(path.join(engineCwd, ".github/agents", name), "utf8"),
       personalAgentsDir: path.join(dir, "copilot-home", "agents"),
       gitStatus: () => require("child_process").execFileSync("git", ["status", "--porcelain"], { cwd: workspace, encoding: "utf8" }),
@@ -6043,6 +6059,168 @@ process.stdout.write("done\\n");`
     "haiku-whoami.agent.md": "---\nname: haiku-whoami\nmodel: claude-haiku-4.5\n---\nWho are you?\n",
     "mini54-whoami.agent.md": "---\nname: mini54-whoami\nmodel: gpt-5.4-mini\n---\nWho are you?\n",
   };
+
+  const selectorReflect = () => ({ ...recordedReflect(), model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot", "openai"] } });
+  const autoAgent = "---\nname: reviewer\nmodel: auto\n---\nReview the changes.\n";
+  const resolvedAgent = model => `---\n${JSON.stringify({ model, name: "reviewer" })}\n---\nReview the changes.\n`;
+  const selected = (model, effort, endpoint = "/chat/completions", provider = "copilot") => ({
+    status: "selected",
+    provider,
+    wire_model: model,
+    endpoint,
+    effort,
+    tier: "standard",
+    selection_source: "tier_fallback",
+  });
+
+  it("uses the CLI main tier selection before resolving an automatic child with the active session effort", async () => {
+    const run = await runHarness({
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "auto" },
+      inlineAgents: {
+        "reviewer.agent.md": autoAgent,
+        "inherit.agent.md": "---\nname: inherit\nmodel: inherited\n---\nInherit the model.\n",
+        "no-model.agent.md": "---\nname: no-model\n---\nUse the default model.\n",
+      },
+      selectorResponses: [selected("claude-sonnet-5.5", "medium"), selected("claude-haiku-5.5", "medium")],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.selectorRequests).toEqual([
+      expect.objectContaining({ provider: "copilot", endpoints: ["/responses", "/chat/completions"] }),
+      { provider: "copilot", endpoints: ["/chat/completions"], candidate_models: ["claude-*"], supported_efforts: ["medium"], effort_override: "medium", allow_no_effort: false },
+    ]);
+    expect(run.started.args).toEqual(expect.arrayContaining(["--reasoning-effort", "medium"]));
+    expect(run.started.wireApi).toBe("completions");
+    expect(run.started.personalAgents).toEqual({ "reviewer.agent.md": resolvedAgent("claude-haiku-5.5") });
+    expect(run.agentFile("reviewer.agent.md")).toBe(autoAgent);
+    const { writeUnifiedSession } = require("./unified_session.cjs");
+    writeUnifiedSession({ rootDir: run.rootDir });
+    const events = fs
+      .readFileSync(path.join(run.rootDir, "usage", "aw_session.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(events.filter(event => event.type === "model.resolution").map(event => event.data)).toEqual([
+      expect.objectContaining({ role: "main", resolved_model: "claude-sonnet-5.5" }),
+      { engine: "copilot", role: "reviewer", configured_model: "auto", resolved_model: "claude-haiku-5.5", provider: "copilot", status: "resolved", cause: null, effort: "medium", tier: "standard", selection_source: "tier_fallback" },
+    ]);
+  });
+
+  it.each([
+    ["claude-haiku-5.5", "medium", "auto"],
+    ["claude-haiku-4.5", null, "auto?effort=auto"],
+  ])("constrains unset CLI effort to its default or omission (%s)", async (model, effort, requested) => {
+    const run = await runHarness({
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      inlineAgents: { "reviewer.agent.md": autoAgent.replace("model: auto", `model: ${requested}`) },
+      selectorResponses: [selected(model, effort)],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.selectorRequests).toEqual([{ provider: "copilot", endpoints: ["/chat/completions"], candidate_models: ["claude-*"], supported_efforts: ["medium"] }]);
+    expect(run.started.args).not.toContain("--reasoning-effort");
+    expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent(model));
+    expect(run.records).toContainEqual(expect.objectContaining({ role: "reviewer", configured_model: requested, resolved_model: model, effort, selection_source: "tier_fallback" }));
+  });
+
+  it("reports an invalid native CLI effort flag before requesting a child selection", async () => {
+    const run = await runHarness({
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      cliArgs: ["--reasoning-effort", "auto"],
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+    });
+    expect(run.result.status).toBe(1);
+    expect(run.result.stderr).toContain("Unsupported Copilot CLI --reasoning-effort value 'auto'. Omit the flag to use the CLI default.");
+    expect(run.started).toBeNull();
+    expect(run.selectorRequests).toEqual([]);
+  });
+
+  it("keeps the configured provider and endpoint when the CLI main model family is unknown", async () => {
+    const reflect = selectorReflect();
+    Object.assign(
+      reflect.endpoints.find(endpoint => endpoint.provider === "openai"),
+      { configured: true, models: ["deployment-alias", "gpt-5.3-codex"] }
+    );
+    const run = await runHarness({
+      reflect,
+      env: { COPILOT_MODEL: "deployment-alias", GH_AW_LLM_PROVIDER: "openai", COPILOT_PROVIDER_WIRE_API: "responses" },
+      cliArgs: ["--reasoning-effort=low"],
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [selected("gpt-5.3-codex", "low", "/responses", "openai")],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.selectorRequests).toEqual([{ provider: "openai", endpoints: ["/responses"], supported_efforts: ["low"], effort_override: "low", allow_no_effort: false }]);
+    expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent("gpt-5.3-codex"));
+  });
+
+  it.each([
+    [undefined, "/chat/completions", "claude-haiku-5.5"],
+    ["responses", "/responses", "gpt-5.3-codex"],
+  ])("constrains the child to %s wire API inferred for the main invocation", async (wireApi, endpoint, child) => {
+    const reflect = selectorReflect();
+    const main = reflect.endpoints.find(endpoint => endpoint.provider === "copilot");
+    main.models.push("deployment-alias");
+    if (wireApi) main.routing_models.push({ model_id: "deployment-alias", supported_endpoints: [endpoint], candidate_metadata_complete: true });
+    const run = await runHarness({
+      reflect,
+      env: { COPILOT_MODEL: "deployment-alias" },
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [selected(child, "medium", endpoint)],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.started.wireApi).toBe(wireApi);
+    expect(run.selectorRequests).toEqual([{ provider: "copilot", endpoints: [endpoint], supported_efforts: ["medium"] }]);
+    expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent(child));
+  });
+
+  it("uses the compatibility alias when the configured provider does not support tier selection", async () => {
+    const run = await runHarness({
+      reflect: selectorReflect(),
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [{ status: "unsupported_provider", provider: "copilot" }],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.selectorRequests).toHaveLength(1);
+    expect(run.started.personalAgents["reviewer.agent.md"]).toBe(resolvedAgent("claude-sonnet-5.5"));
+    const record = run.records.find(record => record.role === "reviewer");
+    expect(record).toMatchObject({ status: "resolved", resolved_model: "claude-sonnet-5.5" });
+    expect(record).not.toHaveProperty("selection_source");
+  });
+
+  it.each([null, "high"])("rejects incompatible selected effort %s, failing startup only for a workflow-declared agent", async effort => {
+    const child = { "reviewer.agent.md": autoAgent };
+    const options = {
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      cliArgs: ["--reasoning-effort", "medium"],
+      selectorResponses: [selected("claude-haiku-5.5", effort)],
+    };
+    const repository = await runHarness({ ...options, agents: child });
+    expect(repository.result.status, repository.result.stderr).toBe(0);
+    expect(repository.started.personalAgents).toEqual({});
+    expect(repository.result.stderr).toContain("warning: repository agent 'reviewer'");
+    const declared = await runHarness({ ...options, inlineAgents: child });
+    expect(declared.result.status, declared.result.stderr).toBe(1);
+    expect(declared.started).toBeNull();
+    for (const run of [repository, declared]) {
+      expect(run.records).toContainEqual(expect.objectContaining({ role: "reviewer", status: "failed", cause: "no_eligible_candidate", selection_source: "tier_fallback" }));
+    }
+  });
+
+  it.each([false, true])("reserves the main role without overwriting its resolution (sdk=%s)", async sdk => {
+    const reserved = "---\nname: main\nmodel: auto\n---\nUse this custom role.\n";
+    const repoRun = await runHarness({ sdk, agents: { "main.agent.md": reserved }, reflect: selectorReflect() });
+    expect(repoRun.result.status, repoRun.result.stderr).toBe(0);
+    expect(repoRun.result.stderr).toMatch(/warning: repository agent 'main'.*reserved/);
+    expect(repoRun.selectorRequests).toEqual([]);
+    expect(repoRun.records).toEqual([expect.objectContaining({ role: "main", configured_model: "gpt-5.3-codex" })]);
+    const declared = await runHarness({ sdk, inlineAgents: { "main.agent.md": reserved.replace("model: auto\n", "") }, reflect: selectorReflect() });
+    expect(declared.result.status, declared.result.stderr).toBe(1);
+    expect(declared.result.stderr).toContain("sub-agent name 'main' is reserved");
+    expect(declared.started).toBeNull();
+    expect(declared.selectorRequests).toEqual([]);
+  });
 
   it.each([false, true])("case 3 end to end: a dead declared sub-agent model stops the harness before Copilot starts (sdk=%s)", async sdk => {
     const run = await runHarness({ sdk, inlineAgents: smokeAgents });

@@ -750,8 +750,9 @@ function loadModelAliasMap(options = {}) {
 
 /**
  * Append (or replace, per engine and role) one entry in agent/model-resolution.json.
- * Best effort: recording never changes the run outcome.
- * @param {{ engine: string, role: string, configured_model: string, resolved_model: string|null, provider: string|null, status: "resolved"|"exact"|"failed", cause: "model_unavailable"|"catalog_unavailable"|"unsupported_endpoint"|"no_eligible_candidate"|null, effort?: "none"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max"|null, tier?: "standard"|"premium"|"unclassified"|"lightweight"|"none"|null, selection_source?: "tier_fallback"|null }} record
+ * Best effort: recording never changes the run outcome. Effort and tier from
+ * external selectors are validated against the session vocabulary before writing.
+ * @param {{ engine: string, role: string, configured_model: string, resolved_model: string|null, provider: string|null, status: "resolved"|"exact"|"failed", cause: "model_unavailable"|"catalog_unavailable"|"unsupported_endpoint"|"no_eligible_candidate"|null, effort?: string|null, tier?: string|null, selection_source?: "tier_fallback"|null }} record
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {boolean}
  */
