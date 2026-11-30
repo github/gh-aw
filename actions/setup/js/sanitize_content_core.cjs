@@ -583,7 +583,7 @@ function sanitizeUrlDomains(s, allowed) {
   //    (backslashes are intentionally included so escaped-authority tricks are inspected)
   // 3. Allow optional path and query string (but not trailing commas/periods)
   // 4. Stop before another https:// URL in query params (using negative lookahead)
-  const httpsUrlRegex = /https:\/\/([^\s/?#<>"'`]+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
+  const httpsUrlRegex = /https:\/\/([^\s/?#]+)([/?#](?:(?!https:\/\/)[^\s,"'<>`])*)?/gi;
 
   /**
    * Shared domain-allowlist check and redaction logic.
