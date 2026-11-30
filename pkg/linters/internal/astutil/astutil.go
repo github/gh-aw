@@ -350,6 +350,24 @@ func IsPkgSelector(pass *analysis.Pass, sel *ast.SelectorExpr, pkgPath string) b
 	return pkgName.Imported().Path() == pkgPath
 }
 
+// IsContextWithCancelCall reports whether call is context.WithCancel,
+// context.WithTimeout, or context.WithDeadline.
+func IsContextWithCancelCall(pass *analysis.Pass, call *ast.CallExpr) bool {
+	sel, ok := UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	if !IsPkgSelector(pass, sel, "context") {
+		return false
+	}
+	switch sel.Sel.Name {
+	case "WithCancel", "WithTimeout", "WithDeadline":
+		return true
+	default:
+		return false
+	}
+}
+
 // FlipComparisonOp returns the comparison operator with left and right
 // operands swapped.
 func FlipComparisonOp(op token.Token) token.Token {

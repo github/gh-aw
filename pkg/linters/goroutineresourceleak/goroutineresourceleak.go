@@ -361,24 +361,6 @@ type channelUsage struct {
 	escaped  bool
 }
 
-// isContextWithCancelCall reports whether call is context.WithCancel,
-// context.WithTimeout, or context.WithDeadline.
-func isContextWithCancelCall(pass *analysis.Pass, call *ast.CallExpr) bool {
-	sel, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-	if !astutil.IsPkgSelector(pass, sel, "context") {
-		return false
-	}
-	switch sel.Sel.Name {
-	case "WithCancel", "WithTimeout", "WithDeadline":
-		return true
-	default:
-		return false
-	}
-}
-
 // isMutexType reports whether expr is a sync.Mutex or sync.RWMutex.
 func isMutexType(pass *analysis.Pass, expr ast.Expr) bool {
 	t := pass.TypesInfo.TypeOf(expr)
@@ -439,7 +421,7 @@ func contextCancelAcquisition(pass *analysis.Pass, stmt ast.Stmt) (types.Object,
 		break
 	}
 	call, ok := astutil.UnwrapParenExpr(rhs).(*ast.CallExpr)
-	if !ok || !isContextWithCancelCall(pass, call) {
+	if !ok || !astutil.IsContextWithCancelCall(pass, call) {
 		return nil, false
 	}
 	var cancelExpr ast.Expr
