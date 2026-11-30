@@ -100,7 +100,7 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | `containers` | Docker Hub, GitHub Container Registry, Quay, GCR, MCR |
 | `linux-distros` | Linux distribution and third-party package sources, including Launchpad PPAs, packagecloud, Snap, Google, and Microsoft repositories — explicit opt-in |
 | `playwright` | Playwright browser testing (see [Playwright Reference](/gh-aw/reference/playwright/)) |
-| `chrome` | Headless Chrome/Puppeteer (`*.google.com`, `*.googleapis.com`, `*.gvt1.com`) |
+| `chrome` | Chrome browser services (`accounts.google.com`, `www.google.com`, `safebrowsing.googleapis.com`, `optimizationguide-pa.googleapis.com`, `update.googleapis.com`, `*.gvt1.com`) |
 | `fonts` | Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) |
 | `terraform` | HashiCorp registry, apt/yum releases |
 | `bazel` | Bazel build system (`releases.bazel.build`, `bcr.bazel.build`) |
@@ -144,7 +144,9 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | JSON schema | `json-schema.org`, `json.schemastore.org` |
 | Stock Ubuntu archives and keyserver | `archive.ubuntu.com`, `security.ubuntu.com`, `keyserver.ubuntu.com`, `azure.archive.ubuntu.com` |
 
-Third-party package sources (`ppa.launchpad.net`, `packagecloud.io`, `api.snapcraft.io`, `packages.cloud.google.com`, `packages.microsoft.com`) require the explicit `linux-distros` opt-in (`allowed: [defaults, linux-distros]`) or individual entries. `www.googleapis.com` is not in `defaults`; allow it explicitly or opt into an ecosystem that includes it, such as `chrome`.
+Third-party package sources (`ppa.launchpad.net`, `packagecloud.io`, `api.snapcraft.io`, `packages.cloud.google.com`, `packages.microsoft.com`) require the explicit `linux-distros` opt-in (`allowed: [defaults, linux-distros]`) or individual entries. `www.googleapis.com` is not in `defaults` or `chrome`; allow it explicitly if needed.
+
+The `chrome` set no longer includes `*.google.com` or `*.googleapis.com`. After updating gh-aw, add any other required hosts explicitly to `network.allowed` and recompile the workflow. For direct Gemini API access, add `gemini-vendor`; for Google package repositories, add the relevant ecosystem such as `node`, `go`, `dart`, `java`, or `linux-distros`. Puppeteer's Chrome for Testing download uses `storage.googleapis.com`, which is available via `node` or an explicit host entry. AWF grants the entire host and its subdomains, not just the browser download path.
 
 ## Engine Domain Sets
 

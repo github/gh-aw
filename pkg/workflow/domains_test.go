@@ -48,7 +48,7 @@ func TestGetDomainEcosystem(t *testing.T) {
 			expected: "containers",
 		},
 
-		// Fonts ecosystem (takes priority over chrome for fonts.googleapis.com)
+		// Fonts ecosystem
 		{
 			name:     "fonts ecosystem - fonts.googleapis.com",
 			domain:   "fonts.googleapis.com",
@@ -91,7 +91,7 @@ func TestGetDomainEcosystem(t *testing.T) {
 			domain:   "redirector.gvt1.com",
 			expected: "chrome",
 		},
-		// Java ecosystem takes priority over chrome for its Google domains
+		// Java ecosystem
 		{
 			name:     "java ecosystem - maven.google.com (not chrome)",
 			domain:   "maven.google.com",
@@ -102,16 +102,16 @@ func TestGetDomainEcosystem(t *testing.T) {
 			domain:   "dl.google.com",
 			expected: "java",
 		},
-		// Linux package repositories take priority over chrome for packages.cloud.google.com
+		// Linux package repositories
 		{
 			name:     "linux-distros ecosystem - packages.cloud.google.com (not chrome)",
 			domain:   "packages.cloud.google.com",
 			expected: "linux-distros",
 		},
 		{
-			name:     "chrome ecosystem - www.googleapis.com (not defaults)",
+			name:     "unclassified Google API host",
 			domain:   "www.googleapis.com",
-			expected: "chrome",
+			expected: "",
 		},
 
 		// Deno ecosystem
@@ -721,9 +721,10 @@ func TestGetAllowedDomains_VariousCombinations(t *testing.T) {
 			expectContains: []string{"fonts.googleapis.com", "fonts.gstatic.com"},
 		},
 		{
-			name:           "chrome ecosystem",
-			allowed:        []string{"chrome"},
-			expectContains: []string{"*.google.com", "*.googleapis.com", "*.gvt1.com"},
+			name:              "chrome ecosystem",
+			allowed:           []string{"chrome"},
+			expectContains:    []string{"accounts.google.com", "www.google.com", "safebrowsing.googleapis.com", "optimizationguide-pa.googleapis.com", "update.googleapis.com", "*.gvt1.com"},
+			expectNotContains: []string{"*.google.com", "*.googleapis.com"},
 		},
 		{
 			name:           "deno ecosystem",
