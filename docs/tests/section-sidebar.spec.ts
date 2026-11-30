@@ -30,6 +30,26 @@ function sidebarGroup(page: Page, label: string) {
   });
 }
 
+test("network documentation links to runner proxy settings", async ({ page }) => {
+  const proxyRoute = "/gh-aw/reference/self-hosted-runners/#runner-http-proxy-settings";
+  await page.goto("/gh-aw/");
+  await page.locator(".site-header").getByRole("link", { name: "Docs", exact: true }).click();
+  const reference = sidebarGroup(page, "Reference");
+  await reference.getByRole("button", { name: "More...", exact: true }).click();
+  await reference.getByRole("link", { name: "Sandbox (Network Access)", exact: true }).click();
+  const proxyLink = page.locator(".sl-markdown-content").getByRole("link", { name: "runner HTTP proxy settings", exact: true });
+  await expect(proxyLink).toHaveAttribute("href", proxyRoute);
+  await proxyLink.click();
+  await expect(page).toHaveURL(new RegExp(`${proxyRoute}$`));
+  await expect(page.locator("#runner-http-proxy-settings")).toBeVisible();
+
+  await page.goto("/gh-aw/guides/network-configuration/");
+  const guideLink = page.locator(".sl-markdown-content").getByRole("link", { name: "Runner HTTP proxy settings", exact: true });
+  await expect(guideLink).toHaveAttribute("href", proxyRoute);
+  await guideLink.click();
+  await expect(page.locator("#runner-http-proxy-settings")).toBeVisible();
+});
+
 test("specification links show only their titles in the desktop sidebar and mobile menu", async ({ page }) => {
   const specRoute = "/gh-aw/specs/unified-agent-session-specification/";
   await page.goto("/gh-aw/introduction/overview/");
