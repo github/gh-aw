@@ -131,6 +131,7 @@ The `cli` package is intentionally large and command-oriented. The tables below 
 |----------|-----------|-------------|
 | `NewAddCommand` | `func NewAddCommand(validateEngine func(string) error) *cobra.Command` | Constructs the `gh aw add` command. |
 | `NewAdvisoryCommand` | `func NewAdvisoryCommand() *cobra.Command` | Constructs the experimental local security advisory handoff commands. |
+| `NewParseCommand` | `func NewParseCommand() *cobra.Command` | Constructs the local, parse-only frontmatter JSON command. |
 | `AddWorkflows` | `func AddWorkflows(ctx context.Context, workflows []string, opts AddOptions) (*AddWorkflowsResult, error)` | Resolves and installs one or more workflows. |
 | `AddResolvedWorkflows` | `func AddResolvedWorkflows(ctx context.Context, workflowStrings []string, resolved *ResolvedWorkflows, opts AddOptions) (*AddWorkflowsResult, error)` | Installs workflows from a pre-resolved batch. |
 | `ResolveWorkflows` | `func ResolveWorkflows(ctx context.Context, workflows []string, verbose bool) (*ResolvedWorkflows, error)` | Parses workflow specs and fetches their source content. |
@@ -194,7 +195,6 @@ The `cli` package is intentionally large and command-oriented. The tables below 
 | `CheckAndPrepareDockerImagesWithDetachedDownloads` | `func(ctx context.Context, opts DockerImagesOptions) error` | Checks requested scanner images and starts bounded downloads where needed. |
 | `DryRunRequiredBoolFlags` | `func() []string` | Lists development-compile checks that cannot be disabled. |
 | `NewSkillCommand` | `func() *cobra.Command` | Constructs the skill command. |
-| `NewWorkCommandWithNativeDeliveryHost` | `func(host *workqueue.NativeDeliveryHost) *cobra.Command` | Constructs the protected native work command using a host-supplied delivery boundary. |
 | `NewConnectorsCommand` | `func() *cobra.Command` | Constructs commands for validating and inspecting connector definitions and hosting frozen plans. |
 | `NewConnectorCommand` | `func() *cobra.Command` | Constructs the id-first setup and local-test interface for AW Markdown connectors. |
 | `NewValueCommand` | `func() *cobra.Command` | Constructs the longitudinal value report command. |

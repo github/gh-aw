@@ -46,6 +46,7 @@ The package is designed to adapt to the execution environment. Native builds det
 | `FormatFileSize` | `func FormatFileSize(size int64) string` | Formats byte counts into human-readable sizes. |
 | `FormatInfoMessage` | `func FormatInfoMessage(message string) string` | Formats an informational message with an `i` prefix. |
 | `FormatInfoMessageStderr` | `func FormatInfoMessageStderr(message string) string` | Formats an informational message for stderr styling. |
+| `FormatLightRule` | `func FormatLightRule(width int) string` | Returns a plain table separator of the requested width. |
 | `FormatListHeader` | `func FormatListHeader(header string) string` | Formats a list header in WASM builds. |
 | `FormatListItem` | `func FormatListItem(item string) string` | Formats a bullet list item. |
 | `FormatListItemStderr` | `func FormatListItemStderr(item string) string` | Formats a bullet list item for stderr styling. |
@@ -54,6 +55,7 @@ The package is designed to adapt to the execution environment. Native builds det
 | `FormatProgressMessage` | `func FormatProgressMessage(message string) string` | Formats a progress/activity message with a `▸` prefix. |
 | `FormatProgressMessageStderr` | `func FormatProgressMessageStderr(message string) string` | Formats a progress/activity message for stderr styling. |
 | `FormatPromptMessage` | `func FormatPromptMessage(message string) string` | Formats a prompt message with a `?` prefix. |
+| `FormatRule` | `func FormatRule(width int) string` | Returns a plain section rule of the requested width. |
 | `FormatSectionHeader` | `func FormatSectionHeader(header string) string` | Formats a section header. |
 | `FormatSectionHeaderStderr` | `func FormatSectionHeaderStderr(header string) string` | Formats a section header for stderr styling. |
 | `FormatSuccessMessage` | `func FormatSuccessMessage(message string) string` | Formats a success message with a checkmark prefix. |
@@ -112,6 +114,7 @@ The package is designed to adapt to the execution environment. Native builds det
 | `ToRelativePath` | `func ToRelativePath(path string) string` | Converts an absolute path to a cwd-relative display path when possible. |
 | `FormatCommandMessageStdout` | `func FormatCommandMessageStdout(command string) string` | Formats a command execution message using stdout terminal and color settings. |
 | `FormatErrorStdout` | `func FormatErrorStdout(err CompilerError) string` | Formats a `CompilerError` using stdout terminal and color settings. |
+| `FormatErrorMessageStdout` | `func FormatErrorMessageStdout(message string) string` | Formats a simple error message using stdout styling. |
 | `FormatListItemStdout` | `func FormatListItemStdout(item string) string` | Formats a list item using stdout terminal and color settings. |
 | `FormatProgressMessageStdout` | `func FormatProgressMessageStdout(message string) string` | Formats a progress message using stdout terminal and color settings. |
 | `FormatPromptMessageStdout` | `func FormatPromptMessageStdout(message string) string` | Formats a prompt message using stdout terminal and color settings. |
