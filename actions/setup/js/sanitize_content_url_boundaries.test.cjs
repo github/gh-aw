@@ -231,7 +231,7 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
       for (const prefix of ["https://", "//"]) {
         for (const host of ["github.com(foo).outside.invalid", "github.com,cdn.outside.invalid", "github.com`cdn.outside.invalid", "github.com'cdn.outside.invalid"]) {
           const url = `${prefix}${host}/pixel?value=fixture`;
-          for (const wrap of [text => `<img src="${text}">`, text => `![Image](${text})`]) {
+          for (const wrap of [text => text, text => `<img src="${text}">`, text => `![Image](${text})`]) {
             const output = sanitize(wrap(url));
             expect(output).not.toContain(prefix);
             expect(output).not.toContain("value=fixture");

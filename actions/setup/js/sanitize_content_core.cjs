@@ -350,7 +350,7 @@ function boundMarkdownDestination(match, offset, text, extend = false) {
       if (extend) {
         const angleEnd = text[offset - 1] === "<" ? text.indexOf(">", offset) : -1;
         const destination = text.slice(offset, angleEnd >= offset && angleEnd < i ? angleEnd : i);
-        return angleEnd >= offset ? destination : destination.match(/^\S*/)[0];
+        return angleEnd >= offset ? destination : destination.match(/^\S*/)?.[0] || "";
       }
       return match.slice(0, Math.max(0, Math.min(match.length, i - offset)));
     }
@@ -629,7 +629,7 @@ function sanitizeUrlDomains(s, allowed) {
   //    Userinfo is stripped above; backslashes remain for fail-closed validation.
   // 3. Allow optional path and query string (but not trailing commas/periods)
   // 4. Stop before another https:// URL in query params (using negative lookahead)
-  const domainAuthority = "(?:(?![a-z][a-z0-9+.-]{0,30}://|,(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})(?:\\[[a-f0-9:.]+\\]|[^\\s/?#\\[\\]<>\"'`]))+";
+  const domainAuthority = "(?:(?![a-z][a-z0-9+.-]{0,30}://|,(?:[a-z][a-z0-9+.-]{0,30}:)?[/\\\\]{2})(?:\\[[a-f0-9:.]+\\]|[^\\s/?#\\[\\]<>]))+";
   // eslint-disable-next-line gh-aw-custom/require-escaped-regexp-interpolation -- domainAuthority is a fixed regular-expression fragment.
   const httpsUrlRegex = new RegExp(`https://(${domainAuthority})([/?#](?:(?!https://)[^\\s,"'<>\`])*)?`, "gi");
 
