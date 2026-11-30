@@ -20,6 +20,7 @@ func resolveEffectiveModelAttribution(runDir string, info *AwInfo, routing *Mode
 	return resolveEffectiveModelAttributionWithSession(info, sessionRouting, found, routing, usage)
 }
 
+//nolint:largefunc // Keep the existing attribution precedence together during the file split.
 func resolveEffectiveModelAttributionWithSession(info *AwInfo, sessionRouting *sessionModelRoutingAttribution, foundSession bool, routing *ModelRoutingSummary, usage *TokenUsageSummary) effectiveModelAttribution {
 	var result effectiveModelAttribution
 	info, mainResolution := mergeSessionModelRouting(info, sessionRouting, foundSession)

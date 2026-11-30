@@ -32,6 +32,7 @@ func applyAwInfoModelRoutingInfo(routing *ModelRoutingSummary, awInfo *AwInfo) *
 	return routing
 }
 
+//nolint:largefunc // Preserve the existing source precedence during the file split.
 func applySessionModelRouting(summary *ModelRoutingSummary, session *sessionModelRoutingAttribution) {
 	if summary == nil || session == nil {
 		return
@@ -108,6 +109,7 @@ func applySessionModelRouting(summary *ModelRoutingSummary, session *sessionMode
 	}
 }
 
+//nolint:largefunc // Keep explicit clearing distinct from legacy backfill.
 func applySessionFirewallSelection(summary *ModelRoutingSummary, sel *sessionFirewallModelRoutingSelection) {
 	if summary.Status == "" || summary.Status == "not_routed" {
 		summary.Status = "selected"
