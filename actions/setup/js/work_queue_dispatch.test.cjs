@@ -11,6 +11,8 @@ const { replayTransactionLog } = require("./work_queue_replay.cjs");
 const { main, dispatchQueueIntent, launchDispatch, refreshObservations } = require("./work_queue_dispatch.cjs");
 const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
 const { continuationChild } = require("./work_queue_graph.cjs");
+const { main: activateWorker } = require("./write_work_queue_snapshot.cjs");
+const { workerContext } = require("./work_queue_worker.test_helpers.cjs");
 
 const DISPATCHER_REF = "owner/repo/.github/workflows/dispatcher.lock.yml@refs/heads/main";
 const WORKER_REF = "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main";
@@ -32,6 +34,43 @@ function dispatchClient(createWorkflowDispatch = undefined, actions = h.fakeActi
 }
 
 const dispatcherContext = { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {}, ref: "refs/heads/main" };
+
+/**
+ * A dispatch client over the queue fake's own Actions API whose reads of `hiddenRunId` return
+ * 404 the first `hiddenReads` times, as for a run GitHub created but does not show yet.
+ */
+function lateRunClient(fake, hiddenRunId, hiddenReads) {
+  const fixture = fake.githubClient.rest.actions;
+  let hidden = hiddenReads;
+  const createWorkflowDispatch = vi.fn(input => fixture.createWorkflowDispatch(input));
+  const getWorkflowRun = vi.fn(async input => {
+    if (String(input.run_id) === hiddenRunId && hidden > 0) {
+      hidden--;
+      throw Object.assign(new Error("Not Found"), { status: 404 });
+    }
+    return fixture.getWorkflowRun(input);
+  });
+  return { rest: { actions: { createWorkflowDispatch, getWorkflowRun } } };
+}
+
+/** Run `operation` under fake timers, advancing them until it settles. */
+async function withFakeTimers(operation) {
+  vi.useFakeTimers();
+  try {
+    let settled = false;
+    const outcome = operation().then(
+      value => ({ value }),
+      error => ({ error })
+    );
+    outcome.finally(() => (settled = true));
+    while (!settled) await vi.advanceTimersByTimeAsync(500);
+    const { value, error } = await outcome;
+    if (error) throw error;
+    return value;
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 let directory;
 let intentPath;
@@ -65,19 +104,22 @@ function stateOf(fake) {
 }
 
 describe("dispatcher controls", () => {
-  it("claims and launches one worker per Dispatch up to the pool concurrency", async () => {
+  it("claims and launches one worker per Dispatch up to the pool concurrency, recording a run the Actions API shows only after a 404", async () => {
     const works = ["a", "b", "c", "d"].map(key => h.work(key));
     const fake = h.fakeQueueGitHub(h.ledgerText(h.submit([], works)));
-    const actions = h.fakeActions();
-    const post = vi.spyOn(actions.actions, "createWorkflowDispatch");
+    // Same Actions API as the ledger fake; the first read of the third run is a 404.
+    const client = lateRunClient(fake, "202", 1);
+    const post = client.rest.actions.createWorkflowDispatch;
     const core = fakeCore();
     stage({ intent_id: "dispatch", kind: "dispatch_next", parameters: { pool: "default", max_claims: 4, max_dispatches: 4 } });
-    const result = await main({ githubClient: fake.githubClient, dispatchClient: dispatchClient(undefined, actions), context: dispatcherContext, core, policy: policy(), config: CONFIG, intentPath, maxDispatches: 4 });
+    const result = await withFakeTimers(() => main({ githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core, policy: policy(), config: CONFIG, intentPath, maxDispatches: 4 }));
 
     expect(result.success).toBe(true);
     expect(result.receipts).toHaveLength(1);
     expect(result.receipts[0].dispatches).toBe(3);
-    expect(result.receipts[0].launches.map(launch => launch.state)).toEqual(["started", "started", "started"]);
+    const { launches } = result.receipts[0];
+    expect(launches.map(launch => launch.state)).toEqual(["started", "started", "started"]);
+    expect(new Set(launches.map(launch => launch.dispatch_id)).size).toBe(3);
     expect(result.remaining_dispatches).toBe(1);
     expect(core.setFailed).not.toHaveBeenCalled();
     expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 4, success: true, status: "committed" });
@@ -86,10 +128,24 @@ describe("dispatcher controls", () => {
       expect(parameters).toMatchObject({ owner: "owner", repo: "repo", workflow_id: "worker.lock.yml", ref: "refs/heads/main" });
       expect(Object.keys(JSON.parse(parameters.inputs.work_queue_assignment))).toEqual(["version", "dispatch_id"]);
     }
-    const state = stateOf(fake);
+    expect(client.rest.actions.getWorkflowRun.mock.calls.map(([parameters]) => parameters.run_id)).toEqual([200, 201, 202, 202]);
+    let state = stateOf(fake);
     // Each Dispatch records the exact run its POST created and that run's revision.
     expect([...state.dispatches.values()].map(dispatch => [dispatch.state, dispatch.launch])).toEqual(["200", "201", "202"].map(run_id => ["started", { run_id, revision: h.WORKER_REVISION }]));
     expect(works.map(node => state.works.get(node.work_id).state)).toEqual(["claimed", "claimed", "claimed", "available"]);
+    // The Claim behind run 202 stays open with no attempt consumed.
+    const third = [...state.dispatches.values()].find(dispatch => dispatch.launch.run_id === "202");
+    const thirdWork = state.claims.get(third.claims[0]).work_id;
+    expect(state.works.get(thirdWork)).toMatchObject({ state: "claimed", attempts: 0 });
+
+    // Run 202 activates against the same ledger and binds that Claim.
+    process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
+    const workerCore = fakeCore();
+    const snapshot = await activateWorker({ githubClient: fake.githubClient, context: workerContext(third.dispatch_id, "202", 1), core: workerCore, role: "worker", snapshotPath: path.join(directory, "snapshot.json") });
+    expect(snapshot.worker).toMatchObject({ dispatch_id: third.dispatch_id, claims: [expect.objectContaining({ work_id: thirdWork })] });
+    expect(workerCore.setOutput).toHaveBeenCalledWith("work_queue_assignment_settled", "false");
+    state = stateOf(fake);
+    expect(state.dispatches.get(third.dispatch_id)).toMatchObject({ state: "bound", run: { run_id: "202", run_attempt: 1 } });
   });
 
   it.each([
@@ -225,6 +281,33 @@ describe("dispatcher controls", () => {
     expect(state.works.get(node.work_id)).toMatchObject({ state: "available", attempts: 1 });
     expect(state.dispatches.get(receipt.launches[0].dispatch_id).state).toBe("closed");
     expect(state.claims.get(state.dispatches.get(receipt.launches[0].dispatch_id).claims[0]).cancellation_reason).toBe("launch_failed");
+  });
+
+  it("releases a Dispatch whose created run stays unreadable and returns its Work to the pool", async () => {
+    const node = h.work("a");
+    const fake = h.fakeQueueGitHub(h.ledgerText(h.submit([], [node])));
+    const client = lateRunClient(fake, "200", Infinity);
+    const receipt = await withFakeTimers(() =>
+      dispatchQueueIntent({
+        githubClient: fake.githubClient,
+        dispatchClient: client,
+        context: dispatcherContext,
+        core: fakeCore(),
+        policy: policy(),
+        config: CONFIG,
+        remainingDispatches: 1,
+        message: { intent_id: "dispatch", pool: "default", max_claims: 1, max_dispatches: 1 },
+      })
+    );
+
+    expect(client.rest.actions.createWorkflowDispatch).toHaveBeenCalledTimes(1);
+    expect(client.rest.actions.getWorkflowRun.mock.calls.map(([parameters]) => parameters.run_id)).toEqual([200, 200, 200]);
+    expect(receipt.launches).toEqual([{ dispatch_id: expect.stringMatching(/^d_/), state: "launch_failed", reason: "unverified" }]);
+    const state = stateOf(fake);
+    const dispatch = state.dispatches.get(receipt.launches[0].dispatch_id);
+    expect(dispatch).toMatchObject({ state: "closed", launch: null, run: null });
+    expect(state.claims.get(dispatch.claims[0]).cancellation_reason).toBe("launch_failed");
+    expect(state.works.get(node.work_id)).toMatchObject({ state: "available", attempts: 1 });
   });
 
   it("records a ready Observation for an external edge and claims the unblocked Work", async () => {

@@ -298,6 +298,8 @@ If `/tmp/gh-aw/agent/test-prefetch-unavailable.txt` exists, read its reason and 
 
 Read `/tmp/gh-aw/agent/pr-meta.json`, `test-files.txt`, `test-diff.txt` (maximum 40 KB), `diff-numstat.txt`, `go-new-test-funcs.txt`, `go-modified-test-funcs.txt`, `js-new-test-funcs.txt`, `js-changed-test-files.txt`, `go-testmain-funcs.txt`, `go-goleak-entries.txt`, `missing-build-tags.txt`, `go-test-stats.txt`, and `js-test-stats.txt` from `/tmp/gh-aw/agent/`.
 
+Read these known paths directly with the declared `cat` or `grep` tools; do not list the cache directory or use undeclared shell utilities. The prefetch files are authoritative for PR files and head SHA, so do not re-fetch them with `gh pr view` or `gh pr diff`.
+
 Review only added or modified Go (`*_test.go`) and JavaScript (`*.test.cjs`, `*.test.js`) behavioral tests; note other languages without scoring. Use extracted signatures and stats as a guide, then read full test bodies in the diff. If no supported Go/JS test files changed, or only unsupported-language tests changed, call `noop` with the specific scope reason. If supported files changed but no behavioral tests changed, apply the infrastructure-only rule below; otherwise use `noop` only when there is no hard violation.
 
 ### Step 2: Review changed tests

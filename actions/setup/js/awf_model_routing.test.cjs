@@ -258,6 +258,9 @@ describe("AWF POST /select-model tier selector core", () => {
     expect(parseAutomaticModelSelector("openai/auto", { engineProvider: "openai" })).toEqual({ configuredModel: "openai/auto", providerPrefix: "openai", effortOverride: null });
     expect(parseAutomaticModelSelector("cursor/auto", { engineProvider: "copilot" })).toBeNull();
     expect(parseAutomaticModelSelector("gpt-5.6-luna")).toBeNull();
+    // Detection and sub-agent callers disable empty-model automatic selection.
+    expect(parseAutomaticModelSelector("", { allowEmpty: false })).toBeNull();
+    expect(parseAutomaticModelSelector("auto", { allowEmpty: false })).toEqual({ configuredModel: "auto", providerPrefix: "", effortOverride: null });
     // Authored "" default alias blocks automatic empty-model selection.
     expect(parseAutomaticModelSelector("", { aliasMap: { "": ["copilot/gpt-5.6-luna"] } })).toBeNull();
     // Workflow-defined models.auto shadows built-in auto.
@@ -309,14 +312,50 @@ describe("AWF POST /select-model tier selector core", () => {
     expect(hasAWFModelRecovery({}, "copilot", {})).toBe(false);
   });
 
-  it("gates main-agent selector strictly to agent phase, sandboxed AWF, and enabled model catalog", () => {
+  it("gates selector strictly to agent/detection phases, sandboxed AWF, and enabled model catalog", () => {
     const reflect = { model_selector: { endpoint: "/select-model", method: "POST" } };
     expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1" })).toBe(true);
     expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "agent" })).toBe(true);
-    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection" })).toBe(false);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection" })).toBe(true);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "DETECTION" })).toBe(true);
     expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "evals" })).toBe(false);
+    expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "detection", GH_AW_MODEL_CATALOG: "false" })).toBe(false);
     expect(canUseAWFMainModelSelector(reflect, { AWF_REFLECT_ENABLED: "1", GH_AW_MODEL_CATALOG: "false" })).toBe(false);
     expect(canUseAWFMainModelSelector(reflect, {})).toBe(false);
+  });
+
+  it("logs role=detection and keeps agent/model-resolution.json untouched during detection phase", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-detection-"));
+    try {
+      const selectorReflect = { model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] } };
+      const logs = [];
+      const selected = await selectModelFromAWF({
+        engine: "copilot",
+        provider: "github",
+        configuredModel: "auto",
+        reflectData: selectorReflect,
+        env: { GH_AW_PHASE: "detection", GH_AW_TMP_DIR: tmpDir },
+        logger: msg => logs.push(msg),
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            status: "selected",
+            provider: "copilot",
+            wire_model: "gpt-6-sol",
+            endpoint: "/responses",
+            effort: "medium",
+            tier: "standard",
+            selection_source: "tier_fallback",
+          }),
+        }),
+      });
+      expect(selected.status).toBe("selected");
+      expect(logs.join("\n")).toContain("role=detection");
+      expect(fs.existsSync(path.join(tmpDir, "agent", "model-resolution.json"))).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it("handles selected, unsupported_provider, catalog_unavailable, and terminal no_eligible_candidate", async () => {

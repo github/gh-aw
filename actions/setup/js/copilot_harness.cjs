@@ -713,7 +713,7 @@ async function applyCopilotTierSelector(options) {
   const awfConfig = loadAwfConfigData();
   const aliasMap = awfConfig?.apiProxy?.models ?? loadModelAliasMap({ reflectData: options.awfReflectData, env });
   const selectorProvider = resolveCopilotSelectorProvider({ copilotSDKMode: options.copilotSDKMode, reflectData: options.awfReflectData, env });
-  const autoMatch = parseAutomaticModelSelector(options.configuredModel, { aliasMap, engineProvider: selectorProvider });
+  const autoMatch = parseAutomaticModelSelector(options.configuredModel, { aliasMap, engineProvider: selectorProvider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
   if (!autoMatch) {
     return { selected: false, args: options.args };
   }

@@ -4,11 +4,15 @@ const log = require("./work_queue_logging.cjs").createWorkQueueLogger("native");
 const { posix } = require("node:path");
 
 const { dispatchWorkflow } = require("./dispatch_workflow_transport.cjs");
+const { getErrorStatus } = require("./error_helpers.cjs");
+const { sleep } = require("./error_recovery.cjs");
 const { queueError } = require("./work_queue_codec.cjs");
 const { LAUNCH_REVISION } = require("./work_queue_replay.cjs");
 
 const API_VERSION = "2026-03-10";
 const LAUNCH_UNVERIFIED = "work_queue_launch_unverified";
+/** Waits before re-reading a just-created run that the Actions API does not show yet (HTTP 404). */
+const LAUNCH_READ_RETRY_DELAYS_MS = [1000, 2000];
 
 function nativeId(value, name = "native ID") {
   if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
@@ -75,6 +79,8 @@ function verifyLaunchedRun(run, { owner, repo, run_id, workflow, revision = unde
  * Dispatcher-side launch evidence for an accepted POST: the run GitHub reported creating,
  * read back and verified as a workflow_dispatch run of the launched workflow. Without a
  * run ID (e.g. return_run_details unsupported) or a verified read there is no evidence.
+ * A just-created run may not be readable yet, so only a 404 on that run's own read is
+ * retried, after each of LAUNCH_READ_RETRY_DELAYS_MS; no other run is ever read.
  * @param {any} githubClient
  * @param {{owner: string, repo: string, workflow: string}} destination
  * @param {any} response the createWorkflowDispatch response
@@ -87,14 +93,23 @@ async function launchedRunEvidence(githubClient, { owner, repo, workflow }, resp
   } catch {
     throw queueError(LAUNCH_UNVERIFIED, "the launch response did not identify the created run");
   }
+  const target = { owner, repo, run_id: runId };
   let run;
-  try {
-    run = await readWorkflowRun(githubClient, { owner, repo, run_id: runId });
-  } catch (error) {
-    log.failure("launch.run.read_failed", error, true);
-    throw queueError(LAUNCH_UNVERIFIED, "the launched run could not be read back");
+  for (let retry = 0; ; retry++) {
+    try {
+      run = await readWorkflowRun(githubClient, target);
+      break;
+    } catch (error) {
+      if (getErrorStatus(error) !== 404 || retry >= LAUNCH_READ_RETRY_DELAYS_MS.length) {
+        log.failure("launch.run.read_failed", error, true);
+        throw queueError(LAUNCH_UNVERIFIED, "the launched run could not be read back");
+      }
+      const delay = LAUNCH_READ_RETRY_DELAYS_MS[retry];
+      log.diagnostic("launch.run.read_retry", { http_status: 404, retry: retry + 1, delay_ms: delay });
+      await sleep(delay);
+    }
   }
-  return { run_id: runId, revision: verifyLaunchedRun(run, { owner, repo, run_id: runId, workflow }) };
+  return { run_id: runId, revision: verifyLaunchedRun(run, { ...target, workflow }) };
 }
 
 /**
