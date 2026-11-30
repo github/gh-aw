@@ -131,14 +131,11 @@ engine:
       const installDir = mkdtempSync(join(tmpdir(), "cursor-agent-"));
       const workspace = process.env.GITHUB_WORKSPACE;
       const stagedArchive = workspace ? join(workspace, ".gh-aw-engine-cache", "cursor", "cursor-agent.tar.gz") : "";
-      const version = "2026.10.14-941492e";
       const releases = {
         x64: {
-          arch: "x64",
           checksum: "6f6bf39dd2df29dcd38643cdfab0155ce71699953889f732deec123f6562bb2d",
         },
         arm64: {
-          arch: "arm64",
           checksum: "cbba40d90d7f699874e133a5c15bf3854cee006565bd3bb00a6c79b49d62b0d0",
         },
       };

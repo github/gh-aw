@@ -163,11 +163,9 @@ engine:
       const started = Date.now();
       const releases = {
         x64: {
-          arch: "x86_64",
           checksum: "22eef4c19c42782316b0e24cdd3399024760eec9056b4298751cb99f33795ace",
         },
         arm64: {
-          arch: "aarch64",
           checksum: "cf3fc7681cca9677e18c0d22371fe60d7921ca73ea9d751d78f9cb470c0dce6d",
         },
       };
