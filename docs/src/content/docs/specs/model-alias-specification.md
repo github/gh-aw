@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.11.0\
+**Version**: 1.12.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -1125,6 +1125,11 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.12.0 (Draft)
+
+- **Added**: §6.1 and §8.8 rule 5 define gated automatic tier selection for workflow-declared Codex sub-agents, including provider, endpoint, supported-effort, explicit-effort, generated-role, provenance, inheritance, and compatibility-path requirements.
+- **Added**: Conformance tests T-MAF-068 through T-MAF-070 and the corresponding compliance checklist entry for Codex sub-agent automatic selection and applied provenance.
 
 ### Version 1.11.0 (Draft)
 
