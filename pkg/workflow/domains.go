@@ -604,7 +604,8 @@ func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *Netw
 }
 
 // resolveEngineNetworkDomains resolves the default domain list declared by an engine
-// definition's behaviors.network block. The declared defaults are always included; the
+// definition's behaviors.network block. The declared defaults are always included; entries
+// that name ecosystem sets expand to those domains, while all other entries are literal hosts.
 // provider-specific API domain is appended based on the model's "provider/" prefix
 // (falling back to network.default-provider when the model carries no prefix).
 // Returns an error if the model string is malformed (e.g. a leading slash).
@@ -620,7 +621,13 @@ func resolveEngineNetworkDomains(network *EngineNetworkDefinition, model string)
 		provider = network.DefaultProvider
 	}
 	domains := make([]string, 0, typeutil.SafeAllocationCapacity(len(network.Defaults), 1))
-	domains = append(domains, network.Defaults...)
+	for _, domain := range network.Defaults {
+		if ecosystemDomains := getEcosystemDomains(domain); len(ecosystemDomains) > 0 {
+			domains = append(domains, ecosystemDomains...)
+			continue
+		}
+		domains = append(domains, domain)
+	}
 	if domain, ok := network.ProviderDomains[provider]; ok {
 		domains = append(domains, domain)
 	}

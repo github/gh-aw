@@ -47,11 +47,20 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 	}
 	domains := domainSet(t, engine.allowedDomains(data))
 	for _, host := range []string{
-		"runtime.us-east-1.kiro.dev", "management.us-east-1.kiro.dev",
-		"prod.download.cli.kiro.dev", "cognito-identity.us-east-1.amazonaws.com",
-		"codewhisperer.us-east-1.amazonaws.com", "q.us-east-1.amazonaws.com",
+		"host.docker.internal", "github.com", "api.github.com",
+		"raw.githubusercontent.com", "objects.githubusercontent.com",
 	} {
 		assert.Contains(t, domains, host)
+	}
+	vendorDomains := []string{
+		"runtime.us-east-1.kiro.dev", "management.us-east-1.kiro.dev",
+		"cognito-identity.us-east-1.amazonaws.com",
+		"codewhisperer.us-east-1.amazonaws.com", "q.us-east-1.amazonaws.com",
+	}
+	for _, host := range append(vendorDomains, "prod.download.cli.kiro.dev") {
+		for rule := range domains {
+			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow vendor host %q by default", rule, host)
+		}
 	}
 	telemetry := []string{
 		"client-telemetry.us-east-1.amazonaws.com", "prod.us-east-1.telemetry.kiro.aws.dev",
@@ -61,10 +70,43 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow optional host %q", rule, host)
 		}
 	}
-	data.NetworkPermissions.Allowed = telemetry
+	data.NetworkPermissions.Allowed = []string{"kiro-vendor"}
 	optedIn := domainSet(t, engine.allowedDomains(data))
+	for _, host := range vendorDomains {
+		assert.Contains(t, optedIn, host, "vendor API hosts must remain available through explicit opt-in")
+	}
+	data.NetworkPermissions.Allowed = telemetry
+	telemetryOptedIn := domainSet(t, engine.allowedDomains(data))
 	for _, host := range telemetry {
-		assert.Contains(t, optedIn, host, "telemetry must remain available through explicit opt-in")
+		assert.Contains(t, telemetryOptedIn, host, "telemetry must remain available through literal opt-in")
+		for rule := range optedIn {
+			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow optional telemetry host %q", rule, host)
+		}
+	}
+}
+
+func TestKiroCLIStagingUsesPinnedChecksums(t *testing.T) {
+	content, err := os.ReadFile("../../.github/workflows/shared/kiro.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(content)
+	for _, expected := range []string{
+		"Stage checksum-verified Kiro CLI",
+		"https://prod.download.cli.kiro.dev/stable/2.31.1/kirocli-$arch-linux.tar.gz",
+		"sha256sum --check --status",
+		"22eef4c19c42782316b0e24cdd3399024760eec9056b4298751cb99f33795ace",
+		"cf3fc7681cca9677e18c0d22371fe60d7921ca73ea9d751d78f9cb470c0dce6d",
+	} {
+		if !strings.Contains(source, expected) {
+			t.Errorf("Kiro staging step must contain %q", expected)
+		}
+	}
+	if strings.Count(source, "22eef4c19c42782316b0e24cdd3399024760eec9056b4298751cb99f33795ace") != 2 {
+		t.Error("x86_64 CLI checksum must be shared by staging and harness verification")
+	}
+	if strings.Count(source, "cf3fc7681cca9677e18c0d22371fe60d7921ca73ea9d751d78f9cb470c0dce6d") != 2 {
+		t.Error("aarch64 CLI checksum must be shared by staging and harness verification")
 	}
 }
 
@@ -303,7 +345,7 @@ func TestKiroHarness(t *testing.T) {
 		"success", "arm64", "secret-fallback", "no-mcp", "missing-key",
 		"missing-prompt", "empty-prompt", "invalid-model", "empty-model",
 		"version-mismatch", "unsupported-arch", "invalid-mcp", "missing-mcp-servers",
-		"checksum", "download", "missing-binary", "verification", "exit3", "exit7", "signal", "spawn",
+		"checksum", "extraction", "missing-archive", "missing-binary", "verification", "exit3", "exit7", "signal", "spawn",
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			cmd := exec.Command("node", "-e", kiroHarnessTestDriver, scriptPath, scenario)
@@ -347,7 +389,10 @@ const kiroHarnessTestDriver = `
 	if (scenario === "no-mcp") delete env.GH_AW_MCP_CONFIG;
 	const mockFS = {
 	  mkdtempSync: () => "/tmp/kiro-fixture",
-	  existsSync: () => scenario !== "missing-binary",
+	  existsSync: path => {
+	    if (path === "/workspace/.gh-aw-engine-cache/kiro/kiro-cli.tar.gz") return scenario !== "missing-archive";
+	    return scenario !== "missing-binary";
+	  },
 	  readFileSync: path => {
 	    if (path === "/prompt.md") return scenario === "empty-prompt" ? " \n" : prompt;
 	    if (path.endsWith("mcp.json")) {
@@ -358,12 +403,12 @@ const kiroHarnessTestDriver = `
 	        headers: {Authorization: "Bearer " + mcpSecret},
 	      }}});
 	    }
-	    assert.equal(path, "/tmp/kiro-fixture/kiro-cli.tar.gz");
+	    assert.equal(path, "/workspace/.gh-aw-engine-cache/kiro/kiro-cli.tar.gz");
 	    return Buffer.from("fixture-archive");
 	  },
 	  rmSync: (path, options) => {
-	    assert.equal(path, "/tmp/kiro-fixture");
-	    assert.equal(options.recursive, true);
+	    if (path === "/tmp/kiro-fixture") assert.equal(options.recursive, true);
+	    else assert.equal(path, "/workspace/.gh-aw-engine-cache/kiro/kiro-cli.tar.gz");
 	    cleaned = true;
 	  },
 	};
@@ -371,7 +416,7 @@ const kiroHarnessTestDriver = `
 	  calls.push({command, args, options});
 	  assert.equal(options.shell, undefined);
 	  assert.equal(options.stdio, "inherit");
-	  if (scenario === "download" && command === "curl") return {status: 22};
+	  if (scenario === "extraction" && command === "tar") return {status: 2};
 	  if (scenario === "verification" && args[0] === "--version") return {status: 9};
 	  if (args[0] === "chat") {
 	    if (scenario === "exit3") return {status: 3};
@@ -421,7 +466,8 @@ const kiroHarnessTestDriver = `
 	  "invalid-mcp": [1, "GH_AW_MCP_CONFIG must contain valid JSON"],
 	  "missing-mcp-servers": [1, "must contain an mcpServers object"],
 	  "checksum": [1, "checksum did not match"],
-	  "download": [22, "download failed with exit code 22"],
+	  "missing-archive": [1, "Staged Kiro CLI archive was not found"],
+	  "extraction": [2, "extraction failed with exit code 2"],
 	  "missing-binary": [1, "executable was not found"],
 	  "verification": [9, "verification failed with exit code 9"],
 	  "exit3": [3, "required MCP server startup failed"],
@@ -440,20 +486,17 @@ const kiroHarnessTestDriver = `
 	  }
 	} else {
 	  assert.equal(mockProcess.exitCode || 0, 0);
-	  assert.equal(calls.length, 4);
-	  assert.equal(calls[0].command, "curl");
-	  assert.ok(calls[0].args.at(-1).endsWith(
-	    "/2.31.1/kirocli-" + (arch === "arm64" ? "aarch64" : "x86_64") + "-linux.tar.gz"
-	  ));
-	  assert.deepEqual(Array.from(calls[1].args), ["-xzf", "/tmp/kiro-fixture/kiro-cli.tar.gz", "-C", "/tmp/kiro-fixture"]);
-	  assert.deepEqual(Array.from(calls[2].args), ["--version"]);
-	  assert.deepEqual(Array.from(calls[3].args), [
+	  assert.equal(calls.length, 3);
+	  assert.equal(calls[0].command, "tar");
+	  assert.deepEqual(Array.from(calls[0].args), ["-xzf", "/workspace/.gh-aw-engine-cache/kiro/kiro-cli.tar.gz", "-C", "/tmp/kiro-fixture"]);
+	  assert.deepEqual(Array.from(calls[1].args), ["--version"]);
+	  assert.deepEqual(Array.from(calls[2].args), [
 	    "chat", "--v2", "--no-interactive", "--trust-all-tools", "--require-mcp-startup",
 	    "--model", "auto", "--", prompt,
 	  ]);
-	  assert.equal(calls[3].options.cwd, "/workspace");
-	  assert.equal(calls[3].options.env.KIRO_API_KEY, apiKey);
-	  assert.equal(calls[3].options.env.PATH, "/tmp/kiro-fixture/kirocli/bin:/usr/bin");
+	  assert.equal(calls[2].options.cwd, "/workspace");
+	  assert.equal(calls[2].options.env.KIRO_API_KEY, apiKey);
+	  assert.equal(calls[2].options.env.PATH, "/tmp/kiro-fixture/kirocli/bin:/usr/bin");
 	  assert.ok(output.includes("Kiro CLI SHA-256 checksum verified"));
 	  assert.ok(output.includes("Kiro CLI execution completed in "));
 	  assert.ok(output.includes("Prompt loaded ("));

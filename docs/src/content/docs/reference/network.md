@@ -105,8 +105,8 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | `terraform` | HashiCorp registry, apt/yum releases |
 | `bazel` | Bazel build system (`releases.bazel.build`, `bcr.bazel.build`) |
 | `clojure` | Clojure packages (`clojars.org`) |
-| `copilot`, `claude`, `codex`, `gemini`, `pi`, `pi-base`, `threat-detection` | Engine gateway/GitHub transport sets, not added automatically ([details](#engine-domain-sets)) |
-| `copilot-vendor`, `codex-vendor`, `gemini-vendor` | Direct provider API sets, explicit opt-in ([details](#engine-domain-sets)) |
+| `copilot`, `claude`, `codex`, `gemini`, `pi`, `pi-base`, `threat-detection`, `gh-aw-native-engine` | Engine gateway/GitHub transport sets, not added automatically ([details](#engine-domain-sets)) |
+| `copilot-vendor`, `codex-vendor`, `gemini-vendor`, `cursor-vendor`, `kiro-vendor` | Direct provider API sets, explicit opt-in ([details](#engine-domain-sets)) |
 | `dart` | Dart/Flutter packages (`pub.dev`, `storage.googleapis.com`) |
 | `deno` | Deno runtime (`deno.land`, `jsr.io`, `googleapis.deno.dev`) |
 | `dotnet` | NuGet packages and .NET SDK |
@@ -148,7 +148,7 @@ Third-party package sources (`ppa.launchpad.net`, `packagecloud.io`, `api.snapcr
 
 ## Engine Domain Sets
 
-Engine domain sets are named bundles for gateway/GitHub transport. They are **not** added automatically. Agent inference normally runs through the AWF API proxy, so direct provider API hosts are granted separately. Workflows that relied on an engine set for direct API egress must add the matching vendor set or literal domain to `network.allowed`.
+Engine domain sets are named bundles for gateway/GitHub transport. They are not globally added automatically; workflow engine definitions may include their shared transport baseline, while other sets must be listed in `network.allowed`. Agent inference normally runs through the AWF API proxy, so direct provider API hosts are granted separately. Workflows that relied on an engine set for direct API egress must add the matching vendor set or literal domain to `network.allowed`.
 
 | Engine set | Included domains |
 |---|---|
@@ -162,6 +162,15 @@ Engine domain sets are named bundles for gateway/GitHub transport. They are **no
 | `pi` | `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; provider endpoint metadata remains model-aware, but the selectable bundle does not grant the provider API host |
 | `pi-base` | `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; applied before a provider prefix selects a gateway route |
 | `threat-detection` | Applied automatically only to inline Copilot threat-detection runs and available as a compatibility alias: Copilot API hosts, `api.github.com`, `github.com`, and `host.docker.internal`. Telemetry requires an explicit `copilot-vendor` opt-in. |
+| `gh-aw-native-engine` | Shared GitHub and AWF gateway transport for behavior-defined native engines: `api.github.com`, `github.com`, `host.docker.internal`, `objects.githubusercontent.com`, and `raw.githubusercontent.com` |
+| `cursor-vendor` | Direct Cursor inference endpoints: `api2.cursor.sh` and `agentn.global.api5.cursor.sh` |
+| `kiro-vendor` | Direct Kiro inference and authentication endpoints: `runtime.us-east-1.kiro.dev`, `management.us-east-1.kiro.dev`, `codewhisperer.us-east-1.amazonaws.com`, `cognito-identity.us-east-1.amazonaws.com`, and `q.us-east-1.amazonaws.com` |
+
+Cursor and Kiro use their vendor APIs directly rather than the AWF inference
+proxy. Workflows using either engine must opt into its vendor set in
+`network.allowed`. Their pinned CLI archives are downloaded and checksum
+verified by trusted pre-agent steps, so `downloads.cursor.com` and
+`prod.download.cli.kiro.dev` are not granted to the agent.
 
 Inline Copilot detection no longer automatically allows `registry.npmjs.org`, including through the `threat-detection` alias. To keep npm lockfile metadata validation, set `features.gh-aw-detection: false`, add `node` or `registry.npmjs.org` to `network.allowed`, and recompile the workflow. Inline detection inherits only the registry host from `node`, and runtime configuration alone does not opt it in. The grant is direct host access, not read-only, and explicit `network.blocked` rules still take precedence. Without it, registry verification is unavailable; the bundled detector does not provide this metadata verification.
 
