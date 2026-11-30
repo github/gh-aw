@@ -564,7 +564,7 @@ async function selectClaudeSubagentModel(role, auto, provider, supportsAgentEffo
       provider,
       configuredModel: auto.configuredModel,
       effortOverride: effort,
-      omitEffortOnly: omitEffort,
+      supportedEfforts: omitEffort ? [] : undefined,
       allowNoEffort: !effort,
       candidateModels: exactModel ? [exactModel] : undefined,
       reflectData: options.reflectData,

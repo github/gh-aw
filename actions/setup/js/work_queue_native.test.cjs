@@ -22,16 +22,6 @@ function runsClient(...reads) {
 
 const notFound = () => Object.assign(new Error("Not Found"), { status: 404 });
 
-/** Resolve `promise` while advancing fake timers through every scheduled retry wait. */
-async function settle(promise) {
-  const outcome = promise.then(
-    value => ({ value }),
-    error => ({ error })
-  );
-  await vi.runAllTimersAsync();
-  return outcome;
-}
-
 /** Every read targeted run 200 of owner/repo. */
 function expectReadsOfRun200(client, count) {
   expect(client.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(count);
@@ -95,29 +85,16 @@ describe("dispatcher launch evidence", () => {
     const response = { status: 200, data: { workflow_run_id: 200 } };
 
     it("re-reads the same run after a 404 and returns it once visible", async () => {
-      vi.useFakeTimers();
-      try {
-        const client = runsClient(notFound(), notFound(), workflowRun("200"));
-        const { value, error } = await settle(launchedRunEvidence(client, destination, response));
-        expect(error).toBeUndefined();
-        expect(value).toEqual({ run_id: "200", revision: WORKER_REVISION });
-        expectReadsOfRun200(client, 3);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
+      const client = runsClient(notFound(), notFound(), workflowRun("200"));
+      await expect(launchedRunEvidence(client, destination, response)).resolves.toEqual({ run_id: "200", revision: WORKER_REVISION });
+      expectReadsOfRun200(client, 3);
+    }, 15000);
 
     it("has no evidence after three 404 reads", async () => {
-      vi.useFakeTimers();
-      try {
-        const client = runsClient(notFound());
-        const { error } = await settle(launchedRunEvidence(client, destination, response));
-        expect(error).toMatchObject({ code: "work_queue_launch_unverified" });
-        expectReadsOfRun200(client, 3);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
+      const client = runsClient(notFound());
+      await expect(launchedRunEvidence(client, destination, response)).rejects.toMatchObject({ code: "work_queue_launch_unverified" });
+      expectReadsOfRun200(client, 3);
+    }, 15000);
 
     it("does not retry any other read failure", async () => {
       for (const failure of [Object.assign(new Error("Forbidden"), { status: 403 }), Object.assign(new Error("Service Unavailable"), { status: 503 }), new Error("socket hang up")]) {
@@ -128,16 +105,10 @@ describe("dispatcher launch evidence", () => {
     });
 
     it("stops at a visible run that fails provenance", async () => {
-      vi.useFakeTimers();
-      try {
-        const client = runsClient(notFound(), workflowRun("200", { path: ".github/workflows/other.lock.yml" }), workflowRun("200"));
-        const { error } = await settle(launchedRunEvidence(client, destination, response));
-        expect(error).toMatchObject({ code: "work_queue_launch_unverified" });
-        expectReadsOfRun200(client, 2);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
+      const client = runsClient(notFound(), workflowRun("200", { path: ".github/workflows/other.lock.yml" }), workflowRun("200"));
+      await expect(launchedRunEvidence(client, destination, response)).rejects.toMatchObject({ code: "work_queue_launch_unverified" });
+      expectReadsOfRun200(client, 2);
+    }, 15000);
   });
 
   it("verifies a worker's own run against the recorded revision", () => {
