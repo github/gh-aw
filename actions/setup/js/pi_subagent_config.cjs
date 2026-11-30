@@ -70,19 +70,42 @@ function applyPiSubagentSelection(agent, result) {
   return { ...agent, modelId, model: `aw-gateway/${modelId}`, selectedEndpoint: endpoint, selectedEffort: effort, thinking: result.mappedEffort || "off" };
 }
 
+/** @param {PiSelectorRequest} request */
+function deferPiSelectorRecord(request) {
+  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
+  let outcome;
+  return {
+    request,
+    /** @param {string[]} [candidateModels] */
+    select(candidateModels) {
+      outcome = undefined;
+      return selectModelFromAWF({
+        ...request,
+        candidateModels,
+        record: record => {
+          outcome = record;
+        },
+      });
+    },
+    /** @param {"resolved"|"failed"} status */
+    publish(status) {
+      if (outcome?.status === status) recordModelResolution(outcome, request.env);
+    },
+  };
+}
+
 /**
  * @param {AutomaticPiSubagent} initial
- * @param {PiSelectorRequest} request
+ * @param {ReturnType<typeof deferPiSelectorRecord>} selector
  * @param {(agent: AutomaticPiSubagent) => string|null} accept
  * @param {() => Promise<any>} retryCatalogue
  */
-async function reselectConflictingPiSubagent(initial, request, accept, retryCatalogue) {
+async function reselectConflictingPiSubagent(initial, selector, accept, retryCatalogue) {
   const firstConflict = accept(initial);
   if (!firstConflict) return initial;
 
+  const { request } = selector;
   const { provider, endpoints } = getAWFSelectorConstraints(request);
-  const recordFailure = (/** @type {"no_eligible_candidate"|"catalog_unavailable"} */ cause) =>
-    recordModelResolution({ engine: "pi", role: initial.name, configured_model: initial.requested, resolved_model: null, provider, status: "failed", cause, selection_source: "tier_fallback" }, request.env);
   const catalogue = buildProviderCatalog({ reflectData: filterAutomaticallySelectable(await retryCatalogue()), provider });
   let remaining = catalogue.filter(id => id.length <= 128 && !/[/\s*?]/.test(id) && !id.includes("${{") && id.toLowerCase() !== initial.modelId.toLowerCase());
   let conflict = firstConflict;
@@ -93,10 +116,9 @@ async function reselectConflictingPiSubagent(initial, request, accept, retryCata
     request.logger?.(`${conflict}; trying another model through AWF`);
     let result;
     try {
-      result = await selectModelFromAWF({ ...request, candidateModels });
+      result = await selector.select(candidateModels);
     } catch (error) {
       if (!(error instanceof ModelAliasResolutionError) || error.reason !== "no_eligible_candidate") {
-        recordFailure("catalog_unavailable");
         throw new Error(`${firstConflict}; AWF reselection failed: ${getErrorMessage(error)}`, { cause: error });
       }
       remaining = remaining.slice(candidateModels.length);
@@ -109,7 +131,6 @@ async function reselectConflictingPiSubagent(initial, request, accept, retryCata
       !endpoints.includes(result.selection.endpoint) ||
       (request.effortOverride && result.selection.effort !== request.effortOverride)
     ) {
-      recordFailure("catalog_unavailable");
       throw new Error(`${firstConflict}; AWF reselection returned a result outside the child selector constraints`);
     }
     const agent = applyPiSubagentSelection(initial, result);
@@ -118,7 +139,6 @@ async function reselectConflictingPiSubagent(initial, request, accept, retryCata
     conflict = retryConflict;
     remaining = remaining.filter(id => id.toLowerCase() !== agent.modelId.toLowerCase());
   }
-  recordFailure("no_eligible_candidate");
   throw new Error(firstConflict);
 }
 
@@ -170,7 +190,7 @@ async function preparePiSubagents(options) {
   let piSupportsMax = options.piSupportsMax;
   /** @type {(AutomaticPiSubagent|FixedPiSubagent)[]} */
   const agents = [];
-  /** @type {{index: number, agent: AutomaticPiSubagent, request: PiSelectorRequest}[]} */
+  /** @type {{index: number, agent: AutomaticPiSubagent, selector: ReturnType<typeof deferPiSelectorRecord>}[]} */
   const automatic = [];
   for (const agent of readPiSubagents(agentDir)) {
     const requested = agent.declaredModel || parentModel;
@@ -187,7 +207,7 @@ async function preparePiSubagents(options) {
       if (declaredEffort && !ROUTING_REASONING_EFFORTS.includes(declaredEffort)) throw new Error(`Pi sub-agent "${agent.name}" has unsupported thinking effort "${declaredEffort}"`);
       verifyPiThinkingEffort(declaredEffort);
       piSupportsMax ??= piSupportsMaxThinkingLevel(env.GH_AW_PI_COMMAND || "pi");
-      const request = {
+      const selector = deferPiSelectorRecord({
         engine: "pi",
         role: agent.name,
         provider: autoMatch.providerPrefix || scopedProvider,
@@ -199,11 +219,12 @@ async function preparePiSubagents(options) {
         env,
         logger,
         fetchImpl: options.fetchSelectModel,
-      };
+      });
       let selected;
       try {
-        selected = await selectModelFromAWF(request);
+        selected = await selector.select();
       } catch (error) {
+        selector.publish("failed");
         if (error instanceof ModelAliasResolutionError) {
           error.message = `Pi sub-agent "${agent.name}" model "${requested}" did not resolve on ${provider}: ${error.message}`;
         }
@@ -211,7 +232,7 @@ async function preparePiSubagents(options) {
       }
       if (selected.status === "selected") {
         const prepared = applyPiSubagentSelection({ ...agent, requested }, selected);
-        automatic.push({ index: agents.length, agent: prepared, request });
+        automatic.push({ index: agents.length, agent: prepared, selector });
         agents.push(prepared);
         continue;
       }
@@ -246,12 +267,19 @@ async function preparePiSubagents(options) {
     refreshedCatalogue ??= options.refetchReflectData();
     return (await refreshedCatalogue) ?? reflectData;
   };
-  for (const { index, agent, request } of automatic) {
-    const selected = accept ? await reselectConflictingPiSubagent(agent, request, candidate => accept(candidate, fixed), retryCatalogue) : agent;
+  for (const { index, agent, selector } of automatic) {
+    let selected;
+    try {
+      selected = accept ? await reselectConflictingPiSubagent(agent, selector, candidate => accept(candidate, fixed), retryCatalogue) : agent;
+    } catch (error) {
+      selector.publish("failed");
+      throw error;
+    }
     agents[index] = selected;
     logger(`sub-agent ${selected.name}: requested=${selected.requested} resolved=${provider}/${selected.modelId} endpoint=${selected.selectedEndpoint} effort=${selected.selectedEffort || "(unset)"}`);
   }
   writeSecureOutput(path.join(agentDir, "subagents.json"), JSON.stringify(agents, null, 2));
+  for (const { selector } of automatic) selector.publish("resolved");
   return agents;
 }
 

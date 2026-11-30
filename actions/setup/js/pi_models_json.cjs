@@ -864,19 +864,23 @@ async function main(options = {}) {
     // Sub-agent aliases resolve against the live /reflect catalogue only (never Pi's static
     // model list); an incomplete catalogue is refetched once before failing.
     const parentModel = `${nativeProvider}/${modelId}`;
-    const prepare = (/** @type {any} */ data) => {
+    const prepare = () => {
       selectedModels.clear();
       return preparePiSubagents({
         agentDir,
         sdk,
         provider: nativeProvider,
-        reflectData: data,
+        reflectData,
         gateway: true,
         parentModel,
         piModelApi: overrides.api,
         piSupportsMax,
         fetchSelectModel: options.fetchSelectModel,
-        refetchReflectData,
+        refetchReflectData: async () => {
+          const refreshed = await refetchReflectData();
+          if (refreshed) reflectData = refreshed;
+          return refreshed;
+        },
         logger,
         acceptGatewaySelection(agent, fixed) {
           const sharedMain = agent.modelId === modelId;
@@ -899,7 +903,7 @@ async function main(options = {}) {
           }
           for (const pin of fixed) {
             if (pin.modelId !== agent.modelId) continue;
-            const conflict = fixedConflict(pin, selection, data);
+            const conflict = fixedConflict(pin, selection, reflectData);
             if (conflict) return conflict;
           }
           selectedModels.set(agent.modelId, selection);
@@ -909,14 +913,14 @@ async function main(options = {}) {
     };
     let agents;
     try {
-      agents = await prepare(reflectData);
+      agents = await prepare();
     } catch (error) {
       if (!(error instanceof ModelAliasResolutionError) || error.reason !== "catalog_unavailable") throw error;
       logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${error.configuredModel}'`);
       const refreshed = await refetchReflectData();
       if (!refreshed) throw error;
       reflectData = refreshed;
-      agents = await prepare(reflectData);
+      agents = await prepare();
     }
     const mainSelection = selectedModels.get(modelId);
     if (mainSelection) {

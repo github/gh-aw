@@ -1991,6 +1991,8 @@ describe("pi_models_json.cjs", () => {
       ])("rejects a child selection conflicting with the parent's model entry: %j", async (selection, message) => {
         await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse({ wire_model: "gpt-5.6-luna", ...selection }) })).rejects.toThrow(message);
         expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        expect(events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer")).toBeUndefined();
       });
 
       it("reselects only the conflicting child and publishes its final choice", async () => {
@@ -2014,7 +2016,11 @@ describe("pi_models_json.cjs", () => {
           .fn()
           .mockResolvedValueOnce(selectedResponse())
           .mockResolvedValueOnce(selectedResponse({ wire_model: "claude-haiku-4.5" }))
-          .mockResolvedValueOnce(selectedResponse({ wire_model: "claude-opus-4.8", tier: "premium" }));
+          .mockImplementationOnce(async () => {
+            const records = JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "model-resolution.json"), "utf8"));
+            expect(records.find(record => record.role === "reviewer")).toBeUndefined();
+            return selectedResponse({ wire_model: "claude-opus-4.8", tier: "premium" });
+          });
         await runAutomatic({
           fetchReflect,
           fetchSelectModel,
@@ -2068,26 +2074,47 @@ describe("pi_models_json.cjs", () => {
         ]);
       });
 
-      it("refreshes an incomplete discovery snapshot once after a conflict", async () => {
+      it("refreshes an incomplete discovery snapshot once and uses it to check a pinned sibling", async () => {
         process.env.GH_AW_PI_MODEL = "copilot/auto";
+        writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
         const model_selector = { endpoint: "/select-model", method: "POST" };
         const fetchReflect = vi
           .fn()
           .mockResolvedValueOnce({ ok: true, reflectData: { models_fetch_complete: false, model_selector } })
           .mockResolvedValueOnce({
             ok: true,
-            reflectData: { models_fetch_complete: true, model_selector, endpoints: [{ provider: "copilot", configured: true, models: ["gpt-5.6-luna", "claude-sonnet-5"] }] },
+            reflectData: {
+              models_fetch_complete: true,
+              model_selector,
+              endpoints: [
+                {
+                  provider: "copilot",
+                  configured: true,
+                  models: ["gpt-5.6-luna", "claude-sonnet-5"],
+                  routing_models: [{ model_id: "claude-sonnet-5", supported_reasoning_efforts: [] }],
+                },
+              ],
+            },
           });
         const fetchSelectModel = vi
           .fn()
           .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses" }))
           .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
-          .mockResolvedValueOnce(selectedResponse({ effort: null }));
-        await runAutomatic({ fetchReflect, fetchSelectModel });
+          .mockResolvedValueOnce(selectedResponse({ endpoint: "/chat/completions", effort: null }));
+        await runAutomatic({
+          fetchReflect,
+          fetchSelectModel,
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+        });
         expect(fetchReflect).toHaveBeenCalledTimes(2);
         expect(JSON.parse(fetchSelectModel.mock.calls[2][1].body).candidate_models).toEqual(["claude-sonnet-5"]);
         const agents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(agents.find(agent => agent.name === "helper")).toMatchObject({ modelId: "claude-sonnet-5" });
         expect(agents.find(agent => agent.name === "reviewer")).toMatchObject({ modelId: "claude-sonnet-5", thinking: "off" });
+        const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+        expect(models.find(model => model.id === "claude-sonnet-5")).toMatchObject({ api: "openai-completions", reasoning: false });
       });
 
       it("keeps the original conflict when AWF has no eligible alternative", async () => {
