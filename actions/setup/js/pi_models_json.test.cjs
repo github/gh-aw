@@ -1343,9 +1343,9 @@ describe("pi_models_json.cjs", () => {
     it.each([
       { effort: "medium", catalogReasoning: false, modelId: "claude-sonnet-5", endpoint: "/v1/messages" },
       { effort: null, catalogReasoning: true, modelId: "claude-haiku-4.5", endpoint: "/v1/messages" },
-      { effort: "xhigh", catalogReasoning: false, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "xhigh" },
+      { effort: "xhigh", catalogReasoning: true, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "xhigh", configuredReasoning: false },
       { effort: "none", catalogReasoning: false, modelId: "gpt-5.4", endpoint: "/responses", configuredThinking: "off" },
-    ])("applies non-routed AWF effort $effort with stale Pi reasoning=$catalogReasoning", async ({ effort, catalogReasoning, modelId, endpoint, configuredThinking }) => {
+    ])("applies non-routed AWF effort $effort with stale Pi capability metadata", async ({ effort, catalogReasoning, modelId, endpoint, configuredThinking, configuredReasoning }) => {
       const agentDir = path.join(tmpDir, "pi-agent-dir");
       process.env.GH_AW_PI_MODEL = "copilot/auto";
       process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
@@ -1354,7 +1354,7 @@ describe("pi_models_json.cjs", () => {
       process.env.PI_CODING_AGENT_DIR = agentDir;
       process.env.AWF_REFLECT_ENABLED = "1";
       process.env.GH_AW_PHASE = "agent";
-      process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: configuredThinking } });
+      process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { reasoning: configuredReasoning }, settings: { defaultThinkingLevel: configuredThinking } });
       delete process.env.GH_AW_PI_MODELS_JSON_PATH;
       fs.mkdirSync(agentDir);
       fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "low" }));
