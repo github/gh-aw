@@ -24,6 +24,7 @@ var (
 )
 
 var notYetEnforced = map[string]string{
+	"regexpmatchstringinfunction":      "opt-in for now; existing constant-pattern violation in pkg/cli/firewall_log.go needs remediation before CI enforcement",
 	"blankassigncomma":                 "existing production violations need remediation before enforcement; nolint suppression already works",
 	"blankassignedcleanuperror":        "existing discarded cleanup errors need remediation before CI enforcement",
 	"bufferresetbeforereuse":           "new correctness analyzer needs an enforcement-readiness audit before native CI enables it",
