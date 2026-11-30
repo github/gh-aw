@@ -17,7 +17,12 @@ const CLAUDE_RESUME_PROMPT = "Continue the interrupted task using the existing s
 
 /** @param {string} command */
 function claudeSupportsSubagentEffort(command) {
-  const version = execFileSync(command, ["--version"], { encoding: "utf8", timeout: 10000, maxBuffer: 4096 }).trim();
+  let version;
+  try {
+    version = execFileSync(command, ["--version"], { encoding: "utf8", timeout: 10000, maxBuffer: 4096 }).trim();
+  } catch (error) {
+    throw new Error(`Cannot probe installed Claude Code version: ${getErrorMessage(error)}`, { cause: error });
+  }
   const match = /^v?(\d+)\.(\d+)\.(\d+) \(Claude Code\)$/.exec(version);
   if (!match) throw new Error(`Cannot determine Claude Code sub-agent effort support from version '${version}'`);
   const [major, minor, patch] = match.slice(1).map(Number);

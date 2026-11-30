@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.12.0\
+**Version**: 1.13.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -557,7 +557,7 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
 
    For a Claude inline sub-agent declaring unshadowed `auto`, including a same-provider prefix and optional `?effort=`, the harness MUST use the same sandbox, catalogue, and AWF advertisement gates as main-agent selection. It MUST restrict selection to the parent's configured provider, `/v1/messages`, and `claude-*` candidates. The child name `main` remains reserved.
 
-   If `CLAUDE_CODE_EFFORT_LEVEL` is set in the final Claude launch environment, the selection MUST match that override, including omission for `auto` or `unset`. Without the override, Claude Code 2.1.257+ MUST receive the selected non-null effort in its generated agent definition. For older Claude Code without an override, the harness MUST request `supported_efforts: []` with omission allowed. An explicit child's `?effort=` value MUST be honored or rejected with a diagnostic. The concrete model and applicable effort MUST be written to the generated workspace definition and the bare-mode plugin copy when used. Successful provenance MUST record the applied effort (or null for omission), tier, and `selection_source` under the child role in `usage/aw_session.jsonl`.
+   If `CLAUDE_CODE_EFFORT_LEVEL` is set in the final Claude launch environment, the selection MUST match that override, including omission for `auto` or `unset`. The Claude CLI flag `--effort` is a session default, not an override of a per-agent effort. Without the environment override, Claude Code 2.1.257+ MUST receive the selected effort in its generated agent definition when the selector returns a non-null effort. When the selector returns null, the generated definition MUST omit the effort field. For older Claude Code without an override, the harness MUST request `supported_efforts: []` with omission allowed. An explicit child's `?effort=` value MUST be honored or rejected with a diagnostic. The concrete model and applicable effort MUST be written to the generated workspace definition and the bare-mode plugin copy when used. Successful provenance MUST record the applied effort (or null for omission), tier, and `selection_source` under the child role in `usage/aw_session.jsonl`.
 
    The Claude selector MUST NOT select or record a resolved model for a tracked repository agent declaring built-in `auto`; the harness warns that the file is unchanged. Shadowed `models.auto`, concrete models, `inherit`, omitted models, unsupported-provider responses, and catalogue-disabled, older-AWF, or unsandboxed runs retain their compatibility behavior.
 
@@ -830,7 +830,7 @@ At compile time, an implementation SHOULD:
 - **T-MAF-067**: A sub-agent named `main` is rejected.
 - **T-MAF-068**: A non-routed Pi main launch applies selected `medium`, `xhigh`, `none`, and null efforts correctly, including endpoint selection, gateway settings, stale capability metadata, and unified-session selection provenance; `none` maps to `off`, null disables default thinking, and explicit Pi thinking overrides retain precedence. An incompatible child pin sharing the main gateway entry is rejected, while compatible pins and inherited choices continue to work.
 - **T-MAF-069**: Claude inline `auto` selects a Claude Messages model on the configured provider. A session-wide `medium` override governs the child even when per-agent effort is available.
-- **T-MAF-070**: Without an override, Claude Code 2.1.257+ receives selected effort in the generated workspace and bare-mode copies; older versions request only omitted effort. The unified session records the resulting effort under the child role, and an incompatible explicit effort fails before launch.
+- **T-MAF-070**: Without an override, Claude Code 2.1.257+ receives selected effort in the generated workspace and bare-mode copies, or has no effort field when AWF selects omission. Older versions request only omitted effort. The unified session records the resulting effort under the child role, and an incompatible explicit effort fails before launch.
 - **T-MAF-071**: A tracked Claude repository agent with built-in `auto` is left unchanged, warns, and makes no selector call or resolved-model record.
 
 #### 12.1.4 Validation Tests
@@ -1139,6 +1139,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.13.0 (Draft)
+
+- **Added**: §8.7 and §8.8 rule 5 define gated Claude inline sub-agent `auto` selection, including provider, endpoint, effort precedence, and version compatibility. Selected models and applicable effort are applied to generated definitions and recorded under the child role. Tracked repository agents remain unchanged.
 
 ### Version 1.12.0 (Draft)
 

@@ -138,7 +138,7 @@ function listMarkdownAgentFiles(directory, logger, options = {}) {
  * block-scalar continuation lines, and derive Claude's required description from its name.
  * @param {string} content
  * @param {string} model
- * @param {string} [effort]
+ * @param {string|null} [effort] null clears the field; undefined preserves it
  * @returns {string}
  */
 function replaceAgentModel(content, model, effort) {
@@ -146,7 +146,10 @@ function replaceAgentModel(content, model, effort) {
   if (typeof readMarkdownMetadata("agent", content).value.model !== "string") throw new Error("expected exactly one top-level string 'model:' scalar in the frontmatter");
   return editMarkdownMetadata(content, metadata => {
     if (typeof metadata.model !== "string") throw new Error("expected exactly one top-level string 'model:' scalar in the frontmatter");
-    return { ...metadata, model, ...(effort ? { effort } : {}), ...(typeof metadata.name === "string" ? { description: metadata.name } : {}) };
+    const updated = { ...metadata, model, ...(typeof metadata.name === "string" ? { description: metadata.name } : {}) };
+    if (effort === null) delete updated.effort;
+    else if (effort !== undefined) updated.effort = effort;
+    return updated;
   });
 }
 
@@ -506,7 +509,7 @@ async function selectClaudeSubagentModel(role, auto, provider, supportsAgentEffo
   if (effortOverride && mappedEffort !== effortOverride) {
     throw new Error(`AWF selected effort '${mappedEffort ?? "(unset)"}', but the child needs '${effortOverride}'`);
   }
-  return { configuredModel: auto.configuredModel, model: selection.wire_model, effort: applyAgentEffort ? (mappedEffort ?? undefined) : undefined, recordSelection: result.recordSelection };
+  return { configuredModel: auto.configuredModel, model: selection.wire_model, effort: applyAgentEffort ? mappedEffort : null, recordSelection: result.recordSelection };
 }
 
 /**
@@ -615,7 +618,7 @@ async function applyClaudeSubagentModels(options) {
       const selected = await selectClaudeSubagentModel(agent.name, auto, selectorProvider, () => (supportsAgentEffort ??= claudeSupportsSubagentEffort(options.claudeCommand || "claude")), options, env);
       if (selected) selections.set(agent.name, selected);
     } catch (error) {
-      logger(`claude sub-agent '${agent.name}': ${getErrorMessage(error)}. Refusing to start Claude with a different sub-agent model.`);
+      logger(`claude sub-agent '${agent.name}': ${getErrorMessage(error)}. Refusing to start Claude with an unresolved automatic sub-agent model.`);
       return { ok: false, resolutions: [] };
     }
   }

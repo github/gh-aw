@@ -8,11 +8,13 @@ import { parse as parseToml } from "smol-toml";
 
 const require = createRequire(import.meta.url);
 global.core = { info: () => {}, warning: () => {}, error: () => {}, setFailed: () => {} };
-const { applyClaudeSubagentModels, applyCodexSubagentModels, isDetectionPhase, replaceAgentModel } = require("../../../scripts/markdown_metadata_test_adapter.cjs").withCompilerFixtures(require("./engine_subagent_models.cjs"));
+const engineSubagentModels = require("./engine_subagent_models.cjs");
+const { applyClaudeSubagentModels, applyCodexSubagentModels, isDetectionPhase, replaceAgentModel } = require("../../../scripts/markdown_metadata_test_adapter.cjs").withCompilerFixtures(engineSubagentModels);
 const { extractInlineSubAgents, writeInlineSubAgents } = require("./extract_inline_sub_agents.cjs");
 const { claudeBareCapabilities, removeClaudePlugin } = require("./claude_runtime.cjs");
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 const { readDocumentMetadata, prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
+const { editMarkdownMetadata } = require("./markdown_metadata.cjs");
 const { recordModelResolution } = require("./resolve_model_alias.cjs");
 const { writeUnifiedSession } = require("./unified_session.cjs");
 const runs = require("./fixtures/claude_codex_subagent_runs.cjs");
@@ -391,20 +393,21 @@ describe("Claude automatic sub-agent tier selection", () => {
     fs.writeFileSync(command, `#!/bin/sh\nprintf '%s\\n' '${version} (Claude Code)'\n`, { mode: 0o700 });
     return command;
   };
-  const apply = (run, options = {}) =>
-    applyClaudeSubagentModels({
-      reflectData: selectorReflect(),
-      provider: "anthropic",
-      workspaceDir: run.workspaceDir,
-      agentsBaseDir: run.agentsBaseDir,
-      env: run.env,
-      logger: run.logger,
-      ...options,
-    });
+  const applyOptions = (run, options = {}) => ({
+    reflectData: selectorReflect(),
+    provider: "anthropic",
+    workspaceDir: run.workspaceDir,
+    agentsBaseDir: run.agentsBaseDir,
+    env: run.env,
+    logger: run.logger,
+    ...options,
+  });
+  const apply = (run, options) => applyClaudeSubagentModels(applyOptions(run, options));
 
   const supportedEfforts = ["low", "medium", "high", "xhigh", "max"];
   it.each([
     { version: "2.1.257", sessionEffort: undefined, appliedEffort: "high", agentEffort: "high", supported: supportedEfforts, provider: "anthropic" },
+    { version: "2.1.257", sessionEffort: undefined, appliedEffort: null, agentEffort: null, supported: supportedEfforts, provider: "anthropic" },
     { version: "2.1.256", sessionEffort: undefined, appliedEffort: null, agentEffort: null, supported: [], provider: "anthropic" },
     { version: "2.1.328", sessionEffort: "medium", appliedEffort: "medium", agentEffort: null, supported: supportedEfforts, provider: "copilot" },
     { version: "2.1.328", sessionEffort: "unset", appliedEffort: null, agentEffort: null, supported: [], provider: "anthropic" },
@@ -414,10 +417,12 @@ describe("Claude automatic sub-agent tier selection", () => {
     stageInline(run, "claude", { reviewer: agent("auto") });
     const managedDir = path.join(run.agentsBaseDir, ".claude");
     const stagedPath = path.join(managedDir, "agents", "reviewer.md");
-    const staged = fs.readFileSync(stagedPath, "utf8");
+    const staged = editMarkdownMetadata(fs.readFileSync(stagedPath, "utf8"), metadata => ({ ...metadata, effort: "max" }));
+    fs.writeFileSync(stagedPath, staged);
     const { pluginDir } = claudeBareCapabilities(["--bare"], managedDir, path.join(run.dir, "agent"));
     const fetchSelectModel = selector(appliedEffort, { provider });
-    const outcome = await apply(run, { provider: provider === "copilot" ? "github" : provider, claudeCommand: versionCommand(run, version), fetchSelectModel, pluginDir });
+    // Keep the trusted staged metadata; recompiling the fixture would strip the existing field.
+    const outcome = await engineSubagentModels.applyClaudeSubagentModels(applyOptions(run, { provider: provider === "copilot" ? "github" : provider, claudeCommand: versionCommand(run, version), fetchSelectModel, pluginDir }));
 
     expect(outcome).toMatchObject({ ok: true, resolutions: [{ name: "reviewer", model: selectedModel }] });
     expect(fetchSelectModel).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/select-model$/), expect.objectContaining({ method: "POST" }));
@@ -469,6 +474,17 @@ describe("Claude automatic sub-agent tier selection", () => {
     expect(run.logs).toContainEqual(expect.stringContaining("AWF selected effort 'high', but the child needs 'medium'"));
     expect(run.records()).toEqual([]);
     expect(fs.readFileSync(workspacePath, "utf8")).toBe(before);
+  });
+
+  it("reports an unrecognized installed Claude version before requesting a selection", async () => {
+    const run = layout();
+    stageInline(run, "claude", { reviewer: agent("auto") });
+    const fetchSelectModel = selector(null);
+    const outcome = await apply(run, { claudeCommand: versionCommand(run, "unknown"), fetchSelectModel });
+
+    expect(outcome).toEqual({ ok: false, resolutions: [] });
+    expect(fetchSelectModel).not.toHaveBeenCalled();
+    expect(run.logs).toContainEqual(expect.stringContaining("Cannot determine Claude Code sub-agent effort support from version 'unknown (Claude Code)'"));
   });
 
   it("leaves a tracked auto agent, inheritance, and omitted models unchanged without selecting or recording a model", async () => {
