@@ -39,7 +39,8 @@ const path = require("path");
 const { fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
-const { applyPiThinkingSelection, findPiDoubleDash, loadPiSDK, nativePiProvider, parsePiConfig, PI_VALUE_FLAGS, piSupportsMaxThinkingLevel, readPiSettings, stagePiArtifacts } = require("./pi_runtime.cjs");
+const { openPiDurableSession } = require("./durable_native_session.cjs");
+const { applyPiThinkingSelection, findPiDoubleDash, loadPiSDK, nativePiProvider, parsePiConfig, PI_VALUE_FLAGS, piSupportsMaxThinkingLevel, readPiSettings, resolvePiMainThinkingLevel, stagePiArtifacts } = require("./pi_runtime.cjs");
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
 const {
   buildProviderCatalog,
@@ -808,7 +809,13 @@ async function main(options = {}) {
     applyPiThinkingSelection(settings, piConfig.settings, routingSelection, tierSelection);
     const inheritedThinking = (/** @type {string} */ id) => settings.modelThinkingLevels?.[`aw-gateway/${id}`] ?? settings.defaultThinkingLevel ?? "medium";
     const childCLIThinking = extractPiCLIThinkingOverride({ GH_AW_PI_ARGS: process.env.GH_AW_PI_SUBAGENT_ARGS });
-    const mainThinking = extractPiCLIThinkingOverride() || cliModelOverride?.thinking || inheritedThinking(modelId);
+    const mainThinking = resolvePiMainThinkingLevel({
+      resumedSDK: process.env.GH_AW_PI_DRIVER === "pi_agent_core_driver.cjs" && Boolean(openPiDurableSession()?.id),
+      routingSelection,
+      tierSelection,
+      configuredThinking: extractPiCLIThinkingOverride() || cliModelOverride?.thinking || settings.modelThinkingLevels?.[`aw-gateway/${modelId}`],
+      defaultThinking: settings.defaultThinkingLevel,
+    });
     if (mainAWFSelection && agents.some(agent => agent.selectedEndpoint && agent.modelId === modelId)) {
       // A completed AWF selection supplies the main agent's shared-model requirements.
       metadata.reasoning = mainAWFSelection.effort !== null;

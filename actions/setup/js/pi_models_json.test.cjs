@@ -1691,6 +1691,54 @@ describe("pi_models_json.cjs", () => {
         if (automatic) expect(models[0].thinkingLevelMap.high).toBe("high");
       });
 
+      it.each([false, true])("uses durable SDK resume precedence only for the SDK main (sdk=%s)", async sdk => {
+        process.env.GH_AW_MODEL_ROUTING = "1";
+        process.env.GH_AW_PI_MODEL_ROUTING_MODEL_FILE = path.join(tmpDir, "routing-model");
+        process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { modelThinkingLevels: { "aw-gateway/claude-sonnet-5": "xhigh" } } });
+        process.env.GH_AW_DURABLE_STORAGE = "artifact";
+        process.env.GH_AW_DURABLE_ENGINE = "pi";
+        process.env.GH_AW_DURABLE_SESSION_DIR = path.join(tmpDir, "durable");
+        if (sdk) process.env.GH_AW_PI_DRIVER = "pi_agent_core_driver.cjs";
+        else delete process.env.GH_AW_PI_DRIVER;
+        fs.mkdirSync(process.env.GH_AW_DURABLE_SESSION_DIR);
+        fs.writeFileSync(
+          path.join(process.env.GH_AW_DURABLE_SESSION_DIR, "session.jsonl"),
+          JSON.stringify({
+            type: "session",
+            version: 3,
+            id: "00000000-0000-4000-8000-000000000001",
+            timestamp: new Date().toISOString(),
+            cwd: process.cwd(),
+          }) + "\n"
+        );
+        fs.unlinkSync(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"));
+        const reasoningCatalog = catalog.map(model => ({ ...model, reasoning: true, thinkingLevelMap: { high: "high", xhigh: "high" } }));
+        const run = runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => reasoningCatalog.find(model => model.id === id) }) },
+          }),
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              routing: { status: "selected", selection: { provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "high" } },
+              endpoints: [
+                { provider: "copilot", configured: true, port: 10002, models: ["claude-sonnet-5"], routing_models: [{ model_id: "claude-sonnet-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions"] }] },
+              ],
+              model_selector: { endpoint: "/select-model", method: "POST" },
+            },
+          }),
+          fetchSelectModel: async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }),
+        });
+        if (!sdk) {
+          await expect(run).rejects.toThrow("Pi main agent cannot share");
+          return;
+        }
+        await run;
+        const model = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models[0];
+        expect(model.thinkingLevelMap).toMatchObject({ high: "high", xhigh: "xhigh" });
+      });
+
       it.each(["configured default", "installed default", "child arguments", "model-specific setting"])("preserves a pinned sibling's inherited effort from %s", async source => {
         writeAgentFixture(path.join(process.env.GH_AW_PI_STAGING_DIR, "agents/helper.md"), { name: "helper", model: "claude-sonnet-5" }, "Help.");
         if (source === "configured default") process.env.GH_AW_PI_CONFIG = JSON.stringify({ settings: { defaultThinkingLevel: "xhigh" } });

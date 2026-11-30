@@ -222,6 +222,20 @@ function applyPiThinkingSelection(settings, configured, routingSelection, tierSe
   }
 }
 
+/**
+ * @param {{
+ *   resumedSDK: boolean,
+ *   routingSelection?: {mapped_effort: string | null} | null,
+ *   tierSelection?: {mapped_effort: string | null} | null,
+ *   configuredThinking?: string | null,
+ *   defaultThinking?: string | null,
+ * }} options
+ */
+function resolvePiMainThinkingLevel(options) {
+  const selected = options.resumedSDK ? (options.routingSelection?.mapped_effort ?? options.tierSelection?.mapped_effort) : undefined;
+  return selected ?? options.configuredThinking ?? options.defaultThinking ?? "medium";
+}
+
 function preparePiRuntime(config = parsePiConfig()) {
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
@@ -376,6 +390,7 @@ module.exports = {
   preparePiRuntime,
   readPiSettings,
   applyPiThinkingSelection,
+  resolvePiMainThinkingLevel,
   stagePiArtifacts,
   readPiModelRoutingSelection,
   verifyPiVersion,

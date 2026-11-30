@@ -188,6 +188,9 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 		return
 	}
 	config := data.EngineConfig
+	if config.Durable != nil && config.Driver == "pi_agent_core_driver.cjs" {
+		env["GH_AW_PI_DRIVER"] = config.Driver
+	}
 	env["GH_AW_PI_BARE"] = strconv.FormatBool(config.Bare)
 	if config.Command != "" {
 		env["GH_AW_PI_COMMAND"] = config.Command
