@@ -329,13 +329,7 @@ function boundMarkdownDestination(match, offset, text, extend = false) {
     }
   }
 
-  if (
-    opening < 1 ||
-    text[opening - 1] !== "]" ||
-    isEscapedClosingBracket ||
-    !hasMatchingOpeningBracket ||
-    !/^\s*<?$/.test(text.slice(opening + 1, offset))
-  ) {
+  if (opening < 1 || text[opening - 1] !== "]" || isEscapedClosingBracket || !hasMatchingOpeningBracket || !/^\s*<?$/.test(text.slice(opening + 1, offset))) {
     return match;
   }
 
