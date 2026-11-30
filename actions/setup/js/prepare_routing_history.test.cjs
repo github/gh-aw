@@ -804,7 +804,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("preserves queued re-run sightings alongside in-progress attempt 1 when checking active runs in overlapping mode", async () => {
+  it("skips status-filtered active-run queries across queued and overlapping modes while catching page-1 failures and cutoff-second spills", async () => {
     const state = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
@@ -812,76 +812,234 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       reconciled_through: 298,
       unresolved_runs: [],
     };
-    const getWorkflowRunAttempt = vi.fn().mockResolvedValue({ data: { conclusion: "failure" } });
-    const listWorkflowRuns = vi.fn().mockImplementation(({ status }) => {
-      if (status === "in_progress") {
-        return Promise.resolve({
-          data: {
-            total_count: 1,
-            workflow_runs: [{ id: 1300, run_number: 300, run_attempt: 1, event: "push", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-27T10:01:00Z" }],
-          },
-        });
-      }
-      if (status === "queued") {
-        return Promise.resolve({
-          data: {
-            total_count: 1,
-            workflow_runs: [{ id: 1300, run_number: 300, run_attempt: 2, event: "push", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-27T10:01:00Z" }],
-          },
-        });
-      }
-      if (status === "waiting" || status === "requested" || status === "pending") {
-        return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
-      }
-      return Promise.resolve({
-        data: {
-          total_count: 250,
-          workflow_runs: Array.from({ length: 100 }, (_, i) => ({
-            id: 1299 - i,
-            run_number: 299 - i,
-            run_attempt: 1,
-            event: "push",
-            head_branch: "main",
-            status: i === 0 ? "in_progress" : "completed",
-            conclusion: i === 0 ? null : "success",
-            created_at: new Date(Date.parse("2026-11-27T10:00:00Z") - i * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-          })),
-        },
+    const nowIso = "2026-11-30T00:53:48Z";
+    const makePage1 = override299 =>
+      Array.from({ length: 100 }, (_, i) => {
+        const n = 300 - i;
+        if (n === 299 && override299) return override299;
+        return {
+          id: 1000 + n,
+          run_number: n,
+          run_attempt: 1,
+          event: "issues",
+          head_branch: "main",
+          status: n === 300 ? "in_progress" : "completed",
+          conclusion: n === 300 ? null : "success",
+          created_at: new Date(Date.parse("2026-11-30T00:50:26Z") - i * 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+        };
       });
+
+    // 1. Healthy runs (queued live, overlapping live, overlapping observe) and active page-1 re-runs
+    //    with failed attempt 1 (queued live, overlapping live) all make 1 unfiltered call and 0 status calls.
+    const failedRerun299 = { id: 1299, run_number: 299, run_attempt: 2, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:35:00Z" };
+    const cases = [
+      { concurrencyMode: "queued", mode: "live", override299: null, expectDecision: { allowed: true, turn: true, in_flight: 0, reason: "clear" } },
+      { concurrencyMode: "overlapping", mode: "live", override299: null, expectDecision: { allowed: true, turn: true, in_flight: 0, reason: "clear" } },
+      { concurrencyMode: "overlapping", mode: "observe", override299: null, expectDecision: { allowed: false, turn: true, in_flight: 0, reason: "observe" } },
+      { concurrencyMode: "queued", mode: "live", override299: failedRerun299, expectDecision: { allowed: false, reason: "earlier_run_unsaved" } },
+      { concurrencyMode: "overlapping", mode: "live", override299: failedRerun299, expectDecision: { allowed: false, reason: "earlier_run_unsaved" } },
+    ];
+    for (const tc of cases) {
+      const listWorkflowRuns = vi.fn().mockResolvedValue({ data: { total_count: 5139, workflow_runs: makePage1(tc.override299) } });
+      const getWorkflowRunAttempt = vi.fn().mockResolvedValue({ data: { conclusion: "failure" } });
+      const fetched = await fetchRunsForPrepare({
+        githubClient: { rest: { actions: { listWorkflowRuns, getWorkflowRunAttempt } } },
+        owner: "octo",
+        repo: "repo",
+        workflowFile: "auto-triage-issues.lock.yml",
+        defaultBranch: "main",
+        runId: "1300",
+        runNumber: 300,
+        attempt: 1,
+        mode: tc.mode,
+        concurrencyMode: tc.concurrencyMode,
+        maxRunTimeMinutes: 30,
+        nowIso,
+        state,
+      });
+      expect(listWorkflowRuns).toHaveBeenCalledTimes(1);
+      expect(listWorkflowRuns.mock.calls.every(([params]) => params.status === undefined)).toBe(true);
+      if (tc.override299) expect(getWorkflowRunAttempt).toHaveBeenCalledWith({ owner: "octo", repo: "repo", run_id: 1299, attempt_number: 1 });
+      const decision = computeTurns({
+        listing: fetched.listing,
+        this_run: fetched.thisRun,
+        concurrency_mode: tc.concurrencyMode,
+        max_run_time_minutes: 30,
+        mode: tc.mode,
+        last_run: state.last_run,
+        default_branch: "main",
+        now: nowIso,
+        reset_after_run: 0,
+        reconciled_through: 298,
+        unresolved_runs: [],
+      });
+      expect(decision).toMatchObject(tc.expectDecision);
+    }
+
+    // 2. Tied timestamp at the exact lookback cutoff (60 min for maxRunTimeMinutes=30): page 1 ends at
+    //    now - 60m and an active turn-holder created in that same second sits at the top of page 2.
+    //    fetchRunsForPrepare must fetch page 2 so the active holder is counted (in_flight: 1), and must
+    //    fail closed (listing_incomplete) if page 2 still ends at the cutoff while more rows remain.
+    const boundaryNow = "2026-11-30T10:00:00Z";
+    const cutoffIso = "2026-11-30T09:00:00Z";
+    const olderIso = "2026-11-30T08:59:59Z";
+    const buildBoundaryPages = page2OldestIso => ({
+      1: Array.from({ length: 100 }, (_, i) => ({
+        id: 2300 - i,
+        run_number: 300 - i,
+        run_attempt: 1,
+        event: "issues",
+        head_branch: "main",
+        status: i === 0 ? "in_progress" : "completed",
+        conclusion: i === 0 ? null : "success",
+        created_at: i === 0 ? "2026-11-30T09:59:00Z" : i === 99 ? cutoffIso : "2026-11-30T09:40:00Z",
+      })),
+      2: Array.from({ length: 100 }, (_, i) => ({
+        id: 2200 - i,
+        run_number: 200 - i,
+        run_attempt: 1,
+        event: "issues",
+        head_branch: "main",
+        status: i === 0 ? "in_progress" : "completed",
+        conclusion: i === 0 ? null : "success",
+        created_at: i === 0 ? cutoffIso : page2OldestIso,
+      })),
     });
 
-    const fetched = await fetchRunsForPrepare({
-      githubClient: { rest: { actions: { listWorkflowRuns, getWorkflowRunAttempt } } },
-      owner: "octo",
-      repo: "repo",
-      workflowFile: "triage.lock.yml",
-      defaultBranch: "main",
-      runId: "1299",
-      runNumber: 299,
-      attempt: 1,
-      mode: "live",
-      concurrencyMode: "overlapping",
-      maxRunTimeMinutes: 30,
-      nowIso: "2026-11-27T10:02:00Z",
-      state,
-    });
-    expect(getWorkflowRunAttempt).toHaveBeenCalledWith({ owner: "octo", repo: "repo", run_id: 1300, attempt_number: 1 });
-    const decision = computeTurns({
-      listing: fetched.listing,
-      this_run: fetched.thisRun,
+    for (const [page2OldestIso, expectDecision] of [
+      [olderIso, { allowed: true, turn: true, in_flight: 1, reason: "clear" }],
+      [cutoffIso, { allowed: false, turn: false, in_flight: 0, reason: "listing_incomplete" }],
+    ]) {
+      const pages = buildBoundaryPages(page2OldestIso);
+      const listWorkflowRuns = vi.fn().mockImplementation(({ page }) => Promise.resolve({ data: { total_count: 250, workflow_runs: pages[page] } }));
+      const fetched = await fetchRunsForPrepare({
+        githubClient: { rest: { actions: { listWorkflowRuns } } },
+        owner: "octo",
+        repo: "repo",
+        workflowFile: "auto-triage-issues.lock.yml",
+        defaultBranch: "main",
+        runId: "2300",
+        runNumber: 300,
+        attempt: 1,
+        mode: "live",
+        concurrencyMode: "overlapping",
+        maxRunTimeMinutes: 30,
+        nowIso: boundaryNow,
+        state: { ...state, last_run: 299, reconciled_through: 299 },
+      });
+      expect(listWorkflowRuns).toHaveBeenCalledTimes(2);
+      expect(
+        computeTurns({
+          listing: fetched.listing,
+          this_run: fetched.thisRun,
+          concurrency_mode: "overlapping",
+          max_run_time_minutes: 30,
+          mode: "live",
+          last_run: 299,
+          default_branch: "main",
+          now: boundaryNow,
+          reset_after_run: 0,
+          reconciled_through: 299,
+          unresolved_runs: [],
+        })
+      ).toMatchObject(expectDecision);
+    }
+  });
+
+  it("ignores expired zombie runs in in_flight while keeping fresh queued, recent in_progress, and turn ownership intact", () => {
+    const now = "2026-11-30T00:53:48Z";
+    const baseRuns = [
+      { id: 5139, run_number: 5139, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-30T00:50:26Z" },
+      { id: 5138, run_number: 5138, run_attempt: 1, event: "schedule", head_branch: "main", status: "completed", conclusion: "success", created_at: "2026-11-29T22:00:00Z" },
+    ];
+    // 6-month-old queued zombie (#2139), 31-min-old queued (#5137), and 25-hour-old stuck in_progress (#5100) -> all ignored.
+    const zombieDecision = computeTurns({
+      listing: {
+        pages_verified: true,
+        reaches_start: false,
+        runs: [
+          ...baseRuns,
+          { id: 5137, run_number: 5137, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:22:00Z" },
+          { id: 5100, run_number: 5100, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-28T23:50:00Z" },
+          { id: 2139, run_number: 2139, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-05-15T07:53:08Z" },
+        ],
+      },
+      this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
       concurrency_mode: "overlapping",
       max_run_time_minutes: 30,
       mode: "live",
-      last_run: state.last_run,
+      last_run: 5138,
+      reconciled_through: 5138,
       default_branch: "main",
-      now: "2026-11-27T10:02:00Z",
-      reset_after_run: 0,
-      reconciled_through: 298,
-      unresolved_runs: [],
-      active_runs: fetched.activeRuns,
-      older_active_unknown: fetched.olderActiveUnknown,
+      now,
     });
-    expect(decision).toMatchObject({ allowed: false, reason: "earlier_run_unsaved" });
+    expect(zombieDecision).toMatchObject({ allowed: true, turn: true, in_flight: 0, reason: "clear" });
+
+    // Queued mode also ignores zombie runs sitting on page 1.
+    expect(
+      computeTurns({
+        listing: {
+          pages_verified: true,
+          reaches_start: true,
+          runs: [...baseRuns, { id: 2139, run_number: 2139, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-05-15T07:53:08Z" }],
+        },
+        this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
+        concurrency_mode: "queued",
+        max_run_time_minutes: 30,
+        mode: "live",
+        last_run: 5138,
+        reconciled_through: 5138,
+        default_branch: "main",
+        now,
+      })
+    ).toMatchObject({ allowed: true, turn: true, in_flight: 0, reason: "clear" });
+
+    // 29-min-old queued run (#5137) and 5h in_progress run (#5120) still count (in_flight: 2).
+    const activeDecision = computeTurns({
+      listing: {
+        pages_verified: true,
+        reaches_start: false,
+        runs: [
+          ...baseRuns,
+          { id: 5137, run_number: 5137, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:24:48Z" },
+          { id: 5120, run_number: 5120, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-29T19:53:48Z" },
+        ],
+      },
+      this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
+      concurrency_mode: "overlapping",
+      max_run_time_minutes: 30,
+      mode: "live",
+      last_run: 5138,
+      reconciled_through: 5138,
+      default_branch: "main",
+      now,
+    });
+    expect(activeDecision).toMatchObject({ allowed: true, turn: true, in_flight: 2, reason: "clear" });
+
+    // A 31-min-old queued run in the SAME quarter-hour window as a newer run (#5137 at 00:22Z,
+    // #5138 in_progress at 00:26Z) still held that quarter-hour's turn (so #5138 is not a holder),
+    // and #5137 itself is expired so in_flight is 0.
+    const sameQhExpired = computeTurns({
+      listing: {
+        pages_verified: true,
+        reaches_start: false,
+        runs: [
+          { id: 5139, run_number: 5139, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-30T00:50:26Z" },
+          { id: 5138, run_number: 5138, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-30T00:26:00Z" },
+          { id: 5137, run_number: 5137, run_attempt: 1, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:22:00Z" },
+          { id: 5136, run_number: 5136, run_attempt: 1, event: "issues", head_branch: "main", status: "completed", conclusion: "success", created_at: "2026-11-29T22:00:00Z" },
+        ],
+      },
+      this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
+      concurrency_mode: "overlapping",
+      max_run_time_minutes: 30,
+      mode: "live",
+      last_run: 5138,
+      reconciled_through: 5138,
+      default_branch: "main",
+      now,
+    });
+    expect(sameQhExpired).toMatchObject({ allowed: true, turn: true, in_flight: 0, reason: "clear" });
   });
 
   it("writes a valid non-exploring summary on first live run (missing state) using 1 REST call", async () => {
@@ -987,107 +1145,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("skips fetchActiveRuns in queued live mode while still blocking on visible failed saves and active re-runs on pages 1-2", async () => {
-    const state = {
-      ...emptyState("triage"),
-      generation: { hash: GEN_A, since_run: 1 },
-      last_run: 298,
-      reconciled_through: 298,
-      unresolved_runs: [],
-    };
-    const makePage1 = override300 =>
-      Array.from({ length: 100 }, (_, i) => {
-        const n = 300 - i;
-        if (n === 300 && override300) return override300;
-        return {
-          id: 1000 + n,
-          run_number: n,
-          run_attempt: 1,
-          event: "push",
-          head_branch: "main",
-          status: n === 300 ? "in_progress" : "completed",
-          conclusion: n === 300 ? null : "success",
-          created_at: new Date(Date.parse("2026-11-27T10:00:00Z") - i * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-        };
-      });
-
-    // 1. Healthy queued live run with total_count > 100 makes 1 unfiltered call and 0 status-filtered calls.
-    const healthyList = vi.fn().mockResolvedValue({ data: { total_count: 250, workflow_runs: makePage1() } });
-    const healthyFetched = await fetchRunsForPrepare({
-      githubClient: { rest: { actions: { listWorkflowRuns: healthyList } } },
-      owner: "octo",
-      repo: "repo",
-      workflowFile: "triage.lock.yml",
-      defaultBranch: "main",
-      runId: "1300",
-      runNumber: 300,
-      attempt: 1,
-      mode: "live",
-      concurrencyMode: "queued",
-      maxRunTimeMinutes: 30,
-      nowIso: "2026-11-27T10:01:00Z",
-      state,
-    });
-    expect(healthyList).toHaveBeenCalledTimes(1);
-    expect(healthyList.mock.calls.every(([params]) => params.status === undefined)).toBe(true);
-    const healthyDecision = computeTurns({
-      listing: healthyFetched.listing,
-      this_run: healthyFetched.thisRun,
-      concurrency_mode: "queued",
-      max_run_time_minutes: 30,
-      mode: "live",
-      last_run: 298,
-      default_branch: "main",
-      now: "2026-11-27T10:01:00Z",
-      reset_after_run: 0,
-      reconciled_through: 298,
-      unresolved_runs: [],
-      active_runs: healthyFetched.activeRuns,
-      older_active_unknown: healthyFetched.olderActiveUnknown,
-    });
-    expect(healthyDecision).toMatchObject({ allowed: true, turn: true, in_flight: 0, reason: "clear" });
-
-    // 2. Active re-run on page 1 (#299 attempt 2) with failed attempt 1 still blocks queued live mode with 0 status queries.
-    const page1WithRerun = makePage1();
-    page1WithRerun[1] = { ...page1WithRerun[1], run_attempt: 2, status: "in_progress", conclusion: null };
-    const rerunList = vi.fn().mockResolvedValue({ data: { total_count: 250, workflow_runs: page1WithRerun } });
-    const getWorkflowRunAttempt = vi.fn().mockResolvedValue({ data: { conclusion: "failure" } });
-    const rerunFetched = await fetchRunsForPrepare({
-      githubClient: { rest: { actions: { listWorkflowRuns: rerunList, getWorkflowRunAttempt } } },
-      owner: "octo",
-      repo: "repo",
-      workflowFile: "triage.lock.yml",
-      defaultBranch: "main",
-      runId: "1300",
-      runNumber: 300,
-      attempt: 1,
-      mode: "live",
-      concurrencyMode: "queued",
-      maxRunTimeMinutes: 30,
-      nowIso: "2026-11-27T10:01:00Z",
-      state,
-    });
-    expect(rerunList).toHaveBeenCalledTimes(1);
-    expect(rerunList.mock.calls.every(([params]) => params.status === undefined)).toBe(true);
-    expect(getWorkflowRunAttempt).toHaveBeenCalledWith({ owner: "octo", repo: "repo", run_id: 1299, attempt_number: 1 });
-    const rerunDecision = computeTurns({
-      listing: rerunFetched.listing,
-      this_run: rerunFetched.thisRun,
-      concurrency_mode: "queued",
-      max_run_time_minutes: 30,
-      mode: "live",
-      last_run: 298,
-      default_branch: "main",
-      now: "2026-11-27T10:01:00Z",
-      reset_after_run: 0,
-      reconciled_through: 298,
-      unresolved_runs: [],
-      active_runs: rerunFetched.activeRuns,
-      older_active_unknown: rerunFetched.olderActiveUnknown,
-    });
-    expect(rerunDecision).toMatchObject({ allowed: false, reason: "earlier_run_unsaved" });
-  });
-
   it("keeps RUNNER_TEMP sibling summary path when outside /tmp and GITHUB_WORKSPACE", () => {
     const preferred = "/var/runner-temp/awf-routing-learning-summary.json";
     const resolved = resolveSafeSummaryFile(preferred, {
@@ -1153,79 +1210,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(readBad.status).toBe("unreadable");
 
-    // 3. An older active turn-holder transitioning queued -> in_progress between status queries
-    //    is still caught because pre-start statuses are queried before in_progress.
-    let transitionedToInProgress = false;
-    const seenOrder = [];
-    const transitionList = vi.fn().mockImplementation(({ status }) => {
-      if (status) {
-        seenOrder.push(status);
-        if (status === "queued") {
-          transitionedToInProgress = true;
-          return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
-        }
-        if (status === "in_progress") {
-          return Promise.resolve({
-            data: transitionedToInProgress
-              ? {
-                  total_count: 1,
-                  workflow_runs: [{ id: 1050, run_number: 50, run_attempt: 1, event: "issues", head_branch: "main", status: "in_progress", conclusion: null, created_at: "2026-11-27T08:00:00Z" }],
-                }
-              : { total_count: 0, workflow_runs: [] },
-          });
-        }
-        return Promise.resolve({ data: { total_count: 0, workflow_runs: [] } });
-      }
-      return Promise.resolve({
-        data: {
-          total_count: 300,
-          workflow_runs: Array.from({ length: 100 }, (_, i) => ({
-            id: 1299 - i,
-            run_number: 299 - i,
-            run_attempt: 1,
-            event: "issues",
-            head_branch: "main",
-            status: i === 0 ? "in_progress" : "completed",
-            conclusion: i === 0 ? null : "success",
-            created_at: new Date(Date.parse("2026-11-27T10:00:00Z") - i * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-          })),
-        },
-      });
-    });
-    const transFetched = await fetchRunsForPrepare({
-      githubClient: { rest: { actions: { listWorkflowRuns: transitionList } } },
-      owner: "octo",
-      repo: "repo",
-      workflowFile: "triage.lock.yml",
-      defaultBranch: "main",
-      runId: "1299",
-      runNumber: 299,
-      attempt: 1,
-      mode: "live",
-      concurrencyMode: "overlapping",
-      maxRunTimeMinutes: 30,
-      nowIso: "2026-11-27T10:01:00Z",
-      state: { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 298, reconciled_through: 298, unresolved_runs: [] },
-    });
-    expect(seenOrder.indexOf("queued")).toBeLessThan(seenOrder.indexOf("in_progress"));
-    const transDecision = computeTurns({
-      listing: transFetched.listing,
-      this_run: transFetched.thisRun,
-      concurrency_mode: "overlapping",
-      max_run_time_minutes: 30,
-      mode: "live",
-      last_run: 298,
-      default_branch: "main",
-      now: "2026-11-27T10:01:00Z",
-      reset_after_run: 0,
-      reconciled_through: 298,
-      unresolved_runs: [],
-      active_runs: transFetched.activeRuns,
-      older_active_unknown: transFetched.olderActiveUnknown,
-    });
-    expect(transDecision).toMatchObject({ allowed: true, turn: true, in_flight: 1, reason: "clear" });
-
-    // 4. A delayed observe save that overwrote last_role="observe" must not release a live test's share,
+    // 3. A delayed observe save that overwrote last_role="observe" must not release a live test's share,
     //    even across a definition edit (GEN_A -> GEN_B).
     const delayedObserveState = {
       ...emptyState("triage"),
@@ -1306,8 +1291,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       reset_after_run: 0,
       reconciled_through: 15,
       unresolved_runs: [],
-      active_runs: page2Failed.activeRuns,
-      older_active_unknown: page2Failed.olderActiveUnknown,
     });
     expect(page2Decision).toMatchObject({ allowed: false, turn: false, in_flight: 0, reason: "earlier_run_unsaved" });
 
@@ -1360,8 +1343,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         reset_after_run: 0,
         reconciled_through: 10,
         unresolved_runs: [],
-        active_runs: fetched.activeRuns,
-        older_active_unknown: fetched.olderActiveUnknown,
       });
       expect(decision).toMatchObject({ allowed: false, turn: false, in_flight: 0, reason: "earlier_run_unsaved" });
       expect(decision.used.map(u => u.run_number)).toContain(11);
