@@ -3,6 +3,7 @@
 package console
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -33,7 +34,7 @@ func TestProductionGoUsesConsoleRules(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !strings.ContainsAny(string(source), "━─═") {
+		if !bytes.ContainsAny(source, "━─═") {
 			return nil
 		}
 		fset := token.NewFileSet()

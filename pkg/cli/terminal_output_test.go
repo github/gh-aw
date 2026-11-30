@@ -43,7 +43,7 @@ func TestPlainTerminalHeadingsAndRules(t *testing.T) {
 			output := testutil.CaptureStderr(t, tt.render)
 			for _, expected := range tt.expected {
 				found := false
-				for _, line := range strings.Split(output, "\n") {
+				for line := range strings.SplitSeq(output, "\n") {
 					if strings.TrimSpace(line) == expected {
 						found = true
 					}
