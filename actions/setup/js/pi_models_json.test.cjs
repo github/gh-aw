@@ -1894,6 +1894,30 @@ describe("pi_models_json.cjs", () => {
         expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
       });
 
+      it.each(["xhigh", "low", undefined])("checks a main-only selection against a shared child with effort=%s", async effort => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        const agentsDir = path.join(process.env.GH_AW_PI_STAGING_DIR, "agents");
+        fs.rmSync(path.join(agentsDir, "reviewer.md"));
+        writeAgentFixture(path.join(agentsDir, "helper.md"), { name: "helper", model: effort ? `claude-sonnet-5?effort=${effort}` : undefined }, "Help.");
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ endpoint: "/chat/completions", effort: "xhigh" }));
+        const launch = runAutomatic({
+          loadSDK: async () => ({
+            ModelRuntime: { create: async () => ({ getModel: (_provider, id) => ({ ...catalog.find(model => model.id === id), reasoning: true }) }) },
+          }),
+          fetchSelectModel,
+        });
+        if (effort === "xhigh") {
+          await expect(launch).rejects.toThrow('Pi sub-agent "helper" cannot share "claude-sonnet-5" with incompatible reasoning settings');
+          expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        } else {
+          await launch;
+          const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+          expect(models).toHaveLength(1);
+          expect(models[0].thinkingLevelMap.xhigh).toBe("xhigh");
+        }
+        expect(fetchSelectModel).toHaveBeenCalledTimes(1);
+      });
+
       it.each([
         [{ endpoint: "/v1/messages" }, "shared aw-gateway entry uses openai-responses"],
         [{ endpoint: "/responses", effort: null }, "incompatible reasoning settings"],

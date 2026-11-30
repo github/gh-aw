@@ -587,6 +587,8 @@ The harness logs the configured and resolved model and writes a runner record to
 
 For a non-routed Pi main launch selected by `POST /select-model`, the implementation **MUST** apply the selected effort as gateway-model capability evidence, even when the earlier `/reflect` snapshot or local Pi catalog is stale or lacks that capability. The selected effort takes precedence over `engine.config.model.reasoning`, which supplies capability metadata when AWF has not established it. The implementation **MUST** map effort `none` to Pi `off`. An omitted effort (`effort: null`) **MUST** disable reasoning and prevent Pi from supplying a default thinking level. Explicit thinking-level requests and configured `thinkingLevelMap` entries **MUST** retain their existing precedence.
 
+The shared-entry compatibility rule also applies when only the Pi main agent uses the selector. The implementation **MUST** reject a main selection that would change the effective reasoning of an explicitly configured child sharing that entry. A child with no model declaration still inherits the main model without another selector request.
+
 The informative [TLA+ discovery model and TLC configuration](https://github.com/github/gh-aw/tree/main/specs/model-alias)
 cover one supported harness and one configured model, from compiler handoff through selection or failure.
 The model checks exact-ID precedence, a single catalog refresh after failed alias resolution, preservation
@@ -820,7 +822,7 @@ At compile time, an implementation SHOULD:
 - **T-MAF-065**: `no_eligible_candidate`, `catalog_unavailable`, and request failures do not trigger wildcard guessing; the eligible selector path fails before child launch.
 - **T-MAF-066**: Automatic Pi children sharing a model ID with the main agent or a pinned, alias-resolved, or automatic sibling reject incompatible endpoint or reasoning settings; compatible settings succeed, including when initial capability metadata is absent.
 - **T-MAF-067**: A sub-agent named `main` is rejected.
-- **T-MAF-068**: A non-routed Pi main launch applies selected `medium`, `xhigh`, `none`, and null efforts correctly, including endpoint selection, gateway settings, stale capability metadata, and unified-session selection provenance; `none` maps to `off`, null disables default thinking, and explicit Pi thinking overrides retain precedence.
+- **T-MAF-068**: A non-routed Pi main launch applies selected `medium`, `xhigh`, `none`, and null efforts correctly, including endpoint selection, gateway settings, stale capability metadata, and unified-session selection provenance; `none` maps to `off`, null disables default thinking, and explicit Pi thinking overrides retain precedence. An incompatible child pin sharing the main gateway entry is rejected, while compatible pins and inherited choices continue to work.
 
 #### 12.1.4 Validation Tests
 
