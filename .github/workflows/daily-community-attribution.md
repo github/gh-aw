@@ -53,6 +53,7 @@ tools:
     - "wc *"
     - "sed *"
     - "date *"
+    - "cmp -s README.md /tmp/gh-aw/agent/community-data/README_before.md"
   edit:
 
 safe-outputs:
@@ -62,6 +63,7 @@ safe-outputs:
     labels: [community, automation]
     reviewers: []
     draft: true
+    allowed-files: [README.md]
     protected-files:
       exclude:
         - README.md    # this workflow updates the Community Contributions section in README.md
@@ -339,8 +341,8 @@ steps:
       echo "✓ Grouped: $AUTHOR_COUNT authors, $ISSUE_COUNT issues"
 
       # Generate the pre-formatted README community section (Tier 0-2 only).
-      # The agent reads this file directly, appends Tier 3 results, and inserts
-      # the result into README.md — no bash data-processing required.
+      # The pre-step splices this section into README.md; the agent only adds
+      # Tier 3 results with small edit-tool changes.
       {
         REPO_URL="https://github.com/${GITHUB_REPOSITORY:-github/gh-aw}"
         SEARCH_BASE="${REPO_URL}/issues?q=is%3Aissue+is%3Aclosed+label%3Acommunity+author%3A"
@@ -361,6 +363,7 @@ steps:
       # never has to rewrite the (large) section itself. The agent only inserts
       # Tier 3 lines with small edit-tool changes.
       SECTION="$DATA_DIR/readme_community_section_tier012.md"
+      cp README.md "$DATA_DIR/README_before.md"
       README_STATUS="unchanged"
       if [ -f README.md ] && grep -q '^\[@' "$SECTION"; then
         if grep -q '^## 🌍 Community Contributions' README.md; then
@@ -403,7 +406,9 @@ evals:
 
 Use only commands listed under `tools.bash`, one standalone command per call. Do not combine commands with shell operators unless the complete command is explicitly allowlisted. If a required operation is blocked, stop and report it instead of probing command variants.
 
-Never use heredocs, redirection (`>`, `>>`), subshells, `python3`, `git`, `cd`, or `sed -i`; these are denied and repeated denials abort the run. Modify files only with the edit tool.
+Never use heredocs, redirection (`>`, `>>`), subshells, `python3`, `cd`, or `sed -i`; these are denied and repeated denials abort the run. Modify content only with the edit tool, only in `README.md` and `/tmp/gh-aw/repo-memory/default/Community-Contributors.md`. Refuse and report changes outside these paths.
+
+Exception for PR preparation: compiler-allowed local `git checkout -b <branch-name>`, `git add README.md`, `git commit -m "<message>"`, `git status`, and `git branch --show-current` commands are permitted, one standalone command per call. Never use Git to restore or rewrite file content, or run remote Git operations.
 
 Maintain an up-to-date **🌍 Community Contributions** section in `README.md`
 and an all-time **Community Contributors** wiki page by attributing all
@@ -563,29 +568,44 @@ above) so that the next markdown header renders correctly.
 ### 4. Update README.md
 
 Already done by the pre-step for Tier 0-2; only apply the Tier 3 line edits
-from step 3 with the edit tool. `README.md` changed if `readme_status.txt` says
-`changed` or you made a Tier 3 edit.
+from step 3 with the edit tool. After all Tier 3 edits, run
+`cmp -s README.md /tmp/gh-aw/agent/community-data/README_before.md`.
+Exit 0 means unchanged; exit 1 means changed; any other exit means stop and
+report the comparison failure. Do not use `readme_status.txt` or intermediate
+edits to decide whether to publish.
 {{#else}}
 ### 4. Update README.md
 
 The pre-step already replaced (or inserted after `## Contributing`) the
 `## 🌍 Community Contributions` section in `README.md` with the Tier 0–2
 content. Only apply the Tier 3 line edits from step 3, using the edit tool.
-Treat `README.md` as changed if `readme_status.txt` says `changed` or you made a
-Tier 3 edit.
+After all Tier 3 edits, compare the final README with the pre-splice snapshot:
+`cmp -s README.md /tmp/gh-aw/agent/community-data/README_before.md`.
+Exit 0 means unchanged; exit 1 means changed; any other exit means stop and
+report the comparison failure. `readme_status.txt` describes only the pre-step,
+not the final change status; intermediate edits are not evidence of a net change.
 {{#endif}}
 
 {{#if experiments.prompt_style == 'concise'}}
 ### 5. Open Pull Request
 
-If `README.md` or wiki changed: call `create_pull_request` with title
-`[community] Update community contributions in README`. If no changes:
-call `noop`.
+If the wiki changed, call `push_repo_memory`. If the final README comparison
+shows a change, create a local branch, stage only `README.md`, commit it, and
+verify the working tree is clean. Then call `create_pull_request` with the
+actual local branch name and title `[community] Update community contributions in README`.
+Never create a PR for wiki-only changes. If neither file changed, call `noop`.
 {{#else}}
 ### 5. Open a Pull Request
 
-If `README.md` **or** the wiki page changed, call the `create_pull_request`
-safe-output tool to open a PR with the changes.
+If the wiki page changed, save it with `push_repo_memory`; it is not a repository
+file and must not be staged in Git.
+
+Only if the final README comparison shows a change, create a local branch with
+`git checkout -b <branch-name>`, run `git add README.md`, then
+`git commit -m "Update community contributions in README"`. Verify the working
+tree is clean with `git status` and read the actual branch name with
+`git branch --show-current`. Pass that branch name to `create_pull_request`.
+Never create a PR for wiki-only changes or an unchanged final README.
 
 **PR title**: `[community] Update community contributions in README`
 
@@ -619,7 +639,7 @@ and the Community Contributors wiki page.
 - Read each data file once only; use `cat` on pre-formatted files — no bash pipelines
 - Process only `tier3_candidates_capped.json` (≤5 issues)
 - One `issue_read` per Tier 3 candidate
-- Stop after safe-output call
+- Stop after `create_pull_request`, `noop`, or a wiki-only `push_repo_memory` call
 - PR body under 400 words
 - Do not access external URLs; use only GitHub MCP `issue_read` for GitHub data
 {{#else}}
