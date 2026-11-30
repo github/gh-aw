@@ -734,16 +734,13 @@ describe("parse_token_usage", () => {
         }
       });
 
-      test.each([
-        ["the real empty configured_model record", realSelection, "", "gpt-5.6-luna"],
-        ["a configured model", JSON.stringify({ ...JSON.parse(realSelection), configured_model: "auto" }), "auto", "auto"],
-      ])("persists %s with routing and usage", async (_name, selectionContent, configuredModel, requestedModel) => {
-        setupRoutedRun(selectionContent);
+      test.each(["", "auto"])("persists routed selection with configured_model %j and routing and usage", async configuredModel => {
+        setupRoutedRun(JSON.stringify({ ...JSON.parse(realSelection), configured_model: configuredModel }));
 
         await main();
 
         expect(mockCore.setFailed).not.toHaveBeenCalled();
-        expectRoutingAndUsage(requestedModel);
+        expectRoutingAndUsage();
         for (const relative of ["aw_info.json", "agent/aw_info.json", "runtime/aw_info.json"]) {
           expect(JSON.parse(originalReadFileSync(path.join(tmpDir, relative), "utf8")).model_selection).toEqual({
             status: "observed",

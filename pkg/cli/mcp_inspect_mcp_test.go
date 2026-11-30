@@ -25,6 +25,8 @@ import (
 // iterator-based pagination helpers (session.Tools/Resources/Prompts), which
 // automatically follow cursors instead of requiring a single manual request.
 func TestQueryServerCapabilities_Pagination(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	// Force pagination by using a page size smaller than the number of items
