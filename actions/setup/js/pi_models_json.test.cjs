@@ -1618,7 +1618,7 @@ describe("pi_models_json.cjs", () => {
 
     describe("automatic Pi sub-agents", () => {
       const { subagentArgs } = require("./pi_subagent_extension.cjs");
-      const { collectUnifiedSession } = require("./unified_session.cjs");
+      const { collectUnifiedSession, writeUnifiedSession } = require("./unified_session.cjs");
       const catalog = [
         { provider: "github-copilot", id: "gpt-5.6-luna", api: "openai-responses", reasoning: true },
         { provider: "github-copilot", id: "claude-sonnet-5", api: "openai-completions", reasoning: false, thinkingLevelMap: { high: null, xhigh: "high", max: "high" } },
@@ -1924,6 +1924,140 @@ describe("pi_models_json.cjs", () => {
       ])("rejects a child selection conflicting with the parent's model entry: %j", async (selection, message) => {
         await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse({ wire_model: "gpt-5.6-luna", ...selection }) })).rejects.toThrow(message);
         expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+      });
+
+      it("reselects only the conflicting child and publishes its final choice", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/claude-sonnet-5";
+        const agentsDir = path.join(process.env.GH_AW_PI_STAGING_DIR, "agents");
+        writeAgentFixture(path.join(agentsDir, "reviewer.md"), { name: "reviewer", model: "auto?effort=high" }, "Review.");
+        writeAgentFixture(path.join(agentsDir, "writer.md"), { name: "writer", model: "claude-haiku-4.5" }, "Write.");
+        const models = ["claude-sonnet-5", "claude-haiku-4.5", "claude-opus-4.8", "disabled-model"];
+        const fetchReflect = async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [
+              { provider: "anthropic", configured: true, models: ["other-provider-model"] },
+              { provider: "copilot", configured: true, port: 10002, models, routing_models: [{ model_id: "disabled-model", automatic_selection_eligible: false }] },
+            ],
+            model_selector: { endpoint: "/select-model", method: "POST" },
+          },
+        });
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse())
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "claude-haiku-4.5" }))
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "claude-opus-4.8", tier: "premium" }));
+        await runAutomatic({
+          fetchReflect,
+          fetchSelectModel,
+          piSupportsMax: false,
+          loadSDK: async () => ({
+            ModelRuntime: {
+              create: async () => ({
+                getModel: (_provider, id) => (id === "claude-haiku-4.5" ? { id, api: "openai-completions", reasoning: false } : catalog.find(model => model.id === id)),
+              }),
+            },
+          }),
+        });
+
+        const requests = fetchSelectModel.mock.calls.map(([, request]) => JSON.parse(request.body));
+        expect(requests[0]).toMatchObject({ provider: "copilot", supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"], effort_override: "high" });
+        expect(requests).toEqual([requests[0], { ...requests[0], candidate_models: ["claude-haiku-4.5", "claude-opus-4.8"] }, { ...requests[0], candidate_models: ["claude-opus-4.8"] }]);
+        const gateway = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"];
+        expect(gateway.api).toBe("openai-completions");
+        expect(gateway.models).toMatchObject([
+          { id: "claude-sonnet-5", reasoning: false },
+          { id: "claude-opus-4.8", api: "anthropic-messages", reasoning: true, thinkingLevelMap: { high: "high" } },
+          { id: "claude-haiku-4.5", api: "openai-completions", reasoning: false },
+        ]);
+        const subagents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(subagents).toMatchObject([
+          { name: "helper", model: "aw-gateway/claude-sonnet-5" },
+          { name: "reviewer", model: "aw-gateway/claude-opus-4.8", selectedEndpoint: "/v1/messages", thinking: "high" },
+          { name: "writer", model: "aw-gateway/claude-haiku-4.5" },
+        ]);
+
+        writeUnifiedSession({ rootDir: tmpDir, engine: "pi" });
+        const events = fs
+          .readFileSync(path.join(tmpDir, "usage", "aw_session.jsonl"), "utf8")
+          .trim()
+          .split("\n")
+          .map(line => JSON.parse(line));
+        const reviewerResolutions = events.filter(event => event.type === "model.resolution" && event.data?.role === "reviewer");
+        expect(reviewerResolutions.map(event => event.data)).toEqual([
+          {
+            engine: "pi",
+            role: "reviewer",
+            configured_model: "auto?effort=high",
+            resolved_model: "claude-opus-4.8",
+            provider: "copilot",
+            status: "resolved",
+            cause: null,
+            effort: "high",
+            tier: "premium",
+            selection_source: "tier_fallback",
+          },
+        ]);
+      });
+
+      it("refreshes an incomplete discovery snapshot once after a conflict", async () => {
+        process.env.GH_AW_PI_MODEL = "copilot/auto";
+        const model_selector = { endpoint: "/select-model", method: "POST" };
+        const fetchReflect = vi
+          .fn()
+          .mockResolvedValueOnce({ ok: true, reflectData: { models_fetch_complete: false, model_selector } })
+          .mockResolvedValueOnce({
+            ok: true,
+            reflectData: { models_fetch_complete: true, model_selector, endpoints: [{ provider: "copilot", configured: true, models: ["gpt-5.6-luna", "claude-sonnet-5"] }] },
+          });
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses" }))
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
+          .mockResolvedValueOnce(selectedResponse({ effort: null }));
+        await runAutomatic({ fetchReflect, fetchSelectModel });
+        expect(fetchReflect).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetchSelectModel.mock.calls[2][1].body).candidate_models).toEqual(["claude-sonnet-5"]);
+        const agents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(agents.find(agent => agent.name === "reviewer")).toMatchObject({ modelId: "claude-sonnet-5", thinking: "off" });
+      });
+
+      it("keeps the original conflict when AWF has no eligible alternative", async () => {
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
+          .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }) });
+        await expect(runAutomatic({ fetchSelectModel })).rejects.toThrow('Pi sub-agent "reviewer" cannot share "gpt-5.6-luna" with incompatible reasoning settings');
+        expect(fetchSelectModel).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetchSelectModel.mock.calls[1][1].body).candidate_models).toEqual(["claude-sonnet-5"]);
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        const reviewerResolution = events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer");
+        expect(reviewerResolution?.data).toMatchObject({ resolved_model: null, status: "failed", cause: "no_eligible_candidate" });
+      });
+
+      it("checks remaining candidates beyond AWF's 64-pattern request limit", async () => {
+        const alternatives = Array.from({ length: 65 }, (_, i) => `review-model-${i + 1}`);
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null }))
+          .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }) })
+          .mockResolvedValueOnce(selectedResponse({ wire_model: alternatives.at(-1), effort: null }));
+        await runAutomatic({
+          fetchSelectModel,
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna", ...alternatives] }],
+              model_selector: { endpoint: "/select-model", method: "POST" },
+            },
+          }),
+        });
+        expect(fetchSelectModel.mock.calls.map(([, request]) => JSON.parse(request.body).candidate_models)).toEqual([undefined, alternatives.slice(0, 64), alternatives.slice(64)]);
+        const agents = JSON.parse(fs.readFileSync(path.join(tmpDir, "subagents.json"), "utf8"));
+        expect(agents.find(agent => agent.name === "reviewer").modelId).toBe(alternatives.at(-1));
       });
 
       it("shares a compatible parent model entry without dropping either child's selected thinking level", async () => {

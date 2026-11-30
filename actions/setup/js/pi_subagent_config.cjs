@@ -3,8 +3,17 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
-const { isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
+const {
+  buildProviderCatalog,
+  filterAutomaticallySelectable,
+  isModelCatalogDisabled,
+  loadBuiltinModelAliases,
+  ModelAliasResolutionError,
+  recordModelResolution,
+  resolveConfiguredModel,
+  splitModelIdentifier,
+} = require("./resolve_model_alias.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { piSupportsMaxThinkingLevel, verifyPiThinkingEffort } = require("./pi_runtime.cjs");
@@ -12,6 +21,13 @@ const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 
 const RESERVED_SUBAGENT_NAME = "main";
+const MAX_SELECTOR_CANDIDATES = 64;
+
+/** @typedef {Parameters<typeof selectModelFromAWF>[0]} PiSelectorRequest */
+/** @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, {status: "selected"}>} PiSelectorResult */
+/** @typedef {ReturnType<typeof readPiSubagents>[number] & {requested: string}} RequestedPiSubagent */
+/** @typedef {ReturnType<typeof applyPiSubagentSelection>} AutomaticPiSubagent */
+/** @typedef {RequestedPiSubagent & {modelId: string, model: string, thinking?: string, selectedEndpoint?: undefined}} FixedPiSubagent */
 
 /** @param {string} provider */
 function aliasProvider(provider) {
@@ -47,6 +63,65 @@ function readPiSubagents(agentDir) {
   }
 }
 
+/** @param {RequestedPiSubagent} agent @param {PiSelectorResult} result */
+function applyPiSubagentSelection(agent, result) {
+  const { wire_model: modelId, endpoint, effort } = result.selection;
+  verifyPiThinkingEffort(effort);
+  return { ...agent, modelId, model: `aw-gateway/${modelId}`, selectedEndpoint: endpoint, selectedEffort: effort, thinking: result.mappedEffort || "off" };
+}
+
+/**
+ * @param {AutomaticPiSubagent} initial
+ * @param {PiSelectorRequest} request
+ * @param {(agent: AutomaticPiSubagent) => string|null} accept
+ * @param {() => Promise<any>} retryCatalogue
+ */
+async function reselectConflictingPiSubagent(initial, request, accept, retryCatalogue) {
+  const firstConflict = accept(initial);
+  if (!firstConflict) return initial;
+
+  const { provider, endpoints } = getAWFSelectorConstraints(request);
+  const recordFailure = (/** @type {"no_eligible_candidate"|"catalog_unavailable"} */ cause) =>
+    recordModelResolution({ engine: "pi", role: initial.name, configured_model: initial.requested, resolved_model: null, provider, status: "failed", cause, selection_source: "tier_fallback" }, request.env);
+  const catalogue = buildProviderCatalog({ reflectData: filterAutomaticallySelectable(await retryCatalogue()), provider });
+  let remaining = catalogue.filter(id => id.length <= 128 && !/[/\s*?]/.test(id) && !id.includes("${{") && id.toLowerCase() !== initial.modelId.toLowerCase());
+  let conflict = firstConflict;
+  while (remaining.length > 0) {
+    // AWF accepts at most 64 candidate patterns. Each retry removes a rejected model
+    // or an entire batch with no eligible candidate, never widening the other constraints.
+    const candidateModels = remaining.slice(0, MAX_SELECTOR_CANDIDATES);
+    request.logger?.(`${conflict}; trying another model through AWF`);
+    let result;
+    try {
+      result = await selectModelFromAWF({ ...request, candidateModels });
+    } catch (error) {
+      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "no_eligible_candidate") {
+        recordFailure("catalog_unavailable");
+        throw new Error(`${firstConflict}; AWF reselection failed: ${getErrorMessage(error)}`, { cause: error });
+      }
+      remaining = remaining.slice(candidateModels.length);
+      continue;
+    }
+    if (
+      result.status !== "selected" ||
+      result.selection.provider !== provider ||
+      !candidateModels.some(id => id.toLowerCase() === result.selection.wire_model.toLowerCase()) ||
+      !endpoints.includes(result.selection.endpoint) ||
+      (request.effortOverride && result.selection.effort !== request.effortOverride)
+    ) {
+      recordFailure("catalog_unavailable");
+      throw new Error(`${firstConflict}; AWF reselection returned a result outside the child selector constraints`);
+    }
+    const agent = applyPiSubagentSelection(initial, result);
+    const retryConflict = accept(agent);
+    if (!retryConflict) return agent;
+    conflict = retryConflict;
+    remaining = remaining.filter(id => id.toLowerCase() !== agent.modelId.toLowerCase());
+  }
+  recordFailure("no_eligible_candidate");
+  throw new Error(firstConflict);
+}
+
 /**
  * Resolve each sub-agent's model with the shared "resolve configured model" step,
  * limited to the parent's provider. When a sub-agent explicitly declares unshadowed `auto`
@@ -71,6 +146,8 @@ function readPiSubagents(agentDir) {
  *   piModelApi?: string,
  *   piSupportsMax?: boolean,
  *   fetchSelectModel?: typeof fetch,
+ *   refetchReflectData?: () => Promise<any>,
+ *   acceptGatewaySelection?: (selected: AutomaticPiSubagent, fixed: FixedPiSubagent[]) => string|null,
  *   logger?: (message: string) => void,
  *   env?: NodeJS.ProcessEnv,
  * }} options
@@ -91,7 +168,10 @@ async function preparePiSubagents(options) {
   const scopedProvider = aliasProvider(provider);
   const canSelectFromAWF = Boolean(gateway && !noCatalog && canUseAWFMainModelSelector(reflectData, env));
   let piSupportsMax = options.piSupportsMax;
+  /** @type {(AutomaticPiSubagent|FixedPiSubagent)[]} */
   const agents = [];
+  /** @type {{index: number, agent: AutomaticPiSubagent, request: PiSelectorRequest}[]} */
+  const automatic = [];
   for (const agent of readPiSubagents(agentDir)) {
     const requested = agent.declaredModel || parentModel;
     const { base, params } = splitModelIdentifier(requested);
@@ -107,21 +187,22 @@ async function preparePiSubagents(options) {
       if (declaredEffort && !ROUTING_REASONING_EFFORTS.includes(declaredEffort)) throw new Error(`Pi sub-agent "${agent.name}" has unsupported thinking effort "${declaredEffort}"`);
       verifyPiThinkingEffort(declaredEffort);
       piSupportsMax ??= piSupportsMaxThinkingLevel(env.GH_AW_PI_COMMAND || "pi");
+      const request = {
+        engine: "pi",
+        role: agent.name,
+        provider: autoMatch.providerPrefix || scopedProvider,
+        piModelApi: options.piModelApi,
+        piSupportsMax,
+        effortOverride: autoMatch.effortOverride,
+        configuredModel: requested,
+        reflectData,
+        env,
+        logger,
+        fetchImpl: options.fetchSelectModel,
+      };
       let selected;
       try {
-        selected = await selectModelFromAWF({
-          engine: "pi",
-          role: agent.name,
-          provider: autoMatch.providerPrefix || scopedProvider,
-          piModelApi: options.piModelApi,
-          piSupportsMax,
-          effortOverride: autoMatch.effortOverride,
-          configuredModel: requested,
-          reflectData,
-          env,
-          logger,
-          fetchImpl: options.fetchSelectModel,
-        });
+        selected = await selectModelFromAWF(request);
       } catch (error) {
         if (error instanceof ModelAliasResolutionError) {
           error.message = `Pi sub-agent "${agent.name}" model "${requested}" did not resolve on ${provider}: ${error.message}`;
@@ -129,19 +210,9 @@ async function preparePiSubagents(options) {
         throw error;
       }
       if (selected.status === "selected") {
-        const modelId = selected.selection.wire_model;
-        const thinking = selected.mappedEffort || "off";
-        verifyPiThinkingEffort(selected.selection.effort);
-        logger(`sub-agent ${agent.name}: requested=${requested} resolved=${provider}/${modelId} endpoint=${selected.selection.endpoint} effort=${selected.selection.effort || "(unset)"}`);
-        agents.push({
-          ...agent,
-          requested,
-          modelId,
-          model: `aw-gateway/${modelId}`,
-          selectedEndpoint: selected.selection.endpoint,
-          selectedEffort: selected.selection.effort,
-          thinking,
-        });
+        const prepared = applyPiSubagentSelection({ ...agent, requested }, selected);
+        automatic.push({ index: agents.length, agent: prepared, request });
+        agents.push(prepared);
         continue;
       }
     }
@@ -165,6 +236,20 @@ async function preparePiSubagents(options) {
     logger(`sub-agent ${agent.name}: requested=${requested} resolved=${provider}/${modelId}`);
     recordModelResolution({ engine: "pi", role: agent.name, configured_model: requested, resolved_model: modelId, provider: resolution.provider || null, status: resolution.status, cause: null }, env);
     agents.push({ ...agent, requested, modelId, model: `${gateway ? "aw-gateway" : provider}/${modelId}`, ...(effort ? { thinking: effort === "none" ? "off" : effort } : {}) });
+  }
+  const accept = options.acceptGatewaySelection;
+  const fixed = agents.filter(agent => agent.selectedEndpoint === undefined);
+  let refreshedCatalogue;
+  const retryCatalogue = async () => {
+    if (reflectData?.models_fetch_complete === true || !options.refetchReflectData) return reflectData;
+    // The first selector call may have waited for discovery after the initial /reflect snapshot.
+    refreshedCatalogue ??= options.refetchReflectData();
+    return (await refreshedCatalogue) ?? reflectData;
+  };
+  for (const { index, agent, request } of automatic) {
+    const selected = accept ? await reselectConflictingPiSubagent(agent, request, candidate => accept(candidate, fixed), retryCatalogue) : agent;
+    agents[index] = selected;
+    logger(`sub-agent ${selected.name}: requested=${selected.requested} resolved=${provider}/${selected.modelId} endpoint=${selected.selectedEndpoint} effort=${selected.selectedEffort || "(unset)"}`);
   }
   writeSecureOutput(path.join(agentDir, "subagents.json"), JSON.stringify(agents, null, 2));
   return agents;

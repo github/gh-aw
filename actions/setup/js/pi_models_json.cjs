@@ -79,6 +79,8 @@ const PI_THINKING_LEVELS = ROUTING_REASONING_EFFORTS.map(effort => (effort === "
 const COPILOT_CLAUDE_SONNET_5_CONTEXT_WINDOW = 1000000;
 const CONTROL_CHARACTERS_RE = /[\u0000-\u001f\u007f-\u009f]/g;
 
+/** @typedef {{api: string, reasoning: boolean, thinkingLevelMap: Record<string, string|null>}} PiGatewaySelection */
+
 // prettier-ignore
 const DEFAULT_LOGGER = /** @type {(msg: string) => void} */ (msg => process.stderr.write(`[gh-aw/pi-models-json] ${new Date().toISOString()} ${msg}\n`));
 
@@ -798,33 +800,6 @@ async function main(options = {}) {
   if (fs.existsSync(path.join(agentDir, "agents"))) {
     const sdk = await (options.loadSDK || loadPiSDK)();
     const runtime = await sdk.ModelRuntime.create({ modelsPath: null });
-    // Sub-agent aliases resolve against the live /reflect catalogue only (never Pi's static
-    // model list); an incomplete catalogue is refetched once before failing.
-    const parentModel = `${nativeProvider}/${modelId}`;
-    const prepare = (/** @type {any} */ data) =>
-      preparePiSubagents({
-        agentDir,
-        sdk,
-        provider: nativeProvider,
-        reflectData: data,
-        gateway: true,
-        parentModel,
-        piModelApi: overrides.api,
-        piSupportsMax,
-        fetchSelectModel: options.fetchSelectModel,
-        logger,
-      });
-    let agents;
-    try {
-      agents = await prepare(reflectData);
-    } catch (error) {
-      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "catalog_unavailable") throw error;
-      logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${error.configuredModel}'`);
-      const refreshed = await refetchReflectData();
-      if (!refreshed) throw error;
-      reflectData = refreshed;
-      agents = await prepare(reflectData);
-    }
     const settings = { ...readPiSettings(agentDir), ...piConfig.settings };
     applyPiThinkingSelection(settings, piConfig.settings, routingSelection, tierSelection);
     const inheritedThinking = (/** @type {string} */ id) => settings.modelThinkingLevels?.[`aw-gateway/${id}`] ?? settings.defaultThinkingLevel ?? "medium";
@@ -836,55 +811,99 @@ async function main(options = {}) {
       configuredThinking: extractPiCLIThinkingOverride() || cliModelOverride?.thinking || settings.modelThinkingLevels?.[`aw-gateway/${modelId}`],
       defaultThinking: settings.defaultThinkingLevel,
     });
-    if (routingSelection && agents.some(agent => agent.selectedEndpoint && agent.modelId === modelId)) {
-      applyPiSelectedReasoning(metadata, routingSelection.effort);
-    }
+    const sharedMainMetadata = { ...metadata };
+    if (routingSelection) applyPiSelectedReasoning(sharedMainMetadata, routingSelection.effort);
+    /** @type {Map<string, PiGatewaySelection>} */
     const selectedModels = new Map();
-    for (const agent of agents) {
-      if (!agent.selectedEndpoint) continue;
-      const previous = selectedModels.get(agent.modelId);
-      const existingApi = agent.modelId === modelId ? api : previous?.api;
-      const selectedApi = PI_ROUTING_ENDPOINT_APIS[agent.selectedEndpoint];
-      if (existingApi && existingApi !== selectedApi) {
-        throw new Error(
-          `Pi sub-agent "${agent.name}" selected endpoint ${agent.selectedEndpoint} for "${agent.modelId}", but its shared aw-gateway entry uses ${existingApi}; set engine.config.model.api to a common protocol or pin a different child model`
-        );
+    /**
+     * @param {import("./pi_subagent_config.cjs").FixedPiSubagent} agent
+     * @param {PiGatewaySelection} selection
+     * @param {any} data
+     */
+    const fixedConflict = (agent, selection, data, mainMetadata = sharedMainMetadata) => {
+      const sharedMain = agent.modelId === modelId;
+      const model = sharedMain ? mainMetadata : runtime.getModel(nativeProvider, agent.modelId);
+      const pinnedApi = sharedMain ? api : resolvePiApiForModel({ provider, modelId: agent.modelId, model, modelsJson, logger });
+      if (pinnedApi !== selection.api) {
+        return `Pi sub-agent "${agent.name}" requires ${pinnedApi} for "${agent.modelId}", but its automatic sibling selected ${selection.api}; pin different child models or use compatible protocols`;
       }
-      const reasoning = agent.selectedEffort !== null;
-      const mainReasoning = agent.modelId === modelId ? metadata.reasoning : undefined;
-      if ((previous && previous.reasoning !== reasoning) || (typeof mainReasoning === "boolean" && mainReasoning !== reasoning)) {
-        throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
+      const pinnedReasoning = sharedMain ? model.reasoning : (resolvePiReasoningForModel({ provider, modelId: agent.modelId, reflectData: data }) ?? model?.reasoning);
+      const thinking = agent.thinking || childCLIThinking || inheritedThinking(agent.modelId);
+      if ((typeof pinnedReasoning === "boolean" && pinnedReasoning !== selection.reasoning) || hasPiThinkingMappingConflict({ ...model, reasoning: pinnedReasoning }, thinking, selection)) {
+        return `Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`;
       }
-      const thinkingLevelMap = { ...previous?.thinkingLevelMap };
-      if (agent.selectedEffort !== null) thinkingLevelMap[agent.thinking] = agent.selectedEffort;
-      selectedModels.set(agent.modelId, { api: selectedApi, reasoning, thinkingLevelMap });
+      return null;
+    };
+    // Sub-agent aliases resolve against the live /reflect catalogue only (never Pi's static
+    // model list); an incomplete catalogue is refetched once before failing.
+    const parentModel = `${nativeProvider}/${modelId}`;
+    const prepare = (/** @type {any} */ data) => {
+      selectedModels.clear();
+      return preparePiSubagents({
+        agentDir,
+        sdk,
+        provider: nativeProvider,
+        reflectData: data,
+        gateway: true,
+        parentModel,
+        piModelApi: overrides.api,
+        piSupportsMax,
+        fetchSelectModel: options.fetchSelectModel,
+        refetchReflectData,
+        logger,
+        acceptGatewaySelection(agent, fixed) {
+          const sharedMain = agent.modelId === modelId;
+          const previous = selectedModels.get(agent.modelId);
+          const existingApi = sharedMain ? api : previous?.api;
+          const selectedApi = PI_ROUTING_ENDPOINT_APIS[agent.selectedEndpoint];
+          if (existingApi && existingApi !== selectedApi) {
+            return `Pi sub-agent "${agent.name}" selected endpoint ${agent.selectedEndpoint} for "${agent.modelId}", but its shared aw-gateway entry uses ${existingApi}; set engine.config.model.api to a common protocol or pin a different child model`;
+          }
+          const reasoning = agent.selectedEffort !== null;
+          const mainReasoning = sharedMain ? sharedMainMetadata.reasoning : undefined;
+          if ((previous && previous.reasoning !== reasoning) || (typeof mainReasoning === "boolean" && mainReasoning !== reasoning)) {
+            return `Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`;
+          }
+          const thinkingLevelMap = { ...previous?.thinkingLevelMap };
+          if (agent.selectedEffort !== null) thinkingLevelMap[agent.thinking] = agent.selectedEffort;
+          const selection = { api: selectedApi, reasoning, thinkingLevelMap };
+          if (sharedMain && hasPiThinkingMappingConflict(sharedMainMetadata, mainThinking, selection)) {
+            return `Pi main agent cannot share "${modelId}" with incompatible reasoning settings; pin a different child model`;
+          }
+          for (const pin of fixed) {
+            if (pin.modelId !== agent.modelId) continue;
+            const conflict = fixedConflict(pin, selection, data);
+            if (conflict) return conflict;
+          }
+          selectedModels.set(agent.modelId, selection);
+          return null;
+        },
+      });
+    };
+    let agents;
+    try {
+      agents = await prepare(reflectData);
+    } catch (error) {
+      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "catalog_unavailable") throw error;
+      logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${error.configuredModel}'`);
+      const refreshed = await refetchReflectData();
+      if (!refreshed) throw error;
+      reflectData = refreshed;
+      agents = await prepare(reflectData);
     }
     const mainSelection = selectedModels.get(modelId);
     if (mainSelection) {
-      if (hasPiThinkingMappingConflict(metadata, mainThinking, mainSelection)) {
-        throw new Error(`Pi main agent cannot share "${modelId}" with incompatible reasoning settings; pin a different child model`);
-      }
-      metadata.reasoning ??= mainSelection.reasoning;
-    }
-    for (const agent of agents) {
-      if (agent.selectedEndpoint) continue;
-      const sharedMain = agent.modelId === modelId;
+      metadata.reasoning = sharedMainMetadata.reasoning ?? mainSelection.reasoning;
+      metadata.thinkingLevelMap = { ...sharedMainMetadata.thinkingLevelMap, ...mainSelection.thinkingLevelMap };
+    } else if (beforeMainTier) {
       // The main tier can change a declared pin's shared entry even without an automatic child.
-      const beforeSelection = sharedMain && agent.declaredModel && !mainSelection ? beforeMainTier : null;
-      const selection = selectedModels.get(agent.modelId) ?? (beforeSelection ? { api, reasoning: metadata.reasoning, thinkingLevelMap: metadata.thinkingLevelMap ?? {} } : null);
-      if (!selection) continue;
-      const model = sharedMain ? (beforeSelection ?? metadata) : runtime.getModel(nativeProvider, agent.modelId);
-      const pinnedApi = sharedMain ? api : resolvePiApiForModel({ provider, modelId: agent.modelId, model, modelsJson, logger });
-      if (pinnedApi !== selection.api) {
-        throw new Error(`Pi sub-agent "${agent.name}" requires ${pinnedApi} for "${agent.modelId}", but its automatic sibling selected ${selection.api}; pin different child models or use compatible protocols`);
-      }
-      const pinnedReasoning = sharedMain ? model.reasoning : (resolvePiReasoningForModel({ provider, modelId: agent.modelId, reflectData }) ?? model?.reasoning);
-      const thinking = agent.thinking || childCLIThinking || inheritedThinking(agent.modelId);
-      if ((typeof pinnedReasoning === "boolean" && pinnedReasoning !== selection.reasoning) || hasPiThinkingMappingConflict({ ...model, reasoning: pinnedReasoning }, thinking, selection)) {
-        throw new Error(`Pi sub-agent "${agent.name}" cannot share "${agent.modelId}" with incompatible reasoning settings; pin a different child model`);
+      const selection = { api, reasoning: metadata.reasoning, thinkingLevelMap: metadata.thinkingLevelMap ?? {} };
+      for (const agent of agents) {
+        if (agent.selectedEndpoint !== undefined || agent.modelId !== modelId || !agent.declaredModel) continue;
+        const conflict = fixedConflict(agent, selection, reflectData, beforeMainTier);
+        if (conflict) throw new Error(conflict);
       }
     }
-    if (mainSelection) metadata.thinkingLevelMap = { ...metadata.thinkingLevelMap, ...mainSelection.thinkingLevelMap };
     // Deduplicate emitted gateway metadata separately from availability checks so a sub-agent
     // pinning the same unlisted model as a main-agent recovery handoff still fails closed.
     const validatedSubagents = new Set();
