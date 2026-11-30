@@ -239,7 +239,7 @@ The version and pin propagate to AWF installations in agent, threat-detection, a
 
 #### Model fallback (`sandbox.agent.model-fallback`)
 
-AWF's API proxy resolves unrecognized model selections against its built-in model catalog and may rewrite them. Set `model-fallback: false` to pass the configured model through to the provider verbatim:
+On AWF v0.29.22 and newer, the API proxy automatically recovers from retired or unavailable models using same-provider coding-tier ordering when no explicit `fallback-models` chain is configured. Recovery keeps model-policy and budget guards. Legacy `middle_power` selection is removed; its `strategy` field is accepted as a deprecated no-op. Set `model-fallback: false` to disable automatic recovery:
 
 ```yaml wrap
 sandbox:
@@ -247,7 +247,7 @@ sandbox:
     model-fallback: false
 ```
 
-This is required for providers whose model identifiers are not in the built-in catalog (BYOK Azure OpenAI deployment names, self-hosted routers), where rewriting causes HTTP 404 `model_not_found`. When an [`OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` custom endpoint](/gh-aw/reference/engines/#custom-api-endpoints-via-environment-variables) is configured in `engine.env`, model fallback is disabled automatically; set this field explicitly to override that default.
+Older AWF releases may rewrite unrecognized model IDs using their built-in catalog. Disable fallback for provider-specific identifiers such as BYOK Azure OpenAI deployment names and self-hosted routers. When an [`OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` custom endpoint](/gh-aw/reference/engines/#custom-api-endpoints-via-environment-variables) is configured in `engine.env`, automatic fallback is disabled; set this field explicitly to override that default. Explicit fallback chains and connector inference always disable automatic substitution.
 
 #### Token steering (`sandbox.agent.token-steering`)
 
