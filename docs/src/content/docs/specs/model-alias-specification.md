@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.14.0\
+**Version**: 1.15.0\
 **Status**: Draft  
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
@@ -545,7 +545,7 @@ When `engine.model` is absent or empty, the implementation MUST use `""` (the em
 
 If the `""` key is not present in the merged alias map and no concrete runtime override pin is set (such as `GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, a concrete CLI `-m` / `--model` / `-c model=` flag, or a top-level Codex `config.toml` `model`), a sandboxed built-in main-agent engine (`copilot`, `claude`, `codex`, or `pi`) running non-routed with `engine.model-catalog` enabled on AWF v0.29.22 or newer (where `/reflect` advertises `model_selector` `POST /select-model`) MUST invoke `POST /select-model` with the engine's static and runtime constraints and launch with the selected concrete model and reasoning effort. During the threat-detection phase, this requirement applies only when the effective detector model is an explicit or inherited, unshadowed `auto` value; an empty or omitted detector model retains the lightweight builtin `detection` default and MUST NOT invoke the selector solely because detection is running. When AWF is disabled, `/reflect` omits `model_selector`, `POST /select-model` returns `unsupported_provider`, `engine.model-catalog: false` is set, or the effective model is a concrete pin, the implementation MUST pass through to the engine's own model selection. An authored `models: { "": [...] }` entry continues to suppress implicit routing in every phase, including threat detection.
 
-The empty-string policy applies to the main agent only. A child model that is omitted from a Pi, Codex, or Copilot sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`.
+The empty-string policy applies to the main agent only. A child model omitted from a Claude, Codex, Copilot, or Pi sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`. Claude's explicit `inherit` also MUST NOT invoke the selector.
 
 ### 8.8 Runtime Resolution and Provider-Prefixed Aliases
 
@@ -556,6 +556,14 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
 3. An exact model id MUST NOT be rewritten. A configured value whose id, after removing its provider prefix, exactly matches a live model id in that provider's `/reflect` catalogue is an exact id, even when an alias has the same name (for example `gpt-5-mini` or `gemini-3.8-flash`); the alias map is used only when there is no exact live match. Harnesses that check exact ids before launch fail with `model_unavailable` when the id is not listed, unless the main-agent harness can bind the unlisted pin unambiguously to a configured provider and wire API and AWF has active runtime recovery or an explicit `apiProxy.fallbackModels` chain for that provider; other harnesses pass it to the engine unchanged.
 4. Parameters such as `?effort=` carry through as in Section 8.5.
 5. For non-routed built-in main-agent runs (`copilot`, `claude`, `codex`, `pi`) with `AWF_REFLECT_ENABLED=1`, `engine.model-catalog` enabled, and `/reflect` advertising `POST /select-model`, an unshadowed `auto` spelling (`auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`, when `models.auto` is not overridden by the workflow) MUST invoke `POST /select-model` and record `selection_source: "tier_fallback"` (with `effort` and `tier`) in `agent/model-resolution.json`; `no_eligible_candidate` is terminal and MUST NOT fall back to wildcard guessing. This selector behavior also applies during the threat-detection phase when the effective detector model is explicit or inherited, unshadowed `auto`; local selector diagnostics MUST identify `role=detection`, and the harness MUST NOT write the main-agent `agent/model-resolution.json` record. The role is not a field in the AWF selector request. An omitted detector model keeps the existing inheritance and default rules; an empty effective detector model does not itself trigger tier selection. Concrete detector pins, disabled catalogs, unsandboxed runs, older AWF pins without `model_selector`, and phases other than agent or detection MUST bypass the selector. An authored `models[""]` entry still suppresses automatic empty-model selection but does not shadow an explicit `auto`; workflow-defined `models.auto` retains its existing shadowing behavior. Pi's pre-AW-2a lock compatibility remains unchanged. If a selector call returns `unsupported_provider`, the harness uses its compatibility path. Outside the applicable selector path, `auto` keeps each engine's compatibility behavior (a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude, or the newest advertised Claude Sonnet, Opus, or Haiku model when Claude uses the Copilot provider while skipping models marked `automatic_selection_eligible: false`).
+
+   For a Claude inline sub-agent declaring unshadowed `auto`, including a same-provider prefix and optional `?effort=`, the harness MUST use the same sandbox, catalogue, and AWF advertisement gates as main-agent selection. It MUST restrict selection to the parent's configured provider, `/v1/messages`, and `claude-*` candidates. The child name `main` remains reserved.
+
+   If `CLAUDE_CODE_EFFORT_LEVEL` is set in the final Claude launch environment, the selection MUST match that override, including omission for `auto` or `unset`. The Claude CLI flag `--effort` is a session default, not an override of a per-agent effort. Without the environment override, Claude Code 2.1.257+ MUST receive the selected effort in its generated agent definition when the selector returns a non-null effort. When the selector returns null, the generated definition MUST omit the effort field. For older Claude Code without an override, the harness MUST request `supported_efforts: []` with omission allowed. An explicit child's `?effort=` value MUST be honored or rejected with a diagnostic. The concrete model and applicable effort MUST be written to the generated workspace definition and the bare-mode plugin copy when used. Successful provenance MUST record the applied effort (or null for omission), tier, and `selection_source` under the child role in `usage/aw_session.jsonl`.
+
+   When there is no environment override and the selected child has no effort of its own, a non-null CLI session default applies only if the child uses the same concrete model as the main agent. In that case, the harness MUST confirm with AWF that the exact selected model admits the inherited effort before launch. The child definition omits the effort field and provenance records the inherited value.
+
+   The Claude selector MUST NOT select or record a resolved model for a tracked repository agent declaring built-in `auto`; the harness warns that the file is unchanged. Shadowed `models.auto`, concrete models, `inherit`, omitted models, unsupported-provider responses, and catalogue-disabled, older-AWF, or unsandboxed runs retain their compatibility behavior.
 
    A Pi sub-agent MUST use automatic selection when all of the following are true:
 
@@ -861,6 +869,12 @@ The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs
 - **T-MAF-075**: An incompatible selector result stops a workflow-declared child but leaves a repository child unchanged with a warning. `unsupported_provider` keeps legacy resolution.
 - **T-MAF-076**: A workflow declaration named `main` fails, including without a model. A repository declaration named `main` produces a warning but no child resolution record in either Copilot driver.
 
+#### 12.1.6 Claude Sub-Agent Tests
+
+- **T-MAF-077**: Claude inline `auto` selects a Claude Messages model on the configured provider. A session-wide `medium` override governs the child even when per-agent effort is available.
+- **T-MAF-078**: Without an override, Claude Code 2.1.257+ receives selected effort in the generated workspace and bare-mode copies, or has no effort field when AWF selects omission. Older versions request only omitted effort. A same-model child without its own effort inherits a CLI session default only after AWF confirms the exact model and effort. The unified session records the resulting effort under the child role, and an incompatible explicit effort fails before launch.
+- **T-MAF-079**: A tracked Claude repository agent with built-in `auto` is left unchanged, warns, and makes no selector call or resolved-model record.
+
 ### 12.2 Compliance Checklist
 
 | Requirement | Test ID | Level | Status |
@@ -901,6 +915,9 @@ The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs
 | Copilot CLI child definition, provenance, and inheritance | T-MAF-074 | 2 | Required |
 | Copilot CLI selector failure and compatibility handling | T-MAF-075 | 2 | Required |
 | Reserved `main` role in both Copilot drivers | T-MAF-076 | 1 | Required |
+| Claude provider, endpoint, and session effort constraints | T-MAF-077 | 2 | Required |
+| Claude effort compatibility, generated definitions, and provenance | T-MAF-078 | 2 | Required |
+| Tracked Claude repository agent with `auto` | T-MAF-079 | 2 | Required |
 
 ---
 
@@ -1162,6 +1179,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.15.0 (Draft)
+
+- **Added**: §8.7 and §8.8 rule 5 define gated Claude inline sub-agent `auto` selection, including provider, endpoint, effort precedence, and version compatibility. Selected models and applicable effort are applied to generated definitions and recorded under the child role. Tracked repository agents remain unchanged.
 
 ### Version 1.14.0 (Draft)
 
