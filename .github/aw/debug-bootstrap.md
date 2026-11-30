@@ -125,7 +125,7 @@ If the local gh-aw version is in [0.68.4, 0.71.3], stop using that retired CLI
 and upgrade before continuing CLI-based diagnosis. Cached evidence and static
 source inspection remain available if installation or authentication is blocked.
 
-Continue with steps 3 (audit the supplied run) and 4 (continue through the shared strategy) below, then use the entry point inventory only to pick a route. Stop and report the blocker if the CLI, run identity or strategy cannot be established.
+Continue through steps 3 and 4 only when the scenario index selects them and the required evidence or capability is available. Audit a supplied run when its identity and audit capability are available; otherwise use the route's cached evidence, source, or other authorized tools. Continue through the shared strategy only as its applicable stage requires. Stop and report a blocker only when a selected operation lacks a required capability; CLI access and run identity are not prerequisites for source-only, cached-evidence, or shell-less diagnosis.
 
 <!-- instruction-prefix-end -->
 

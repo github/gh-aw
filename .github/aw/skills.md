@@ -205,4 +205,3 @@ a single file covers more than one domain.
 
 Report findings as inline review comments.
 ```
-
