@@ -188,27 +188,29 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 		return
 	}
 	config := data.EngineConfig
+	if config.Durable != nil && config.Driver == "pi_agent_core_driver.cjs" {
+		env["GH_AW_PI_DRIVER"] = config.Driver
+	}
 	env["GH_AW_PI_BARE"] = strconv.FormatBool(config.Bare)
 	if config.Command != "" {
 		env["GH_AW_PI_COMMAND"] = config.Command
 	}
 	piArgs := e.buildPiArgs(data)
-	limit := findPiDoubleDash(piArgs)
-	if limit < 0 {
-		limit = len(piArgs)
-	}
+	scanArgs, _ := splitPiArgsAtDoubleDash(piArgs)
 	hasModelOrThinkingArg := false
-	for i := 0; i < limit; i++ {
-		arg := piArgs[i]
+	skipValue := false
+	for _, arg := range scanArgs {
+		if skipValue {
+			skipValue = false
+			continue
+		}
 		if arg == "--thinking" || strings.HasPrefix(arg, "--thinking=") ||
 			arg == "--model" || strings.HasPrefix(arg, "--model=") ||
 			arg == "-m" || strings.HasPrefix(arg, "-m=") {
 			hasModelOrThinkingArg = true
 			break
 		}
-		if piValueFlags[arg] && i+1 < limit {
-			i++
-		}
+		skipValue = piValueFlags[arg]
 	}
 	if config.Driver == "pi_rpc_driver.cjs" || hasModelOrThinkingArg {
 		encoded, err := json.Marshal(piArgs)

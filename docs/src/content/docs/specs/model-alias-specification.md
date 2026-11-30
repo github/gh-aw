@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.9.0\
+**Version**: 1.12.0\
 **Status**: Draft  
-**Publication Date**: 2026-11-29\
+**Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)  
 **Latest Published Version**: This document
@@ -275,10 +275,12 @@ Controls the reasoning depth or thinking budget for models that support extended
 | `high` | Maximum reasoning tokens; highest quality, highest cost |
 
 **Type**: enumerated string  
-**Allowed values**: `low`, `medium`, `high`  
+**Allowed values**: `low`, `medium`, `high`\
 **Default**: provider-defined (typically `medium`)
 
 Implementations MUST map these values to the provider's native reasoning-control API parameter. For Anthropic models this is the `thinking.budget_tokens` field; for OpenAI `o`-series models this is the `reasoning_effort` field. The exact mapping is engine-specific and outside the scope of this specification.
+
+A Pi sub-agent automatic-selector request follows the AWF effort vocabulary: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`, subject to Section 8.8 rule 5. For Pi versions 1.0 through 1.2, `max` MUST be excluded from the forwarded supported-effort set. The selected effort MUST be applied as the child's thinking level; both `none` and an omitted selected effort MUST explicitly disable child thinking rather than inherit a shared default. This automatic-selector path does not change ordinary alias parsing or validation.
 
 An implementation MUST emit a compile-time warning when `effort` is set on a model known not to support extended reasoning.
 
@@ -539,7 +541,9 @@ The runtime guard is an additional safety net and does NOT replace compile-time 
 
 When `engine.model` is absent or empty, the implementation MUST use `""` (the empty string) as the target for resolution. An authored `models: { "": [...] }` entry (declared in either the main workflow frontmatter or an imported workflow) counts as an explicit model choice, MUST suppress implicit default model routing, and MUST bypass AWF `POST /select-model` automatic tier selection.
 
-If the `""` key is not present in the merged alias map and no concrete runtime override pin is set (such as `GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, a concrete CLI `-m` / `--model` / `-c model=` flag, or a top-level Codex `config.toml` `model`), a sandboxed built-in main-agent engine (`copilot`, `claude`, `codex`, or `pi`) running non-routed with `engine.model-catalog` enabled on AWF v0.29.22 or newer (where `/reflect` advertises `model_selector` `POST /select-model`) MUST invoke `POST /select-model` with the engine's static and runtime constraints and launch with the selected concrete model and reasoning effort. When AWF is disabled, `/reflect` omits `model_selector`, `POST /select-model` returns `unsupported_provider`, `engine.model-catalog: false` is set, or the phase is not the main agent, the implementation MUST pass through to the engine's own default model selection.
+If the `""` key is not present in the merged alias map and no concrete runtime override pin is set (such as `GH_AW_MODEL_AGENT_*`, `GH_AW_DEFAULT_MODEL_*`, `COPILOT_PROVIDER_WIRE_MODEL`, a concrete CLI `-m` / `--model` / `-c model=` flag, or a top-level Codex `config.toml` `model`), a sandboxed built-in main-agent engine (`copilot`, `claude`, `codex`, or `pi`) running non-routed with `engine.model-catalog` enabled on AWF v0.29.22 or newer (where `/reflect` advertises `model_selector` `POST /select-model`) MUST invoke `POST /select-model` with the engine's static and runtime constraints and launch with the selected concrete model and reasoning effort. During the threat-detection phase, this requirement applies only when the effective detector model is an explicit or inherited, unshadowed `auto` value; an empty or omitted detector model retains the lightweight builtin `detection` default and MUST NOT invoke the selector solely because detection is running. When AWF is disabled, `/reflect` omits `model_selector`, `POST /select-model` returns `unsupported_provider`, `engine.model-catalog: false` is set, or the effective model is a concrete pin, the implementation MUST pass through to the engine's own model selection. An authored `models: { "": [...] }` entry continues to suppress implicit routing in every phase, including threat detection.
+
+The empty-string policy applies to the main agent only. A child model that is omitted from a Pi sub-agent declaration inherits the resolved parent model and MUST NOT invoke `POST /select-model`.
 
 ### 8.8 Runtime Resolution and Provider-Prefixed Aliases
 
@@ -549,13 +553,41 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
 2. An alias, and any glob inside its entries, resolves to the newest live match (Section 8.4), skipping models that are not automatically selectable (Section 8.4.4).
 3. An exact model id MUST NOT be rewritten. A configured value whose id, after removing its provider prefix, exactly matches a live model id in that provider's `/reflect` catalogue is an exact id, even when an alias has the same name (for example `gpt-5-mini` or `gemini-3.8-flash`); the alias map is used only when there is no exact live match. Harnesses that check exact ids before launch fail with `model_unavailable` when the id is not listed, unless the main-agent harness can bind the unlisted pin unambiguously to a configured provider and wire API and AWF has active runtime recovery or an explicit `apiProxy.fallbackModels` chain for that provider; other harnesses pass it to the engine unchanged.
 4. Parameters such as `?effort=` carry through as in Section 8.5.
-5. For non-routed built-in main-agent runs (`copilot`, `claude`, `codex`, `pi`) with `AWF_REFLECT_ENABLED=1`, `engine.model-catalog` enabled, and `/reflect` advertising `POST /select-model`, an unshadowed `auto` spelling (`auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`, when `models.auto` is not overridden by the workflow) MUST invoke `POST /select-model` and record `selection_source: "tier_fallback"` (with `effort` and `tier`) in `agent/model-resolution.json`; `no_eligible_candidate` is terminal and MUST NOT fall back to wildcard guessing. Outside that path (unsandboxed runs, older AWF pins without `model_selector`, pre-AW-2a `.lock.yml` files, `engine.model-catalog: false`, `unsupported_provider`, or non-main-agent roles), `auto` keeps each engine's compatibility behavior (a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude, or the newest advertised Claude Sonnet, Opus, or Haiku model when Claude uses the Copilot provider while skipping models marked `automatic_selection_eligible: false`).
+5. For non-routed built-in main-agent runs (`copilot`, `claude`, `codex`, `pi`) with `AWF_REFLECT_ENABLED=1`, `engine.model-catalog` enabled, and `/reflect` advertising `POST /select-model`, an unshadowed `auto` spelling (`auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`, when `models.auto` is not overridden by the workflow) MUST invoke `POST /select-model` and record `selection_source: "tier_fallback"` (with `effort` and `tier`) in `agent/model-resolution.json`; `no_eligible_candidate` is terminal and MUST NOT fall back to wildcard guessing. This selector behavior also applies during the threat-detection phase when the effective detector model is explicit or inherited, unshadowed `auto`; local selector diagnostics MUST identify `role=detection`, and the harness MUST NOT write the main-agent `agent/model-resolution.json` record. The role is not a field in the AWF selector request. An omitted detector model keeps the existing inheritance and default rules; an empty effective detector model does not itself trigger tier selection. Concrete detector pins, disabled catalogs, unsandboxed runs, older AWF pins without `model_selector`, and phases other than agent or detection MUST bypass the selector. An authored `models[""]` entry still suppresses automatic empty-model selection but does not shadow an explicit `auto`; workflow-defined `models.auto` retains its existing shadowing behavior. Pi's pre-AW-2a lock compatibility remains unchanged. If a selector call returns `unsupported_provider`, the harness uses its compatibility path. Outside the applicable selector path, `auto` keeps each engine's compatibility behavior (a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude, or the newest advertised Claude Sonnet, Opus, or Haiku model when Claude uses the Copilot provider while skipping models marked `automatic_selection_eligible: false`).
+
+   A Pi sub-agent MUST use automatic selection when all of the following are true:
+
+   - the child explicitly declares an unshadowed `auto` selector as `auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`;
+   - the selector is within the parent's configured provider;
+   - sandboxed AWF is enabled;
+   - AWF is v0.29.22 or newer and `/reflect` advertises `model_selector` with `POST /select-model`;
+   - `engine.model-catalog` is enabled; and
+   - the child name is not `main`.
+
+   The implementation MUST forward the Pi engine's supported endpoint constraints and supported effort constraints to AWF. A configured `engine.config.model.api` MUST narrow the endpoint constraint to that API. The supported-effort constraint MUST use the selector vocabulary in Section 6.1; for Pi 1.0 through 1.2 it MUST exclude `max`.
+
+   AWF selection MUST resolve one concrete model, endpoint, and effort (which may be null). The implementation MUST apply the selected endpoint and thinking level to the child model metadata, using the selection as capability evidence when local metadata is absent. An effort of `none` or null MUST disable child thinking explicitly. The implementation MUST record selection provenance with `role` equal to the child name, the configured selector, the resolved model, the selected effort, the selected tier, and `selection_source`.
+
+   A child with no model declaration MUST inherit the resolved parent model and MUST cause zero selector calls. Concrete child pins, shadowed `models.auto` aliases, catalogue-disabled runs, older-AWF or unsandboxed runs, unsupported-provider responses, and other compatibility paths MUST retain their existing behavior.
+
+   If `POST /select-model` returns `no_eligible_candidate` or `catalog_unavailable`, or the selector request fails, the implementation MUST fail before child launch rather than silently wildcard-resolve the child. An `unsupported_provider` response MUST retain the established compatibility-resolution path.
+
+   Because Pi shares one gateway entry per model ID, the implementation MUST reject startup when automatic children, pinned or alias-resolved siblings, or the main agent require incompatible endpoint or reasoning settings for that model. The error MUST identify the conflicting model ID and the incompatible settings. Missing capability metadata MUST NOT be treated as an explicit negative capability. The child name `main` is reserved and MUST NOT be used as a sub-agent name.
+
+   Thinking compatibility MUST use each consumer's effective thinking level, including inherited child arguments, model-specific settings, and the shared default. An unused catalogue mapping MUST NOT reject otherwise compatible selections, and applying a selection MUST NOT change the wire effort of a pinned sibling through an inherited or clamped level.
+
+   For a resumed durable SDK main agent, the current AWF selection takes precedence over model-specific settings, matching the SDK driver's effective-thinking resolver. This resume-specific precedence MUST NOT be applied to CLI or RPC main agents.
+
 6. When an alias does not resolve, the step fails before the engine starts with cause `model_unavailable`. When the catalogue is incomplete (`models_fetch_complete` is not true, or the provider has no model list), the step refetches `/reflect` once; exact ids still pass through, and aliases fail with `catalog_unavailable`. A value that is both an alias name and a model id counts as an alias here, because the incomplete catalogue cannot show that the id is live.
 7. When no catalogue can exist on the run (AWF is disabled with `sandbox.agent: false`, so `AWF_REFLECT_ENABLED` is not `1`), an id declared in an explicit workflow model overlay passes through unchanged. A version-shaped built-in alias key containing a hyphen followed by a digit also passes through when its unchanged built-in provider-scoped glob matches that key (for example `gpt-5-mini`, `gpt-5.5`, or `gpt-5`). This is native-engine pass-through, not proof of model availability. Pure aliases such as `small` or `opus`, and user-defined glob aliases, fail with `catalog_unavailable`; `auto` keeps rule 5. Rules 3 and 6 apply unchanged when AWF is enabled. No bundled pricing catalog is consulted.
 
 The built-in aliases ship with the setup action (`model_aliases.json`, a copy of `pkg/workflow/data/model_aliases.json`). The compiler passes only the workflow-defined and imported aliases that differ from the built-ins to every harness in the `GH_AW_MODEL_ALIASES` step environment variable (`GH_AW_PI_MODEL_ALIASES` on Pi), with or without AWF, and omits the variable when the workflow defines and imports no aliases. The harness overlays the variable on the built-ins at run time, which reproduces the merged alias map, so the unsandboxed path resolves workflow-defined and imported aliases too.
 
 The harness logs the configured and resolved model and writes a runner record to `agent/model-resolution.json`, projected into the unified session as `model.resolution`. Engines without the shared step (Gemini and declarative engines) receive the configured model unchanged, and the compiler warns when such an engine is given an alias.
+
+For a non-routed Pi main launch selected by `POST /select-model`, the implementation **MUST** apply the selected effort as gateway-model capability evidence, even when the earlier `/reflect` snapshot or local Pi catalog is stale or lacks that capability. The selected effort takes precedence over `engine.config.model.reasoning`, which supplies capability metadata when AWF has not established it. The implementation **MUST** map effort `none` to Pi `off`. An omitted effort (`effort: null`) **MUST** disable reasoning and prevent Pi from supplying a default thinking level. Explicit thinking-level requests and configured `thinkingLevelMap` entries **MUST** retain their existing precedence.
+
+The shared-entry compatibility rule also applies when only the Pi main agent uses the selector. The implementation **MUST** reject a main selection that would change the effective reasoning of an explicitly configured child sharing that entry. A child with no model declaration still inherits the main model without another selector request.
 
 The informative [TLA+ discovery model and TLC configuration](https://github.com/github/gh-aw/tree/main/specs/model-alias)
 cover one supported harness and one configured model, from compiler handoff through selection or failure.
@@ -613,7 +645,7 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 
 Meta-aliases reference other aliases and are resolved recursively. They allow workflow authors to express capability tiers (`mini`, `large`) without committing to a specific vendor.
 
-`detection` prefers small models, then Luna-tier models (`gpt-*-luna`), then `small-agent`, then `agent`, so threat detection selects an available model rather than failing when the catalog has no small model. The Luna patterns end at `luna`, so suffixed variants such as `gpt-5.6-luna-utility` do not match; when several Luna generations are available, the highest version wins (for example `gpt-6-luna` over `gpt-5.6-luna`). `mini` and `small` do not include Luna.
+`detection` is the builtin lightweight threat-detection default. It prefers small models, then Luna-tier models (`gpt-*-luna`), then `small-agent`, then `agent`, so threat detection selects an available model rather than failing when the catalog has no small model. The Luna patterns end at `luna`, so suffixed variants such as `gpt-5.6-luna-utility` do not match; when several Luna generations are available, the highest version wins (for example `gpt-6-luna` over `gpt-5.6-luna`). `mini` and `small` do not include Luna. This default alias is distinct from an explicit or inherited unshadowed `auto` detector model: only the latter is eligible for the detection-phase `POST /select-model` path defined in §8.7 and §8.8 rule 5.
 
 ### 9.3 Absence of Default Policy
 
@@ -782,6 +814,16 @@ At compile time, an implementation SHOULD:
 - **T-MAF-032**: Main workflow always wins over imported workflow for the same key
 - **T-MAF-033**: Key defined only in builtins and absent from all imports and frontmatter is preserved in merged map
 
+- **T-MAF-060**: A sandboxed Pi sub-agent with unshadowed `auto`, `copilot/auto`, `github-copilot/auto`, or `auto?effort=...`, AWF v0.29.22+ advertising `model_selector`, and an enabled catalogue invokes `POST /select-model`; the request contains Pi endpoint and supported-effort constraints.
+- **T-MAF-061**: Pi automatic-selector efforts accept `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max` for supported Pi versions; Pi 1.0 to 1.2 omits or rejects `max`. Ordinary alias parsing and validation remain unchanged.
+- **T-MAF-062**: A successful Pi child selection applies the selected concrete endpoint and thinking level to child metadata and records provenance with `role` equal to the child name, configured selector, resolved model, effort, tier, and `selection_source`.
+- **T-MAF-063**: A child with no model declaration inherits the resolved parent and produces zero `POST /select-model` calls.
+- **T-MAF-064**: Shadowed `models.auto`, catalogue-disabled or older-AWF runs, unsandboxed execution, and concrete child pins make zero selector calls. An `unsupported_provider` selector response preserves compatibility resolution.
+- **T-MAF-065**: `no_eligible_candidate`, `catalog_unavailable`, and request failures do not trigger wildcard guessing; the eligible selector path fails before child launch.
+- **T-MAF-066**: Automatic Pi children sharing a model ID with the main agent or a pinned, alias-resolved, or automatic sibling reject incompatible endpoint or reasoning settings; compatible settings succeed, including when initial capability metadata is absent.
+- **T-MAF-067**: A sub-agent named `main` is rejected.
+- **T-MAF-068**: A non-routed Pi main launch applies selected `medium`, `xhigh`, `none`, and null efforts correctly, including endpoint selection, gateway settings, stale capability metadata, and unified-session selection provenance; `none` maps to `off`, null disables default thinking, and explicit Pi thinking overrides retain precedence. An incompatible child pin sharing the main gateway entry is rejected, while compatible pins and inherited choices continue to work.
+
 #### 12.1.4 Validation Tests
 
 - **T-MAF-040**: Circular alias `a: [b]`, `b: [a]` is detected and reported as a compile-time error; compilation is aborted
@@ -816,6 +858,14 @@ At compile time, an implementation SHOULD:
 | Runtime circular alias guard | T-MAF-042 | 3 | Required |
 | Unrecognized param warning | T-MAF-043 | 3 | Recommended |
 | Empty catalog warning | T-MAF-044 | 3 | Recommended |
+| Pi sub-agent selector gating and request constraints | T-MAF-060, 061 | 2 | Required |
+| Pi selector application and provenance role | T-MAF-062 | 2 | Required |
+| Parent inheritance with zero selector calls | T-MAF-063 | 2 | Required |
+| Compatibility-path gating | T-MAF-064 | 2 | Required |
+| Selector error and fallback behavior | T-MAF-065 | 2 | Required |
+| Shared-model endpoint/reasoning conflict | T-MAF-066 | 2 | Required |
+| Reserved sub-agent name | T-MAF-067 | 1 | Required |
+| Pi main-launch selector effort and capability application | T-MAF-068 | 2 | Required |
 
 ---
 
@@ -893,6 +943,12 @@ This section maps normative sections of this specification to the implementation
 | §11.1 Syntax Validation | V-MAF-001 through V-MAF-006 compile-time checks | `pkg/workflow/model_alias_validation.go`, `pkg/workflow/model_aliases.go` |
 | §11.2 Semantic Validation | V-MAF-010 cycle detection, V-MAF-011 unknown param warning, V-MAF-012 effort warning | `pkg/workflow/model_alias_validation.go` |
 | §11.3 Resolution Validation | V-MAF-020 alias with no live match. There is no compile-time catalogue check: the shared runtime step fails with `model_unavailable` (or `catalog_unavailable` when discovery is incomplete), and the compiler warns when an engine without that step is given an alias | `actions/setup/js/resolve_model_alias.cjs` (`resolveEngineModel`), `pkg/workflow/configured_model_validation.go` (`warnEngineCannotResolveModelAlias`) |
+
+### §8.8 Pi main-launch selector application
+
+| Spec Section | Description | Implementation File(s) |
+|---|---|---|
+| §8.8 Pi main-launch selector application | Selected effort capability evidence, `none` to `off`, null-effort reasoning disablement, and thinking-override precedence | `actions/setup/js/pi_models_json.cjs`; `actions/setup/js/pi_models_json.test.cjs` |
 
 ### Loop Detection Test Reference (§8.6 / V-MAF-010)
 
@@ -1071,6 +1127,21 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.12.0 (Draft)
+
+- **Added**: §8.8 specifies Pi main-launch application of the selected `POST /select-model` effort as gateway capability evidence, including stale `/reflect` or local-catalog handling, `none` to `off`, null-effort reasoning disablement, and precedence for explicit Pi thinking overrides.
+
+### Version 1.11.0 (Draft)
+
+- **Added**: §6.1 and §8.8 rule 5 define gated automatic model selection for explicit Pi sub-agent `auto` selectors through AWF v0.29.22+ `POST /select-model`, including endpoint and effort constraints, Pi 1.0–1.2 `max` exclusion, selected child metadata, and selection provenance.
+- **Added**: §8.7 and §8.8 rule 5 require omitted Pi child models to inherit the parent with zero selector calls, reserve the child name `main`, and reject incompatible endpoint or reasoning settings for a shared Pi model ID.
+- **Clarified**: Automatic-selector requests use AWF's effort vocabulary without changing ordinary alias parsing or validation; unsupported-provider responses retain compatibility resolution.
+
+### Version 1.10.0 (Draft)
+
+- **Changed**: §8.7 and §8.8 rule 5 now define the detection-phase selector boundary: explicit or inherited unshadowed `auto` invokes `POST /select-model`, with local diagnostics identifying `role=detection`. Existing detector inheritance and lightweight defaults are preserved; an empty effective detector model does not itself trigger tier selection.
+- **Clarified**: §9.2 distinguishes the builtin `detection` default from explicit or inherited detector `auto`, while preserving authored `models[""]` suppression, concrete pins, catalog-disabled behavior, provider scoping, and compatibility pass-through paths.
 
 ### Version 1.9.0 (Draft)
 
