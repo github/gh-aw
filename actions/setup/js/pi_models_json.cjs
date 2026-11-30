@@ -445,7 +445,7 @@ function hasPiThinkingMappingConflict(model, thinking, selection) {
 function resolvePiModelRouting(reflectData, overrideApi, routingEndpoints = null) {
   const mappedOverride = overrideApi ? PI_API_ROUTING_ENDPOINTS[String(overrideApi).trim()] : "";
   const allowedEndpoints = !routingEndpoints && mappedOverride ? [mappedOverride] : PI_ROUTING_ENDPOINTS;
-  const result = resolveAWFModelRoutingSelection(reflectData, true, allowedEndpoints, !routingEndpoints && PI_ROUTING_POLICY.allowEndpointOverride);
+  const result = resolveAWFModelRoutingSelection(reflectData, true, allowedEndpoints, PI_ROUTING_POLICY.allowEndpointOverride);
   if (result.error || !result.selection) {
     recordAWFModelRoutingOutcome({
       status: reflectData?.routing?.status === "failed" ? "failed" : "rejected",

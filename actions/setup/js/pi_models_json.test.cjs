@@ -135,7 +135,10 @@ describe("pi_models_json.cjs", () => {
       expect(piModelsJson.resolvePiModelRouting(reflect).error).toContain(error);
     });
 
-    it("uses endpoint-constrained AWF's selection over the Pi catalog API", async () => {
+    it.each([
+      { name: "direct selection", selected_endpoint: undefined },
+      { name: "AWF endpoint override", selected_endpoint: "/chat/completions" },
+    ])("uses endpoint-constrained AWF's selection over the Pi catalog API ($name)", async ({ selected_endpoint }) => {
       const agentDir = path.join(tmpDir, "routed-pi");
       const modelsPath = path.join(agentDir, "models.json");
       const routingModelPath = path.join(tmpDir, "routed-model");
@@ -162,7 +165,7 @@ describe("pi_models_json.cjs", () => {
         ],
         routing: {
           status: "selected",
-          selection: { provider: "github", model: "github-copilot/gpt-5.6-sol", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses" },
+          selection: { provider: "github", model: "github-copilot/gpt-5.6-sol", wire_model: "gpt-5.6-sol", effort: "none", endpoint: "/responses", selected_endpoint },
         },
       };
       await piModelsJson.main({
