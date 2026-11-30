@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createRequire } from "module";
 import fs from "fs";
 import os from "os";
@@ -296,6 +296,7 @@ describe("AWF POST /select-model tier selector core", () => {
       candidate_models: null,
       supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"],
     });
+    expect(getAWFSelectorConstraints({ engine: "copilot", provider: "github", candidateModels: ["claude-*"] }).candidate_models).toEqual(["claude-*"]);
   });
 
   it("checks AWF recovery/fallback ownership from model_fallback_effective and fallbackModels", () => {
@@ -417,6 +418,20 @@ describe("AWF POST /select-model tier selector core", () => {
           selection_source: "tier_fallback",
         },
       ]);
+
+      const childFetch = vi.fn(async () => ({ ok: true, json: async () => ({ ...selected.selection, status: "selected" }) }));
+      await selectModelFromAWF({
+        engine: "pi",
+        role: "reviewer",
+        provider: "github",
+        candidateModels: ["gpt-*"],
+        configuredModel: "auto",
+        reflectData: selectorReflect,
+        env: { GH_AW_TMP_DIR: tmpDir },
+        fetchImpl: childFetch,
+      });
+      expect(JSON.parse(childFetch.mock.calls[0][1].body).candidate_models).toEqual(["gpt-*"]);
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toEqual([records[0], { ...records[0], role: "reviewer", configured_model: "auto" }]);
 
       const unsupported = await selectModelFromAWF({
         engine: "copilot",
