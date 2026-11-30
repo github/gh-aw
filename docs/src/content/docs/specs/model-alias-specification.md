@@ -1146,6 +1146,7 @@ Model parameters are compile-time configuration values and are not derived from 
 
 - **Added**: §6.1 and §8.8 rule 5 define gated automatic tier selection for workflow-declared Codex sub-agents, including provider, endpoint, supported-effort, explicit-effort, generated-role, provenance, inheritance, and compatibility-path requirements.
 - **Added**: Conformance tests T-MAF-069 through T-MAF-071 and the corresponding compliance checklist entry for Codex sub-agent automatic selection and applied provenance.
+- **Changed**: §8.8 rule 5 and T-MAF-066 cover bounded AWF reselection when a Pi automatic child conflicts with a shared gateway entry. Only the accepted choice is recorded; startup still fails if there is no compatible alternative.
 
 ### Version 1.12.0 (Draft)
 
