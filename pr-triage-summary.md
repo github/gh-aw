@@ -1,8 +1,6 @@
-### PR Triage Summary
+# PR Triage Summary
 
-- Repository: `github/gh-aw`
-- Run: [§46367199825](https://github.com/github/gh-aw/actions/runs/46367199825)
-- Eligible open `app/github-copilot` PRs: 0
-- Scanned open PRs: 30
-- Result: no eligible PRs after author + cooldown filtering
-
+- Run: [§46417857571](https://github.com/github/gh-aw/actions/runs/46417857571)
+- Scanned open PRs: 18
+- Eligible `app/github-copilot` PRs: 0
+- Status: no eligible PRs after author and 1-hour freshness filters

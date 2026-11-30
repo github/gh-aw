@@ -1,41 +1,7 @@
 {
-  "generated_at": "2026-11-30T00:43:16Z",
-  "run_id": "46330167468",
-  "summary": {
-    "eligible_open_copilot_prs": 0,
-    "open_prs_scanned": 20,
-    "excluded_by_author_gate_or_cooldown": 20,
-    "category_counts": {
-      "docs": 0,
-      "test": 0,
-      "formatting": 0,
-      "chore": 0,
-      "refactor": 0,
-      "bug": 0,
-      "feature": 0
-    },
-    "risk_counts": {
-      "low": 0,
-      "medium": 0,
-      "high": 0
-    },
-    "priority_counts": {
-      "low": 0,
-      "medium": 0,
-      "high": 0
-    },
-    "action_counts": {
-      "auto_merge": 0,
-      "fast_track": 0,
-      "batch_review": 0,
-      "defer": 0,
-      "close": 0
-    }
-  },
-  "selected_candidates": [],
-  "batches": [],
-  "notes": [
-    "No eligible app/github-copilot PRs remained after filtering.",
-    "No action required until a qualifying PR is open beyond the cooldown window."
-  ]
+  "generated_at": "2026-11-30T12:27:16Z",
+  "run_id": "46417857571",
+  "report": "pr-triage-report.md",
+  "status": "no_eligible_prs",
+  "eligible_total": 0
 }
