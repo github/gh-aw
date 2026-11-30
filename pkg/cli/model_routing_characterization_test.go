@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -47,6 +48,7 @@ func TestModelRoutingEndpointDeviationAccountingBoundary(t *testing.T) {
 				{RequestID: "one", Routed: "deviated", Deviations: []string{"endpoint"}, Outcome: "completed"},
 				{RequestID: "no-usage", Routed: "as_selected"},
 			}
+
 			usage := []TokenUsageEntry{
 				{RequestID: "one", AICreditsThisResponse: json.RawMessage("1.25")},
 				{RequestID: "unmatched", AICreditsThisResponse: json.RawMessage("8")},
@@ -63,5 +65,38 @@ func TestModelRoutingEndpointDeviationAccountingBoundary(t *testing.T) {
 				t.Fatalf("current counts and costs disagree: %+v", summary)
 			}
 		})
+	}
+}
+
+func TestRollupPreparedModelRoutingSummaries(t *testing.T) {
+	if got := rollupModelRoutingSummaries([]*ModelRoutingSummary{nil, {Status: "not_routed"}}); got != nil {
+		t.Fatalf("empty routing should not produce a summary: %+v", got)
+	}
+	selected := &ModelRoutingSummary{
+		Status: "selected", SelectedModel: "model", SelectionSource: "router",
+		RoutedCounts:   map[string]int{"as_selected": 2, "deviated": 1},
+		ClassifierCost: ModelRoutingCost{AIC: 0.5}, SelectedModelCost: ModelRoutingCost{AIC: 1},
+		MainAgentCost: ModelRoutingCost{Requests: 1, InputTokens: 10},
+	}
+	fallback := &ModelRoutingSummary{
+		Status: "selected", SelectedModel: "model", SelectionSource: "fallback",
+		FallbackReason: "unavailable", FallbackTier: "fast",
+		RoutedCounts:        map[string]int{"deviated": 1},
+		DeviatedTrafficCost: ModelRoutingCost{AIC: 2},
+	}
+	forward := rollupModelRoutingSummaries([]*ModelRoutingSummary{selected, nil, fallback, selected})
+	reverse := rollupModelRoutingSummaries([]*ModelRoutingSummary{selected, fallback, nil, selected})
+	if !reflect.DeepEqual(forward, reverse) {
+		t.Fatalf("rollup changed with input order: forward=%+v reverse=%+v", forward, reverse)
+	}
+	if forward.TotalRequests != 7 || forward.DeviatedRequests != 3 || forward.ClassifierAIC != 1 ||
+		forward.MainAgentCost.Requests != 2 || forward.MainAgentCost.InputTokens != 20 {
+		t.Fatalf("unexpected rollup totals: %+v", forward)
+	}
+	if len(forward.Routes) != 2 || forward.Routes[0].SelectionSource != "fallback" ||
+		forward.Routes[0].FallbackTier != "fast" || forward.Routes[0].TotalAIC != 2 ||
+		forward.Routes[1].SelectionSource != "router" || forward.Routes[1].RunCount != 2 ||
+		forward.Routes[1].TotalAIC != 3 {
+		t.Fatalf("unexpected route grouping: %+v", forward.Routes)
 	}
 }
