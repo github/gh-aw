@@ -91,6 +91,16 @@ are not fair: a dispatcher or worker may crash at any point, and maintenance
 recovers its Claim. Every cancelled Claim consumes one attempt, so settlement
 needs no clock.
 
+## Abandoned dispatcher reservation recovery
+
+`WorkQueueV4` checks reservations left open when their dispatcher ends. The
+reserving dispatcher can release a reservation in its launch step after a
+failed launch; otherwise maintenance releases it only after that dispatcher
+attempt completes. Maintenance does not correlate worker runs, and a worker
+without a recorded launch cannot bind or receive the Claim. The
+`ReservedReleaseAwaitsDispatcher` action property checks this ordering. This
+is a bounded protocol model, not a check of any workflow-specific cohort.
+
 ## Bounds
 
 `WorkQueueV4.cfg` checks one pool with 2 Work, `MaxAttempts = 2`,

@@ -153,9 +153,10 @@ These are normative target requirements. The local `gh-aw` compiler implements
 the configuration and validation portions of Basic Conformance; runtime
 enforcement and standardized responses depend on the external MCP Gateway, so
 this document does not claim end-to-end Basic Conformance for the compiler.
-Complete Conformance is not claimed. As verified on 2026-11-16, `roles` and
-`private-repos` remain deferred in the local compiler; use of either field is
-rejected rather than silently ignored. Track local support in
+Complete Conformance is not claimed. Reverified on 2026-11-30 against the main
+workflow schema and `validateGitHubGuardPolicy()`, `roles` and `private-repos`
+remain deferred in the local compiler; use of either field is rejected rather
+than silently ignored. Track local support in
 [issue #78412](https://github.com/github/gh-aw/issues/78412). The local
 implementation therefore does not claim Complete Conformance for those
 controls. Section 4.8 records each status explicitly.
@@ -2784,7 +2785,8 @@ function queryWithBackoff(request):
 
 This section records the current mapping of Section 4 configuration fields to the compiler model, including fields for which no corresponding local Go entity exists.
 
-**Last verified**: 2026-11-16
+**Last verified**: 2026-11-30 (roles/private-repos rejection; other mappings
+retain their prior verification dates)
 
 | Field | Current implementation mapping | Status |
 |---|---|---|
@@ -2815,7 +2817,7 @@ Cross-reference of `scratchpad/github-mcp-access-control-specification.md` and `
 
 **Heading alignment note**: §4.4.1 names `repos` as the gateway-internal field and `allowed-repos` as the frontmatter key. Consumers SHOULD use `allowed-repos` in workflow frontmatter. Retain `repos` as a deprecated frontmatter alias; no removal version is scheduled.
 
-**2026-11-16 sync note**: GP-01 parsing and validation agree on the accepted `allowed-repos` forms, and GP-11's cross-field requirement matches `validateGitHubGuardPolicy()` and its tests. The main workflow schema rejects `roles` and `private-repos` before tool validation; explicit guard-policy validation also rejects these fields from relaxed imports and direct `NewTools` callers. The local compiler does not enforce role or private-repository filtering.
+**2026-11-30 sync note**: Rechecked that the main workflow schema rejects `roles` and `private-repos` before tool validation, and `validateGitHubGuardPolicy()` rejects them for relaxed imports and direct `NewTools` callers. The local compiler does not enforce role or private-repository filtering. GP-01 and GP-11 retain their separate 2026-11-16 verification dates above.
 
 ---
 
@@ -2825,7 +2827,7 @@ This section lists the files that **MUST** be reviewed and updated whenever a no
 
 The 2026-11-10 review reconciled local field status and closed stale follow-ups. Changes to §8.5 still require external gateway confirmation because the production evaluator is not in this repository; changes to §4.4 retain the forward-looking update procedure below.
 
-### Follow-up Status (2026-11-16)
+### Follow-up Status (2026-11-30)
 
 | Follow-up | Status |
 |---|---|

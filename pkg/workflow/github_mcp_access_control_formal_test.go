@@ -507,7 +507,7 @@ func TestFormal_FixtureRunner(t *testing.T) {
 		"fixture runner must load every documented fixture file in %s", fixtureDir)
 }
 
-// documentedComplianceFixtures mirrors the "Compliance Fixtures" table in
+// documentedComplianceFixtures mirrors the "Fixture Files" table in
 // specs/github-mcp-access-control-compliance/README.md. This list MUST be kept in
 // sync with both the README table and the fixture files present on disk; a
 // mismatch here signals that the spec, the fixture directory, or this test has
@@ -528,7 +528,7 @@ var documentedComplianceFixtures = []string{
 }
 
 // TestFormal_FixtureCountConsistency verifies that the fixture files documented in
-// specs/github-mcp-access-control-compliance/README.md's "Compliance Fixtures" table
+// specs/github-mcp-access-control-compliance/README.md's "Fixture Files" table
 // exactly match the `.yaml` files present in the fixture directory, so the README
 // table cannot silently drift from the fixtures actually exercised by
 // TestFormal_FixtureRunner.

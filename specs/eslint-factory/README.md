@@ -30,12 +30,12 @@ an explicitly no-write assignment can still complete without resource effects.
 The finite model's no-write scenario remains an abstraction, not proof of the
 daily producer's cancellation or live reservation release.
 
-The separate [reservation recovery model](../work-queue/README.md#abandoned-dispatcher-reservation-recovery)
-covers the full three-profile cohort after dispatcher exit. It checks
-terminal-origin evidence, a prepared recovery/start-marker race, no resend or
-service refund, and independent recovery of never-started siblings while miner
-remains bound. `Factory.tla` does not model these queue-wide transitions or
-change its original assignment authority.
+The [work-queue reservation recovery model](../work-queue/README.md#abandoned-dispatcher-reservation-recovery)
+checks that abandoned reservations are released only after the reserving
+dispatcher ends, and that an unrecorded worker launch cannot bind or receive
+the Claim. This bounded two-Work model does not check the three-profile ESLint
+cohort. `Factory.tla` does not model these queue-wide transitions or change its
+original assignment authority.
 
 ## Checked properties
 
@@ -105,11 +105,16 @@ npm ci --prefix actions/setup/js
 
 `eslint-factory` provides TypeScript, ESLint, and Vitest; `actions/setup/js` provides the runtime modules, and the comparison parses YAML with the repository's Go parser through `scripts/markdown_metadata_test_adapter.cjs` (it needs `go`). Then run `node specs/eslint-factory/check.mjs`, `node --test specs/eslint-factory/compare.test.mjs`, and `node --test specs/eslint-factory/trace.test.mjs`. The comparison test verifies that missing rows and broken targets are detected; the trace test covers readable rendering and cell escaping only. Run `node --test specs/eslint-factory/compare.test.mjs` and `node --test specs/eslint-factory/trace.test.mjs` after changing comparison or trace logic. Run the checker and comparison test after adding, removing, or renaming a registered rule or editing the rule-link table. This checks link coverage, not rule-description semantics.
 
-The model checker also requires Java and the existing official TLC jar. The checker defaults `JAVA` to a macOS Homebrew path, so non-macOS hosts must set `JAVA` to their Java executable; see [Reproduce](#reproduce).
+The model checker also requires Java and the existing official TLC jar; see [Reproduce](#reproduce) for the invocation.
+
+## Operations
+
+The checker defaults `JAVA` to a macOS Homebrew path. On non-macOS hosts, set
+`JAVA` to the Java executable before running the checker.
 
 ## Reproduce
 
-Use existing Node dependencies in `eslint-factory/node_modules` and `actions/setup/js/node_modules`, an existing Java runtime, and the official TLC jar. On non-macOS hosts, set `JAVA` to the Java executable because the checker default is a macOS Homebrew path. The driver refuses any jar except SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. It uses at most two TLC workers, a 1 GiB Java heap, a 60-second per-case timeout (overridable up to 120 seconds) and a ten-minute total budget. JVM extracted modules, compiler outputs and all fixture files stay inside the artifact path.
+Use existing Node dependencies in `eslint-factory/node_modules` and `actions/setup/js/node_modules`, an existing Java runtime, and the official TLC jar. See [Operations](#operations) for platform-specific Java setup. The driver refuses any jar except SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. It uses at most two TLC workers, a 1 GiB Java heap, a 60-second per-case timeout (overridable up to 120 seconds) and a ten-minute total budget. JVM extracted modules, compiler outputs and all fixture files stay inside the artifact path.
 
 ```bash
 export TLA2TOOLS_JAR=/absolute/path/to/existing/tla2tools.jar

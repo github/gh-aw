@@ -69,7 +69,8 @@ must not produce NaN, infinity, or integer overflow in the simulation result.
 ## How to Run Compliance Tests
 
 The forecast compliance tests are located in `pkg/cli/forecast_montecarlo_test.go`,
-`pkg/cli/forecast_test.go`, and `pkg/cli/forecast_compliance_fixtures_formal_test.go`.
+`pkg/cli/forecast_test.go`, `pkg/cli/forecast_compliance_fixtures_formal_test.go`,
+and `pkg/cli/forecast_render_test.go`.
 
 To run the full forecast compliance test suite:
 

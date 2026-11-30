@@ -75,9 +75,9 @@ these keys before tool validation; imported configurations that pass relaxed
 import parsing and direct `NewTools` callers are rejected by
 `validateGitHubGuardPolicy()`. The abstract
 `P3_RoleAllow` and `P4_PrivateRepoAllow` fixtures test the specification model
-only and do not establish local Complete Conformance. The status was verified
-on 2026-11-16 in Section 4.8 of the
-[specification](../../scratchpad/github-mcp-access-control-specification.md).
+only and do not establish local Complete Conformance. The `roles` and
+`private-repos` rows in Section 4.8's Entities Index record these statuses in
+the [specification](../../scratchpad/github-mcp-access-control-specification.md).
 
 ## Behavioral Coverage Map
 
