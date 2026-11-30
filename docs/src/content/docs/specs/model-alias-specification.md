@@ -578,7 +578,9 @@ Resolution runs at runtime, in the engine harness, before the harness launches t
 
    Thinking compatibility MUST use each consumer's effective thinking level, including inherited child arguments, model-specific settings, and the shared default. An unused catalogue mapping MUST NOT reject otherwise compatible selections, and applying a selection MUST NOT change the wire effort of a pinned sibling through an inherited or clamped level.
 
-   A workflow-declared Codex sub-agent with unshadowed `auto` within the configured provider (including `openai/auto`, `copilot/auto`, or `auto?effort=...`) MUST use `POST /select-model` when sandboxed with the catalogue enabled and AWF v0.29.22+ advertising the selector. The request MUST constrain the provider, endpoint to `/responses`, and supported efforts as in Section 6.1, and send `allow_no_effort: false`. The implementation MUST reject a selection with a different provider or endpoint, a missing or unsupported effort, or an effort that does not honor an explicit request. The selected wire model ID MUST be 1 to 128 characters long and contain only ASCII letters, digits, `.`, `_`, `/`, `:`, `@`, and `-`.
+   A workflow-declared Codex sub-agent with unshadowed `auto` MUST use `POST /select-model` when sandboxed with the catalogue enabled and AWF v0.29.22+ advertising the selector. Unprefixed `auto` or `auto?effort=...` uses the configured provider. A prefixed selector MUST match that provider: `openai/auto` is for OpenAI and `copilot/auto` is for GitHub Copilot. For example, `copilot/auto` on an OpenAI run MUST fail before making a selector request.
+
+   The request MUST constrain the provider, endpoint to `/responses`, and supported efforts as in Section 6.1, and send `allow_no_effort: false`. The implementation MUST reject a selection with a different provider or endpoint, a missing or unsupported effort, or an effort that does not honor an explicit request. The selected wire model ID MUST be 1 to 128 characters long and contain only ASCII letters, digits, `.`, `_`, `/`, `:`, `@`, and `-`.
 
    Codex MUST set both `model` and `model_reasoning_effort` in the generated TOML role and record `selection_source: "tier_fallback"`, the selected tier, model, and applied effort under the child's role only after the generated roles are staged. Omitted models, `inherit`, concrete pins, workflow-defined `models.auto`, older AWF, unsandboxed and catalogue-disabled runs, and `unsupported_provider` responses retain existing behavior. Other selector failures MUST stop startup instead of falling back to alias guesses. The name `main` remains reserved.
 
@@ -826,7 +828,7 @@ At compile time, an implementation SHOULD:
 - **T-MAF-067**: A sub-agent named `main` is rejected.
 - **T-MAF-068**: An eligible Codex `auto` child requests `/responses`, the configured provider and supported efforts, and excludes omitted-effort selections. An explicit child effort is enforced.
 - **T-MAF-069**: Codex writes the selected model and effort to the child's TOML role and publishes the applied choice under that child's role. An invalid selection or role-staging failure produces no successful selection record.
-- **T-MAF-070**: Codex inheritance, concrete child pins, reserved names, and compatibility paths do not invoke the selector. An `unsupported_provider` response retains compatibility resolution.
+- **T-MAF-070**: Codex inheritance, concrete child pins, reserved names, and compatibility paths do not invoke the selector. A mismatched provider prefix fails without a selector request. An `unsupported_provider` response retains compatibility resolution.
 
 #### 12.1.4 Validation Tests
 

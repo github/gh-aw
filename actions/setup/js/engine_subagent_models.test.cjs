@@ -508,6 +508,18 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
     expect(run.records()).toEqual([expect.objectContaining({ role: "reviewer", resolved_model: null, status: "failed", cause, selection_source: "tier_fallback" })]);
   });
 
+  it("rejects copilot/auto on an OpenAI Codex run without calling AWF", async () => {
+    const run = codexLayout();
+    const fetch = selectorFetch();
+    stageInline(run, "codex", { reviewer: agentWithModel("copilot/auto") });
+
+    const outcome = await apply(run, { reflectData: withSelector(), fetchSelectModel: fetch });
+
+    expect(outcome).toMatchObject({ ok: false, failures: [{ name: "reviewer", failure: { reason: "model_unavailable" } }] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(roleFiles(run)).toEqual([]);
+  });
+
   it.each([
     ["older AWF", {}, runs.arxivReflect(), "gpt-6.1-sol", 0],
     ["an unsandboxed run", { AWF_REFLECT_ENABLED: "0" }, null, null, 0],
