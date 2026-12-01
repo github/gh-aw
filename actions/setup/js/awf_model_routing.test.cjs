@@ -209,29 +209,52 @@ describe("awf_model_routing.cjs", () => {
     // Reviewed pair: Codex 0.171.0 preserves all seven AWF routing-contract efforts unchanged
     // (openai/codex rust-v0.171.0 codex-rs/protocol/src/openai_models.rs). Its additional parser
     // values remain outside this contract. Both values are hard-coded on purpose; a pin bump must
-    // re-review the Codex entry in mapAWFRoutingEffort.
+    // re-review the Codex entry in pkg/workflow/data/model_routing_engines.json.
     const reviewedCodexVersion = "0.171.0";
     const reviewedCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
     const versionConstants = fs.readFileSync(new URL("../../../pkg/constants/version_constants.go", import.meta.url), "utf8");
     const pinned = versionConstants.match(/^const DefaultCodexVersion Version = "([^"]+)"/m)?.[1];
     expect(
       pinned,
-      `Review required: DefaultCodexVersion is ${pinned}, but the Codex routing effort list in mapAWFRoutingEffort was reviewed for ${reviewedCodexVersion}. Check the Codex ReasoningEffort parser, then update the list and this test together.`
+      `Review required: DefaultCodexVersion is ${pinned}, but the Codex routing effort list in model_routing_engines.json was reviewed for ${reviewedCodexVersion}. Check the Codex ReasoningEffort parser, then update the list and this test together.`
     ).toBe(reviewedCodexVersion);
     expect(reviewedCodexEfforts.filter(effort => mapAWFRoutingEffort("codex", effort).error === null)).toEqual(reviewedCodexEfforts);
     for (const effort of reviewedCodexEfforts) expect(mapAWFRoutingEffort("codex", effort)).toEqual({ effort, error: null });
     for (const effort of ["ultra", "persistent", "off", "custom"]) expect(mapAWFRoutingEffort("codex", effort).error).toContain(`"${effort}"`);
   });
 
-  it("non_codex_routing_effort_mappings_are_unchanged", () => {
-    const contract = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-    const claude = ["low", "medium", "high", "xhigh", "max"];
-    for (const effort of contract) {
-      expect(mapAWFRoutingEffort("claude", effort)).toEqual(claude.includes(effort) ? { effort, error: null } : { effort: null, error: `AWF model routing effort "${effort}" is not supported by the claude engine` });
-      expect(mapAWFRoutingEffort("pi", effort)).toEqual({ effort: effort === "none" ? "off" : effort, error: null });
-      expect(mapAWFRoutingEffort("copilot", effort)).toEqual({ effort, error: null });
+  it("ships a model_routing_engines.json copy identical to pkg/workflow/data/model_routing_engines.json", () => {
+    expect(fs.readFileSync(path.join(__dirname, "model_routing_engines.json"), "utf8")).toBe(fs.readFileSync(path.join(__dirname, "../../../pkg/workflow/data/model_routing_engines.json"), "utf8"));
+  });
+
+  it("engine_capability_table_drives_policies_efforts_and_selector_constraints", () => {
+    const table = JSON.parse(fs.readFileSync(path.join(__dirname, "model_routing_engines.json"), "utf8"));
+    const { getAWFModelRoutingPolicy, getAWFSelectorConstraints } = require("./awf_model_routing.cjs");
+    expect(ROUTING_REASONING_EFFORTS).toEqual(table.reasoning_efforts);
+    for (const [engine, entry] of Object.entries(table.engines)) {
+      const policy = getAWFModelRoutingPolicy(engine);
+      expect(Object.isFrozen(policy)).toBe(true);
+      expect(Object.isFrozen(policy.endpoints)).toBe(true);
+      expect(Object.isFrozen(policy.supportedEfforts)).toBe(true);
+      expect(Object.isFrozen(policy.effortMap)).toBe(true);
+      expect(policy.endpoints).toEqual(entry.endpoints);
+      expect(policy.allowEndpointOverride).toBe(Boolean(entry.allow_endpoint_override));
+      expect(policy.supportedEfforts).toEqual(entry.supported_efforts);
+      expect(policy.candidateModels).toEqual(entry.candidate_models || null);
+      for (const effort of table.reasoning_efforts) {
+        const expected = entry.supported_efforts.includes(effort) ? { effort: entry.effort_map?.[effort] ?? effort, error: null } : { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
+        expect(mapAWFRoutingEffort(engine, effort)).toEqual(expected);
+      }
+      expect(mapAWFRoutingEffort(engine, null)).toEqual({ effort: null, error: null });
+      expect(getAWFSelectorConstraints({ engine, provider: "github" })).toEqual({
+        provider: "copilot",
+        endpoints: entry.endpoints,
+        candidate_models: entry.candidate_models || null,
+        supported_efforts: entry.supported_efforts,
+      });
     }
-    for (const engine of ["claude", "codex", "pi", "copilot"]) expect(mapAWFRoutingEffort(engine, null)).toEqual({ effort: null, error: null });
+    expect(getAWFModelRoutingPolicy("unknown")).toMatchObject({ endpoints: [], allowEndpointOverride: false, supportedEfforts: [], candidateModels: null });
+    expect(mapAWFRoutingEffort("unknown", "high").error).toBe('AWF model routing effort "high" is not supported by the unknown engine');
     expect(resolveAWFModelRoutingSelection(reflectFixtures.withRoutingSelection("gpt-5.6-luna", null), true, ["/responses"], true).selection?.effort).toBeNull();
     expect(resolveAWFModelRoutingSelection(reflectFixtures.withRoutingSelection("gpt-5.6-luna", "ultra"), true, ["/responses"], true).error).toBe("AWF /reflect returned unsupported reasoning effort ultra");
     expect(getAWFModelRoutingFailureCode("AWF /reflect returned unsupported reasoning effort ultra")).toBe("invalid_selection");

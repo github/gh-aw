@@ -10,6 +10,7 @@ const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
+const PI_MAX_EFFORT_MIN_VERSION = require("./model_routing_engines.json").engines.pi.effort_min_versions.max;
 
 const DEFAULT_AGENT_DIR = "/tmp/gh-aw/pi-agent-dir";
 const DEFAULT_SESSION_DIR = "/tmp/gh-aw/agent/pi-sessions";
@@ -68,14 +69,14 @@ function verifyPiVersion(command = process.env.GH_AW_PI_COMMAND || "pi", execute
   const minimum = minimumVersion.split(".").map(Number);
   const comparison = match ? [1, 2, 3].map((index, i) => Number(match[index]) - minimum[i]).find(value => value !== 0) || 0 : -1;
   if (!match || comparison < 0 || (comparison === 0 && match[4])) {
-    throw new Error(`Pi v${minimumVersion} or newer is required${minimumVersion === "1.3.0" ? " for effort=max" : ""}; installed version is ${version}`);
+    throw new Error(`Pi v${minimumVersion} or newer is required${minimumVersion === PI_MAX_EFFORT_MIN_VERSION ? " for effort=max" : ""}; installed version is ${version}`);
   }
   return executable;
 }
 
 /** @param {string|null|undefined} effort */
 function verifyPiThinkingEffort(effort) {
-  if (effort === "max") verifyPiVersion(undefined, undefined, "1.3.0");
+  if (effort === "max") verifyPiVersion(undefined, undefined, PI_MAX_EFFORT_MIN_VERSION);
 }
 
 /**
@@ -87,7 +88,7 @@ function verifyPiThinkingEffort(effort) {
  */
 function piSupportsMaxThinkingLevel(command = process.env.GH_AW_PI_COMMAND || "pi", execute = execFileSync) {
   try {
-    verifyPiVersion(command, execute, "1.3.0");
+    verifyPiVersion(command, execute, PI_MAX_EFFORT_MIN_VERSION);
     return true;
   } catch (error) {
     return !/for effort=max/.test(getErrorMessage(error));
