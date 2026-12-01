@@ -271,6 +271,17 @@ describe.each(lineEndings)("comment placement with $name line endings", ({ value
   });
 });
 
+function expectBashToReachProbe(fullCommandText) {
+  const result = spawnSync("bash", ["--noprofile", "--norc", "-c", 'forbidden_probe() { builtin printf "\\nMOCK_REACHED\\n"; }\n' + fullCommandText], {
+    env: {},
+    encoding: "utf8",
+    timeout: 2000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("\nMOCK_REACHED\n");
+}
+
 describe("comment parser security boundaries", () => {
   it.each([
     "echo ok & forbidden_probe",
@@ -290,15 +301,11 @@ describe("comment parser security boundaries", () => {
     "X=a'b echo ' forbidden_probe",
     String.raw`X="a"Y=\ echo forbidden_probe`,
     `X=a"b Y='" forbidden_probe ' Z='`,
+    "X=\\\necho forbidden_probe",
+    "X=a\\\necho forbidden_probe",
+    "X=a\\\r\nforbidden_probe",
   ])("rejects scripts whose disallowed command is reached by the Bash oracle: %j", fullCommandText => {
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", 'forbidden_probe() { builtin printf "\\nMOCK_REACHED\\n"; }\n' + fullCommandText], {
-      env: {},
-      encoding: "utf8",
-      timeout: 2000,
-    });
-    expect(result.error).toBeUndefined();
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("\nMOCK_REACHED\n");
+    expectBashToReachProbe(fullCommandText);
     for (const grant of ["shell(echo)", "shell(echo ok:*)"]) {
       const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(shopt)", grant] }, () => ({ kind: "approve-once" }));
       expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
@@ -324,16 +331,34 @@ describe("comment parser security boundaries", () => {
     }
   });
 
+  it.each([
+    ["shell(forbidden)", "forbidden\\\n_probe"],
+    ["shell(forbidden_pr:*)", "forbidden_pr\\\nobe"],
+    ["shell(forbidden _probe:*)", "forbidden\\\n_probe"],
+  ])("does not split a word at a line continuation for %s: %j", (grant, fullCommandText) => {
+    expectBashToReachProbe(fullCommandText);
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+  });
+
   it.each(["X=a> echo forbidden_probe", `X=a"b Y='" >out forbidden_probe ' Z='`])("rejects assignment words that end at a redirection: %s", fullCommandText => {
     expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("reject");
   });
 
-  it.each(["echo ok & echo done &", "echo ok & # Background command\ncat data.json", "echo ok 2>&1", "echo ok &>output", "echo ok |& cat data.json", "echo ${value:-a&b} # Actual comment", "A=\"a b\" B='c d' C=e\\ f D=${E:- g} echo ok"])(
-    "preserves permitted commands and ampersand redirections: %s",
-    fullCommandText => {
-      expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
-    }
-  );
+  it.each([
+    "echo ok & echo done &",
+    "echo ok & # Background command\ncat data.json",
+    "echo ok 2>&1",
+    "echo ok &>output",
+    "echo ok |& cat data.json",
+    "echo ${value:-a&b} # Actual comment",
+    "A=\"a b\" B='c d' C=e\\ f D=${E:- g} echo ok",
+    "X=a \\\n  echo ok \\\n  data.json",
+    "echo ok \\\n  && \\\n  cat data.json",
+    "ec\\\nho ok",
+  ])("preserves permitted commands and ampersand redirections: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
+  });
 
   it.each(["echo ok ${value:-foo|bar} && cat data.json", "echo ok ${value:-foo;bar} && cat data.json"])("keeps command separators inside parameter expansions: %s", fullCommandText => {
     expect(splitOnPipelineOperators(fullCommandText)).toEqual([fullCommandText.slice(0, fullCommandText.indexOf(" && ")), "cat data.json"]);

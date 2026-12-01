@@ -199,6 +199,8 @@ function splitOnPipelineOperators(commandText, forPermissionCheck = false) {
     if (ch === "\\" && i + 1 < len) {
       if (commandText[i + 1] === "\n") {
         i += 2;
+        // Bash deletes a line continuation, joining the surrounding text into one word.
+        if (forPermissionCheck) continue;
         while (i < len && SHELL_BLANK_RE.test(commandText[i])) i++;
         if (current && !/[ \t]$/.test(current)) {
           current += " ";

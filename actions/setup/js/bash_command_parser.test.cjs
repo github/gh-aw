@@ -239,6 +239,14 @@ describe("splitOnPipelineOperators in restricted mode", () => {
     expect(splitOnPipelineOperators([...prefix, "after $()"].join(newline), true)).toEqual([]);
   });
 
+  it.each([
+    ["X=\\\necho probe", ["X=echo probe"]],
+    ["ec\\\nho ok \\\n  arg && \\\n  after", ["echo ok   arg", "after"]],
+    ["X=a\\\r\necho probe", ["X=a\\\r", "echo probe"]],
+  ])("deletes LF line continuations as Bash does in %j", (script, expected) => {
+    expect(splitOnPipelineOperators(script, true)).toEqual(expected);
+  });
+
   it.each(["<<", "<<-", "<\\\n<", "<\\\n\\\n<-"])("rejects here-document operator %j, including with a literal delimiter", operator => {
     expect(splitOnPipelineOperators(`before\nfixture ${operator}'LABEL'\nliteral\nLABEL\nafter`, true)).toEqual([]);
   });
