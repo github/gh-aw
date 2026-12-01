@@ -152,6 +152,15 @@ fully paginated evidence. A failed retry, partial response or evidence older tha
 24 hours remains incomplete; escalate to @dsyme in the linked coverage issue and
 keep the clean-run decision restricted until both sources are verified fresh.
 
+### Privileged workflow review and recovery
+
+For any concern involving privileged workflow actions:
+
+- Inventory enabled workflows from GitHub Actions and compare their status with source and generated locks at the reviewed commit. Record workflow/job permissions, triggers, write-capable safe outputs, credential paths, and human approval boundaries. Separate agent read access from downstream privileged jobs; do not infer reachability from a permission declaration alone.
+- Name an accountable maintainer, an acknowledged backup, and an independent human Security reviewer. Do not infer role assignments from `CODEOWNERS`. Require a second reviewer before expanding affected privileges. Escalate promptly if a concern is confirmed in an enabled path, ownership is unclear, or a compatible rollback is unavailable.
+- Keep scanner alert identifiers, affected locations, reproduction details, and dispositions in the restricted Security case. Issues and discussions are public: publish only sanitized ownership, timing, and remediation status. Never publish secret values, raw scanner output, or private lead details. If scanner access is denied or unavailable, state that it is unknown; do not treat an empty result as clean.
+- Document and exercise scoped disable/manual review and known-good recovery only in an explicitly non-production workflow with dummy data and no production credentials or external write targets. Follow the repository's [recovery runbook](../aw/runbooks/privileged-workflow-recovery.md) and live-testing gates. Record exact source/lock revisions, containment time, control checks, and human sign-off before restoring automation. Compilation alone is not an exercise, and never claim an exercise without evidence.
+
 ## Strategy
 
 1. **Recent-changes first**
@@ -175,6 +184,11 @@ From recent commits and open alerts, identify:
 - ownership signals (maintainers/reviewers/escalation clues)
 
 Use the `asset-tier-classifier` sub-agent for concise structured output.
+
+For privileged workflow concerns, include an Actions-state inventory and
+trace each relevant source/lock pair through triggers, permission scopes,
+write-capable safe outputs, and approval boundaries. Treat missing status,
+source, or runtime evidence as unknown.
 
 ### Phase 2 — Verify control domains
 
@@ -212,7 +226,10 @@ For each Tier B/C/D area:
 
 - define explicit remediation actions
 - assign SLA urgency (critical/high/medium/low)
+- name an accountable maintainer, an acknowledged backup, and an independent human Security reviewer; mark unassigned roles as blockers rather than guessing
 - define human-review triggers where confidence is low or risk is severe
+- require a second reviewer before any affected privilege is expanded
+- distinguish a proposed recovery plan from a non-production drill supported by recorded evidence
 - define exception governance fields where applicable:
   - threat hypothesis
   - exploit acceleration claim
@@ -240,10 +257,15 @@ Create one discussion report with:
 
 Follow the `reporting` skill: use `###` (h3) or lower for section headers, and wrap long tables (asset graph, tier classification, risk-scoring) in `<details><summary><b>...</b></summary>...</details>` blocks so the executive summary stays scannable.
 
+Keep the report sanitized. Scanner lead details and dispositions belong in
+the restricted Security case, not the public discussion or issues. State
+unavailable evidence explicitly; do not infer a clean result.
+
 ### Phase 6 — Create issues for high-priority items
 
 Create at most **2** GitHub issues per run for the highest-priority Tier B/C/D findings:
 
+- Do not create a public issue containing scanner alert identifiers, affected locations, reproduction details, or other restricted Security information. Use the established private Security channel for those leads; a public issue may track only sanitized follow-up status and ownership.
 - Prioritize Tier C/D findings first, then highest `remediation_priority` (`critical`, then `high`).
 - Before creating an issue, check for duplicate open issues and skip duplicates.
 - Each issue body must include:
