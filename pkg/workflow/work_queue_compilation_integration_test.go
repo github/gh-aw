@@ -4,9 +4,12 @@ package workflow
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -708,6 +711,82 @@ func TestWorkQueueSmokeVerification(t *testing.T) {
 				require.NoError(t, err, "%s", output)
 			} else {
 				require.Error(t, err, "%s", output)
+			}
+		})
+	}
+}
+
+func TestCopilotWorkQueueWorkerFinishTransports(t *testing.T) {
+	memory, err := json.Marshal(workQueueMemoryFixture())
+	require.NoError(t, err)
+	const finish = "work-queue(work_queue_claim_finish)"
+	allowTool := regexp.MustCompile(`--allow-tool (?:'([^']*)'|(\S+))`)
+	for _, entry := range []struct {
+		cliProxy bool
+		native   bool
+	}{{false, true}, {true, false}} {
+		t.Run(fmt.Sprintf("cli-proxy=%t", entry.cliProxy), func(t *testing.T) {
+			lock := compileWorkflowAndReadLock(t, fmt.Sprintf(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+  copilot-requests: write
+tools:
+  cli-proxy: %t
+  bash: [echo]
+  work-queue:
+    worker: true
+    require-assignment: true
+    memory: %s
+---`, entry.cliProxy, memory))
+			var compiled struct {
+				Jobs map[string]struct {
+					Steps []struct {
+						ID  string `yaml:"id"`
+						Run string `yaml:"run"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+			var execution, gateway string
+			for _, step := range compiled.Jobs["agent"].Steps {
+				switch step.ID {
+				case "agentic_execution":
+					execution = step.Run
+				case "start-mcp-gateway":
+					gateway = step.Run
+				}
+			}
+			require.NotEmpty(t, execution)
+			require.NotEmpty(t, gateway)
+			require.NotContains(t, execution, "--allow-all-tools")
+
+			counts := map[string]int{}
+			for _, match := range allowTool.FindAllStringSubmatch(strings.ReplaceAll(execution, `'\''`, "'"), -1) {
+				counts[match[1]+match[2]]++
+			}
+			require.Equal(t, 1, counts["shell(echo)"])
+			require.Equal(t, 1, counts["shell(work-queue:*)"])
+			for value := range counts {
+				require.NotContains(t, []string{"shell", "work-queue", "work-queue(*)"}, value)
+				if strings.HasPrefix(value, "work-queue(") {
+					require.Equal(t, finish, value, "only the native finish tool may be granted")
+				}
+			}
+			excluded := false
+			if _, list, found := strings.Cut(gateway, "export GH_AW_MCP_CLI_SERVERS='"); found {
+				list, _, _ = strings.Cut(list, "'")
+				var servers []string
+				require.NoError(t, json.Unmarshal([]byte(list), &servers))
+				excluded = slices.Contains(servers, "work-queue")
+			}
+			if entry.native {
+				require.Equal(t, 1, counts[finish])
+				require.False(t, excluded)
+			} else {
+				require.Zero(t, counts[finish])
+				require.True(t, excluded)
 			}
 		})
 	}
