@@ -480,3 +480,52 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 
 	require.Nil(t, modelRoutingEngineEndpointsForWorkflow("custom", nil))
 }
+
+func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
+	nonRouted := func(version, imageTag string) *WorkflowData {
+		data := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: "copilot"},
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}},
+		}
+		if imageTag != "" {
+			setRoutingCandidateModelsProxyImage(data, imageTag)
+		}
+		return data
+	}
+
+	digestOnly := nonRouted("v0.29.22", "0.29.22")
+	digestOnly.SandboxConfig.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	routed02922 := routedPolicyWorkflowData("copilot", "v0.29.22", nil, nil, nil)
+	setRoutingCandidateModelsProxyImage(routed02922, "0.29.22")
+
+	routedLatestFirewall := routedPolicyWorkflowData("copilot", "latest", nil, nil, nil)
+	setRoutingCandidateModelsProxyImage(routedLatestFirewall, "0.29.22")
+
+	routedMissingPin := &WorkflowData{
+		EngineConfig:       &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}},
+	}
+
+	for _, tc := range []struct {
+		name                                                   string
+		data                                                   *WorkflowData
+		wantFallback, wantSelector, wantEndpoints, wantEfforts bool
+	}{
+		{name: "nil workflow", data: nil, wantFallback: true, wantSelector: true},
+		{name: "non-routed default AWF without custom image", data: nonRouted("", ""), wantFallback: true, wantSelector: true},
+		{name: "non-routed v0.29.22 with 0.29.21 custom proxy", data: nonRouted("v0.29.22", "0.29.21"), wantFallback: true},
+		{name: "non-routed v0.29.22 with latest custom proxy", data: nonRouted("v0.29.22", "latest")},
+		{name: "non-routed v0.29.22 with digest-only custom proxy", data: digestOnly},
+		{name: "routed v0.29.22 with 0.29.22 proxy", data: routed02922, wantFallback: true, wantSelector: true, wantEndpoints: true, wantEfforts: true},
+		{name: "routed unpinned version without resolved proxy pin", data: routedMissingPin, wantFallback: true, wantSelector: true},
+		{name: "routed latest firewall with 0.29.22 proxy", data: routedLatestFirewall},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.wantFallback, apiProxySupportsRoutingFallback(tc.data), "fallback")
+			require.Equal(t, tc.wantSelector, apiProxySupportsModelSelector(tc.data), "selector")
+			require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpoints(tc.data), "endpoints")
+			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEfforts(tc.data), "efforts")
+		})
+	}
+}

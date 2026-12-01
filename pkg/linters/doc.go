@@ -1,6 +1,6 @@
 // Package linters is a namespace for gh-aw's custom Go analysis linters.
 //
-// All 105 active analyzers:
+// All 106 active analyzers:
 //
 //   - appendbytestring — flags append(b, []byte(s)...) calls where s is a string that can be simplified to append(b, s...)
 //   - appendoneelement — flags append(s, []T{x}...) calls where a single-element slice literal is spread and can be simplified to append(s, x)
@@ -70,6 +70,7 @@
 //   - reflectdeepequalusage — flags reflect.DeepEqual calls that should use typed equality or type-specific comparison functions
 //   - regexpcompileinfunction — flags regexp.MustCompile/Compile calls inside functions
 //   - regexpdynamicpattern — flags regexp compile calls whose pattern is not a compile-time constant
+//   - regexpmatchstringinfunction — flags regexp.MatchString/Match calls with constant patterns inside functions
 //   - seenmapbool — flags map[string]bool used as a set that should use map[string]struct{}
 //   - slicemakezerolength — flags zero-length slice allocations before known-size range loops that append one element per iteration
 //   - sortbasicslices — flags sort.Strings, sort.Ints, and sort.Float64s calls that should use slices.Sort
