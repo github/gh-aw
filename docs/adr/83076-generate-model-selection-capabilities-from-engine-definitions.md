@@ -1,7 +1,7 @@
 # ADR-83076: Generate Model-Selection Capabilities from Engine Definitions
 
 **Date:** 2026-12-01
-**Status:** Draft
+**Status:** Accepted
 **Deciders:** rabeckett (PR author)
 **Pull Request:** [#83076](https://github.com/github/gh-aw/pull/83076)
 **Related Issue:** [#83048](https://github.com/github/gh-aw/issues/83048)
@@ -21,10 +21,10 @@ Forces:
 
 ## Decision
 
-Declare static model-selection capabilities under `engine.options.model-selection` in each engine's YAML frontmatter. The existing `engine.options` map keeps older imports parseable.
+Declare static model-selection capabilities under `engine.options.model-selection` in each engine's YAML frontmatter. The existing `engine.options` map lets older compilers parse the definitions, and the packaged table lets newer compilers work with older imports that lack the field.
 
 1. **Definitions.** Bundled engines (`claude`, `codex`, `copilot`, `pi`) declare their facts in `pkg/workflow/data/engines/`. Repository-maintained engines (`aider`, `crush`, `deepseek-harness`, `goose`, `opencode`) declare them in `.github/workflows/shared/`.
-2. **Generator.** `scripts/generate_model_routing_engines` reads the listed definitions and writes `pkg/workflow/data/model_routing_engines.json`. `make sync-model-routing-engines` (run during `make build`) copies that file byte-identically to `actions/setup/js/model_routing_engines.json`.
+2. **Generator.** `scripts/generate_model_routing_engines` reads the listed definitions, rejects unknown or duplicate endpoints and supported efforts, and writes `pkg/workflow/data/model_routing_engines.json`. `make sync-model-routing-engines` (run during `make build`) copies that file byte-identically to `actions/setup/js/model_routing_engines.json`.
 3. **Consumers.** The compiler and setup action read the generated data keyed by engine ID. Workflow frontmatter cannot override these capabilities.
 4. **Generated files are not hand-edited.** Release packaging (`scripts/build-release.sh`) checks that both copies match the definitions before it builds the binaries.
 5. **Narrowing stays in code.** Workflow- and runtime-dependent rules (Copilot SDK on native Anthropic, the Copilot CLI wire API, Pi's configured model API) remain in Go and JavaScript and apply on top of the generated values.
@@ -47,9 +47,7 @@ Declare static model-selection capabilities under `engine.options.model-selectio
 
 - Two byte-identical generated copies must stay in sync. Release packaging checks them, but a local copy can be stale until `make build` runs.
 - The generator has a fixed source list. A new engine must be added to `scripts/generate_model_routing_engines/` by hand.
-- Metadata hash changes mean lock files that import the migrated definitions must be recompiled. The PR author reports 18 dependent locks were refreshed. This ADR did not re-verify that count.
+- Metadata hash changes require recompiling lock files that import the migrated definitions.
 - Runtime narrowing rules still live in both Go and JavaScript. The table is data-driven only for the static part.
 
-**Not verified in this draft**
-
-- The PR author reports that the focused Go and JavaScript suites, the integration build, and the full local gate passed. This draft does not re-run them.
+_Reviewed by the PR author._
