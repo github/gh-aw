@@ -1,7 +1,7 @@
 # ADR-83088: Let Crush Opt Into Task Routing on GitHub Copilot
 
 **Date:** 2026-12-01\
-**Status:** Draft\
+**Status:** Accepted\
 **Deciders:** rabeckett (PR author)\
 **Pull Request:** [#83088](https://github.com/github/gh-aw/pull/83088)\
 **Related Issue:** [#83080](https://github.com/github/gh-aw/issues/83080)\
@@ -24,8 +24,8 @@ Allow an explicit `model: router` for the main Crush agent when the workflow imp
 
 **Positive:** Crush authors can opt into task-aware selection on Copilot without changing fixed pins, `copilot/auto`, or workflows that omit a model. The routed path uses the same binding rules as the Aider precedent, so the two declarative engines behave consistently. Crush's wire protocol follows AWF's Chat Completions choice rather than the model-name heuristic.
 
-**Negative:** Routed Crush workflows need a compatible import, the Copilot default target, an enabled catalogue, and AWF and `apiProxy` v0.29.22 or later, so an unavailable route stops the workflow instead of falling back silently. The shared target validation now also rejects `--copilot-api-target` and `COPILOT_API_BASE_PATH` for routed Aider and Crush workflows, which tightens the Aider rule as well. The harness logic is duplicated in `shared/crush.md` and the generated `.lock.yml` files, so future harness edits must be made in each place.
+**Negative:** Routed Crush workflows need a compatible import, the Copilot default target, an enabled catalogue, and AWF and `apiProxy` v0.29.22 or later, so an unavailable route stops the workflow instead of falling back silently. The shared target validation now also rejects `--copilot-api-target` and `COPILOT_API_BASE_PATH` for routed Aider and Crush workflows, which tightens the Aider rule as well. Changes to the shared Crush definition require regenerating the dependent workflow locks.
 
 ---
 
-*Draft generated from PR evidence. Review and complete before merging.*
+*This ADR was reviewed by the PR author.*
