@@ -1756,3 +1756,10 @@ conclusion each run is low value.
 - No safe-output outcome was observed, so no cell was recorded in git-sim-state.json.
 - Local PR-range patch for a 4000 KB payload measured 4046-4047 KB (1 or 3 patch files), about 1% under the 4096 KB default create-pull-request cap. Follow-up push patch: about 600 bytes.
 - create_pull_request takes commits from the workspace checkout, not from /tmp sim repos. Submitting simulated content needs workspace git operations, which the simulator rules forbid.
+# Git simulator strategies
+
+## 2026-12-01 (run 46576231709)
+
+- Cells 220-223 (tiny-shallow-single-xlarge, branch ahead or diverged, commit multi, merge_msg, or single) all returned `error`. `create_pull_request` reported "No changes to commit - no commits found" on every attempt, from both the default and the scratch working directories. The simulated commits live in `/tmp` scratch repos that the safe-output server does not read, so the PR and push paths were never exercised. Treat this as a harness routing gap, not a product finding. Re-test these four cells after the harness is fixed; they are recorded as `error` in state.
+- Patch size: a 4096000-byte payload produces about 4192 KB of `git format-patch` output, roughly 190 KB of `+` prefixes and headers. Measure the format-patch output, not the raw payload, when placing the 4000 KB boundary.
+- xlarge cells recorded `error` on 2026-11-13 (clean and ahead) and again on 2026-12-01 (ahead and diverged). The 2026-11-13 cause is unverified, so the xlarge boundary is still unresolved.
