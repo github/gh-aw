@@ -48,7 +48,7 @@ all: build
 
 # Build the binary, run make deps before this
 .PHONY: build
-build: check-agent-local-settings sync-action-pins sync-action-scripts sync-compat sync-model-aliases
+build: check-agent-local-settings sync-action-pins sync-action-scripts sync-compat sync-model-aliases sync-model-routing-engines
 	go build $(LDFLAGS) -o $(BINARY_NAME) ./cmd/gh-aw
 
 # Reject persisted local command approvals even if force-added or already tracked.
@@ -1403,6 +1403,13 @@ sync-model-aliases:
 	@cp pkg/workflow/data/model_aliases.json actions/setup/js/model_aliases.json
 	@echo "✓ Built-in model aliases synced to actions/setup/js/model_aliases.json"
 
+# Sync built-in model-routing engine capabilities from pkg/workflow/data to the setup action,
+# where the runtime selector and routing helpers load them (see awf_model_routing.cjs)
+.PHONY: sync-model-routing-engines
+sync-model-routing-engines:
+	@cp pkg/workflow/data/model_routing_engines.json actions/setup/js/model_routing_engines.json
+	@echo "✓ Built-in model routing engine capabilities synced to actions/setup/js/model_routing_engines.json"
+
 # Sync action scripts
 .PHONY: sync-action-scripts
 sync-action-scripts:
@@ -1649,6 +1656,7 @@ help:
 	@echo "  install          - Install binary locally"
 	@echo "  sync-action-pins - Sync actions-lock.json from .github/aw to pkg/actionpins/data and pkg/workflow/data (runs automatically during build)"
 	@echo "  sync-model-aliases - Sync pkg/workflow/data/model_aliases.json to actions/setup/js/model_aliases.json (runs automatically during build)"
+	@echo "  sync-model-routing-engines - Sync pkg/workflow/data/model_routing_engines.json to actions/setup/js/model_routing_engines.json (runs automatically during build)"
 	@echo "  sync-action-scripts - Sync install-gh-aw.sh and install-gh-aw.ps1 to actions/setup-cli/ (runs automatically during build)"
 	@echo "  sync-compat      - Sync max-agent in .github/aw/compat.json latest interval with DefaultCopilotVersion (runs automatically during build)"
 	@echo "  check-stale-compat - Guard: detect when compat.json max-agent is out of sync with DefaultCopilotVersion"
