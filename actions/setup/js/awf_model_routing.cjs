@@ -3,6 +3,7 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
+const { getErrorMessage } = require("./error_helpers.cjs");
 const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
@@ -209,7 +210,12 @@ function resolveFixedEndpointAWFModelRouting({ engine, reflectData, env, logger 
   if (!provider) return { selection: null, error: `AWF model routing is not supported for ${engine} on provider ${env.GH_AW_LLM_PROVIDER}` };
 
   const policy = getAWFModelRoutingPolicy(engine);
-  const configuredEndpoints = loadAWFRoutingEndpoints(env, { engine, logger, legacyBehavior: "using legacy endpoint reconciliation" });
+  let configuredEndpoints;
+  try {
+    configuredEndpoints = loadAWFRoutingEndpoints(env, { engine, logger, legacyBehavior: "using legacy endpoint reconciliation" });
+  } catch (error) {
+    return { selection: null, error: getErrorMessage(error) };
+  }
   const result = resolveAWFModelRoutingSelection(reflectData, true, policy.endpoints, !configuredEndpoints && policy.allowEndpointOverride, provider);
   const endpoint = result.selection?.endpoint;
   if (configuredEndpoints && endpoint && !configuredEndpoints.includes(endpoint)) {

@@ -539,11 +539,13 @@ process.exit(1);`);
 
     // Derived fixtures: the recorded /reflect from run 38945917145 (routing: null) with an
     // added selected routing block for gpt-5.6-luna, which advertises none..max there.
-    const runRoutedHarness = effort => {
+    const runRoutedHarness = (effort, awfConfigText) => {
       const dir = makeHarnessTempDir("routed-effort-");
+      const awfConfigPath = path.join(dir, "awf-config.json");
+      if (awfConfigText !== undefined) fs.writeFileSync(awfConfigPath, awfConfigText);
       const { result, calls } = runHarnessFixture("process.exit(0);", {
         args: ["--model", "fixed-model", "-c", 'model_reasoning_effort="low"'],
-        env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir },
+        env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
         reflectData: reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort),
       });
       const outcomePath = path.join(dir, "agent", "awf-routing-outcome.json");
@@ -588,6 +590,14 @@ process.exit(1);`);
       expect(result.stderr).toContain("unsupported reasoning effort ultra; refusing to start Codex");
       expect(calls).toHaveLength(0);
       expect(outcome).toMatchObject({ status: "rejected", failure_code: "unsupported_effort", detail: "AWF /reflect returned unsupported reasoning effort ultra" });
+    });
+
+    it("records a launch rejection when the effective AWF config is unreadable", () => {
+      const { result, calls, outcome } = runRoutedHarness("high", "{");
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(0);
+      expect(result.stderr).toContain("refusing to start Codex");
+      expect(outcome).toMatchObject({ status: "rejected", failure_code: "invalid_selection", detail: expect.stringContaining("Cannot read AWF config for Codex model routing") });
     });
 
     describe("native OpenAI routing", () => {
