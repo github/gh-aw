@@ -613,6 +613,7 @@ async function main() {
   // Auto model selection needs the configured provider's live inventory.
   const reflection = await fetchAWFReflect({ logger: log });
   const refetchReflectData = async () => (await fetchAWFReflect({ logger: log })).reflectData;
+  let reflectData = reflection.reflectData;
   let childEnv;
   /** @type {string | null} */
   let cliEffort = null;
@@ -635,7 +636,6 @@ async function main() {
         }
       }
     }
-    let reflectData = reflection.reflectData;
     if (!reflection.ok && reflection.reason !== "disabled" && shouldRefreshClaudeModelDiscovery(modelEnv)) {
       log("awf-reflect: retrying once before native Claude automatic model selection");
       reflectData = await refetchReflectData();
@@ -663,7 +663,7 @@ async function main() {
     let subagents;
     try {
       subagents = await applyClaudeSubagentModels({
-        reflectData: reflection.reflectData,
+        reflectData,
         refetchReflectData,
         provider: normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "anthropic"),
         pluginDir,
@@ -683,7 +683,7 @@ async function main() {
     resolvedSubagentModels.push(...subagents.resolutions.map(resolution => resolution.model));
   }
 
-  initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflection.reflectData, resolvedSubagentModels);
+  initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);
   const freshRetryArgs = stripContinueArgs(initialArgs);
   const continueBaseArgs = freshRetryArgs;
   const safeInitialArgs = initialArgs;

@@ -2429,6 +2429,14 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl },
     },
     {
+      scenario: "reuses recovered discovery for a declared sub-agent alias",
+      replies: [null, nativeReflect],
+      events: ["/reflect", "/reflect", "/select-model", "launch", "/reflect"],
+      launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl, agents: [{ role: "worker", resolved_model: "claude-sonnet-5" }] },
+      stagedAgent: true,
+      extraEnv: { GH_AW_MODEL_ALIASES: JSON.stringify({ "worker-model": ["anthropic/claude-sonnet-5"] }) },
+    },
+    {
       scenario: "does not retry a successful response without a selector",
       replies: [legacyNativeReflect],
       events: ["/reflect", "launch", "/reflect"],
@@ -2469,7 +2477,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       launch: { model: "", effort: "", baseUrl: "" },
       extraEnv: { GH_AW_PHASE: "detection" },
     },
-  ])("native launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, extraEnv }) => {
+  ])("native launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, stagedAgent, extraEnv }) => {
     const { result, calls } = runHarnessWithStub({
       extraEnv: {
         AWF_REFLECT_ENABLED: "1",
@@ -2490,6 +2498,12 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
         const fs = require("node:fs");
         const path = require("node:path");
         process.env.GITHUB_WORKSPACE = process.env.GH_AW_TMP_DIR;
+        if (${Boolean(stagedAgent)}) {
+          process.env.TMPDIR = process.env.TMP = process.env.TEMP = process.env.GH_AW_TMP_DIR;
+          const agentsDir = path.join(process.env.GH_AW_TMP_DIR, "gh-aw", ".claude", "agents");
+          fs.mkdirSync(agentsDir, { recursive: true });
+          fs.writeFileSync(path.join(agentsDir, "worker.md"), '---\\n{"name":"worker","model":"worker-model"}\\n---\\nWork on a task.\\n');
+        }
         const reflect = require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});
         const fetchReflect = reflect.fetchAWFReflect;
         reflect.fetchAWFReflect = options => fetchReflect({ ...options, outputPath: path.join(process.env.GH_AW_TMP_DIR, "reflect.json") });
@@ -2504,8 +2518,12 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
         };
       `,
       stubScript: `
+        const fs = require("node:fs");
+        const path = require("node:path");
         const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
-        require("node:fs").appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl }) + "\\n");
+        const recordsPath = path.join(process.env.GH_AW_TMP_DIR, "agent", "model-resolution.json");
+        const agents = ${Boolean(stagedAgent)} ? JSON.parse(fs.readFileSync(recordsPath, "utf8")).filter(record => record.role !== "main").map(({ role, resolved_model }) => ({ role, resolved_model })) : undefined;
+        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, agents }) + "\\n");
       `,
     });
     expect(result.status, result.stderr).toBe(launch ? 0 : 1);
