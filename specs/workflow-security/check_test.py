@@ -477,7 +477,7 @@ class RuntimeCheckoutModelTest(unittest.TestCase):
             report = json.loads((results / "results.json").read_text())
             self.assertEqual(report["additional_models"],
                              ["RuntimeRepositoryCheckout", "StatusOnlyJob", "MCPCompile",
-                              "ActivationAdmission", "AdmissionConclusion",
+                              "HostArtifactCopy", "ActivationAdmission", "AdmissionConclusion",
                               "IssueRelationshipAuthorization"])
             cases = {case["case"] for case in report["cases"]
                      if case["model"] == "RuntimeRepositoryCheckout"}
@@ -521,6 +521,37 @@ class MCPCompileModelTest(unittest.TestCase):
         observed = {}
         for call in run_case.call_args_list:
             self.assertEqual(call.kwargs["model"], "MCPCompile")
+            observed[call.args[3]] = (
+                call.args[4] if len(call.args) > 4 else "none",
+                call.kwargs.get("invariant"), call.kwargs.get("witness", False))
+        self.assertEqual(observed, expected)
+        self.assertEqual(len(cases), len(expected))
+
+
+class HostArtifactCopyModelTest(unittest.TestCase):
+    def test_controls_are_declared_and_check_configured_invariants(self):
+        model = (check.ROOT / "HostArtifactCopy.tla").read_text()
+        config = (check.ROOT / "HostArtifactCopy.cfg").read_text()
+        for fault, invariant in check.HOST_COPY_MUTATIONS.items():
+            with self.subTest(fault=fault):
+                self.assertIn(f'"{fault}"', model)
+                self.assertRegex(model, rf"(?m)^{invariant}\s*==")
+                self.assertRegex(config, rf"(?m)^\s+{invariant}$")
+        for invariant in check.HOST_COPY_WITNESSES.values():
+            self.assertRegex(model, rf"(?m)^{invariant}\s*==")
+            self.assertNotRegex(config, rf"(?m)^\s+{invariant}$")
+
+    def test_runner_checks_baseline_controls_and_witnesses(self):
+        with patch.object(check, "run_case", return_value={}) as run_case:
+            cases = check.check_host_artifact_copy("java", Path("fixture.jar"), Path("results"))
+        expected = {"secure-host-artifact-copy": ("none", None, False)}
+        expected.update({f"host-copy-{fault}": (fault, invariant, False)
+                         for fault, invariant in check.HOST_COPY_MUTATIONS.items()})
+        expected.update({f"host-copy-{name}": ("none", invariant, True)
+                         for name, invariant in check.HOST_COPY_WITNESSES.items()})
+        observed = {}
+        for call in run_case.call_args_list:
+            self.assertEqual(call.kwargs["model"], "HostArtifactCopy")
             observed[call.args[3]] = (
                 call.args[4] if len(call.args) > 4 else "none",
                 call.kwargs.get("invariant"), call.kwargs.get("witness", False))

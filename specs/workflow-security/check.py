@@ -124,6 +124,23 @@ MCP_COMPILE_WITNESSES = {
     "nested-include-success": "NoNestedIncludeSuccess",
     "trusted-no-emit-import-refresh": "NoTrustedNoEmitImportRefresh",
 }
+HOST_COPY_MUTATIONS = {
+    "follow-leaf": "TrustedModuleIntegrity",
+    "follow-parent": "TrustedModuleIntegrity",
+    "fallback-copy": "TrustedModuleIntegrity",
+    "unguarded-consolidation": "TrustedModuleIntegrity",
+    "follow-source": "HostSecretConfinement",
+    "refusal-success": "RefusalStatus",
+    "silent-refusal": "DiagnosedRefusal",
+    "log-link-target": "PrivacyPreservingLogs",
+    "unsanitized-name": "NoLogInjection",
+}
+HOST_COPY_WITNESSES = {
+    "artifact-copied": "NoArtifactCopied",
+    "refusal": "NoRefusal",
+    "trusted-load": "NoTrustedLoad",
+    "actions-excluded": "NoExclusion",
+}
 ADMISSION_MUTATIONS = {
     "shared-agent-oidc": "AdmissionOIDCScope",
     "admission-step-bypass": "AdmissionStepGate",
@@ -605,6 +622,18 @@ def check_mcp_compile(java, jar, results):
     return cases
 
 
+def check_host_artifact_copy(java, jar, results):
+    model = "HostArtifactCopy"
+    cases = [run_case(java, jar, results, "secure-host-artifact-copy", model=model)]
+    for fault, invariant in HOST_COPY_MUTATIONS.items():
+        cases.append(run_case(java, jar, results, f"host-copy-{fault}", fault,
+                              invariant=invariant, model=model))
+    for name, invariant in HOST_COPY_WITNESSES.items():
+        cases.append(run_case(java, jar, results, f"host-copy-{name}",
+                              invariant=invariant, witness=True, model=model))
+    return cases
+
+
 def check_issue_relationships(java, jar, results):
     model = "IssueRelationshipAuthorization"
     cases = [run_case(java, jar, results, "secure-issue-relationships", model=model)]
@@ -746,6 +775,7 @@ def check_workflow_models(java, jar, results):
                               invariant=invariant, witness=True,
                               model="RuntimeRepositoryCheckout"))
     cases.extend(check_mcp_compile(java, jar, results))
+    cases.extend(check_host_artifact_copy(java, jar, results))
     return cases
 
 
