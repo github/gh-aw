@@ -491,7 +491,7 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 		require.False(t, engineUsesDeclarativeTierSelector(nonDeclarative), "engine %q must not opt into declarative tier selector", nonDeclarative)
 	}
 	// Opting declarative engines into the non-routed tier selector must not enable router classification.
-	for _, declarative := range []string{"aider", "deepseek-harness", "goose", "opencode"} {
+	for _, declarative := range []string{"aider", "crush", "deepseek-harness", "goose", "opencode"} {
 		require.True(t, engineUsesDeclarativeTierSelector(declarative), "engine %q must opt into declarative tier selector", declarative)
 		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
 		require.ErrorContains(t, validateModelRouting(routed, declarative), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
