@@ -271,6 +271,52 @@ describe("copilot_sdk_session runtime configuration", () => {
     );
   });
 
+  it("applies GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS per custom agent and rejects invalid efforts", async () => {
+    const stagedAgents = path.join(base, ".github/agents");
+    fs.mkdirSync(stagedAgents, { recursive: true });
+    fs.writeFileSync(path.join(stagedAgents, "deep.agent.md"), "---\nmodel: auto\n---\nThink deeply.");
+    fs.writeFileSync(path.join(stagedAgents, "fast.agent.md"), "---\nmodel: auto\n---\nAnswer fast.");
+    vi.stubEnv("GH_AW_COPILOT_SDK_SUBAGENT_MODELS", JSON.stringify({ deep: "anthropic/claude-sonnet-4.6", fast: "anthropic/claude-sonnet-4.6" }));
+    vi.stubEnv("GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS", JSON.stringify({ deep: "high" }));
+    const createSession = vi.fn().mockResolvedValue({
+      sessionId: "subagent-efforts",
+      on: () => {},
+      sendAndWait: async () => ({ data: { content: "done" } }),
+      disconnect: async () => {},
+    });
+    class FakeCopilotClient {
+      start = async () => {};
+      stop = async () => {};
+      createSession = createSession;
+    }
+    const result = await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:3002",
+      prompt: "test",
+      logger: () => {},
+      workingDirectory: base,
+      agentsBaseDir: base,
+      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+    });
+    expect(result.exitCode).toBe(0);
+    const definitions = createSession.mock.calls[0][0].agents.definitions;
+    expect(definitions).toContainEqual({ name: "deep", displayName: "deep", prompt: "Think deeply.", model: "anthropic/claude-sonnet-4.6", reasoningEffort: "high" });
+    const fastDef = definitions.find(agent => agent.name === "fast");
+    expect(fastDef).toEqual({ name: "fast", displayName: "fast", prompt: "Answer fast.", model: "anthropic/claude-sonnet-4.6" });
+    expect(fastDef).not.toHaveProperty("reasoningEffort");
+
+    vi.stubEnv("GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS", JSON.stringify({ deep: "extreme" }));
+    const invalid = await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:3002",
+      prompt: "test",
+      logger: () => {},
+      workingDirectory: base,
+      agentsBaseDir: base,
+      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+    });
+    expect(invalid.exitCode).toBe(1);
+    expect(invalid.output).toContain("GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS");
+  });
+
   it.each([false, true])("registers all four staged Copilot Opt skills without ambient discovery (bare=%s)", async bare => {
     const workflow = fs.readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/copilot-opt.md"), "utf8");
     const staging = path.join(base, "staged");
