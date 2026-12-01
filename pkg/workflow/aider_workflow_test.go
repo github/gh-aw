@@ -77,7 +77,7 @@ func aiderHarnessCommand(t *testing.T, tempDir, command string, args ...string) 
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "process_runner.cjs"), filepath.Join(tempDir, "process_runner.cjs")))
-	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(tempDir, "awf_model_routing.cjs")))
+	writeDeclarativeSelectorFixture(t, tempDir, actionsDir)
 	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectSource := "module.exports = { ...require(" + string(reflectPath) + `),

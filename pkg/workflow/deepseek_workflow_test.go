@@ -40,9 +40,7 @@ func deepSeekHarnessCommand(t *testing.T, dir, command string, args ...string) *
 	require.NoError(t, os.WriteFile(harnessPath, []byte(loadDeepSeekSample(t).Behaviors.HarnessScript), 0o600))
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	routingLink := filepath.Join(dir, "awf_model_routing.cjs")
-	_ = os.Remove(routingLink)
-	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), routingLink))
+	writeDeclarativeSelectorFixture(t, dir, actionsDir)
 	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectSource := "module.exports = { ...require(" + string(reflectPath) + `),
@@ -520,7 +518,8 @@ func TestDeepSeekHarnessTierSelector(t *testing.T) {
 			"GH_AW_TMP_DIR="+dir,
 			"GH_AW_LLM_PROVIDER=github",
 			"DSH_MODEL=copilot/auto",
-			"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, srv.URL+"/select-model", "copilot", "http://api-proxy:4000/models"),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
+			"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, "/select-model", "copilot", "http://api-proxy:4000/models"),
 		)
 		result := runDeepSeekProbe(t, cmd)
 		require.Equal(t, int32(1), callCount.Load())
@@ -629,7 +628,8 @@ func TestDeepSeekHarnessTierSelector(t *testing.T) {
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_LLM_PROVIDER=github",
 					"DSH_MODEL="+tc.inputModel,
-					"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, srv.URL+"/select-model", "copilot", tc.modelsURL),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
+					"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, "/select-model", "copilot", tc.modelsURL),
 				)
 				result := runDeepSeekProbe(t, cmd)
 				require.NoError(t, decodeErr)
@@ -682,7 +682,8 @@ func TestDeepSeekHarnessTierSelector(t *testing.T) {
 			"GH_AW_TMP_DIR="+dir,
 			"GH_AW_LLM_PROVIDER=github",
 			"DSH_MODEL=copilot/auto",
-			"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, srv.URL+"/select-model", "copilot", "http://api-proxy:4000/models"),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
+			"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, "/select-model", "copilot", "http://api-proxy:4000/models"),
 		)
 		output, err := cmd.CombinedOutput()
 		require.Error(t, err)
@@ -738,13 +739,14 @@ func TestDeepSeekHarnessTierSelector(t *testing.T) {
 				cmd := deepSeekHarnessCommand(t, dir, "node", deepSeekProbe(t, dir), "--profile", "headless")
 				selectorURL := ""
 				if tc.hasSelector {
-					selectorURL = srv.URL + "/select-model"
+					selectorURL = "/select-model"
 				}
 				cmd.Env = append(cmd.Env,
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_LLM_PROVIDER="+tc.provider,
 					"DSH_MODEL="+tc.model,
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"GH_AW_DEEPSEEK_TEST_REFLECT="+reflectPayload(t, selectorURL, tc.epProvider, "http://api-proxy:4000/models"),
 				)
 				result := runDeepSeekProbe(t, cmd)

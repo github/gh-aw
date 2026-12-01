@@ -34,6 +34,9 @@ func TestGooseReleaseRuntime(t *testing.T) {
 	defer server.Close()
 	harness := filepath.Join(dir, "goose_harness.cjs")
 	require.NoError(t, os.WriteFile(harness, []byte(loadGooseSample(t).Behaviors.HarnessScript), 0o600))
+	actionsDir, err := filepath.Abs("../../actions/setup/js")
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(dir, "awf_model_routing.cjs")))
 	reflect := `exports.fetchAWFReflect = async () => ({ok: true, reflectData: {}});
 exports.resolveOpenAICompatibleEndpointFromReflect = () => ({provider: "github", host: process.env.TEST_ENDPOINT, basePath: "chat/completions"});`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflect), 0o600))

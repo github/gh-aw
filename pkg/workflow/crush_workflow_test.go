@@ -38,7 +38,7 @@ func crushHarnessCommand(t *testing.T, directory string, env ...string) *exec.Cm
 	require.NoError(t, os.WriteFile(harness, []byte(loadCrushSample(t).Behaviors.HarnessScript), 0o600))
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(directory, "awf_model_routing.cjs")))
+	writeDeclarativeSelectorFixture(t, directory, actionsDir)
 	encodedPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectSource := "module.exports = { ...require(" + string(encodedPath) + `),
@@ -111,14 +111,14 @@ func TestCrushSampleProviderExecution(t *testing.T) {
 				map[string]any{"configured": true, "provider": test.provider, "models_url": "http://api-proxy:10002" + test.prefix + "/models"},
 			}}
 			if test.withSelector {
-				reflectData["model_selector"] = map[string]any{"endpoint": unexpectedSelector.URL + "/select-model", "method": "POST"}
+				reflectData["model_selector"] = map[string]any{"endpoint": "/select-model", "method": "POST"}
 			}
 			reflected, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflectData})
 			require.NoError(t, err)
 			env := append([]string{
 				"CRUSH_MODEL=" + test.model, "GH_AW_LLM_PROVIDER=" + test.provider,
 				"AWF_REFLECT_ENABLED=1", "GH_AW_TMP_DIR=" + directory,
-				"CRUSH_TEST_REFLECT=" + string(reflected), "HOSTALIASES=" + aliases,
+				"CRUSH_TEST_REFLECT=" + string(reflected), "HOSTALIASES=" + aliases, "TEST_AWF_REFLECT_URL=" + unexpectedSelector.URL + "/reflect",
 			}, test.extraEnv...)
 			cmd := crushHarnessCommand(t, directory, env...)
 			output, err := cmd.CombinedOutput()
@@ -346,14 +346,14 @@ func TestCrushHarnessPublishedCLI(t *testing.T) {
 				"endpoints": []any{map[string]any{"provider": "copilot", "configured": true, "models_url": server.URL + "/v1/models"}},
 			}
 			if tc.tierSelect {
-				reflectData["model_selector"] = map[string]any{"endpoint": server.URL + "/select-model", "method": "POST"}
+				reflectData["model_selector"] = map[string]any{"endpoint": "/select-model", "method": "POST"}
 			}
 			reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflectData})
 			require.NoError(t, err)
 			cmd := crushHarnessCommand(t, directory, "CRUSH_MODEL="+tc.configuredModel, "GH_AW_LLM_PROVIDER=github",
 				"AWF_REFLECT_ENABLED=1", "GH_AW_TMP_DIR="+directory, "CRUSH_DISABLE_DEFAULT_PROVIDERS=1", "CRUSH_DISABLE_PROVIDER_AUTO_UPDATE=1",
 				"CRUSH_DISABLE_AUTO_UPDATE=1", "HTTP_PROXY=http://127.0.0.1:1", "HTTPS_PROXY=http://127.0.0.1:1",
-				"NO_PROXY=127.0.0.1,localhost", "CRUSH_TEST_REFLECT="+string(reflectJSON))
+				"NO_PROXY=127.0.0.1,localhost", "CRUSH_TEST_REFLECT="+string(reflectJSON), "TEST_AWF_REFLECT_URL="+server.URL+"/reflect")
 			cmd.Args = append(cmd.Args[:2], append([]string{command}, loadCrushSample(t).Behaviors.Execution.Args...)...)
 			config := loadCrushSample(t).Behaviors.ConfigFile.Content
 			var nativeConfig map[string]any
@@ -547,7 +547,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		reflectJSON, err := json.Marshal(map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 				},
@@ -560,6 +560,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
 			"CRUSH_TEST_REFLECT="+string(reflectJSON),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 		)
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
@@ -627,7 +628,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		reflectJSON, err := json.Marshal(map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 				},
@@ -640,6 +641,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
 			"CRUSH_TEST_REFLECT="+string(reflectJSON),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 		)
 		// Seed a stale reasoning_effort in .crush.json to verify the harness replaces models.large cleanly.
 		require.NoError(t, os.WriteFile(filepath.Join(dir, ".crush.json"), []byte(`{"mcp":{"fixture":{"type":"http","url":"http://127.0.0.1:1/mcp"}},"models":{"large":{"provider":"awf-proxy","model":"stale","reasoning_effort":"high"}}}`), 0o600))
@@ -702,7 +704,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 				reflectJSON, err := json.Marshal(map[string]any{
 					"ok": true,
 					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 						"endpoints": []any{
 							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 						},
@@ -715,6 +717,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"CRUSH_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 				)
 				output, err := cmd.CombinedOutput()
 				require.Error(t, err, "%s", output)

@@ -487,11 +487,11 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 	}
 
 	require.Nil(t, modelRoutingEngineEndpointsForWorkflow("custom", nil))
-	for _, nonDeclarative := range []string{"copilot", "claude", "codex", "pi", "goose", "custom"} {
+	for _, nonDeclarative := range []string{"copilot", "claude", "codex", "pi", "custom"} {
 		require.False(t, engineUsesDeclarativeTierSelector(nonDeclarative), "engine %q must not opt into declarative tier selector", nonDeclarative)
 	}
 	// Opting declarative engines into the non-routed tier selector must not enable router classification.
-	for _, declarative := range []string{"aider", "crush", "deepseek-harness", "opencode"} {
+	for _, declarative := range []string{"aider", "crush", "deepseek-harness", "goose", "opencode"} {
 		require.True(t, engineUsesDeclarativeTierSelector(declarative), "engine %q must opt into declarative tier selector", declarative)
 		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
 		require.ErrorContains(t, validateModelRouting(routed, declarative), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
@@ -550,6 +550,18 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEfforts(tc.data), "efforts")
 		})
 	}
+}
+
+func writeDeclarativeSelectorFixture(t *testing.T, dir, actionsDir string) {
+	t.Helper()
+	routingPath, err := json.Marshal(filepath.Join(actionsDir, "awf_model_routing.cjs"))
+	require.NoError(t, err)
+	source := `const routing = require(` + string(routingPath) + `);
+Object.assign(exports, routing);
+exports.selectDeclarativeModelFromAWF = options => routing.selectDeclarativeModelFromAWF({
+  ...options, reflectUrl: process.env.TEST_AWF_REFLECT_URL,
+});`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_model_routing.cjs"), []byte(source), 0o600))
 }
 
 func collectUnifiedSessionModelResolution(t *testing.T, rootDir, engine string) []map[string]any {
