@@ -36,7 +36,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
+const { canonicalProviderName, fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
@@ -44,7 +44,6 @@ const { applyPiThinkingSelection, findPiDoubleDash, loadPiSDK, nativePiProvider,
 const { preparePiSubagents } = require("./pi_subagent_config.cjs");
 const {
   buildProviderCatalog,
-  canonicalModelProvider,
   filterAutomaticallySelectable,
   isModelCatalogDisabled,
   loadModelAliasMap,
@@ -109,8 +108,7 @@ function resolveGatewayBaseUrl(options) {
   const resolved = resolveProviderEndpointFromReflect({ provider, reflectData, logger });
   const normalizedProvider = normalizeReflectProviderName(provider, "openai");
   const normalizedEndpointProvider = normalizeReflectProviderName(resolved?.endpointProvider);
-  const providerAliases = REFLECT_PROVIDER_ALIASES[normalizedProvider] || new Set([normalizedProvider]);
-  if (resolved && resolved.baseUrl && providerAliases.has(normalizedEndpointProvider)) {
+  if (resolved && resolved.baseUrl && canonicalProviderName(normalizedEndpointProvider) === canonicalProviderName(normalizedProvider)) {
     return { baseUrl: resolved.baseUrl, source: "reflect" };
   }
   if (resolved && resolved.baseUrl) {
@@ -133,8 +131,9 @@ function resolveGatewayBaseUrl(options) {
  */
 function buildModelsJSON(options) {
   const { baseUrl, modelId, api, provider, nativeProvider, metadata = {}, contextWindow: configuredContextWindow, logger = () => {} } = options;
+  const isCopilotProvider = canonicalProviderName(provider) === "copilot";
   // Pi's built-in github-copilot catalog lists claude-sonnet-5 with a 1M context window.
-  const fallbackContextWindow = provider === "github" && modelId === "claude-sonnet-5" ? COPILOT_CLAUDE_SONNET_5_CONTEXT_WINDOW : undefined;
+  const fallbackContextWindow = isCopilotProvider && modelId === "claude-sonnet-5" ? COPILOT_CLAUDE_SONNET_5_CONTEXT_WINDOW : undefined;
   const resolvedContextWindow = resolveContextWindow(configuredContextWindow, logger);
   const contextWindow = resolvedContextWindow === undefined ? fallbackContextWindow : resolvedContextWindow;
   return JSON.stringify({
@@ -150,7 +149,7 @@ function buildModelsJSON(options) {
             id: modelId,
             ...(contextWindow ? { contextWindow } : {}),
             // Copilot's Responses adapter only supports apply_patch custom tools.
-            ...(provider === "github" && api === "openai-responses" ? { compat: { ...metadata.compat, supportsOpenAIGrammarTools: false } } : {}),
+            ...(isCopilotProvider && api === "openai-responses" ? { compat: { ...metadata.compat, supportsOpenAIGrammarTools: false } } : {}),
           },
           ...(options.models || []),
         ],
@@ -199,11 +198,12 @@ function resolveContextWindow(value, logger) {
  * @returns {string}
  */
 function resolvePiApiForProvider(provider) {
-  if (provider === "openai" || provider === "codex") {
+  const canonical = canonicalProviderName(provider);
+  if (canonical === "openai") {
     return "openai-responses";
   }
-  if (provider === "google" || provider === "gemini") return "google-generative-ai";
-  return provider === "anthropic" ? "anthropic-messages" : "openai-completions";
+  if (canonical === "gemini") return "google-generative-ai";
+  return canonical === "anthropic" ? "anthropic-messages" : "openai-completions";
 }
 
 /**
@@ -313,9 +313,9 @@ function validatePiModelAvailability(options) {
   }
 
   const normalizedProvider = normalizeReflectProviderName(provider);
-  const isCopilotProvider = REFLECT_PROVIDER_ALIASES.github.has(normalizedProvider);
-  const aliases = isCopilotProvider ? REFLECT_PROVIDER_ALIASES.github : REFLECT_PROVIDER_ALIASES[normalizedProvider] || new Set([normalizedProvider]);
-  const endpoint = reflectData.endpoints?.find(endpoint => endpoint?.configured === true && aliases.has(normalizeReflectProviderName(endpoint.provider)));
+  const canonical = canonicalProviderName(normalizedProvider);
+  const isCopilotProvider = canonical === "copilot";
+  const endpoint = reflectData.endpoints?.find(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === canonical);
   if (!endpoint) {
     logger(`awf-reflect: model availability check skipped (no configured endpoint for provider=${normalizedProvider})`);
     return;
@@ -348,13 +348,13 @@ function validatePiModelAvailability(options) {
         return;
       }
       logger(`warning: awf-reflect model availability check failed (provider=${endpoint.provider}, model=${modelId}, missing API metadata for AWF recovery handoff)`);
-      const error = new ModelAliasResolutionError(configuredModel || modelId, "model_unavailable", { provider: canonicalModelProvider(endpoint.provider) });
+      const error = new ModelAliasResolutionError(configuredModel || modelId, "model_unavailable", { provider: canonicalProviderName(endpoint.provider) });
       error.message = `Pi cannot bind unlisted model "${modelId}" on ${endpoint.provider} for AWF recovery without Pi catalog metadata or engine.config.model.api; ${error.message}`;
       throw error;
     }
   }
   logger(`warning: awf-reflect model availability check failed (provider=${endpoint.provider}, model=${modelId})`);
-  const error = new ModelAliasResolutionError(configuredModel || modelId, "model_unavailable", { provider: canonicalModelProvider(endpoint.provider) });
+  const error = new ModelAliasResolutionError(configuredModel || modelId, "model_unavailable", { provider: canonicalProviderName(endpoint.provider) });
   // Keep the Pi startup phrase that `gh aw audit` classifies as model_unavailable,
   // followed by the shared message that detect_agent_errors classifies as model not supported.
   error.message = `Pi model "${modelId}" is not advertised by the configured ${endpoint.provider} proxy endpoint; ${error.message}`;
@@ -370,7 +370,7 @@ function validatePiModelAvailability(options) {
  */
 function resolvePiApiForModel(options) {
   const { provider, modelId, model, modelsJson, wireApi: reflectedWireApi, overrideApi, strictOverrideApi = false, logger = () => {} } = options;
-  const catalogProvider = ["github", "copilot", "github-copilot"].includes(provider) ? "github-copilot" : provider;
+  const catalogProvider = canonicalProviderName(provider) === "copilot" ? "github-copilot" : provider;
   const catalogEntry = getCatalogModelEntry(modelsJson, modelId, catalogProvider);
   const wireApi = String(catalogEntry?.wire_api || catalogEntry?.wireApi || reflectedWireApi || "")
     .toLowerCase()
@@ -406,9 +406,8 @@ function resolvePiApiForModel(options) {
  */
 function resolvePiReasoningForModel({ provider, modelId, reflectData }) {
   if (reflectData?.models_fetch_complete !== true) return undefined;
-  const normalizedProvider = normalizeReflectProviderName(provider);
-  const aliases = REFLECT_PROVIDER_ALIASES[normalizedProvider] || new Set([normalizedProvider]);
-  const endpoint = reflectData?.endpoints?.find(endpoint => endpoint?.configured === true && aliases.has(normalizeReflectProviderName(endpoint.provider)));
+  const canonical = canonicalProviderName(provider);
+  const endpoint = reflectData?.endpoints?.find(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === canonical);
   if (!endpoint) return undefined;
   const normalizedModelId = modelId.split("?")[0].toLowerCase();
   const routingModel = endpoint.routing_models?.find(model => typeof model?.model_id === "string" && model.model_id.toLowerCase() === normalizedModelId);
@@ -649,21 +648,21 @@ async function main(options = {}) {
         const singleSlash = singleParts ? singleParts.base.indexOf("/") : -1;
         const singlePrefix = singleParts && singleSlash > 0 ? singleParts.base.slice(0, singleSlash) : "";
         const singleKey = singleParts ? (singleSlash >= 0 ? singleParts.base.slice(singleSlash + 1) : singleParts.base) : "";
-        const providerMatches = !singlePrefix || canonicalModelProvider(singlePrefix) === canonicalModelProvider(provider);
+        const providerMatches = !singlePrefix || canonicalProviderName(singlePrefix) === canonicalProviderName(provider);
         const isConcretePin = Boolean(singleKey && providerMatches && !singleKey.includes("*") && !Object.prototype.hasOwnProperty.call(aliasMap, singleKey));
         if (attempt.reason === "model_unavailable" && isConcretePin && singleParts) {
           // Hand an unlisted single concrete default pin to the main-model recovery validator below.
           modelId = singleKey + (singleParts.params.toString() ? `?${singleParts.params.toString()}` : "");
         } else {
           const cause = attempt.reason === "model_unavailable" ? "model_unavailable" : "catalog_unavailable";
-          recordModelResolution({ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: canonicalModelProvider(provider) || null, status: "failed", cause });
+          recordModelResolution({ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: canonicalProviderName(provider) || null, status: "failed", cause });
           throw new ModelAliasResolutionError("", cause, { provider });
         }
       } else {
         const parts = splitModelIdentifier(attempt.resolved);
         const slash = parts.base.indexOf("/");
         modelId = (slash >= 0 ? parts.base.slice(slash + 1) : parts.base) + (parts.params.toString() ? `?${parts.params.toString()}` : "");
-        recordModelResolution({ engine: "pi", role: "main", configured_model: "", resolved_model: modelId, provider: canonicalModelProvider(provider) || null, status: "resolved", cause: null });
+        recordModelResolution({ engine: "pi", role: "main", configured_model: "", resolved_model: modelId, provider: canonicalProviderName(provider) || null, status: "resolved", cause: null });
       }
     } else {
       const autoMatch = catalogDisabled ? null : parseAutomaticModelSelector(configuredModelForResolution, { aliasMap, engineProvider: provider });
@@ -697,7 +696,7 @@ async function main(options = {}) {
             endpoint: selected.selection.endpoint,
             effort: selected.selection.effort,
           };
-        } else if (selected.status === "unsupported_provider" && canonicalModelProvider(effectiveSelectorProvider) === "openai") {
+        } else if (selected.status === "unsupported_provider" && canonicalProviderName(effectiveSelectorProvider) === "openai") {
           // Restore legacy concrete OpenAI default when AWF rejects a custom OpenAI-compatible target.
           modelId = "gpt-5.4";
           usedUnsupportedOpenAIFallback = true;
@@ -736,7 +735,7 @@ async function main(options = {}) {
     const runtime = await sdk.ModelRuntime.create({ modelsPath: null });
     catalogModel = runtime.getModel(nativeProvider, modelId.split("?")[0]);
   }
-  const catalogProvider = ["github", "copilot", "github-copilot"].includes(provider) ? "github-copilot" : provider;
+  const catalogProvider = canonicalProviderName(provider) === "copilot" ? "github-copilot" : provider;
   const catalogEntry = getCatalogModelEntry(modelsJson, modelId, catalogProvider);
   const hasApiMetadata = Boolean(overrides.api || catalogModel?.api || catalogEntry?.wire_api || catalogEntry?.wireApi);
 

@@ -88,7 +88,9 @@ const {
   inferProviderTypeForModel,
   inferWireApiForModel,
   resolveMultiProviderFromReflect,
+  canonicalProviderName,
   normalizeReflectProviderName,
+  reflectProviderAliases,
   REFLECT_PROVIDER_ALIASES,
 } = require("./awf_reflect.cjs");
 const { runSafeOutputsCLI, buildMissingToolAlternatives, emitMissingToolPermissionIssue, emitInfrastructureIncomplete, hasExpectedSafeOutputs, hasTerminalSafeOutput, hasNoopInSafeOutputs } = require("./safeoutputs_cli.cjs");
@@ -115,7 +117,6 @@ const {
   getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
   recordAWFModelRoutingOutcome,
-  canonicalSelectorProvider,
   canUseAWFMainModelSelector,
   getAWFSelectorConstraints,
   hasAWFModelRecovery,
@@ -621,10 +622,9 @@ async function applyCopilotModelAliasResolution(options) {
 function reflectProvidersForModelPrefix(prefix) {
   const normalized = normalizeReflectProviderName(prefix);
   if (!normalized) return null;
-  if (isCopilotProviderName(normalized) || REFLECT_PROVIDER_ALIASES.github.has(normalized)) return REFLECT_PROVIDER_ALIASES.github;
+  if (isCopilotProviderName(normalized)) return REFLECT_PROVIDER_ALIASES.github;
   const unsuffixed = normalized.replace(/-\d+$/, "");
-  const known = [normalized, unsuffixed].find(name => Object.prototype.hasOwnProperty.call(REFLECT_PROVIDER_ALIASES, name));
-  return known ? REFLECT_PROVIDER_ALIASES[known] : new Set([normalized, unsuffixed]);
+  return reflectProviderAliases(normalized) || reflectProviderAliases(unsuffixed) || new Set([normalized, unsuffixed]);
 }
 
 /**
@@ -678,11 +678,11 @@ function classifyUnlistedReflectModel(model, reflectData) {
  */
 function resolveCopilotSelectorProvider({ copilotSDKMode, reflectData, env = process.env }) {
   if (!copilotSDKMode) return "copilot";
-  const explicitProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER || "");
+  const explicitProvider = canonicalProviderName(env.GH_AW_LLM_PROVIDER || "");
   if (explicitProvider) return explicitProvider;
   const configured = (Array.isArray(reflectData?.endpoints) ? reflectData.endpoints : []).filter(ep => ep?.configured === true);
-  if (configured.some(ep => REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(ep.provider)))) return "copilot";
-  if (configured.length === 1) return canonicalSelectorProvider(configured[0].provider, "copilot");
+  if (configured.some(ep => canonicalProviderName(ep.provider) === "copilot")) return "copilot";
+  if (configured.length === 1) return canonicalProviderName(configured[0].provider, "copilot");
   return "copilot";
 }
 
@@ -807,13 +807,13 @@ function bindUnlistedCopilotSDKPin(options) {
   if (prefix) {
     targetProvider = baseProviders.find(p => p.name.toLowerCase() === prefix.toLowerCase());
     if (targetProvider) {
-      targetReflectProvider = isCopilotProviderName(targetProvider.name) ? "copilot" : canonicalSelectorProvider(targetProvider.name);
+      targetReflectProvider = isCopilotProviderName(targetProvider.name) ? "copilot" : canonicalProviderName(targetProvider.name);
     } else if (scopedProviders === REFLECT_PROVIDER_ALIASES.github) {
       targetProvider = resolveCopilotProvider();
       targetReflectProvider = "copilot";
     } else if (scopedProviders) {
       targetProvider = baseProviders.find(p => scopedProviders.has(normalizeReflectProviderName(p.name)));
-      targetReflectProvider = canonicalSelectorProvider(prefix);
+      targetReflectProvider = canonicalProviderName(prefix);
     }
   } else {
     if (configuredEndpoints.length > 1) {
@@ -824,13 +824,13 @@ function bindUnlistedCopilotSDKPin(options) {
       };
     }
     if (configuredEndpoints.length === 1) {
-      const singleProvider = normalizeReflectProviderName(configuredEndpoints[0].provider);
-      if (REFLECT_PROVIDER_ALIASES.github.has(singleProvider)) {
+      const singleProvider = canonicalProviderName(configuredEndpoints[0].provider);
+      if (singleProvider === "copilot") {
         targetProvider = resolveCopilotProvider();
         targetReflectProvider = "copilot";
       } else {
-        targetProvider = baseProviders.find(p => canonicalSelectorProvider(p.name) === canonicalSelectorProvider(singleProvider)) || baseProviders[0];
-        targetReflectProvider = canonicalSelectorProvider(singleProvider);
+        targetProvider = baseProviders.find(p => canonicalProviderName(p.name) === singleProvider) || baseProviders[0];
+        targetReflectProvider = singleProvider;
       }
     }
   }
@@ -1166,7 +1166,7 @@ async function resolveCopilotSubagentModels(options) {
   // engine.model-catalog: false passes sub-agent models through verbatim, without a catalogue check.
   const liveCheck = !isModelCatalogDisabled(env) && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
   const cliSession = !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env) ? options.cliSession : undefined;
-  const cliProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER, "copilot");
+  const cliProvider = canonicalProviderName(env.GH_AW_LLM_PROVIDER, "copilot");
   const cliFamily = cliSession ? copilotCLIModelFamily(env.COPILOT_MODEL || "") : "";
   const cliEffort = cliSession ? extractCopilotCLIEffortFlag(cliSession.args) : null;
   /** @type {InstanceType<typeof ModelAliasResolutionError>[]} */

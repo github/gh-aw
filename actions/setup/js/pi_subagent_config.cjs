@@ -3,17 +3,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { canonicalProviderName } = require("./awf_reflect.cjs");
 const { ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
-const {
-  canonicalModelProvider,
-  filterAutomaticallySelectable,
-  isModelCatalogDisabled,
-  loadBuiltinModelAliases,
-  ModelAliasResolutionError,
-  recordModelResolution,
-  resolveConfiguredModel,
-  splitModelIdentifier,
-} = require("./resolve_model_alias.cjs");
+const { filterAutomaticallySelectable, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { piSupportsMaxThinkingLevel, verifyPiThinkingEffort } = require("./pi_runtime.cjs");
@@ -28,11 +20,6 @@ const MAX_SELECTOR_CANDIDATES = 64;
 /** @typedef {ReturnType<typeof readPiSubagents>[number] & {requested: string}} RequestedPiSubagent */
 /** @typedef {ReturnType<typeof applyPiSubagentSelection>} AutomaticPiSubagent */
 /** @typedef {RequestedPiSubagent & {modelId: string, model: string, thinking?: string, selectedEndpoint?: undefined}} FixedPiSubagent */
-
-/** @param {string} provider */
-function aliasProvider(provider) {
-  return { github: "copilot", "github-copilot": "copilot", codex: "openai", gemini: "google" }[provider] || provider;
-}
 
 /** @param {string} agentDir */
 function readPiSubagents(agentDir) {
@@ -107,12 +94,12 @@ async function reselectConflictingPiSubagent(initial, selector, accept, retryCat
   const { request } = selector;
   const { provider, endpoints } = getAWFSelectorConstraints(request);
   const reflect = filterAutomaticallySelectable(await retryCatalogue());
-  const providerKey = canonicalModelProvider(provider);
+  const providerKey = canonicalProviderName(provider);
   const rejectedId = initial.modelId.toLowerCase();
   /** @type {Map<string, string>} */
   const candidates = new Map();
   for (const endpoint of Array.isArray(reflect?.endpoints) ? reflect.endpoints : []) {
-    if (endpoint?.configured !== true || canonicalModelProvider(endpoint.provider) !== providerKey || !Array.isArray(endpoint.models)) continue;
+    if (endpoint?.configured !== true || canonicalProviderName(endpoint.provider) !== providerKey || !Array.isArray(endpoint.models)) continue;
     for (const model of endpoint.models) {
       if (typeof model !== "string") continue;
       const id = model.trim();
@@ -199,7 +186,7 @@ async function preparePiSubagents(options) {
   // With engine.model-catalog: false, models are used verbatim: no alias or catalogue lookup.
   const catalogDisabled = isModelCatalogDisabled(env);
   aliases = catalogDisabled ? null : { ...loadBuiltinModelAliases(), ...aliases };
-  const scopedProvider = aliasProvider(provider);
+  const scopedProvider = canonicalProviderName(provider);
   const canSelectFromAWF = Boolean(gateway && !noCatalog && canUseAWFMainModelSelector(reflectData, env));
   let piSupportsMax = options.piSupportsMax;
   /** @type {(AutomaticPiSubagent|FixedPiSubagent)[]} */
@@ -212,7 +199,7 @@ async function preparePiSubagents(options) {
     if (!base || /[\s*$[\]]/.test(base)) throw new Error(`Pi sub-agent "${agent.name}" model must be a literal model or alias`);
     const slash = base.indexOf("/");
     // Restrict resolution to the parent's provisioned provider, never another credential route.
-    if (slash >= 0 && aliasProvider(base.slice(0, slash)) !== scopedProvider) throw new Error(`Pi sub-agent "${agent.name}" model "${requested}" uses a different provider than ${provider}`);
+    if (slash >= 0 && canonicalProviderName(base.slice(0, slash)) !== scopedProvider) throw new Error(`Pi sub-agent "${agent.name}" model "${requested}" uses a different provider than ${provider}`);
 
     const autoMatch = agent.declaredModel && !catalogDisabled ? parseAutomaticModelSelector(requested, { aliasMap: aliases, engineProvider: scopedProvider }) : null;
     if (autoMatch && canSelectFromAWF) {
@@ -301,4 +288,4 @@ async function preparePiSubagents(options) {
   return agents;
 }
 
-module.exports = { readPiSubagents, preparePiSubagents, aliasProvider };
+module.exports = { readPiSubagents, preparePiSubagents };

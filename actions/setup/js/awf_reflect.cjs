@@ -66,9 +66,6 @@ const AWF_MODELS_URL_OIDC_INITIAL_DELAY_MS_DEFAULT = 5000;
 // Gemini model name prefix stripped from model IDs in the Gemini models API response.
 // Example: { name: "models/gemini-1.5-pro" } → "gemini-1.5-pro"
 const GEMINI_MODEL_NAME_PREFIX = "models/";
-const REFLECT_PROVIDER_GITHUB = "github";
-const REFLECT_PROVIDER_OPENAI = "openai";
-const REFLECT_PROVIDER_ANTHROPIC = "anthropic";
 
 /**
  * @typedef {{
@@ -93,12 +90,19 @@ const REFLECT_PROVIDER_ANTHROPIC = "anthropic";
  * }} ReflectData
  */
 
-const REFLECT_PROVIDER_ALIASES = {
-  // Only GitHub has multiple externally-visible aliases in reflect payloads.
+const REFLECT_PROVIDER_ALIASES = Object.freeze({
+  // Keep GitHub/OpenAI/Anthropic aliases aligned with pkg/workflow/llm_provider.go (llmProviderAliases).
   github: new Set(["github", "copilot", "github-copilot", "github_models"]),
-  openai: new Set(["openai"]),
+  openai: new Set(["openai", "codex"]),
   anthropic: new Set(["anthropic"]),
-};
+  gemini: new Set(["gemini", "google"]),
+});
+
+// Model and selector code calls GitHub Copilot "copilot"; REFLECT_PROVIDER_ALIASES keeps
+// the "github" key for workflow harnesses that index by GH_AW_LLM_PROVIDER.
+const CANONICAL_PROVIDER_BY_REFLECT_KEY = Object.freeze({
+  github: "copilot",
+});
 
 const DEFAULT_API_PROXY_HOST_BRIDGE = "host.docker.internal";
 
@@ -159,6 +163,45 @@ function normalizeReflectProviderName(provider, fallback = "") {
     .toLowerCase()
     .trim();
   return normalized || fallback;
+}
+
+/**
+ * Find the /reflect alias entry containing a normalized provider name, or null when unknown.
+ *
+ * @param {string} normalized
+ * @returns {[string, Set<string>] | null}
+ */
+function findReflectProviderEntry(normalized) {
+  if (!normalized) return null;
+  for (const entry of Object.entries(REFLECT_PROVIDER_ALIASES)) {
+    if (entry[1].has(normalized)) return entry;
+  }
+  return null;
+}
+
+/**
+ * Normalize a provider name into the canonical provider ID used for model and selector work
+ * ("copilot", "openai", "anthropic", "gemini", or the lower-cased trimmed raw name).
+ *
+ * @param {unknown} provider
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function canonicalProviderName(provider, fallback = "") {
+  const normalized = normalizeReflectProviderName(provider) || normalizeReflectProviderName(fallback);
+  if (!normalized) return "";
+  const match = findReflectProviderEntry(normalized);
+  return match ? CANONICAL_PROVIDER_BY_REFLECT_KEY[match[0]] || match[0] : normalized;
+}
+
+/**
+ * Return the /reflect alias set for any spelling of a known provider, or null when unknown.
+ *
+ * @param {unknown} provider
+ * @returns {Set<string> | null}
+ */
+function reflectProviderAliases(provider) {
+  return findReflectProviderEntry(normalizeReflectProviderName(provider))?.[1] || null;
 }
 
 /**
@@ -682,14 +725,11 @@ function getCatalogModelEntry(modelsJson, modelName, providerName) {
  */
 function inferProviderTypeForModel(endpointProvider, modelName, catalogEntryOrModelsJson) {
   // 1. Endpoint provider name mapping.
-  const ep = String(endpointProvider || "")
-    .toLowerCase()
-    .trim();
+  const ep = canonicalProviderName(endpointProvider);
   if (ep === "anthropic") return "anthropic";
   if (ep === "azure" || ep === "azure-openai" || ep === "azure_openai") return "azure";
-  if (ep === "openai") return "openai";
   // GitHub Copilot provider is a multi-model proxy that always uses OpenAI wire protocol.
-  if (ep === "copilot" || ep === "github-copilot") return "openai";
+  if (ep === "openai" || ep === "copilot") return "openai";
   // For unknown providers, fall through to model-based lookup.
 
   const model = String(modelName || "")
@@ -826,22 +866,11 @@ function resolveProviderEndpointFromReflect(options) {
     return null;
   }
 
+  const canonicalProvider = canonicalProviderName(provider);
   /** @param {string} endpointProvider */
   const endpointProviderMatches = endpointProvider => {
-    // Keep aliases aligned with pkg/workflow/llm_provider.go (llmProviderAliases).
-    // If alias handling changes, update both places in the same PR.
-    const normalized = normalizeReflectProviderName(endpointProvider);
-    if (!normalized) return false;
-    if (provider === REFLECT_PROVIDER_GITHUB) {
-      return REFLECT_PROVIDER_ALIASES.github.has(normalized);
-    }
-    if (provider === REFLECT_PROVIDER_OPENAI) {
-      return REFLECT_PROVIDER_ALIASES.openai.has(normalized);
-    }
-    if (provider === REFLECT_PROVIDER_ANTHROPIC) {
-      return REFLECT_PROVIDER_ALIASES.anthropic.has(normalized);
-    }
-    return normalized === provider;
+    const canonicalEndpoint = canonicalProviderName(endpointProvider);
+    return Boolean(canonicalEndpoint) && canonicalEndpoint === canonicalProvider;
   };
 
   const matched = endpoints.find(ep => typeof ep?.provider === "string" && endpointProviderMatches(ep.provider)) || endpoints[0];
@@ -867,9 +896,9 @@ function resolveProviderEndpointFromReflect(options) {
 function hasOIDCProviderEndpoint(reflectData, provider, authProvider) {
   const endpoints = Array.isArray(reflectData?.endpoints) ? reflectData.endpoints : [];
   const resolved = resolveProviderEndpointFromReflect({ provider, reflectData, logger: () => {} });
-  const aliases = REFLECT_PROVIDER_ALIASES[normalizeReflectProviderName(provider)] || new Set([normalizeReflectProviderName(provider)]);
+  const canonicalProvider = canonicalProviderName(provider);
   const endpoint = endpoints.find(
-    candidate => candidate?.configured === true && aliases.has(normalizeReflectProviderName(candidate.provider)) && normalizeReflectProviderName(candidate.provider) === normalizeReflectProviderName(resolved?.endpointProvider)
+    candidate => candidate?.configured === true && canonicalProviderName(candidate.provider) === canonicalProvider && normalizeReflectProviderName(candidate.provider) === normalizeReflectProviderName(resolved?.endpointProvider)
   );
   return Boolean(endpoint && endpoint.auth_type === `github-oidc/${authProvider}`);
 }
@@ -903,10 +932,10 @@ function resolveOpenAICompatibleEndpointFromReflect(options) {
   }
 
   const endpointCandidates = Array.isArray(options?.reflectData?.endpoints) ? options.reflectData.endpoints : [];
-  const aliases = REFLECT_PROVIDER_ALIASES[provider] || new Set([provider]);
+  const canonicalProvider = canonicalProviderName(provider);
   const endpoint = endpointCandidates.find(ep => {
     if (!ep || ep.configured !== true || typeof ep.provider !== "string") return false;
-    return aliases.has(normalizeReflectProviderName(ep.provider));
+    return canonicalProviderName(ep.provider) === canonicalProvider;
   });
   if (!endpoint) {
     logger(`awf-reflect: no configured endpoint found for provider=${provider}`);
@@ -1163,7 +1192,9 @@ if (typeof module !== "undefined" && module.exports) {
     inferProviderTypeForModel,
     inferWireApiForModel,
     deriveBaseUrlFromModelsURL,
+    canonicalProviderName,
     normalizeReflectProviderName,
+    reflectProviderAliases,
     REFLECT_PROVIDER_ALIASES,
     resolveOpenAICompatibleEndpointFromReflect,
     resolveProviderEndpointFromReflect,

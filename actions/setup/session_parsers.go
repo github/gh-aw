@@ -79,6 +79,7 @@ import "embed"
 //go:embed js/harness_retry_session.cjs
 //go:embed js/engine_log_parser.cjs
 //go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs
+//go:embed js/awf_reflect.cjs js/awf_reflect_paths.cjs js/copilot_sdk_multi_provider.cjs
 //go:embed js/parse_kiro_log.cjs
 //go:embed js/parse_deepseek_log.cjs
 //go:embed js/parse_pydantic_log.cjs

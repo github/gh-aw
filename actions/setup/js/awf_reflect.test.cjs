@@ -18,6 +18,8 @@ const {
   AWF_PROVIDER_LISTENER_READY_PROBE_TIMEOUT_MS,
   DEFAULT_API_PROXY_HOST_BRIDGE,
   GEMINI_MODEL_NAME_PREFIX,
+  REFLECT_PROVIDER_ALIASES,
+  canonicalProviderName,
   deriveBaseUrlFromModelsURL,
   enrichReflectModels,
   extractModelIds,
@@ -31,6 +33,7 @@ const {
   inferProviderTypeForModel,
   inferWireApiForModel,
   parseReflectTimeoutMs,
+  reflectProviderAliases,
   resolveOpenAICompatibleEndpointFromReflect,
   resolveProviderEndpointFromReflect,
   resolveMultiProviderFromReflect,
@@ -38,6 +41,46 @@ const {
 } = require("./awf_reflect.cjs");
 
 describe("awf_reflect.cjs", () => {
+  describe("canonicalProviderName and reflectProviderAliases", () => {
+    it.each([
+      ["github", "copilot"],
+      ["copilot", "copilot"],
+      ["github-copilot", "copilot"],
+      ["github_models", "copilot"],
+      [" COPILOT ", "copilot"],
+      ["openai", "openai"],
+      ["codex", "openai"],
+      ["anthropic", "anthropic"],
+      ["gemini", "gemini"],
+      ["google", "gemini"],
+      ["openrouter", "openrouter"],
+      ["", ""],
+    ])("normalizes %j to %j", (input, expected) => {
+      expect(canonicalProviderName(input)).toBe(expected);
+    });
+
+    it("normalizes fallback values when provider is empty", () => {
+      expect(canonicalProviderName("", "github")).toBe("copilot");
+      expect(canonicalProviderName(undefined, " Google ")).toBe("gemini");
+      expect(canonicalProviderName(null, "codex")).toBe("openai");
+    });
+
+    it("returns the shared /reflect alias set for any spelling of a known provider", () => {
+      for (const spelling of ["github", "copilot", "github-copilot", "github_models"]) {
+        expect(reflectProviderAliases(spelling)).toBe(REFLECT_PROVIDER_ALIASES.github);
+      }
+      for (const spelling of ["openai", "codex"]) {
+        expect(reflectProviderAliases(spelling)).toBe(REFLECT_PROVIDER_ALIASES.openai);
+      }
+      expect(reflectProviderAliases("anthropic")).toBe(REFLECT_PROVIDER_ALIASES.anthropic);
+      for (const spelling of ["gemini", "google"]) {
+        expect(reflectProviderAliases(spelling)).toBe(REFLECT_PROVIDER_ALIASES.gemini);
+      }
+      expect(reflectProviderAliases("openrouter")).toBeNull();
+      expect(reflectProviderAliases("")).toBeNull();
+    });
+  });
+
   describe("hasAzureOIDCProviderEndpoint", () => {
     it("requires a configured resolved endpoint using Azure OIDC", () => {
       const endpoint = { provider: "openai", configured: true, auth_type: "github-oidc/azure", port: 10000 };
@@ -425,6 +468,12 @@ describe("awf_reflect.cjs", () => {
       it("derives the versionless Copilot chat endpoint for the github provider", () => {
         expect(resolveOpenAICompatibleEndpointFromReflect({ provider: "github", reflectData, logger: () => {} })).toEqual({
           provider: "github",
+          endpointProvider: "copilot",
+          host: "http://api-proxy:10002",
+          basePath: "chat/completions",
+        });
+        expect(resolveOpenAICompatibleEndpointFromReflect({ provider: "copilot", reflectData, logger: () => {} })).toEqual({
+          provider: "copilot",
           endpointProvider: "copilot",
           host: "http://api-proxy:10002",
           basePath: "chat/completions",

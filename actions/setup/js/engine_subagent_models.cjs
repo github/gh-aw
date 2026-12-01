@@ -27,10 +27,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
+const { canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
 const {
   CLAUDE_SUPPORTED_EFFORTS,
-  canonicalSelectorProvider,
   canUseAWFMainModelSelector,
   getAWFModelRoutingPolicy,
   isModelAvailableInReflectData,
@@ -44,7 +43,7 @@ const { claudeSupportsSubagentEffort } = require("./claude_runtime.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN } = require("./detect_agent_errors.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
 const { getEngineSubAgentTarget } = require("./extract_inline_sub_agents.cjs");
-const { canonicalModelProvider, isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 
 /** The `model.resolution` role of the engine's main model; no sub-agent may use it. */
 const RESERVED_SUBAGENT_NAME = "main";
@@ -76,17 +75,6 @@ function isDetectionPhase(phase) {
       .trim()
       .toLowerCase() === "detection"
   );
-}
-
-/**
- * The `/reflect` provider names an engine provider covers.
- * @param {string} provider
- * @returns {Set<string>}
- */
-function reflectProvidersFor(provider) {
-  const normalized = normalizeReflectProviderName(provider);
-  if (REFLECT_PROVIDER_ALIASES.github.has(normalized)) return REFLECT_PROVIDER_ALIASES.github;
-  return Object.prototype.hasOwnProperty.call(REFLECT_PROVIDER_ALIASES, normalized) ? REFLECT_PROVIDER_ALIASES[normalized] : new Set([normalized]);
 }
 
 /**
@@ -296,7 +284,8 @@ function restrictReflectToEndpoint(reflectData, providers, wireApi) {
 async function resolveEngineSubagentModels(options) {
   const { engine, logger } = options;
   const env = options.env || process.env;
-  const providers = reflectProvidersFor(options.provider);
+  const normalizedProvider = normalizeReflectProviderName(options.provider);
+  const providers = reflectProviderAliases(normalizedProvider) || new Set([normalizedProvider]);
   const withModel = options.agents.filter(agent => agent.invalidModel !== undefined || (typeof agent.model === "string" && agent.model.trim() && agent.model.trim().toLowerCase() !== "inherit"));
   /** @type {Awaited<ReturnType<typeof resolveEngineSubagentModels>>} */
   const outcome = { resolutions: [], failures: [], selectedRecords: [] };
@@ -364,7 +353,7 @@ async function resolveEngineSubagentModels(options) {
     const { base, params: configuredParams } = splitModelIdentifier(configuredModel);
     const slash = base.indexOf("/");
     const prefix = slash > 0 ? base.slice(0, slash) : "";
-    if (prefix && ![...reflectProvidersFor(prefix)].some(name => providers.has(name))) {
+    if (prefix && canonicalProviderName(prefix) !== canonicalProviderName(options.provider)) {
       fail(new ModelAliasResolutionError(configuredModel, "model_unavailable", { provider: prefix }), `Sub-agent model '${configuredModel}' names provider '${prefix}', but ${engine} is provisioned for '${options.provider}'.`);
       continue;
     }
@@ -386,7 +375,7 @@ async function resolveEngineSubagentModels(options) {
 
     const auto = canSelectCodexChild ? parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: options.provider, allowEmpty: false }) : null;
     if (auto) {
-      const provider = canonicalModelProvider(options.provider);
+      const provider = canonicalProviderName(options.provider);
       let selected;
       try {
         selected = await selectModelFromAWF({
@@ -672,7 +661,7 @@ async function applyClaudeSubagentModels(options) {
   }
   const declaredPaths = new Set(declared.map(agent => agent.workspacePath));
   const declaredNames = new Set(declared.map(agent => agent.name));
-  const selectorProvider = canonicalSelectorProvider(options.provider);
+  const selectorProvider = canonicalProviderName(options.provider);
   const canSelect = canUseAWFMainModelSelector(options.reflectData, env);
   let aliasMap = options.aliasMap;
   const automaticSelector = (/** @type {string|undefined} */ model) => {

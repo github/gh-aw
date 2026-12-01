@@ -8,6 +8,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
 
 /** Runner-written record of configured and resolved models, relative to /tmp/gh-aw. */
@@ -15,14 +16,6 @@ const MODEL_RESOLUTION_RECORD_PATH = "agent/model-resolution.json";
 const MODEL_RESOLUTION_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const MODEL_RESOLUTION_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
 const MODEL_RESOLUTION_SOURCES = new Set(["tier_fallback"]);
-
-/** Provider prefixes accepted for each canonical model provider. */
-const MODEL_PROVIDER_PREFIXES = Object.freeze({
-  copilot: ["copilot", "github-copilot", "github"],
-  openai: ["openai", "codex"],
-  anthropic: ["anthropic"],
-  gemini: ["gemini", "google"],
-});
 
 /**
  * A known alias could not resolve because its catalog is unavailable or no
@@ -38,7 +31,7 @@ class ModelAliasResolutionError extends Error {
    *   when the provider is Copilot or unknown.
    */
   constructor(configuredModel, reason = "catalog_unavailable", options = {}) {
-    const provider = canonicalModelProvider(options.provider || "");
+    const provider = canonicalProviderName(options.provider || "");
     const copilot = !provider || provider === "copilot";
     super(
       reason === "no_eligible_candidate"
@@ -203,10 +196,10 @@ function buildCatalogFromReflect(reflectData) {
     if (!endpoint || endpoint.configured !== true || !Array.isArray(endpoint.models)) {
       continue;
     }
-    const providerRaw = String(endpoint.provider || "")
-      .trim()
-      .toLowerCase();
-    const provider = providerRaw === "github-copilot" ? "copilot" : providerRaw;
+    const canonical = canonicalProviderName(endpoint.provider);
+    // Keep non-Copilot provider spellings from /reflect so SDK multi-provider binding matches
+    // the reflected provider slot (for example "google").
+    const provider = canonical === "copilot" ? "copilot" : normalizeReflectProviderName(endpoint.provider);
     for (const model of endpoint.models) {
       const modelId = String(model || "").trim();
       if (!modelId) {
@@ -377,31 +370,10 @@ function hasIncompleteCandidateCatalog(aliasKey, aliasMap, reflectData) {
     }
     const slash = base.indexOf("/");
     if (slash === -1) return failedEndpoints.length > 0;
-    const provider = base.slice(0, slash).toLowerCase();
-    return failedEndpoints.some(endpoint => {
-      const endpointProvider = String(endpoint.provider || "")
-        .trim()
-        .toLowerCase();
-      return (endpointProvider === "github-copilot" ? "copilot" : endpointProvider) === provider;
-    });
+    const provider = canonicalProviderName(base.slice(0, slash));
+    return failedEndpoints.some(endpoint => canonicalProviderName(endpoint.provider) === provider);
   }
   return hasFailedCandidate(aliasKey);
-}
-
-/**
- * Canonical provider name used to scope alias lookups (copilot, openai, anthropic, gemini).
- * @param {string} provider
- * @returns {string}
- */
-function canonicalModelProvider(provider) {
-  const normalized = String(provider || "")
-    .trim()
-    .toLowerCase();
-  if (!normalized) return "";
-  for (const [canonical, prefixes] of Object.entries(MODEL_PROVIDER_PREFIXES)) {
-    if (prefixes.includes(normalized)) return canonical;
-  }
-  return normalized;
 }
 
 /**
@@ -412,13 +384,13 @@ function canonicalModelProvider(provider) {
  * @returns {string[]}
  */
 function buildProviderCatalog(options) {
-  const scope = canonicalModelProvider(options.provider);
+  const scope = canonicalProviderName(options.provider);
   let source = options.catalog;
   if (!Array.isArray(source)) {
     const endpoints = Array.isArray(options.reflectData?.endpoints) ? options.reflectData.endpoints : [];
-    source = buildCatalogFromReflect({ endpoints: endpoints.filter(endpoint => endpoint?.configured === true && canonicalModelProvider(endpoint.provider) === scope) });
+    source = buildCatalogFromReflect({ endpoints: endpoints.filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === scope) });
   }
-  const prefixes = (MODEL_PROVIDER_PREFIXES[scope] || [scope]).filter(prefix => prefix !== "github");
+  const prefixes = [...(reflectProviderAliases(scope) || (scope ? [scope] : []))].filter(prefix => prefix !== "github" && prefix !== "github_models");
   /** @type {Set<string>} */
   const catalog = new Set();
   for (const entry of source) {
@@ -427,7 +399,7 @@ function buildProviderCatalog(options) {
       .trim()
       .replace(/^models\//i, "");
     const slash = value.indexOf("/");
-    if (slash >= 0 && canonicalModelProvider(value.slice(0, slash)) !== scope) continue;
+    if (slash >= 0 && canonicalProviderName(value.slice(0, slash)) !== scope) continue;
     const modelId = slash >= 0 ? value.slice(slash + 1) : value;
     if (!modelId) continue;
     for (const prefix of prefixes) catalog.add(`${prefix}/${modelId}`);
@@ -519,7 +491,7 @@ function resolveConfiguredModel(options) {
   const slash = base.indexOf("/");
   const prefix = slash > 0 ? base.slice(0, slash) : "";
   const aliasKey = slash > 0 ? base.slice(slash + 1) : base;
-  const scope = canonicalModelProvider(prefix || options.provider || "");
+  const scope = canonicalProviderName(prefix || options.provider || "");
   /** @type {ConfiguredModelResolution} */
   const exact = { configuredModel, resolvedModel: configuredModel, modelId: slash > 0 ? configuredModel.slice(slash + 1) : configuredModel, provider: scope, alias: false, status: "exact" };
   if (!configuredModel || !aliasMap || !Object.prototype.hasOwnProperty.call(aliasMap, aliasKey)) {
@@ -538,7 +510,7 @@ function resolveConfiguredModel(options) {
       const pattern = splitModelIdentifier(String(entry)).base;
       const slash = pattern.indexOf("/");
       if (slash < 0 || !pattern.includes("*")) return false;
-      if (scope && canonicalModelProvider(pattern.slice(0, slash)) !== scope) return false;
+      if (scope && canonicalProviderName(pattern.slice(0, slash)) !== scope) return false;
       return globMatch(pattern.slice(slash + 1), aliasKey);
     });
   if (options.noCatalog && (isExplicitModelId(aliasKey) || isNativeModelId)) {
@@ -587,7 +559,7 @@ function resolveConfiguredModel(options) {
   const resolvedParts = splitModelIdentifier(resolved);
   const resolvedSlash = resolvedParts.base.indexOf("/");
   const modelId = (resolvedSlash >= 0 ? resolvedParts.base.slice(resolvedSlash + 1) : resolvedParts.base) + marshalParams(resolvedParts.params);
-  const resolvedProvider = resolvedSlash >= 0 ? canonicalModelProvider(resolvedParts.base.slice(0, resolvedSlash)) : scope;
+  const resolvedProvider = resolvedSlash >= 0 ? canonicalProviderName(resolvedParts.base.slice(0, resolvedSlash)) : scope;
   const resolvedModel = prefix ? `${prefix}/${modelId}` : scope ? modelId : resolved;
   return { configuredModel, resolvedModel, modelId, provider: resolvedProvider, alias: true, status: "resolved" };
 }
@@ -856,7 +828,7 @@ async function resolveEngineModel(options) {
   } catch (err) {
     if (err instanceof ModelAliasResolutionError) {
       logger(`model resolution: engine=${options.engine} role=${role} configured=${configuredModel} failed cause=${err.reason}: ${err.message}`);
-      record({ resolved_model: null, provider: err.provider || canonicalModelProvider(options.provider || "") || null, status: "failed", cause: err.reason });
+      record({ resolved_model: null, provider: err.provider || canonicalProviderName(options.provider || "") || null, status: "failed", cause: err.reason });
     }
     throw err;
   }
@@ -869,7 +841,6 @@ async function resolveEngineModel(options) {
 module.exports = {
   buildCatalogFromReflect,
   buildProviderCatalog,
-  canonicalModelProvider,
   filterAutomaticallySelectable,
   globMatch,
   isExplicitModelId,

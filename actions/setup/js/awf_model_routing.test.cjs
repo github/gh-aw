@@ -39,6 +39,7 @@ describe("awf_model_routing.cjs", () => {
     const anthropic = { ...reflectData, endpoints: [{ provider: "anthropic", configured: true, models: ["claude-opus-5"] }] };
     expect(resolveAWFModelRoutingSelection(anthropic, true, ["/v1/messages"], true).error).toContain("unavailable Copilot wire model");
     expect(resolveAWFModelRoutingSelection(reflectData, true, ["/v1/messages"], true, "anthropic").error).toContain("native routing does not cross providers");
+    expect(resolveAWFModelRoutingSelection(reflectData, true, ["/v1/messages"], true, "gemini").error).toContain("not supported by this engine");
   });
 
   it("accepts the AWF effort set and validates endpoint compatibility", () => {
