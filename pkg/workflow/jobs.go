@@ -333,7 +333,11 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 		}
 	}
 	if job.Permissions != "" {
-		fmt.Fprintf(b, "    %s\n", job.Permissions) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		permissions := job.Permissions
+		if job.Name == string(constants.ConclusionJobName) {
+			permissions = strings.Replace(permissions, "      issues: write", "      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.", 1)
+		}
+		fmt.Fprintf(b, "    %s\n", permissions) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	if job.CacheMode != "" {
 		b.WriteString("    cache-mode: " + job.CacheMode + "\n")

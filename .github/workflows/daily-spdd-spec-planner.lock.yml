@@ -1547,7 +1547,7 @@ jobs:
       actions: read # Read workflow runs and artifacts for workflow context.
       checks: read # Read check runs for workflow context.
       id-token: write # Request an OIDC token for authenticated services.
-      issues: write # Create or update issues and comments.
+      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.
       pull-requests: read # Read pull requests and review comments for workflow context.
     concurrency:
       group: "gh-aw-conclusion-daily-spdd-spec-planner"

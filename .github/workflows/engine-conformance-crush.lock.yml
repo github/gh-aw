@@ -1820,7 +1820,7 @@ jobs:
       actions: read # Read workflow runs and artifacts for workflow context.
       contents: write # Create or update repository contents.
       id-token: write # Request an OIDC token for authenticated services.
-      issues: write # Create or update issues and comments.
+      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.
     concurrency:
       group: "gh-aw-conclusion-engine-conformance-crush"
       cancel-in-progress: false
