@@ -253,7 +253,8 @@ jobs:
   impacted-js-tests:
     needs: [checkout-cache]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Tests are bounded to JS_IMPACTED_TEST_MAX_SECONDS (120s); the rest covers install and typecheck.
+    timeout-minutes: 8
     permissions:
       contents: read
     concurrency:
@@ -280,8 +281,23 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: actions/setup/js/package-lock.json
+      - name: Deepen history for co-change statistics
+        # Best effort: the prioritizer falls back to import-graph evidence without history.
+        run: timeout 60 git fetch --quiet --no-tags --filter=blob:none --deepen=300 origin "$GITHUB_SHA" || echo "::notice::History deepening failed; prioritizing without co-change statistics."
+      - name: Restore Vitest duration history
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/impacted-js-vitest-cache
+          key: impacted-js-vitest-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: impacted-js-vitest-
       - name: Run impacted JavaScript unit tests
-        run: make test-impacted-js BASE_REF=HEAD^
+        run: make test-impacted-js BASE_REF=HEAD^ JS_IMPACTED_TEST_CACHE_DIR="$RUNNER_TEMP/impacted-js-vitest-cache"
+      - name: Save Vitest duration history
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/impacted-js-vitest-cache
+          key: impacted-js-vitest-${{ github.run_id }}-${{ github.run_attempt }}
 
   docker-root-owned-cleanup:
     name: Docker root-owned staging cleanup

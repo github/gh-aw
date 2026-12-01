@@ -52,6 +52,13 @@ func TestCICheckoutCacheWorkflowContract(t *testing.T) {
 			saves, restores, cleanups := 0, 0, 0
 			for jobName, job := range workflow.Jobs {
 				for index, step := range job.Steps {
+					isCache := strings.HasPrefix(step.Uses, "actions/cache/save@") ||
+						strings.HasPrefix(step.Uses, "actions/cache/restore@")
+					if isCache && !isCICheckoutCacheStep(step) {
+						require.NotEqual(t, "checkout-cache", jobName, "checkout-cache job must only cache the checkout")
+						require.False(t, strings.HasPrefix(step.With["restore-keys"], "checkout-"), jobName)
+						continue
+					}
 					if strings.HasPrefix(step.Uses, "actions/cache/save@") {
 						saves++
 						require.Equal(t, "checkout-cache", jobName)
@@ -76,6 +83,15 @@ func TestCICheckoutCacheWorkflowContract(t *testing.T) {
 			require.Equal(t, 1, cleanups)
 		})
 	}
+}
+
+// isCICheckoutCacheStep reports whether a cache step targets the shared checkout
+// cache. Any step touching the checkout path or key namespace is treated as one,
+// so a misconfigured checkout cache still fails the contract.
+func isCICheckoutCacheStep(step ciCheckoutStep) bool {
+	return step.ID == "restore-checkout" ||
+		step.With["path"] == "." ||
+		strings.HasPrefix(step.With["key"], "checkout-")
 }
 
 func verifyCICheckoutFallback(t *testing.T, job ciCheckoutJob, index int, checkout ciCheckoutStep, key string) {
