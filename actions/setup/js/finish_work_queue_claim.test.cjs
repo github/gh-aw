@@ -223,6 +223,14 @@ describe("authorizeWorkerClaim", () => {
     await expect(authorize(queue, { finishIntents: new Map(), requireCompletion: false })).resolves.toMatchObject({ authorized: true });
   });
 
+  it("suppresses outputs as failed when the finish intent file is invalid", async () => {
+    const { queue, intents, stage, core: coreApi } = setup();
+    stage("h1", "completed");
+    stage("h1", "failed");
+    await expect(authorize(queue, { finishIntents: undefined, finishIntentPath: intents, core: coreApi })).resolves.toMatchObject({ authorized: false, suppressed: true, state: "failed" });
+    expect(coreApi.warning).toHaveBeenCalledWith(expect.stringContaining("work_queue_finish_intent_invalid"));
+  });
+
   it("rejects another run attempt of the bound run", async () => {
     const { queue } = setup();
     await expect(authorize(queue, { context: workerContext(queue.dispatchId, "200", 2) })).resolves.toMatchObject({ authorized: false, state: "unbound" });
