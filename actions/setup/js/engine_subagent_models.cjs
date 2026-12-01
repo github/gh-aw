@@ -30,24 +30,21 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
 const {
   CLAUDE_SUPPORTED_EFFORTS,
+  RESERVED_SUBAGENT_NAME,
   canonicalSelectorProvider,
   canUseAWFMainModelSelector,
   getAWFModelRoutingPolicy,
   isModelAvailableInReflectData,
-  isValidAWFWireModel,
   mapAWFRoutingEffort,
   parseAutomaticModelSelector,
   routingEndpointPaths,
-  selectModelFromAWF,
+  selectSubagentModelFromAWF,
 } = require("./awf_model_routing.cjs");
 const { claudeSupportsSubagentEffort } = require("./claude_runtime.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN } = require("./detect_agent_errors.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
 const { getEngineSubAgentTarget } = require("./extract_inline_sub_agents.cjs");
-const { canonicalModelProvider, isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
-
-/** The `model.resolution` role of the engine's main model; no sub-agent may use it. */
-const RESERVED_SUBAGENT_NAME = "main";
+const { isModelCatalogDisabled, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 
 /**
  * Log why workflow-declared sub-agents with the reserved name stop the engine.
@@ -290,7 +287,7 @@ function restrictReflectToEndpoint(reflectData, providers, wireApi) {
  * @returns {Promise<{
  *   resolutions: Array<{ name: string, configuredModel: string, model: string, status: string, params?: Record<string, string> }>,
  *   failures: Array<{ name: string, configuredModel: string, fatal: boolean, failure: InstanceType<typeof ModelAliasResolutionError> }>,
- *   selectedRecords: Array<Parameters<typeof recordModelResolution>[0]>,
+ *   publishSelected: Array<() => void>,
  * }>}
  */
 async function resolveEngineSubagentModels(options) {
@@ -299,7 +296,7 @@ async function resolveEngineSubagentModels(options) {
   const providers = reflectProvidersFor(options.provider);
   const withModel = options.agents.filter(agent => agent.invalidModel !== undefined || (typeof agent.model === "string" && agent.model.trim() && agent.model.trim().toLowerCase() !== "inherit"));
   /** @type {Awaited<ReturnType<typeof resolveEngineSubagentModels>>} */
-  const outcome = { resolutions: [], failures: [], selectedRecords: [] };
+  const outcome = { resolutions: [], failures: [], publishSelected: [] };
   if (withModel.length === 0) return outcome;
   const aliasMap = options.aliasMap !== undefined ? options.aliasMap : loadModelAliasMap({ reflectData: options.reflectData, env });
   let reflectData = options.reflectData;
@@ -328,7 +325,6 @@ async function resolveEngineSubagentModels(options) {
   const liveCheck = !catalogDisabled && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
   const wireApi = catalogDisabled ? "" : options.wireApi || "";
   const appliedParams = new Set(options.appliedParams || []);
-  const canSelectCodexChild = engine === "codex" && canUseAWFMainModelSelector(reflectData, env);
   // The engine id an alias resolves to without the endpoint constraint, or null; never recorded.
   const resolveUnconstrained = (/** @type {string} */ configuredModel, /** @type {any} */ data, /** @type {(resolution: { resolvedModel: string }) => string} */ engineId) => {
     try {
@@ -346,8 +342,15 @@ async function resolveEngineSubagentModels(options) {
   for (const agent of withModel) {
     const configuredModel = agent.invalidModel !== undefined ? agent.invalidModel : String(agent.model).trim();
     const agentLogger = agent.fatal ? logger : (/** @type {string} */ message) => (MODEL_NOT_SUPPORTED_PATTERN.test(message) ? undefined : logger(message));
-    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail, /** @type {"tier_fallback" | undefined} */ selectionSource = undefined) => {
-      recordModelResolution({ engine, role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource }, env);
+    const fail = (
+      /** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure,
+      /** @type {string} */ detail,
+      /** @type {"tier_fallback" | undefined} */ selectionSource = undefined,
+      /** @type {{ record?: boolean }} */ failOptions = {}
+    ) => {
+      if (failOptions.record !== false) {
+        recordModelResolution({ engine, role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource }, env);
+      }
       outcome.failures.push({ name: agent.name, configuredModel, fatal: agent.fatal, failure });
       if (agent.fatal) {
         logger(`${engine} sub-agent '${agent.name}': ${failure.message}${detail ? ` ${detail}` : ""} Refusing to start ${engine === "claude" ? "Claude" : "Codex"} with a different sub-agent model.`);
@@ -384,53 +387,37 @@ async function resolveEngineSubagentModels(options) {
       if (unapplied.length > 0) logger(`${engine} sub-agent '${agent.name}': model parameters (${unapplied.join(", ")}) in '${model}' are not applied to the agent definition`);
     };
 
-    const auto = canSelectCodexChild ? parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: options.provider, allowEmpty: false }) : null;
-    if (auto) {
-      const provider = canonicalModelProvider(options.provider);
+    if (engine === "codex") {
       let selected;
       try {
-        selected = await selectModelFromAWF({
+        selected = await selectSubagentModelFromAWF({
           engine,
           role: agent.name,
           configuredModel,
-          provider,
-          effortOverride: auto.effortOverride,
+          provider: options.provider,
+          aliasMap,
+          reflectData,
           // Omitting the role's effort preserves Codex's parent or spawn-default effort.
           allowNoEffort: false,
-          reflectData,
           env,
           logger,
           fetchImpl: options.fetchSelectModel,
-          record: record => {
-            if (record.status === "resolved") outcome.selectedRecords.push(record);
-          },
         });
       } catch (error) {
-        const failure = error instanceof ModelAliasResolutionError ? error : new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider });
-        fail(failure, error instanceof ModelAliasResolutionError ? "" : getErrorMessage(error), "tier_fallback");
+        const failure = error instanceof ModelAliasResolutionError ? error : new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: options.provider });
+        fail(failure, error instanceof ModelAliasResolutionError ? "" : getErrorMessage(error), "tier_fallback", { record: !(error instanceof ModelAliasResolutionError) });
         continue;
       }
       if (selected.status === "selected") {
-        const { selection, mappedEffort } = selected;
-        if (!isValidAWFWireModel(selection.wire_model)) {
-          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), "AWF returned an invalid wire model ID for this Codex role.", "tier_fallback");
-          continue;
-        }
-        if (selection.provider !== provider) {
-          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), `AWF selected provider "${selection.provider}" instead of "${provider}".`, "tier_fallback");
-          continue;
-        }
-        if (!getAWFModelRoutingPolicy(engine).endpoints.includes(selection.endpoint)) {
-          fail(new ModelAliasResolutionError(configuredModel, "unsupported_endpoint", { provider }), `AWF selected endpoint "${selection.endpoint}", but Codex sub-agents require /responses.`, "tier_fallback");
-          continue;
-        }
-        if (mappedEffort === null || (auto.effortOverride && mappedEffort !== auto.effortOverride)) {
-          const detail = mappedEffort === null ? "AWF did not select an explicit reasoning effort for this Codex role." : `AWF selected reasoning effort "${mappedEffort}" instead of the requested reasoning effort "${auto.effortOverride}".`;
-          fail(new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider }), detail, "tier_fallback");
-          continue;
-        }
         warnUnappliedParams(configuredModel, [...configuredParams.keys()]);
-        outcome.resolutions.push({ name: agent.name, configuredModel, model: selection.wire_model, status: "resolved", params: { effort: mappedEffort } });
+        outcome.resolutions.push({
+          name: agent.name,
+          configuredModel,
+          model: selected.selection.wire_model,
+          status: "resolved",
+          params: selected.mappedEffort ? { effort: selected.mappedEffort } : undefined,
+        });
+        outcome.publishSelected.push(() => selected.publish("resolved"));
         continue;
       }
     }
@@ -547,59 +534,59 @@ function claudeSubagentEffortConstraints(auto, sessionEffort, supportsAgentEffor
 
 /**
  * @param {string} role
- * @param {NonNullable<ReturnType<typeof parseAutomaticModelSelector>>} auto
- * @param {string} provider
+ * @param {string | undefined} configuredModel
+ * @param {Record<string, string[]> | null | undefined} aliasMap
  * @param {() => boolean} supportsAgentEffort
  * @param {Parameters<typeof applyClaudeSubagentModels>[0]} options
  * @param {NodeJS.ProcessEnv} env
  */
-async function selectClaudeSubagentModel(role, auto, provider, supportsAgentEffort, options, env) {
-  const { effortOverride, omitEffortOnly, applyAgentEffort } = claudeSubagentEffortConstraints(auto, env.CLAUDE_CODE_EFFORT_LEVEL, supportsAgentEffort);
-  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
-  let provenance;
-  const request = async (/** @type {string|null} */ effort, /** @type {boolean} */ omitEffort, /** @type {string} */ exactModel = "") => {
-    const result = await selectModelFromAWF({
-      engine: "claude",
-      role,
-      provider,
-      configuredModel: auto.configuredModel,
-      effortOverride: effort,
-      supportedEfforts: omitEffort ? [] : undefined,
-      allowNoEffort: !effort,
-      candidateModels: exactModel ? [exactModel] : undefined,
-      reflectData: options.reflectData,
-      logger: options.logger,
-      env,
-      fetchImpl: options.fetchSelectModel,
-      record: record => {
-        if (record.status === "resolved") provenance = record;
-        else recordModelResolution(record, env);
-      },
-    });
-    if (result.status === "unsupported_provider") return null;
-    const { selection, mappedEffort } = result;
-    if (selection.provider !== provider || selection.endpoint !== "/v1/messages" || !/^claude-[a-zA-Z0-9._-]+$/.test(selection.wire_model)) {
-      throw new Error(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}; expected a Claude model on ${provider} /v1/messages`);
-    }
-    if (exactModel && selection.wire_model !== exactModel) {
-      throw new Error(`AWF selected '${selection.wire_model}', but only '${exactModel}' inherits Claude's CLI effort`);
-    }
-    if (effort && mappedEffort !== effort) {
-      throw new Error(`AWF selected effort '${mappedEffort ?? "(unset)"}', but the child needs '${effort}'`);
-    }
-    return result;
-  };
-  const result = await request(effortOverride, omitEffortOnly);
-  if (!result) return null;
-  const { selection, mappedEffort } = result;
+async function selectClaudeSubagentModel(role, configuredModel, aliasMap, supportsAgentEffort, options, env) {
+  let applyAgentEffort = false;
+  let omitEffortOnly = false;
+  const selected = await selectSubagentModelFromAWF({
+    engine: "claude",
+    role,
+    configuredModel,
+    provider: options.provider,
+    aliasMap,
+    reflectData: options.reflectData,
+    env,
+    logger: options.logger,
+    fetchImpl: options.fetchSelectModel,
+    buildRequest: auto => {
+      const constraints = claudeSubagentEffortConstraints(auto, env.CLAUDE_CODE_EFFORT_LEVEL, supportsAgentEffort);
+      applyAgentEffort = constraints.applyAgentEffort;
+      omitEffortOnly = constraints.omitEffortOnly;
+      return {
+        effortOverride: constraints.effortOverride,
+        supportedEfforts: constraints.omitEffortOnly ? [] : undefined,
+        allowNoEffort: !constraints.effortOverride,
+      };
+    },
+  });
+  if (selected.status !== "selected") return null;
+  const { selection, mappedEffort } = selected;
   const cliEffort = options.cliEffort?.toLowerCase();
   // The CLI session default applies only to a child on the main model with no effort of its own.
   if (mappedEffort === null && !env.CLAUDE_CODE_EFFORT_LEVEL?.trim() && cliEffort && CLAUDE_SUPPORTED_EFFORTS.includes(cliEffort) && selection.wire_model === env.ANTHROPIC_MODEL) {
+    if (!omitEffortOnly) {
+      // When per-agent effort is supported, the first request already offered CLAUDE_SUPPORTED_EFFORTS,
+      // so effort: null means the model supports none of them and cannot inherit --effort.
+      throw selected.recordFailure("no_eligible_candidate", `Claude sub-agent '${role}' selected main model '${selection.wire_model}' without effort, which cannot inherit CLI --effort ${cliEffort}.`);
+    }
     options.logger(`claude sub-agent '${role}': verifying '${selection.wire_model}' for inherited --effort ${cliEffort}`);
-    if (!(await request(cliEffort, false, selection.wire_model))) throw new Error(`AWF cannot verify inherited Claude CLI effort '${cliEffort}' for '${selection.wire_model}'`);
+    let verified;
+    try {
+      verified = await selected.select({ candidateModels: [selection.wire_model], effortOverride: cliEffort, supportedEfforts: undefined, allowNoEffort: false });
+    } catch (error) {
+      selected.publish("failed");
+      throw error;
+    }
+    if (verified.status !== "selected") {
+      throw selected.recordFailure("no_eligible_candidate", `AWF cannot verify inherited Claude CLI effort '${cliEffort}' for '${selection.wire_model}'.`);
+    }
   }
-  if (!provenance) throw new Error("AWF selection did not provide model-resolution provenance");
-  return { configuredModel: auto.configuredModel, model: selection.wire_model, effort: applyAgentEffort ? mappedEffort : null, provenance };
+  return { configuredModel: selected.auto.configuredModel, model: selection.wire_model, effort: applyAgentEffort ? mappedEffort : null, publish: () => selected.publish("resolved") };
 }
 
 /**
@@ -702,14 +689,15 @@ async function applyClaudeSubagentModels(options) {
   const selections = new Map();
   /** @type {boolean | undefined} */
   let supportsAgentEffort;
+  if (canSelect && aliasMap === undefined) aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
   for (const agent of declared) {
-    const auto = automaticSelector(agent.model);
-    if (!auto || (auto.providerPrefix && auto.providerPrefix !== selectorProvider)) continue;
+    if (!canSelect || !agent.model || agent.model.toLowerCase() === "inherit") continue;
     try {
-      const selected = await selectClaudeSubagentModel(agent.name, auto, selectorProvider, () => (supportsAgentEffort ??= claudeSupportsSubagentEffort(options.claudeCommand || "claude", env)), options, env);
+      const selected = await selectClaudeSubagentModel(agent.name, agent.model, aliasMap, () => (supportsAgentEffort ??= claudeSupportsSubagentEffort(options.claudeCommand || "claude", env)), options, env);
       if (selected) selections.set(agent.name, selected);
     } catch (error) {
-      logger(`claude sub-agent '${agent.name}': ${getErrorMessage(error)}. Refusing to start Claude with an unresolved automatic sub-agent model.`);
+      const message = getErrorMessage(error);
+      logger(`claude sub-agent '${agent.name}': ${message.endsWith(".") ? message : `${message}.`} Refusing to start Claude with an unresolved automatic sub-agent model.`);
       return { ok: false, resolutions: [] };
     }
   }
@@ -769,7 +757,7 @@ async function applyClaudeSubagentModels(options) {
       return { ok: false, resolutions };
     }
   }
-  for (const selection of selections.values()) recordModelResolution(selection.provenance, env);
+  for (const selection of selections.values()) selection.publish();
   return { ok: true, resolutions };
 }
 
@@ -1068,7 +1056,7 @@ async function applyCodexSubagentModels(options) {
     }
   }
 
-  const { resolutions, failures, selectedRecords } = await resolveEngineSubagentModels({
+  const { resolutions, failures, publishSelected } = await resolveEngineSubagentModels({
     engine: "codex",
     agents: agents.map(agent => ({ name: agent.name, model: agent.model, invalidModel: agent.invalidModel, path: agent.path, fatal: true, origin: "workflow sub-agent" })),
     provider: options.provider,
@@ -1144,7 +1132,7 @@ async function applyCodexSubagentModels(options) {
     }
     return { ok: false, agents: names, resolutions, failures };
   }
-  for (const record of selectedRecords) recordModelResolution(record, env);
+  for (const publish of publishSelected) publish();
   return { ok: true, agents: names, resolutions, failures };
 }
 

@@ -915,7 +915,7 @@ async function main(options = {}) {
     try {
       agents = await prepare();
     } catch (error) {
-      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "catalog_unavailable") throw error;
+      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "catalog_unavailable" || error.rejectedSelection) throw error;
       logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${error.configuredModel}'`);
       const refreshed = await refetchReflectData();
       if (!refreshed) throw error;
