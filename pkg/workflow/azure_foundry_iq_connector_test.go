@@ -285,8 +285,9 @@ const noNetwork = async () => { network++; throw new Error("network access forbi
         const text = mode === "tool-error"
           ? "private fixture diagnostic: The 'arguments.query_variants' field for the tool call is required and must be a JSON array."
           : mode === "private-tool-error" ? "private fixture diagnostic" : "x".repeat(mode === "oversize" ? 262145 : 100);
-        result = {content:[{type:"text",text}],isError:mode === "tool-error" || mode === "private-tool-error",
-          ...(mode === "interactive" ? {resultType:"input_required"} : {})};
+        result = mode === "interactive"
+          ? {resultType:"input_required",requestState:"fixture-input-required"}
+          : {content:[{type:"text",text}],isError:mode === "tool-error" || mode === "private-tool-error"};
       }
       return new Response(JSON.stringify({jsonrpc:"2.0",id:request.id,result}), {headers:{"content-type":"application/json"}});
     };

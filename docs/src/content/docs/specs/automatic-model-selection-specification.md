@@ -128,9 +128,10 @@ Each entry under `engines.<id>` declares:
 | `claude` | `/v1/messages` | `true` | `claude-*` | `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
 | `codex` | `/responses` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
 | `pi` | `/v1/messages`, `/responses`, `/chat/completions` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `max` requires `>= 1.3.0`; `none` maps to `off` |
+| `crush` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `selector_providers: ["copilot"]` |
 | `opencode` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `selector_providers: ["copilot"]` |
 
-Future engines opting into automatic selection (such as declarative engines or native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches.
+Future engines opting into automatic selection (such as declarative engines or native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches. An engine's `selector_providers` declaration MUST restrict non-routed `POST /select-model` selection to the listed providers. Crush declares `["copilot"]`; it MUST NOT use this selector path for another provider.
 
 ### 4.3 Workflow and Runtime Narrowing
 
@@ -253,7 +254,7 @@ Agent-phase selector outcomes are written to `agent/model-resolution.json` and p
 
 ### 8.1 Main Agent
 
-For non-routed built-in main-agent launches (`copilot`, `claude`, `codex`, `pi`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`.
+For non-routed native main-agent launches (`copilot`, `claude`, `codex`, `pi`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`. Crush uses the explicit opt-in in Section 9.5 instead.
 
 For an OpenCode launch meeting the Section 5.2 gate, unshadowed `copilot/auto` with or without `?effort=...` MUST use the shared declarative selector with provider `copilot` and endpoint `/chat/completions`. The harness MUST bind the selected wire model and mapped effort to OpenCode's Chat Completions adapter, omit effort from the request when the selector returns `null`, and publish main-agent provenance only after the launch configuration is ready. This opt-in MUST NOT enable task-level routing, change optional roster entries, or change selection for other providers.
 
@@ -317,6 +318,14 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
   - When an automatic child selection conflicts with the endpoint or effective reasoning settings of the main agent, a pinned, inherited, or alias-resolved child, or an earlier accepted automatic child, the implementation MUST retry with AWF over the same provider's advertised alternative model IDs, retaining the original constraints and AWF policy, excluding already rejected model IDs, and remaining bounded by advertised candidates. Main, pins, and earlier accepted children MUST NOT be reselected, and only the accepted choice is recorded.
   - If no compatible alternative exists or a conflict cannot be resolved by reselecting an automatic child, startup MUST fail with an actionable error identifying the conflicting model ID and incompatible settings.
 
+### 9.5 Crush
+
+- **Provider and endpoint**: Crush automatic non-routed selection requires an explicit, unshadowed provider-qualified `auto` model such as `copilot/auto`. An omitted model or bare `auto` does not opt in. Crush MUST use AWF `POST /select-model` only with the GitHub Copilot provider and MUST accept a selected result only when its endpoint is `/chat/completions`.
+- **Selection and launch binding**: On AWF reflection, the Crush harness MUST invoke `selectDeclarativeModelFromAWF` with engine `crush`, the configured model, the provider, and reflection data. A successful result MUST bind the selected model to Crush's OpenAI-compatible `awf-proxy` provider.
+- **Effort handling**: The harness MUST configure selected reasoning metadata and pass `--reasoning-effort` only when the selected effort is non-null. A null effort MUST omit that flag. This path supports the `effort` model parameter only.
+- **Provenance and failure handling**: The harness MUST attempt to publish selector provenance before launch. The shared session writer is best effort. Selector failures, unsupported endpoints, and an empty eligible pool MUST prevent launch and attempt to record failed provenance.
+- **Compatibility**: Concrete pins and existing compatibility paths remain unchanged.
+
 ---
 
 ## 10. Compliance Testing
@@ -375,6 +384,15 @@ The Copilot harness and SDK session regression suites (`actions/setup/js/copilot
 
 - **T-MAF-084**: OpenCode restricts automatic Copilot selection to Chat Completions, binds the selected wire model and mapped or omitted effort in the launch configuration, preserves the optional roster, and records the applied selection in `usage/aw_session.jsonl`. Explicit pins, other providers, shadowed `models.auto`, disabled catalogs, and older AWF proxies retain their existing behavior.
 
+#### 10.1.8 Crush Declarative Engine Tests
+
+The Crush workflow and model-routing regression suites exercise these runtime cases:
+
+- **T-MAF-085**: Crush automatic selection invokes `POST /select-model` through `selectDeclarativeModelFromAWF` only for the GitHub Copilot provider, requests `/chat/completions`, and preserves the configured model and reflection inputs.
+- **T-MAF-086**: A selected model whose name suggests another API is still forced to `/chat/completions`; an unsupported endpoint or empty eligible pool fails closed before launch and records failed provenance.
+- **T-MAF-087**: A null selected effort omits `--reasoning-effort`; a non-null effort configures the corresponding reasoning metadata and CLI argument.
+- **T-MAF-088**: Successful selection binds the selected model to Crush's `awf-proxy` OpenAI-compatible provider and publishes selector provenance before launch. Concrete pins and compatibility paths remain unchanged.
+
 ---
 
 ## 11. Sync Notes
@@ -392,6 +410,7 @@ This table maps specification sections to their primary implementation files and
 | §9.2 Claude | Inline sub-agent selection, `CLAUDE_CODE_EFFORT_LEVEL`, CLI `--effort`, version gating | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.3 Codex | Provider matching, required explicit effort, TOML role staging | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
+| §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
 
 ---
 
@@ -415,6 +434,7 @@ This table maps specification sections to their primary implementation files and
 ### Version 1.2.0 (Draft)
 
 - **Added**: Sections 4.2 and 8.1 specify OpenCode's non-routed Copilot selector opt-in, with conformance coverage in `T-MAF-084`.
+- **Added**: Crush declarative-engine automatic non-routed tier selection through AWF `POST /select-model` for GitHub Copilot, constrained to `/chat/completions`, with selected-model binding, effort handling, pre-launch provenance, and fail-closed selector behavior (§4.2, §8.1, §9.5, §10.1.8).
 
 ### Version 1.1.0 (Draft)
 

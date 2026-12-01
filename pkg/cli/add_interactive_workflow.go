@@ -76,7 +76,7 @@ func (c *AddInteractiveConfig) checkStatusAndOfferRun(ctx context.Context) error
 func (c *AddInteractiveConfig) waitForWorkflowStatus(ctx context.Context) (bool, error) {
 	addInteractiveLog.Printf("Waiting for workflow %q to appear in status (up to 5 attempts)", c.primaryWorkflowName())
 
-	// Use spinner only in non-verbose mode (spinner can't be restarted after stop)
+	// Use spinner only in non-verbose mode.
 	var spinner *console.SpinnerWrapper
 	if !c.Verbose {
 		spinner = console.NewSpinner("Waiting for workflow to be available...")

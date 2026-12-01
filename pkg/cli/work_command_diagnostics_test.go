@@ -129,7 +129,7 @@ func TestWorkQueueDiagnosticStatsEligibilityAndBlockedReasons(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, test.reason, inspection.Work.Reason, test.work.NodeKey)
 		require.Equal(t, test.reason == "ready", inspection.Work.Ready, test.work.NodeKey)
-		require.Contains(t, inspection.Details, "scheduling: "+test.reason)
+		require.Contains(t, inspection.Details, "scheduling: "+workQueueText(test.reason))
 		require.Contains(t, inspection.Details, test.reference)
 	}
 
