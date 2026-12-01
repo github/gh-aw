@@ -6,9 +6,27 @@ disable-model-invocation: true
 # Workflow Scenario Evaluation
 
 Use only for recommendation-only requests through the installed
-`agentic-workflows` custom agent. Follow the
-[creator's evaluation contract](create-agentic-workflow.md#ad-hoc-evaluation-mode).
-Do not create/edit files; exit evaluation only on an explicit implementation request.
+`agentic-workflows` custom agent. This file is the authoritative contract
+referenced by the creator's protected instruction prefix.
+
+## Ad hoc evaluation contract
+
+- Do not create or edit workflow files. Switch to implementation only on an
+  explicit implementation request.
+- Satisfy stated requirements before selecting a trigger. Use the
+  [trigger decision matrix](triggers.md#decision-matrix); for review/comment-only
+  work, use the [least-privilege checklist](workflow-patterns.md#least-privilege-for-review-only-and-comment-only-workflows).
+  If requirements conflict with a trigger, recommend one that meets the
+  requirements and explain the alternative's consequence.
+- Label each material undefined term with `Default:`. Ask only decision-changing
+  questions; when giving an immediate recommendation, state assumptions and
+  alternatives.
+- Include trigger, scoped paths or time window, read tools, safe outputs, read
+  permissions, network access, and `noop` criteria. For recurring reports, include
+  the reporting window, grouping, and a stable deduplication key.
+- For multiple scenarios, return one comparison table; name shared triggers or
+  write paths. Offer file generation only as a separate explicit implementation
+  step.
 
 ## Invocation surface
 

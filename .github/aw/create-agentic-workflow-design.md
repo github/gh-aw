@@ -104,7 +104,9 @@ embeddable assets -> `upload-asset`; release notes -> `update-release`.
 
 - Restrict `create-pull-request.allowed-files`.
 - Never substitute shell/API/GitHub writes for safe outputs.
-- Require `noop` with a brief reason for no action, duplicates or insufficient evidence.
+- Require `noop` with a brief reason for no action or duplicates when available
+  evidence supports that result. Use `report_incomplete` when required evidence is
+  missing or unsuitable for meaningful work.
 - Issue bodies must be meaningful, 20-65000 characters, not placeholders.
 - Keep agent-job scopes read-only; safe-output jobs own write permissions.
 

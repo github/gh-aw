@@ -142,9 +142,9 @@ Prompt guidance:
 
 For workflows that read, analyze, or comment on test coverage (PR comments, trend tracking, coverage gates):
 
-- **Prefer existing artifacts**: check for a coverage artifact from the current or parent CI run before recomputing; use `actions: read` via `gh-proxy` to list and download artifacts.
-- **Prefer PR signals**: read existing check run annotations or coverage diff comments before fetching raw data; only recompute when no artifact or annotation is available.
-- **Explicit fallback**: when no artifact exists, document the fallback computation step in the workflow prompt; never invent coverage values.
-- call `noop` when no coverage data can be retrieved or computed and there is no meaningful output to report.
+- **Prefer existing artifacts**: use `actions: read` via `gh-proxy` to find artifacts from a successful `push` run on the default branch for the requested commit; verify provenance, format, and suitability before use.
+- **Treat artifacts as untrusted**: never execute artifact contents or PR-head code; do not treat PR-derived artifacts as proof of coverage.
+- **Explicit fallback**: compute coverage only in a separate workflow on trusted code from a `push` to the default branch, and note that the data was computed fresh.
+- Use `report_incomplete` when no suitable evidence is available or trusted fallback is not permitted; reserve `noop` for evidence that supports no action.
 
 See [test-coverage.md](test-coverage.md) for the full coverage data strategy.
