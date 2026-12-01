@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-19",
-    "workflow_name": "Issue Monster",
-    "workflow_file": "issue-monster",
-    "total_aic_analyzed": 118.75,
-    "runs_audited": 7,
-    "recommendations_count": 5,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 8
-  },
-  {
     "date": "2026-10-20",
     "workflow_name": "Package Specification Enforcer",
     "workflow_file": "spec-enforcer",
@@ -298,5 +288,16 @@
     "recommendations_count": 2,
     "subagent_candidates": 2,
     "estimated_aic_savings_per_run": 4.4
+  },
+  {
+    "date": "2026-12-01",
+    "workflow_name": "Package Specification Enforcer",
+    "workflow_file": "spec-enforcer",
+    "total_aic_analyzed": 840.6,
+    "total_tokens_analyzed": 41889776,
+    "runs_audited": 7,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 25
   }
 ]
