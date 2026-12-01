@@ -14,6 +14,18 @@ permissions:
 tracker-id: malicious-code-scan
 checkout:
   fetch-depth: 300
+steps:
+  - name: Hydrate scan history
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: |
+      set -euo pipefail
+      # The setup checkout may leave historical blobs missing in a partial clone.
+      auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+      echo "::add-mask::$auth"
+      git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" \
+        fetch --refetch --no-filter --no-tags --no-recurse-submodules \
+        --depth=300 origin "$GITHUB_SHA"
 engine:
   id: copilot
   copilot-sdk: true
@@ -74,7 +86,7 @@ When suspicious patterns are detected, generate code-scanning alerts (not standa
 
 ### 1. Verify Local Git History (Setup)
 
-The authenticated checkout provides the latest 300 commits before the credential-free agent starts.
+The authenticated checkout and hydration step provide the latest 300 commits and their file objects before the credential-free agent starts.
 Use local history for commit enumeration and patches; GitHub API context is optional, not a prerequisite for scanning.
 Do not fetch history from the agent. If `git rev-parse --is-shallow-repository` returns `true` and the oldest reachable commit is newer than three days ago, call `report_incomplete` with the coverage gap and stop; never report a clean scan.
 Generate reusable artifacts once for sections 2-4:

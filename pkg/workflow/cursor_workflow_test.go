@@ -33,6 +33,57 @@ func loadCursorSample(t *testing.T) *EngineDefinition {
 	return &frontmatter.Engine
 }
 
+func TestCursorAndKiroWorkflowsOptIntoVendorDomains(t *testing.T) {
+	const workflowsDir = "../../.github/workflows"
+	seen := map[string]bool{"cursor": false, "kiro": false}
+	err := filepath.WalkDir(workflowsDir, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if path != workflowsDir && filepath.Base(path) == "shared" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".md" {
+			return nil
+		}
+
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		parts := strings.SplitN(string(content), "---", 3)
+		if len(parts) != 3 {
+			return nil
+		}
+		var frontmatter struct {
+			Engine struct {
+				ID string `yaml:"id"`
+			} `yaml:"engine"`
+			Network struct {
+				Allowed []string `yaml:"allowed"`
+			} `yaml:"network"`
+		}
+		if err := yaml.Unmarshal([]byte(parts[1]), &frontmatter); err != nil {
+			return err
+		}
+		if _, relevant := seen[frontmatter.Engine.ID]; !relevant {
+			return nil
+		}
+
+		seen[frontmatter.Engine.ID] = true
+		vendorDomain := frontmatter.Engine.ID + "-vendor"
+		assert.Containsf(t, frontmatter.Network.Allowed, vendorDomain,
+			"%s must explicitly allow its engine vendor network set", path)
+		return nil
+	})
+	require.NoError(t, err)
+	assert.True(t, seen["cursor"], "expected at least one authored Cursor workflow")
+	assert.True(t, seen["kiro"], "expected at least one authored Kiro workflow")
+}
+
 func TestCursorHarness(t *testing.T) {
 	def := loadCursorSample(t)
 	scriptPath := filepath.Join(t.TempDir(), "cursor_harness.cjs")
