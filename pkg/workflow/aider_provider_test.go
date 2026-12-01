@@ -167,7 +167,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		reflectJSON, err := json.Marshal(map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 				},
@@ -178,6 +178,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
 			"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 			"AIDER_MODEL=copilot/auto",
 			"GH_AW_LLM_PROVIDER=github",
 		)
@@ -246,7 +247,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		reflectJSON, err := json.Marshal(map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 				},
@@ -257,6 +258,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
 			"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 			"AIDER_MODEL=copilot/auto",
 			"GH_AW_LLM_PROVIDER=github",
 		)
@@ -315,7 +317,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 				reflectJSON, err := json.Marshal(map[string]any{
 					"ok": true,
 					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 						"endpoints": []any{
 							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 						},
@@ -326,6 +328,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"AIDER_MODEL="+tc.model,
 					"GH_AW_LLM_PROVIDER=github",
 				)
@@ -389,7 +392,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 				reflectJSON, err := json.Marshal(map[string]any{
 					"ok": true,
 					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 						"endpoints": []any{
 							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 						},
@@ -400,6 +403,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"AIDER_MODEL=copilot/auto",
 					"GH_AW_LLM_PROVIDER=github",
 				)
@@ -463,7 +467,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					},
 				}
 				if tc.hasSelector {
-					reflectData["model_selector"] = map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"}
+					reflectData["model_selector"] = map[string]any{"endpoint": "/select-model", "method": "POST"}
 				}
 				reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflectData})
 				require.NoError(t, err)
@@ -471,6 +475,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"AIDER_MODEL="+tc.model,
 					"GH_AW_LLM_PROVIDER="+tc.provider,
 				)
