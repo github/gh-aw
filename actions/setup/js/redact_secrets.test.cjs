@@ -47,6 +47,43 @@ describe("redact_secrets.cjs", () => {
     expect(mockCore.setFailed).not.toHaveBeenCalled();
   });
 
+  it("coalesces installation tokens and overlapping masks in step summaries", () => {
+    const { redactStepSummaryContent } = require("./redact_secrets.cjs");
+    const segment = "overlapping-segment";
+    const token = `ghs_123456_header.${segment}.${"suffix_".repeat(50)}`;
+    expect(redactStepSummaryContent(`Rejected ${token}`, [], [segment])).toBe("Rejected ***REDACTED***");
+  });
+
+  it("uses mask registrations in step-summary content before removing commands", () => {
+    const { redactStepSummaryContent } = require("./redact_secrets.cjs");
+    const secret = "opaque-summary-credential";
+    const summary = redactStepSummaryContent(`Earlier: ${secret}\n::add-mask::${secret}\nLater: ${secret}`);
+    expect(summary).not.toContain(secret);
+    expect(summary).not.toContain("::add-mask::");
+  });
+
+  it("keeps diagnostic credential spans aligned when removing mask commands", () => {
+    const { redactArtifactContent } = require("./redact_secrets.cjs");
+    const token = `ghs_${"a".repeat(40)}`;
+    const input = `::add-mask::runtime-value\nAuthorization: Bearer synthetic-credential\nError: ${token}`;
+    const result = redactArtifactContent(input, [], ["runtime-value"], { diagnosticPatterns: true }).content;
+    expect(result).not.toContain("::add-mask::");
+    expect(result).not.toContain("synthetic-credential");
+    expect(result).not.toContain(token);
+    expect(result).toContain("Authorization: Bearer [REDACTED]");
+  });
+
+  it("withholds a step summary if credential redaction fails", () => {
+    const { redactStepSummaryContent } = require("./redact_secrets.cjs");
+    const secretValues = ["private-secret"];
+    vi.spyOn(secretValues, "filter").mockImplementation(() => {
+      throw new Error("private-secret");
+    });
+    expect(redactStepSummaryContent("private-secret", secretValues)).toBe("[Content withheld because secret redaction failed]");
+    expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to redact step summary content"));
+    expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("private-secret"));
+  });
+
   it("sanitizes detection results, copied firewall logs and late-created accounting files", async () => {
     const { main } = require("./redact_secrets.cjs");
     const secret = "synthetic-detection-private-value";

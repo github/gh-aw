@@ -7,16 +7,12 @@ const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const { maskedValueMatches, overlappingMatchGroups } = require("./mask_value_matcher.cjs");
+const { collectEnvironmentSecretValues, redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 
 /** Refuse credentials rather than redacting and corrupting restorable session state. */
 function assertNoSecrets(value, env = process.env) {
   const text = JSON.stringify(value);
-  for (const [name, secret] of Object.entries(env)) {
-    if (name !== "GH_AW_SECRET_NAMES" && /(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL)/i.test(name) && secret && secret.length >= 6 && text.includes(JSON.stringify(secret).slice(1, -1))) {
-      throw new Error("Durable session contains a credential; refusing persistence");
-    }
-  }
-  if (/\b(?:gh[pousr]_|ghs_|github_pat_)[A-Za-z0-9._-]{12,}|\bsk-(?:proj-|ant-api03-)?[A-Za-z0-9_-]{20,}|Bearer\s+[A-Za-z0-9._~+/-]{8,}/i.test(text)) {
+  if (redactDiagnosticSecrets(text, collectEnvironmentSecretValues(env), { includeBuiltIn: false }).redactionCount) {
     throw new Error("Durable session contains a credential; refusing persistence");
   }
 }

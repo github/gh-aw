@@ -274,6 +274,22 @@ describe("engine-declared durable files", () => {
     expect(options.core.setOutput).not.toHaveBeenCalled();
   });
 
+  it.each(["", "prefix"])("refuses stateless installation tokens after %j", prefix => {
+    const options = fixture();
+    const token = "ghs_123456_header.payload_" + "x".repeat(500);
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ text: `${prefix}${token}` }));
+    expect(() => stageFiles(options)).toThrow("credential");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stateless installation token adjacent to binary data", () => {
+    const options = fixture();
+    const token = "ghs_123456_header.payload_" + "x".repeat(500);
+    fs.writeFileSync(path.join(options.sessions, "session.db"), Buffer.concat([Buffer.from([0xff, 0]), Buffer.from(`prefix${token}`), Buffer.from([0xfe])]));
+    expect(() => stageFiles(options)).toThrow("credential");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
   it.each(["utf8", "latin1"])("refuses known %s credentials in binary state", encoding => {
     const options = fixture();
     const secret = "caf\u00e9-private-credential";

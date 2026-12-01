@@ -299,6 +299,18 @@ describe("buildBuiltinRunMetrics", () => {
     expect(serialized).not.toContain(githubToken);
     expect(serialized).not.toContain(awsKey);
   });
+
+  it("redacts an entire configured secret when a built-in token matches its prefix", () => {
+    const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", `X-Test=${secret}`);
+    const payload = metrics.buildOTLPMetricsPayload({
+      serviceName: "gh-aw",
+      metrics: [metrics.buildOTLPMetric({ name: "test", value: 1, description: `auth ${secret}` })],
+    });
+    const serialized = JSON.stringify(metrics.sanitizeOTLPMetricsPayload(payload));
+    expect(serialized).not.toContain(secret);
+    expect(serialized).not.toContain("b".repeat(16));
+  });
 });
 
 describe("OTLP metrics export", () => {

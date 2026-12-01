@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.38.0<br>
+**Version**: 1.39.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-11-30<br>
+**Publication Date**: 2026-12-01<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -2356,6 +2356,34 @@ Test Case 3: Context Inclusion
 7. Truncation
 
 **Requirement CS3**: Sanitization MUST be idempotent: `sanitize(sanitize(content)) === sanitize(content)`
+
+#### Runtime secret publication boundary
+
+The shared setup runtime in `actions/setup/js/redact_secrets.cjs` is the
+common credential-matching implementation for covered safe-output reports,
+manifests, session artifacts, step summaries, and diagnostics, including Pi
+provider errors. Consumers MUST reuse it rather than implement separate
+provider-token matching. Adapters MAY collect context-specific secrets and
+masks or handle structured representations while using the shared matcher.
+
+The boundary MUST combine available configured secret values, runtime
+`::add-mask::` values, and recognized credential patterns before replacing
+overlapping spans. It MUST match supported escaped forms and redact before
+serialization or truncation can fragment a credential. GitHub App installation
+tokens MUST be treated as opaque, variable-length values; both classic `ghs_`
+tokens and stateless forms containing dots, underscores, and hyphens are
+covered. A step-summary redaction failure MUST withhold the summary content
+without exposing the failing value. Durable-session screening MUST refuse
+recognized credentials rather than persist corrupted redacted state.
+
+These are publication controls, not proof that arbitrary content is secret-free.
+Unknown values or encodings, third-party actions, custom jobs, direct writes,
+and unrelated network or log channels remain outside this boundary. Existing
+artifact upload gates, content sanitization, and authorization remain independent.
+Regression evidence is in `redact_secrets.test.cjs`,
+`diagnostic_sanitization.test.cjs`, `pi_provider_error.test.cjs`,
+`durable_files.test.cjs`, and `unified_session_payload.test.cjs` under
+`actions/setup/js/`.
 
 #### Issue-body tree provenance and coarse redaction
 
@@ -8673,9 +8701,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
 
-**Version 1.36.0** (2026-11-28):
+**Version 1.39.0** (2026-12-01):
 
-- **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
+- **Specified**: A shared runtime secret publication boundary for covered reports, manifests, sessions, summaries, and diagnostics, including overlap-safe handling of classic and stateless GitHub App installation tokens.
+- **Clarified**: Failed summary redaction withholds content; durable-session screening rejects recognized credentials; unknown representations and unrelated output channels are not guaranteed safe.
 
 **Version 1.38.0** (2026-11-30):
 
@@ -8684,6 +8713,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 **Version 1.37.0** (2026-11-30):
 
 - **Specified**: Steering completion summaries use only successfully applied, non-staged manifest items, exclude security advisories, preserve the direct pull-request fallback, deduplicate by canonical URL or stable resource identity, and split oversized summaries without closing the issue after a failed publication.
+
+**Version 1.36.0** (2026-11-28):
+
+- **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
 
 **Version 1.35.0** (2026-11-26):
 

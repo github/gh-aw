@@ -7,7 +7,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
 const { buildSafeOutputExecutions } = require("./safe_output_execution.cjs");
 const { MANIFEST_FILE_PATH, TEMPORARY_ID_MAP_FILE_PATH, SAFE_OUTPUT_ERRORS_FILE_PATH } = require("./constants.cjs");
-const { redactBuiltInPatterns, redactSecrets, extractMCPGatewayTokens, MCP_GATEWAY_CONFIG_PATHS } = require("./redact_secrets.cjs");
+const { redactArtifactContent, extractMCPGatewayTokens, MCP_GATEWAY_CONFIG_PATHS } = require("./redact_secrets.cjs");
 const { currentClaimHandle, claimArtifactPath, claimIdentity, assertClaimIdentity, assertClaimArtifactDirectory, assertClaimArtifactFile } = require("./work_queue_claim_scope.cjs");
 
 const SAFE_OUTPUT_EXECUTIONS_FILE_NAME = "safe-output-executions.jsonl";
@@ -276,24 +276,23 @@ const NOT_LOGGED_TYPES = new Set(["noop", "report_missing_tool", "report_missing
  *
  * Redaction must happen before JSON.stringify: once a value containing a
  * quote, backslash, or newline is serialized, its JSON-escaped form no
- * longer matches the raw secret value that redactBuiltInPatterns/redactSecrets
- * search for, and the secret would be persisted recoverably in the manifest.
+ * longer matches the raw secret value, which could then be persisted recoverably.
  *
  * @param {unknown} value - Value to sanitize (object, array, string, or primitive)
  * @param {string[]} secretValues - Secret values to redact
+ * @param {{maskedValues?: string[], maskKeys?: boolean}} [options]
  * @returns {unknown} Sanitized value safe to JSON.stringify
  */
-function redactManifestValue(value, secretValues) {
+function redactManifestValue(value, secretValues, options = {}) {
   if (typeof value === "string") {
-    let redacted = redactBuiltInPatterns(value).content;
-    redacted = redactSecrets(redacted, secretValues).content;
-    return redacted;
+    return redactArtifactContent(value, secretValues, options.maskedValues ?? [], { decodedText: true }).content;
   }
   if (Array.isArray(value)) {
-    return value.map(entry => redactManifestValue(entry, secretValues));
+    return value.map(entry => redactManifestValue(entry, secretValues, options));
   }
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, nestedValue]) => [redactManifestValue(key, secretValues), redactManifestValue(nestedValue, secretValues)]));
+    const keyOptions = options.maskKeys === false ? { ...options, maskedValues: [] } : options;
+    return Object.fromEntries(Object.entries(value).map(([key, nestedValue]) => [redactManifestValue(key, secretValues, keyOptions), redactManifestValue(nestedValue, secretValues, options)]));
   }
   return value;
 }

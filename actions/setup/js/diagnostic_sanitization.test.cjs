@@ -51,6 +51,26 @@ describe("diagnostic sanitization", () => {
     expect(redactDiagnosticText("Error: prefix-suffix", { secrets: ["prefix"], maskedValues: ["prefix-suffix"] })).toBe("Error: ***");
   });
 
+  it("coalesces an installation token with an overlapping registered mask", () => {
+    const segment = "overlapping-segment";
+    const token = `ghs_123456_header.${segment}.${"suffix_".repeat(50)}`;
+    const result = redactDiagnosticText(`Error: ${token}`, { secrets: [], maskedValues: [segment] });
+    expect(result).not.toContain("ghs_");
+    expect(result).not.toContain("suffix_");
+    expect(result).not.toContain(segment);
+  });
+
+  it("redacts credential-bearing URLs and authorization headers", () => {
+    const result = redactDiagnosticText("https://user:password@example.test/repo Authorization: Basic encoded-value", { secrets: [] });
+    expect(result).toBe("https://[REDACTED]@example.test/repo Authorization: Basic [REDACTED]");
+  });
+
+  it("does not restore a mask that overlaps an authorization prefix", () => {
+    const result = redactDiagnosticText("Authorization: Bearer synthetic-credential", { secrets: [], maskedValues: ["Bearer"] });
+    expect(result).not.toContain("Bearer");
+    expect(result).not.toContain("synthetic-credential");
+  });
+
   it.each(["&amp;#38;#96;", "&\x00#96;", "&<!-- hidden -->#96;", "&\x1b[0m#96;"])("normalizes encoded delimiters before a later sanitization pass: %s", entity => {
     const input = entity.repeat(3);
     const result = redactAndBoundDiagnostics(input);

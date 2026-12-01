@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.119
+**Version**: 1.0.120
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.119` | Unreleased |
+| `1.0.60`–`1.0.120` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -58,6 +58,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Actions/AW AST lint subsets | `pkg/workflow/lint/` | `pkg/workflow/lint/rule_contract_test.go`, `pkg/workflow/lint/repository_workflows_test.go` | 2026-11-04 |
 | Proxy diagnostic privacy | `actions/setup/js/redact_cli_proxy_diagnostics.cjs`, `actions/setup/js/start_mcp_gateway.cjs` | `actions/setup/js/redact_cli_proxy_diagnostics.test.cjs`, `actions/setup/js/start_mcp_gateway.test.cjs` | 2026-11-04 |
 | Secret-safe agent step-summary publication | `pkg/workflow/compiler_yaml_ai_execution.go`, `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/append_agent_step_summary.cjs`, `actions/setup/sh/append_agent_step_summary.sh` | `pkg/workflow/redaction_upload_gating_test.go`, `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/append_agent_step_summary.test.cjs` | 2026-11-11 |
+| Shared runtime secret publication boundary | `actions/setup/js/redact_secrets.cjs`, `diagnostic_sanitization.cjs`, `session_artifact.cjs`, `pi_provider_error.cjs` | `redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`, `unified_session_payload.test.cjs`, `pi_provider_error.test.cjs` (all under `actions/setup/js/`) | 2026-12-01 |
 | Local-only runtime imports | `pkg/workflow/runtime_import_validation.go`, `actions/setup/js/runtime_import.cjs` | `pkg/workflow/runtime_import_target_policy_test.go`, `actions/setup/js/runtime_import_target_policy.test.cjs` | 2026-11-04 |
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
@@ -98,6 +99,14 @@ Authors can independently provision manifest digests through literal `engine.che
 Runtime trust boundaries inside the agent workspace are out of scope for this specification. In particular, the safe-outputs repository checkout discovery path (`actions/setup/js/find_repo_checkout.cjs`) resolves an `owner/repo` target from agent-writable workspace state; its normative controls — manifest precedence, workspace confinement, per-invocation `safe.directory` scoping, read-only discovery, remote host constraint, and deferred durable trust — are specified as Threat T7 and requirements RCR1–RCR7 in the Safe Outputs MCP Gateway Specification and as §3.5 of the Checkout Behavior Specification. A conforming compiler is not required to detect this class, because the compiler emits no generated-workflow construct that selects the checkout directory.
 
 Safe-output invocation-context repository authorization is also a runtime control, not a compiler-detectable threat. The context resolver MUST preserve a non-empty parsed `GH_AW_ALLOWED_REPOS` as authoritative; only when it is empty MUST validated per-handler `allowed_repos` entries and exact, valid per-handler `target-repo` slugs supply fallback entries. Wildcard or malformed `target-repo` values MUST NOT widen this fallback. The normative behavior is specified in the Safe Outputs MCP Gateway Specification §3.2; it adds no `CTR-*` rule because the compiler does not generate this runtime authorization.
+
+Secret scrubbing at runtime publication boundaries complements, but does not
+replace, compiler secret-flow analysis. The
+[shared runtime secret boundary](../docs/src/content/docs/specs/safe-outputs-specification.md#runtime-secret-publication-boundary)
+uses common matching for available configured secrets, runtime masks, and
+credential patterns. It applies to covered publication paths, not arbitrary
+custom code, network traffic, or unknown secret representations. Compilation
+does not prove that runtime output is secret-free.
 
 Safe-output URL redaction is a separate runtime content control. An attacker can
 place an external URL in an agent-produced Markdown link, image, HTML image
@@ -470,6 +479,25 @@ Import expansion and validation precede final conditional rendering. Placing a r
 Author-owned and local-file inline skill/sub-agent definitions remain supported. Agent-retrieved external responses are untrusted data and MUST NOT re-enter prompt assembly as author source.
 
 This removes the runner-side runtime-import SSRF surface rather than implementing a second network policy outside AWF. It is not proof against semantic prompt injection and does not change frontmatter compile-time imports, setup/bootstrap networking, independent author-owned steps, or agent tool availability. Operators MUST migrate all remote runtime imports, including static public HTTPS, to permitted local files or agent-side retrieval, deploy matching compiler/setup runtime, and regenerate locks. Regeneration does not repair earlier logs, prompts, or artifacts.
+
+### 5.2.4 Shared Runtime Secret Publication Boundary
+
+The setup runtime MUST use the common secret-redaction implementation in
+`actions/setup/js/redact_secrets.cjs` for covered artifact, session, summary,
+and diagnostic publication paths, including Pi provider errors. Adapters MAY
+supply additional context-specific credentials and representation handling;
+they MUST NOT duplicate provider-token matching. Matching MUST coalesce
+overlapping recognized credentials and available masks before replacement,
+serialization, or truncation can expose a remainder. Both classic and
+stateless `ghs_` installation tokens MUST be handled without a fixed length or
+JWT introspection. Failed summary redaction MUST withhold the content.
+
+The Safe Outputs [runtime secret boundary](../docs/src/content/docs/specs/safe-outputs-specification.md#runtime-secret-publication-boundary)
+defines the publication contract and its limits. Evidence includes
+`redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`,
+`pi_provider_error.test.cjs`, and `unified_session_payload.test.cjs`.
+This runtime control introduces no new `CTR-*` rejection, permission, or
+proof that all secret encodings and arbitrary output channels are covered.
 
 ### 5.3 Candidacy and Lifecycle
 

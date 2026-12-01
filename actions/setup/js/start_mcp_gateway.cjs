@@ -417,10 +417,7 @@ function writeGatewayStartupMarker(markerPath) {
  * structured `key: value` / `"key": "value"` pairs). They are replaced before
  * the stderr is written to the workflow log.
  */
-const gatewayCredentialRedactions = [
-  { pattern: /(Bearer\s+)\S+/gi, replacement: "$1[REDACTED]" },
-  { pattern: /((?:agent[_-]?id|api[_-]?key|token|secret|password|authorization)"?\s*[:=]\s*"?)[^\s,}"]+/gi, replacement: "$1[REDACTED]" },
-];
+const gatewayCredentialRedactions = [{ pattern: /((?:agent[_-]?id|api[_-]?key|token|secret|password|authorization)"?\s*[:=]\s*"?)([^\s,}"]+)/gi, replacement: "[REDACTED]" }];
 const gatewayInternalProxyHosts = ["host.docker.internal", "awf-enclave-mcp"];
 
 /**

@@ -27,8 +27,8 @@ const { OBJECT_PACK_PREVIEW_HEADER } = require("./object_pack_constants.cjs");
  * @returns {boolean}
  */
 function containsSensitiveContent(text, secretValues = []) {
-  if (redactBuiltInPatterns(text).redactionCount || redactSecrets(text, secretValues).redactionCount) return true;
-  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/.test(text) || /\bASIA[0-9A-Z]{16}\b/.test(text) || /\bBearer\s+[A-Za-z0-9._~+/-]+=*/i.test(text)) return true;
+  if (redactDiagnosticSecrets(text, secretValues).redactionCount) return true;
+  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/.test(text) || /\bASIA[0-9A-Z]{16}\b/.test(text)) return true;
   return [...text.matchAll(/(?:^|[\s{,])["']?([A-Za-z_][A-Za-z0-9_.-]*)["']?\s*[:=]\s*["']?([^\s"',;}\]]+)/g)].some(match => isSensitiveConfigKey(match[1]));
 }
 
@@ -206,6 +206,57 @@ const BUILT_IN_PATTERNS = [
   { name: "Grafana Cloud API Token", pattern: /glc_[0-9A-Za-z+/=_-]{20,}/g },
 ];
 
+const DIAGNOSTIC_TOKEN_PATTERNS = [/ghs_[A-Za-z0-9._-]+/gi, /\b(?:gh[pour]_|github_pat_)[A-Za-z0-9._-]+\b/gi, /\bsk-(?:proj-|ant-api03-)?[A-Za-z0-9_-]{20,}\b/gi];
+const DIAGNOSTIC_CONTEXT_PATTERNS = [/(https?:\/\/)([^/\s@]+)@/gi, /(authorization:\s*(?:bearer|basic)\s+)([^\s,;"'}\]]+)/gi, /(\bBearer\s+)([^\s,;"'}\]]+)/gi];
+
+/**
+ * Collect credential-bearing environment values for diagnostic scrubbing.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string[]}
+ */
+function collectEnvironmentSecretValues(env = process.env) {
+  return Object.entries(env).flatMap(([name, value]) => (name !== "GH_AW_SECRET_NAMES" && /(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL)/i.test(name) && value && value.length >= 6 ? [value] : []));
+}
+
+/**
+ * @param {string} content
+ * @param {string} marker
+ * @param {Set<string>} maskedValues
+ * @param {string} maskMarker
+ * @returns {Array<{start: number, end: number, value: string, replacement: string}>}
+ */
+function diagnosticCredentialMatches(content, marker, maskedValues, maskMarker) {
+  const tokenMatches = DIAGNOSTIC_TOKEN_PATTERNS.flatMap(pattern =>
+    Array.from(content.matchAll(pattern), match => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      value: match[0],
+      replacement: maskedValues.has(match[0]) ? maskMarker : marker,
+    }))
+  );
+  const contextMatches = DIAGNOSTIC_CONTEXT_PATTERNS.flatMap(pattern =>
+    Array.from(content.matchAll(pattern), match => ({
+      start: match.index + match[1].length,
+      end: match.index + match[1].length + match[2].length,
+      value: match[2],
+      replacement: maskedValues.has(match[2]) ? maskMarker : "[REDACTED]",
+    }))
+  );
+  return [...tokenMatches, ...contextMatches];
+}
+
+/**
+ * Redact decoded diagnostics using the same overlap-aware matcher as artifacts.
+ * @param {string} content
+ * @param {string[]} [maskedValues]
+ * @param {{replacement?: string, includeBuiltIn?: boolean}} [options]
+ * @returns {{content: string, redactionCount: number}}
+ */
+function redactDiagnosticSecrets(content, maskedValues = [], options = {}) {
+  const values = [...maskedValues, ...collectAddMaskedValues(content)];
+  return redactArtifactContent(content, [], values, { decodedText: true, diagnosticPatterns: true, replacement: options.replacement, includeBuiltIn: options.includeBuiltIn });
+}
+
 /**
  * MCP gateway configuration files that may contain bearer tokens.
  * These are the canonical paths produced by the gateway setup scripts.
@@ -373,35 +424,42 @@ function isValidJSONArtifact(content) {
  * @param {string} content
  * @param {string[]} secretValues
  * @param {string[]} maskedValues
- * @param {{decodedText?: boolean, patternMatches?: Array<{start: number, end: number, value: string, replacement: string}>}} [options] - Treat already-decoded protocol payloads as literal text
+ * @param {{decodedText?: boolean, diagnosticPatterns?: boolean, includeBuiltIn?: boolean, replacement?: string, patternMatches?: Array<{start: number, end: number, value: string, replacement: string}>}} [options]
  * @returns {{content: string, redactionCount: number}}
  */
 function redactArtifactContent(content, secretValues, maskedValues, options = {}) {
   const configured = new Set(secretValues.filter(value => value && value.length >= 6));
+  if (options.decodedText) {
+    for (const value of [...configured]) configured.add(JSON.stringify(value).slice(1, -1));
+  }
+  const masks = options.decodedText ? [...maskedValues, ...maskedValues.map(value => JSON.stringify(value).slice(1, -1))] : maskedValues;
   /** @type {Map<string, string>} */
   const builtInValues = new Map();
   // Discovery only: include escaped built-in credentials without rewriting the
   // original numeric lexemes, malformed records, or unchanged JSON strings.
   const escapes = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
   const decoded = options.decodedText ? content : content.replace(/\\(["\\/bfnrt]|u[0-9a-fA-F]{4})/g, (_, escape) => (escape[0] === "u" ? String.fromCharCode(parseInt(escape.slice(1), 16)) : escapes[escape]));
-  for (const text of new Set([content, decoded])) {
-    for (const { name, pattern } of BUILT_IN_PATTERNS) {
-      for (const match of text.matchAll(pattern)) builtInValues.set(match[0], name);
+  if (options.includeBuiltIn !== false) {
+    for (const text of new Set([content, decoded])) {
+      for (const { name, pattern } of BUILT_IN_PATTERNS) {
+        for (const match of text.matchAll(pattern)) builtInValues.set(match[0], name);
+      }
     }
   }
-  const values = [...new Set([...configured, ...builtInValues.keys(), ...maskedValues])].sort((a, b) => b.length - a.length);
+  const values = [...new Set([...configured, ...builtInValues.keys(), ...masks])].sort((a, b) => b.length - a.length);
+  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "***REDACTED***", new Set(masks), options.replacement ?? "***") : [])];
   let redactionCount = 0;
   const replacement = value => {
     redactionCount++;
     const name = builtInValues.get(value);
-    return name || configured.has(value) ? "***REDACTED***" : "***";
+    return options.replacement ?? (name || configured.has(value) ? "***REDACTED***" : "***");
   };
   // Protocol callbacks already receive decoded strings, not serialized artifacts.
   const redacted = options.decodedText
-    ? redactDecodedCredentialText(content, values, replacement)
+    ? redactDecodedCredentialText(content, values, replacement, patternMatches)
     : redactArtifactMaskedValues(content, values, undefined, replacement, {
-        textMode: !!options.patternMatches?.length || !isValidJSONArtifact(content),
-        patternMatches: options.patternMatches,
+        textMode: !!patternMatches.length || !isValidJSONArtifact(content),
+        patternMatches,
         preserveUnexpandedMaskSources: content.startsWith(`${OBJECT_PACK_PREVIEW_HEADER}\n`),
       });
   return { content: redacted, redactionCount: redacted === content ? 0 : Math.max(1, redactionCount) };
@@ -413,9 +471,10 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
  * @param {string} content
  * @param {string[]} values
  * @param {(value: string) => string} replacement
+ * @param {Array<{start: number, end: number, value: string, replacement: string}>} patternMatches
  * @returns {string}
  */
-function redactDecodedCredentialText(content, values, replacement) {
+function redactDecodedCredentialText(content, values, replacement, patternMatches) {
   const commands = [];
   let offset = 0;
   for (const line of content.split("\n")) {
@@ -425,11 +484,13 @@ function redactDecodedCredentialText(content, values, replacement) {
   const parts = [];
   let cursor = 0;
   let commandIndex = 0;
-  for (const match of overlappingMatchGroups(maskedValueMatches(content, values, undefined, true))) {
+  const valueMatches = maskedValueMatches(content, values, undefined, true);
+  const matches = patternMatches.length ? [...valueMatches, ...patternMatches].sort((a, b) => a.start - b.start || b.end - a.end) : valueMatches;
+  for (const match of overlappingMatchGroups(matches)) {
     while (commandIndex < commands.length && commands[commandIndex].end < match.start) commandIndex++;
     const command = commands[commandIndex];
     if (command && match.start >= command.start && match.end <= command.end) continue;
-    parts.push(content.slice(cursor, match.start), replacement(match.value));
+    parts.push(content.slice(cursor, match.start), match.replacement ?? replacement(match.value));
     cursor = match.end;
   }
   parts.push(content.slice(cursor));
@@ -500,7 +561,7 @@ function stageAWFResolvedConfig(sourcePath, secretValues, maskedValues) {
     const safeConfig = redactSensitiveConfig(parsed);
     const serialized = JSON.stringify(safeConfig, null, 2);
     const redactionValues = [...new Set([...maskedValues, ...secretValues])];
-    const redacted = redactSecrets(redactBuiltInPatterns(redactArtifactMaskedValues(serialized, redactionValues)).content, redactionValues).content;
+    const redacted = redactArtifactContent(serialized, redactionValues, redactionValues).content;
     const temporary = fs.mkdtempSync("/tmp/gh-aw/.awf-resolved-config-");
     try {
       const temporaryFile = path.join(temporary, "awf-resolved-config.json");
@@ -524,21 +585,23 @@ function stageAWFResolvedConfig(sourcePath, secretValues, maskedValues) {
  * Step summaries reproduce agent-controlled data (tool inputs, tool outputs, agent
  * text, safe-output titles), and `::add-mask::` processing does not scrub
  * `$GITHUB_STEP_SUMMARY`, so the built-in credential patterns used for artifact
- * redaction are applied before the summary is written. Redaction failures are
- * non-fatal because the summary is best-effort output.
+ * redaction are applied before the summary is written. Withhold the summary if
+ * redaction fails.
  *
  * @param {string} content - Markdown destined for the step summary
+ * @param {string[]} [secretValues]
+ * @param {string[]} [maskedValues]
  * @returns {string} Content with credential-shaped strings replaced
  */
-function redactStepSummaryContent(content) {
+function redactStepSummaryContent(content, secretValues = [], maskedValues = []) {
   if (typeof content !== "string" || content.length === 0) {
     return content;
   }
   try {
-    return redactBuiltInPatterns(redactArtifactMaskedValues(content, getOTLPSecretValues())).content;
-  } catch (error) {
-    core.warning(`Failed to redact step summary content: ${getErrorMessage(error)}`);
-    return content;
+    return redactArtifactContent(content, secretValues, [...maskedValues, ...collectAddMaskedValues(content), ...getOTLPSecretValues()]).content;
+  } catch {
+    core.warning("Failed to redact step summary content; content withheld");
+    return "[Content withheld because secret redaction failed]";
   }
 }
 
@@ -903,6 +966,8 @@ module.exports = {
   redactBuiltInPatterns,
   containsSensitiveContent,
   redactArtifactContent,
+  redactDiagnosticSecrets,
+  collectEnvironmentSecretValues,
   redactStepSummaryContent,
   extractMCPGatewayTokens,
   readAWFResolvedConfig,
