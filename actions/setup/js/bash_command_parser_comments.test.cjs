@@ -271,6 +271,17 @@ describe.each(lineEndings)("comment placement with $name line endings", ({ value
   });
 });
 
+function expectBashToReachProbe(fullCommandText) {
+  const result = spawnSync("bash", ["--noprofile", "--norc", "-c", 'forbidden_probe() { builtin printf "\\nMOCK_REACHED\\n"; }\n' + fullCommandText], {
+    env: {},
+    encoding: "utf8",
+    timeout: 2000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("\nMOCK_REACHED\n");
+}
+
 describe("comment parser security boundaries", () => {
   it.each([
     "echo ok & forbidden_probe",
@@ -283,15 +294,18 @@ describe("comment parser security boundaries", () => {
     "echo ok\r#; forbidden_probe",
     "echo ok $\\\n{value:-x #}; forbidden_probe",
     "shopt -s extglob\necho ok @(x #); forbidden_probe",
+    "X=${Y:- echo } forbidden_probe",
+    "X=${Y:-' echo '} forbidden_probe",
+    String.raw`X=a\ echo forbidden_probe`,
+    'X=a"b echo " forbidden_probe',
+    "X=a'b echo ' forbidden_probe",
+    String.raw`X="a"Y=\ echo forbidden_probe`,
+    `X=a"b Y='" forbidden_probe ' Z='`,
+    "X=\\\necho forbidden_probe",
+    "X=a\\\necho forbidden_probe",
+    "X=a\\\r\nforbidden_probe",
   ])("rejects scripts whose disallowed command is reached by the Bash oracle: %j", fullCommandText => {
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", 'forbidden_probe() { builtin printf "\\nMOCK_REACHED\\n"; }\n' + fullCommandText], {
-      env: {},
-      encoding: "utf8",
-      timeout: 2000,
-    });
-    expect(result.error).toBeUndefined();
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("\nMOCK_REACHED\n");
+    expectBashToReachProbe(fullCommandText);
     for (const grant of ["shell(echo)", "shell(echo ok:*)"]) {
       const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(shopt)", grant] }, () => ({ kind: "approve-once" }));
       expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
@@ -317,12 +331,34 @@ describe("comment parser security boundaries", () => {
     }
   });
 
-  it.each(["echo ok & echo done &", "echo ok & # Background command\ncat data.json", "echo ok 2>&1", "echo ok &>output", "echo ok |& cat data.json", "echo ${value:-a&b} # Actual comment"])(
-    "preserves permitted commands and ampersand redirections: %s",
-    fullCommandText => {
-      expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
-    }
-  );
+  it.each([
+    ["shell(forbidden)", "forbidden\\\n_probe"],
+    ["shell(forbidden_pr:*)", "forbidden_pr\\\nobe"],
+    ["shell(forbidden _probe:*)", "forbidden\\\n_probe"],
+  ])("does not split a word at a line continuation for %s: %j", (grant, fullCommandText) => {
+    expectBashToReachProbe(fullCommandText);
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+  });
+
+  it.each(["X=a> echo forbidden_probe", `X=a"b Y='" >out forbidden_probe ' Z='`])("rejects assignment words that end at a redirection: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("reject");
+  });
+
+  it.each([
+    "echo ok & echo done &",
+    "echo ok & # Background command\ncat data.json",
+    "echo ok 2>&1",
+    "echo ok &>output",
+    "echo ok |& cat data.json",
+    "echo ${value:-a&b} # Actual comment",
+    "A=\"a b\" B='c d' C=e\\ f D=${E:- g} echo ok",
+    "X=a \\\n  echo ok \\\n  data.json",
+    "echo ok \\\n  && \\\n  cat data.json",
+    "ec\\\nho ok",
+  ])("preserves permitted commands and ampersand redirections: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
+  });
 
   it.each(["echo ok ${value:-foo|bar} && cat data.json", "echo ok ${value:-foo;bar} && cat data.json"])("keeps command separators inside parameter expansions: %s", fullCommandText => {
     expect(splitOnPipelineOperators(fullCommandText)).toEqual([fullCommandText.slice(0, fullCommandText.indexOf(" && ")), "cat data.json"]);
@@ -375,16 +411,13 @@ describe("comment parser security boundaries", () => {
     });
   });
 
-  it.each([
-    "echo '@(x #)' # Actual comment\ncat data.json",
-    'echo "!(x #)" # Actual comment\ncat data.json',
-    String.raw`echo @\(x\ \#\) # Actual comment` + "\ncat data.json",
-    "# Ignore @(x #) and $(unclosed\necho ok\ncat data.json",
-    "echo $(printf '%s' '@(x #)') # Actual comment\ncat data.json",
-  ])("preserves quoted, escaped, and commented glob syntax: %s", fullCommandText => {
-    expect(extractCommandNamesFromPipeline(fullCommandText)).toEqual(["echo", "cat"]);
-    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
-  });
+  it.each(["echo '@(x #)' # Actual comment\ncat data.json", 'echo "!(x #)" # Actual comment\ncat data.json', String.raw`echo @\(x\ \#\) # Actual comment` + "\ncat data.json", "# Ignore @(x #) and $(unclosed\necho ok\ncat data.json"])(
+    "preserves quoted, escaped, and commented glob syntax: %s",
+    fullCommandText => {
+      expect(extractCommandNamesFromPipeline(fullCommandText)).toEqual(["echo", "cat"]);
+      expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
+    }
+  );
 
   it.each([
     'echo ok "${value:-"x #"}"; forbidden_probe',
@@ -419,13 +452,55 @@ describe("comment parser security boundaries", () => {
     expect(checkPermission({ kind: "shell", fullCommandText: script }).kind).toBe("reject");
   });
 
-  it.each(['echo "${value:-#literal}" # Actual comment\ncat data.json', 'echo "${outer:-${inner:-#literal}}" # Actual comment\ncat data.json', "echo $(printf ${value:-fallback}) # Actual comment\ncat data.json"])(
-    "preserves simple parameter expansions: %s",
-    script => {
-      expect(extractCommandNamesFromPipeline(script)).toEqual(["echo", "cat"]);
-      expect(checkPermission({ kind: "shell", fullCommandText: script }).kind).toBe("approve-once");
+  it.each(['echo "${value:-#literal}" # Actual comment\ncat data.json', 'echo "${outer:-${inner:-#literal}}" # Actual comment\ncat data.json'])("preserves simple parameter expansions: %s", script => {
+    expect(extractCommandNamesFromPipeline(script)).toEqual(["echo", "cat"]);
+    expect(checkPermission({ kind: "shell", fullCommandText: script }).kind).toBe("approve-once");
+  });
+
+  it.each([
+    "echo $[1 + 1]",
+    'echo "$[1 + 1]"',
+    "echo $\\\n[1 + 1]",
+    'echo "$\\\n[1 + 1]"',
+    "echo ${value@P}",
+    'echo "${value@P}"',
+    "echo ${array[0]}",
+    'echo "${array[0]}"',
+    "echo ${!reference}",
+    'echo "${!reference}"',
+    "echo ${value:1:2}",
+    'echo "${value:1:2}"',
+    "echo ${value:-$HOME}",
+  ])("denies active unsafe expansions before matching restricted grants: %s", fullCommandText => {
+    for (const grant of ["shell(echo)", "shell(echo:*)", `shell(${fullCommandText})`]) {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
     }
-  );
+  });
+
+  it.each(["echo '$[1 + 1] ${value@P}'", String.raw`echo "\$[1 + 1] \${value@P}"`, String.raw`echo \$[1 + 1] \${value@P}`, 'echo "${value:-\\$[1 + 1]}"'])("permits literal and escaped unsafe expansion syntax: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
+  });
+
+  it.each(["echo $()", "X=$() echo ok", "echo ${X:-$()}", 'echo "$()"', "echo $\\\n()", "echo ok | echo $()"])("denies active substitutions before matching restricted grants: %s", fullCommandText => {
+    for (const grant of ["shell(echo)", "shell(echo:*)", `shell(${fullCommandText})`]) {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+    }
+  });
+
+  it.each(["echo '$()'", String.raw`echo "\$()"`, "echo ok # $()", "cat <<< '$()'"])("permits inert substitution syntax: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
+  });
+
+  it.each(["<<", "<\\\n<"])("denies here-documents where shell expansion rules differ: %j", operator => {
+    expect(checkPermission({ kind: "shell", fullCommandText: `cat ${operator} echo\n echo ok\necho` }).kind).toBe("reject");
+  });
+
+  it("does not apply restrictions to explicit unrestricted shell grants", () => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText: "echo $()" }).kind).toBe("approve-once");
+  });
 
   it.each(["echo ok 'unclosed #", 'echo ok "unclosed #', "echo ok ${value:- #", "echo ok $(printf value"])("rejects unclosed contexts instead of approving a partial parse: %s", fullCommandText => {
     expect(splitOnPipelineOperators(fullCommandText)).toEqual([]);
