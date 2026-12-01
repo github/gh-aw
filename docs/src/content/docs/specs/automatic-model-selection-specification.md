@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.5.0\
+**Version**: 1.6.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -476,6 +476,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.6.0 (Draft)
+
+- **Added**: On qualifying non-routed Claude main launches, an omitted model uses the authored default alias without a selector call (§5.2). Compiler and launcher tests cover override precedence, catalogue refresh and reuse, and automatic selection when no authored default is present.
 
 ### Version 1.5.0 (Draft)
 
