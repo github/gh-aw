@@ -227,6 +227,25 @@ describe("Copilot native session collection", () => {
     expect(fs.lstatSync(path.join(state, "session-state", id, "linked.jsonl"), { throwIfNoEntry: false })).toBeUndefined();
   });
 
+  it("escapes control characters and percent signs in skipped entry names", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const source = path.join(directory, "sandbox/agent/session-state", id);
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(source, "events.jsonl"), "current events");
+    fs.symlinkSync(path.join(directory, "secret.txt"), path.join(source, "a\n::error::x\r\t\x1b%0A\x7f"));
+    const state = path.join(directory, "state");
+    fs.mkdirSync(state);
+    fs.writeFileSync(path.join(state, "capture-offset.json"), JSON.stringify({ id, bytes: 0, runId: "100", runAttempt: "1" }));
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    captureCopilotSessions({ env: { GH_AW_TMP_DIR: directory, GH_AW_DURABLE_SESSION_DIR: state, GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1" }, home: path.join(directory, "home") });
+
+    const message = write.mock.calls.map(([chunk]) => String(chunk)).find(chunk => chunk.includes("Skipping symlinked"));
+    expect(message).toContain("Skipping symlinked Copilot session entry: a?::error::x???%250A?");
+    expect(message.trimEnd()).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(message).not.toMatch(/^::error::/m);
+  });
+
   it("reports when no native session was produced", () => {
     const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     captureCopilotSessions({ env: { GH_AW_TMP_DIR: directory, GH_AW_DURABLE_SESSION_DIR: path.join(directory, "state") }, home: directory });
