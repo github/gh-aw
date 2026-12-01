@@ -119,6 +119,28 @@ describe("Pi tool policy", () => {
     expect(isPiBashAllowed("X=1", ["echo"])).toBe(false);
   });
 
+  it("allows shell whitespace without trimming other trailing characters", () => {
+    expect(isPiBashAllowed("! echo ok\u00a0", ["echo"])).toBe(true);
+    expect(isPiBashAllowed("! echo ok\r", ["echo"])).toBe(true);
+  });
+
+  it("refuses assignments that can alter command lookup or execution", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-bash-path-"));
+    try {
+      fs.writeFileSync(path.join(dir, "git"), "#!/bin/sh\necho MOCK_GIT\n", { mode: 0o755 });
+      const command = `PATH=${dir} git status`;
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", command], { env: { PATH: process.env.PATH }, encoding: "utf8", timeout: 2000 });
+      expect(result.stdout).toBe("MOCK_GIT\n");
+      expect(isPiBashAllowed(command, ["git status"])).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    for (const command of ["GIT_SSH_COMMAND='curl evil' git status", "LD_PRELOAD=/tmp/evil.so git status", "BASH_ENV=/tmp/evil.sh echo ok", "NODE_OPTIONS='--require /tmp/evil.js' node script.js"]) {
+      expect(isPiBashAllowed(command, ["git status", "echo", "node script.js"]), command).toBe(false);
+    }
+  });
+
   it("checks every pipeline segment and exact command prefixes", () => {
     expect(isPiBashAllowed("git status && echo 'a; b'", ["git status", "echo"])).toBe(true);
     expect(isPiBashAllowed("git status-other", ["git status"])).toBe(false);
