@@ -91,6 +91,19 @@ func readScannerArgs(t *testing.T, path string) []string {
 }
 
 func TestLocalContainerScanners(t *testing.T) {
+	t.Setenv(localScannerTrustEnv, "true")
+	t.Run("explicit trust required", func(t *testing.T) {
+		dir := t.TempDir()
+		path := installContainerScanner(t, dir, "syft", minSyftVersion, "", "", 0)
+		path, err := filepath.EvalSymlinks(path)
+		require.NoError(t, err)
+		t.Setenv("PATH", dir)
+		t.Setenv(localScannerTrustEnv, "")
+		require.Empty(t, localScannerPath(context.Background(), "syft"))
+
+		t.Setenv(localScannerTrustEnv, "true")
+		require.Equal(t, path, localScannerPath(context.Background(), "syft"))
+	})
 	t.Run("grype", func(t *testing.T) {
 		dir := t.TempDir()
 		argsFile := filepath.Join(dir, "args")
@@ -193,6 +206,7 @@ func TestLocalContainerScanners(t *testing.T) {
 }
 
 func TestLocalGrypeRejectsHostSettings(t *testing.T) {
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "args")
 	t.Setenv("PATH", dir)

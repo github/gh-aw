@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -39,6 +40,7 @@ func TestLocalScannerPathVersionSelection(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+	t.Setenv(localScannerTrustEnv, "true")
 	for _, tt := range []struct {
 		name, version string
 		want          bool
@@ -81,6 +83,42 @@ func TestLocalScannerPathVersionSelection(t *testing.T) {
 	}
 }
 
+func TestLocalScannerVersionFailureDoesNotLogOutput(t *testing.T) {
+	const helperEnv = "GH_AW_TEST_SCANNER_LOG_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		localScannerPath(context.Background(), "zizmor")
+		return
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("test scanner uses a POSIX shell")
+	}
+
+	dir := t.TempDir()
+	scanner := filepath.Join(dir, "zizmor")
+	if err := os.WriteFile(scanner, []byte("#!/bin/sh\nprintf '%s\\n' 'secret-output-sentinel' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestLocalScannerVersionFailureDoesNotLogOutput$")
+	cmd.Env = append(os.Environ(),
+		helperEnv+"=1",
+		"PATH="+dir,
+		"DEBUG=cli:scanner_local",
+		"DEBUG_COLORS=0",
+		localScannerTrustEnv+"=true",
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("scanner log helper failed: %v\n%s", err, output)
+	}
+	if strings.Contains(string(output), "secret-output-sentinel") {
+		t.Fatalf("scanner output leaked into logs: %s", output)
+	}
+	if !strings.Contains(string(output), "version check failed") {
+		t.Fatalf("expected scanner failure metadata in logs, got: %s", output)
+	}
+}
+
 func TestLocalScannerMinimumVersionsMatchDockerImages(t *testing.T) {
 	if !strings.Contains(ZizmorImage, ":"+minZizmorVersion+"@") {
 		t.Fatalf("zizmor minimum %s does not match pinned image", minZizmorVersion)
@@ -108,6 +146,7 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	zizmor := installTestScanner(t, dir, "zizmor", "zizmor 1.33.1")
 	poutine := installTestScanner(t, dir, "poutine", "poutine 1.1.6")
@@ -167,6 +206,7 @@ func TestPrepareDockerImagesUsesLocalScanners(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	installTestScanner(t, dir, "zizmor", "zizmor 1.33.1")
 	installTestScanner(t, dir, "poutine", "poutine 1.1.6")
@@ -208,6 +248,7 @@ func TestLocalActionlintCommandAndDockerFallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := actionlintTestDir(t)
 	actionlint := installTestScanner(t, dir, "actionlint", "1.7.12")
 	docker := installTestScanner(t, dir, "docker", "docker")
@@ -254,6 +295,7 @@ func TestLocalActionlintVersion(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	installTestScanner(t, dir, "actionlint", "1.7.12\ninstalled by building from source")
 	t.Setenv("PATH", dir)

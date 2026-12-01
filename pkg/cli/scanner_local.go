@@ -17,6 +17,8 @@ import (
 var scannerLocalLog = logger.New("cli:scanner_local")
 
 const (
+	localScannerTrustEnv = "GH_AW_TRUST_LOCAL_SCANNERS"
+
 	minZizmorVersion     = "1.33.1"
 	minPoutineVersion    = "1.1.6"
 	minActionlintVersion = "1.7.12"
@@ -28,9 +30,14 @@ const (
 var scannerVersionPattern = regexp.MustCompile(`(?i)\bv?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9a-z.-]+)?\b`)
 var anchoreVersionPattern = regexp.MustCompile(`(?im)^[ \t]*version:[ \t]*v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9a-z.-]+)?[ \t\r]*$`)
 
-// localScannerPath returns a compatible local scanner, or empty when Docker
-// should be used instead. An unrecognized version is not assumed compatible.
+// localScannerPath returns a compatible local scanner only when the host
+// explicitly trusts local scanners, or empty when Docker should be used instead.
+// An unrecognized version is not assumed compatible.
 func localScannerPath(ctx context.Context, name string) string {
+	if os.Getenv(localScannerTrustEnv) != "true" {
+		return ""
+	}
+
 	var minimum string
 	switch name {
 	case "zizmor":
@@ -62,9 +69,9 @@ func localScannerPath(ctx context.Context, name string) string {
 	case "syft", "grype", "grant":
 		versionArgs = []string{"version"}
 	}
-	output, err := exec.CommandContext(versionCtx, path, versionArgs...).CombinedOutput() //nolint:execcommandoutputerrdiscard // Failed version output is logged below.
+	output, err := exec.CommandContext(versionCtx, path, versionArgs...).CombinedOutput() //nolint:execcommandoutputerrdiscard // Output is parsed below when the command succeeds.
 	if err != nil {
-		scannerLocalLog.Printf("Local %s version check failed: %v; output: %s", name, err, bytes.TrimSpace(output))
+		scannerLocalLog.Printf("Local %s version check failed: %v", name, err)
 		return ""
 	}
 	versionOutput := string(bytes.TrimSpace(output))
