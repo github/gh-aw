@@ -27,7 +27,7 @@ class ModelAliasResolutionError extends Error {
   /**
    * @param {string} configuredModel
    * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} [reason]
-   * @param {{ provider?: string, reflectData?: any }} [options] The Copilot integration sentence appears only
+   * @param {{ provider?: string, reflectData?: any, rejectedSelection?: boolean }} [options] The Copilot integration sentence appears only
    *   when the provider is Copilot or unknown.
    */
   constructor(configuredModel, reason = "catalog_unavailable", options = {}) {
@@ -49,6 +49,7 @@ class ModelAliasResolutionError extends Error {
     this.reason = reason;
     this.provider = provider || undefined;
     this.reflectData = options.reflectData;
+    this.rejectedSelection = Boolean(options.rejectedSelection);
   }
 }
 
