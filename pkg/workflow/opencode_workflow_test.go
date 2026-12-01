@@ -3,8 +3,15 @@
 package workflow
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,4 +104,153 @@ func TestOpenCodeSampleProviderExecution(t *testing.T) {
 			assert.NotContains(t, def.Behaviors.HarnessScript, "172.30.0.30")
 		})
 	}
+}
+
+func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
+	def := loadOpenCodeSample(t)
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+
+	shadowedAuto := BuiltinModelAliases()
+	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
+
+	data := &WorkflowData{
+		Name:          "OpenCode Tier Selector",
+		Model:         "copilot/auto",
+		EngineConfig:  &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
+		ModelMappings: shadowedAuto,
+	}
+	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	execStep := strings.Join(steps[len(steps)-1], "\n")
+	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
+	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
+
+	compiler := NewCompiler()
+	artifacts := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
+	assert.Contains(t, artifacts, "/tmp/gh-aw/agent/model-resolution.json")
+}
+
+func TestOpenCodeHarnessTierSelectorUnifiedSession(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("OpenCode harness fixture invokes an executable script without a shell")
+	}
+	var receivedReq map[string]any
+	var callCount atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callCount.Add(1)
+		_ = json.NewDecoder(r.Body).Decode(&receivedReq)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":           "selected",
+			"provider":         "copilot",
+			"wire_model":       "claude-sonnet-5.5",
+			"endpoint":         "/chat/completions",
+			"effort":           "medium",
+			"tier":             "standard",
+			"selection_source": "tier_fallback",
+		})
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	actionsDir, err := filepath.Abs("../../actions/setup/js")
+	require.NoError(t, err)
+	writeShim := func(name string) {
+		target, err := json.Marshal(filepath.Join(actionsDir, name))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("module.exports = require("+string(target)+");\n"), 0o600))
+	}
+	writeShim("process_runner.cjs")
+	writeShim("parse_opencode_log.cjs")
+	writeShim("awf_model_routing.cjs")
+	reflectTarget, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
+	require.NoError(t, err)
+	reflectStub := "module.exports = { ...require(" + string(reflectTarget) + `),
+fetchAWFReflect: async () => JSON.parse(process.env.GH_AW_OPENCODE_TEST_REFLECT || "{}") };`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflectStub), 0o600))
+
+	harnessPath := filepath.Join(dir, "opencode_harness.cjs")
+	require.NoError(t, os.WriteFile(harnessPath, []byte(loadOpenCodeSample(t).Behaviors.HarnessScript), 0o600))
+	promptPath := filepath.Join(dir, "prompt.md")
+	require.NoError(t, os.WriteFile(promptPath, []byte("test prompt"), 0o600))
+	capturePath := filepath.Join(dir, "captured.json")
+	fakeCLI := filepath.Join(dir, "fake_opencode.cjs")
+	require.NoError(t, os.WriteFile(fakeCLI, []byte(`#!/usr/bin/env node
+const fs = require("fs");
+const args = process.argv.slice(2);
+if (args[0] === "session" && args[1] === "export") {
+  process.stdout.write(JSON.stringify({ info: { id: "ses" }, messages: [{ type: "assistant", id: "m1", finish: "stop", time: { completed: 1000 } }] }));
+  process.exit(0);
+}
+fs.writeFileSync(process.env.GH_AW_TEST_CAPTURE, JSON.stringify({ args, config: JSON.parse(process.env.OPENCODE_CONFIG_CONTENT) }));
+process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", part: { id: "p1", messageID: "m1", reason: "stop" } }) + "\n");
+`), 0o700))
+
+	reflectJSON, err := json.Marshal(map[string]any{
+		"ok": true,
+		"reflectData": map[string]any{
+			"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+			"endpoints": []any{
+				map[string]any{"provider": "copilot", "configured": true, "models_url": "http://127.0.0.1:43123/v1/models"},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	cmd := exec.Command("node", harnessPath, fakeCLI, "run", "--standalone")
+	cmd.Env = append(os.Environ(),
+		"AWF_REFLECT_ENABLED=1",
+		"GH_AW_TMP_DIR="+dir,
+		"GH_AW_PROMPT="+promptPath,
+		"GH_AW_TEST_CAPTURE="+capturePath,
+		"GH_AW_OPENCODE_TEST_REFLECT="+string(reflectJSON),
+		"OPENCODE_MODEL=copilot/auto",
+		"GH_AW_OPENCODE_MODELS=fast, helper",
+		"GH_AW_LLM_PROVIDER=github",
+		"GITHUB_WORKSPACE="+dir,
+		"GH_AW_ENGINE_CWD="+dir,
+	)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	require.Equal(t, int32(1), callCount.Load())
+	assert.Equal(t, "copilot", receivedReq["provider"])
+	assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
+
+	capturedBytes, err := os.ReadFile(capturePath)
+	require.NoError(t, err)
+	var captured struct {
+		Args   []string       `json:"args"`
+		Config map[string]any `json:"config"`
+	}
+	require.NoError(t, json.Unmarshal(capturedBytes, &captured))
+	assert.Equal(t, "awf-proxy/claude-sonnet-5.5", captured.Config["model"])
+	assert.Equal(t, []string{"run", "--standalone", "--model", "awf-proxy/claude-sonnet-5.5"}, captured.Args)
+	providers := captured.Config["providers"].(map[string]any)
+	awfProxy := providers["awf-proxy"].(map[string]any)
+	assert.Equal(t, "@opencode/ai/providers/openai-compatible", awfProxy["package"])
+	assert.Equal(t, map[string]any{
+		"claude-sonnet-5.5": map[string]any{
+			"name":     "claude-sonnet-5.5",
+			"modelID":  "claude-sonnet-5.5",
+			"package":  "@opencode/ai/providers/openai-compatible",
+			"settings": map[string]any{"reasoningEffort": "medium"},
+		},
+		"fast":   map[string]any{"name": "fast"},
+		"helper": map[string]any{"name": "helper"},
+	}, awfProxy["models"])
+
+	resolutionRecords := collectUnifiedSessionModelResolution(t, dir, "opencode")
+	require.Len(t, resolutionRecords, 1)
+	assert.Equal(t, map[string]any{
+		"engine":           "opencode",
+		"role":             "main",
+		"configured_model": "copilot/auto",
+		"resolved_model":   "claude-sonnet-5.5",
+		"provider":         "copilot",
+		"status":           "resolved",
+		"cause":            nil,
+		"effort":           "medium",
+		"tier":             "standard",
+		"selection_source": "tier_fallback",
+	}, resolutionRecords[0])
 }

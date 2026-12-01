@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -486,17 +488,20 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 
 	require.Nil(t, modelRoutingEngineEndpointsForWorkflow("custom", nil))
 	require.True(t, engineUsesDeclarativeTierSelector("aider"))
-	for _, nonDeclarative := range []string{"copilot", "claude", "codex", "pi", "opencode", "custom"} {
+	require.True(t, engineUsesDeclarativeTierSelector("opencode"))
+	for _, nonDeclarative := range []string{"copilot", "claude", "codex", "pi", "goose", "custom"} {
 		require.False(t, engineUsesDeclarativeTierSelector(nonDeclarative), "engine %q must not opt into declarative tier selector", nonDeclarative)
 	}
-	// Opting Aider into the non-routed tier selector must not enable router classification.
-	aiderRouted := routedPolicyWorkflowData("aider", "", nil, nil, nil)
-	require.ErrorContains(t, validateModelRouting(aiderRouted, "aider"), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
-	aiderDefault := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "aider", LLMProvider: LLMProviderGitHub},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	// Opting declarative engines into the non-routed tier selector must not enable router classification.
+	for _, declarative := range []string{"aider", "opencode"} {
+		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
+		require.ErrorContains(t, validateModelRouting(routed, declarative), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
+		defaults := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(defaults))
 	}
-	require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(aiderDefault))
 }
 
 func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
@@ -546,4 +551,38 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEfforts(tc.data), "efforts")
 		})
 	}
+}
+
+func collectUnifiedSessionModelResolution(t *testing.T, rootDir, engine string) []map[string]any {
+	t.Helper()
+	actionsDir, err := filepath.Abs("../../actions/setup/js")
+	require.NoError(t, err)
+	script := `
+const fs = require("fs");
+const path = require("path");
+const { writeUnifiedSession } = require(process.argv[1]);
+const rootDir = process.argv[2];
+const engine = process.argv[3];
+const outFile = path.join(rootDir, "usage", "aw_session.jsonl");
+const result = writeUnifiedSession({ rootDir, engine, outputPath: outFile });
+if (!Array.isArray(result)) throw new Error("writeUnifiedSession failed: " + JSON.stringify(result));
+process.stdout.write(fs.readFileSync(outFile, "utf8"));
+`
+	cmd := exec.Command("node", "-e", script, filepath.Join(actionsDir, "unified_session.cjs"), rootDir, engine)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	var records []map[string]any
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		var event map[string]any
+		require.NoError(t, json.Unmarshal([]byte(line), &event))
+		if event["type"] == "model.resolution" {
+			data, ok := event["data"].(map[string]any)
+			require.True(t, ok)
+			records = append(records, data)
+		}
+	}
+	return records
 }
