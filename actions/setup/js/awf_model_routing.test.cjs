@@ -566,18 +566,26 @@ describe("AWF POST /select-model tier selector core", () => {
       });
       expect(shadowed).toEqual({ status: "skipped" });
 
-      await expect(
-        selectSubagentModelFromAWF({
-          engine: "codex",
-          role: "reviewer",
-          configuredModel: "copilot/auto",
-          provider: "openai",
-          reflectData,
-          env,
-        })
-      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
-      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([{ engine: "codex", role: "reviewer", configured_model: "copilot/auto", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" }]);
-      fs.unlinkSync(recordPath);
+      for (const [configuredModel, provider, expectedProvider] of [
+        ["copilot/auto", "openai", "copilot"],
+        ["openai/auto", "copilot", "openai"],
+        ["anthropic/auto", "openai", "anthropic"],
+      ]) {
+        await expect(
+          selectSubagentModelFromAWF({
+            engine: "codex",
+            role: "reviewer",
+            configuredModel,
+            provider,
+            reflectData,
+            env,
+          })
+        ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
+        expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+          { engine: "codex", role: "reviewer", configured_model: configuredModel, resolved_model: null, provider: expectedProvider, status: "failed", cause: "model_unavailable" },
+        ]);
+        fs.unlinkSync(recordPath);
+      }
 
       const handle = await selectSubagentModelFromAWF({
         engine: "codex",

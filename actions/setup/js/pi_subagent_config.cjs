@@ -189,10 +189,6 @@ async function preparePiSubagents(options) {
     const requested = agent.declaredModel || parentModel;
     const { base, params } = splitModelIdentifier(requested);
     if (!base || /[\s*$[\]]/.test(base)) throw new Error(`Pi sub-agent "${agent.name}" model must be a literal model or alias`);
-    const slash = base.indexOf("/");
-    // Restrict resolution to the parent's provisioned provider, never another credential route.
-    if (slash >= 0 && aliasProvider(base.slice(0, slash)) !== scopedProvider) throw new Error(`Pi sub-agent "${agent.name}" model "${requested}" uses a different provider than ${provider}`);
-
     if (agent.declaredModel && !catalogDisabled) {
       let selected;
       try {
@@ -232,6 +228,10 @@ async function preparePiSubagents(options) {
         continue;
       }
     }
+
+    const slash = base.indexOf("/");
+    // Restrict resolution to the parent's provisioned provider, never another credential route.
+    if (slash >= 0 && aliasProvider(base.slice(0, slash)) !== scopedProvider) throw new Error(`Pi sub-agent "${agent.name}" model "${requested}" uses a different provider than ${provider}`);
 
     let resolution;
     try {

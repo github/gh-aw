@@ -3,16 +3,7 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, normalizeReflectProviderName } = require("./awf_reflect.cjs");
-const {
-  canonicalModelProvider,
-  globMatch,
-  hasAuthoredDefaultAlias,
-  isModelCatalogDisabled,
-  loadBuiltinModelAliases,
-  ModelAliasResolutionError,
-  recordModelResolution,
-  splitModelIdentifier,
-} = require("./resolve_model_alias.cjs");
+const { canonicalModelProvider, globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
 
@@ -845,30 +836,42 @@ async function selectSubagentModelFromAWF(options) {
     return { status: "skipped" };
   }
   const engineProvider = canonicalSelectorProvider(options.provider);
-  const auto = parseAutomaticModelSelector(options.configuredModel, {
+  const rawConfigured = String(options.configuredModel || "").trim();
+  const auto = parseAutomaticModelSelector(rawConfigured, {
     aliasMap: options.aliasMap,
     engineProvider,
     allowEmpty: false,
   });
-  if (!auto) {
-    return { status: "skipped" };
+  let mismatchedProvider = auto && auto.providerPrefix && auto.providerPrefix !== engineProvider ? auto.providerPrefix : "";
+  if (!auto && rawConfigured && !isAutoAliasShadowed(options.aliasMap)) {
+    const { base } = splitModelIdentifier(rawConfigured);
+    const slash = base.indexOf("/");
+    const prefix = slash > 0 ? base.slice(0, slash).trim().toLowerCase() : "";
+    const id = (slash > 0 ? base.slice(slash + 1) : base).trim().toLowerCase();
+    const parsedProvider = prefix ? canonicalSelectorProvider(prefix) : "";
+    if (id === "auto" && ["copilot", "openai", "anthropic"].includes(parsedProvider) && parsedProvider !== engineProvider) {
+      mismatchedProvider = parsedProvider;
+    }
   }
-  if (auto.providerPrefix && auto.providerPrefix !== engineProvider) {
+  if (mismatchedProvider) {
     recordModelResolution(
       {
         engine: options.engine,
         role: options.role,
-        configured_model: auto.configuredModel,
+        configured_model: rawConfigured,
         resolved_model: null,
-        provider: canonicalModelProvider(auto.providerPrefix) || null,
+        provider: canonicalModelProvider(mismatchedProvider) || null,
         status: "failed",
         cause: "model_unavailable",
       },
       env
     );
-    const failure = new ModelAliasResolutionError(auto.configuredModel, "model_unavailable", { provider: auto.providerPrefix });
-    failure.message = `${failure.message} Sub-agent model '${auto.configuredModel}' names provider '${auto.providerPrefix}', but ${options.engine} is provisioned for '${engineProvider}'.`;
+    const failure = new ModelAliasResolutionError(rawConfigured, "model_unavailable", { provider: mismatchedProvider });
+    failure.message = `${failure.message} Sub-agent model '${rawConfigured}' names provider '${mismatchedProvider}', but ${options.engine} is provisioned for '${engineProvider}'.`;
     throw failure;
+  }
+  if (!auto) {
+    return { status: "skipped" };
   }
 
   /** @type {Partial<Parameters<typeof selectModelFromAWF>[0]>} */

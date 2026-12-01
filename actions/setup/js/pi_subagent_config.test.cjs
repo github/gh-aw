@@ -346,6 +346,25 @@ describe("Pi sub-agent model resolution", () => {
           selection_source: "tier_fallback",
         },
       ]);
+
+      frontmatter.model = "anthropic/auto";
+      const mismatchFetch = vi.fn();
+      await expect(prepare({ catalog: undefined, reflectData: selectorReflect, fetchSelectModel: mismatchFetch })).rejects.toMatchObject({
+        name: "ModelAliasResolutionError",
+        reason: "model_unavailable",
+      });
+      expect(mismatchFetch).not.toHaveBeenCalled();
+      expect(JSON.parse(fs.readFileSync(path.join(dir, "agent/model-resolution.json"), "utf8"))).toEqual([
+        {
+          engine: "pi",
+          role: "reader",
+          configured_model: "anthropic/auto",
+          resolved_model: null,
+          provider: "anthropic",
+          status: "failed",
+          cause: "model_unavailable",
+        },
+      ]);
     });
   });
 
