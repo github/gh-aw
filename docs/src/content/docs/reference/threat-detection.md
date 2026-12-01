@@ -479,24 +479,14 @@ safe-outputs:
 
 Detection still runs, `continue-on-error` behavior is unchanged, and results remain available in GitHub Actions diagnostics and logs.
 
-For a diagnostic-only workflow, disable the other issue reporters as well. In particular, `report-failed-jobs` and detection tracking issues are enabled by default, independently of `report-failure-as-issue`:
+For a diagnostic-only conclusion job, disable all issue reporting at once:
 
 ```aw wrap
 safe-outputs:
-  create-issue: false
-  report-failed-jobs: false
-  report-failure-as-issue: false
-  report-missing-tool: false
-  report-missing-data: false
-  report-incomplete:
-    create-issue: false
-  noop:
-    report-as-issue: false
-  threat-detection:
-    report-as-issue: false
+  report-issues: false
 ```
 
-Recompile the workflow and check `jobs.conclusion.permissions` in the generated `.lock.yml`. The compiler omits `issues: write` when no remaining feature or explicit job permission requires it. The conclusion job still uses `actions: read` to collect job timing data.
+This overrides the individual conclusion reporting settings without disabling detection. Issue-backed work queue workers, steering, issue-writing status comments or reaction cleanup, and explicit `jobs.conclusion.permissions` requesting `issues: write` are incompatible and cause compilation errors. Other safe-output jobs retain their own permissions. The conclusion job still uses `actions: read` to collect job timing data.
 
 ## Supply Chain Protection (Protected Files)
 

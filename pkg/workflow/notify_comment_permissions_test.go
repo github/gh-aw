@@ -80,6 +80,7 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 		if worker {
 			data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
 		}
+
 		permissions := computeConclusionJobPermissions(data)
 		level, ok := permissions.Get(PermissionIdToken)
 		require.True(t, ok)
@@ -94,8 +95,39 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 				},
 			},
 		}
+
 		level, ok = computeConclusionJobPermissions(data).Get(PermissionIdToken)
 		require.True(t, ok)
 		require.Equal(t, PermissionWrite, level)
+	}
+}
+
+func TestConclusionIssueReportingCompatibility(t *testing.T) {
+	disabled := false
+	enabled := true
+	tests := []struct {
+		name string
+		data WorkflowData
+		want string
+	}{
+		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
+		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}}}, "work queue"},
+		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}, ""},
+		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", StatusComment: &enabled}, "status comments"},
+		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", AIReaction: "eyes", ReactionRemoveOnComplete: true}, "reaction cleanup"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.data.SafeOutputs.ReportIssues = &disabled
+			err := validateConclusionIssueReporting(&tt.data)
+			if tt.want == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.want)
+				require.ErrorContains(t, err, "report-issues: false")
+			}
+			tt.data.SafeOutputs.ReportIssues = &enabled
+			require.NoError(t, validateConclusionIssueReporting(&tt.data))
+		})
 	}
 }

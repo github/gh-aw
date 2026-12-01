@@ -32,7 +32,11 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 		notifyCommentLog.Printf("Skipping job: no safe-outputs configured")
 		return nil, nil // No safe-outputs configured, no need for conclusion job
 	}
+	if err := validateConclusionIssueReporting(data); err != nil {
+		return nil, err
+	}
 	data = c.dryRunConclusionData(data)
+	data = withoutConclusionIssueReporting(data)
 	steps, err := c.buildConclusionJobSteps(data, mainJobName, safeOutputJobNames)
 	if err != nil {
 		return nil, err
@@ -67,6 +71,66 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 		Outputs:     buildConclusionJobOutputs(data),
 		Env:         c.addIssueLabelEnv(buildConclusionMemorySaveEnv(data)),
 	}, nil
+}
+
+func conclusionIssueReportingDisabled(data *WorkflowData) bool {
+	return data.SafeOutputs != nil && data.SafeOutputs.ReportIssues != nil && !*data.SafeOutputs.ReportIssues
+}
+
+func validateConclusionIssueReporting(data *WorkflowData) error {
+	if !conclusionIssueReportingDisabled(data) {
+		return nil
+	}
+	if isSteeringIssueEnabled(data) {
+		return fmt.Errorf("safe-outputs.report-issues: false is incompatible with safe-outputs.steer; disable steering or enable issue reporting")
+	}
+	if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
+		return fmt.Errorf("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
+	}
+	if reactionCleanupEnabled(data) {
+		perms := NewPermissions()
+		addReactionCleanupPermissions(data, perms)
+		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
+			return fmt.Errorf("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
+		}
+	}
+	if data.StatusComment != nil && *data.StatusComment {
+		ctx := newActivationBuildContext(data, false, "", "")
+		ctx.hasReaction = false
+		perms := NewPermissions()
+		addActivationAppInteractionPermissions(perms, ctx)
+		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
+			return fmt.Errorf("safe-outputs.report-issues: false is incompatible with status comments requiring issues: write; disable status comments or enable issue reporting")
+		}
+	}
+	return nil
+}
+
+func withoutConclusionIssueReporting(data *WorkflowData) *WorkflowData {
+	if !conclusionIssueReportingDisabled(data) {
+		return data
+	}
+	result := *data
+	outputs := *data.SafeOutputs
+	disabled := TemplatableBool("false")
+	outputs.ReportFailureAsIssue = &disabled
+	outputs.ReportFailedJobs = &disabled
+	outputs.MissingTool = disableConclusionIssueCreation(outputs.MissingTool)
+	outputs.ReportIncomplete = disableConclusionIssueCreation(outputs.ReportIncomplete)
+	if outputs.NoOp != nil {
+		noop := *outputs.NoOp
+		value := "false"
+		noop.ReportAsIssue = &value
+		outputs.NoOp = &noop
+	}
+	if outputs.ThreatDetection != nil {
+		detection := *outputs.ThreatDetection
+		value := false
+		detection.ReportAsIssue = &value
+		outputs.ThreatDetection = &detection
+	}
+	result.SafeOutputs = &outputs
+	return &result
 }
 
 // buildConclusionJobSteps assembles the ordered step list for the conclusion job: setup and
@@ -182,6 +246,7 @@ func configuredUsageSafeJobNames(data *WorkflowData) []string {
 // job: safe-outputs permissions plus its stable OIDC capability,
 // session job-duration collection, and any issue-creating conclusion mechanism.
 func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
+	data = withoutConclusionIssueReporting(data)
 	conclusionPerms := ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addReactionCleanupJobPermissions(data, conclusionPerms)
 	// Session job-duration collection is always enabled, independently of failure
@@ -207,6 +272,9 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
 		addReactionCleanupJobPermissions(data, conclusionPerms)
+		if conclusionIssueReportingDisabled(data) {
+			delete(conclusionPerms.permissions, PermissionIssues)
+		}
 		return conclusionPerms
 	}
 	conclusionPerms.Set(PermissionIdToken, PermissionWrite)
@@ -234,6 +302,11 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 		}
 		if isSteeringIssueEnabled(data) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
+		}
+	}
+	if conclusionIssueReportingDisabled(data) {
+		if level, ok := conclusionPerms.Get(PermissionIssues); ok && level == PermissionWrite {
+			delete(conclusionPerms.permissions, PermissionIssues)
 		}
 	}
 	return conclusionPerms

@@ -2045,6 +2045,10 @@ jobs:
       - run: echo "Created issue ${{ needs.run-agent.outputs.created_issue_number }}"
 ```
 
+### Conclusion Issue Reporting (`report-issues:`)
+
+Set `safe-outputs.report-issues: false` to disable issue reporting and `issues: write` in the conclusion job, overriding the individual reporting settings. Threat detection remains enabled. Features that require conclusion issue writes, including steering and issue-backed work queue workers, must be disabled or compilation fails. Other safe-output jobs retain their own permissions.
+
 ### Failure Issue Reporting (`report-failure-as-issue:`)
 
 Controls whether workflow failures are reported as GitHub issues (default: `true`).
