@@ -33,8 +33,6 @@ require("./shim.cjs");
 
 const fs = require("fs");
 const { createHash } = require("crypto");
-const http = require("http");
-const https = require("https");
 
 const MAX_RETRIES = 3;
 const DEFERRABLE_SERVER = "awf-enclave";
@@ -115,28 +113,14 @@ async function postJSON(url, headers, payload, timeoutSeconds) {
   try {
     const target = new URL(url);
     if (target.protocol !== "http:" && target.protocol !== "https:") throw new Error("Unsupported protocol");
-    const transport = target.protocol === "https:" ? https : http;
-    return await new Promise((resolve, reject) => {
-      const request = transport.request(
-        target,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...headers },
-          signal: AbortSignal.timeout(timeoutSeconds * 1000),
-        },
-        response => {
-          let body = "";
-          response.setEncoding("utf8");
-          response.on("data", chunk => {
-            body += chunk;
-          });
-          response.on("error", reject);
-          response.on("end", () => resolve({ status: String(response.statusCode), headers: response.headers, body }));
-        }
-      );
-      request.on("error", reject);
-      request.end(payload);
+    const response = await fetch(target, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: payload,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutSeconds * 1000),
     });
+    return { status: String(response.status), headers: Object.fromEntries(response.headers), body: await response.text() };
   } catch (error) {
     return { status: "000", headers: null, body: "", error };
   }

@@ -159,11 +159,10 @@ describe("check_mcp_servers.cjs", () => {
     expect(output()).toContain("github: connected");
   });
 
-  it("probes a gateway on a browser-forbidden port", async () => {
-    mock = await startMockServer("test-key", 6000);
-    const file = writeConfig({ mcpServers: { github: { url: mock.url("github"), headers: { Authorization: "test-key" } } } });
-    expect(await run(file)).toBe(0);
-    expect(mock.requests.map(r => r.method)).toEqual(["ping", "initialize", "tools/list"]);
+  it("reports failure for a browser-forbidden port rejected by fetch", async () => {
+    const file = writeConfig({ mcpServers: { github: { url: "http://127.0.0.1:6000/mcp/github", headers: { Authorization: "test-key" } } } });
+    expect(await run(file)).toBe(1);
+    expect(output()).toContain('Last error: "Ping failed: HTTP 000"');
   });
 
   it("does not follow redirects or send credentials to their target", async () => {
