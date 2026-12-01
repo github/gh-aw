@@ -26,12 +26,19 @@ func TestBundledThreatDetectionRoundTrip(t *testing.T) {
 			runner := filepath.Join(root, "shared temp")
 			actions := filepath.Join(runner, "gh-aw/actions")
 			require.NoError(t, os.MkdirAll(actions, 0755))
-			files, err := filepath.Glob(filepath.Join(setup, "js/threat_*"))
+			files, err := filepath.Glob(filepath.Join(setup, "js/*.cjs"))
 			require.NoError(t, err)
-			for _, file := range append(files, filepath.Join(setup, "js/detect_threats.cjs"), filepath.Join(setup, "js/actions_secret_masking.cjs"), filepath.Join(setup, "js/otlp_header_helpers.cjs")) {
+			jsonFiles, err := filepath.Glob(filepath.Join(setup, "js/*.json"))
+			require.NoError(t, err)
+			files = append(files, jsonFiles...)
+			for _, file := range files {
+				name := filepath.Base(file)
+				if strings.HasSuffix(name, ".test.cjs") || name == "package.json" || name == "package-lock.json" {
+					continue
+				}
 				data, err := os.ReadFile(file)
 				require.NoError(t, err)
-				writeConclusionInput(t, filepath.Join(actions, filepath.Base(file)), string(data))
+				writeConclusionInput(t, filepath.Join(actions, name), string(data))
 			}
 			// This harness receives exactly the launch argv and permission/eligibility
 			// environment that the compiler-selected harness would see inside AWF.
