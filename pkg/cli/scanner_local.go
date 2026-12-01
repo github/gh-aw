@@ -34,7 +34,7 @@ var anchoreVersionPattern = regexp.MustCompile(`(?im)^[ \t]*version:[ \t]*v?[0-9
 // explicitly trusts local scanners, or empty when Docker should be used instead.
 // An unrecognized version is not assumed compatible.
 func localScannerPath(ctx context.Context, name string) string {
-	if os.Getenv(localScannerTrustEnv) != "true" {
+	if os.Getenv(localScannerTrustEnv) != "true" { //nolint:osgetenvlibrary // This host-only opt-in controls execution of local binaries.
 		return ""
 	}
 
