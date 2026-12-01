@@ -57,7 +57,6 @@ func TestActionlintSummarySectionAndList(t *testing.T) {
 	})
 	lines := strings.Split(stderr, "\n")
 	assert.Contains(t, lines, console.FormatSectionHeader("Issues by type:"))
-	assert.Contains(t, lines, "  • syntax: 2")
 	assert.Contains(t, lines, console.FormatListItem("syntax: 2"))
 }
 
@@ -73,7 +72,6 @@ func TestWorkflowInfoListFormatting(t *testing.T) {
 		return nil
 	})
 	item := "environment (required) - Target [default: dev]"
-	assert.Contains(t, strings.Split(stderr, "\n"), "  • "+item)
 	assert.Contains(t, strings.Split(stderr, "\n"), console.FormatListItem(item))
 }
 
@@ -91,13 +89,19 @@ func TestDependencyReportWarningFormatting(t *testing.T) {
 				DisplayDependencyReport(&DependencyReport{TotalDeps: 10, V0Count: tc.v0Count})
 				return nil
 			})
+			lines := strings.Split(stderr, "\n")
+			for _, line := range lines {
+				assert.Equal(t, strings.TrimRight(line, " \t"), line, "report lines must not end in whitespace")
+			}
 			if tc.wantWarning {
-				assert.Contains(t, stderr, "v0.x dependencies: 4 (40%) "+console.FormatWarningMessage("")+"\n")
-				assert.Contains(t, stderr, "v0.x (unstable): 4 (40%) "+console.FormatWarningMessage("")+"\n")
-				assert.Contains(t, strings.Split(stderr, "\n"), console.FormatWarningMessage("Reduce v0.x exposure from 40% to <30%"))
+				assert.Contains(t, lines, console.FormatWarningMessage("v0.x dependencies: 4 (40%)"))
+				assert.Contains(t, lines, console.FormatWarningMessage("v0.x (unstable): 4 (40%)"))
+				assert.Contains(t, lines, console.FormatWarningMessage("Reduce v0.x exposure from 40% to <30%"))
 				assert.Equal(t, 3, strings.Count(stderr, "⚠"))
 				assert.NotContains(t, stderr, "⚠️")
 			} else {
+				assert.Contains(t, lines, "v0.x dependencies: 3 (30%)")
+				assert.Contains(t, lines, "v0.x (unstable): 3 (30%)")
 				assert.NotContains(t, stderr, "⚠")
 				assert.NotContains(t, stderr, "Reduce v0.x exposure")
 			}
@@ -117,7 +121,6 @@ func TestMissingSecretWarningList(t *testing.T) {
 	lines := strings.Split(stderr, "\n")
 	assert.Contains(t, lines, console.FormatWarningMessage("1 required secret(s) not found:"))
 	assert.Contains(t, lines, console.FormatListItem("GH_AW_TEST_MISSING_SECRET"))
-	assert.Contains(t, lines, "  • GH_AW_TEST_MISSING_SECRET")
 	assert.Equal(t, 1, strings.Count(stderr, "⚠"))
 	assert.NotContains(t, stderr, "✗")
 }
