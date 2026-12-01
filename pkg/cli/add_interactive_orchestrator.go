@@ -350,7 +350,7 @@ func (c *AddInteractiveConfig) determineFilesToAdd() (workflowFiles []string, in
 	addInteractiveLog.Printf("Determined %d workflow file(s) to add", len(workflowFiles))
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow files ready to add:"))
 	for _, f := range workflowFiles {
-		fmt.Fprintln(os.Stderr, console.FormatListItem(".github/workflows/"+f))
+		fmt.Fprintln(os.Stderr, console.FormatListItem(logsWorkflowsPathSegment+f))
 	}
 
 	return workflowFiles, initFiles, nil
