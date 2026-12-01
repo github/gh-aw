@@ -59,13 +59,10 @@ func writeLocalGrypeConfig(configFile string) (string, error) {
 		return "", fmt.Errorf("create local grype policy: %w", err)
 	}
 	if _, err := file.Write(content); err != nil {
-		file.Close()
-		os.Remove(file.Name())
-		return "", fmt.Errorf("write local grype policy: %w", err)
+		return "", fmt.Errorf("write local grype policy: %w", errors.Join(err, file.Close(), os.Remove(file.Name())))
 	}
 	if err := file.Close(); err != nil {
-		os.Remove(file.Name())
-		return "", fmt.Errorf("close local grype policy: %w", err)
+		return "", fmt.Errorf("close local grype policy: %w", errors.Join(err, os.Remove(file.Name())))
 	}
 	return file.Name(), nil
 }
