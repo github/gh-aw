@@ -8,7 +8,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
+const { canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./provider_names.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
 
 /** Runner-written record of configured and resolved models, relative to /tmp/gh-aw. */

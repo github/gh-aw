@@ -25,6 +25,7 @@ const { withRetry, sleep } = require("./error_recovery.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { AWF_REFLECT_OUTPUT_PATH } = require("./awf_reflect_paths.cjs");
 const { qualifyModelForMultiProvider, isCopilotProviderName } = require("./copilot_sdk_multi_provider.cjs");
+const { REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./provider_names.cjs");
 
 function parseReflectTimeoutMs(value) {
   const rawValue = String(value || "").trim();
@@ -90,20 +91,6 @@ const GEMINI_MODEL_NAME_PREFIX = "models/";
  * }} ReflectData
  */
 
-const REFLECT_PROVIDER_ALIASES = Object.freeze({
-  // Keep GitHub/OpenAI/Anthropic aliases aligned with pkg/workflow/llm_provider.go (llmProviderAliases).
-  github: new Set(["github", "copilot", "github-copilot", "github_models"]),
-  openai: new Set(["openai", "codex"]),
-  anthropic: new Set(["anthropic"]),
-  gemini: new Set(["gemini", "google"]),
-});
-
-// Model and selector code calls GitHub Copilot "copilot"; REFLECT_PROVIDER_ALIASES keeps
-// the "github" key for workflow harnesses that index by GH_AW_LLM_PROVIDER.
-const CANONICAL_PROVIDER_BY_REFLECT_KEY = Object.freeze({
-  github: "copilot",
-});
-
 const DEFAULT_API_PROXY_HOST_BRIDGE = "host.docker.internal";
 
 /**
@@ -150,59 +137,6 @@ function rewriteAPIProxyURLForHostBridge(url, env = process.env, readFileSync = 
 // All lines are prefixed with "[awf-reflect]" for easy grepping in combined logs.
 // prettier-ignore
 const DEFAULT_REFLECT_LOGGER = /** @type {(msg: string) => void} */ (msg => process.stderr.write(`[awf-reflect] ${new Date().toISOString()} ${msg}\n`));
-
-/**
- * Normalize provider IDs used in reflect/provider resolution.
- *
- * @param {unknown} provider
- * @param {string} [fallback]
- * @returns {string}
- */
-function normalizeReflectProviderName(provider, fallback = "") {
-  const normalized = String(provider || "")
-    .toLowerCase()
-    .trim();
-  return normalized || fallback;
-}
-
-/**
- * Find the /reflect alias entry containing a normalized provider name, or null when unknown.
- *
- * @param {string} normalized
- * @returns {[string, Set<string>] | null}
- */
-function findReflectProviderEntry(normalized) {
-  if (!normalized) return null;
-  for (const entry of Object.entries(REFLECT_PROVIDER_ALIASES)) {
-    if (entry[1].has(normalized)) return entry;
-  }
-  return null;
-}
-
-/**
- * Normalize a provider name into the canonical provider ID used for model and selector work
- * ("copilot", "openai", "anthropic", "gemini", or the lower-cased trimmed raw name).
- *
- * @param {unknown} provider
- * @param {string} [fallback]
- * @returns {string}
- */
-function canonicalProviderName(provider, fallback = "") {
-  const normalized = normalizeReflectProviderName(provider) || normalizeReflectProviderName(fallback);
-  if (!normalized) return "";
-  const match = findReflectProviderEntry(normalized);
-  return match ? CANONICAL_PROVIDER_BY_REFLECT_KEY[match[0]] || match[0] : normalized;
-}
-
-/**
- * Return the /reflect alias set for any spelling of a known provider, or null when unknown.
- *
- * @param {unknown} provider
- * @returns {Set<string> | null}
- */
-function reflectProviderAliases(provider) {
-  return findReflectProviderEntry(normalizeReflectProviderName(provider))?.[1] || null;
-}
 
 /**
  * Extract model IDs from a provider API response body.
