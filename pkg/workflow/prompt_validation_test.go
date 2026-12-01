@@ -32,6 +32,15 @@ func TestSafeOutputsCLIPromptChecksToolAvailability(t *testing.T) {
 	}
 }
 
+func TestSafeOutputsCLIOnlyPromptForbidsSafeoutputsToolCalls(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "actions", "setup", "md", safeOutputsCLIOnlyTransportPromptFile))
+	require.NoError(t, err)
+	content := string(data)
+	assert.Contains(t, content, "`safeoutputs` is a shell executable, not a callable tool or function")
+	assert.Contains(t, content, "never call a tool named `safeoutputs`")
+	assert.Contains(t, content, "run it with the bash tool")
+}
+
 func TestSteeringCLIPromptConstrainsFeedback(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "actions", "setup", "md", safeOutputsSteeringIssueCLIFile))
 	require.NoError(t, err)
