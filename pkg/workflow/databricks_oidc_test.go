@@ -31,6 +31,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 		{"empty port", func(d *WorkflowData) { d.EngineConfig.Auth.DatabricksHost += ":" }, "HTTPS workspace origin"},
 		{"wrong engine", func(d *WorkflowData) { d.EngineConfig.ID = "codex" }, "requires claude"},
 		{"disabled firewall", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Enabled = false }, "firewall"},
+		{"missing base", func(d *WorkflowData) { delete(d.EngineConfig.Env, "ANTHROPIC_BASE_URL") }, "ANTHROPIC_BASE_URL"},
 		{"mismatched base", func(d *WorkflowData) {
 			d.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "https://other.example.com/ai-gateway/anthropic"
 		}, "same HTTPS origin"},
@@ -38,7 +39,10 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 		{"explicit default port", func(d *WorkflowData) {
 			d.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "https://workspace.example.com:443/ai-gateway/anthropic"
 		}, ""},
-		{"dynamic base", func(d *WorkflowData) { d.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "${{ vars.BASE_URL }}" }, ""},
+		{"dynamic base without path", func(d *WorkflowData) { d.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "${{ vars.BASE_URL }}" }, "literal gateway path"},
+		{"dynamic base with path", func(d *WorkflowData) {
+			d.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "${{ vars.BASE_URL }}/ai-gateway/anthropic"
+		}, ""},
 		{"dynamic host", func(d *WorkflowData) { d.EngineConfig.Auth.DatabricksHost = "${{ vars.HOST }}" }, ""},
 		{"old firewall", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "v0.29.20" }, "v0.29.21"},
 		{"old proxy", func(d *WorkflowData) {
@@ -137,4 +141,19 @@ Inspect the repository.
 	assert.Contains(t, lock, "AWF_AUTH_DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}")
 	assert.Contains(t, lock, "AWF_AUTH_OIDC_AUDIENCE: ${{ vars.DATABRICKS_ACCOUNT_ID }}")
 	assert.NotContains(t, lock, "Validate ANTHROPIC_API_KEY secret")
+
+	source, err := os.ReadFile(file)
+	require.NoError(t, err)
+	secretSource := strings.ReplaceAll(string(source), "databricks-host: https://workspace.example.com", "databricks-host: ${{ secrets.DATABRICKS_HOST }}")
+	secretSource = strings.ReplaceAll(secretSource, "vars.DATABRICKS_CLIENT_ID", "secrets.DATABRICKS_CLIENT_ID")
+	secretSource = strings.ReplaceAll(secretSource, "vars.DATABRICKS_ACCOUNT_ID", "secrets.DATABRICKS_ACCOUNT_ID")
+	secretFile := filepath.Join(workflows, "databricks-secrets.md")
+	require.NoError(t, os.WriteFile(secretFile, []byte(secretSource), 0o644))
+	require.NoError(t, NewCompiler().CompileWorkflow(secretFile))
+	secretLock, err := os.ReadFile(filepath.Join(workflows, "databricks-secrets.lock.yml"))
+	require.NoError(t, err)
+	for _, key := range []string{"AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE"} {
+		assert.Contains(t, string(secretLock), key+": ${{ secrets.")
+		assert.Contains(t, string(secretLock), "--exclude-env "+key)
+	}
 }

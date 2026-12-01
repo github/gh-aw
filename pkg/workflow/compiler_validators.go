@@ -861,13 +861,19 @@ func validateDatabricksOIDC(data *WorkflowData) error {
 	if !isFirewallEnabled(data) {
 		return errors.New("engine.auth with provider=databricks requires the firewall to be enabled")
 	}
+	base := data.EngineConfig.Env["ANTHROPIC_BASE_URL"]
+	if strings.TrimSpace(base) == "" {
+		return errors.New("engine.auth with provider=databricks requires engine.env.ANTHROPIC_BASE_URL")
+	}
+	if strings.Contains(base, "${{") && extractAPIBasePath(data, "ANTHROPIC_BASE_URL") == "" {
+		return errors.New("engine.env.ANTHROPIC_BASE_URL must include a literal gateway path when using an expression")
+	}
 	if !strings.Contains(auth.DatabricksHost, "${{") {
 		host, err := parseDatabricksHTTPSURL(auth.DatabricksHost)
 		if err != nil || host.Path != "" || host.RawQuery != "" || host.ForceQuery || host.Fragment != "" || strings.Contains(auth.DatabricksHost, "#") {
 			return errors.New("engine.auth.databricks-host must be an HTTPS workspace origin without credentials, path, query, or fragment")
 		}
-		base := data.EngineConfig.Env["ANTHROPIC_BASE_URL"]
-		if base != "" && !strings.Contains(base, "${{") {
+		if !strings.Contains(base, "${{") {
 			target, err := parseDatabricksHTTPSURL(base)
 			if err != nil || !strings.EqualFold(host.Hostname(), target.Hostname()) || httpsPort(host) != httpsPort(target) {
 				return errors.New("engine.env.ANTHROPIC_BASE_URL must have the same HTTPS origin as engine.auth.databricks-host")
