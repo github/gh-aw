@@ -81,17 +81,14 @@ const { applyModelFallback, normalizeClaudeModel, resolveModelWithFallback } = r
 const { buildCatalogFromReflect, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const {
-  resolveAWFModelRoutingSelection,
+  resolveFixedEndpointAWFModelRouting,
   mapAWFRoutingEffort,
   recordAWFModelRoutingOutcome,
-  getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
-  resolveAWFRoutingProvider,
   canUseAWFMainModelSelector,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
-const CLAUDE_ROUTING_POLICY = getAWFModelRoutingPolicy("claude");
 const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
@@ -353,15 +350,11 @@ function stripContinueArgs(args) {
  * engine's resolved GH_AW_LLM_PROVIDER.
  * @param {any} reflectData
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {(message: string) => void} [logger]
  * @returns {{selection: any, effort: string|null, error: string|null}}
  */
-function resolveClaudeModelRouting(reflectData, env = process.env) {
-  const routingProvider = resolveAWFRoutingProvider("claude", env.GH_AW_LLM_PROVIDER);
-  const result = routingProvider
-    ? routingProvider === "github"
-      ? resolveAWFModelRoutingSelection(reflectData, true, CLAUDE_ROUTING_POLICY.endpoints, CLAUDE_ROUTING_POLICY.allowEndpointOverride)
-      : resolveAWFModelRoutingSelection(reflectData, true, CLAUDE_ROUTING_POLICY.endpoints, CLAUDE_ROUTING_POLICY.allowEndpointOverride, routingProvider)
-    : { selection: null, error: `AWF model routing is not supported for Claude on provider ${env.GH_AW_LLM_PROVIDER}` };
+function resolveClaudeModelRouting(reflectData, env = process.env, logger = log) {
+  const result = resolveFixedEndpointAWFModelRouting({ engine: "Claude", reflectData, env, logger });
   if (result.error || !result.selection) {
     const error = result.error || "AWF model routing selection is missing";
     recordAWFModelRoutingOutcome(
@@ -407,7 +400,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   const childEnv = { ...env };
   applyClaudeRuntimeTimeouts(childEnv);
   if (env.GH_AW_MODEL_ROUTING === "1") {
-    const result = resolveClaudeModelRouting(reflectData, env);
+    const result = resolveClaudeModelRouting(reflectData, env, logger);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Claude`);
     childEnv.ANTHROPIC_MODEL = result.selection.wire_model;
     delete childEnv.GH_AW_MODEL_FALLBACK;
