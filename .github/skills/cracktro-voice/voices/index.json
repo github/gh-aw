@@ -1,0 +1,10 @@
+{
+  "host": {
+    "design": "6d1b9ce4926e",
+    "sha": "f9832a7af06a83c04c76fc4155d445418a55febe17cc493d323c9110b532ae38"
+  },
+  "builder": {
+    "design": "5ad81e4d34c0",
+    "sha": "145900606f044256bc7d57bdcdb9631629ff49cbf87ef6de45afc6d6708081ce"
+  }
+}

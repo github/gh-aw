@@ -34,7 +34,7 @@ They are roles, not people: never name them, give them a gender in text, or tie 
 | Setting | Value | Why |
 |---|---|---|
 | Engine | Qwen3-TTS 1.7B Base (`qwen-tts`), float32, 24 kHz, fixed seed | Open model (Apache-2.0) that runs locally; voice cloning with in-context prosody sounds far less robotic than Kokoro-82M. |
-| Voices | `voices/host.flac` / `voices/builder.flac` with their `refText` | Fully synthetic reference clips designed once with Qwen3-TTS VoiceDesign from each persona's `description` (`designSeed`), then committed so every rebuild clones the same voice. Contrasting pitch: a male interviewer (about 115 Hz) and a female expert (about 185 Hz). |
+| Voices | `voices/host.flac` / `voices/builder.flac` with their `refText` | Fully synthetic reference clips generated with Qwen3-TTS VoiceDesign from each persona's `description` and `designSeed`, then committed so every rebuild clones the same voice. To change a voice, edit its `description` and run `build`: the clip is regenerated automatically (see SKILL.md). Contrasting pitch: a male interviewer (about 115 Hz) and a female expert (about 185 Hz). |
 | Pace | the reference clips' natural pace, about 0.37 s per word | Creator-video pace: brisk but clear. Change it by redesigning a reference clip, not by time-stretching. |
 | Guard | `secondsPerWord` 0.2–0.7, up to `attempts` seeds | Rejects truncated or rambling takes from the autoregressive model. |
 | Pauses | lead 0.15 s, turn 0.35 s, tail 0.4 s | Natural hand-offs; the tail is a beat before the kiosk moves on. |

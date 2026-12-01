@@ -4,9 +4,10 @@
   python voice.py synth JOBS.json [--threads N] [--device cpu|mps|cuda]
       Clone each persona from its committed reference clip and write every job's mono float32 samples to
       <cache>/<key>.f32. voice.mjs writes JOBS.json; run `voice.mjs build`, not this command.
-  python voice.py design PERSONA [--seeds 1,2,3,4] [--out DIR] [--threads N] [--device ...]
-      Audition new reference voices: render the persona's refText from its text description with
-      Qwen3-TTS VoiceDesign, one WAV per seed, and print each take's median pitch.
+  python voice.py design PERSONA [--seeds 1,2,3,4] [--out DIR] [--format wav|flac] [--threads N] [--device ...]
+      Render the persona's refText from its voice.json description with Qwen3-TTS VoiceDesign, one file per
+      seed (<out>/<persona>-<seed>.<format>), and print each take's median pitch. voice.mjs calls this to
+      audition (`voice.mjs voices --seeds`) and to regenerate voices/<persona>.flac from its designSeed.
 """
 import argparse
 import json
@@ -95,8 +96,8 @@ def design(args):
     for seed in (int(s) for s in args.seeds.split(",")):
         torch.manual_seed(seed)
         wavs, rate = model.generate_voice_design(text=persona["refText"], language=engine["language"], instruct=persona["description"])
-        out = os.path.join(args.out, f"{persona['id']}-{seed}.wav")
-        sf.write(out, wavs[0], rate)
+        out = os.path.join(args.out, f"{persona['id']}-{seed}.{args.format}")
+        sf.write(out, wavs[0], rate, subtype="PCM_16")
         f0, _, _ = librosa.pyin(librosa.resample(np.asarray(wavs[0], dtype=np.float32), orig_sr=rate, target_sr=16000), fmin=60, fmax=400, sr=16000)
         print(f"{out}\tmedian F0 {np.nanmedian(f0):.0f} Hz", flush=True)
     return 0
@@ -111,6 +112,7 @@ def main():
     d.add_argument("persona")
     d.add_argument("--seeds", default="1,2,3,4")
     d.add_argument("--out", default=os.path.join(os.environ.get("TMPDIR", "/tmp"), "cracktro-voice-design"))
+    d.add_argument("--format", choices=("wav", "flac"), default="wav")
     for p in (s, d):
         p.add_argument("--threads", type=int, default=0)
         p.add_argument("--device", default="cpu")

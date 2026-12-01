@@ -7,11 +7,14 @@
 // Run from the repository root:
 //   node .github/skills/cracktro-voice/voice.mjs check              # dependency-free sync report; exit 1 when stale
 //   node .github/skills/cracktro-voice/voice.mjs build [--force] [--slides a,b] [--jobs N] [--threads N] [--device D] [--python PATH] [--deps DIR] [--cache DIR] [--ffmpeg PATH]
-// build runs the Qwen3-TTS worker voice.py in a Python venv and needs ffmpeg-static (see SKILL.md for setup);
+//   node .github/skills/cracktro-voice/voice.mjs voices [--personas a,b] [--force] [--seeds 1,2,3,4 [--out DIR]] [--threads N] [--device D] [--python PATH]
+// build first regenerates any persona reference clip (voices/<id>.flac) whose voice.json description, refText or
+// designSeed changed (voices regenerates only those; --seeds only auditions candidates), then the stale slides.
+// Both run the Qwen3-TTS worker voice.py in a Python venv; build also needs ffmpeg-static (see SKILL.md for setup);
 // synthesized caption turns are cached in --cache.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -27,18 +30,41 @@ const { loadSlides, captionHash } = await import(pathToFileURL(join(ROOT, "docs/
 
 const CONFIG_TEXT = readFileSync(CONFIG_FILE, "utf8");
 const CONFIG = JSON.parse(CONFIG_TEXT);
+const VOICES_INDEX = join(dirname(CONFIG_FILE), "voices/index.json");
+const sha256 = buf => createHash("sha256").update(buf).digest("hex");
 // Persona reference clips define the cloned voices, so their bytes are part of every clip's identity.
-const REFS = Object.fromEntries(
-  CONFIG.personas.map(p => {
-    const file = join(dirname(CONFIG_FILE), p.ref);
-    return [p.id, { file, sha: existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "missing" }];
-  })
-);
-// Any change to voices, reference clips, timing, encoding or lexicon invalidates every slide file.
-const FINGERPRINT = createHash("sha256")
-  .update(JSON.stringify([CONFIG, Object.values(REFS).map(r => r.sha)]))
-  .digest("hex")
-  .slice(0, 12);
+// They are regenerated (never hand-edited) from the persona's design inputs; voices/index.json records which.
+let REFS, FINGERPRINT;
+function loadRefs() {
+  REFS = Object.fromEntries(
+    CONFIG.personas.map(p => {
+      const file = join(dirname(CONFIG_FILE), p.ref);
+      return [p.id, { file, sha: existsSync(file) ? sha256(readFileSync(file)) : "missing" }];
+    })
+  );
+  // Any change to voices, reference clips, timing, encoding or lexicon invalidates every slide file.
+  FINGERPRINT = sha256(JSON.stringify([CONFIG, Object.values(REFS).map(r => r.sha)])).slice(0, 12);
+}
+loadRefs();
+
+// Everything that determines a persona's designed reference clip.
+const designKey = p => {
+  const { runtime, designModel, dtype, language } = CONFIG.engine;
+  return sha256(JSON.stringify([runtime, designModel, dtype, language, p.description, p.refText, p.designSeed])).slice(0, 12);
+};
+const readVoicesIndex = () => (existsSync(VOICES_INDEX) ? JSON.parse(readFileSync(VOICES_INDEX, "utf8")) : {});
+
+// Personas whose reference clip is missing, or no longer matches its description, refText, designSeed or design model.
+export function staleVoices() {
+  const index = readVoicesIndex();
+  return CONFIG.personas.flatMap(p => {
+    const e = index[p.id];
+    if (REFS[p.id].sha === "missing") return [[p, `${p.ref}: missing`]];
+    if (!e || e.design !== designKey(p)) return [[p, `${p.ref}: description, refText, designSeed or design model changed since it was designed`]];
+    if (e.sha !== REFS[p.id].sha) return [[p, `${p.ref}: file differs from the designed clip`]];
+    return [];
+  });
+}
 
 export const voiceFile = id => join(VOICE_DIR, `${id}.webm`);
 
@@ -51,7 +77,7 @@ export function readTable(file = TABLE) {
 
 // Sync report: slides missing or stale in the table, entries for removed slides, missing or orphan files.
 export function check(slides = loadSlides(), table = readTable()) {
-  const problems = [];
+  const problems = staleVoices().map(([, why]) => `${why}: regenerate it`);
   if (table.config !== FINGERPRINT) problems.push(`voice.json changed (table ${table.config || "none"}, config ${FINGERPRINT}): rebuild every slide`);
   const ids = new Set(slides.map(s => s.id));
   for (const s of slides) {
@@ -159,7 +185,49 @@ async function synthesize(o, slides) {
 
 const readClip = (o, text, p) => new Float32Array(new Uint8Array(readFileSync(clipFile(o, text, p))).buffer);
 
+function runDesign(o, p, seeds, out, format) {
+  const args = [fileURLToPath(new URL("./voice.py", import.meta.url)), "design", p.id, `--seeds=${seeds}`, `--out=${out}`, `--format=${format}`, `--device=${o.device}`];
+  if (o.threads) args.push(`--threads=${o.threads}`);
+  const r = spawnSync(o.python, args, { stdio: "inherit" });
+  if (r.error) throw new Error(`cannot run ${o.python} (set --python to the Qwen3-TTS venv python): ${r.error.message}`);
+  if (r.status) throw new Error(`voice.py design ${p.id} exited ${r.status}`);
+}
+
+// Regenerate reference clips from voice.json: stale personas by default, or the --personas list with --force.
+// With --seeds, only audition: render one candidate per seed under --out and leave voices/ untouched.
+function voices(o) {
+  const want = o.personas ? new Set(o.personas.split(",").map(id => id.trim())) : null;
+  const unknown = want ? [...want].filter(id => !CONFIG.personas.some(p => p.id === id)) : [];
+  if (unknown.length) throw new Error(`unknown personas: ${unknown.join(", ")}`);
+  if (o.seeds) {
+    for (const p of CONFIG.personas) if (!want || want.has(p.id)) runDesign(o, p, o.seeds, resolve(o.out), "wav");
+    console.log(`auditions in ${resolve(o.out)}; set the chosen designSeed in voice.json, then run build`);
+    return 0;
+  }
+  const todo = o.force ? CONFIG.personas.filter(p => !want || want.has(p.id)) : staleVoices().map(([p]) => p).filter(p => !want || want.has(p.id));
+  if (!todo.length) return 0;
+  const tmp = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "cracktro-voice-design-"));
+  try {
+    const index = readVoicesIndex();
+    for (const p of todo) {
+      console.log(`designing ${p.ref} from its description (seed ${p.designSeed})`);
+      runDesign(o, p, String(p.designSeed), tmp, "flac");
+      const file = join(dirname(CONFIG_FILE), p.ref);
+      mkdirSync(dirname(file), { recursive: true });
+      renameSync(join(tmp, `${p.id}-${p.designSeed}.flac`), file);
+      index[p.id] = { design: designKey(p), sha: sha256(readFileSync(file)) };
+    }
+    const ordered = Object.fromEntries(CONFIG.personas.filter(p => index[p.id]).map(p => [p.id, index[p.id]]));
+    writeFileSync(VOICES_INDEX, `${JSON.stringify(ordered, null, 2)}\n`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  loadRefs();
+  return 0;
+}
+
 async function build(o) {
+  voices({ ...o, seeds: undefined, force: false, personas: undefined });
   const slides = loadSlides();
   const old = readTable();
   // A slide is current when the config, its caption hash and its file are unchanged.
@@ -240,6 +308,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       jobs: { type: "string", default: String(Math.max(1, Math.min(3, Math.floor(availableParallelism() / 6)))) },
       threads: { type: "string" },
       slides: { type: "string" },
+      personas: { type: "string" },
+      seeds: { type: "string" },
+      out: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "cracktro-voice-design") },
     },
   });
   const cmd = positionals[0] || "check";
@@ -250,7 +321,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(problems.length ? `${problems.length} voice problems; run: node .github/skills/cracktro-voice/voice.mjs build` : "voice track in sync");
     process.exitCode = problems.length ? 1 : 0;
   } else if (cmd === "build") process.exitCode = await build(o);
-  else throw new Error(`unknown command ${cmd}: use check or build`);
+  else if (cmd === "voices") process.exitCode = voices(o);
+  else throw new Error(`unknown command ${cmd}: use check, build or voices`);
   } catch (e) {
     console.error(e.stack || e);
     process.exit(1);
