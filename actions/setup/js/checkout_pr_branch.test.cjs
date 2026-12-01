@@ -16,6 +16,7 @@ describe("checkout_pr_branch.cjs", () => {
     mockCore = {
       info: vi.fn(),
       warning: vi.fn(),
+      debug: vi.fn(),
       error: vi.fn(),
       setFailed: vi.fn(),
       setOutput: vi.fn(),
@@ -228,6 +229,19 @@ If the pull request is still open, verify that:
       }
       if (module === "./check_permissions_utils.cjs") {
         return require("./check_permissions_utils.cjs");
+      }
+      if (module === "./error_recovery.cjs") {
+        const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
+        return {
+          withRetry,
+          RATE_LIMIT_RETRY_CONFIG: {
+            ...RATE_LIMIT_RETRY_CONFIG,
+            initialDelayMs: 0,
+            maxDelayMs: 0,
+            jitterMs: 0,
+            sleep: async () => {},
+          },
+        };
       }
       throw new Error(`Module ${module} not mocked in test`);
     };
@@ -1239,6 +1253,8 @@ If the pull request is still open, verify that:
         { name: "issue comment", eventType: "issue_comment", trusted: true },
         { name: "review comment", eventType: "pull_request_review_comment", trusted: true },
         { name: "review", eventType: "pull_request_review", trusted: true },
+        { name: "transient PR lookup", trusted: true, retryFailure: "pr" },
+        { name: "transient author lookup", trusted: true, retryFailure: "author" },
         { name: "unlisted bot", allowList: "another-app", skipLookup: true },
         { name: "mismatched author", login: "other[bot]" },
         { name: "human author", type: "User" },
@@ -1286,9 +1302,15 @@ If the pull request is still open, verify that:
             base: { repo: { id: 42, full_name: "test-owner/test-repo" } },
           },
         });
+        if (testCase.retryFailure === "pr") {
+          mockGithub.rest.pulls.get.mockRejectedValueOnce(Object.assign(new Error("Service unavailable"), { status: 503 }));
+        }
         const getComment = vi.fn().mockResolvedValue({
           data: { user: { login, type }, ...(eventType === "issue_comment" ? { issue_url: `${repoUrl}/issues/${targetNumber}` } : { pull_request_url: `${repoUrl}/pulls/${targetNumber}` }) },
         });
+        if (testCase.retryFailure === "author") {
+          getComment.mockRejectedValueOnce(Object.assign(new Error("Service unavailable"), { status: 503 }));
+        }
         if (testCase.unavailable) {
           getComment.mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
         }
@@ -1307,6 +1329,13 @@ If the pull request is still open, verify that:
           expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalled();
           expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());
           expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
+          if (testCase.retryFailure === "pr") {
+            expect(mockGithub.rest.pulls.get).toHaveBeenCalledTimes(3);
+            expect(mockGithub.rest.pulls.get).toHaveBeenNthCalledWith(1, expect.objectContaining({ pull_number: 123 }));
+            expect(mockGithub.rest.pulls.get).toHaveBeenNthCalledWith(2, expect.objectContaining({ pull_number: 123 }));
+          } else if (testCase.retryFailure === "author") {
+            expect(getComment).toHaveBeenCalledTimes(2);
+          }
         } else if (testCase.collaboratorTrusted) {
           expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith(expect.objectContaining({ username: "my-app" }));
           expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());

@@ -37,6 +37,7 @@ const { redactAndBoundDiagnostics } = require("./diagnostic_sanitization.cjs");
 const { renderTemplateFromFile, getPromptPath } = require("./messages_core.cjs");
 const { detectForkPR } = require("./pr_helpers.cjs");
 const { parseAllowedBots, isAllowedBot, canonicalizeBotIdentifier } = require("./check_permissions_utils.cjs");
+const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { ERR_API, ERR_PERMISSION } = require("./error_codes.cjs");
 const TRUSTED_CHECKOUT_PERMISSIONS = ["write", "maintain", "admin"];
 const TRUSTED_BOT_PR_ACTIONS = ["opened", "synchronize", "ready_for_review", "reopened"];
@@ -354,6 +355,28 @@ function parsePositiveInteger(value) {
 }
 
 /**
+ * Read the HTTP status from an API error or a withRetry-wrapped API error.
+ * @param {unknown} error
+ * @returns {number | "unknown"}
+ */
+function getApiErrorStatus(error) {
+  let apiError = error;
+  while (apiError && typeof apiError === "object") {
+    if ("status" in apiError && typeof apiError.status === "number") {
+      return apiError.status;
+    }
+    if ("originalError" in apiError) {
+      apiError = apiError.originalError;
+    } else if ("cause" in apiError) {
+      apiError = apiError.cause;
+    } else {
+      break;
+    }
+  }
+  return "unknown";
+}
+
+/**
  * Verify the routed comment or review belongs to this PR and to the bot.
  * The repository-scoped comment endpoints do not bind the ID to a PR.
  * @param {string} eventType
@@ -364,11 +387,16 @@ function parsePositiveInteger(value) {
 async function isCentralizedBotAuthor(eventType, commentId, pullRequest, actor) {
   const repo = context.repo;
   const isIssueComment = eventType === "issue_comment";
-  const { data } = isIssueComment
-    ? await github.rest.issues.getComment({ ...repo, comment_id: commentId })
-    : eventType === "pull_request_review_comment"
-      ? await github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId })
-      : await github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId });
+  const { data } = await withRetry(
+    () =>
+      isIssueComment
+        ? github.rest.issues.getComment({ ...repo, comment_id: commentId })
+        : eventType === "pull_request_review_comment"
+          ? github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId })
+          : github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId }),
+    RATE_LIMIT_RETRY_CONFIG,
+    `verify centralized bot author for ${eventType} ID ${commentId}`
+  );
   const parentUrl = isIssueComment ? pullRequest.issue_url : pullRequest.url;
   const sourceParentUrl = "issue_url" in data ? data.issue_url : data.pull_request_url;
   return Boolean(parentUrl) && parentUrl === sourceParentUrl && data.user?.type === "Bot" && canonicalizeBotIdentifier(data.user.login) === canonicalizeBotIdentifier(actor);
@@ -438,19 +466,19 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
       Number.isSafeInteger(repositoryId) &&
       repositoryId > 0
     ) {
-      const details = await fetchPRDetails(pullRequest.number);
-      if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId) {
-        let verified = false;
-        try {
+      let details;
+      let verified = false;
+      try {
+        details = await withRetry(() => fetchPRDetails(pullRequest.number), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot PR #${pullRequest.number}`);
+        if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId) {
           verified = await isCentralizedBotAuthor(eventType, commentId, details.pullRequest, actor);
-        } catch (error) {
-          const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : "unknown";
-          core.warning(`Unable to verify centralized bot '${actor}' for ${eventType} ID ${commentId} (API status: ${status}); checking collaborator permission`);
         }
-        if (verified) {
-          core.info(`Runtime safety check passed for same-repository centralized command bot '${actor}'`);
-          return details;
-        }
+      } catch (error) {
+        core.warning(`Unable to verify centralized bot '${actor}' for ${eventType} ID ${commentId} (API status: ${getApiErrorStatus(error)}); checking collaborator permission`);
+      }
+      if (verified && details) {
+        core.info(`Runtime safety check passed for same-repository centralized command bot '${actor}'`);
+        return details;
       }
     }
   }
