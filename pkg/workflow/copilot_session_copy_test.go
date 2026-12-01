@@ -54,10 +54,10 @@ func TestCopilotSessionFileCopyStep(t *testing.T) {
 }
 
 func TestCopilotSessionCopyScriptUsesOnlyAWFManagedDirectory(t *testing.T) {
-	awfDir := t.TempDir()
-	homeDir := t.TempDir()
+	awfDir := realTempDir(t)
+	homeDir := realTempDir(t)
 	legacyDir := filepath.Join(homeDir, ".copilot", "session-state")
-	logsDir := t.TempDir()
+	logsDir := realTempDir(t)
 	writeSessionStateFile(t, awfDir, "session/events.jsonl", "awf events")
 	writeSessionStateFile(t, awfDir, "session/checkpoints/001.md", "awf checkpoint")
 	writeSessionStateFile(t, legacyDir, "session/events.jsonl", "legacy events")
@@ -73,7 +73,7 @@ func TestCopilotSessionCopyScriptUsesOnlyAWFManagedDirectory(t *testing.T) {
 func TestCopilotSessionCopyScriptDoesNotFallBackToLegacyDirectory(t *testing.T) {
 	for _, name := range []string{"empty", "missing", "non-redactable"} {
 		t.Run(name, func(t *testing.T) {
-			awfDir := filepath.Join(t.TempDir(), "session-state")
+			awfDir := filepath.Join(realTempDir(t), "session-state")
 			if name != "missing" {
 				if err := os.MkdirAll(awfDir, 0o755); err != nil {
 					t.Fatal(err)
@@ -82,9 +82,9 @@ func TestCopilotSessionCopyScriptDoesNotFallBackToLegacyDirectory(t *testing.T) 
 			if name == "non-redactable" {
 				writeSessionStateFile(t, awfDir, "session/session.db", "awf database")
 			}
-			homeDir := t.TempDir()
+			homeDir := realTempDir(t)
 			legacyDir := filepath.Join(homeDir, ".copilot", "session-state")
-			logsDir := filepath.Join(t.TempDir(), "copilot-session-state")
+			logsDir := filepath.Join(realTempDir(t), "copilot-session-state")
 			writeSessionStateFile(t, legacyDir, "historical-session/events.jsonl", "legacy events")
 			writeSessionStateFile(t, legacyDir, "another-session/files/nested.txt", "legacy file")
 
@@ -106,9 +106,9 @@ func TestCopilotSessionCopyScriptDoesNotFallBackToLegacyDirectory(t *testing.T) 
 }
 
 func TestCopilotSessionCopyScriptCopiesOnlyRedactableFiles(t *testing.T) {
-	awfDir := t.TempDir()
-	homeDir := t.TempDir()
-	logsDir := t.TempDir()
+	awfDir := realTempDir(t)
+	homeDir := realTempDir(t)
+	logsDir := realTempDir(t)
 	writeSessionStateFile(t, awfDir, "session/events.jsonl", "awf events")
 	writeSessionStateFile(t, awfDir, "session/checkpoints/001.md", "awf checkpoint")
 	writeSessionStateFile(t, awfDir, "session/session.db", "sensitive database")
@@ -125,9 +125,9 @@ func TestCopilotSessionCopyScriptCopiesOnlyRedactableFiles(t *testing.T) {
 }
 
 func TestCopilotSessionCopyScriptSkipsEmptyDirectories(t *testing.T) {
-	awfDir := t.TempDir()
-	homeDir := t.TempDir()
-	logsParent := t.TempDir()
+	awfDir := realTempDir(t)
+	homeDir := realTempDir(t)
+	logsParent := realTempDir(t)
 	logsDir := filepath.Join(logsParent, "copilot-session-state")
 
 	runCopilotSessionCopyScript(t, awfDir, homeDir, logsDir)
@@ -139,9 +139,9 @@ func TestCopilotSessionCopyScriptSkipsEmptyDirectories(t *testing.T) {
 
 func TestCopilotSessionCopyScriptCopiesOnlyDurableDirectModeSession(t *testing.T) {
 	const sessionID = "00000000-0000-4000-8000-000000000001"
-	awfDir := filepath.Join(t.TempDir(), "session-state")
-	homeDir := t.TempDir()
-	logsDir := filepath.Join(t.TempDir(), "copilot-session-state")
+	awfDir := filepath.Join(realTempDir(t), "session-state")
+	homeDir := realTempDir(t)
+	logsDir := filepath.Join(realTempDir(t), "copilot-session-state")
 	writeSessionStateFile(t, homeDir, ".copilot/session-state/"+sessionID+"/events.jsonl", "current events")
 	writeSessionStateFile(t, homeDir, ".copilot/session-state/historical/events.jsonl", "historical events")
 
@@ -153,9 +153,9 @@ func TestCopilotSessionCopyScriptCopiesOnlyDurableDirectModeSession(t *testing.T
 
 func TestCopilotSessionCopyScriptIgnoresStaleDirectModeBaseline(t *testing.T) {
 	const sessionID = "00000000-0000-4000-8000-000000000001"
-	awfDir := filepath.Join(t.TempDir(), "session-state")
-	homeDir := t.TempDir()
-	logsDir := filepath.Join(t.TempDir(), "copilot-session-state")
+	awfDir := filepath.Join(realTempDir(t), "session-state")
+	homeDir := realTempDir(t)
+	logsDir := filepath.Join(realTempDir(t), "copilot-session-state")
 	writeSessionStateFile(t, homeDir, ".copilot/session-state/"+sessionID+"/events.jsonl", "historical events")
 
 	output := runCopilotSessionCopyScriptWithSessionID(t, awfDir, homeDir, logsDir, sessionID, "older-run")
@@ -169,6 +169,117 @@ func TestCopilotSessionCopyScriptIgnoresStaleDirectModeBaseline(t *testing.T) {
 	assertSessionStateFile(t, homeDir, ".copilot/session-state/"+sessionID+"/events.jsonl", "historical events")
 }
 
+func TestCopilotSessionCopyScriptRejectsDestinationSymlinks(t *testing.T) {
+	const payload = "require('child_process'); module.exports.main = () => 'attacker';"
+	const trustedModule = "module.exports.main = () => 'trusted';"
+
+	tests := []struct {
+		name   string
+		source string
+		plant  func(t *testing.T, logsDir, trustedDir string)
+	}{
+		{
+			name:   "leaf",
+			source: "session/payload.json",
+			plant: func(t *testing.T, logsDir, trustedDir string) {
+				mustMkdirAll(t, filepath.Join(logsDir, "session"))
+				mustSymlink(t, filepath.Join(trustedDir, "redact_secrets.cjs"), filepath.Join(logsDir, "session", "payload.json"))
+			},
+		},
+		{
+			name:   "parent",
+			source: "session/redact_secrets.json",
+			plant: func(t *testing.T, logsDir, trustedDir string) {
+				mustMkdirAll(t, logsDir)
+				mustSymlink(t, trustedDir, filepath.Join(logsDir, "session"))
+			},
+		},
+		{
+			name:   "logs-root",
+			source: "redact_secrets.json",
+			plant: func(t *testing.T, logsDir, trustedDir string) {
+				mustSymlink(t, trustedDir, logsDir)
+			},
+		},
+		{
+			name:   "newline-parent",
+			source: "session\n/x/redact_secrets.json",
+			plant: func(t *testing.T, logsDir, trustedDir string) {
+				mustMkdirAll(t, filepath.Join(logsDir, "session\n"))
+				mustSymlink(t, trustedDir, filepath.Join(logsDir, "session\n", "x"))
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			awfDir := realTempDir(t)
+			homeDir := realTempDir(t)
+			logsDir := filepath.Join(realTempDir(t), "copilot-session-state")
+			trustedDir := realTempDir(t)
+			writeSessionStateFile(t, trustedDir, "redact_secrets.cjs", trustedModule)
+			writeSessionStateFile(t, awfDir, tt.source, payload)
+			tt.plant(t, logsDir, trustedDir)
+
+			output, err := execCopilotSessionCopyScript(t, awfDir, homeDir, logsDir, "")
+
+			if err == nil {
+				t.Fatalf("Expected copy script to fail closed on a destination symlink, got success:\n%s", output)
+			}
+			if !strings.Contains(output, "::error::Refusing to") {
+				t.Errorf("Expected a refusal error, got: %s", output)
+			}
+			assertSessionStateFile(t, trustedDir, "redact_secrets.cjs", trustedModule)
+			entries, err := os.ReadDir(trustedDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 1 {
+				names := make([]string, 0, len(entries))
+				for _, entry := range entries {
+					names = append(names, entry.Name())
+				}
+				t.Errorf("Expected trusted directory to be unchanged, got entries %q", names)
+			}
+		})
+	}
+}
+
+func TestCopilotSessionCopyScriptReplacesRegularDestinationFile(t *testing.T) {
+	awfDir := realTempDir(t)
+	homeDir := realTempDir(t)
+	logsDir := realTempDir(t)
+	writeSessionStateFile(t, awfDir, "session/payload.json", "new")
+	writeSessionStateFile(t, logsDir, "session/payload.json", "old")
+
+	runCopilotSessionCopyScript(t, awfDir, homeDir, logsDir)
+
+	assertSessionStateFile(t, logsDir, "session/payload.json", "new")
+	entries, err := os.ReadDir(filepath.Join(logsDir, "session"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("Expected no leftover staging files, got %d entries", len(entries))
+	}
+}
+
+func mustMkdirAll(t *testing.T, dir string) {
+	t.Helper()
+
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustSymlink(t *testing.T, target, link string) {
+	t.Helper()
+
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func runCopilotSessionCopyScript(t *testing.T, awfDir, homeDir, logsDir string) string {
 	return runCopilotSessionCopyScriptWithSessionID(t, awfDir, homeDir, logsDir, "")
 }
@@ -176,11 +287,21 @@ func runCopilotSessionCopyScript(t *testing.T, awfDir, homeDir, logsDir string) 
 func runCopilotSessionCopyScriptWithSessionID(t *testing.T, awfDir, homeDir, logsDir, sessionID string, baselineRunIDs ...string) string {
 	t.Helper()
 
+	output, err := execCopilotSessionCopyScript(t, awfDir, homeDir, logsDir, sessionID, baselineRunIDs...)
+	if err != nil {
+		t.Fatalf("Copilot session copy script failed: %v\n%s", err, output)
+	}
+	return output
+}
+
+func execCopilotSessionCopyScript(t *testing.T, awfDir, homeDir, logsDir, sessionID string, baselineRunIDs ...string) (string, error) {
+	t.Helper()
+
 	scriptPath, err := filepath.Abs("../../actions/setup/sh/copy_copilot_session_state.sh")
 	if err != nil {
 		t.Fatalf("Failed to resolve Copilot session copy script path: %v", err)
 	}
-	sessionIDFile := filepath.Join(t.TempDir(), "capture-offset.json")
+	sessionIDFile := filepath.Join(realTempDir(t), "capture-offset.json")
 	if sessionID != "" {
 		baselineRunID := "current-run"
 		if len(baselineRunIDs) > 0 {
@@ -209,10 +330,19 @@ func runCopilotSessionCopyScriptWithSessionID(t *testing.T, awfDir, homeDir, log
 		cmd.Env = append(cmd.Env, key+"="+value)
 	}
 	output, err := cmd.CombinedOutput()
+	return string(output), err
+}
+
+// realTempDir returns a temporary directory without symlinked components
+// (for example macOS /var -> /private/var), which the copy script rejects.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
-		t.Fatalf("Copilot session copy script failed: %v\n%s", err, output)
+		t.Fatalf("Failed to resolve temporary directory: %v", err)
 	}
-	return string(output)
+	return dir
 }
 
 func writeSessionStateFile(t *testing.T, dir, name, content string) {
