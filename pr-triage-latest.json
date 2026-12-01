@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-01T12:33:45Z",
-  "run_id": "46646511728",
+  "generated_at": "2026-12-01T18:30:32Z",
+  "run_id": "46714278290",
   "source": "pr-triage",
   "repository": "github/gh-aw",
   "open_copilot_prs": 0,
-  "scanned_open_prs": 28,
+  "scanned_open_prs": 20,
   "eligible_total": 0,
   "cooldown_skipped": 0,
   "category_counts": {
@@ -48,42 +48,33 @@
   "cooldown_minutes": 60,
   "raw_authors": [
     "dependabot[bot]",
-    "gh-aw-bot",
+    "elefthei",
     "pelikhan",
-    "github-actions[bot]",
-    "elefthei"
+    "rabeckett"
   ],
   "eligible_pr_numbers": [],
   "_debug": {
     "scanned_pr_numbers": [
-      82876,
-      82880,
+      82948,
+      82976,
+      82974,
+      80694,
       82877,
+      82925,
+      82935,
+      82937,
       82878,
       82879,
-      82874,
-      82875,
-      82871,
       82873,
       82872,
-      82870,
-      82868,
-      82866,
-      82865,
-      82864,
-      82863,
-      82862,
-      82861,
-      82860,
-      82858,
-      82856,
-      82852,
-      82847,
-      82846,
-      82845,
-      82844,
-      82843,
-      82842
+      80851,
+      80701,
+      80696,
+      80692,
+      80697,
+      80699,
+      80691,
+      80395
     ]
   }
 }
