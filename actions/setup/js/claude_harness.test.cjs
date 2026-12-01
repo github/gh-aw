@@ -2634,7 +2634,10 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     }
   });
 
-  it("resolves a qualified authored Claude auto alias in the explicitly configured provider", async () => {
+  it.each([
+    ["github/auto", "1"],
+    ["copilot/auto", undefined],
+  ])("resolves a qualified Claude auto alias %s on Anthropic with explicit provider marker %s", async (model, explicitProvider) => {
     const tmpDir = makeHarnessTempDir("claude-auto-alias-provider-");
     try {
       const fetchImpl = vi.fn();
@@ -2643,8 +2646,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
         AWF_REFLECT_ENABLED: "1",
         GH_AW_PHASE: "agent",
         GH_AW_LLM_PROVIDER: "anthropic",
-        GH_AW_LLM_PROVIDER_EXPLICIT: "1",
-        ANTHROPIC_MODEL: "github/auto",
+        GH_AW_LLM_PROVIDER_EXPLICIT: explicitProvider,
+        ANTHROPIC_MODEL: model,
         GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["copilot/claude-sonnet-5", "anthropic/claude-haiku-4-5"] }),
         GH_AW_TMP_DIR: tmpDir,
       };

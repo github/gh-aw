@@ -430,14 +430,14 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
       const explicitMainModel = mainPhase && Boolean(effectiveModel);
       const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: mainPhase });
       authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
-      if (autoMatch?.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
-        throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
-      }
       if (authoredAuto && autoMatch?.providerPrefix) {
-        // The configured endpoint wins over the alias's prefix after the provider check.
+        // Resolve the authored alias against the configured endpoint, not the selector prefix.
         childEnv.ANTHROPIC_MODEL = effectiveModel.slice(effectiveModel.indexOf("/") + 1);
       }
       if (autoMatch && !authoredAuto) {
+        if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
+          throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
+        }
         const selectorProvider = copilotProvider ? "copilot" : provider;
         const envEffortOverride = (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
         const effortOverride = options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
