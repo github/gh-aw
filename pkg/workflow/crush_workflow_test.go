@@ -204,14 +204,23 @@ func TestCrushHarnessPublishedCLI(t *testing.T) {
 	if command == "" {
 		t.Skip("set GH_AW_CRUSH_TEST_CLI to the pinned Crush binary for local mock-provider validation")
 	}
-	for _, tc := range []struct {
+	type testCase struct {
 		name, configuredModel, wantModel, wantEffort string
 		failure, tierSelect                          bool
-	}{
+	}
+	cases := []testCase{
 		{name: "native MCP and inference", configuredModel: "copilot/auto", wantModel: "auto"},
-		{name: "tier selector", configuredModel: "copilot/auto?effort=high", wantModel: "gpt-6.1-sol", wantEffort: "high", tierSelect: true},
 		{name: "provider rejection", configuredModel: "copilot/auto", wantModel: "auto", failure: true},
-	} {
+	}
+	for _, effort := range []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", ""} {
+		tc := testCase{name: "tier selector/omitted effort", configuredModel: "copilot/auto", wantModel: "gpt-6.1-sol", wantEffort: effort, tierSelect: true}
+		if effort != "" {
+			tc.name = "tier selector/" + effort
+			tc.configuredModel += "?effort=" + effort
+		}
+		cases = append(cases, tc)
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := make(chan map[string]any, 20)
 			mcpCalls := make(chan string, 20)
@@ -228,12 +237,16 @@ func TestCrushHarnessPublishedCLI(t *testing.T) {
 				}
 				if r.URL.Path == "/select-model" {
 					w.Header().Set("Content-Type", "application/json")
+					var effort any
+					if tc.wantEffort != "" {
+						effort = tc.wantEffort
+					}
 					assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{
 						"status":           "selected",
 						"provider":         "copilot",
 						"wire_model":       tc.wantModel,
 						"endpoint":         "/chat/completions",
-						"effort":           tc.wantEffort,
+						"effort":           effort,
 						"tier":             "standard",
 						"selection_source": "tier_fallback",
 					}))
@@ -367,7 +380,7 @@ func TestCrushHarnessPublishedCLI(t *testing.T) {
 			assert.NotContains(t, string(output), "--help $(not-a-command)")
 			require.NotEmpty(t, requests)
 			var transcript strings.Builder
-			seenPromptEffort := false
+			seenMainRequest := false
 			for len(requests) > 0 {
 				request := <-requests
 				assert.Equal(t, tc.wantModel, request["model"])
@@ -375,21 +388,27 @@ func TestCrushHarnessPublishedCLI(t *testing.T) {
 				require.NoError(t, err)
 				// Auxiliary calls can also contain the prompt; only the main agent has tools.
 				tools, _ := request["tools"].([]any)
-				if tc.wantEffort != "" && len(tools) > 0 && strings.Contains(string(messages), "--help $(not-a-command)") {
-					assert.Equal(t, tc.wantEffort, request["reasoning_effort"])
-					seenPromptEffort = true
+				if tc.tierSelect && len(tools) > 0 && strings.Contains(string(messages), "--help $(not-a-command)") {
+					if tc.wantEffort == "" {
+						assert.NotContains(t, request, "reasoning_effort")
+					} else {
+						assert.Equal(t, tc.wantEffort, request["reasoning_effort"])
+					}
+					seenMainRequest = true
 				}
 				transcript.Write(messages)
 			}
 			assert.Contains(t, transcript.String(), "--help $(not-a-command)")
-			if tc.wantEffort != "" {
-				assert.True(t, seenPromptEffort, "expected main inference request to include reasoning_effort")
-			}
 			if tc.tierSelect {
+				assert.True(t, seenMainRequest, "expected main inference request")
 				records := collectUnifiedSessionModelResolution(t, directory, "crush")
 				require.Len(t, records, 1)
 				assert.Equal(t, tc.wantModel, records[0]["resolved_model"])
-				assert.Equal(t, tc.wantEffort, records[0]["effort"])
+				if tc.wantEffort == "" {
+					assert.Nil(t, records[0]["effort"])
+				} else {
+					assert.Equal(t, tc.wantEffort, records[0]["effort"])
+				}
 			}
 			var methods []string
 			for len(mcpCalls) > 0 {
