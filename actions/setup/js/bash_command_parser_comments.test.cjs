@@ -283,6 +283,13 @@ describe("comment parser security boundaries", () => {
     "echo ok\r#; forbidden_probe",
     "echo ok $\\\n{value:-x #}; forbidden_probe",
     "shopt -s extglob\necho ok @(x #); forbidden_probe",
+    "X=${Y:- echo } forbidden_probe",
+    "X=${Y:-' echo '} forbidden_probe",
+    String.raw`X=a\ echo forbidden_probe`,
+    'X=a"b echo " forbidden_probe',
+    "X=a'b echo ' forbidden_probe",
+    String.raw`X="a"Y=\ echo forbidden_probe`,
+    `X=a"b Y='" forbidden_probe ' Z='`,
   ])("rejects scripts whose disallowed command is reached by the Bash oracle: %j", fullCommandText => {
     const result = spawnSync("bash", ["--noprofile", "--norc", "-c", 'forbidden_probe() { builtin printf "\\nMOCK_REACHED\\n"; }\n' + fullCommandText], {
       env: {},
@@ -317,7 +324,11 @@ describe("comment parser security boundaries", () => {
     }
   });
 
-  it.each(["echo ok & echo done &", "echo ok & # Background command\ncat data.json", "echo ok 2>&1", "echo ok &>output", "echo ok |& cat data.json", "echo ${value:-a&b} # Actual comment"])(
+  it.each(["X=a> echo forbidden_probe", `X=a"b Y='" >out forbidden_probe ' Z='`])("rejects assignment words that end at a redirection: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("reject");
+  });
+
+  it.each(["echo ok & echo done &", "echo ok & # Background command\ncat data.json", "echo ok 2>&1", "echo ok &>output", "echo ok |& cat data.json", "echo ${value:-a&b} # Actual comment", "A=\"a b\" B='c d' C=e\\ f D=${E:- g} echo ok"])(
     "preserves permitted commands and ampersand redirections: %s",
     fullCommandText => {
       expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");

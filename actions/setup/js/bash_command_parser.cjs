@@ -441,6 +441,61 @@ const SHELL_KEYWORDS = new Set([...CLAUSE_KEYWORDS, ...STRUCTURE_KEYWORDS]);
 const ENV_ASSIGNMENT_PREFIX_RE = /^[A-Za-z_][A-Za-z0-9_]*=(?:"(?:\\.|[^"\\])*"|'[^']*'|[^ \t\n]*)[ \t]*/;
 
 /**
+ * Find the end of the leading assignment word in a restricted segment using Bash
+ * quoting, escaping and `${...}` rules. Fails closed on syntax that can end or
+ * extend the word differently in Bash, such as redirections.
+ *
+ * @param {string} segment
+ * @returns {number} Exclusive end offset, or -1 when the word cannot be modelled.
+ */
+function findRestrictedAssignmentWordEnd(segment) {
+  let i = 0;
+  while (i < segment.length) {
+    const ch = segment[i];
+    if (ch === " " || ch === "\t" || ch === "\n") return i;
+    if (ch === "\\") {
+      if (i + 1 >= segment.length) return -1;
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const end = findShellQuoteEnd(segment, i, true);
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === "$" && segment[i + 1] === "{") {
+      const end = findSafeParameterExpansionEnd(segment, i);
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === "$" && !/[A-Za-z0-9_]/.test(segment[i + 1] || "")) return -1;
+    if (/[`()<>&|;]/.test(ch)) return -1;
+    i++;
+  }
+  return i;
+}
+
+/**
+ * Skip leading `NAME=value` words in a segment accepted by restricted
+ * `splitOnPipelineOperators`, splitting words as Bash does.
+ *
+ * @param {string} segment
+ * @returns {string | null} Text after the assignments, or null when an assignment cannot be modelled.
+ */
+function skipRestrictedAssignmentWords(segment) {
+  if (typeof segment !== "string") return null;
+  let remaining = trimShellWhitespace(segment);
+  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(remaining)) {
+    const end = findRestrictedAssignmentWordEnd(remaining);
+    if (end < 0) return null;
+    remaining = trimShellWhitespace(remaining.slice(end));
+  }
+  return remaining;
+}
+
+/**
  * Extract the executable command name from a single shell command segment.
  *
  * Skips:
@@ -542,4 +597,5 @@ module.exports = {
   splitOnPipelineOperators,
   extractCommandName,
   extractCommandNamesFromPipeline,
+  skipRestrictedAssignmentWords,
 };

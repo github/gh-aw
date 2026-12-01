@@ -14,7 +14,7 @@
 "use strict";
 
 const path = require("path");
-const { extractCommandNamesFromPipeline, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
+const { extractCommandNamesFromPipeline, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
 
 /** @const {number} Default maximum number of permission denials before the session is stopped. */
 const MAX_TOOL_DENIALS_DEFAULT = 5;
@@ -269,7 +269,7 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
    */
   function isNonExecutableShellSegment(segmentText) {
     if (/[$][(]|[`]|[<>][(]/.test(segmentText)) return false;
-    if (/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S*)\s*)+$/.test(segmentText)) return true;
+    if (skipRestrictedAssignmentWords(segmentText) === "") return true;
     if (/^(?:for|select)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s+in(?:\s+.*)?)?$/.test(segmentText)) return true;
     if (/^case\s+.+\s+in$/.test(segmentText)) return true;
     return /^(?:then|else|do|fi|done|esac|\{|\})$/.test(segmentText);
@@ -296,7 +296,11 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
   function isSegmentAllowedByShellRules(segmentText) {
     const trimmedSegment = String(segmentText || "").trim();
     if (!trimmedSegment) return false;
-    const name = extractCommandNamesFromPipeline(trimmedSegment)[0];
+    // Skip assignments with Bash word splitting so a quoted, escaped or expanded
+    // assignment value cannot make a later argument look like the command name.
+    const commandText = skipRestrictedAssignmentWords(trimmedSegment);
+    if (commandText === null) return false;
+    const name = extractCommandNamesFromPipeline(commandText)[0];
     if (!name) {
       const keywordMatch = trimmedSegment.match(/^(if|while|until|time|coproc)\b\s*(.*)$/s);
       if (keywordMatch) {
