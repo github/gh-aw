@@ -923,7 +923,7 @@ func configureCompileToolFlags() {
 	compileCmd.Flags().Bool("models", false, "Warn when models configured in models or engine.models are absent from the active model inventory")
 	compileCmd.Flags().Bool("fail-fast", false, "Stop at the first validation error instead of collecting all errors")
 	compileCmd.Flags().Bool("no-check-update", false, "Skip checking for gh-aw updates")
-	compileCmd.Flags().String("schedule-seed", "", "Repository slug (owner/repo) used as the seed for fuzzy schedules, which spread scheduled runs across the day to avoid load spikes (e.g., \"github/gh-aw\"). Bypasses git remote detection entirely. Use this when your git remote is not named \"origin\" or you have multiple remotes configured")
+	compileCmd.Flags().String("schedule-seed", "", "Repository slug (owner/repo) used as the seed for fuzzy schedules, which spread scheduled runs across the day to avoid load spikes (e.g., \"github/gh-aw\"). Bypasses git remote detection entirely. Use this when no remote is named \"origin\" and multiple remotes are configured")
 	compileCmd.Flags().Bool("staged", false, "Force all safe-outputs into staged mode")
 	compileCmd.Flags().Bool("approve", false, "Approve all safe update changes. When strict mode is active (the default), the compiler emits warnings for new restricted secrets or unapproved action additions/removals not present in the existing gh-aw-manifest. Use this flag to approve and skip safe update enforcement")
 	compileCmd.Flags().Bool("validate-images", false, "Require Docker to be available for container image validation. Without this flag, container image validation is silently skipped when Docker is not installed or the daemon is not running")

@@ -34,6 +34,17 @@ Summarize the most important merged pull requests, user-visible fixes, documenta
 
 `close-older-issues: true` closes previous issues created by this workflow when a new draft is created, so only the newest draft stays open. Remove the line to keep every draft.
 
+For periodic reports, add a schedule alongside the release trigger:
+
+```aw wrap
+on:
+  release:
+    types: [published]
+  schedule: weekly on monday
+```
+
+Update the prompt to specify the reporting period for scheduled runs, which do not have a published release event.
+
 ## Learn More
 
 - [Run Claude Code in GitHub Actions with gh-aw](/gh-aw/engines/claude/)
