@@ -454,7 +454,12 @@ function canUseAWFMainModelSelector(reflectData, env = process.env) {
  */
 function getAWFModelSelectorURL(reflectData, reflectUrl = AWF_API_PROXY_REFLECT_URL) {
   const endpoint = String(reflectData?.model_selector?.endpoint || "/select-model").trim();
-  return new URL(endpoint, reflectUrl).toString();
+  const url = new URL(endpoint, reflectUrl);
+  const expected = new URL("/select-model", reflectUrl);
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.href !== expected.href || url.username || url.password) {
+    throw new Error("AWF model selector URL must use /select-model on the /reflect management origin without credentials, query, or fragment.");
+  }
+  return expected.href;
 }
 
 /**
@@ -696,15 +701,16 @@ async function selectModelFromAWF(options) {
     throw error;
   };
 
-  const url = getAWFModelSelectorURL(options.reflectData, options.reflectUrl || AWF_API_PROXY_REFLECT_URL);
   const doFetch = options.fetchImpl || globalThis.fetch;
   const timeoutMs = Number.isFinite(options.timeoutMs) && Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : AWF_MODEL_SELECTOR_TIMEOUT_MS;
 
   /** @type {any} */
   let payload;
   try {
+    const url = getAWFModelSelectorURL(options.reflectData, options.reflectUrl || AWF_API_PROXY_REFLECT_URL);
     const response = await doFetch(url, {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined,
@@ -718,7 +724,7 @@ async function selectModelFromAWF(options) {
     payload = await response.json();
   } catch (err) {
     if (err instanceof ModelAliasResolutionError) throw err;
-    logger(`model selector: POST ${url} error for engine=${options.engine} provider=${constraints.provider}: ${err instanceof Error ? err.message : String(err)}`);
+    logger(`model selector: POST error for engine=${options.engine} provider=${constraints.provider}: ${err instanceof Error ? err.message : String(err)}`);
     recordOutcome({ resolved_model: null, provider: constraints.provider || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
   }
@@ -743,7 +749,7 @@ async function selectModelFromAWF(options) {
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider });
   }
   if (status !== "selected") {
-    logger(`model selector: unexpected status '${status}' from POST ${url}`);
+    logger(`model selector: unexpected status '${status}' from POST /select-model`);
     recordOutcome({ resolved_model: null, provider: constraints.provider || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
   }

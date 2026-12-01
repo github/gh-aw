@@ -162,7 +162,7 @@ func TestOpenCodeHarnessTierSelectorUnifiedSession(t *testing.T) {
 	}
 	writeShim("process_runner.cjs")
 	writeShim("parse_opencode_log.cjs")
-	writeShim("awf_model_routing.cjs")
+	writeDeclarativeSelectorFixture(t, dir, actionsDir)
 	reflectTarget, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectStub := "module.exports = { ...require(" + string(reflectTarget) + `),
@@ -189,7 +189,7 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 	reflectJSON, err := json.Marshal(map[string]any{
 		"ok": true,
 		"reflectData": map[string]any{
-			"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+			"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 			"endpoints": []any{
 				map[string]any{"provider": "copilot", "configured": true, "models_url": "http://127.0.0.1:43123/v1/models"},
 			},
@@ -200,6 +200,7 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 	cmd := exec.Command("node", harnessPath, fakeCLI, "run", "--standalone")
 	cmd.Env = append(os.Environ(),
 		"AWF_REFLECT_ENABLED=1",
+		"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 		"GH_AW_TMP_DIR="+dir,
 		"GH_AW_PROMPT="+promptPath,
 		"GH_AW_MCP_CONFIG=",

@@ -62,8 +62,8 @@ This specification covers:
 - Routed main-agent selection (`router`, `router/*`, implicit routing, `model-routing: false`, `model-routing.allowed-models`, AWF version gates, and compiled `apiProxy.routing` constraints)
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
 - Role-specific rules for the main agent, threat detection, and sub-agents
-- Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, and Pi
-- Conformance tests (`T-MAF-060` through `T-MAF-084`, preserving migrated IDs)
+- Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, Pi, Goose, and OpenCode
+- Conformance tests (`T-MAF-060` through `T-MAF-089`, preserving migrated IDs)
 
 This specification does NOT cover:
 
@@ -120,17 +120,19 @@ Each entry under `engines.<id>` declares:
 - `supported_efforts`: Subset of `reasoning_efforts` accepted by the engine.
 - `effort_min_versions` (optional): Map of effort name to minimum engine version required to accept that effort.
 - `effort_map` (optional): Map of canonical selector effort names to engine-native spellings.
-- `selector_providers` (optional): Provider allowlist for declarative engine launches using the shared non-routed selector.
+- `selector_providers` (optional): Providers for which the engine may use the non-routed selector.
 
-| Engine | Endpoints | Allow Endpoint Override | Candidate Models | Supported Efforts | Version Gates / Effort Map |
-|---|---|---|---|---|---|
-| `copilot` | `/responses`, `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
-| `claude` | `/v1/messages` | `true` | `claude-*` | `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
-| `codex` | `/responses` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
-| `pi` | `/v1/messages`, `/responses`, `/chat/completions` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `max` requires `>= 1.3.0`; `none` maps to `off` |
-| `opencode` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `selector_providers: ["copilot"]` |
+| Engine | Endpoints | Allow Endpoint Override | Candidate Models | Supported Efforts | Selector Providers | Version Gates / Effort Map |
+|---|---|---|---|---|---|---|
+| `copilot` | `/responses`, `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
+| `claude` | `/v1/messages` | `true` | `claude-*` | `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
+| `codex` | `/responses` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
+| `pi` | `/v1/messages`, `/responses`, `/chat/completions` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | `max` requires `>= 1.3.0`; `none` maps to `off` |
+| `crush` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `copilot` | *(none)* |
+| `goose` | `/chat/completions` | `false` | *(none)* | *(none)* | `copilot` | *(none)* |
+| `opencode` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `copilot` | *(none)* |
 
-Future engines opting into automatic selection (such as declarative engines or native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches.
+Future engines opting into automatic selection (such as native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches. An engine's `selector_providers` declaration MUST restrict non-routed `POST /select-model` selection to the listed providers.
 
 ### 4.3 Workflow and Runtime Narrowing
 
@@ -202,7 +204,7 @@ Non-routed automatic selection uses AWF's read-only `POST /select-model` endpoin
 
 ### 7.1 Request Contract
 
-When the compatibility gate in Section 5.2 is satisfied, the selector helper builds constraints from Section 4 (`getAWFSelectorConstraints`) and sends a JSON `POST` request to the URL advertised by `/reflect` `model_selector`:
+When the compatibility gate in Section 5.2 is satisfied, the selector helper builds constraints from Section 4 (`getAWFSelectorConstraints`) and sends a JSON `POST` request to `/select-model` on the `/reflect` management origin. The advertised URL must resolve to that HTTP(S) endpoint without credentials, query, or fragment. The request does not follow redirects:
 
 | Field | Required | Semantics |
 |---|---|---|
@@ -253,7 +255,9 @@ Agent-phase selector outcomes are written to `agent/model-resolution.json` and p
 
 ### 8.1 Main Agent
 
-For non-routed built-in main-agent launches (`copilot`, `claude`, `codex`, `pi`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`.
+For non-routed native main-agent launches (`copilot`, `claude`, `codex`, `pi`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`. Crush uses the explicit opt-in in Section 9.5 instead.
+
+For a declarative Goose main-agent launch, an unshadowed `copilot/auto` selector MUST invoke `POST /select-model` only when the AWF model catalogue and selector are available. The request MUST use the Goose capability entry (`provider: "copilot"`, `endpoints: ["/chat/completions"]`, and `supported_efforts: []`). The harness MUST validate the selected endpoint and effort using the shared selector helper, fail closed on terminal selector errors, bind the selected wire model, clear inherited effort environment variables, and publish standard `model.resolution` provenance under `role: "main"`. Explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector MUST retain compatibility passthrough.
 
 For an OpenCode launch meeting the Section 5.2 gate, unshadowed `copilot/auto` with or without `?effort=...` MUST use the shared declarative selector with provider `copilot` and endpoint `/chat/completions`. The harness MUST bind the selected wire model and mapped effort to OpenCode's Chat Completions adapter, omit effort from the request when the selector returns `null`, and publish main-agent provenance only after the launch configuration is ready. This opt-in MUST NOT enable task-level routing, change optional roster entries, or change selection for other providers.
 
@@ -317,13 +321,29 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
   - When an automatic child selection conflicts with the endpoint or effective reasoning settings of the main agent, a pinned, inherited, or alias-resolved child, or an earlier accepted automatic child, the implementation MUST retry with AWF over the same provider's advertised alternative model IDs, retaining the original constraints and AWF policy, excluding already rejected model IDs, and remaining bounded by advertised candidates. Main, pins, and earlier accepted children MUST NOT be reselected, and only the accepted choice is recorded.
   - If no compatible alternative exists or a conflict cannot be resolved by reselecting an automatic child, startup MUST fail with an actionable error identifying the conflicting model ID and incompatible settings.
 
+### 9.5 Crush
+
+- **Provider and endpoint**: Crush automatic non-routed selection requires an explicit, unshadowed provider-qualified `auto` model such as `copilot/auto`. An omitted model or bare `auto` does not opt in. Crush MUST use AWF `POST /select-model` only with the GitHub Copilot provider and MUST accept a selected result only when its endpoint is `/chat/completions`.
+- **Selection and launch binding**: On AWF reflection, the Crush harness MUST invoke `selectDeclarativeModelFromAWF` with engine `crush`, the configured model, the provider, and reflection data. A successful result MUST bind the selected model to Crush's OpenAI-compatible `awf-proxy` provider.
+- **Effort handling**: The harness MUST configure selected reasoning metadata and pass `--reasoning-effort` only when the selected effort is non-null. A null effort MUST omit that flag. This path supports the `effort` model parameter only.
+- **Provenance and failure handling**: The harness MUST attempt to publish selector provenance before launch. The shared session writer is best effort. Selector failures, unsupported endpoints, and an empty eligible pool MUST prevent launch and attempt to record failed provenance.
+- **Compatibility**: Concrete pins and existing compatibility paths remain unchanged.
+
+### 9.6 Goose
+
+Goose is a declarative, non-routed selector engine. Its capability entry permits only the Copilot provider, `/chat/completions`, and omission of reasoning effort. A Goose harness MUST use the shared selector path for an unshadowed `copilot/auto` selector only when the AWF model catalogue and `model_selector` are available.
+
+The harness MUST validate the selector answer through the shared helper, fail closed on terminal selector errors, bind the selected wire model, and clear inherited effort environment variables before launch. It MUST publish the standard `model.resolution` provenance record after successful binding.
+
+Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model catalogue, and a missing selector MUST bypass selection and preserve compatibility passthrough.
+
 ---
 
 ## 10. Compliance Testing
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-084`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-089`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -375,13 +395,26 @@ The Copilot harness and SDK session regression suites (`actions/setup/js/copilot
 
 - **T-MAF-084**: OpenCode restricts automatic Copilot selection to Chat Completions, binds the selected wire model and mapped or omitted effort in the launch configuration, preserves the optional roster, and records the applied selection in `usage/aw_session.jsonl`. Explicit pins, other providers, shadowed `models.auto`, disabled catalogs, and older AWF proxies retain their existing behavior.
 
+#### 10.1.8 Crush Declarative Engine Tests
+
+The Crush workflow and model-routing regression suites exercise these runtime cases:
+
+- **T-MAF-085**: Crush automatic selection invokes `POST /select-model` through `selectDeclarativeModelFromAWF` only for the GitHub Copilot provider, requests `/chat/completions`, and preserves the configured model and reflection inputs.
+- **T-MAF-086**: A selected model whose name suggests another API is still forced to `/chat/completions`; an unsupported endpoint or empty eligible pool fails closed before launch and records failed provenance.
+- **T-MAF-087**: A null selected effort omits `--reasoning-effort`; a non-null effort configures the corresponding reasoning metadata and CLI argument.
+- **T-MAF-088**: Successful selection binds the selected model to Crush's `awf-proxy` OpenAI-compatible provider and publishes selector provenance before launch. Concrete pins and compatibility paths remain unchanged.
+
+#### 10.1.9 Goose Selection Tests
+
+- **T-MAF-089**: An eligible Goose `copilot/auto` selection sends `/chat/completions` with `supported_efforts: []`, validates the selected endpoint and effort through the shared helper, binds the selected wire model, clears inherited effort environment variables, publishes standard `model.resolution` provenance, fails closed on terminal selector errors, and preserves compatibility passthrough for explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector.
+
 ---
 
 ## 11. Sync Notes
 
 This table maps specification sections to their primary implementation files and regression suites.
 
-**Last verified**: 2026-11-30
+**Last verified**: 2026-12-01
 
 | Spec Section | Description | Implementation File(s) |
 |---|---|---|
@@ -392,6 +425,8 @@ This table maps specification sections to their primary implementation files and
 | §9.2 Claude | Inline sub-agent selection, `CLAUDE_CODE_EFFORT_LEVEL`, CLI `--effort`, version gating | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.3 Codex | Provider matching, required explicit effort, TOML role staging | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
+| §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
+| §8.1, §9.6 Goose | Declarative non-routed selection, shared selector validation, wire-model binding, effort-environment clearing, and provenance | `.github/workflows/shared/goose.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/goose_workflow_test.go`, `pkg/workflow/goose_runtime_test.go` |
 
 ---
 
@@ -414,7 +449,10 @@ This table maps specification sections to their primary implementation files and
 
 ### Version 1.2.0 (Draft)
 
+- **Added**: Goose as a declarative non-routed selector engine with Copilot-only selection, `/chat/completions` endpoint constraints, no supported reasoning efforts, shared selector validation, fail-closed terminal errors, selected wire-model binding, inherited-effort environment clearing, and standard `model.resolution` provenance.
+- **Added**: Goose conformance requirement `T-MAF-089` and compatibility-path coverage for explicit pins, shadowed aliases, non-Copilot providers, disabled catalogues, and missing selectors.
 - **Added**: Sections 4.2 and 8.1 specify OpenCode's non-routed Copilot selector opt-in, with conformance coverage in `T-MAF-084`.
+- **Added**: Crush declarative-engine automatic non-routed tier selection through AWF `POST /select-model` for GitHub Copilot, constrained to `/chat/completions`, with selected-model binding, effort handling, pre-launch provenance, and fail-closed selector behavior (§4.2, §8.1, §9.5, §10.1.8).
 
 ### Version 1.1.0 (Draft)
 
