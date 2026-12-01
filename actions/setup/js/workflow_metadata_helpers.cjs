@@ -61,6 +61,7 @@ const EVENT_TYPE_DESCRIPTIONS = {
   pull_request_review_comment: "pull request review comment",
   discussion: "discussion",
   discussion_comment: "discussion comment",
+  schedule: "scheduled run",
 };
 
 module.exports = {
