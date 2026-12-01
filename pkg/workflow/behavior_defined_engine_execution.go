@@ -143,6 +143,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	applyHarnessRetryPolicyEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, behaviorDefinedEngineLog)
 	if e.behavior().Capabilities.TaskModelRouting {
+		env["GH_AW_MODEL_ROUTING"] = "0"
 		applyModelRoutingEnv(env, workflowData)
 	}
 	e.applyBehaviorDefinedModelEnv(exec, workflowData, env)

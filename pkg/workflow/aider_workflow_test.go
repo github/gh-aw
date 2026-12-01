@@ -382,7 +382,7 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 		{name: "old AWF", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
 		{name: "old proxy", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    images:\n      api-proxy: ghcr.io/github/gh-aw-firewall/api-proxy:0.29.21@sha256:" + strings.Repeat("0", 64) + "\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
 		{name: "nested routing", model: "copilot/auto", engineFields: "  model-routing:\n    goal: cost\n    mode: balanced\n", wantError: "requires an explicit router model"},
-		{name: "fixed model", model: "copilot/claude-sonnet-5.5"},
+		{name: "fixed model ignores routing env override", model: "copilot/claude-sonnet-5.5", engineFields: "  env:\n    GH_AW_MODEL_ROUTING: '1'\n"},
 		{name: "old import auto model", model: "copilot/auto", legacyImport: true},
 		{name: "auto model", model: "copilot/auto"},
 		{name: "omitted model", wantError: "engine.model is required"},
@@ -396,7 +396,11 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 			require.NoError(t, compiled.err)
 			env := agentExecutionEnv(t, compiled.lock)
 			require.Equal(t, tc.model, env["AIDER_MODEL"])
-			require.NotContains(t, env, "GH_AW_MODEL_ROUTING")
+			if tc.legacyImport {
+				require.NotContains(t, env, "GH_AW_MODEL_ROUTING")
+			} else {
+				require.Equal(t, "0", env["GH_AW_MODEL_ROUTING"])
+			}
 			require.NotContains(t, agentAWFConfigFromLock(t, []byte(compiled.lock))["apiProxy"], "routing")
 		})
 	}
