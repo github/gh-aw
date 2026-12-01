@@ -281,6 +281,23 @@ function createMarkdownDestinationBounder(text) {
   /** @type {Map<number, number> | undefined} */
   let closingParentheses;
 
+  function getClosingParentheses() {
+    if (!closingParentheses) {
+      closingParentheses = new Map();
+      /** @type {number[]} */
+      const openings = [];
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === "(") openings.push(i);
+        else if (text[i] === ")" && openings.length) {
+          const start = openings.pop();
+          if (start !== undefined) closingParentheses.set(start, i);
+        }
+      }
+    }
+    return closingParentheses;
+  }
+
   return (match, offset, extend = false) => {
     // Matches arrive in order, so record context once instead of rescanning
     // the whole prefix for every URL.
@@ -323,25 +340,50 @@ function createMarkdownDestinationBounder(text) {
       }
     }
 
+    if (extend) {
+      const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
+      const referenceDefinition = text.slice(lineStart, offset).match(/^ {0,3}\[(?:\\.|[^\]\\])+\]:[ \t]*/);
+      if (referenceDefinition) {
+        const destinationStart = lineStart + referenceDefinition[0].length;
+        if (offset >= destinationStart) {
+          const lineEnd = text.indexOf("\n", destinationStart);
+          let destinationEnd = lineEnd === -1 ? text.length : lineEnd;
+          if (text[destinationStart] === "<") {
+            const angleEnd = text.indexOf(">", destinationStart + 1);
+            if (angleEnd === -1 || angleEnd >= destinationEnd) return "";
+            destinationEnd = angleEnd;
+          } else {
+            const whitespace = text.slice(destinationStart, destinationEnd).search(/[ \t\r]/);
+            if (whitespace !== -1) destinationEnd = destinationStart + whitespace;
+          }
+          if (offset < destinationEnd) return text.slice(offset, destinationEnd);
+        }
+      }
+
+      const linkOpening = lastMatchedBracket + 1;
+      if (lastMatchedBracket !== -1 && text[linkOpening] === "(") {
+        let destinationStart = linkOpening + 1;
+        while (destinationStart < text.length && /\s/.test(text[destinationStart])) destinationStart++;
+        const destinationEnd = getClosingParentheses().get(linkOpening);
+        if (destinationEnd !== undefined && offset >= destinationStart && offset < destinationEnd) {
+          if (text[destinationStart] === "<") {
+            const angleEnd = text.indexOf(">", destinationStart + 1);
+            if (angleEnd !== -1 && angleEnd < destinationEnd && offset < angleEnd) return text.slice(offset, angleEnd);
+          } else {
+            const whitespace = text.slice(destinationStart, destinationEnd).search(/\s/);
+            const tokenEnd = whitespace === -1 ? destinationEnd : destinationStart + whitespace;
+            if (offset < tokenEnd) return text.slice(offset, tokenEnd);
+          }
+        }
+      }
+    }
+
     let opening = offset - 1;
     if (text[opening] === "<") opening--;
     while (opening >= 0 && /\s/.test(text[opening])) opening--;
     if (opening < 1 || text[opening] !== "(" || lastMatchedBracket !== opening - 1) return match;
 
-    if (!closingParentheses) {
-      closingParentheses = new Map();
-      /** @type {number[]} */
-      const openings = [];
-      for (let i = 0; i < text.length; i++) {
-        if (text[i] === "\\") i++;
-        else if (text[i] === "(") openings.push(i);
-        else if (text[i] === ")" && openings.length) {
-          const start = openings.pop();
-          if (start !== undefined) closingParentheses.set(start, i);
-        }
-      }
-    }
-    const closing = closingParentheses.get(opening);
+    const closing = getClosingParentheses().get(opening);
     if (closing === undefined) return match;
     if (extend) {
       const angleEnd = text[offset - 1] === "<" ? text.indexOf(">", offset) : -1;
@@ -350,6 +392,153 @@ function createMarkdownDestinationBounder(text) {
     }
     return match.slice(0, Math.max(0, Math.min(match.length, closing - offset)));
   };
+}
+
+/**
+ * Marks fenced and inline Markdown code so email-like source text is not rewritten.
+ * @param {string} text
+ * @returns {Uint8Array}
+ */
+function createMarkdownCodeMap(text) {
+  const codeAt = new Uint8Array(text.length);
+  for (const [start, end] of getFencedCodeRanges(text)) codeAt.fill(1, start, end);
+
+  for (let i = 0; i < text.length;) {
+    if (codeAt[i] || text[i] !== "`") {
+      i++;
+      continue;
+    }
+
+    const start = i;
+    while (i < text.length && text[i] === "`") i++;
+    const delimiterLength = i - start;
+    let search = i;
+    let close = -1;
+    while (search < text.length) {
+      if (codeAt[search] || text[search] !== "`") {
+        search++;
+        continue;
+      }
+      const runStart = search;
+      while (search < text.length && !codeAt[search] && text[search] === "`") search++;
+      if (search - runStart === delimiterLength) {
+        close = runStart;
+        break;
+      }
+    }
+    if (close === -1) continue;
+    codeAt.fill(1, start, close + delimiterLength);
+    i = close + delimiterLength;
+  }
+  return codeAt;
+}
+
+/**
+ * Returns a valid email domain beginning immediately after an at sign.
+ * @param {string} text
+ * @param {number} at
+ * @returns {string}
+ */
+function emailDomainAt(text, at) {
+  const domain = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}/i.exec(text.slice(at + 1))?.[0] || "";
+  if (!domain || /[a-z0-9_-]/i.test(text[at + domain.length + 1] || "")) return "";
+  return domain;
+}
+
+/**
+ * Checks whether an at sign is part of a complete email autolink candidate.
+ * @param {string} text
+ * @param {number} at
+ * @returns {boolean}
+ */
+function isEmailAutolinkAt(text, at) {
+  const localPart = /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.exec(text.slice(0, at))?.[0] || "";
+  if (!localPart || !/[a-z0-9]/i.test(localPart) || localPart.startsWith(".") || localPart.endsWith(".") || localPart.includes("..") || text[at - localPart.length - 1] === "@") {
+    return false;
+  }
+  return Boolean(emailDomainAt(text, at));
+}
+
+/**
+ * Returns the opening angle bracket for a complete angle-bracketed email.
+ * @param {string} text
+ * @param {number} at
+ * @returns {number}
+ */
+function angleBracketEmailStart(text, at) {
+  if (!isEmailAutolinkAt(text, at)) return -1;
+  const start = text.lastIndexOf("<", at);
+  if (start === -1 || /[<>\s]/.test(text.slice(start + 1, at))) return -1;
+  return text[at + 1 + emailDomainAt(text, at).length] === ">" ? start : -1;
+}
+
+/**
+ * Marks characters inside loosely scanned HTML tag regions and quoted values.
+ * @param {string} text
+ * @returns {{htmlTagAt: Uint8Array, htmlTagQuotedAt: Uint8Array}}
+ */
+function createHtmlTagMaps(text) {
+  const htmlTagAt = new Uint8Array(text.length);
+  const htmlTagQuotedAt = new Uint8Array(text.length);
+  const maxHtmlTagLength = 4096;
+  let inHtmlTag = false;
+  let htmlQuote = "";
+  let htmlTagStart = -1;
+  for (let i = 0; i < text.length; i++) {
+    const character = text[i];
+    if (inHtmlTag && ((/\r|\n/.test(character) && htmlQuote) || i - htmlTagStart >= maxHtmlTagLength)) {
+      inHtmlTag = false;
+      htmlQuote = "";
+      htmlTagStart = -1;
+    }
+    if (!inHtmlTag && character === "<" && /[a-z]/i.test(text[i + 1] || "")) {
+      let tagNameEnd = i + 2;
+      while (/[a-z0-9:-]/i.test(text[tagNameEnd] || "")) tagNameEnd++;
+      if (/[\s/>]/.test(text[tagNameEnd] || "")) {
+        inHtmlTag = true;
+        htmlTagStart = i;
+      }
+    }
+    if (!inHtmlTag) continue;
+    htmlTagAt[i] = 1;
+    htmlTagQuotedAt[i] = htmlQuote ? 1 : 0;
+    if (htmlQuote) {
+      if (character === htmlQuote) htmlQuote = "";
+    } else if (character === '"' || character === "'") {
+      htmlQuote = character;
+    } else if (character === ">") {
+      inHtmlTag = false;
+      htmlTagStart = -1;
+    }
+  }
+  return { htmlTagAt, htmlTagQuotedAt };
+}
+
+/**
+ * Neutralizes angle-bracket email autolinks whose local parts contain Markdown
+ * code delimiters before the code-region policy splits their surrounding text.
+ * @param {string} text
+ * @returns {string}
+ */
+function neutralizeCodeDelimitedAngleEmails(text) {
+  const codeAt = createMarkdownCodeMap(text);
+  const { htmlTagQuotedAt } = createHtmlTagMaps(text);
+  const boundDestination = createMarkdownDestinationBounder(text);
+  const angleEmailRegex = /<([^<>\s]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,})>/gi;
+  let output = "";
+  let position = 0;
+  let match;
+  while ((match = angleEmailRegex.exec(text))) {
+    const at = match.index + match[0].indexOf("@");
+    const localPart = match[1].slice(0, match[1].indexOf("@"));
+    if (!localPart.includes("`") || codeAt[match.index] || htmlTagQuotedAt[at] || boundDestination("", at, true) || !isEmailAutolinkAt(text, at)) {
+      continue;
+    }
+    const domain = match[1].slice(match[1].indexOf("@") + 1).replace(/^www\./i, value => `${value.slice(0, -1)}[.]`);
+    output += text.slice(position, at) + "(at)" + domain;
+    position = match.index + match[0].length - 1;
+  }
+  return position === 0 ? text : output + text.slice(position);
 }
 
 /**
@@ -847,39 +1036,8 @@ function sanitizeUrlDomains(s, allowed) {
   const boundDestination = createMarkdownDestinationBounder(s);
   const parts = [];
   const authorityUserinfoAt = new Uint8Array(s.length + 1);
-  const htmlTagAt = new Uint8Array(s.length);
-  const htmlTagQuotedAt = new Uint8Array(s.length);
-  const maxHtmlTagLength = 4096;
-  let inHtmlTag = false;
-  let htmlQuote = "";
-  let htmlTagStart = -1;
-  for (let i = 0; i < s.length; i++) {
-    const character = s[i];
-    if (inHtmlTag && ((/\r|\n/.test(character) && htmlQuote) || i - htmlTagStart >= maxHtmlTagLength)) {
-      inHtmlTag = false;
-      htmlQuote = "";
-      htmlTagStart = -1;
-    }
-    if (!inHtmlTag && character === "<" && /[a-z]/i.test(s[i + 1] || "")) {
-      let tagNameEnd = i + 2;
-      while (/[a-z0-9:-]/i.test(s[tagNameEnd] || "")) tagNameEnd++;
-      if (/[\s/>]/.test(s[tagNameEnd] || "")) {
-        inHtmlTag = true;
-        htmlTagStart = i;
-      }
-    }
-    if (!inHtmlTag) continue;
-    htmlTagAt[i] = 1;
-    htmlTagQuotedAt[i] = htmlQuote ? 1 : 0;
-    if (htmlQuote) {
-      if (character === htmlQuote) htmlQuote = "";
-    } else if (character === '"' || character === "'") {
-      htmlQuote = character;
-    } else if (character === ">") {
-      inHtmlTag = false;
-      htmlTagStart = -1;
-    }
-  }
+  const { htmlTagAt, htmlTagQuotedAt } = createHtmlTagMaps(s);
+  const codeAt = createMarkdownCodeMap(s);
   let hasAuthorityUserinfo = false;
   for (let i = s.length - 1; i >= 0; i--) {
     const character = s[i];
@@ -900,8 +1058,17 @@ function sanitizeUrlDomains(s, allowed) {
       if (match.index >= relativeDestinationEnd) relativeDestinationEnd = match.index + boundDestination("", match.index, true).length;
       continue;
     }
-    if (match[0][0] === "@") {
-      if (match.index < relativeDestinationEnd || htmlTagAt[match.index]) continue;
+    if (match[0][0] === "@" && match[2] === undefined) {
+      const angleEmailStart = angleBracketEmailStart(s, match.index);
+      if (
+        !isEmailAutolinkAt(s, match.index) ||
+        match.index < relativeDestinationEnd ||
+        boundDestination("", match.index, true) ||
+        htmlTagQuotedAt[match.index] ||
+        (codeAt[match.index] && (angleEmailStart === -1 || codeAt[angleEmailStart]))
+      ) {
+        continue;
+      }
       parts.push(s.slice(position, match.index), "(at)");
       // A www. domain must not become a separate autolink after replacing @.
       if (match[1]) parts.push(match[1].slice(0, -1), "[.]");
@@ -916,6 +1083,7 @@ function sanitizeUrlDomains(s, allowed) {
       for (; end < s.length; end++) {
         const character = s[end];
         if (character === "\\" && end + 1 < s.length) {
+          if (/\s/.test(s[end + 1])) break;
           end++;
         } else if (character === "(") {
           depth++;
@@ -927,7 +1095,7 @@ function sanitizeUrlDomains(s, allowed) {
           depth--;
         } else if (destinationPrefix && character === "]") {
           break;
-        } else if (!destinationPrefix && /[\s<>`*~|\[\]]/.test(character)) {
+        } else if (/\s/.test(character) || (!destinationPrefix && /[<>`*|\[\]]/.test(character))) {
           break;
         }
       }
@@ -2290,7 +2458,8 @@ function applyURLSanitizationPolicy(content, allowedDomains) {
   if (urlPolicy === SAFE_OUTPUTS_URLS_ALLOWED_OR_CODE_REGION) {
     // Preserve fenced/inline code regions (including ```suggestion blocks) verbatim.
     // This avoids corrupting patch payloads while still sanitizing prose.
-    let sanitized = applyToNonCodeRegions(content, sanitizeUrlProtocols);
+    let sanitized = neutralizeCodeDelimitedAngleEmails(content);
+    sanitized = applyToNonCodeRegions(sanitized, sanitizeUrlProtocols);
     sanitized = applyToNonCodeRegions(sanitized, s => sanitizeUrlDomains(s, allowedDomains));
     return sanitized;
   }
