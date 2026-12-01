@@ -63,6 +63,9 @@ safe-outputs:
       - "docs/src/content/docs/specs/safe-outputs-specification.md"
       - "docs/src/content/docs/specs/compiler-threat-detection-spec.md"
       - "docs/src/content/docs/specs/compiler-threat-detection-changelog.md"
+      - "docs/src/content/docs/specs/replace-label-spec.md"
+      - "docs/src/content/docs/specs/safe-output-lifecycle.md"
+      - "docs/src/content/docs/specs/security-architecture-spec.md"
       - "docs/src/content/docs/reference/safe-outputs*.md"
       - "docs/src/content/docs/reference/threat-detection.md"
     excluded-files:
