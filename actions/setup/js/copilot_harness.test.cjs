@@ -6520,6 +6520,93 @@ process.stdout.write("done\\n");`
     expect(badToolsRun.selectorRequests).toEqual([]);
     expect(badToolsRun.result.stderr).toContain("agent tools must be a list of names or a comma-separated string");
     expect(badToolsRun.records.filter(entry => entry.role === "broken")).toEqual([]);
+
+    // Reserved `main` is still rejected even if its tools field is malformed.
+    const badToolsMain = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      inlineAgents: { "main.agent.md": "---\nname: main\ntools:\n  - 123\n---\nReserved.\n" },
+    });
+    expect(badToolsMain.result.status, badToolsMain.result.stderr).toBe(1);
+    expect(badToolsMain.result.stderr).toContain("sub-agent name 'main' is reserved");
+    expect(badToolsMain.started).toBeNull();
+
+    // Inherited GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS is overwritten with "{}" when an automatic child selects effort: null.
+    const clearedEffortRun = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5", GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS: JSON.stringify({ reviewer: "high" }) },
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [selected("claude-haiku-4.5", null, "/chat/completions")],
+    });
+    expect(clearedEffortRun.result.status, clearedEffortRun.result.stderr).toBe(0);
+    expect(JSON.parse(clearedEffortRun.started.subagentEfforts)).toEqual({});
+    const clearedSession = await captureHarnessSDKSession(clearedEffortRun);
+    expect(clearedSession.agents.definitions[0]).not.toHaveProperty("reasoningEffort");
+  });
+
+  it("SDK mode binds multi-endpoint selections to the model's matching baseUrl, fails closed on ambiguity, and avoids crashing unmapped repository agents", async () => {
+    const tmpDir = tempDir("copilot-sdk-multi-ep-");
+    const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir };
+    const providerConfig = {
+      model: "copilot-responses/gpt-5.4",
+      providers: [
+        { name: "copilot-responses", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "responses" },
+        { name: "copilot-completions", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" },
+        { name: "copilot-responses-1", type: "openai", baseUrl: "http://api-proxy:10003", wireApi: "responses" },
+        { name: "copilot-completions-1", type: "openai", baseUrl: "http://api-proxy:10003", wireApi: "completions" },
+      ],
+      models: [
+        { id: "gpt-5.4", provider: "copilot-responses" },
+        { id: "gpt-5.3-codex", provider: "copilot-completions-1" },
+      ],
+    };
+    const multiReflect = {
+      models_fetch_complete: true,
+      endpoints: [
+        { provider: "copilot", configured: true, models: ["gpt-5.4"] },
+        { provider: "copilot", configured: true, models: ["gpt-5.3-codex"] },
+      ],
+      model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+    };
+    const resolutions = await resolveCopilotSubagentModels({
+      agents: [{ name: "reviewer", model: "auto", declared: true }],
+      reflectData: multiReflect,
+      providerConfig,
+      fetchSelectModel: vi.fn(async () => Response.json(selected("gpt-5.3-codex", "medium", "/responses"))),
+      env,
+      logger: () => {},
+    });
+    expect(resolutions[0].model).toBe("copilot-responses-1/gpt-5.3-codex");
+    expect(providerConfig.models).toContainEqual({ id: "gpt-5.3-codex", provider: "copilot-responses-1" });
+
+    // Unlisted model across two distinct endpoints is ambiguous and fails closed.
+    await expect(
+      resolveCopilotSubagentModels({
+        agents: [{ name: "ambiguous", model: "auto", declared: true }],
+        reflectData: multiReflect,
+        providerConfig,
+        fetchSelectModel: vi.fn(async () => Response.json(selected("unlisted-model", "medium", "/responses"))),
+        env,
+        logger: () => {},
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+
+    // An unmapped repository agent (e.g. skipped reserved `main`) whose raw pin becomes dual-endpoint
+    // after an automatic child binds the second wire API falls back to sessionModel instead of crashing.
+    const repoMainRun = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      agents: { "main.agent.md": "---\nname: main\nmodel: gpt-5.3-codex\n---\nRepo main.\n" },
+      inlineAgents: { "auto-child.agent.md": "---\nname: auto-child\nmodel: auto\n---\nAuto.\n" },
+      selectorResponses: [selected("gpt-5.3-codex", "low", "/chat/completions")],
+    });
+    expect(repoMainRun.result.status, repoMainRun.result.stderr).toBe(0);
+    const repoMainSession = await captureHarnessSDKSession(repoMainRun);
+    const byName = Object.fromEntries(repoMainSession.agents.definitions.map(agent => [agent.name, agent]));
+    expect(byName["auto-child"]).toMatchObject({ model: "copilot-completions/gpt-5.3-codex", reasoningEffort: "low" });
+    expect(byName.main).toMatchObject({ model: "copilot-completions/claude-sonnet-5.5" });
   });
 
   it.each([false, true])("case 3 end to end: a dead declared sub-agent model stops the harness before Copilot starts (sdk=%s)", async sdk => {

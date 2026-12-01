@@ -1011,10 +1011,17 @@ function listCopilotAgentFiles(directory, logger = log, sdk = false) {
     try {
       const frontmatter = readMarkdownMetadata("agent", fs.readFileSync(agentPath, "utf8")).value;
       if (typeof frontmatter !== "object" || Array.isArray(frontmatter)) throw new Error("agent frontmatter must be a mapping");
-      if (sdk && frontmatter.tools !== undefined && frontmatter.tools !== null && typeof frontmatter.tools !== "string" && (!Array.isArray(frontmatter.tools) || !frontmatter.tools.every(tool => typeof tool === "string"))) {
+      const name = typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : entry.name.slice(0, -".agent.md".length);
+      if (
+        sdk &&
+        name !== RESERVED_SUBAGENT_NAME &&
+        frontmatter.tools !== undefined &&
+        frontmatter.tools !== null &&
+        typeof frontmatter.tools !== "string" &&
+        (!Array.isArray(frontmatter.tools) || !frontmatter.tools.every(tool => typeof tool === "string"))
+      ) {
         throw new Error("agent tools must be a list of names or a comma-separated string");
       }
-      const name = typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : entry.name.slice(0, -".agent.md".length);
       agents.push({ name, path: agentPath, ...(typeof frontmatter.model === "string" ? { model: frontmatter.model.trim() } : {}) });
     } catch (error) {
       if (error instanceof CompilerMetadataUnavailableError) throw error;
@@ -1176,8 +1183,20 @@ function bindSDKSubagentSelection(selection, providerConfig) {
   if (!providerConfig || !Array.isArray(providerConfig.providers)) return null;
   const matching = providerConfig.providers.filter(provider => sdkProviderCanonicalName(provider.name) === selection.provider && sdkProviderEndpoint(provider) === selection.endpoint);
   if (matching.length === 0) return null;
-  const existing = matching.find(provider => providerConfig.models.some(entry => entry.provider === provider.name && entry.id === selection.wire_model));
-  const chosen = existing || matching[0];
+  const existingExact = matching.filter(provider => providerConfig.models.some(entry => entry.provider === provider.name && entry.id === selection.wire_model));
+  if (existingExact.length > 1) return null;
+  let chosen = existingExact[0] || null;
+  if (!chosen) {
+    const modelProviders = providerConfig.providers.filter(
+      provider => sdkProviderCanonicalName(provider.name) === selection.provider && providerConfig.models.some(entry => entry.provider === provider.name && entry.id === selection.wire_model)
+    );
+    const matchingByEndpoint =
+      modelProviders.length > 0
+        ? matching.filter(provider => modelProviders.some(origin => (origin.baseUrl ? origin.baseUrl === provider.baseUrl : origin.name.replace(/-(?:responses|completions)/, "") === provider.name.replace(/-(?:responses|completions)/, ""))))
+        : matching;
+    if (matchingByEndpoint.length !== 1) return null;
+    chosen = matchingByEndpoint[0];
+  }
   return {
     providerName: chosen.name,
     qualifiedModel: `${chosen.name}/${selection.wire_model}`,
@@ -2554,8 +2573,7 @@ async function main() {
         logger: log,
       });
       subagentModelsJson = JSON.stringify(Object.fromEntries(sdkSubagentResolutions.map(resolution => [resolution.name, resolution.model])));
-      const subagentEfforts = Object.fromEntries(sdkSubagentResolutions.filter(resolution => resolution.effort).map(resolution => [resolution.name, resolution.effort]));
-      if (Object.keys(subagentEfforts).length > 0) subagentEffortsJson = JSON.stringify(subagentEfforts);
+      subagentEffortsJson = JSON.stringify(Object.fromEntries(sdkSubagentResolutions.filter(resolution => resolution.effort).map(resolution => [resolution.name, resolution.effort])));
     } catch (failure) {
       if (!(failure instanceof ModelAliasResolutionError)) throw failure;
       process.exit(1);

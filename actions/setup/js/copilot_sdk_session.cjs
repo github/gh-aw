@@ -136,7 +136,12 @@ function parseSubagentModelsJson(value) {
  */
 function parseSubagentEffortsJson(value) {
   if (!value) return {};
-  const parsed = JSON.parse(value);
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch (error) {
+    throw new Error(`GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS must be valid JSON: ${getErrorMessage(error)}`, { cause: error });
+  }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Object.values(parsed).every(effort => typeof effort === "string" && isRoutingReasoningEffort(effort))) {
     throw new Error("GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS must map custom agent names to valid reasoning efforts");
   }
@@ -443,7 +448,13 @@ async function runCopilotSDKSession({
         const effort = Object.prototype.hasOwnProperty.call(resolvedSubagentEfforts, agent.name) ? resolvedSubagentEfforts[agent.name] : undefined;
         return { ...agent, model: qualified, ...(effort ? { reasoningEffort: effort } : {}) };
       }
-      const qualified = providerConfig ? qualifyModelForMultiProvider(agent.model, providerConfig) : agent.model;
+      /** @type {string | null} */
+      let qualified = null;
+      try {
+        qualified = providerConfig ? qualifyModelForMultiProvider(agent.model, providerConfig) : agent.model;
+      } catch {
+        qualified = null;
+      }
       if (qualified) return { ...agent, model: qualified };
       log(`warning: custom agent "${agent.name}" model "${agent.model}" is not in the configured provider models; using session model "${sessionModel || "(none)"}"`);
       unavailableModels.push({ agentName: agent.name, declaredModel: agent.model, model: sessionModel || undefined });
