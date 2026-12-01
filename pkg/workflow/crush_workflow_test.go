@@ -772,11 +772,17 @@ model-routing:
 	assert.Equal(t, []any{"github-copilot/gpt-6.1-sol"}, routing["candidateModels"])
 	env := agentExecutionEnv(t, compiled.lock)
 	assert.Equal(t, "1", env["GH_AW_MODEL_ROUTING"])
+	assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
 	assert.NotContains(t, env, "CRUSH_MODEL")
 
 	t.Run("rejects incompatible workflows", func(t *testing.T) {
 		legacy := strings.Replace(string(definition), "    capabilities:\n      task-model-routing: true\n", "", 1)
 		require.ErrorContains(t, compile(t, legacy, "").err, "routing-capable Crush definition")
+		nonCopilot := compileDefaultRoutingFiles(t, map[string]string{
+			"main.md":         strings.Replace(workflow, "  id: crush\n", "  id: crush\n  model-provider: openai\n", 1) + "---\nFix the failing test.\n",
+			"shared/crush.md": string(definition),
+		})
+		require.ErrorContains(t, nonCopilot.err, "requires GitHub Copilot inference")
 		require.ErrorContains(t, compile(t, string(definition), "env:\n  GH_AW_LLM_PROVIDER: openai\n").err, "requires GitHub Copilot inference")
 		require.ErrorContains(t, compile(t, string(definition), "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n").err, "AWF and an apiProxy image at v0.29.22 or newer")
 		require.ErrorContains(t, compile(t, string(definition), "env:\n  COPILOT_API_BASE_PATH: /custom\n").err, "does not support custom Copilot inference targets")

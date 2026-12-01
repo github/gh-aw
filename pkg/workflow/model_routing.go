@@ -385,7 +385,7 @@ func modelRoutingProvider(engineName string, data *WorkflowData) LLMProvider {
 		return resolveEngineLLMProvider(data, LLMProviderAnthropic)
 	case "codex":
 		return resolveEngineLLMProvider(data, LLMProviderOpenAI)
-	case "pi", "aider":
+	case "pi", "aider", "crush":
 		return resolveEngineLLMProvider(data, LLMProviderGitHub)
 	default:
 		return LLMProviderGitHub
