@@ -1023,6 +1023,12 @@ golint-custom-fast:
 golint-custom-slow:
 	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=slow
 
+# Blocking validation uses only analyzers already enforced by cgo.yml.
+# Keep golint-custom unchanged for cleanup runs that need every analyzer.
+.PHONY: golint-custom-ci
+golint-custom-ci:
+	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=all LINTER_FLAGS="-errstringmatch -panicinlibrarycode -manualmutexunlock -osexitinlibrary -regexpcompileinfunction -fprintlnsprintf -strconvparseignorederror -jsonmarshalignoredeerror -fmterrorfnoverbs -httpnoctx -httprespbodyclose -httpstatuscode -timeafterleak -errortypeassertion -execcommandwithoutcontext -sprintfint -stringsindexcontains -stringscountcontains -bytesbufferstring -mapclearloop -mapdeletecheck -sprintfbool -appendoneelement -timenowsub -stringsjoinone -writebytestring -lenstringsplit -stringreplaceminusone -osgetenvlibrary -ossetenvlibrary -stringsindexhasprefix -contextcancelnotdeferred -ctxbackground -wgdonenotdeferred -trimleftright -walkfuncerrshadow -uncheckedflushreturn -bytescomparestring -nilctxpassed -stringbytesroundtrip -fileclosenotdeferred -timesleepnocontext -sprintferrorsnew -globwalkignorederror -appendbytestring -slicemakezerolength -sortslice -deferinloop -regexpdynamicpattern -generatedyamlheredoc -rawloginlib -logfatallibrary -uncheckedtypeassertion -tolowerequalfold -ioutildeprecated -goroutinemissingrecover -consolestderr -test=false"
+
 # Run incremental linter (only changed files since BASE_REF)
 # This provides 50-75% faster linting on PRs by only checking changed files
 # Configuration optimizations in .golangci.yml:
