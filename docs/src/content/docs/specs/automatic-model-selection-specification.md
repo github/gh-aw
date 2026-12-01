@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.3.0\
+**Version**: 1.4.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -63,7 +63,7 @@ This specification covers:
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
 - Role-specific rules for the main agent, threat detection, and sub-agents
 - Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, Pi, Goose, and OpenCode
-- Conformance tests (`T-MAF-060` through `T-MAF-089`, preserving migrated IDs)
+- Conformance tests (`T-MAF-060` through `T-MAF-092`, preserving migrated IDs)
 
 This specification does NOT cover:
 
@@ -161,7 +161,9 @@ Non-routed `POST /select-model` selection applies only when all required runtime
 - A successful `/reflect` response omits `model_selector`; or
 - `POST /select-model` returns `unsupported_provider`.
 
-For a sandboxed, non-routed native Anthropic Claude main launch with the catalogue enabled and no configured model, a failed first `/reflect` read gets one refresh before the selector gate is evaluated. The refresh's `/reflect` request has a timeout of at most three seconds. Claude reuses a recovered catalogue for the rest of startup, including sub-agent initialization. If both reads fail, Claude logs that discovery failed and keeps its compatibility behavior. A successful response without a selector does not trigger a refresh, and `POST /select-model` itself is not retried.
+For a non-routed, sandboxed native Anthropic Claude main launch in the `agent` phase, when `AWF_REFLECT_ENABLED` is `1`, the model catalogue is enabled, no effective `ANTHROPIC_MODEL` or `GH_AW_MODEL_FALLBACK` is configured, and no authored `models[""]` alias is present, a failed initial `/reflect` read MUST be followed by exactly one refresh before the selector gate is evaluated. If the refreshed read succeeds and provides `model_selector`, the harness MUST permit `POST /select-model`. If both `/reflect` reads fail, the harness MUST continue through Claude's compatibility behavior and emit a diagnostic. A successful `/reflect` response without `model_selector` MUST NOT trigger a refresh. `POST /select-model` MUST NOT be retried. Routing, detection, configured models, authored defaults, disabled catalogues, and other providers are outside this refresh behavior.
+
+The refresh's `/reflect` request MUST time out after at most three seconds. The harness MUST reuse a recovered catalogue for the rest of startup, including sub-agent initialization.
 
 Outside the applicable selector path, `auto` retains each engine's compatibility behavior: a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude, or the newest advertised Claude Sonnet, Opus, or Haiku model when Claude uses the Copilot provider while skipping models marked `automatic_selection_eligible: false` ([Model Alias Format Specification §8.4.4](/gh-aw/specs/model-alias-specification/#844-automatic-selection-eligibility)).
 
@@ -293,6 +295,7 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
 
 ### 9.2 Claude
 
+- **Main-launch reflection refresh**: The Section 5.2 refresh behavior applies only to the specified non-routed, sandboxed native Anthropic Claude main launch in the `agent` phase. It does not apply to routed launches, detection, configured models, authored defaults, disabled catalogues, other providers, or any launch with an effective `ANTHROPIC_MODEL` or `GH_AW_MODEL_FALLBACK`.
 - **Scoping**: Inline sub-agents declaring unshadowed `auto` (with optional same-provider prefix and `?effort=`) stay within the parent's configured provider alongside Claude's Section 4 defaults.
 - **Environment override**: If `CLAUDE_CODE_EFFORT_LEVEL` is set in the final Claude launch environment, child selection MUST match that override (including omission for `auto` or `unset`), even when per-agent effort is available.
 - **Per-agent effort and version compatibility**: Without an environment override, Claude Code 2.1.257+ MUST write a non-null selected effort into both the generated workspace agent definition and the bare-mode plugin copy when used, and omit the effort field when AWF returns `null`. Older Claude Code versions without an override MUST request `supported_efforts: []` with omission allowed. An explicit child `?effort=` value MUST be honored or rejected with a diagnostic.
@@ -339,7 +342,7 @@ Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model c
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-091`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-092`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -409,6 +412,10 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 - **T-MAF-090** (`TestAiderTaskRoutingCompatibility`): Explicit Aider routing rejects unsupported imports, providers, custom targets, disabled catalogues, unsandboxed execution, old AWF or proxy images, and deprecated nested routing. Fixed, omitted, and non-routed automatic models retain their existing behavior.
 - **T-MAF-091** (`TestAiderTaskRoutingCompileToLaunch`): The compiler emits Aider's ranking and fallback constraints. For a ranked result and a `no_route` fallback, launch applies the `/reflect` model, Chat Completions endpoint, and selected or omitted effort, makes zero `/select-model` calls, and records the applied choice and AWF provenance in `usage/aw_session.jsonl`. Missing or incompatible selections stop launch.
 
+#### 10.1.11 Claude Main Reflection Refresh Tests
+
+- **T-MAF-092**: For a qualifying non-routed, sandboxed native Anthropic Claude main launch in the `agent` phase, with `AWF_REFLECT_ENABLED=1`, an enabled model catalogue, no effective `ANTHROPIC_MODEL` or `GH_AW_MODEL_FALLBACK`, and no authored `models[""]` alias, a failed initial `/reflect` read is refreshed exactly once. A successful refreshed response containing `model_selector` permits model and effort selection; a successful legacy response without `model_selector` is not refreshed; two failed reads preserve compatibility launch and emit a diagnostic; a terminal selector result is not retried or replaced by fallback; and catalogue-disabled, authored-default, detection, routed, configured-model, and other-provider paths do not refresh.
+
 ---
 
 ## 11. Sync Notes
@@ -448,6 +455,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.4.0 (Draft)
+
+- **Added**: Bounded Claude native main-launch `/reflect` refresh behavior for the qualifying non-routed agent-phase path, including compatibility continuation after two failed reads, selector gating after a successful refresh, no refresh for successful legacy responses, no selector retry, and conformance coverage in §5.2, §9.2, and `T-MAF-092`.
 
 ### Version 1.3.0 (Draft)
 
