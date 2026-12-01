@@ -373,7 +373,9 @@ func TestCrushHarnessPublishedCLI(t *testing.T) {
 				assert.Equal(t, tc.wantModel, request["model"])
 				messages, err := json.Marshal(request["messages"])
 				require.NoError(t, err)
-				if tc.wantEffort != "" && strings.Contains(string(messages), "--help $(not-a-command)") {
+				// Auxiliary calls can also contain the prompt; only the main agent has tools.
+				tools, _ := request["tools"].([]any)
+				if tc.wantEffort != "" && len(tools) > 0 && strings.Contains(string(messages), "--help $(not-a-command)") {
 					assert.Equal(t, tc.wantEffort, request["reasoning_effort"])
 					seenPromptEffort = true
 				}
