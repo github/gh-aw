@@ -60,6 +60,7 @@ func TestCompileScheduleSeedHelpUsesConsistentQuotes(t *testing.T) {
 	assert.Contains(t, scheduleSeedFlag.Usage, "\"github/gh-aw\"", "--schedule-seed example should use double quotes")
 	assert.Contains(t, scheduleSeedFlag.Usage, "\"origin\"", "--schedule-seed remote example should use double quotes")
 	assert.Contains(t, scheduleSeedFlag.Usage, "(e.g.,", "--schedule-seed example should use standard e.g., punctuation")
+	assert.Contains(t, scheduleSeedFlag.Usage, "no remote is named \"origin\" and multiple remotes are configured")
 }
 
 func TestCompileStagedFlagHelpText(t *testing.T) {

@@ -494,7 +494,11 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 	for _, declarative := range []string{"aider", "crush", "deepseek-harness", "goose", "opencode"} {
 		require.True(t, engineUsesDeclarativeTierSelector(declarative), "engine %q must opt into declarative tier selector", declarative)
 		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
-		require.ErrorContains(t, validateModelRouting(routed, declarative), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
+		want := "task-level model routing is supported only"
+		if declarative == "aider" || declarative == "deepseek-harness" {
+			want = "requires an explicit router model"
+		}
+		require.ErrorContains(t, validateModelRouting(routed, declarative), want, "tier selector alone must not enable task routing")
 		defaults := &WorkflowData{
 			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
@@ -566,6 +570,11 @@ exports.selectDeclarativeModelFromAWF = options => routing.selectDeclarativeMode
 
 func collectUnifiedSessionModelResolution(t *testing.T, rootDir, engine string) []map[string]any {
 	t.Helper()
+	return collectUnifiedSessionEventData(t, rootDir, engine, "model.resolution")
+}
+
+func collectUnifiedSessionEventData(t *testing.T, rootDir, engine, eventType string) []map[string]any {
+	t.Helper()
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	script := `
@@ -589,7 +598,7 @@ process.stdout.write(fs.readFileSync(outFile, "utf8"));
 		}
 		var event map[string]any
 		require.NoError(t, json.Unmarshal([]byte(line), &event))
-		if event["type"] == "model.resolution" {
+		if event["type"] == eventType {
 			data, ok := event["data"].(map[string]any)
 			require.True(t, ok)
 			records = append(records, data)
