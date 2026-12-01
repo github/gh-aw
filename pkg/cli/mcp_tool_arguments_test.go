@@ -53,6 +53,7 @@ func TestMCPToolsRejectOptionPositionals(t *testing.T) {
 			t.Parallel()
 			for _, payload := range []string{"--dir=../..", "--force", "--disable-security-scanner", "--approve", "--prior-manifest-file=/tmp/other", "-d", "--"} {
 				t.Run(payload, func(t *testing.T) {
+					t.Parallel()
 					executed := false
 					execCmd := func(ctx context.Context, args ...string) *exec.Cmd {
 						executed = true

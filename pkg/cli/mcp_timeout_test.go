@@ -453,6 +453,7 @@ func TestMCPAuditPipeDrainTimeoutSummarizesReport(t *testing.T) {
 }
 
 func TestMCPAuditSkipsBaselineDiscovery(t *testing.T) {
+	t.Parallel()
 	assert.Contains(t, buildAuditCommandArgs(auditArgs{}, []string{"123"}), "--no-baseline")
 	assert.NotContains(t, buildAuditCommandArgs(auditArgs{}, []string{"123", "456"}), "--no-baseline")
 }
