@@ -17,7 +17,7 @@ With `model-provider: github`, an eligible Codex workflow that sets no model is 
 
 With `engine.auth.type: github-oidc` and `engine.auth.provider: openai`, the AWF API proxy exchanges a GitHub Actions OIDC token for an OpenAI service-account access token. Codex inference does not require `CODEX_API_KEY` or `OPENAI_API_KEY`; the OIDC and OpenAI credentials remain outside the agent container.
 
-This mode requires the OpenAI inference provider, `permissions.id-token: write`, and an enabled AWF sandbox at `v0.29.11` or newer. `sandbox.agent: false` is unsupported. Explicit AWF versions and API-proxy image tags must use a full semantic version at or above that minimum; tags such as `latest` or `stable` do not establish WIF support. `engine.version` selects the Codex CLI, not AWF.
+This mode requires the OpenAI inference provider, `permissions.id-token: write`, and an enabled AWF sandbox at `v0.29.21` or newer. `sandbox.agent: false` is unsupported. Explicit AWF versions and API-proxy image tags must use a full semantic version at or above that minimum; tags such as `latest` or `stable` do not establish WIF support. `engine.version` selects the Codex CLI, not AWF.
 
 The proxy reaches `auth.openai.com` through its dedicated egress path. Neither that host nor the `codex-vendor` network opt-in is required in `network.allowed` for WIF. Startup refuses to launch Codex unless fresh AWF reflection confirms the configured OpenAI WIF endpoint.
 

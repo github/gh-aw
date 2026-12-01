@@ -467,15 +467,26 @@ describe("Claude automatic sub-agent tier selection", () => {
     expect(run.logs).toContainEqual(expect.stringContaining(`Cannot apply Claude sub-agent effort 'high': ${message}`));
   });
 
-  it("does not apply or record a selection that ignored the active effort override", async () => {
+  it("does not apply a selection that ignored the active effort override and records the failure", async () => {
     const run = layout();
     run.env.CLAUDE_CODE_EFFORT_LEVEL = "medium";
     stageInline(run, "claude", { reviewer: agent("auto") });
     const workspacePath = path.join(run.workspaceDir, ".claude", "agents", "reviewer.md");
     const before = fs.readFileSync(workspacePath, "utf8");
     expect(await apply(run, { fetchSelectModel: selector("high") })).toEqual({ ok: false, resolutions: [] });
-    expect(run.logs).toContainEqual(expect.stringContaining("AWF selected effort 'high', but the child needs 'medium'"));
-    expect(run.records()).toEqual([]);
+    expect(run.logs).toContainEqual(expect.stringContaining('requested reasoning effort "medium"'));
+    expect(run.records()).toEqual([
+      {
+        engine: "claude",
+        role: "reviewer",
+        configured_model: "auto",
+        resolved_model: null,
+        provider: "anthropic",
+        status: "failed",
+        cause: "no_eligible_candidate",
+        selection_source: "tier_fallback",
+      },
+    ]);
     expect(fs.readFileSync(workspacePath, "utf8")).toBe(before);
   });
 
@@ -630,8 +641,8 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
   it.each([
     ["a malformed model ID", { ...modelSelection, wire_model: "gpt 5.3" }, "catalog_unavailable", /invalid wire model ID/],
     ["an oversized model ID", { ...modelSelection, wire_model: "gpt-".padEnd(129, "a") }, "catalog_unavailable", /invalid wire model ID/],
-    ["an omitted effort", { ...modelSelection, effort: undefined }, "catalog_unavailable", /explicit reasoning effort/],
-    ["a different effort", { ...modelSelection, effort: "low" }, "catalog_unavailable", /requested reasoning effort "medium"/],
+    ["an omitted effort", { ...modelSelection, effort: undefined }, "no_eligible_candidate", /requested reasoning effort "medium"/],
+    ["a different effort", { ...modelSelection, effort: "low" }, "no_eligible_candidate", /requested reasoning effort "medium"/],
     ["a different provider", { ...modelSelection, provider: "copilot" }, "catalog_unavailable", /provider "copilot"/],
     ["a non-Responses endpoint", { ...modelSelection, endpoint: "/chat/completions" }, "unsupported_endpoint", /\/chat\/completions/],
     ["no eligible candidate", { status: "no_eligible_candidate", provider: "openai" }, "no_eligible_candidate", /no_eligible_candidate/],
@@ -1007,6 +1018,124 @@ describe("Codex sub-agent models (daily-arxiv-researcher run 39394965127)", () =
     expect(run.logs).toEqual([]);
     expect(run.records()).toEqual([]);
     expect(fs.existsSync(run.codexHome)).toBe(false);
+  });
+});
+
+describe("Cross-engine automatic sub-agent out-of-constraint consistency", () => {
+  const { resolveCopilotSubagentModels } = require("./copilot_harness.cjs");
+  const { preparePiSubagents } = require("./pi_subagent_config.cjs");
+
+  const readSessionResolutions = (tmpDir, engine) => {
+    writeUnifiedSession({ rootDir: tmpDir, engine });
+    return fs
+      .readFileSync(path.join(tmpDir, "usage", "aw_session.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line))
+      .filter(event => event.type === "model.resolution")
+      .map(event => event.data);
+  };
+
+  it.each([
+    ["a different provider", { status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "medium", tier: "standard" }, "catalog_unavailable"],
+    ["an endpoint outside the request", { status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "medium", tier: "standard" }, "unsupported_endpoint"],
+    ["an effort ignoring effort_override", { status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/responses", effort: "low", tier: "standard" }, "no_eligible_candidate"],
+  ])("records matching failed model.resolution events across Claude, Codex, Copilot CLI, and Pi for %s", async (scenario, basePayload, expectedCause) => {
+    const selectorReflect = {
+      models_fetch_complete: true,
+      endpoints: [{ provider: "copilot", configured: true, models: ["claude-sonnet-5", "gpt-5.3-codex"] }],
+      model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot", "openai", "anthropic"] },
+    };
+    const configuredModel = "auto?effort=medium";
+    const expectedRecord = engine => ({
+      engine,
+      role: "reviewer",
+      configured_model: configuredModel,
+      resolved_model: null,
+      provider: "copilot",
+      status: "failed",
+      cause: expectedCause,
+      selection_source: "tier_fallback",
+    });
+
+    // Claude (requests /v1/messages on copilot)
+    const claudeRun = layout();
+    const claudePayload = scenario === "an effort ignoring effort_override" ? { ...basePayload, endpoint: "/v1/messages" } : basePayload;
+    const claudeCmd = path.join(claudeRun.dir, "claude");
+    fs.writeFileSync(claudeCmd, "#!/bin/sh\nprintf '2.1.328 (Claude Code)\\n'\n", { mode: 0o700 });
+    stageInline(claudeRun, "claude", { reviewer: `---\ndescription: Review\nmodel: ${configuredModel}\n---\nReview.\n` });
+    const claudeOutcome = await applyClaudeSubagentModels({
+      reflectData: selectorReflect,
+      provider: "github",
+      workspaceDir: claudeRun.workspaceDir,
+      agentsBaseDir: claudeRun.agentsBaseDir,
+      claudeCommand: claudeCmd,
+      fetchSelectModel: vi.fn(async () => Response.json(claudePayload)),
+      env: claudeRun.env,
+      logger: claudeRun.logger,
+    });
+    expect(claudeOutcome.ok).toBe(false);
+    expect(readSessionResolutions(claudeRun.env.GH_AW_TMP_DIR, "claude")).toEqual([expectedRecord("claude")]);
+
+    // Codex (requests /responses on copilot)
+    const codexRun = layout();
+    const codexHome = path.join(codexRun.dir, "codex-home");
+    stageInline(codexRun, "codex", { reviewer: `---\ndescription: Review\nmodel: ${configuredModel}\n---\nReview.\n` });
+    const codexOutcome = await applyCodexSubagentModels({
+      reflectData: selectorReflect,
+      provider: "github",
+      codexHome,
+      agentsBaseDir: codexRun.agentsBaseDir,
+      fetchSelectModel: vi.fn(async () => Response.json(basePayload)),
+      env: codexRun.env,
+      logger: codexRun.logger,
+    });
+    expect(codexOutcome.ok).toBe(false);
+    expect(readSessionResolutions(codexRun.env.GH_AW_TMP_DIR, "codex")).toEqual([expectedRecord("codex")]);
+
+    // Copilot CLI (requests /responses on copilot when wireApi is responses)
+    const copilotRun = layout();
+    const copilotEnv = { ...copilotRun.env, GH_AW_LLM_PROVIDER: "github", COPILOT_MODEL: "claude-sonnet-5" };
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => Response.json(basePayload));
+    try {
+      await expect(
+        resolveCopilotSubagentModels({
+          agents: [{ name: "reviewer", model: configuredModel, declared: true }],
+          reflectData: selectorReflect,
+          cliSession: { args: ["--reasoning-effort", "medium"], wireApi: "responses" },
+          env: copilotEnv,
+          logger: copilotRun.logger,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: expectedCause });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    expect(readSessionResolutions(copilotEnv.GH_AW_TMP_DIR, "copilot")).toEqual([expectedRecord("copilot")]);
+
+    // Pi (first pick requests /responses on copilot when piModelApi is openai-responses)
+    const piRun = layout();
+    const piAgentDir = path.join(piRun.dir, "pi-agent");
+    fs.mkdirSync(path.join(piAgentDir, "agents"), { recursive: true });
+    const piContent = `---\n${JSON.stringify({ name: "reviewer", description: "Review", model: configuredModel })}\n---\nReview.\n`;
+    prepareMarkdownFixtures(piContent);
+    fs.writeFileSync(path.join(piAgentDir, "agents", "reviewer.md"), piContent);
+    await expect(
+      preparePiSubagents({
+        agentDir: piAgentDir,
+        sdk: {},
+        provider: "github-copilot",
+        reflectData: selectorReflect,
+        gateway: true,
+        parentModel: "github-copilot/gpt-5.6-luna",
+        piModelApi: "openai-responses",
+        piSupportsMax: true,
+        fetchSelectModel: vi.fn(async () => Response.json(basePayload)),
+        env: piRun.env,
+        logger: piRun.logger,
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: expectedCause });
+    expect(readSessionResolutions(piRun.env.GH_AW_TMP_DIR, "pi")).toEqual([expectedRecord("pi")]);
   });
 });
 

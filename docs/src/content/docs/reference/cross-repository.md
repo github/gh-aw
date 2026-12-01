@@ -5,25 +5,21 @@ sidebar:
   order: 850
 ---
 
-Cross-repository operations enable workflows to access code from multiple repositories and create resources (issues, PRs, comments) in external repositories. This page documents all declarative frontmatter features for cross-repository workflows.
+Cross-repository operations let workflows access code from other repositories and create resources (issues, PRs, comments) in them. This page documents the frontmatter features for cross-repository workflows. All of them require additional authentication.
 
-Cross-repository features fall into three categories:
+The features fall into three categories:
 
-1. **Cross-Repository Checkout** - Check out code from other repositories
-2. **Cross-Repository Reading** - Read issues, pull requests and other information from other repositories
-3. **Cross-Repository Safe Outputs** - Create issues, PRs, comments, and other resources in external repositories using `target-repo` and `allowed-repos` in safe outputs
-
-All require additional authentication.
+1. **Cross-Repository Checkout**: check out code from other repositories
+2. **Cross-Repository Reading**: read issues, pull requests, and other information from other repositories
+3. **Cross-Repository Safe Outputs**: create resources in external repositories using `target-repo` and `allowed-repos`
 
 ## Cross-Repository Checkout (`checkout:`)
 
-The `checkout:` frontmatter field controls how `actions/checkout` is invoked in the agent job. Use it to check out one or more repositories, override fetch depth or sparse-checkout settings, fetch additional refs (e.g., all open PR branches), or disable checkout entirely with `checkout: false`.
+The `checkout:` field controls how `actions/checkout` runs in the agent job. Use it to check out one or more repositories, override fetch depth or sparse-checkout settings, fetch extra refs (for example, all open PR branches), or disable checkout with `checkout: false`.
 
-For multi-repository workflows, list multiple entries to clone several repos into the workspace. Mark the agent's primary target with `current: true` when working from a central repository that targets a different repo.
+List multiple entries to clone several repositories into the workspace. Mark the agent's primary target with `current: true` when working from a central repository that targets a different repo. For sidecar workflows that need only a target repository, set `permissions.contents: none` to skip the workflow-repository checkout; other `checkout:` entries still apply. See [Target-Only Checkout](/gh-aw/reference/checkout/#target-only-checkout-permissionscontents-none).
 
-For sidecar workflows that only need to check out a target repository and not their own, set `permissions.contents: none` to skip the automatic workflow-repository checkout while keeping other configured `checkout:` entries intact — see [Target-Only Checkout](/gh-aw/reference/checkout/#target-only-checkout-permissionscontents-none).
-
-When `current: true` points to a checkout in a subdirectory, pull-request patch generation for `create-pull-request` and `push-to-pull-request-branch` runs from that checkout path (when targeting that repository). This ensures PR patches include the real file changes instead of workspace-root gitlinks/subproject entries.
+When `current: true` points to a subdirectory checkout, PR patch generation for `create-pull-request` and `push-to-pull-request-branch` runs from that path (when targeting that repository). This keeps PR patches focused on real file changes instead of workspace-root gitlinks or subproject entries.
 
 ```yaml wrap
 checkout:
@@ -34,15 +30,15 @@ checkout:
     github-token: ${{ secrets.CROSS_REPO_PAT }} # additional auth for cross-repo access
 ```
 
-See [GitHub Repository Checkout](/gh-aw/reference/checkout/) for the full configuration reference, including fetch options, sparse checkout, merging rules, and examples.
+See [GitHub Repository Checkout](/gh-aw/reference/checkout/) for the full reference, including fetch options, sparse checkout, and merging rules.
 
 ## Cross-Repository Reading
 
-The [GitHub Tools](/gh-aw/reference/github-tools/) are used to read information such as issues and pull requests from repositories. By default, these tools can access the current repository and all public repositories (if permitted by the network firewall).
+The [GitHub Tools](/gh-aw/reference/github-tools/) read issues, pull requests, and other information. By default, they can access the current repository and all public repositories (if the network firewall permits).
 
 ### Authorizing Additional Cross-Repository Reading
 
-To read from other private repositories, you must configure additional authorization. Configure a PAT or GitHub App in your GitHub Tools configuration:
+To read private repositories, configure a PAT or GitHub App in the GitHub Tools configuration:
 
 ```yaml wrap
 tools:
@@ -51,33 +47,26 @@ tools:
     github-token: ${{ secrets.CROSS_REPO_PAT }}
 ```
 
-This enables operations like:
+This enables reading files and searching code in external repositories (even when not checked out), querying issues and pull requests, accessing commits, releases, and workflow runs, and reading organization-level information.
 
-- Reading files and searching code in external repositories dynamically, even if the repository is not checked out
-- Querying issues and pull requests from other repos
-- Accessing commits, releases, and workflow runs across repositories
-- Reading organization-level information
-
-See [Additional Authentication for GitHub Tools](/gh-aw/reference/github-tools/#additional-authentication-for-github-tools) for full details on creating a PAT, using a GitHub App, or using the magic secret `GH_AW_GITHUB_MCP_SERVER_TOKEN`.
+See [Additional Authentication for GitHub Tools](/gh-aw/reference/github-tools/#additional-authentication-for-github-tools) for creating a PAT, using a GitHub App, or the magic secret `GH_AW_GITHUB_MCP_SERVER_TOKEN`. For full PAT and GitHub App setup, see the [Authentication Reference](/gh-aw/reference/auth/).
 
 ### Restricting Cross-Repository Reading (`tools.github.allowed-repos`)
 
-You can also configure the GitHub Tools to be restricted in which repositories can be accessed via the GitHub tools during AI engine execution by using the `tools.github.allowed-repos` setting. This is a guardrail to prevent unintended access to repositories. 
+`tools.github.allowed-repos` is a guardrail that limits which repositories the agent can reach through GitHub tools during engine execution. It accepts:
 
-The setting `tools.github.allowed-repos` specifies which repositories the agent can access through GitHub tools:
+- `"all"`: all repositories accessible by the configured token
+- `"public"`: public repositories only
+- `"current"`: the workflow's repository (normalized to `${{ github.repository }}` in the emitted guard policy)
+- `"${{ github.repository }}"`: equivalent to `"current"`, kept for backward compatibility
+- An array of patterns:
+  - `"owner/repo"`: exact match
+  - `"owner/*"`: all repositories under an owner
+  - `"owner/prefix*"`: repositories with a name prefix under an owner
 
-- `"all"` — All repositories accessible by the configured token
-- `"public"` — Public repositories only
-- `"current"` — The repository where the workflow is running (normalized to `${{ github.repository }}` in the emitted guard policy)
-- `"${{ github.repository }}"` — Equivalent to `"current"`, kept for backward compatibility
-- Array of patterns — Specific repositories and wildcards:
-  - `"owner/repo"` — Exact repository match
-  - `"owner/*"` — All repositories under an owner
-  - `"owner/prefix*"` — Repositories with a name prefix under an owner
+It defaults to `"all"`. Patterns must be lowercase, and wildcards are allowed only at the end of the repository name.
 
-This defaults to `"all"` when omitted. Patterns must be lowercase. Wildcards are only permitted at the end of the repository name component.
-
-Use `current` in reusable or generated workflows that need to express "this repository only" without hard-coding `owner/repo`:
+Use `current` in reusable or generated workflows that need "this repository only" without hard-coding `owner/repo`:
 
 ```yaml wrap
 tools:
@@ -87,7 +76,7 @@ tools:
     min-integrity: approved
 ```
 
-For example:
+Or list specific repositories and wildcards:
 
 ```yaml wrap
 tools:
@@ -103,11 +92,11 @@ tools:
 
 ## Cross-Repository Safe Outputs
 
-Most safe output types support creating resources in external repositories using `target-repo` and `allowed-repos` parameters.
+Most safe output types can create resources in external repositories through `target-repo` and `allowed-repos`.
 
 ### Target Repository (`safe-outputs.*.target-repo`)
 
-Specify a single target repository for resource creation:
+Specify a single target repository:
 
 ```yaml wrap
 safe-outputs:
@@ -117,11 +106,11 @@ safe-outputs:
     title-prefix: "[component] "
 ```
 
-Without `target-repo`, safe outputs operate on the repository where the workflow is running.
+Without `target-repo`, safe outputs operate on the workflow's repository.
 
 ### Wildcard Target Repository (`target-repo: "*"`)
 
-Set `target-repo: "*"` to allow the agent to dynamically target any repository at runtime. When configured, the agent receives a `repo` parameter in its tool call where it supplies the target repository in `owner/repo` format:
+Set `target-repo: "*"` to let the agent choose any repository at runtime. The agent then supplies a `repo` parameter in `owner/repo` format on each tool call. Use this when the target isn't known at authoring time, such as when routing issues to different repositories based on labels or content.
 
 ```yaml wrap
 safe-outputs:
@@ -131,15 +120,13 @@ safe-outputs:
     title-prefix: "[component] "
 ```
 
-Use this when the target repository is not known at workflow authoring time — for example, when building a workflow that routes issues to different repositories based on labels or content.
-
 :::note
 The following safe-output types do **not** support `target-repo: "*"`: `create-pull-request-review-comment`, `reply-to-pull-request-review-comment`, `submit-pull-request-review`, `create-agent-session`, and `manage-project-items`. Use an explicit `owner/repo` value or `allowed-repos` for these types.
 :::
 
 ### Allowed Repositories (`safe-outputs.*.allowed-repos`)
 
-Allow your agentic workflow to dynamically select from multiple repositories:
+Let the workflow select from several repositories:
 
 ```yaml wrap
 safe-outputs:
@@ -150,27 +137,27 @@ safe-outputs:
     title-prefix: "[cross-repo] "
 ```
 
-When `allowed-repos` is specified:
+When `allowed-repos` is set:
 
-- The agentic step can include a `repo` field to select which repository
-- Target repository (from `target-repo` or current repo) is always implicitly allowed
-- Creates a union of allowed destinations
+- The agentic step can include a `repo` field to select the destination
+- The target repository (from `target-repo` or the current repo) is always implicitly allowed
+- The result is the union of allowed destinations
 
 ### Checkout Requirement for Pull Request Outputs
 
-Unlike other safe output types, `create-pull-request` and `push-to-pull-request-branch` with a cross-repository target require the target repository to be **checked out into the workflow workspace**. This also applies when the target is resolved from `GH_AW_TARGET_REPO_SLUG`. You can use either a `checkout:` frontmatter entry with a `path:` specified or a custom `steps:` entry that clones the repository under `$GITHUB_WORKSPACE`. Without a target checkout, these handlers return an error instead of generating a patch from the workflow repository.
+Unlike other safe output types, `create-pull-request` and `push-to-pull-request-branch` with a cross-repository target require the target repository to be **checked out into the workflow workspace**. This also applies when the target is resolved from `GH_AW_TARGET_REPO_SLUG`. Use a `checkout:` entry with a `path:`, or a custom `steps:` entry that clones the repository under `$GITHUB_WORKSPACE`. Without a target checkout, these handlers return an error instead of generating a patch from the workflow repository.
 
-Safe outputs first consult the checkout manifest produced by `checkout:` entries, then fall back to scanning `$GITHUB_WORKSPACE` for git repositories and matching them by `remote.origin.url`.
+Safe outputs first consult the checkout manifest from `checkout:` entries, then scan `$GITHUB_WORKSPACE` for git repositories and match them by `remote.origin.url`.
 
-Commit changes in the target checkout against the intended target base branch. Reading a target file through GitHub tools and copying it into the workflow repository does not establish that base: Git treats the copy as a new file even if it already exists in the target repository. `git am --3way` cannot turn that new-file patch into a modification without an original target blob.
+Commit changes in the target checkout against the intended base branch. Copying a file read through GitHub tools into the workflow repository doesn't establish that base: Git treats the copy as a new file even if it exists in the target, and `git am --3way` can't turn that new-file patch into a modification without an original target blob.
 
-See the [Scheduled Push to Pull Request Branch](#example-scheduled-push-to-pull-request-branch) example and the [Push to PR Branch cross-repo usage](/gh-aw/reference/safe-outputs-pull-requests/#cross-repo-usage) documentation for a complete setup.
+See the [Scheduled Push to Pull Request Branch](#example-scheduled-push-to-pull-request-branch) example and the [push to PR branch cross-repo usage](/gh-aw/reference/safe-outputs-pull-requests/#cross-repo-usage) docs for a complete setup.
 
 ## Examples
 
 ### Example: Monorepo Development
 
-This uses multiple `checkout:` entries to check out different parts of the same repository with different settings:
+This uses multiple `checkout:` entries to check out the current repository and two others, each with different settings:
 
 ```aw wrap
 ---
@@ -202,13 +189,9 @@ Analyze this PR considering shared library compatibility and configuration stand
 Check compatibility with shared libraries in `./libs/shared` and verify configuration against standards in `./config`.
 ```
 
-### Example: Hub-and-Spoke Tracking
+### Example: Hub-and-Spoke and Cross-Repository Analysis
 
-Create issues in a central tracking repo when issues open in component repos using `target-repo` on `create-issue`. See the [MultiRepoOps pattern](/gh-aw/patterns/multi-repo-ops/) for a complete walkthrough including hub-and-spoke, upstream-to-downstream, and org-wide broadcast topologies.
-
-### Example: Cross-Repository Analysis
-
-Use `tools.github` with `github-token` to read from multiple repositories, then write results back with `add-comment` and `target-repo`. See [MultiRepoOps](/gh-aw/patterns/multi-repo-ops/) for examples.
+Use `target-repo` on `create-issue` to file issues in a central tracking repo when issues open in component repos. To read from several repositories, use `tools.github` with `github-token`, then write results back with `add-comment` and `target-repo`. For complete walkthroughs of hub-and-spoke, upstream-to-downstream, and org-wide broadcast topologies, see [MultiRepoOps](/gh-aw/patterns/multi-repo-ops/) and the [multi-repository gallery](/gh-aw/gallery/multi-repo/).
 
 ### Example: Deterministic Multi-Repo Workflows
 
@@ -241,11 +224,11 @@ permissions:
 Compare code structure between main-repo and secondary-repo.
 ```
 
-This approach provides full control over checkout timing and configuration.
+This gives full control over checkout timing and configuration.
 
 ### Example: Scheduled Push to Pull Request Branch
 
-A scheduled workflow that automatically pushes changes to open pull-request branches in another repository needs to fetch those branches after checkout. Without `fetch:`, only the default branch (usually `main`) is available.
+A scheduled workflow that pushes changes to open pull-request branches in another repository must fetch those branches after checkout. Without `fetch:`, only the default branch (usually `main`) is available.
 
 ```aw wrap
 ---
@@ -273,13 +256,4 @@ Check open pull requests in org/target-repo and apply any pending automated
 updates to each PR branch.
 ```
 
-`fetch: ["refs/pulls/open/*"]` causes a `git fetch` step to run after `actions/checkout`, downloading all open PR head refs into the workspace. The agent can then inspect and modify those branches directly.
-
-## Learn More
-
-- [GitHub Repository Checkout](/gh-aw/reference/checkout/) - Full checkout configuration reference
-- [MultiRepoOps Pattern](/gh-aw/patterns/multi-repo-ops/) - Cross-repository workflow pattern
-- [GitHub Tools Reference](/gh-aw/reference/github-tools/) - Complete GitHub Tools configuration
-- [Safe Outputs (Pull Requests)](/gh-aw/reference/safe-outputs-pull-requests/) - `target-repo`, `head-repo`, and fork-branch PR flows
-- [Authentication Reference](/gh-aw/reference/auth/) - PAT and GitHub App setup
-- [Multi-Repository Examples](/gh-aw/gallery/multi-repo/) - Complete working examples
+`fetch: ["refs/pulls/open/*"]` runs a `git fetch` after `actions/checkout`, downloading all open PR head refs into the workspace. The agent can then inspect and modify those branches directly.

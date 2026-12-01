@@ -56,6 +56,16 @@ var builtInToolNamesForError = func() string {
 	return strings.Join(names, ", ")
 }()
 
+func validateMCPServerNames(servers map[string]any) error {
+	for _, name := range sliceutil.SortedKeys(servers) {
+		if setutil.Contains(constants.DangerousPropertyNamesSet, name) {
+			return NewValidationError("mcp-servers."+name, name, "reserved JavaScript property name",
+				"Rename the MCP server to a non-reserved name, such as 'my-server'.")
+		}
+	}
+	return nil
+}
+
 func validateMCPConfigsWithWarnings(tools map[string]any) ([]string, error) {
 	mcpValidationLog.Printf("Validating MCP configurations for %d tools", len(tools))
 	var warnings []string

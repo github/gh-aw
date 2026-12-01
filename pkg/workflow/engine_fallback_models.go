@@ -116,7 +116,7 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 func fallbackProviderSecretNames(data *WorkflowData) []string {
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && isAnthropicWIF(data) ||
+		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
 			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
 			continue
 		}
@@ -127,7 +127,7 @@ func fallbackProviderSecretNames(data *WorkflowData) []string {
 
 func applyFallbackProviderEnv(env map[string]string, data *WorkflowData) {
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && isAnthropicWIF(data) ||
+		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
 			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
 			continue
 		}
@@ -166,7 +166,7 @@ func buildFallbackProviderValidationSteps(data *WorkflowData) []GitHubActionStep
 	var steps []GitHubActionStep
 	for _, provider := range providers[1:] {
 		if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(data) ||
-			provider == LLMProviderAnthropic && isAnthropicWIF(data) {
+			provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) {
 			continue
 		}
 		steps = append(steps, GenerateMultiSecretValidationStepWithID(

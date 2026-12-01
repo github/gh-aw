@@ -286,8 +286,13 @@ describe("Pi runtime configuration", () => {
 
   it("preserves native provider identifiers instead of defaulting to Copilot", () => {
     expect(nativePiProvider("google")).toBe("google");
+    expect(nativePiProvider("gemini")).toBe("google");
     expect(nativePiProvider("openrouter")).toBe("openrouter");
     expect(nativePiProvider("codex")).toBe("openai");
+    expect(nativePiProvider("github")).toBe("github-copilot");
+    expect(nativePiProvider("copilot")).toBe("github-copilot");
+    expect(nativePiProvider("github_models")).toBe("github-copilot");
+    expect(nativePiProvider("")).toBe("github-copilot");
   });
 
   it("applies non-routed model-routing-selection.json effort and clears installed default when effort is null", () => {

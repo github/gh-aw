@@ -1523,7 +1523,7 @@
                 {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Shorthand schedule string using fuzzy or cron format. Examples: 'daily', 'daily around 14:00', 'daily between 9:00 and 17:00', 'weekly', 'weekly on monday', 'weekly on friday around 5pm', 'hourly', 'every 2h', 'every 10 minutes', 'every 2 days', 'every 2w', 'every 2mo', '0 9 * * 1'. Fuzzy schedules distribute execution times to prevent load spikes; day, week, and month intervals scatter execution times, and month intervals also scatter the day of month. For fixed times, use standard cron syntax. Minimum interval is 5 minutes."
+                  "description": "Shorthand schedule string using fuzzy or cron format. Examples: 'daily', 'daily around 14:00', 'daily between 9:00 and 17:00', 'weekly', 'weekly on monday', 'weekly on friday around 5pm', 'hourly', 'every 2h', 'every 10 minutes', 'every 2 days', 'every 2w', 'every 2mo', '0 9 * * 1'. Fuzzy schedules distribute execution times to prevent load spikes; day, week, and month intervals scatter execution times, and month intervals also scatter the day of month. For fixed times, use standard cron syntax. Minimum interval is 5 minutes. Fuzzy minute intervals must divide 60 evenly; fuzzy hour intervals must divide 24 evenly. Day-of-month steps reset each month."
                 },
                 {
                   "type": "array",
@@ -1534,7 +1534,7 @@
                     "properties": {
                       "cron": {
                         "type": "string",
-                        "description": "Cron expression using standard format (e.g., '0 9 * * 1') or fuzzy format (e.g., 'daily', 'daily around 14:00', 'daily between 9:00 and 17:00', 'weekly', 'weekly on monday', 'weekly on friday around 5pm', 'hourly', 'every 2h', 'every 10 minutes', 'every 2 days', 'every 2w', 'every 2mo'). Fuzzy formats support: daily/weekly schedules with optional time windows, hourly intervals with scattered minutes, day/week/month intervals with scattered execution times (month intervals also scatter the day of month), interval schedules (minimum 5 minutes), short duration units (m/h/d/w/mo), and UTC timezone offsets (utc+N or utc+HH:MM)."
+                        "description": "Cron expression using standard format (e.g., '0 9 * * 1') or fuzzy format (e.g., 'daily', 'daily around 14:00', 'daily between 9:00 and 17:00', 'weekly', 'weekly on monday', 'weekly on friday around 5pm', 'hourly', 'every 2h', 'every 10 minutes', 'every 2 days', 'every 2w', 'every 2mo'). Fuzzy formats support: daily/weekly schedules with optional time windows, hourly intervals with scattered minutes, day/week/month intervals with scattered execution times (month intervals also scatter the day of month), interval schedules (minimum 5 minutes), short duration units (m/h/d/w/mo), and UTC timezone offsets (utc+N or utc+HH:MM). Fuzzy minute intervals must divide 60 evenly; fuzzy hour intervals must divide 24 evenly. Day-of-month steps reset each month."
                       },
                       "timezone": {
                         "type": "string",
@@ -16062,8 +16062,7 @@
                 },
                 "audience": {
                   "type": "string",
-                  "description": "OIDC audience to request from GitHub Actions for token exchange.",
-                  "format": "uri"
+                  "description": "OIDC audience to request from GitHub Actions for token exchange."
                 },
                 "azure-tenant-id": {
                   "type": "string",
@@ -16083,8 +16082,16 @@
                 },
                 "provider": {
                   "type": "string",
-                  "enum": ["azure", "anthropic", "gcp", "openai"],
-                  "description": "Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic', 'gcp', and 'openai'."
+                  "enum": ["azure", "anthropic", "databricks", "gcp", "openai"],
+                  "description": "Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic', 'databricks' (experimental), 'gcp', and 'openai'."
+                },
+                "databricks-host": {
+                  "type": "string",
+                  "description": "Databricks workspace HTTPS origin, without credentials, path, query, or fragment."
+                },
+                "databricks-client-id": {
+                  "type": "string",
+                  "description": "Optional Databricks service principal client ID; omit for account-wide federation policies."
                 },
                 "federation-rule-id": {
                   "type": "string",
@@ -16124,6 +16131,12 @@
                 }
               },
               "required": ["type"],
+              "allOf": [
+                {
+                  "if": { "required": ["provider"], "properties": { "provider": { "const": "databricks" } } },
+                  "else": { "properties": { "audience": { "format": "uri" } } }
+                }
+              ],
               "additionalProperties": false
             },
             "config": {
@@ -17863,6 +17876,11 @@
         "auth-header": {
           "type": "string",
           "description": "Custom authentication header name to use when forwarding requests to this provider's API. Overrides the provider default (\"Authorization\" for OpenAI, \"x-api-key\" for Anthropic). Example: \"api-key\" for Azure OpenAI gateways."
+        },
+        "auth-scheme": {
+          "type": "string",
+          "pattern": "^[!#$%&'*+.^_|~0-9A-Za-z-]+$",
+          "description": "Optional HTTP authentication scheme for static credentials, for example Bearer."
         }
       },
       "additionalProperties": false
