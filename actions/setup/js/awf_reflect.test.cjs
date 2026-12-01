@@ -723,7 +723,7 @@ describe("awf_reflect.cjs", () => {
       }
     });
 
-    it.each(["", "true"])("saves enriched reflect data when the model catalog setting is %j", async catalogSetting => {
+    it.each([undefined, "", "true"])("saves enriched reflect data when the model catalog setting is %j", async catalogSetting => {
       vi.stubEnv("GH_AW_MODEL_CATALOG", catalogSetting);
       const modelData = { data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }] };
       const reflectPayload = {
