@@ -103,7 +103,7 @@ A conforming `gh-aw` implementation MUST satisfy all normative requirements in S
 
 ## 4. Built-In Engine Capability Table
 
-Static per-engine automatic-selection capabilities MUST be maintained in `engine.options.model-selection` in the YAML frontmatter of the engine's bundled definition (`pkg/workflow/data/engines/`) or repository-maintained shared definition (`.github/workflows/shared/`). The existing `engine.options` map keeps imports compatible with older compilers. `make sync-model-routing-engines` reads the definitions listed in `scripts/generate_model_routing_engines/`, generates `pkg/workflow/data/model_routing_engines.json`, and copies it byte-identically to `actions/setup/js/model_routing_engines.json`. Do not edit the generated copies.
+Static per-engine automatic-selection capabilities MUST be maintained in `engine.options.model-selection` in the YAML frontmatter of the engine's bundled definition (`pkg/workflow/data/engines/`) or repository-maintained shared definition (`.github/workflows/shared/`). The existing `engine.options` map keeps imports compatible with older compilers. `make sync-model-routing-engines` reads the definitions listed in `scripts/generate_model_routing_engines/`, generates `pkg/workflow/data/model_routing_engines.json`, and copies it byte-identically to `actions/setup/js/model_routing_engines.json`. Do not edit the generated copies. Release packaging checks that both copies match the definitions before it builds the release binaries.
 
 The compiler and runtime harnesses MUST use the packaged capabilities keyed by engine ID. Workflow frontmatter cannot override those capabilities, and existing locks and imports do not need the metadata to keep their previous behavior.
 

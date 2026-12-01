@@ -1435,7 +1435,7 @@ sync-model-aliases:
 # Generate the shared model-selection data for the compiler and setup action.
 .PHONY: sync-model-routing-engines
 sync-model-routing-engines:
-	@GOOS= GOARCH= go run ./scripts/generate_model_routing_engines
+	@GOOS="$$(go env GOHOSTOS)" GOARCH="$$(go env GOHOSTARCH)" go run ./scripts/generate_model_routing_engines
 	@cp pkg/workflow/data/model_routing_engines.json actions/setup/js/model_routing_engines.json
 
 # Sync action scripts

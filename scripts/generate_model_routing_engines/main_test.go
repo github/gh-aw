@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ func TestGeneratedModelSelectionTablesMatchEngineDefinitions(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			committed, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 			require.NoError(t, err)
-			require.JSONEq(t, string(generated), string(committed), "regenerate with make sync-model-routing-engines")
+			require.Equal(t, string(generated), strings.ReplaceAll(string(committed), "\r\n", "\n"), "regenerate with make sync-model-routing-engines")
 		})
 	}
 }
