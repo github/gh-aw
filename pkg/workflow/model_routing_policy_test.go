@@ -566,6 +566,11 @@ exports.selectDeclarativeModelFromAWF = options => routing.selectDeclarativeMode
 
 func collectUnifiedSessionModelResolution(t *testing.T, rootDir, engine string) []map[string]any {
 	t.Helper()
+	return collectUnifiedSessionEventData(t, rootDir, engine, "model.resolution")
+}
+
+func collectUnifiedSessionEventData(t *testing.T, rootDir, engine, eventType string) []map[string]any {
+	t.Helper()
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	script := `
@@ -589,7 +594,7 @@ process.stdout.write(fs.readFileSync(outFile, "utf8"));
 		}
 		var event map[string]any
 		require.NoError(t, json.Unmarshal([]byte(line), &event))
-		if event["type"] == "model.resolution" {
+		if event["type"] == eventType {
 			data, ok := event["data"].(map[string]any)
 			require.True(t, ok)
 			records = append(records, data)

@@ -130,6 +130,7 @@ type ModelSelection struct {
 // EngineCapabilitiesDefinition captures declarative engine capabilities loaded from
 // engine definition frontmatter.
 type EngineCapabilitiesDefinition struct {
+	TaskModelRouting     bool `yaml:"task-model-routing,omitempty"`
 	ToolsAllowlist       bool `yaml:"tools-allowlist,omitempty"`
 	GitHubCLIProxy       bool `yaml:"github-cli-proxy,omitempty"`
 	AutoMCPCLI           bool `yaml:"auto-mcp-cli,omitempty"`

@@ -72,8 +72,13 @@ func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 
 func aiderHarnessCommand(t *testing.T, tempDir, command string, args ...string) *exec.Cmd {
 	t.Helper()
+	return aiderHarnessCommandWithSource(t, tempDir, loadAiderSample(t).Behaviors.HarnessScript, command, args...)
+}
+
+func aiderHarnessCommandWithSource(t *testing.T, tempDir, source, command string, args ...string) *exec.Cmd {
+	t.Helper()
 	harnessPath := filepath.Join(tempDir, "aider_harness.cjs")
-	require.NoError(t, os.WriteFile(harnessPath, []byte(loadAiderSample(t).Behaviors.HarnessScript), 0o600))
+	require.NoError(t, os.WriteFile(harnessPath, []byte(source), 0o600))
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "process_runner.cjs"), filepath.Join(tempDir, "process_runner.cjs")))
@@ -337,4 +342,77 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	assert.Contains(t, aiderArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
 	otherArtifacts := compiler.collectArtifactPaths(otherData, otherEngine, "/tmp/gh-aw/agent-stdio.log", nil)
 	assert.NotContains(t, otherArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
+}
+
+func compileAiderRoutingFixture(t *testing.T, model, engineFields, workflowFields string, legacyImport bool) defaultRoutingCompilation {
+	t.Helper()
+	definition, err := os.ReadFile("../../.github/workflows/shared/aider.md")
+	require.NoError(t, err)
+	if legacyImport {
+		definition = []byte(strings.Replace(string(definition), "    capabilities:\n      task-model-routing: true\n", "", 1))
+	}
+	source := "---\non: workflow_dispatch\npermissions:\n  contents: read\n  copilot-requests: write\n" +
+		"imports: [shared/aider.md]\nengine:\n  id: aider\n" + engineFields + workflowFields
+	if model != "" {
+		source += "model: " + model + "\n"
+	}
+	return compileDefaultRoutingFiles(t, map[string]string{
+		"main.md":         source + "---\nFix the failing test.\n",
+		"shared/aider.md": string(definition),
+	})
+}
+
+func TestAiderTaskRoutingCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, model, engineFields, workflowFields, wantError string
+		legacyImport                                         bool
+	}{
+		{name: "older import", model: "router", legacyImport: true, wantError: "routing-capable Aider definition"},
+		{name: "non-Copilot", model: "router", engineFields: "  model-provider: openai\n", wantError: "requires GitHub Copilot inference"},
+		{name: "disabled catalogue", model: "router", engineFields: "  model-catalog: false\n", wantError: "requires the live model catalogue"},
+		{name: "no sandbox", model: "router", workflowFields: "sandbox:\n  agent: false\n", wantError: "requires the AWF firewall"},
+		{name: "old AWF", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
+		{name: "old proxy", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    images:\n      api-proxy: ghcr.io/github/gh-aw-firewall/api-proxy:0.29.21\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
+		{name: "nested routing", model: "copilot/auto", engineFields: "  model-routing:\n    goal: cost\n    mode: balanced\n", wantError: "requires an explicit router model"},
+		{name: "fixed model", model: "copilot/claude-sonnet-5.5"},
+		{name: "old import auto model", model: "copilot/auto", legacyImport: true},
+		{name: "auto model", model: "copilot/auto"},
+		{name: "omitted model", wantError: "engine.model is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiled := compileAiderRoutingFixture(t, tc.model, tc.engineFields, tc.workflowFields, tc.legacyImport)
+			if tc.wantError != "" {
+				require.ErrorContains(t, compiled.err, tc.wantError)
+				return
+			}
+			require.NoError(t, compiled.err)
+			env := agentExecutionEnv(t, compiled.lock)
+			require.Equal(t, tc.model, env["AIDER_MODEL"])
+			require.NotContains(t, env, "GH_AW_MODEL_ROUTING")
+			require.NotContains(t, agentAWFConfigFromLock(t, []byte(compiled.lock))["apiProxy"], "routing")
+		})
+	}
+}
+
+func compiledAiderHarness(t *testing.T, lock string) string {
+	t.Helper()
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name, Run string
+			}
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	for _, step := range workflow.Jobs["agent"].Steps {
+		if step.Name == "Write Aider harness script" {
+			_, heredoc, ok := strings.Cut(step.Run, "/aider_harness.cjs\"\n")
+			require.True(t, ok)
+			source, _, ok := strings.Cut(heredoc, "\n"+harnessScriptHeredocDelimiter)
+			require.True(t, ok)
+			return source
+		}
+	}
+	t.Fatal("agent job has no Aider harness write step")
+	return ""
 }

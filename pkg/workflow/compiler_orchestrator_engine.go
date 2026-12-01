@@ -97,6 +97,11 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxConfig, agenticEngine, importsResult); err != nil {
 		return nil, err
 	}
+	if engineConfig.ModelRouting == nil || engineConfig.ModelRouting.requested == "" {
+		if err := c.validateUniversalLLMConsumerModel(result.Frontmatter, agenticEngine); err != nil {
+			return nil, err
+		}
+	}
 	c.emitGeminiDeprecationNotice(agenticEngine)
 	return &engineSetupResult{
 		engineSetting:       engineSetting,

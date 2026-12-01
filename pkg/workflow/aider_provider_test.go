@@ -120,6 +120,125 @@ func TestAiderHarnessDirectProviderRouting(t *testing.T) {
 	}
 }
 
+func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
+	compiled := compileAiderRoutingFixture(t, "router/balanced", "", "model-routing:\n  allowed-models: [claude-sonnet-5.5, gpt-5.4-mini, gpt-6.2-sol]\n", false)
+	require.NoError(t, compiled.err)
+	proxy := agentAWFConfigFromLock(t, []byte(compiled.lock))["apiProxy"].(map[string]any)
+	routing := proxy["routing"].(map[string]any)
+	require.Equal(t, []any{"/chat/completions"}, routing["endpoints"])
+	require.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, routing["supportedEfforts"])
+	require.Equal(t, []any{"github-copilot/claude-sonnet-5.5", "github-copilot/gpt-5.4-mini", "github-copilot/gpt-6.2-sol"}, routing["candidateModels"])
+	require.Equal(t, map[string]any{"goal": "cost", "mode": "balanced"}, routing["objective"])
+
+	env := agentExecutionEnv(t, compiled.lock)
+	require.Equal(t, "1", env["GH_AW_MODEL_ROUTING"])
+	require.Equal(t, "1", env["AWF_REFLECT_ENABLED"])
+	require.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
+	require.NotContains(t, env, "AIDER_MODEL")
+	harness := compiledAiderHarness(t, compiled.lock)
+
+	for _, tc := range []struct {
+		name, source, model, effort, endpoint, wantError string
+	}{
+		{name: "valid rank", source: "router", model: "claude-sonnet-5.5", effort: "medium", endpoint: "/chat/completions"},
+		{name: "no route", source: "fallback", model: "gpt-5.4-mini", endpoint: "/chat/completions"},
+		{name: "incompatible endpoint", model: "gpt-6.2-sol", effort: "medium", endpoint: "/responses", wantError: "not supported by this engine"},
+		{name: "missing route", wantError: "did not return the required model-routing selection"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var selectorCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				selectorCalls.Add(1)
+				http.Error(w, "unexpected selector call", http.StatusBadRequest)
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+			fixture := filepath.Join(dir, "inspect.cjs")
+			require.NoError(t, os.WriteFile(fixture, []byte(`process.stdout.write(JSON.stringify({
+				args: process.argv.slice(2), model: process.env.AIDER_MODEL, omit: process.env.GH_AW_AIDER_OMIT_REASONING_EFFORT
+			}));`), 0o600))
+			reflect := map[string]any{
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
+				"endpoints": []any{map[string]any{
+					"provider": "copilot", "configured": true, "models_url": server.URL + "/v1/models",
+					"available_models": []string{"claude-sonnet-5.5", "gpt-5.4-mini", "gpt-6.2-sol"},
+				}},
+			}
+			var effort any
+			if tc.effort != "" {
+				effort = tc.effort
+			}
+			if tc.model != "" {
+				reflect["routing"] = map[string]any{"status": "selected", "selection": map[string]any{
+					"provider": "copilot", "model": "github-copilot/" + tc.model,
+					"wire_model": tc.model, "effort": effort, "endpoint": tc.endpoint,
+				}}
+			}
+			reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflect})
+			require.NoError(t, err)
+			cmd := aiderHarnessCommandWithSource(t, dir, harness, "node", fixture)
+			cmd.Env = append(cmd.Env,
+				"GH_AW_MODEL_ROUTING="+env["GH_AW_MODEL_ROUTING"],
+				"AWF_REFLECT_ENABLED="+env["AWF_REFLECT_ENABLED"],
+				"GH_AW_LLM_PROVIDER="+env["GH_AW_LLM_PROVIDER"],
+				"AIDER_MODEL="+env["AIDER_MODEL"],
+				"AIDER_REASONING_EFFORT=high", "GH_AW_TMP_DIR="+dir,
+				"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON), "TEST_AWF_REFLECT_URL="+server.URL+"/reflect",
+			)
+			output, err := cmd.Output()
+			require.Zero(t, selectorCalls.Load())
+			if tc.wantError != "" {
+				var exitError *exec.ExitError
+				require.ErrorAs(t, err, &exitError)
+				require.Contains(t, string(exitError.Stderr), tc.wantError)
+				require.Empty(t, output, "the CLI fixture must not run")
+				return
+			}
+			require.NoError(t, err, "%v", err)
+			var result struct {
+				Args        []string
+				Model, Omit string
+			}
+			require.NoError(t, json.Unmarshal(output, &result))
+			require.Equal(t, "openai/"+tc.model, result.Model)
+			wantArgs := []string{"--model", result.Model, "--openai-api-base", server.URL + "/v1"}
+			if tc.effort != "" {
+				wantArgs = append(wantArgs, "--reasoning-effort", tc.effort, "--no-check-model-accepts-settings")
+				require.Empty(t, result.Omit)
+			} else {
+				require.Equal(t, "1", result.Omit)
+			}
+			require.Equal(t, append(wantArgs, "--message-file", filepath.Join(dir, "prompt with spaces.md")), result.Args)
+
+			// Project both the AWF proxy log and the harness's applied tuple into the usage artifact.
+			record := map[string]any{
+				"_schema": "model-routing/v0.29.21", "stage": "selection", "provider": "copilot",
+				"selected_model": "github-copilot/" + tc.model, "wire_model": tc.model,
+				"selected_effort": effort, "endpoint": tc.endpoint, "selection_source": tc.source,
+			}
+			if tc.source == "fallback" {
+				record["fallback_reason"] = "no_route"
+				record["fallback_tier"] = "lightweight"
+			}
+			logDir := filepath.Join(dir, "sandbox", "firewall", "logs", "api-proxy-logs")
+			require.NoError(t, os.MkdirAll(logDir, 0o700))
+			recordJSON, err := json.Marshal(record)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(logDir, "model-routing.jsonl"), append(recordJSON, '\n'), 0o600))
+			selections := collectUnifiedSessionEventData(t, dir, "aider", "firewall.model_routing")
+			require.Len(t, selections, 1)
+			require.Equal(t, tc.source, selections[0]["selectionSource"])
+			require.Equal(t, record["fallback_reason"], selections[0]["fallbackReason"])
+			outcomes := collectUnifiedSessionEventData(t, dir, "aider", "model_routing.outcome")
+			require.Len(t, outcomes, 1)
+			require.Equal(t, "selected", outcomes[0]["status"])
+			require.Equal(t, tc.model, outcomes[0]["wireModel"])
+			require.Equal(t, tc.endpoint, outcomes[0]["effectiveEndpoint"])
+			require.Equal(t, effort, outcomes[0]["appliedEffort"])
+		})
+	}
+}
+
 func TestAiderHarnessTierSelector(t *testing.T) {
 	newInspectFixture := func(t *testing.T, dir string) string {
 		t.Helper()
