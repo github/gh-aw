@@ -7,12 +7,39 @@ const { canonicalModelProvider, isModelCatalogDisabled, loadBuiltinModelAliases,
 const fs = require("fs");
 const path = require("path");
 
-const ROUTING_REASONING_EFFORTS = Object.freeze(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
-const CLAUDE_SUPPORTED_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
-const CLAUDE_SUPPORTED_EFFORT_SET = new Set(CLAUDE_SUPPORTED_EFFORTS);
-const ROUTING_REASONING_EFFORT_SET = new Set(ROUTING_REASONING_EFFORTS);
-const PI_PRE_1_3_SUPPORTED_EFFORTS = Object.freeze(["none", "minimal", "low", "medium", "high", "xhigh"]);
-const ROUTING_ENDPOINTS = Object.freeze(["/v1/messages", "/responses", "/chat/completions"]);
+/**
+ * @typedef {{
+ *   endpoints: string[],
+ *   allow_endpoint_override?: boolean,
+ *   candidate_models?: string[],
+ *   supported_efforts: string[],
+ *   effort_min_versions?: Record<string, string>,
+ *   effort_map?: Record<string, string>,
+ * }} RawModelRoutingEngineEntry
+ *
+ * @typedef {{
+ *   version: string,
+ *   description: string,
+ *   reasoning_efforts: string[],
+ *   endpoints: string[],
+ *   engines: Record<string, RawModelRoutingEngineEntry>,
+ * }} ModelRoutingEnginesTable
+ *
+ * @typedef {{
+ *   endpoints: readonly string[],
+ *   allowEndpointOverride: boolean,
+ *   candidateModels: readonly string[] | null,
+ *   supportedEfforts: readonly string[],
+ *   effortMinVersions: Readonly<Record<string, string>>,
+ *   effortMap: Readonly<Record<string, string>>,
+ * }} AWFModelRoutingPolicy
+ */
+
+/** @type {ModelRoutingEnginesTable} */
+const MODEL_ROUTING_ENGINES_TABLE = /** @type {any} */ require("./model_routing_engines.json");
+
+const ROUTING_REASONING_EFFORTS = Object.freeze([...MODEL_ROUTING_ENGINES_TABLE.reasoning_efforts]);
+const ROUTING_ENDPOINTS = Object.freeze([...MODEL_ROUTING_ENGINES_TABLE.endpoints]);
 const PI_ROUTING_ENDPOINT_APIS = Object.freeze({
   "/v1/messages": "anthropic-messages",
   "/responses": "openai-responses",
@@ -20,13 +47,35 @@ const PI_ROUTING_ENDPOINT_APIS = Object.freeze({
 });
 const PI_API_ROUTING_ENDPOINTS = Object.freeze(Object.fromEntries(Object.entries(PI_ROUTING_ENDPOINT_APIS).map(([endpoint, api]) => [api, endpoint])));
 const AWF_MODEL_SELECTOR_TIMEOUT_MS = 15000;
-const AWF_MODEL_ROUTING_POLICIES = Object.freeze({
-  copilot: Object.freeze({ endpoints: Object.freeze(["/responses", "/chat/completions"]), allowEndpointOverride: false }),
-  claude: Object.freeze({ endpoints: Object.freeze(["/v1/messages"]), allowEndpointOverride: true }),
-  codex: Object.freeze({ endpoints: Object.freeze(["/responses"]), allowEndpointOverride: true }),
-  pi: Object.freeze({ endpoints: ROUTING_ENDPOINTS, allowEndpointOverride: true }),
+
+/** @type {Readonly<Record<string, AWFModelRoutingPolicy>>} */
+const MODEL_ROUTING_ENGINES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(MODEL_ROUTING_ENGINES_TABLE.engines).map(([engine, entry]) => [
+      engine.toLowerCase(),
+      Object.freeze({
+        endpoints: Object.freeze([...entry.endpoints]),
+        allowEndpointOverride: Boolean(entry.allow_endpoint_override),
+        candidateModels: Array.isArray(entry.candidate_models) && entry.candidate_models.length > 0 ? Object.freeze([...entry.candidate_models]) : null,
+        supportedEfforts: Object.freeze([...entry.supported_efforts]),
+        effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
+        effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
+      }),
+    ])
+  )
+);
+
+/** @type {AWFModelRoutingPolicy} */
+const EMPTY_MODEL_ROUTING_POLICY = Object.freeze({
+  endpoints: Object.freeze([]),
+  allowEndpointOverride: false,
+  candidateModels: null,
+  supportedEfforts: Object.freeze([]),
+  effortMinVersions: Object.freeze({}),
+  effortMap: Object.freeze({}),
 });
-const EMPTY_MODEL_ROUTING_POLICY = Object.freeze({ endpoints: Object.freeze([]), allowEndpointOverride: false });
+
+const MAPPED_ROUTING_EFFORT_SET = new Set(Object.values(MODEL_ROUTING_ENGINES).flatMap(policy => Object.values(policy.effortMap)));
 // Engines that can route on their own provider's API (AWF apiProxy.routing.provider).
 // AWF native routing never crosses providers; Copilot and pi route only on GitHub Copilot.
 const AWF_NATIVE_ROUTING_PROVIDERS = Object.freeze({ claude: "anthropic", codex: "openai" });
@@ -73,10 +122,11 @@ function routingEndpointPaths(supportedEndpoints) {
 
 /**
  * @param {string} engine
- * @returns {{endpoints: string[], allowEndpointOverride: boolean}}
+ * @returns {AWFModelRoutingPolicy}
  */
 function getAWFModelRoutingPolicy(engine) {
-  return AWF_MODEL_ROUTING_POLICIES[String(engine || "").toLowerCase()] || EMPTY_MODEL_ROUTING_POLICY;
+  const key = String(engine || "").toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MODEL_ROUTING_ENGINES, key) ? MODEL_ROUTING_ENGINES[key] : EMPTY_MODEL_ROUTING_POLICY;
 }
 
 /**
@@ -94,26 +144,11 @@ function isRoutingReasoningEffort(effort) {
  */
 function mapAWFRoutingEffort(engine, effort) {
   if (effort === null) return { effort: null, error: null };
-  if (!isRoutingReasoningEffort(effort)) {
+  const policy = getAWFModelRoutingPolicy(engine);
+  if (!isRoutingReasoningEffort(effort) || !policy.supportedEfforts.includes(effort)) {
     return { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
   }
-  if (engine === "copilot") return { effort, error: null };
-  const supported = {
-    claude: CLAUDE_SUPPORTED_EFFORT_SET,
-    // Reviewed for the pinned Codex 0.171.0 (DefaultCodexVersion): its ReasoningEffort preserves all
-    // seven AWF routing-contract values unchanged (openai/codex rust-v0.171.0
-    // codex-rs/protocol/src/openai_models.rs). Although Codex also parses ultra, persistent, and
-    // arbitrary non-empty values, they remain outside this routing contract.
-    // Per-model eligibility is AWF's candidate catalogue, not this client-capability list.
-    // Re-review on every Codex pin bump (see awf_model_routing.test.cjs).
-    codex: ROUTING_REASONING_EFFORT_SET,
-    pi: ROUTING_REASONING_EFFORT_SET,
-  }[engine];
-  if (engine === "pi" && effort === "none") return { effort: "off", error: null };
-  if (!supported || !supported.has(effort)) {
-    return { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
-  }
-  return { effort, error: null };
+  return { effort: policy.effortMap[effort] ?? effort, error: null };
 }
 
 /**
@@ -132,7 +167,7 @@ function getAWFModelRoutingFailureCode(error) {
  * endpoint; it never falls back to another provider that lists the same model.
  * @param {any} reflectData
  * @param {boolean} routingRequired
- * @param {string[]|null} [allowedEndpoints]
+ * @param {readonly string[]|null} [allowedEndpoints]
  * @param {boolean} [allowEndpointOverride]
  * @param {string} [expectedProvider]
  * @returns {{selection: {provider: string, model: string, wire_model: string, effort: string|null, endpoint: string, selected_endpoint: string}|null, error: string|null}}
@@ -217,7 +252,7 @@ function resolveAWFModelRoutingSelection(reflectData, routingRequired = false, a
  * @param {any} reflectData
  * @param {any} selection
  * @param {string} expectedProvider
- * @param {string[]|null} allowedEndpoints
+ * @param {readonly string[]|null} allowedEndpoints
  * @param {boolean} allowEndpointOverride
  * @returns {{selection: {provider: string, model: string, wire_model: string, effort: string|null, endpoint: string, selected_endpoint: string}|null, error: string|null}}
  */
@@ -339,7 +374,7 @@ function recordAWFModelRoutingOutcome(outcome, env = process.env, filePath = pat
   const selectedEndpoint = ROUTING_ENDPOINTS.includes(outcome.selected_endpoint) ? outcome.selected_endpoint : "";
   const effort = outcome.effort == null ? null : isRoutingReasoningEffort(outcome.effort) ? outcome.effort : null;
   if (outcome.effort != null && effort === null) return false;
-  const appliedEffort = outcome.applied_effort == null ? null : outcome.applied_effort === "off" || isRoutingReasoningEffort(outcome.applied_effort) ? outcome.applied_effort : null;
+  const appliedEffort = outcome.applied_effort == null ? null : MAPPED_ROUTING_EFFORT_SET.has(outcome.applied_effort) || isRoutingReasoningEffort(outcome.applied_effort) ? outcome.applied_effort : null;
   if (outcome.applied_effort != null && appliedEffort === null) return false;
   const record = {
     status: outcome.status,
@@ -526,9 +561,10 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
 }
 
 /**
- * Shared static + runtime launch-constraint builder for built-in engines
- * (`copilot`, `claude`, `codex`, `pi`), matching Go's `modelRoutingEngineEndpointsForWorkflow`
- * and `modelRoutingEngineSupportedEffortsForWorkflow`.
+ * Shared static + runtime launch-constraint builder for built-in engines,
+ * reading static defaults from `model_routing_engines.json` and narrowing with
+ * runtime inputs (matching Go's `modelRoutingEngineEndpointsForWorkflow` and
+ * `modelRoutingEngineSupportedEffortsForWorkflow`).
  * @param {{
  *   engine: string,
  *   driver?: "cli" | "sdk" | string,
@@ -543,27 +579,26 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  */
 function getAWFSelectorConstraints(options) {
   const engine = String(options.engine || "").toLowerCase();
-  const provider = canonicalSelectorProvider(options.provider, engine === "claude" ? "anthropic" : engine === "codex" ? "openai" : "copilot");
+  const known = Object.prototype.hasOwnProperty.call(MODEL_ROUTING_ENGINES, engine);
+  const policy = known ? MODEL_ROUTING_ENGINES[engine] : EMPTY_MODEL_ROUTING_POLICY;
+  const provider = canonicalSelectorProvider(options.provider, AWF_NATIVE_ROUTING_PROVIDERS[engine] || "copilot");
   const wireApi = String(options.wireApi || "")
     .trim()
     .toLowerCase();
-  const baseEndpoints = getAWFModelRoutingPolicy(engine).endpoints;
   /** @type {string[]} */
-  let endpoints = [...(baseEndpoints.length > 0 ? baseEndpoints : AWF_MODEL_ROUTING_POLICIES.copilot.endpoints)];
-  /** @type {string[] | null} */
-  let candidateModels = null;
+  let endpoints = [...(known ? policy.endpoints : MODEL_ROUTING_ENGINES.copilot.endpoints)];
+  const candidateModels = known ? policy.candidateModels : null;
   /** @type {readonly string[]} */
-  let supportedEfforts = ROUTING_REASONING_EFFORTS;
+  let supportedEfforts = known ? policy.supportedEfforts : ROUTING_REASONING_EFFORTS;
 
-  if (engine === "claude") {
-    candidateModels = ["claude-*"];
-    supportedEfforts = CLAUDE_SUPPORTED_EFFORTS;
-  } else if (engine === "pi") {
+  if (engine === "pi") {
     const mappedPiEndpoint = options.piModelApi ? PI_API_ROUTING_ENDPOINTS[String(options.piModelApi).trim()] : "";
     if (mappedPiEndpoint) endpoints = [mappedPiEndpoint];
-    supportedEfforts = options.piSupportsMax === false ? PI_PRE_1_3_SUPPORTED_EFFORTS : ROUTING_REASONING_EFFORTS;
-  } else if (engine !== "codex") {
-    // Copilot (CLI or SDK)
+    if (options.piSupportsMax === false) {
+      supportedEfforts = supportedEfforts.filter(effort => !policy.effortMinVersions[effort]);
+    }
+  } else if (engine === "copilot" || !known) {
+    // Copilot (CLI or SDK) and unknown engines narrowed by wire API
     if ((options.driver === "sdk" && provider === "anthropic") || (options.driver === "cli" && wireApi === "messages")) {
       endpoints = ["/v1/messages"];
     } else if (wireApi === "responses") {
@@ -576,7 +611,7 @@ function getAWFSelectorConstraints(options) {
   return {
     provider,
     endpoints,
-    candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels,
+    candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels ? [...candidateModels] : null,
     supported_efforts: [...(options.supportedEfforts ?? supportedEfforts)],
   };
 }
@@ -626,8 +661,9 @@ async function selectModelFromAWF(options) {
   const role = options.role ?? (phase === "detection" ? "detection" : "main");
   const configuredModel = String(options.configuredModel || "").trim();
   const constraints = getAWFSelectorConstraints(options);
+  const policy = getAWFModelRoutingPolicy(options.engine);
   const rawEffortOverride = typeof options.effortOverride === "string" ? options.effortOverride.trim().toLowerCase() : "";
-  const effortOverride = rawEffortOverride && rawEffortOverride !== "auto" ? (options.engine === "pi" && rawEffortOverride === "off" ? "none" : rawEffortOverride) : null;
+  const effortOverride = rawEffortOverride && rawEffortOverride !== "auto" ? Object.entries(policy.effortMap).find(([, spelled]) => spelled === rawEffortOverride)?.[0] || rawEffortOverride : null;
   if (effortOverride !== null && !isRoutingReasoningEffort(effortOverride)) {
     throw new Error(`Unsupported reasoning effort "${effortOverride}" for ${options.engine}; expected one of: ${ROUTING_REASONING_EFFORTS.join(", ")}`);
   }
@@ -758,12 +794,9 @@ async function selectModelFromAWF(options) {
 
 module.exports = {
   ROUTING_REASONING_EFFORTS,
-  CLAUDE_SUPPORTED_EFFORTS,
-  PI_PRE_1_3_SUPPORTED_EFFORTS,
   ROUTING_ENDPOINTS,
   PI_ROUTING_ENDPOINT_APIS,
   PI_API_ROUTING_ENDPOINTS,
-  AWF_MODEL_ROUTING_POLICIES,
   AWF_NATIVE_ROUTING_PROVIDERS,
   canonicalSelectorProvider,
   hasAWFModelSelector,

@@ -1,11 +1,61 @@
 package workflow
 
 import (
+	_ "embed"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/syncutil"
 )
+
+//go:embed data/model_routing_engines.json
+var builtinModelRoutingEnginesJSON []byte
+
+type modelRoutingEngineCapability struct {
+	Endpoints             []string          `json:"endpoints"`
+	AllowEndpointOverride bool              `json:"allow_endpoint_override"`
+	CandidateModels       []string          `json:"candidate_models,omitempty"`
+	SupportedEfforts      []string          `json:"supported_efforts"`
+	EffortMinVersions     map[string]string `json:"effort_min_versions,omitempty"`
+	EffortMap             map[string]string `json:"effort_map,omitempty"`
+}
+
+type modelRoutingEnginesFile struct {
+	Version          string                                  `json:"version"`
+	Description      string                                  `json:"description"`
+	ReasoningEfforts []string                                `json:"reasoning_efforts"`
+	Endpoints        []string                                `json:"endpoints"`
+	Engines          map[string]modelRoutingEngineCapability `json:"engines"`
+}
+
+var builtinModelRoutingEnginesLoader syncutil.OnceLoader[*modelRoutingEnginesFile]
+
+func loadModelRoutingEngines() (*modelRoutingEnginesFile, error) {
+	return builtinModelRoutingEnginesLoader.Get(func() (*modelRoutingEnginesFile, error) {
+		var data modelRoutingEnginesFile
+		if err := json.Unmarshal(builtinModelRoutingEnginesJSON, &data); err != nil {
+			return nil, fmt.Errorf("BUG: workflow: could not parse embedded model_routing_engines.json: %w (expected valid JSON matching the engine capability schema; run 'make build' to rebuild with the latest data)", err)
+		}
+		return &data, nil
+	})
+}
+
+// getModelRoutingEngineCapability returns the static capability entry for a built-in engine.
+// Panics on invalid embedded model_routing_engines.json data.
+func getModelRoutingEngineCapability(engineName string) (modelRoutingEngineCapability, bool) {
+	table, err := loadModelRoutingEngines()
+	if err != nil {
+		// Build-time invariant: model_routing_engines.json is embedded at compile time and
+		// validated by TestModelRoutingEnginesTable; a real unmarshal failure here can only
+		// follow a corrupted release build, never dynamic user input.
+		panic(err)
+	}
+	cap, ok := table.Engines[strings.ToLower(engineName)]
+	return cap, ok
+}
 
 // piConfiguredModelEndpoint maps a static Pi engine.config.model.api value to its
 // canonical AWF routing endpoint path, or returns "" when unset or unmapped.
@@ -18,7 +68,7 @@ func piConfiguredModelEndpoint(data *WorkflowData) string {
 			API string `json:"api"`
 		} `json:"model"`
 	}
-	if err := json.Unmarshal([]byte(data.EngineConfig.Config), &parsed); err != nil {
+	if err := json.Unmarshal([]byte(data.EngineConfig.Config), &parsed); err != nil { //nolint:jsonunmarshalbytesconversion // Small configuration requires whole-document validation.
 		return ""
 	}
 	switch strings.TrimSpace(parsed.Model.API) {
@@ -34,49 +84,50 @@ func piConfiguredModelEndpoint(data *WorkflowData) string {
 }
 
 // modelRoutingEngineEndpointsForWorkflow returns the static AWF routing endpoints
-// for an engine and workflow configuration (shared across routed and non-routed launches).
+// from data/model_routing_engines.json narrowed by workflow configuration (shared
+// across routed and non-routed launches).
 func modelRoutingEngineEndpointsForWorkflow(engineName string, data *WorkflowData) []string {
-	switch strings.ToLower(engineName) {
+	normalized := strings.ToLower(engineName)
+	cap, ok := getModelRoutingEngineCapability(normalized)
+	if !ok {
+		return nil
+	}
+	switch normalized {
 	case "copilot":
 		if data != nil && isCopilotSDKMode(data) && data.EngineConfig != nil && data.EngineConfig.LLMProvider == LLMProviderAnthropic {
 			return []string{"/v1/messages"}
 		}
-		return []string{"/responses", "/chat/completions"}
-	case "claude":
-		return []string{"/v1/messages"}
-	case "codex":
-		return []string{"/responses"}
 	case "pi":
 		if ep := piConfiguredModelEndpoint(data); ep != "" {
 			return []string{ep}
 		}
-		return []string{"/v1/messages", "/responses", "/chat/completions"}
-	default:
-		return nil
 	}
+	return slices.Clone(cap.Endpoints)
 }
 
-// modelRoutingEngineSupportedEffortsForWorkflow returns the static AWF supported
-// reasoning efforts for an engine and workflow configuration (Pi 1.0 to 1.2 excludes max).
-// It matches mapAWFRoutingEffort in awf_model_routing.cjs.
+// modelRoutingEngineSupportedEffortsForWorkflow returns the AWF supported reasoning
+// efforts from data/model_routing_engines.json narrowed by any version-gated subset
+// configured for the workflow.
 func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *WorkflowData) []string {
-	switch strings.ToLower(engineName) {
-	case "claude":
-		return []string{"low", "medium", "high", "xhigh", "max"}
-	case "pi":
-		if data != nil && data.EngineConfig != nil {
-			version := strings.TrimSpace(data.EngineConfig.Version)
-			if version != "" && !strings.EqualFold(version, "latest") &&
-				(isExpression(version) || !versionAtLeast(version, string(constants.DefaultPiVersion), "1.3.0")) {
-				return []string{"none", "minimal", "low", "medium", "high", "xhigh"}
-			}
-		}
-		return []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
-	case "copilot", "codex":
-		return []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
-	default:
+	cap, ok := getModelRoutingEngineCapability(engineName)
+	if !ok {
 		return nil
 	}
+	if len(cap.EffortMinVersions) == 0 || data == nil || data.EngineConfig == nil {
+		return slices.Clone(cap.SupportedEfforts)
+	}
+	version := strings.TrimSpace(data.EngineConfig.Version)
+	if version == "" || strings.EqualFold(version, "latest") {
+		return slices.Clone(cap.SupportedEfforts)
+	}
+	efforts := make([]string, 0, len(cap.SupportedEfforts))
+	for _, effort := range cap.SupportedEfforts {
+		if minVersion, gated := cap.EffortMinVersions[effort]; gated && (isExpression(version) || !versionAtLeast(version, "", minVersion)) {
+			continue
+		}
+		efforts = append(efforts, effort)
+	}
+	return efforts
 }
 
 // apiProxySupportsModelSelector reports whether the workflow's effective AWF
