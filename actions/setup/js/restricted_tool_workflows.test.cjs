@@ -22,6 +22,29 @@ const readWorkflow = name => {
 };
 
 describe("restricted workflow operation contracts", () => {
+  it("uses the prepared docs server without importing agent startup instructions", () => {
+    const { workflow, prompt, config } = readWorkflow("docs-noob-tester");
+    const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
+    const withoutWebFetch = buildCopilotSDKPermissionHandler({ allowedTools: config.permissions.allowedTools.filter(tool => tool !== "web-fetch") }, () => ({ kind: "approve-once" }));
+    expect(config.capabilities.webFetch).toBe(false);
+    expect(config.permissions.allowedTools).toContain("web-fetch");
+    expect(workflow.imports).not.toContain("shared/docs-server-lifecycle.md");
+    const setup = workflow["pre-agent-steps"];
+    expect(setup.find(step => step.name === "Start docs server").run).toContain("npm run dev -- --host 127.0.0.1 --port 4321");
+    expect(setup.find(step => step.name === "Wait for server readiness").run).toContain("curl -sf http://localhost:4321/gh-aw/");
+    expect(prompt).toContain("Do not install dependencies or start/restart the documentation server");
+    expect(prompt).toContain("Go directly to the Playwright walkthrough below using the existing server");
+    expect(prompt).toContain("report the actual browser error");
+    expect(prompt).not.toContain("npm run dev");
+    expect(prompt).toContain("kill $(cat /tmp/gh-aw/agent/server.pid) 2>/dev/null || true");
+    for (const page of ["", "setup/quick-start/", "setup/cli/"]) {
+      const url = `http://localhost:4321/gh-aw/${page}`;
+      expect(prompt).toContain(url);
+      expect(handler({ kind: "url", url }).kind).toBe("approve-once");
+      expect(withoutWebFetch({ kind: "url", url }).kind).toBe("reject");
+    }
+  });
+
   it("checks editor URLs using standalone permitted curl calls", () => {
     const { workflow, prompt, config, permission } = readWorkflow("weekly-editors-health-check");
     expect(workflow.tools.bash).toEqual(["curl:*", "cat:*"]);

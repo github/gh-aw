@@ -362,7 +362,7 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
         }
         return hasReadGrant || allowedToolEntries.has("shell") || isReadPathAllowedByShellRules(request.path, readablePathPatterns, logOptions?.workspaceRoot);
       case "url":
-        return allowedToolEntries.has("web_fetch");
+        return allowedToolEntries.has("web_fetch") || allowedToolEntries.has("web-fetch");
       case "mcp":
         // Server-only entries (for example: "github") allow all tools from that server.
         // Server+tool entries (for example: "github(get_file_contents)") allow only that tool.

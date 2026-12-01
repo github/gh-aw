@@ -24,6 +24,7 @@ tools:
   cli-proxy: true
   timeout: 120  # Playwright navigation on Astro dev server can take >60s; increase to 120s
   playwright:
+  web-fetch:
   edit:
   bash:
     - "*"
@@ -42,7 +43,6 @@ imports:
     with:
       title-prefix: "[docs-noob-tester] "
       expires: 1d
-  - shared/docs-server-lifecycle.md
   - shared/keep-it-short.md
   - shared/otlp.md
 pre-agent-steps:
@@ -143,6 +143,8 @@ You are a brand new user trying to get started with GitHub Agentic Workflows for
 Act as a complete beginner who has never used GitHub Agentic Workflows before. Navigate the documentation site, follow tutorials step-by-step, and document any issues you encounter.
 
 > The workflow started the documentation server and verified readiness. It is running at `http://localhost:4321/gh-aw/`.
+
+Do not install dependencies or start/restart the documentation server. Go directly to the Playwright walkthrough below using the existing server. If navigation fails, report the actual browser error and inspect `/tmp/gh-aw/agent/preview.log`; do not attempt another server launch.
 
 ## Step 1: Navigate Documentation as a Noob
 
@@ -251,7 +253,12 @@ Label the discussion with: `documentation`, `user-experience`, `automated-testin
 
 ## Step 5: Cleanup
 
-Follow the shared **Documentation Server Lifecycle Management** instructions for cleanup (section "Stopping the Documentation Server").
+Stop only the documentation server started by the workflow:
+
+```bash
+kill $(cat /tmp/gh-aw/agent/server.pid) 2>/dev/null || true
+rm -f /tmp/gh-aw/agent/server.pid /tmp/gh-aw/agent/preview.log
+```
 
 ## Guidelines
 
