@@ -60,6 +60,8 @@ tools:
 
 Use wildcards like `git:*` for command families or `:*` for unrestricted access.
 
+With Copilot SDK mode and a restricted Bash allowlist, requests must include the complete command text. Command and process substitutions, arithmetic expansions, and here-documents are denied. Ordinary pipelines and simple variable expansions remain supported.
+
 ### Web Tools
 
 Enable web content fetching and search capabilities:

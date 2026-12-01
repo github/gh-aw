@@ -7,11 +7,15 @@ function trimShellWhitespace(value) {
   return value.replace(/^(?:[ \t]|\r?\n)+|(?:[ \t]|\r?\n)+$/g, "");
 }
 
-function findShellExpansionOpener(commandText, dollarIndex) {
-  let openerIndex = dollarIndex + 1;
-  while (commandText[openerIndex] === "\\" && commandText[openerIndex + 1] === "\n") {
-    openerIndex += 2;
+function skipLineContinuations(commandText, index) {
+  while (commandText[index] === "\\" && commandText[index + 1] === "\n") {
+    index += 2;
   }
+  return index;
+}
+
+function findShellExpansionOpener(commandText, dollarIndex) {
+  const openerIndex = skipLineContinuations(commandText, dollarIndex + 1);
   return ["{", "(", "'"].includes(commandText[openerIndex]) ? openerIndex : -1;
 }
 
@@ -93,9 +97,10 @@ function findShellQuoteEnd(commandText, start) {
  * constructs fail closed.
  *
  * @param {string} commandText - Raw bash command text that may contain pipeline operators
+ * @param {boolean} [forPermissionCheck=false] - Reject command substitutions and here-documents rather than skipping or misparsing executable content
  * @returns {string[]} Non-empty trimmed segments (operators removed)
  */
-function splitOnPipelineOperators(commandText) {
+function splitOnPipelineOperators(commandText, forPermissionCheck = false) {
   if (!commandText || typeof commandText !== "string") return [];
 
   const segments = [];
@@ -119,6 +124,7 @@ function splitOnPipelineOperators(commandText) {
       const openerIndex = findShellExpansionOpener(commandText, i);
       if (openerIndex > i + 1) return [];
       if (openerIndex === i + 1 && commandText[openerIndex] === "'") return [];
+      if (forPermissionCheck && openerIndex !== -1 && commandText[openerIndex] === "(") return [];
     }
 
     if (ch === "\\" && i + 1 < len) {
@@ -207,6 +213,19 @@ function splitOnPipelineOperators(commandText) {
 
     // Extended globs can contain literal hashes; their parentheses need a full lexer.
     if (ch === "(") return [];
+
+    if (forPermissionCheck && ch === "<" && parameterDepth === 0) {
+      const second = skipLineContinuations(commandText, i + 1);
+      if (commandText[second] === "<") {
+        const third = skipLineContinuations(commandText, second + 1);
+        // Here-documents have different quoting and expansion rules. A here-string is a normal word.
+        if (commandText[third] !== "<") return [];
+        current += "<<<";
+        atWordStart = true;
+        i = third + 1;
+        continue;
+      }
+    }
 
     if (parameterDepth > 0) {
       current += ch;
