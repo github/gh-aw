@@ -460,6 +460,7 @@ func rewriteWindowsPathOutputs(stepName, script string) string {
 		copyCommand,
 	)
 	script = strings.ReplaceAll(script, copyCommand, guardedCopy)
+	script = rewriteWindowsSafeCopyPaths(script)
 
 	switch stepName {
 	case "Set runtime paths":
@@ -496,6 +497,61 @@ func rewriteWindowsPathOutputs(stepName, script string) string {
 		return updated.String()
 	default:
 		return script
+	}
+}
+
+// The WSL bootstrap makes /tmp/gh-aw a symlink to $RUNNER_TEMP/gh-aw, and
+// safe_copy.sh refuses symlinked path components, so its arguments are given
+// the runner-temp paths instead.
+func rewriteWindowsSafeCopyPaths(script string) string {
+	const helperSuffix = "/actions/safe_copy.sh"
+	if !strings.Contains(script, helperSuffix) {
+		return script
+	}
+	var updated strings.Builder
+	for _, line := range strings.SplitAfter(script, "\n") {
+		if strings.Contains(line, helperSuffix) {
+			line = rewriteWindowsSafeCopyLine(line)
+		}
+		updated.WriteString(line)
+	}
+	return updated.String()
+}
+
+func rewriteWindowsSafeCopyLine(line string) string {
+	const tokenTerminators = " \t;\n\"'"
+	var rendered strings.Builder
+	for {
+		index := strings.Index(line, constants.TmpGhAwDir)
+		if index < 0 {
+			rendered.WriteString(line)
+			return rendered.String()
+		}
+		end := index + len(constants.TmpGhAwDir)
+		previous := byte(' ')
+		if index > 0 {
+			previous = line[index-1]
+		}
+		if end < len(line) && !strings.ContainsRune("/"+tokenTerminators, rune(line[end])) {
+			rendered.WriteString(line[:end])
+			line = line[end:]
+			continue
+		}
+		switch previous {
+		case '"':
+			rendered.WriteString(line[:index] + constants.GhAwRootDirShell)
+			line = line[end:]
+		case ' ', '\t':
+			tokenEnd := len(line)
+			if offset := strings.IndexAny(line[end:], tokenTerminators); offset >= 0 {
+				tokenEnd = end + offset
+			}
+			rendered.WriteString(line[:index] + `"` + constants.GhAwRootDirShell + line[end:tokenEnd] + `"`)
+			line = line[tokenEnd:]
+		default:
+			rendered.WriteString(line[:end])
+			line = line[end:]
+		}
 	}
 }
 

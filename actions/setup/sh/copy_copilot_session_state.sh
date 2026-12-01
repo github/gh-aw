@@ -11,6 +11,10 @@ set +o histexpand
 #   <session-state-dir>/<session-uuid>/plan.md
 #   <session-state-dir>/<session-uuid>/checkpoints/
 #   <session-state-dir>/<session-uuid>/files/
+#
+# Both the source and destination trees are writable by the agent, while this
+# script runs on the host with write access to trusted action files, so every
+# copy goes through the symlink-safe helpers in safe_copy_lib.sh.
 
 set -euo pipefail
 
@@ -31,9 +35,13 @@ has_redactable_files() {
     if is_redactable_file "$file"; then
       return 0
     fi
-  done < <(find "$1" -type f -print0)
+  done < <(find -P "$1" -type f -print0)
   return 1
 }
+
+SCRIPT_DIR="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=actions/setup/sh/safe_copy_lib.sh
+. "$SCRIPT_DIR/safe_copy_lib.sh"
 
 SESSION_ID=""
 if [ -f "$SESSION_ID_FILE" ] && [ -n "${GITHUB_RUN_ID:-}" ]; then
@@ -44,11 +52,17 @@ SOURCE_DIR=""
 if [ -n "$SESSION_ID" ]; then
   COPILOT_HOME="${COPILOT_HOME:-$HOME/.copilot}"
   for candidate in "$SESSION_STATE_DIR" "$COPILOT_HOME/session-state"; do
+    if ! safe_copy_has_no_symlinks "$candidate/$SESSION_ID"; then
+      echo "::warning::Skipping symlinked Copilot session state path: $candidate/$SESSION_ID"
+      continue
+    fi
     if [ -d "$candidate/$SESSION_ID" ] && has_redactable_files "$candidate/$SESSION_ID"; then
       SOURCE_DIR="$candidate"
       break
     fi
   done
+elif ! safe_copy_has_no_symlinks "$SESSION_STATE_DIR"; then
+  echo "::warning::Skipping symlinked Copilot session state path: $SESSION_STATE_DIR"
 elif [ -d "$SESSION_STATE_DIR" ] && has_redactable_files "$SESSION_STATE_DIR"; then
   SOURCE_DIR="$SESSION_STATE_DIR"
 fi
@@ -59,19 +73,28 @@ if [ -z "$SOURCE_DIR" ]; then
 fi
 
 echo "Copying Copilot session state from $SOURCE_DIR to $LOGS_DIR"
-mkdir -p "$LOGS_DIR"
+if ! safe_copy_ensure_directory "$LOGS_DIR"; then
+  echo "::error::Copilot session state logs directory is not a real directory: $LOGS_DIR"
+  exit 1
+fi
 if [ -n "$SESSION_ID" ]; then
   files_dir="$SOURCE_DIR/$SESSION_ID"
 else
   files_dir="$SOURCE_DIR"
 fi
+not_redactable=0
 while IFS= read -r -d '' file; do
   if ! is_redactable_file "$file"; then
+    not_redactable=$((not_redactable + 1))
+    safe_copy_debug "skipped non-redactable file" "$file"
     continue
   fi
   relative_path="${file#"$SOURCE_DIR"/}"
-  destination_dir="$LOGS_DIR/$(dirname "$relative_path")"
-  mkdir -p "$destination_dir"
-  cp -- "$file" "$destination_dir/"
-done < <(find "$files_dir" -type f -print0)
+  if ! safe_copy_file "$file" "$LOGS_DIR/$relative_path"; then
+    safe_copy_summary "Copilot session state"
+    echo "::error::Aborting Copilot session state copy"
+    exit 1
+  fi
+done < <(find -P "$files_dir" -type f -print0)
+safe_copy_summary "Copilot session state ($not_redactable non-redactable file(s) not copied)"
 echo "Session state directory copied successfully"
