@@ -33,6 +33,16 @@ func init() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	if name == "grype" && os.Getenv("SCANNER_CONFIG_FILE") != "" && len(os.Args) > 2 && os.Args[1] == "--config" {
+		content, err := os.ReadFile(os.Args[2])
+		if err == nil {
+			err = os.WriteFile(os.Getenv("SCANNER_CONFIG_FILE"), content, 0o600)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	}
 	fmt.Fprint(os.Stdout, os.Getenv(prefix+"OUTPUT"))
 	fmt.Fprint(os.Stderr, os.Getenv(prefix+"STDERR"))
 	code, err := strconv.Atoi(os.Getenv(prefix + "EXIT"))
@@ -86,16 +96,26 @@ func TestLocalContainerScanners(t *testing.T) {
 		argsFile := filepath.Join(dir, "args")
 		t.Setenv("PATH", dir)
 		t.Setenv("SCANNER_ARGS_FILE", argsFile)
+		configCopy := filepath.Join(dir, "config-copy")
+		t.Setenv("SCANNER_CONFIG_FILE", configCopy)
 		installContainerScanner(t, dir, "grype", minGrypeVersion,
 			`{"matches":[{"vulnerability":{"id":"CVE-2026-1234"}}]}`, "", 1)
 		config := filepath.Join(dir, "grype policy.yaml")
-		require.NoError(t, os.WriteFile(config, []byte("ignore: []\n"), 0o600))
+		policy := "ignore:\n  - vulnerability: CVE-2026-1234\n    package:\n      name: example\n      version: '1.0'\n"
+		require.NoError(t, os.WriteFile(config, []byte(policy), 0o600))
 		image := "ghcr.io/example/local-grype:v1@sha256:" + strings.Repeat("a", 64)
 
 		output, err := grypeRunOnImage(image, config, false)
 		require.NoError(t, err)
 		require.Len(t, output.Matches, 1)
-		require.Equal(t, []string{"--config", config, "registry:" + image, "-o", "json"}, readScannerArgs(t, argsFile))
+		args := readScannerArgs(t, argsFile)
+		require.Len(t, args, 5)
+		require.NotEqual(t, config, args[1])
+		require.Equal(t, []string{"--config", args[1], "registry:" + image, "-o", "json"}, args)
+		content, err := os.ReadFile(configCopy)
+		require.NoError(t, err)
+		require.YAMLEq(t, policy, string(content))
+		require.NoFileExists(t, args[1])
 	})
 
 	t.Run("grype failure", func(t *testing.T) {
@@ -106,6 +126,9 @@ func TestLocalContainerScanners(t *testing.T) {
 
 		_, err := grypeRunOnImage("ghcr.io/example/local-grype-failure:v1", "", false)
 		require.ErrorContains(t, err, "registry denied")
+		args := readScannerArgs(t, filepath.Join(dir, "args"))
+		require.Equal(t, "--config", args[0])
+		require.NoFileExists(t, args[1])
 	})
 
 	t.Run("syft", func(t *testing.T) {
@@ -159,11 +182,41 @@ func TestLocalContainerScanners(t *testing.T) {
 
 		_, err := grypeRunOnImage("ghcr.io/example/local-colon-grype:v1", policy, false)
 		require.NoError(t, err)
-		require.Equal(t, []string{"--config", policy, "registry:ghcr.io/example/local-colon-grype:v1", "-o", "json"}, readScannerArgs(t, filepath.Join(binDir, "args")))
+		args := readScannerArgs(t, filepath.Join(binDir, "args"))
+		require.Len(t, args, 5)
+		require.NotEqual(t, policy, args[1])
+		require.Equal(t, []string{"--config", args[1], "registry:ghcr.io/example/local-colon-grype:v1", "-o", "json"}, args)
 		_, err = grantRunOnImage("ghcr.io/example/local-colon-grant:v1", policy, false)
 		require.NoError(t, err)
 		require.Equal(t, []string{"--config", policy, "--output", "json", "check", "registry:ghcr.io/example/local-colon-grant:v1"}, readScannerArgs(t, filepath.Join(binDir, "args")))
 	})
+}
+
+func TestLocalGrypeRejectsHostSettings(t *testing.T) {
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	t.Setenv("PATH", dir)
+	t.Setenv("SCANNER_ARGS_FILE", argsFile)
+	installContainerScanner(t, dir, "grype", minGrypeVersion, `{"matches":[]}`, "", 0)
+	target := filepath.Join(dir, "host-file")
+	require.NoError(t, os.WriteFile(target, []byte("unchanged"), 0o600))
+	for i, config := range []string{
+		"file: " + filepath.ToSlash(target),
+		"output: [json=" + filepath.ToSlash(target) + "]",
+		"db:\n  cache-dir: " + filepath.ToSlash(dir),
+		"ignore:\n  - package:\n      unknown-selector: value",
+	} {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			policy := filepath.Join(dir, "policy.yaml")
+			require.NoError(t, os.WriteFile(policy, []byte(config), 0o600))
+			_, err := grypeRunOnImage("ghcr.io/example/untrusted-config:v1", policy, false)
+			require.ErrorContains(t, err, "supports only ignore policy fields")
+			require.NoFileExists(t, argsFile, "scanner must not run with an unsupported policy")
+			content, err := os.ReadFile(target)
+			require.NoError(t, err)
+			require.Equal(t, "unchanged", string(content))
+		})
+	}
 }
 
 func TestLocalScannerRejectsInvalidPolicyFiles(t *testing.T) {

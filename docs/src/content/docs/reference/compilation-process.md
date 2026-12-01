@@ -336,6 +336,11 @@ Local container scanners pull images directly from their registries and apply th
 same repository policies. Local actionlint uses shellcheck and pyflakes from `PATH`
 when those integrations are enabled; it does not install them.
 
+Local Grype uses a temporary configuration containing only `.grype.yaml` ignore
+rules. Other configuration fields are rejected, including report output paths and
+database settings. An explicit configuration also disables automatic discovery
+of other Grype configuration files.
+
 Compilation and `gh aw lint` ignore actionlint's unsupported-key diagnostic only for workflow- and job-level `cache-mode`.
 
 ### Development Testing Mode

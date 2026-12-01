@@ -338,7 +338,7 @@ func validateExecArgument(arg string) error {
 }
 
 // grypeRunOnImage scans a single image, caching results within the compile run.
-// The repository config is passed directly to a local scanner or mounted in Docker.
+// The repository config is restricted to ignore policy for local scans or mounted in Docker.
 func grypeRunOnImage(imageRef, configFile string, verbose bool) (*grypeOutput, error) { //nolint:largefunc
 	cacheKey, err := grypeCacheKey(imageRef, configFile)
 	if err != nil {
@@ -363,15 +363,12 @@ func grypeRunOnImage(imageRef, configFile string, verbose bool) (*grypeOutput, e
 
 	var cmd *exec.Cmd
 	if localPath := localScannerPath(context.Background(), "grype"); localPath != "" {
-		var args []string
-		if configFile != "" {
-			policyPath, err := validateLocalScannerPolicyFile(configFile)
-			if err != nil {
-				return nil, fmt.Errorf("invalid grype config: %w", err)
-			}
-			args = append(args, "--config", policyPath)
+		policyPath, err := writeLocalGrypeConfig(configFile)
+		if err != nil {
+			return nil, err
 		}
-		args = append(args, "registry:"+validatedImageRef, "-o", "json")
+		defer os.Remove(policyPath)
+		args := []string{"--config", policyPath, "registry:" + validatedImageRef, "-o", "json"}
 		// #nosec G204 -- the executable is resolved from PATH and all arguments are validated.
 		cmd = exec.Command(localPath, args...)
 	} else {
