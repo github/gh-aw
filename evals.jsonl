@@ -194,3 +194,5 @@
 {"id":"summary_with_charts_created","question":"Was a daily performance summary with trend charts produced?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-29T20:48:45.369Z","runid":"46307927120"}
 {"id":"performance_data_collected","question":"Did the agent collect performance data for the 90-day window?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-11-30T20:49:18.707Z","runid":"46508834166"}
 {"id":"summary_with_charts_created","question":"Was a daily performance summary with trend charts produced?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-30T20:49:18.707Z","runid":"46508834166"}
+{"id":"performance_data_collected","question":"Did the agent collect performance data for the 90-day window?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-01T20:53:29.465Z","runid":"46741133880"}
+{"id":"summary_with_charts_created","question":"Was a daily performance summary with trend charts produced?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-01T20:53:29.465Z","runid":"46741133880"}
