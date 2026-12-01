@@ -539,14 +539,14 @@ process.exit(1);`);
 
     // Derived fixtures: the recorded /reflect from run 38945917145 (routing: null) with an
     // added selected routing block for gpt-5.6-luna, which advertises none..max there.
-    const runRoutedHarness = (effort, awfConfigText) => {
+    const runRoutedHarness = (effort, awfConfigText, reflectData = reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort)) => {
       const dir = makeHarnessTempDir("routed-effort-");
       const awfConfigPath = path.join(dir, "awf-config.json");
       if (awfConfigText !== undefined) fs.writeFileSync(awfConfigPath, awfConfigText);
       const { result, calls } = runHarnessFixture("process.exit(0);", {
         args: ["--model", "fixed-model", "-c", 'model_reasoning_effort="low"'],
         env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
-        reflectData: reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort),
+        reflectData,
       });
       const outcomePath = path.join(dir, "agent", "awf-routing-outcome.json");
       const outcome = fs.existsSync(outcomePath) ? JSON.parse(fs.readFileSync(outcomePath, "utf8")) : null;
@@ -598,6 +598,13 @@ process.exit(1);`);
       expect(calls).toHaveLength(0);
       expect(result.stderr).toContain("refusing to start Codex");
       expect(outcome).toMatchObject({ status: "rejected", failure_code: "invalid_selection", detail: expect.stringContaining("Cannot read AWF config for Codex model routing") });
+    });
+
+    it("reports the AWF routing failure even when the effective config is malformed", () => {
+      const { result, calls, outcome } = runRoutedHarness("high", "{", { routing: { status: "failed", failure_code: "no_route" } });
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(0);
+      expect(outcome).toMatchObject({ status: "rejected", failure_code: "no_route", detail: "AWF model routing is failed (no_route)" });
     });
 
     describe("native OpenAI routing", () => {

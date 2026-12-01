@@ -209,6 +209,8 @@ function resolveFixedEndpointAWFModelRouting({ engine, reflectData, env, logger 
   const provider = resolveAWFRoutingProvider(engine, env.GH_AW_LLM_PROVIDER);
   if (!provider) return { selection: null, error: `AWF model routing is not supported for ${engine} on provider ${env.GH_AW_LLM_PROVIDER}` };
 
+  if (reflectData?.routing?.status !== "selected") return resolveAWFModelRoutingSelection(reflectData, true);
+
   const policy = getAWFModelRoutingPolicy(engine);
   let configuredEndpoints;
   try {
