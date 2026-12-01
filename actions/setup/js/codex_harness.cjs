@@ -566,30 +566,27 @@ function parseCodexConfigOverride(expression, keyName) {
  * @returns {{ hasCliModel: boolean, cliModel: string, hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string }}
  */
 function extractCodexRuntimeOverrides(args, codexHome = "") {
-  let hasCliModel = false;
-  let cliModel = "";
+  let modelFlag;
+  let modelConfig;
   let hasCliEffort = false;
   let cliEffort = "";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--") break;
     if ((arg === "--model" || arg === "-m") && i + 1 < args.length) {
-      hasCliModel = true;
-      cliModel = String(args[++i] || "").trim();
+      modelFlag = String(args[++i] || "").trim();
       continue;
     }
     const prefix = modelFlagPrefix(arg);
     if (prefix) {
-      hasCliModel = true;
-      cliModel = arg.slice(prefix.length).trim();
+      modelFlag = arg.slice(prefix.length).trim();
       continue;
     }
     const configExpr = (arg === "-c" || arg === "--config") && i + 1 < args.length ? String(args[++i] || "") : arg.startsWith("--config=") ? arg.slice("--config=".length) : arg.startsWith("-c=") ? arg.slice("-c=".length) : "";
     if (!configExpr) continue;
     const configModel = parseCodexConfigOverride(configExpr, "model");
     if (configModel !== null) {
-      hasCliModel = true;
-      cliModel = configModel;
+      modelConfig = configModel;
       continue;
     }
     const configEffort = parseCodexConfigOverride(configExpr, "model_reasoning_effort");
@@ -645,7 +642,9 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
       // Ignore unreadable TOML; downstream validation handles config errors.
     }
   }
-  return { hasCliModel, cliModel, hasCliEffort, cliEffort, tomlModel, tomlEffort };
+  // Codex applies its dedicated model flag after generic -c overrides.
+  const cliModel = modelFlag ?? modelConfig;
+  return { hasCliModel: cliModel !== undefined, cliModel: cliModel ?? "", hasCliEffort, cliEffort, tomlModel, tomlEffort };
 }
 
 /**
@@ -708,9 +707,10 @@ async function resolveCodexNonRoutedModelSelection(options) {
   let authoredAuto = false;
   if (selectorEnabled) {
     const mainPhase = !isDetectionPhase(env.GH_AW_PHASE);
-    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: mainPhase });
-    authoredAuto = mainPhase && isAutoAliasShadowed(aliasMap) && Boolean(parseAutomaticModelSelector(effectiveModel, { engineProvider: provider, allowEmpty: false }));
-    if (autoMatch) {
+    const explicitMainModel = mainPhase && Boolean(effectiveModel);
+    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: mainPhase });
+    authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
+    if (autoMatch && !authoredAuto) {
       if (effectiveModel) {
         // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
         normalizeCodexModel(effectiveModel, provider, { env, logger });
@@ -738,7 +738,7 @@ async function resolveCodexNonRoutedModelSelection(options) {
   }
 
   const resolvedModel = await resolveCodexConfiguredModel({
-    model: authoredAuto ? effectiveModel : envModel,
+    model: authoredAuto ? normalizeCodexModel(effectiveModel, provider, { env, logger }) : envModel,
     provider,
     aliasMap,
     preserveAuto: !authoredAuto,

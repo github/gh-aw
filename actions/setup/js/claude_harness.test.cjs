@@ -2634,6 +2634,28 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     }
   });
 
+  it("resolves a qualified authored Claude auto alias in the explicitly configured provider", async () => {
+    const tmpDir = makeHarnessTempDir("claude-auto-alias-provider-");
+    try {
+      const fetchImpl = vi.fn();
+      const reflectData = { ...selectorReflect, endpoints: [...selectorReflect.endpoints, { ...legacyNativeReflect.endpoints[0], models: ["claude-haiku-4-5"] }] };
+      const env = {
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_PHASE: "agent",
+        GH_AW_LLM_PROVIDER: "anthropic",
+        GH_AW_LLM_PROVIDER_EXPLICIT: "1",
+        ANTHROPIC_MODEL: "github/auto",
+        GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["copilot/claude-sonnet-5", "anthropic/claude-haiku-4-5"] }),
+        GH_AW_TMP_DIR: tmpDir,
+      };
+      const childEnv = await buildClaudeChildEnv(reflectData, env, () => {}, { fetchImpl });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(childEnv).toMatchObject({ ANTHROPIC_MODEL: "claude-haiku-4-5", ANTHROPIC_BASE_URL: nativeBaseUrl });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("skips POST /select-model and resolveClaudeAutoModel when engine.model-catalog is false", async () => {
     const tmpDir = makeHarnessTempDir("claude-catalog-false-");
     try {
