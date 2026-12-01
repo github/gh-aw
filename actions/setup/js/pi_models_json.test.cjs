@@ -2152,7 +2152,12 @@ describe("pi_models_json.cjs", () => {
         await expect(runAutomatic({ fetchSelectModel: async () => selectedResponse({ wire_model: "gpt-5.6-luna", ...selection }) })).rejects.toThrow(message);
         expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
         const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
-        expect(events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer")).toBeUndefined();
+        expect(events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer")?.data).toMatchObject({
+          resolved_model: null,
+          status: "failed",
+          cause: "no_eligible_candidate",
+          selection_source: "tier_fallback",
+        });
       });
 
       it("reselects only the conflicting child and publishes its final choice", async () => {
@@ -2378,6 +2383,57 @@ describe("pi_models_json.cjs", () => {
         const fetchSelectModel = vi.fn(async () => selectedResponse({ endpoint: "/responses" }));
         await runAutomatic({ fetchSelectModel });
         expect(JSON.parse(fetchSelectModel.mock.calls[0][1].body).endpoints).toEqual(["/responses"]);
+      });
+
+      it("records a failed resolution when a conflicting child has no catalogue alternatives to retry", async () => {
+        const fetchSelectModel = vi.fn(async () => selectedResponse({ wire_model: "gpt-5.6-luna", endpoint: "/v1/messages" }));
+        await expect(
+          runAutomatic({
+            fetchReflect: async () => ({
+              ok: true,
+              reflectData: {
+                models_fetch_complete: true,
+                endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna"] }],
+                model_selector: { endpoint: "/select-model", method: "POST" },
+              },
+            }),
+            fetchSelectModel,
+          })
+        ).rejects.toThrow("shared aw-gateway entry uses openai-responses");
+        expect(fetchSelectModel).toHaveBeenCalledTimes(1);
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        expect(events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer")?.data).toMatchObject({
+          resolved_model: null,
+          status: "failed",
+          cause: "no_eligible_candidate",
+          selection_source: "tier_fallback",
+        });
+      });
+
+      it("does not refresh /reflect and retry child selection after a rejected out-of-contract answer", async () => {
+        const fetchReflect = vi.fn(async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.6-luna", "claude-sonnet-5"] }],
+            model_selector: { endpoint: "/select-model", method: "POST" },
+          },
+        }));
+        const fetchSelectModel = vi
+          .fn()
+          .mockResolvedValueOnce(selectedResponse({ provider: "openai" }))
+          .mockResolvedValueOnce(selectedResponse());
+        await expect(runAutomatic({ fetchReflect, fetchSelectModel })).rejects.toThrow(/provider "openai"/);
+        expect(fetchReflect).toHaveBeenCalledTimes(1);
+        expect(fetchSelectModel).toHaveBeenCalledTimes(1);
+        expect(fs.existsSync(path.join(tmpDir, "models.json"))).toBe(false);
+        const { events } = collectUnifiedSession({ rootDir: tmpDir, engine: "pi", render: false });
+        expect(events.find(event => event.type === "model.resolution" && event.data?.role === "reviewer")?.data).toMatchObject({
+          resolved_model: null,
+          status: "failed",
+          cause: "catalog_unavailable",
+          selection_source: "tier_fallback",
+        });
       });
     });
   });
