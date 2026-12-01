@@ -229,13 +229,29 @@ jobs:
           exit 1
         fi
   test-race:
-    name: Race detector
+    name: Race detector (${{ matrix.shard }})
     if: ${{ github.event_name == 'schedule' && needs.changes.outputs.has_changes == 'true' }}
     needs:
     - changes
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - shard: core
+          packages: ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser
+        - shard: workflow-a-d
+          packages: ./pkg/workflow
+          run: '^Test[A-D]'
+        - shard: workflow-e-l
+          packages: ./pkg/workflow
+          run: '^Test[E-L]'
+        - shard: workflow-rest
+          packages: ./pkg/workflow
+          # Include examples, fuzz seeds, and test names outside the other shards.
+          skip: '^Test[A-L]'
     permissions:
       contents: read
     steps:
@@ -258,6 +274,9 @@ jobs:
     - name: Run race detector
       env:
         GH_AW_REQUIRE_MINI_PY312: "1"
+        RACE_TEST_PACKAGES: ${{ matrix.packages }}
+        RACE_TEST_RUN: ${{ matrix.run }}
+        RACE_TEST_SKIP: ${{ matrix.skip }}
       run: make test-race
   shellcheck-setup-sh:
     name: ShellCheck actions/setup/sh

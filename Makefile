@@ -120,9 +120,12 @@ test-unit-slow:
 	go test -v -parallel=4 -timeout=10m -run="$$pattern" ./... -short
 
 # Run concurrency-heavy package tests with the Go race detector
+RACE_TEST_PACKAGES ?= ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow
+
 .PHONY: test-race
 test-race:
-	go test -race -count=1 -short -parallel=4 -timeout=30m ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow
+	go test -race -count=1 -short -parallel=4 -timeout=30m \
+		-run="$${RACE_TEST_RUN:-}" -skip="$${RACE_TEST_SKIP:-}" $(RACE_TEST_PACKAGES)
 
 # Test impacted Go unit tests first for faster feedback (target budget: ~30s)
 .PHONY: test-unit
