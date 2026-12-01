@@ -698,7 +698,7 @@ describe("AWF POST /select-model tier selector core", () => {
 
       const unusedFetch = vi.fn();
       for (const [label, opts] of [
-        ["non-opted-in engine", { engine: "goose", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
+        ["non-opted-in engine", { engine: "custom", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
         ["unknown engine", { engine: "custom-engine", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
         ["non-opted-in provider openai", { engine: "aider", configuredModel: "openai/auto", provider: "openai", reflectData, env }],
         ["non-opted-in provider anthropic", { engine: "aider", configuredModel: "anthropic/auto", provider: "anthropic", reflectData, env }],
