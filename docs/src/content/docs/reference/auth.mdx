@@ -255,7 +255,7 @@ engine:
     audience: ${{ vars.DATABRICKS_ACCOUNT_ID }}
 ```
 
-`databricks-host` is the HTTPS workspace origin, without credentials, path, query, or fragment. `ANTHROPIC_BASE_URL` is required; when it and the workspace host are literal, they must use the same origin. If the base URL uses an expression, append the gateway path literally (for example, `${{ vars.DATABRICKS_HOST }}/ai-gateway/anthropic`) so the proxy can route requests. Omit `databricks-client-id` for an account-wide federation policy. `audience` is required and has no default.
+`databricks-host` must be a literal HTTPS workspace origin, without credentials, path, query, or fragment. `ANTHROPIC_BASE_URL` must be a literal URL with the same HTTPS origin and no query or fragment. Omit `databricks-client-id` for an account-wide federation policy. `audience` is required and has no default.
 
 | Field | AWF environment variable |
 |---|---|
@@ -265,7 +265,7 @@ engine:
 | `databricks-client-id` | `AWF_AUTH_DATABRICKS_CLIENT_ID` |
 | `audience` | `AWF_AUTH_OIDC_AUDIENCE` |
 
-Values explicitly set in `engine.env` override auth-derived environment variables.
+Values explicitly set in `engine.env` override auth-derived environment variables. For Databricks OIDC, `AWF_AUTH_TYPE` and `AWF_AUTH_PROVIDER` must match the declared authentication, and an overridden workspace host must also be a literal HTTPS origin.
 
 For static credentials, `sandbox.agent.targets.anthropic.auth-header` and `auth-scheme` can configure the upstream header and HTTP scheme, for example `Authorization` and `Bearer`. The same fields are available for the `openai` target. `auth-scheme` requires AWF and the API proxy image v0.29.21 or newer and does not change OIDC authentication.
 

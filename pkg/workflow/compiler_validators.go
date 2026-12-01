@@ -841,6 +841,18 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if err := validateDatabricksOIDC(workflowData); err != nil {
 		return err
 	}
+	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
+		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
+		engineID := c.getThreatDetectionEngineID(workflowData)
+		detectionData := buildExternalDetectorWorkflowData(workflowData, engineID)
+		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
+		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
+			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
+		}
+		if err := validateDatabricksOIDC(detectionData); err != nil {
+			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
+		}
+	}
 	if err := validateTargetAuthSchemes(workflowData); err != nil {
 		return err
 	}
@@ -857,39 +869,102 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 }
 
 func validateDatabricksOIDC(data *WorkflowData) error {
-	if !isDatabricksOIDC(data) {
+	if data == nil || data.EngineConfig == nil {
 		return nil
 	}
-	auth := data.EngineConfig.Auth
-	if strings.TrimSpace(auth.DatabricksHost) == "" || strings.TrimSpace(auth.Audience) == "" {
+	config := data.EngineConfig
+	auth := config.Auth
+	agent := getAgentConfig(data)
+	if !isDatabricksOIDC(data) && effectiveDatabricksAuthProvider(data) != "databricks" {
+		return nil
+	}
+	if !isDatabricksOIDC(data) {
+		return errors.New("databricks OIDC requires engine.auth with type=github-oidc and provider=databricks")
+	}
+	if agent != nil {
+		for _, key := range []string{"AWF_AUTH_TYPE", "AWF_AUTH_PROVIDER", "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_OIDC_AUDIENCE", "ANTHROPIC_BASE_URL"} {
+			if _, ok := agent.Env[key]; ok {
+				return fmt.Errorf("sandbox.agent.env.%s cannot override Databricks OIDC configuration; use engine.env", key)
+			}
+		}
+	}
+	for key, expected := range map[string]string{"AWF_AUTH_TYPE": "github-oidc", "AWF_AUTH_PROVIDER": "databricks"} {
+		if value, ok := config.Env[key]; ok && value != expected {
+			return fmt.Errorf("engine.env.%s must match engine.auth for Databricks OIDC", key)
+		}
+	}
+	hostValue, audience := auth.DatabricksHost, auth.Audience
+	if value, ok := config.Env["AWF_AUTH_DATABRICKS_HOST"]; ok {
+		hostValue = value
+	}
+	if value, ok := config.Env["AWF_AUTH_OIDC_AUDIENCE"]; ok {
+		audience = value
+	}
+	if strings.TrimSpace(auth.DatabricksHost) == "" || strings.TrimSpace(hostValue) == "" || strings.TrimSpace(audience) == "" {
 		return errors.New("engine.auth with provider=databricks requires databricks-host and audience")
 	}
-	if data.EngineConfig.ID != "claude" {
+	if config.ID != "claude" {
 		return errors.New("engine.id: auth.provider=databricks requires claude")
+	}
+	if NewClaudeEngine().ResolveLLMProvider(data) != LLMProviderAnthropic {
+		return errors.New("engine.auth with provider=databricks requires the Anthropic inference provider")
 	}
 	if !isFirewallEnabled(data) {
 		return errors.New("engine.auth with provider=databricks requires the firewall to be enabled")
 	}
-	base := data.EngineConfig.Env["ANTHROPIC_BASE_URL"]
-	if strings.TrimSpace(base) == "" {
-		return errors.New("engine.auth with provider=databricks requires engine.env.ANTHROPIC_BASE_URL")
+	if err := validateDatabricksURLs(auth.DatabricksHost, hostValue, config.Env["ANTHROPIC_BASE_URL"]); err != nil {
+		return err
 	}
-	if strings.Contains(base, "${{") && extractAPIBasePath(data, "ANTHROPIC_BASE_URL") == "" {
-		return errors.New("engine.env.ANTHROPIC_BASE_URL must include a literal gateway path when using an expression")
-	}
-	if !strings.Contains(auth.DatabricksHost, "${{") {
-		host, err := parseDatabricksHTTPSURL(auth.DatabricksHost)
-		if err != nil || host.Path != "" || host.RawQuery != "" || host.ForceQuery || host.Fragment != "" || strings.Contains(auth.DatabricksHost, "#") {
-			return errors.New("engine.auth.databricks-host must be an HTTPS workspace origin without credentials, path, query, or fragment")
-		}
-		if !strings.Contains(base, "${{") {
-			target, err := parseDatabricksHTTPSURL(base)
-			if err != nil || !strings.EqualFold(host.Hostname(), target.Hostname()) || httpsPort(host) != httpsPort(target) {
-				return errors.New("engine.env.ANTHROPIC_BASE_URL must have the same HTTPS origin as engine.auth.databricks-host")
-			}
+	for _, arg := range customAWFArgs(data) {
+		name, _, _ := strings.Cut(arg, "=")
+		switch name {
+		case "--config", "--anthropic-api-target", "--anthropic-api-base-path":
+			return fmt.Errorf("%s cannot be used with Databricks OIDC; configure the gateway through engine.env.ANTHROPIC_BASE_URL", name)
 		}
 	}
 	return validateAWFFeatureVersion(data, "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
+}
+
+func effectiveDatabricksAuthProvider(data *WorkflowData) string {
+	provider, ok := parseEnvYAMLSection(data.Env)["AWF_AUTH_PROVIDER"].(string)
+	if !ok {
+		provider = ""
+	}
+	config := data.EngineConfig
+	if value, ok := config.Env["AWF_AUTH_PROVIDER"]; ok {
+		provider = value
+	} else if config.Auth != nil && config.Auth.Provider != "" {
+		provider = config.Auth.Provider
+	}
+	if agent := getAgentConfig(data); agent != nil {
+		if value, ok := agent.Env["AWF_AUTH_PROVIDER"]; ok {
+			provider = value
+		}
+	}
+	return provider
+}
+
+func validateDatabricksURLs(declaredHost, effectiveHost, base string) error {
+	var host *url.URL
+	for _, value := range []string{declaredHost, effectiveHost} {
+		parsed, err := parseDatabricksHTTPSURL(value)
+		if err != nil || strings.Contains(value, "${{") || parsed.Path != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || strings.Contains(value, "#") {
+			return errors.New("declared and effective engine.auth.databricks-host must be a literal HTTPS workspace origin without credentials, path, query, or fragment")
+		}
+		host = parsed
+	}
+	if strings.TrimSpace(base) == "" {
+		return errors.New("engine.auth with provider=databricks requires engine.env.ANTHROPIC_BASE_URL")
+	}
+	if strings.Contains(base, "${{") || strings.ContainsAny(base, "`\\") {
+		return errors.New("engine.env.ANTHROPIC_BASE_URL must be a literal URL without backticks or backslashes for Databricks OIDC")
+	}
+	target, err := parseDatabricksHTTPSURL(base)
+	if err != nil || target.RawQuery != "" || target.ForceQuery || target.Fragment != "" || strings.Contains(base, "#") ||
+		!strings.EqualFold(host.Hostname(), target.Hostname()) || httpsPort(host) != httpsPort(target) {
+		return errors.New("engine.env.ANTHROPIC_BASE_URL must have the same HTTPS origin as engine.auth.databricks-host and no query or fragment")
+	}
+	return nil
 }
 
 func parseDatabricksHTTPSURL(value string) (*url.URL, error) {
@@ -1012,6 +1087,13 @@ func validateAWFFeatureVersion(workflowData *WorkflowData, configPath, feature, 
 					fmt.Sprintf("The API proxy image tag %q does not establish support for %s. Use a digest-pinned image with a semantic version tag of %s or newer.", imageTag, feature, minVersion),
 				)
 			}
+		}
+	}
+	for _, arg := range customAWFArgs(workflowData) {
+		name, _, _ := strings.Cut(arg, "=")
+		switch name {
+		case "--image-tag", "--image-registry", "--build-local", "--config":
+			return fmt.Errorf("%s cannot be used with %s because it can override the validated API proxy image", name, feature)
 		}
 	}
 	return nil

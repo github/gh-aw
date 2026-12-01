@@ -14250,12 +14250,6 @@
                       }
                     },
                     "required": ["type"],
-                    "allOf": [
-                      {
-                        "if": { "required": ["provider"], "properties": { "provider": { "const": "databricks" } } },
-                        "else": { "properties": { "audience": { "format": "uri" } } }
-                      }
-                    ],
                     "additionalProperties": false
                   },
                   "description": {
@@ -16132,6 +16126,12 @@
                 }
               },
               "required": ["type"],
+              "allOf": [
+                {
+                  "if": { "required": ["provider"], "properties": { "provider": { "const": "databricks" } } },
+                  "else": { "properties": { "audience": { "format": "uri" } } }
+                }
+              ],
               "additionalProperties": false
             },
             "config": {
@@ -17874,7 +17874,7 @@
         },
         "auth-scheme": {
           "type": "string",
-          "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+          "pattern": "^[!#$%&'*+.^_|~0-9A-Za-z-]+$",
           "description": "Optional HTTP authentication scheme for static credentials, for example Bearer."
         }
       },
