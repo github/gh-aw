@@ -313,6 +313,9 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	// Add post-steps (if any) after AI execution
 	c.generatePostSteps(yaml, data)
 
+	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
+	c.generateOTLPMetricsConclusionStep(yaml, data)
+
 	// For ARC/DinD, consolidate all artifact files under ${{ runner.temp }}/gh-aw/
 	// before upload. Without this, upload-artifact receives paths from two roots
 	// (/tmp/gh-aw/ and ${{ runner.temp }}/gh-aw/), computes "/" as the common ancestor,
@@ -324,7 +327,6 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 			targetPath: "agent/harness_retry.json",
 		})
 	}
-	c.generateOTLPMetricsConclusionStep(yaml, data)
 	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.

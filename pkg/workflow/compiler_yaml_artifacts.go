@@ -103,7 +103,7 @@ func recoveryArtifactScanRoots(paths []string) []string {
 		if strings.HasPrefix(artifactPath, "!") {
 			continue
 		}
-		if artifactPath == conditionalOTLPMetricsArtifactPath {
+		if artifactPath == conditionalOTLPMetricsArtifactPath || artifactPath == conditionalArcDindOTLPMetricsArtifactPath {
 			continue
 		}
 		if wildcard := strings.IndexAny(artifactPath, "*?["); wildcard >= 0 {

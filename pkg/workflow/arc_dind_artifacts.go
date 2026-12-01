@@ -10,6 +10,8 @@ import (
 
 var arcDindLog = logger.New("workflow:arc_dind_artifacts")
 
+const conditionalArcDindOTLPMetricsArtifactPath = "${{ env.GH_AW_OTEL_METRICS == 'true' && format('{0}/gh-aw/otel-metrics.jsonl', runner.temp) || '' }}"
+
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to
 // use ${{ runner.temp }}/gh-aw/ instead, so all paths share a single root for the
 // artifact upload. This prevents upload-artifact from computing "/" as the common
@@ -20,7 +22,11 @@ func rewriteTmpGhAwPathsForArcDind(paths []string) []string {
 	result := make([]string, 0, len(paths))
 	rewritten := 0
 	for _, p := range paths {
-		if after, ok := strings.CutPrefix(p, constants.TmpGhAwDirSlash); ok {
+		if p == conditionalOTLPMetricsArtifactPath {
+			// Rewrite the path inside this compiler-owned expression, keeping the runtime opt-out.
+			result = append(result, conditionalArcDindOTLPMetricsArtifactPath)
+			rewritten++
+		} else if after, ok := strings.CutPrefix(p, constants.TmpGhAwDirSlash); ok {
 			// /tmp/gh-aw/foo → ${{ runner.temp }}/gh-aw/foo
 			rewrittenPath := path.Join(constants.GhAwRootDir, after)
 			if strings.HasSuffix(after, "/") {
