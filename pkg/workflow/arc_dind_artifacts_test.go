@@ -9,6 +9,13 @@ import (
 )
 
 func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {
+	t.Run("rewrites conditional metrics path and preserves runtime opt-out", func(t *testing.T) {
+		assert.Equal(t, "${{ env.GH_AW_OTEL_METRICS == 'true' && '/tmp/gh-aw/otel-metrics.jsonl' || '' }}", conditionalOTLPMetricsArtifactPath)
+		result := rewriteTmpGhAwPathsForArcDind([]string{conditionalOTLPMetricsArtifactPath})
+		assert.Equal(t, []string{"${{ env.GH_AW_OTEL_METRICS == 'true' && format('{0}/gh-aw/otel-metrics.jsonl', runner.temp) || '' }}"}, result)
+		assert.Empty(t, recoveryArtifactScanRoots(result))
+	})
+
 	t.Run("rewrites /tmp/gh-aw/ prefixed paths to runner.temp expression", func(t *testing.T) {
 		input := []string{
 			"/tmp/gh-aw/agent_output.json",

@@ -1516,15 +1516,12 @@ async function main() {
   // -----------------------------------------------------------------------
   core.info("Checking MCP server functionality...");
   const mcpCheckStart = nowMs();
-  const checkScript = path.join(runnerTemp || "", "gh-aw/actions/check_mcp_servers.sh");
+  const checkScript = path.join(runnerTemp || "", "gh-aw/actions/check_mcp_servers.cjs");
 
   if (fs.existsSync(checkScript)) {
     core.info("Running MCP server checks...");
-    // Pass agentId via MCP_GATEWAY_AGENT_ID env var (already set) rather than
-    // as a shell argument to avoid shell metacharacter injection risks.
-    const safePort = String(gatewayPort).replace(/[^0-9]/g, "");
     try {
-      execFileSync("bash", [checkScript, outputPath, `http://localhost:${safePort}`, process.env.MCP_GATEWAY_AGENT_ID || ""], {
+      execFileSync(process.execPath, [checkScript, outputPath], {
         stdio: "inherit",
         env: { ...process.env, GH_AW_MCP_OPTIONAL_SERVERS: optionalServerNames.join(",") },
         timeout: MCP_SERVER_CHECK_TIMEOUT_MS,

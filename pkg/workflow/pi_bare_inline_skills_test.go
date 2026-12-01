@@ -384,7 +384,8 @@ Say hello.
 	assert.Equal(t, "--print --mode json --no-session --no-approve --exclude-tools bash "+strings.Join(bareInlineSkillPiFlags, " ")+" "+bareInlineSkillArgsFragment+` --model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`, args,
 		"bare pi arguments should pass the runtime skill list and resolved model file through their respective runtime mechanisms")
 	assert.NotContains(t, lock, "--skill")
-	assert.NotContains(t, lock, "reporting")
+	assert.NotContains(t, lock, ".github/workflows/shared/reporting.md")
+	assert.NotContains(t, lock, bareInlineSkillReportingHint)
 	assert.NotContains(t, lock, bareInlineSkillAmbientName, "ambient repository skills must not be loaded")
 
 	raw, err := os.ReadFile(workflowPath)

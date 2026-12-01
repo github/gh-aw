@@ -144,6 +144,7 @@ func compileSchema(schemaJSON, schemaURL string) (*jsonschema.Schema, error) {
 var safeOutputMetaFields = map[string]bool{
 	"authorization":         true,
 	"require-agent-success": true,
+	"report-issues":         true,
 	"allowed-domains":       true,
 	"body-footer":           true,
 	"data":                  true,
