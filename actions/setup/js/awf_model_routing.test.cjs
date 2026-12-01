@@ -596,7 +596,10 @@ describe("AWF POST /select-model tier selector core", () => {
       expect(handle.status).toBe("selected");
       // Resolved record is deferred until the caller applies the child definition and publishes.
       expect(fs.existsSync(recordPath)).toBe(false);
-      if (handle.status === "selected") handle.publish("resolved");
+      if (handle.status === "selected") {
+        expect(handle.publish("resolved")).toBe(true);
+        expect(handle.publish("resolved")).toBe(false);
+      }
       expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
         {
           engine: "codex",

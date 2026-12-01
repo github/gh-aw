@@ -81,7 +81,15 @@ async function reselectConflictingPiSubagent(initial, selector, accept, retryCat
 
   const { request } = selector;
   const { provider } = getAWFSelectorConstraints(request);
-  const reflect = filterAutomaticallySelectable(await retryCatalogue());
+  let refreshed;
+  try {
+    refreshed = await retryCatalogue();
+  } catch (error) {
+    throw new Error(`${firstConflict}; AWF catalogue refresh failed: ${getErrorMessage(error)}`, {
+      cause: new ModelAliasResolutionError(request.configuredModel || "auto", "catalog_unavailable", { provider }),
+    });
+  }
+  const reflect = filterAutomaticallySelectable(refreshed);
   const providerKey = canonicalModelProvider(provider);
   const rejectedId = initial.modelId.toLowerCase();
   /** @type {Map<string, string>} */
@@ -114,7 +122,9 @@ async function reselectConflictingPiSubagent(initial, selector, accept, retryCat
       continue;
     }
     if (result.status !== "selected") {
-      throw new Error(`${firstConflict}; AWF reselection returned ${result.status}`);
+      throw new Error(`${firstConflict}; AWF reselection returned ${result.status}`, {
+        cause: new ModelAliasResolutionError(request.configuredModel || "auto", "catalog_unavailable", { provider }),
+      });
     }
     const agent = applyPiSubagentSelection(initial, result);
     const retryConflict = accept(agent);
@@ -261,7 +271,10 @@ async function preparePiSubagents(options) {
     try {
       selected = accept ? await reselectConflictingPiSubagent(agent, selector, candidate => accept(candidate, fixed), retryCatalogue) : agent;
     } catch (error) {
-      if (!selector.publish("failed")) selector.recordFailure("no_eligible_candidate");
+      if (!selector.publish("failed")) {
+        const cause = error instanceof ModelAliasResolutionError ? error.reason : error instanceof Error && error.cause instanceof ModelAliasResolutionError ? error.cause.reason : "no_eligible_candidate";
+        selector.recordFailure(cause);
+      }
       throw error;
     }
     agents[index] = selected;

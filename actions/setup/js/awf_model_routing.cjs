@@ -915,7 +915,9 @@ async function selectSubagentModelFromAWF(options) {
   let pendingRecord;
   const publish = (/** @type {"resolved" | "failed"} */ status) => {
     if (pendingRecord?.status !== status) return false;
-    recordModelResolution(pendingRecord, env);
+    const record = pendingRecord;
+    pendingRecord = undefined;
+    recordModelResolution(record, env);
     return true;
   };
   /**
