@@ -1,6 +1,6 @@
 "use strict";
 
-const { normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
+const { canonicalProviderName } = require("./awf_reflect.cjs");
 const { buildCatalogFromReflect, filterAutomaticallySelectable, selectLatestGlobMatch, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 
 const MODEL_FALLBACK_ENV_VAR = "GH_AW_MODEL_FALLBACK";
@@ -60,18 +60,23 @@ function modelFlagPrefix(argument) {
  * @returns {string}
  */
 function normalizeCodexModel(model, provider, options = {}) {
-  const match = /^(openai|copilot|github|github-copilot|github_models|anthropic)\/(.+)$/i.exec(model.trim());
-  if (!match) return model.trim();
-  const normalize = value => (REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(value)) ? "github" : normalizeReflectProviderName(value));
-  if (normalize(match[1]) !== normalize(provider.trim().toLowerCase())) {
+  const trimmed = model.trim();
+  const slash = trimmed.indexOf("/");
+  if (slash <= 0 || slash === trimmed.length - 1) return trimmed;
+  const prefix = trimmed.slice(0, slash);
+  const rest = trimmed.slice(slash + 1);
+  const prefixProvider = canonicalProviderName(prefix);
+  // Keep "codex/" and non-Codex namespaces (such as "google/") intact as custom endpoint model IDs.
+  if (prefix.toLowerCase() === "codex" || !["openai", "copilot", "anthropic"].includes(prefixProvider)) return trimmed;
+  if (prefixProvider !== canonicalProviderName(provider)) {
     const env = options.env ?? process.env;
-    if (env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && ["openai", "github"].includes(normalize(match[1]))) {
-      options.logger?.(`model prefix '${match[1]}' overridden by explicitly configured provider; retaining existing endpoint and credentials`);
-      return match[2];
+    if (env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && ["openai", "copilot"].includes(prefixProvider)) {
+      options.logger?.(`model prefix '${prefix}' overridden by explicitly configured provider; retaining existing endpoint and credentials`);
+      return rest;
     }
-    throw new Error(`model prefix '${match[1]}' does not match configured provider '${provider}'; configure the provider and its credentials before running Codex`);
+    throw new Error(`model prefix '${prefix}' does not match configured provider '${provider}'; configure the provider and its credentials before running Codex`);
   }
-  return match[2];
+  return rest;
 }
 
 /**
@@ -84,15 +89,15 @@ function resolveClaudeAutoModel(model, provider, options = {}) {
   const { base } = splitModelIdentifier(model);
   if (base.toLowerCase() !== "auto") return model;
   const suffix = model.slice(base.length);
-  const normalizedProvider = normalizeReflectProviderName(provider, "anthropic");
-  if (normalizedProvider === "anthropic") {
+  const canonicalProvider = canonicalProviderName(provider, "anthropic");
+  if (canonicalProvider === "anthropic") {
     options.logger?.("Claude auto model selection uses the native sonnet alias");
     return `sonnet${suffix}`;
   }
-  if (!REFLECT_PROVIDER_ALIASES.github.has(normalizedProvider)) {
+  if (canonicalProvider !== "copilot") {
     throw new Error(`Claude auto model selection is not supported for provider '${provider}'`);
   }
-  const endpoints = options.reflectData?.endpoints?.filter(endpoint => endpoint?.configured === true && REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(endpoint.provider))) || [];
+  const endpoints = options.reflectData?.endpoints?.filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === "copilot") || [];
   const catalog = buildCatalogFromReflect(filterAutomaticallySelectable({ endpoints }));
   // Claude's Messages API cannot use Copilot's general-purpose auto picker.
   for (const family of ["sonnet", "opus", "haiku"]) {
@@ -114,14 +119,14 @@ function resolveClaudeAutoModel(model, provider, options = {}) {
  */
 function normalizeClaudeModel(model, provider, env, options = {}) {
   const match = /^copilot\/(.+)$/i.exec(model.trim());
-  const copilotProvider = REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(provider));
+  const copilotProvider = canonicalProviderName(provider) === "copilot";
   if (match && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
     throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
   }
   const resolved = resolveClaudeAutoModel(match ? match[1] : model.trim(), provider, options);
   if (!copilotProvider) return resolved;
   const { base } = splitModelIdentifier(resolved);
-  const endpoints = options.reflectData?.endpoints?.filter(endpoint => endpoint?.configured === true && REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(endpoint.provider))) || [];
+  const endpoints = options.reflectData?.endpoints?.filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === "copilot") || [];
   const catalog = buildCatalogFromReflect({ endpoints });
   const mapped = catalog.find(id => id.startsWith("claude-") && id.replaceAll(".", "-") === base) || base.replace(/^(claude-[a-z]+-\d+)-(\d{1,2})$/, "$1.$2");
   return mapped + resolved.slice(base.length);

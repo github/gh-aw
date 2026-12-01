@@ -28,6 +28,19 @@ func TestEmbeddedModelAliasesAreLoadable(t *testing.T) {
 	assert.NotEmpty(t, BuiltinModelAliases())
 }
 
+// TestEmbeddedModelRoutingEnginesAreLoadable guards the panic in
+// getModelRoutingEngineCapability, which fires only when the embedded
+// model_routing_engines.json cannot be unmarshaled.
+func TestEmbeddedModelRoutingEnginesAreLoadable(t *testing.T) {
+	table, err := loadModelRoutingEngines()
+	require.NoError(t, err, "embedded model_routing_engines.json must unmarshal at build time")
+	assert.NotEmpty(t, table.Engines)
+
+	cap, ok := getModelRoutingEngineCapability("copilot")
+	assert.True(t, ok)
+	assert.NotEmpty(t, cap.Endpoints)
+}
+
 // TestEmbeddedToolsetPermissionsAreLoadable guards the panic in
 // getToolsetPermissionsMap, which fires only when the embedded GitHub toolsets
 // JSON cannot be unmarshaled.
