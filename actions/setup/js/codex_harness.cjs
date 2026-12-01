@@ -55,8 +55,8 @@ const {
   extractModelIds,
   fetchAWFReflect,
   fetchModelsFromUrl,
+  canonicalProviderName,
   normalizeReflectProviderName,
-  REFLECT_PROVIDER_ALIASES,
   resolveProviderEndpointFromReflect,
   hasOIDCProviderEndpoint,
 } = require("./awf_reflect.cjs");
@@ -899,10 +899,7 @@ function extractOpenAIProxyBaseURLFromToml(tomlContent) {
  */
 function getConfiguredProviderPortFromReflect(reflectData, provider = "openai") {
   const resolved = resolveProviderEndpointFromReflect({ provider, reflectData, logger: () => {} });
-  const normalizedProvider = normalizeReflectProviderName(provider, "openai");
-  const normalizedEndpointProvider = normalizeReflectProviderName(resolved?.endpointProvider);
-  const matchingProviders = REFLECT_PROVIDER_ALIASES[normalizedProvider] || new Set([normalizedProvider]);
-  if (!matchingProviders.has(normalizedEndpointProvider)) return null;
+  if (canonicalProviderName(resolved?.endpointProvider) !== canonicalProviderName(provider, "openai")) return null;
   return resolved && resolved.port != null ? resolved.port : null;
 }
 
@@ -918,9 +915,8 @@ function getConfiguredProviderPortFromReflect(reflectData, provider = "openai") 
 function reflectHasMatchingProviderEndpoint(reflectData, provider) {
   const endpoints = Array.isArray(reflectData?.endpoints) ? reflectData.endpoints.filter(ep => ep && ep.configured === true) : [];
   if (endpoints.length === 0) return true;
-  const normalizedProvider = normalizeReflectProviderName(provider, "openai");
-  const matchingProviders = REFLECT_PROVIDER_ALIASES[normalizedProvider] || new Set([normalizedProvider]);
-  return endpoints.some(ep => matchingProviders.has(normalizeReflectProviderName(ep.provider)));
+  const canonical = canonicalProviderName(provider, "openai");
+  return endpoints.some(ep => canonicalProviderName(ep.provider) === canonical);
 }
 
 function resolveSafeCodexConfigPath(codexConfigPath, managedRoot = TMP_GH_AW_PATH) {

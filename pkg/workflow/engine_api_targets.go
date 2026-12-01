@@ -133,18 +133,26 @@ func extractAPIBasePath(workflowData *WorkflowData, envVar string) string {
 //
 // Returns the header name string (e.g. "api-key") or empty string if not configured.
 func extractAPITargetAuthHeader(workflowData *WorkflowData, provider string) string {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
-		return ""
-	}
-	targets := workflowData.SandboxConfig.Agent.Targets
-	if targets == nil {
-		return ""
-	}
-	target, ok := targets[provider]
-	if !ok || target == nil {
+	target := extractAPITargetConfig(workflowData, provider)
+	if target == nil {
 		return ""
 	}
 	return target.AuthHeader
+}
+
+func extractAPITargetConfig(workflowData *WorkflowData, provider string) *AgentAPIProxyTargetConfig {
+	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
+		return nil
+	}
+	targets := workflowData.SandboxConfig.Agent.Targets
+	if targets == nil {
+		return nil
+	}
+	target, ok := targets[provider]
+	if !ok || target == nil {
+		return nil
+	}
+	return target
 }
 
 // extractCopilotTargetConfig returns the AgentAPIProxyTargetConfig for the "copilot" provider
