@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-01T00:55:29Z",
-  "run_id": "46548513461",
+  "generated_at": "2026-12-01T06:40:03Z",
+  "run_id": "46591446655",
   "source": "pr-triage",
   "open_copilot_prs": 0,
-  "scanned_open_prs": 16,
+  "scanned_open_prs": 19,
   "eligible_total": 0,
   "cooldown_skipped": 0,
   "category_counts": {
@@ -46,28 +46,32 @@
   "author_filter": "app/github-copilot",
   "cooldown_minutes": 60,
   "raw_authors": [
-    "dependabot[bot]",
-    "elefthei",
+    "github-actions[bot]",
     "gh-aw-bot",
-    "pelikhan"
+    "pelikhan",
+    "dependabot[bot]",
+    "elefthei"
   ],
   "eligible_pr_numbers": [],
   "_debug": {
     "scanned_pr_numbers": [
+      82807,
+      82804,
+      82764,
+      82763,
+      82762,
+      82726,
+      82721,
+      82720,
+      82680,
       80851,
       80701,
-      82657,
-      82656,
-      82659,
-      82614,
-      82616,
-      81094,
+      80699,
+      80698,
+      80697,
       80696,
       80694,
       80692,
-      80697,
-      80699,
-      80698,
       80691,
       80395
     ]
