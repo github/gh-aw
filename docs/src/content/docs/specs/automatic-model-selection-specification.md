@@ -158,8 +158,10 @@ Non-routed `POST /select-model` selection applies only when all required runtime
 - AWF sandboxing is disabled (`sandbox.agent: false` or `AWF_REFLECT_ENABLED` is not `1`);
 - `engine.model-catalog: false` is set (zero selector calls; configured model passes through verbatim);
 - The workflow pins an AWF or `apiProxy` release older than `v0.29.22`, or uses a pre-AW-2a Pi lock;
-- `/reflect` omits `model_selector`; or
+- A successful `/reflect` response omits `model_selector`; or
 - `POST /select-model` returns `unsupported_provider`.
+
+For a sandboxed, non-routed native Anthropic Claude main launch with the catalogue enabled and no configured model, a failed first `/reflect` read gets one refresh before the selector gate is evaluated. If both reads fail, Claude logs that discovery failed and keeps its compatibility behavior. A successful response without a selector does not trigger a refresh, and `POST /select-model` itself is not retried.
 
 Outside the applicable selector path, `auto` retains each engine's compatibility behavior: a Copilot gateway sentinel on Pi and Codex, Claude's own selection on Claude, or the newest advertised Claude Sonnet, Opus, or Haiku model when Claude uses the Copilot provider while skipping models marked `automatic_selection_eligible: false` ([Model Alias Format Specification §8.4.4](/gh-aw/specs/model-alias-specification/#844-automatic-selection-eligibility)).
 

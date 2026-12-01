@@ -49,7 +49,7 @@ function makeHarnessTempDir(name) {
   return fs.mkdtempSync(path.join(agentTempDir, name));
 }
 
-function runHarnessWithStub({ stubScript, prompt = "fix the bug", extraArgs = [], extraEnv = {}, reflectData }) {
+function runHarnessWithStub({ stubScript, prompt = "fix the bug", extraArgs = [], extraEnv = {}, reflectData, preloadScript }) {
   const tempDir = makeHarnessTempDir("claude-harness-");
   const stubPath = path.join(tempDir, "stub.cjs");
   const promptPath = path.join(tempDir, "prompt.txt");
@@ -62,9 +62,9 @@ function runHarnessWithStub({ stubScript, prompt = "fix the bug", extraArgs = []
     const { currentMarkdownMetadata, metadataManifestFields } = require("./markdown_metadata.cjs");
     fs.mkdirSync(env.GH_AW_TMP_DIR, { recursive: true });
     fs.writeFileSync(path.join(env.GH_AW_TMP_DIR, "aw_info.json"), JSON.stringify(metadataManifestFields(currentMarkdownMetadata())));
-    if (reflectData) {
+    if (reflectData || preloadScript) {
       const preloadPath = path.join(tempDir, "reflect-fixture.cjs");
-      fs.writeFileSync(preloadPath, `require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).fetchAWFReflect = async () => ({ ok: true, reflectData: ${JSON.stringify(reflectData)} });`, "utf8");
+      fs.writeFileSync(preloadPath, preloadScript ?? `require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).fetchAWFReflect = async () => ({ ok: true, reflectData: ${JSON.stringify(reflectData)} });`, "utf8");
       env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --require=${JSON.stringify(preloadPath)}`;
     }
     const result = spawnSync(process.execPath, ["claude_harness.cjs", process.execPath, stubPath, "--print", ...extraArgs, "--prompt-file", promptPath], {
@@ -2415,6 +2415,105 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     endpoints: [{ provider: "copilot", configured: true, models_url: "http://api-proxy:10002/models", models: ["claude-sonnet-5"] }],
     model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot", "anthropic"] },
   };
+
+  const nativeBaseUrl = "http://127.0.0.1:10001";
+  const legacyNativeReflect = { endpoints: [{ provider: "anthropic", configured: true, models_url: `${nativeBaseUrl}/models`, models: ["claude-sonnet-5"] }] };
+  const nativeReflect = { ...legacyNativeReflect, model_selector: selectorReflect.model_selector };
+  const nativeSelection = { status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "high", tier: "standard" };
+
+  it.each([
+    {
+      scenario: "retries failed discovery before launching with the selected model and effort",
+      replies: [null, nativeReflect],
+      events: ["/reflect", "/reflect", "/select-model", "launch", "/reflect"],
+      launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl },
+    },
+    {
+      scenario: "does not retry a successful response without a selector",
+      replies: [legacyNativeReflect],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "", effort: "", baseUrl: nativeBaseUrl },
+    },
+    {
+      scenario: "explains the compatibility launch after two failed reads",
+      replies: [null, null],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "", effort: "", baseUrl: "" },
+      diagnostic: "native Claude selector discovery failed after one refresh; using compatibility path",
+    },
+    {
+      scenario: "does not retry or fall back on a terminal selector result",
+      replies: [null, nativeReflect],
+      events: ["/reflect", "/reflect", "/select-model"],
+      selection: { status: "no_eligible_candidate", provider: "anthropic" },
+      diagnostic: "returned terminal no_eligible_candidate",
+    },
+    {
+      scenario: "does not retry discovery with the model catalogue disabled",
+      replies: [null],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "", effort: "", baseUrl: "" },
+      extraEnv: { GH_AW_MODEL_CATALOG: "false" },
+    },
+    {
+      scenario: "does not retry discovery for an authored default alias",
+      replies: [null],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "", effort: "", baseUrl: "" },
+      extraEnv: { GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-opus-5"] }) },
+    },
+    {
+      scenario: "does not retry discovery for threat detection",
+      replies: [null],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "", effort: "", baseUrl: "" },
+      extraEnv: { GH_AW_PHASE: "detection" },
+    },
+  ])("native launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, extraEnv }) => {
+    const { result, calls } = runHarnessWithStub({
+      extraEnv: {
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_SKIP_REFLECT: "false",
+        GH_AW_PHASE: "agent",
+        GH_AW_MODEL_ROUTING: "",
+        GH_AW_MODEL_FALLBACK: "",
+        GH_AW_MODEL_CATALOG: "",
+        GH_AW_MODEL_ALIASES: "",
+        GH_AW_SAFE_OUTPUTS: "",
+        GH_AW_LLM_PROVIDER: "anthropic",
+        ANTHROPIC_MODEL: "",
+        CLAUDE_CODE_EFFORT_LEVEL: "",
+        ANTHROPIC_BASE_URL: "",
+        ...extraEnv,
+      },
+      preloadScript: `
+        const fs = require("node:fs");
+        const path = require("node:path");
+        process.env.GITHUB_WORKSPACE = process.env.GH_AW_TMP_DIR;
+        const reflect = require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});
+        const fetchReflect = reflect.fetchAWFReflect;
+        reflect.fetchAWFReflect = options => fetchReflect({ ...options, outputPath: path.join(process.env.GH_AW_TMP_DIR, "reflect.json") });
+        const replies = ${JSON.stringify(replies)};
+        globalThis.fetch = async (url, init) => {
+          const event = new URL(url).pathname;
+          fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event, body: init?.body && JSON.parse(init.body) }) + "\\n");
+          if (event === "/select-model") return Response.json(${JSON.stringify(selection)});
+          if (event !== "/reflect") throw new Error("Unexpected request: " + url);
+          const reply = replies.length ? replies.shift() : { endpoints: [] };
+          return reply ? Response.json(reply) : new Response(null, { status: 503 });
+        };
+      `,
+      stubScript: `
+        const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
+        require("node:fs").appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl }) + "\\n");
+      `,
+    });
+    expect(result.status, result.stderr).toBe(launch ? 0 : 1);
+    expect(calls.map(call => call.event)).toEqual(events);
+    if (launch) expect(calls.find(call => call.event === "launch")).toMatchObject(launch);
+    if (events.includes("/select-model")) expect(calls.find(call => call.event === "/select-model").body).toMatchObject({ provider: "anthropic", endpoints: ["/v1/messages"] });
+    if (diagnostic) expect(result.stderr).toContain(diagnostic);
+  });
 
   it("calls POST /select-model for sandboxed Claude with omitted model or auto and clears effort when null", async () => {
     const tmpDir = makeHarnessTempDir("claude-select-model-");
