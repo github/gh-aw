@@ -78,15 +78,17 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			AllowDomains: allowList,
 		}
 		awfConfigLog.Printf("Network section: %d allowed domains", len(allowList))
-
-		// Blocked domains (if configured in the workflow)
-		if config.WorkflowData != nil {
-			blockedDomainsStr := formatBlockedDomains(config.WorkflowData.NetworkPermissions)
-			if blockedDomainsStr != "" {
-				blockList := splitDomainList(blockedDomainsStr)
-				awfConfig.Network.BlockDomains = blockList
-				awfConfigLog.Printf("Network section: %d blocked domains", len(blockList))
+	}
+	// Blocked domains (if configured in the workflow)
+	if config.WorkflowData != nil {
+		blockedDomainsStr := formatBlockedDomains(config.WorkflowData.NetworkPermissions)
+		if blockedDomainsStr != "" {
+			if awfConfig.Network == nil {
+				awfConfig.Network = &AWFNetworkConfig{}
 			}
+			blockList := splitDomainList(blockedDomainsStr)
+			awfConfig.Network.BlockDomains = blockList
+			awfConfigLog.Printf("Network section: %d blocked domains", len(blockList))
 		}
 	}
 
