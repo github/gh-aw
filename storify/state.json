@@ -1,17 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-11-29T07:52:48Z",
-    "end": "2026-11-30T07:52:48Z",
-    "coverage": "Partial: 290 cached runs created 2026-11-29T19:58:31Z through 2026-11-30T07:52:48Z; count-limited; earlier requested window missing."
+    "start": "2026-11-30T07:55:14Z",
+    "end": "2026-12-01T07:55:14Z",
+    "coverage": "Partial: 238 cached runs created 2026-12-01T01:47:44Z through 07:55:14Z, including current run; count limit; earlier requested window missing."
   },
   "key_themes": [
-    "Attribution failure led to human assignment and an open repair PR; five reviewers failed safe-output processing",
-    "Auditor collection failed again after a success, with agent skipped"
+    "Attribution repair merged and one subsequent scheduled run completed successfully",
+    "PR smoke fan-out had mixed results; queue workers later failed validation",
+    "Publication processing failures recur; Auditor agent skipped in six sampled runs"
   ],
   "carry_forward_questions": [
-    "Did PR 82353 merge and does attribution succeed on the next scheduled run?",
-    "Was the reported installation rate limit responsible for all five failed reviewer publications, and did publication recover?",
-    "Why did the latest Auditor collection fail and do successful collections continue to skip its agent?",
-    "Do prior work queue control failures persist in a fully sampled window?"
+    "Does attribution remain successful across future scheduled runs?",
+    "What caused three work queue worker validation failures and is there any relationship to PR 82770 or the dispatcher?",
+    "Do safe-output processing failures persist and what prevented delivery?",
+    "Why did Auditor skip agents and do collection failures recur?"
   ]
 }
