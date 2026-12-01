@@ -77,6 +77,7 @@ func aiderHarnessCommand(t *testing.T, tempDir, command string, args ...string) 
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "process_runner.cjs"), filepath.Join(tempDir, "process_runner.cjs")))
+	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(tempDir, "awf_model_routing.cjs")))
 	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectSource := "module.exports = { ...require(" + string(reflectPath) + `),
@@ -193,6 +194,8 @@ func TestAiderCompiledHarnesses(t *testing.T) {
 
 		for _, expected := range []string{
 			`require("./process_runner.cjs")`,
+			`require("./awf_model_routing.cjs")`,
+			"selectDeclarativeModelFromAWF",
 			"fetchAWFReflect({ logger: log })",
 			"process.exitCode = result.exitCode",
 			"onStdoutLine: observeLine",
@@ -293,4 +296,45 @@ func TestAiderWorkflowsUseSafeoutputsCLI(t *testing.T) {
 			t.Errorf("Aider execution must not mount the safe-output directory read-write for %s", path)
 		}
 	}
+}
+
+func TestAiderTierSelectorCompilerWiring(t *testing.T) {
+	aiderDef := loadAiderSample(t)
+	aiderEngine, err := NewBehaviorDefinedEngine(aiderDef)
+	require.NoError(t, err)
+
+	otherEngine, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
+	require.NoError(t, err)
+
+	shadowedAuto := BuiltinModelAliases()
+	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
+
+	data := &WorkflowData{
+		Name:          "Aider Tier Selector",
+		Model:         "copilot/auto",
+		EngineConfig:  &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
+		ModelMappings: shadowedAuto,
+	}
+	aiderSteps := aiderEngine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
+	assert.Contains(t, aiderExec, "GH_AW_MODEL_CATALOG: false")
+	assert.Contains(t, aiderExec, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
+
+	// Non-opted-in declarative engines remain unchanged.
+	otherData := &WorkflowData{
+		Name:          "Other Declarative",
+		Model:         "copilot/auto",
+		EngineConfig:  &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
+		ModelMappings: shadowedAuto,
+	}
+	otherSteps := otherEngine.GetExecutionSteps(otherData, "/tmp/gh-aw/agent-stdio.log")
+	otherExec := strings.Join(otherSteps[len(otherSteps)-1], "\n")
+	assert.NotContains(t, otherExec, "GH_AW_MODEL_CATALOG")
+	assert.NotContains(t, otherExec, "GH_AW_MODEL_ALIASES")
+
+	compiler := NewCompiler()
+	aiderArtifacts := compiler.collectArtifactPaths(data, aiderEngine, "/tmp/gh-aw/agent-stdio.log", nil)
+	assert.Contains(t, aiderArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
+	otherArtifacts := compiler.collectArtifactPaths(otherData, otherEngine, "/tmp/gh-aw/agent-stdio.log", nil)
+	assert.NotContains(t, otherArtifacts, "/tmp/gh-aw/agent/model-resolution.json")
 }

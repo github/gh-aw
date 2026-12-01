@@ -81,6 +81,15 @@ the definition without `runtimes`, retain its bootstrap steps, and provide Pytho
 
 A definition contains `engine.id`, metadata, and `engine.behaviors`. Its behaviors install the CLI, configure inference and MCP, invoke it headlessly, and expose logs for session reconstruction. Keep secrets outside the agent sandbox and fail explicitly when required credentials, endpoints, or restrictions cannot be honored.
 
+### Automatic model selection (AWF tier selector)
+
+By default, declarative engines pass configured model strings through unchanged and do not call AWF's model selector. An AWF-backed declarative engine can explicitly opt into the non-routed `POST /select-model` path without enabling task-level router classification or changing threat detection:
+
+1. Declare the engine's launch constraints in `pkg/workflow/data/model_routing_engines.json` (and sync to `actions/setup/js/model_routing_engines.json` with `make sync-model-routing-engines`), listing the `endpoints`, `supported_efforts`, and `selector_providers` its launcher can actually apply (for example, Aider declares `endpoints: ["/chat/completions"]` and `selector_providers: ["copilot"]`).
+2. Call `selectDeclarativeModelFromAWF` from `awf_model_routing.cjs` inside the engine's `harness-script` after `/reflect` discovers the provider endpoint. Apply the returned `wire_model` and `mappedEffort` (or omit effort when `mappedEffort` is `null`), then call `publish()` before spawning the CLI so `usage/aw_session.jsonl` records the `model.resolution` event.
+
+When opted in, the compiler automatically forwards `GH_AW_MODEL_CATALOG` and workflow `GH_AW_MODEL_ALIASES` overrides to the execution step and uploads `agent/model-resolution.json` for unified session collection. Concrete pins, shadowed `models.auto` definitions, non-opted-in providers, `engine.model-catalog: false`, and older AWF proxies without `/select-model` skip the selector without inventing a fallback picker.
+
 ### Web fetch fallback
 
 `engine.behaviors.capabilities.web-fetch-fallback: true` opts an engine into the built-in `web_fetch` MCP tool when a workflow enables `tools.web-fetch`. The engine must support MCP and provide a `behaviors.mcp.config-adapter` that calls `addWebFetchMCPServer` from `convert_gateway_config_shared.cjs` and renders the supplied command as a local stdio server. The workflow must run the agent inside AWF.

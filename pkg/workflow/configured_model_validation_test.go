@@ -228,33 +228,55 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 
 func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 	builtins := BuiltinModelAliases()
+	shadowedAuto := BuiltinModelAliases()
+	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 	for _, tt := range []struct {
-		engine      string
-		model       string
-		wantWarning bool
+		name            string
+		engine          string
+		model           string
+		aliases         map[string][]string
+		catalogOff      bool
+		firewallVersion string
+		wantWarning     bool
 	}{
-		{engine: "gemini", model: "small", wantWarning: true},
-		{engine: "gemini", model: "google/small?effort=high", wantWarning: true},
-		{engine: "aider", model: "opus", wantWarning: true},
-		{engine: "gemini", model: "gemini-3.8-flash-exact"},
-		{engine: "gemini", model: "${{ inputs.model }}"},
-		{engine: "copilot", model: "opus"},
-		{engine: "claude", model: "copilot/opus"},
-		{engine: "codex", model: "copilot/gpt-5.6"},
-		{engine: "pi", model: "copilot/opus"},
-		{engine: "agy", model: "small"},
+		{name: "gemini small", engine: "gemini", model: "small", wantWarning: true},
+		{name: "gemini google/small", engine: "gemini", model: "google/small?effort=high", wantWarning: true},
+		{name: "aider opus", engine: "aider", model: "opus", wantWarning: true},
+		{name: "aider copilot/auto opted in", engine: "aider", model: "copilot/auto"},
+		{name: "aider copilot/auto?effort=high opted in", engine: "aider", model: "copilot/auto?effort=high"},
+		{name: "aider copilot/auto older AWF", engine: "aider", model: "copilot/auto", firewallVersion: "v0.29.21", wantWarning: true},
+		{name: "aider openai/auto not opted in", engine: "aider", model: "openai/auto", wantWarning: true},
+		{name: "aider shadowed models.auto", engine: "aider", model: "copilot/auto", aliases: shadowedAuto, wantWarning: true},
+		{name: "aider copilot/auto catalog off", engine: "aider", model: "copilot/auto", catalogOff: true, wantWarning: true},
+		{name: "opencode copilot/auto not opted in", engine: "opencode", model: "copilot/auto", wantWarning: true},
+		{name: "gemini exact", engine: "gemini", model: "gemini-3.8-flash-exact"},
+		{name: "gemini expr", engine: "gemini", model: "${{ inputs.model }}"},
+		{name: "copilot opus", engine: "copilot", model: "opus"},
+		{name: "claude copilot/opus", engine: "claude", model: "copilot/opus"},
+		{name: "codex copilot/gpt-5.6", engine: "codex", model: "copilot/gpt-5.6"},
+		{name: "pi copilot/opus", engine: "pi", model: "copilot/opus"},
+		{name: "agy small", engine: "agy", model: "small"},
 	} {
-		t.Run(tt.engine+"/"+tt.model, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			oldStderr := os.Stderr
 			reader, writer, err := os.Pipe()
 			require.NoError(t, err)
 			os.Stderr = writer
 			defer func() { os.Stderr = oldStderr }()
+			aliases := tt.aliases
+			if aliases == nil {
+				aliases = builtins
+			}
+			var network *NetworkPermissions
+			if tt.firewallVersion != "" {
+				network = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.firewallVersion}}
+			}
 			compiler.warnEngineCannotResolveModelAlias(&WorkflowData{
-				Model:         tt.model,
-				EngineConfig:  &EngineConfig{ID: tt.engine},
-				ModelMappings: builtins,
+				Model:              tt.model,
+				EngineConfig:       &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
+				NetworkPermissions: network,
+				ModelMappings:      aliases,
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)

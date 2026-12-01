@@ -21,6 +21,7 @@ type modelRoutingEngineCapability struct {
 	SupportedEfforts      []string          `json:"supported_efforts"`
 	EffortMinVersions     map[string]string `json:"effort_min_versions,omitempty"`
 	EffortMap             map[string]string `json:"effort_map,omitempty"`
+	SelectorProviders     []string          `json:"selector_providers,omitempty"`
 }
 
 type modelRoutingEnginesFile struct {
@@ -43,7 +44,7 @@ func loadModelRoutingEngines() (*modelRoutingEnginesFile, error) {
 	})
 }
 
-// getModelRoutingEngineCapability returns the static capability entry for a built-in engine.
+// getModelRoutingEngineCapability returns the static capability entry for an engine.
 // Panics on invalid embedded model_routing_engines.json data.
 func getModelRoutingEngineCapability(engineName string) (modelRoutingEngineCapability, bool) {
 	table, err := loadModelRoutingEngines()
@@ -55,6 +56,13 @@ func getModelRoutingEngineCapability(engineName string) (modelRoutingEngineCapab
 	}
 	cap, ok := table.Engines[strings.ToLower(engineName)]
 	return cap, ok
+}
+
+// engineUsesDeclarativeTierSelector reports whether a declarative engine has
+// opted into AWF's non-routed POST /select-model path in model_routing_engines.json.
+func engineUsesDeclarativeTierSelector(engineName string) bool {
+	cap, ok := getModelRoutingEngineCapability(engineName)
+	return ok && len(cap.SelectorProviders) > 0
 }
 
 // piConfiguredModelEndpoint maps a static Pi engine.config.model.api value to its

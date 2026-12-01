@@ -129,6 +129,9 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	if behavior := e.behavior(); behavior != nil && behavior.HarnessScript != "" && firewallEnabled {
 		env["AWF_REFLECT_ENABLED"] = "1"
 	}
+	if engineUsesDeclarativeTierSelector(e.GetID()) {
+		applyModelAliasesEnv(env, workflowData)
+	}
 	applySafeOutputEnvToMap(env, workflowData)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
