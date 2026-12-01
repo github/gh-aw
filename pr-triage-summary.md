@@ -1,46 +1,11 @@
-### Overview
+# PR Triage Summary - 2026-12-01T00:55Z (Run 46548513461)
 
-- Repository: `github/gh-aw`
-- Run: [§46482982783](https://github.com/github/gh-aw/actions/runs/46482982783)
-- Scanned open PRs: 26
-- Eligible open `app/github-copilot` PRs: 0
-- After author + cooldown filters: 0 eligible PRs
+## Status
+No eligible `app/github-copilot` PRs were found after applying the author gate and 1-hour cooldown.
 
-### Executive totals
-
-- Total eligible PRs: 0
-- Categorized by type: docs=0, test=0, formatting=0, chore=0, refactor=0, bug=0, feature=0
-- Categorized by risk: low=0, medium=0, high=0
-- Categorized by priority: low=0, medium=0, high=0
-- Recommended actions: auto_merge=0, fast_track=0, batch_review=0, defer=0, close=0
-
-#### Top-priority PRs
-
-- None. No open `app/github-copilot` PRs remained after the author and freshness filters.
-
-#### Auto-merge candidates
-
-- None.
-
-#### Fast-track items
-
-- None.
-
-#### Batch opportunities
-
-- None.
-
-#### Close candidates
-
-- None.
-
-### Key trends and next actions
-
-- 26 open PRs were scanned in this run; none matched the `app/github-copilot` author requirement.
-- The 1-hour freshness gate did not eliminate any items because no candidate PRs reached the cooldown stage.
-- No labels or comments were added because no eligible Copilot-authored PRs remained after filtering.
-- Re-run after the cooldown window passes or when a qualifying Copilot-authored PR appears.
-
-### References
-
-- [§46482982783](https://github.com/github/gh-aw/actions/runs/46482982783)
+## Details
+- Run ID: 46548513461
+- Open PRs scanned: 16
+- Eligible Copilot PRs: 0
+- Freshness-gated PRs skipped: 0
+- Author-filter matches: 0
