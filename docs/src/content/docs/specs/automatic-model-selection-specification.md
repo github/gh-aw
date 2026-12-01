@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.3.0\
+**Version**: 1.4.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -117,7 +117,7 @@ The compiler and runtime harnesses MUST use the packaged capabilities keyed by e
 The generator rejects unknown or duplicate values in `endpoints` and `supported-efforts`, and requires canonical effort names as keys in `effort-min-versions` and `effort-map`. Each `engine.options.model-selection` block declares:
 
 - `endpoints`: Ordered wire API paths the engine can drive.
-- `allow-endpoint-override`: Whether a **routed** runtime harness may reconcile AWF's reported endpoint with a verified engine-compatible endpoint advertised in `/reflect` `routing_models` (when `candidate_metadata_complete: true` and permitted by Section 6.2). This flag does not relax non-routed `POST /select-model` validation, which always requires the returned endpoint to be in the requested `endpoints`.
+- `allow-endpoint-override`: Whether a **routed** runtime harness may reconcile AWF's reported endpoint with a verified engine-compatible endpoint advertised in `/reflect` `routing_models` when `candidate_metadata_complete: true`, the runtime AWF configuration does not contain `apiProxy.routing.endpoints`, and Section 6.2 permits reconciliation. When `apiProxy.routing.endpoints` is present, endpoint override reconciliation MUST be disabled. This flag does not relax non-routed `POST /select-model` validation, which always requires the returned endpoint to be in the requested `endpoints`.
 - `candidate-models` (optional): Model-family glob patterns restricting eligible models.
 - `supported-efforts`: Subset of `reasoning_efforts` accepted by the engine. An empty list, as in Goose, allows only selections with no explicit effort.
 - `effort-min-versions` (optional): Map of effort name to minimum engine version required to accept that effort.
@@ -185,7 +185,7 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 ### 6.2 Compiled Constraints, Native Providers, and Fallback
 
 - **Endpoints (`apiProxy.routing.endpoints`)**: On AWF and `apiProxy` v0.29.21+, the compiler MUST emit `apiProxy.routing.endpoints` from Section 4 (with workflow narrowing) so AWF excludes incompatible models before router ranking or fallback. Older AWF or `apiProxy` pins MUST omit this field for strict config-schema compatibility.
-- **Claude and Codex endpoint binding**: When the runtime AWF configuration contains endpoint constraints, Claude MUST launch only on AWF's selected Messages endpoint (`/v1/messages`) and Codex only on AWF's selected Responses endpoint (`/responses`). If the selection conflicts with the configured constraints or the engine's wire API, the harness MUST stop before launch, even when the model also advertises an engine-compatible endpoint. Locks without endpoint constraints retain verified endpoint reconciliation.
+- **Claude and Codex endpoint binding**: The runtime MUST load the AWF configuration before routed Claude or Codex startup. When `apiProxy.routing.endpoints` is present, endpoint override reconciliation MUST be disabled, and any AWF-selected endpoint not in the configured endpoint list MUST be rejected before launch. Claude MUST remain bound to the Messages endpoint (`/v1/messages`), and Codex MUST remain bound to the Responses endpoint (`/responses`). A selection conflicting with the configured constraints or the engine's fixed wire API MUST stop launch, even when the model also advertises an engine-compatible endpoint. If the runtime AWF configuration is missing, the harness MUST preserve legacy endpoint reconciliation and emit a warning. A malformed or unreadable runtime AWF configuration MUST reject routed Claude or Codex startup.
 - **Supported efforts (`apiProxy.routing.supportedEfforts`)**: On AWF and `apiProxy` v0.29.22+, the compiler MUST emit `apiProxy.routing.supportedEfforts` from Section 4 (applying `effort_min_versions`). Naturally effort-free models remain eligible. Older pins MUST omit this field.
 - **Native providers**: Copilot and Pi route on GitHub Copilot; Claude and Codex route on GitHub Copilot with `model-provider: github`, or on native `anthropic` (Claude) and `openai` (Codex) when given an explicit router value. Native routing uses the configured provider (`apiProxy.routing.provider`) and MUST NOT switch accounts or providers.
 - **Router fallback**: When both AWF and `apiProxy` are v0.29.21+, if no eligible model is in AWF's router tables or the router cannot choose, AWF falls back deterministically to the highest-tier eligible model and records `selection_source: "fallback"` with the triggering `fallback_reason` (for example `router_unavailable` when the router cannot respond, or `no_route` when no eligible model is in the router tables or no more specific reason applies). AWF fallback fails only when no compatible model exists.
@@ -338,7 +338,7 @@ Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model c
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-091`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-094`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -408,6 +408,12 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 - **T-MAF-090** (`TestAiderTaskRoutingCompatibility`): Explicit Aider routing rejects unsupported imports, providers, custom targets, disabled catalogues, unsandboxed execution, old AWF or proxy images, and deprecated nested routing. Fixed, omitted, and non-routed automatic models retain their existing behavior.
 - **T-MAF-091** (`TestAiderTaskRoutingCompileToLaunch`): The compiler emits Aider's ranking and fallback constraints. For a ranked result and a `no_route` fallback, launch applies the `/reflect` model, Chat Completions endpoint, and selected or omitted effort, makes zero `/select-model` calls, and records the applied choice and AWF provenance in `usage/aw_session.jsonl`. Missing or incompatible selections stop launch.
 
+#### 10.1.11 Routed Claude and Codex Main-Launch Endpoint Tests
+
+- **T-MAF-092**: A routed Claude main launch with runtime `apiProxy.routing.endpoints` constrained to `/v1/messages` accepts a compatible AWF-selected endpoint and launches only on `/v1/messages`; a mismatched AWF-selected endpoint is rejected before launch. When the runtime AWF configuration is missing, legacy endpoint reconciliation is preserved with a warning.
+- **T-MAF-093**: A routed Codex main launch with runtime `apiProxy.routing.endpoints` constrained to `/responses` accepts a compatible AWF-selected endpoint and launches only on `/responses`; a mismatched AWF-selected endpoint is rejected before launch. When the runtime AWF configuration is missing, legacy endpoint reconciliation is preserved with a warning.
+- **T-MAF-094**: A routed Codex launch with a malformed or unreadable runtime AWF configuration is rejected before startup.
+
 ---
 
 ## 11. Sync Notes
@@ -428,6 +434,7 @@ This table maps specification sections to their primary implementation files and
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
 | §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
 | §8.1, §9.6 Goose | Declarative non-routed selection, shared selector validation, wire-model binding, effort-environment clearing, and provenance | `.github/workflows/shared/goose.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/goose_workflow_test.go`, `pkg/workflow/goose_runtime_test.go` |
+| §6.2, §10.1.11 Claude and Codex Routed Main Launch | Runtime AWF configuration loading, fixed `/v1/messages` and `/responses` endpoint binding, configured-endpoint enforcement, legacy missing-config reconciliation warning, and malformed/unreadable-config refusal | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/claude_harness.cjs`, `actions/setup/js/claude_harness.test.cjs`, `actions/setup/js/codex_harness.cjs`, `actions/setup/js/codex_harness.test.cjs` |
 
 ---
 
@@ -447,6 +454,11 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.4.0 (Draft)
+
+- **Changed**: Clarified routed Claude and Codex runtime endpoint binding (§4.2, §6.2), including configured-endpoint enforcement, fixed `/v1/messages` and `/responses` engine bindings, legacy missing-configuration reconciliation with a warning, and fail-closed handling of malformed or unreadable AWF configuration.
+- **Added**: Routed Claude and Codex main-launch conformance requirements `T-MAF-092` through `T-MAF-094`.
 
 ### Version 1.3.0 (Draft)
 
