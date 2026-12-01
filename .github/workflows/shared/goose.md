@@ -67,6 +67,7 @@ engine:
       const { delimiter, join } = require("path");
       const { spawnSync } = require("child_process");
       const { fetchAWFReflect, resolveOpenAICompatibleEndpointFromReflect } = require("./awf_reflect.cjs");
+      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const installDir = mkdtempSync(join(tmpdir(), "goose-"));
@@ -121,8 +122,10 @@ engine:
         env.GOOSE_PATH_ROOT = join(installDir, "runtime");
         env.GOOSE_DISABLE_KEYRING = "1";
         env.PATH = [installDir, env.PATH].filter(Boolean).join(delimiter);
-        env.GOOSE_MODEL = env.GOOSE_MODEL?.replace(/^[^/]+\//, "");
+        const configuredModel = env.GOOSE_MODEL;
+        env.GOOSE_MODEL = configuredModel?.replace(/^[^/]+\//, "");
         if (!env.GOOSE_MODEL) throw new Error("GOOSE_MODEL is required");
+        let tierSelection = null;
         if (env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) {
@@ -139,6 +142,21 @@ engine:
           env.OPENAI_HOST = endpoint.host;
           env.OPENAI_BASE_PATH = endpoint.basePath;
           log(`configured Goose endpoint for provider=${endpoint.provider}: ${endpoint.host}/${endpoint.basePath}`);
+          const selectionResult = await selectDeclarativeModelFromAWF({
+            engine: "goose",
+            configuredModel,
+            provider: env.GH_AW_LLM_PROVIDER,
+            reflectData: result.reflectData,
+            logger: log,
+          });
+          if (selectionResult.status === "selected") {
+            tierSelection = selectionResult;
+            env.GOOSE_MODEL = selectionResult.selection.wire_model;
+            for (const key of ["GOOSE_THINKING_EFFORT", "CLAUDE_THINKING_TYPE", "CLAUDE_THINKING_ENABLED", "GEMINI3_THINKING_LEVEL"]) {
+              delete env[key];
+            }
+            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+          }
         }
         const extensions = {};
         for (const [name, server] of Object.entries(mcpServers)) {
@@ -165,6 +183,9 @@ engine:
           args.push("--max-turns", env.GH_AW_MAX_TURNS);
         }
         args.push("--instructions", promptPath);
+        if (tierSelection) {
+          tierSelection.publish();
+        }
         fail(spawnSync(binary, args, { stdio: "inherit", env }), "Goose execution");
         } finally {
           if (existsSync(installDir)) rmSync(installDir, { recursive: true, force: true });
@@ -196,6 +217,16 @@ The harness runs inside AWF, discovers the selected OpenAI-compatible endpoint
 through `/reflect`, and passes `OPENAI_HOST` and the complete `OPENAI_BASE_PATH`
 to Goose's `openai` provider. Workflow models use `provider/model`; only the
 first provider prefix is removed, preserving slashes in the model ID.
+On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
+unshadowed automatic model such as `copilot/auto` uses the shared
+`selectDeclarativeModelFromAWF` helper (`POST /select-model`) with Goose's
+`/chat/completions` entry in `model_routing_engines.json` (omitting reasoning
+effort because Goose's `openai` chat-completions adapter does not apply
+`GOOSE_THINKING_EFFORT` uniformly across Copilot model families), binds the
+selected wire model in `GOOSE_MODEL`, and records selection provenance in
+`usage/aw_session.jsonl`. Concrete pins, shadowed `models.auto` aliases,
+non-Copilot providers, `engine.model-catalog: false`, and older AWF proxies
+without `/select-model` keep their existing passthrough behavior.
 `permissions: { copilot-requests: write }` uses the workflow's GitHub token for
 Copilot inference without a PAT or `COPILOT_GITHUB_TOKEN` secret.
 
