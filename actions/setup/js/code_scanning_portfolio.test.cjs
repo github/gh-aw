@@ -365,7 +365,19 @@ describe("code scanning work-queue portfolio", () => {
     expect(() => plan([alert(7)], { pulls: [{ number: 1, files: "a.go" }] })).toThrow(/pull request entry is malformed/);
     expect(() => plan([alert(7)], { works: [{ pool: POOL, graph_id: "code-scanning-alert:7", payload: {} }] })).toThrow(/Work is malformed/);
     const truncated = Buffer.from('["AI Scan","ai-scan/cwe-79"]').toString("base64");
-    for (const payload of [{ cluster_id: "code-scanning-cluster-v1-AAAA" }, { cluster_key: "not-a-cluster-key" }, { cluster_key: truncated }, { cluster_key: legacyKey(ai[0]).replace(/=*$/, "") }]) {
+    const validId = clusterId(alert(7));
+    const validKey = legacyKey(alert(7));
+    for (const payload of [
+      { cluster_id: "code-scanning-cluster-v1-AAAA" },
+      { cluster_key: "not-a-cluster-key" },
+      { cluster_key: truncated },
+      { cluster_key: validKey.replace(/=*$/, "") },
+      { cluster_id: null, cluster_key: validKey },
+      { cluster_id: undefined, cluster_key: validKey },
+      { cluster_id: validId, cluster_key: "not-a-cluster-key" },
+      { cluster_id: validId, cluster_key: validKey },
+      { cluster_id: validId, cluster_key: legacyKey(alert(8)) },
+    ]) {
       expect(() => plan([alert(7)], { works: [{ pool: POOL, graph_id: "code-scanning-cluster:x", payload: { ...payload, alerts: [] } }] })).toThrow(/Work is malformed/);
     }
     expect(() => plan([])).toThrow(/No schedulable/);
