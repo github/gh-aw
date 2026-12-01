@@ -114,7 +114,7 @@ on:
 | | `daily around 3pm utc-5` | `33 19 * * *` | With UTC offset (3 PM EST → 8 PM UTC) |
 | **Weekly (Fuzzy)** | `weekly` or `weekly on monday` | `43 5 * * 1` | Compiler assigns scattered time |
 | | `weekly on friday around 5pm` | `18 16 * * 5` | Scattered within ±1 hour |
-| **Intervals** | `every 10 minutes` | `*/10 * * * *` | Minimum 5 minutes |
+| **Intervals** | `every 10 minutes` | `*/10 * * * *` | Minimum 5 minutes; minute intervals divide 60 and hour intervals divide 24 |
 | | `every 2h` | `53 */2 * * *` | Fuzzy: scattered minute offset |
 | | `0 */2 * * *` | `0 */2 * * *` | Cron syntax for fixed times |
 

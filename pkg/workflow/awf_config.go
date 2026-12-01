@@ -287,6 +287,7 @@ type AWFAPITargetConfig struct {
 	// that require "api-key: <rawkey>" in place of the standard provider scheme.
 	// Maps to: --openai-api-auth-header / --anthropic-api-auth-header
 	AuthHeader string `json:"authHeader,omitempty"`
+	AuthScheme string `json:"authScheme,omitempty"`
 
 	// ExtraHeaders holds additional non-sensitive headers injected on Copilot BYOK upstream
 	// requests. Only valid for the "copilot" provider target (copilotTarget in the AWF schema).

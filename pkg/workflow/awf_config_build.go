@@ -78,15 +78,17 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			AllowDomains: allowList,
 		}
 		awfConfigLog.Printf("Network section: %d allowed domains", len(allowList))
-
-		// Blocked domains (if configured in the workflow)
-		if config.WorkflowData != nil {
-			blockedDomainsStr := formatBlockedDomains(config.WorkflowData.NetworkPermissions)
-			if blockedDomainsStr != "" {
-				blockList := splitDomainList(blockedDomainsStr)
-				awfConfig.Network.BlockDomains = blockList
-				awfConfigLog.Printf("Network section: %d blocked domains", len(blockList))
+	}
+	// Blocked domains (if configured in the workflow)
+	if config.WorkflowData != nil {
+		blockedDomainsStr := formatBlockedDomains(config.WorkflowData.NetworkPermissions)
+		if blockedDomainsStr != "" {
+			if awfConfig.Network == nil {
+				awfConfig.Network = &AWFNetworkConfig{}
 			}
+			blockList := splitDomainList(blockedDomainsStr)
+			awfConfig.Network.BlockDomains = blockList
+			awfConfigLog.Printf("Network section: %d blocked domains", len(blockList))
 		}
 	}
 
@@ -251,13 +253,19 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// even when no custom host is configured.
 	for _, provider := range []string{"openai", "anthropic"} {
 		authHeader := extractAPITargetAuthHeader(config.WorkflowData, provider)
-		if authHeader == "" {
+		target := extractAPITargetConfig(config.WorkflowData, provider)
+		authScheme := ""
+		if target != nil {
+			authScheme = target.AuthScheme
+		}
+		if authHeader == "" && authScheme == "" {
 			continue
 		}
 		if existing, ok := targets[provider]; ok {
 			existing.AuthHeader = authHeader
+			existing.AuthScheme = authScheme
 		} else {
-			targets[provider] = &AWFAPITargetConfig{AuthHeader: authHeader}
+			targets[provider] = &AWFAPITargetConfig{AuthHeader: authHeader, AuthScheme: authScheme}
 		}
 		awfConfigLog.Printf("API proxy: custom %s authHeader=%s", provider, authHeader)
 	}

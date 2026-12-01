@@ -1002,6 +1002,8 @@ on:
   # distribute execution times to prevent load spikes; day, week, and month
   # intervals scatter execution times, and month intervals also scatter the day of
   # month. For fixed times, use standard cron syntax. Minimum interval is 5 minutes.
+  # Fuzzy minute intervals must divide 60 evenly; fuzzy hour intervals must divide
+  # 24 evenly. Day-of-month steps reset each month.
   schedule: "example-value"
 
   # Format 2: Array of schedule objects with cron expressions (standard cron or

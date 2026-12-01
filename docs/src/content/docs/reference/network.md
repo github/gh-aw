@@ -238,6 +238,8 @@ This is safe because engine CLIs and SDKs are installed on the runner before the
 
 To let the agent reach engine domains or `node`/`python` registries, list the matching set or ecosystem identifier (`copilot`, `node`, `python`, …) in `network.allowed`, or declare the entry under `runtimes:` for language ecosystems. With `network: {}` or `network: { allowed: [defaults, github] }`, those domains stay blocked.
 
+The threat-detection firewall does not inherit ecosystem domains from `runtimes:`. A `runtimes.node.version` pin still selects the Node.js version used by detection without granting it registry access.
+
 Runtime selection also skips unrelated telemetry hosts: `node` excludes `telemetry.vercel.com`, and `dotnet` excludes `dc.services.visualstudio.com`. This applies whether the ecosystem comes from `runtimes:` or `network.allowed`. Recompile existing workflows to apply these updated domain sets to their lock files.
 
 See [`domains.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/domains.go) for the full lists. `TestEngineDefaultDomainsDoNotOverlapEcosystems` in [`domains_package_registry_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/domains_package_registry_test.go) checks for overlap with package ecosystems (Node, Python, Go, Dart, Java, .NET, Ruby), apart from the documented GitHub Packages exception.
