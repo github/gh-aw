@@ -21,6 +21,7 @@ func TestCompileToolPreservesLocalActionlintWhenDockerUnavailable(t *testing.T) 
 		t.Skip("test binaries use a POSIX shell")
 	}
 
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	installTestScanner(t, dir, "actionlint", minActionlintVersion)
 	t.Setenv("PATH", dir)
@@ -80,6 +81,7 @@ func TestCompileToolPreservesLocalActionlintWhenDockerUnavailable(t *testing.T) 
 }
 
 func TestCompileToolPreservesLocalContainerScannersWhenDockerUnavailable(t *testing.T) {
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	t.Setenv("SCANNER_ARGS_FILE", filepath.Join(dir, "args"))
 	installContainerScanner(t, dir, "syft", minSyftVersion, "", "", 0)
