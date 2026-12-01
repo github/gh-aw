@@ -92,6 +92,7 @@ const {
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
 const CLAUDE_ROUTING_POLICY = getAWFModelRoutingPolicy("claude");
+const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
 // Matches "overloaded_error" from the Anthropic error type field, and the
@@ -638,7 +639,8 @@ async function main() {
     }
     if (!reflection.ok && reflection.reason !== "disabled" && shouldRefreshClaudeModelDiscovery(modelEnv)) {
       log("awf-reflect: retrying once before native Claude automatic model selection");
-      reflectData = await refetchReflectData();
+      const { reflectData: refreshedData } = await fetchAWFReflect({ logger: log, timeoutMs: Math.min(AWF_REFLECT_TIMEOUT_MS, CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS) });
+      reflectData = refreshedData;
       if (!reflectData) log("awf-reflect: native Claude selector discovery failed after one refresh; using compatibility path");
     }
     childEnv = await buildClaudeChildEnv(reflectData, modelEnv, log, { cliEffort, refetchReflectData });

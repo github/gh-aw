@@ -2420,6 +2420,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
   const legacyNativeReflect = { endpoints: [{ provider: "anthropic", configured: true, models_url: `${nativeBaseUrl}/models`, models: ["claude-sonnet-5"] }] };
   const nativeReflect = { ...legacyNativeReflect, model_selector: selectorReflect.model_selector };
   const nativeSelection = { status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "high", tier: "standard" };
+  const workerDefinition = "---\nname: worker\nmodel: worker-model\n---\nWork on a task.\n";
 
   it.each([
     {
@@ -2432,7 +2433,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       scenario: "reuses recovered discovery for a declared sub-agent alias",
       replies: [null, nativeReflect],
       events: ["/reflect", "/reflect", "/select-model", "launch", "/reflect"],
-      launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl, agents: [{ role: "worker", resolved_model: "claude-sonnet-5" }] },
+      launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl, workerModel: "claude-sonnet-5" },
       stagedAgent: true,
       extraEnv: { GH_AW_MODEL_ALIASES: JSON.stringify({ "worker-model": ["anthropic/claude-sonnet-5"] }) },
     },
@@ -2478,10 +2479,12 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       extraEnv: { GH_AW_PHASE: "detection" },
     },
   ])("native launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, stagedAgent, extraEnv }) => {
+    if (stagedAgent) prepareMarkdownFixtures(workerDefinition);
     const { result, calls } = runHarnessWithStub({
       extraEnv: {
         AWF_REFLECT_ENABLED: "1",
         GH_AW_SKIP_REFLECT: "false",
+        GH_AW_REFLECT_TIMEOUT_MS: "60000",
         GH_AW_PHASE: "agent",
         GH_AW_MODEL_ROUTING: "",
         GH_AW_MODEL_FALLBACK: "",
@@ -2502,7 +2505,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
           process.env.TMPDIR = process.env.TMP = process.env.TEMP = process.env.GH_AW_TMP_DIR;
           const agentsDir = path.join(process.env.GH_AW_TMP_DIR, "gh-aw", ".claude", "agents");
           fs.mkdirSync(agentsDir, { recursive: true });
-          fs.writeFileSync(path.join(agentsDir, "worker.md"), '---\\n{"name":"worker","model":"worker-model"}\\n---\\nWork on a task.\\n');
+          fs.writeFileSync(path.join(agentsDir, "worker.md"), ${JSON.stringify(workerDefinition)});
         }
         const reflect = require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});
         const fetchReflect = reflect.fetchAWFReflect;
@@ -2521,15 +2524,16 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
         const fs = require("node:fs");
         const path = require("node:path");
         const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
-        const recordsPath = path.join(process.env.GH_AW_TMP_DIR, "agent", "model-resolution.json");
-        const agents = ${Boolean(stagedAgent)} ? JSON.parse(fs.readFileSync(recordsPath, "utf8")).filter(record => record.role !== "main").map(({ role, resolved_model }) => ({ role, resolved_model })) : undefined;
-        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, agents }) + "\\n");
+        const workerPath = path.join(process.env.GITHUB_WORKSPACE, ".claude", "agents", "worker.md");
+        const workerModel = fs.existsSync(workerPath) ? JSON.parse(fs.readFileSync(workerPath, "utf8").split("\\n", 3)[1]).model : undefined;
+        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel }) + "\\n");
       `,
     });
     expect(result.status, result.stderr).toBe(launch ? 0 : 1);
     expect(calls.map(call => call.event)).toEqual(events);
     if (launch) expect(calls.find(call => call.event === "launch")).toMatchObject(launch);
     if (events.includes("/select-model")) expect(calls.find(call => call.event === "/select-model").body).toMatchObject({ provider: "anthropic", endpoints: ["/v1/messages"] });
+    if (events[1] === "/reflect") expect(result.stderr).toMatch(/awf-reflect: fetching \S+ \(timeout=3000ms\)/);
     if (diagnostic) expect(result.stderr).toContain(diagnostic);
   });
 
