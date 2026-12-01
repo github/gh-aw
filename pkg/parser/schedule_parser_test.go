@@ -3,6 +3,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,15 +15,18 @@ func TestParseScheduleIntervalDivisibility(t *testing.T) {
 		input    string
 		wantErr  string
 		wantRule string
+		wantCron string
 	}{
-		{input: "every 90 minutes", wantErr: "minute interval 90 is not supported", wantRule: "divide 60 evenly (5, 10, 15, 20, 30, 60)"},
+		{input: "every 90 minutes", wantErr: "minute interval 90 is not supported", wantRule: "divide 60 evenly (5, 6, 10, 12, 15, 20, 30, 60)"},
 		{input: "every 45m", wantErr: "minute interval 45 is not supported"},
 		{input: "every 120m", wantErr: "minute interval 120 is not supported"},
 		{input: "every 36 hours", wantErr: "hour interval 36 is not supported", wantRule: "divide 24 evenly (1, 2, 3, 4, 6, 8, 12, 24)"},
 		{input: "every 5 hours", wantErr: "hour interval 5 is not supported"},
 		{input: "every 7h on weekdays", wantErr: "hour interval 7 is not supported"},
 		{input: "every 5 minutes"},
-		{input: "every 10m"},
+		{input: "every 6m", wantCron: "FUZZY:EVERY_MINUTE/6 * * * *"},
+		{input: "every 10m", wantCron: "FUZZY:EVERY_MINUTE/10 * * * *"},
+		{input: "every 12m", wantCron: "FUZZY:EVERY_MINUTE/12 * * * *"},
 		{input: "every 15m"},
 		{input: "every 20m"},
 		{input: "every 30m"},
@@ -31,7 +35,7 @@ func TestParseScheduleIntervalDivisibility(t *testing.T) {
 		{input: "every 2h"},
 		{input: "every 3h"},
 		{input: "every 4h"},
-		{input: "every 6h"},
+		{input: "every 6h", wantCron: "FUZZY:HOURLY/6 * * *"},
 		{input: "every 8h"},
 		{input: "every 12h"},
 		{input: "every 24h"},
@@ -50,8 +54,23 @@ func TestParseScheduleIntervalDivisibility(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.NotEmpty(t, cron)
+			if tt.wantCron != "" {
+				assert.Equal(t, tt.wantCron, cron)
+			}
 		})
 	}
+}
+
+func TestParseScheduleDayIntervalCalendarReset(t *testing.T) {
+	cron, _, err := ParseSchedule("every 5 days")
+	require.NoError(t, err)
+	require.Equal(t, "FUZZY:DAILY_INTERVAL/5 * * *", cron)
+
+	scattered, err := ScatterSchedule(cron, "workflow")
+	require.NoError(t, err)
+	fields := strings.Fields(scattered)
+	require.Len(t, fields, 5)
+	assert.Equal(t, []string{"*/5", "*", "*"}, fields[2:])
 }
 
 func TestParseSchedule(t *testing.T) {

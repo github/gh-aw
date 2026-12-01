@@ -37,7 +37,7 @@ Schedule expressions convert to cron format. There are two types:
 | **Bi-weekly** | `bi-weekly` | Scattered across 2 weeks | Fuzzy |
 | **Tri-weekly** | `tri-weekly` | Scattered across 3 weeks | Fuzzy |
 | **Intervals** | `every 10 minutes` | Every 10 minutes, scattered start minute | Fuzzy |
-| | `every 2 days` | Every 2 days, scattered time | Fuzzy |
+| | `every 2 days` | Day-of-month step, scattered time | Fuzzy |
 | | `every 2w`, `every 1mo` | Scattered time (and day of month) | Fuzzy |
 | **Cron** | `0 9 * * 1` | Standard cron | Fixed |
 
@@ -94,7 +94,11 @@ schedule: every 1mo               # 43 5 17 * *
 schedule: every 2mo               # 43 5 17 */2 *
 ```
 
-Valid minute intervals: `5m`, `10m`, `15m`, `20m`, `30m`. Valid hour intervals: `1h`, `2h`, `3h`, `4h`, `6h`, `8h`, `12h`.
+Minute intervals must divide 60 evenly and be at least 5: `5m`, `6m`, `10m`, `12m`, `15m`, `20m`, `30m`, `60m`. Hour intervals must divide 24 evenly: `1h`, `2h`, `3h`, `4h`, `6h`, `8h`, `12h`, `24h`. Cron steps reset at hour and day boundaries.
+
+Previously accepted values such as `every 90 minutes` and `every 5h` are now rejected because their generated schedules did not maintain the requested cadence. Choose a supported interval or use an external scheduler if the exact elapsed-time cadence is required.
+
+Day intervals greater than one and week intervals greater than one use day-of-month steps that reset on the first of each month. For example, `every 5 days` runs on days 1, 6, 11, and so on, then restarts on day 1; it is not a fixed five-day elapsed interval. Bi-weekly and tri-weekly schedules have the same limitation.
 
 For an exact time, use a cron expression such as `cron: "0 0 */2 * *"`.
 
@@ -120,7 +124,7 @@ schedule: bi-weekly   # Every 14 days at scattered time (e.g., 43 5 */14 * *)
 schedule: tri-weekly  # Every 21 days at scattered time (e.g., 18 14 */21 * *)
 ```
 
-The time repeats every 14 or 21 days, scattered across the full period to distribute load.
+The day-of-month step resets each month, so these schedules do not guarantee 14 or 21 elapsed days between runs.
 
 ## IANA Timezone Field
 

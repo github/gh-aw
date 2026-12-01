@@ -276,11 +276,11 @@ func validateScheduleInterval(interval int, unit string) error {
 	switch unit {
 	case "m", "minutes":
 		if 60%interval != 0 {
-			return fmt.Errorf("minute interval %d is not supported: it must divide 60 evenly (5, 10, 15, 20, 30, 60). Use a cron expression for other cadences", interval)
+			return fmt.Errorf("minute interval %d is not supported: it must divide 60 evenly (5, 6, 10, 12, 15, 20, 30, 60). Use a different interval or an external scheduler", interval)
 		}
 	case "h", "hours":
 		if 24%interval != 0 {
-			return fmt.Errorf("hour interval %d is not supported: it must divide 24 evenly (1, 2, 3, 4, 6, 8, 12, 24). Use 'every N days' or a cron expression for other cadences", interval)
+			return fmt.Errorf("hour interval %d is not supported: it must divide 24 evenly (1, 2, 3, 4, 6, 8, 12, 24). Use a different interval or an external scheduler", interval)
 		}
 	}
 	return nil
