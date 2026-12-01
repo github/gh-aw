@@ -610,6 +610,15 @@ var experimentalFeatureChecks = []struct {
 	{"rate-limit", func(w *WorkflowData) bool { return w.RateLimit != nil }},
 	{"skip-if-decision", isSkipIfDecisionEnabled},
 	{"token-broker", func(w *WorkflowData) bool { return w.TokenBrokerEnabled }},
+	{"databricks-oidc", func(w *WorkflowData) bool {
+		if isDatabricksOIDC(w) {
+			return true
+		}
+		if w.SafeOutputs == nil || w.SafeOutputs.ThreatDetection == nil || w.SafeOutputs.ThreatDetection.EngineDisabled {
+			return false
+		}
+		return isDatabricksOIDC(&WorkflowData{EngineConfig: w.SafeOutputs.ThreatDetection.EngineConfig})
+	}},
 	{"engine-durable", func(w *WorkflowData) bool { return w.EngineConfig != nil && w.EngineConfig.Durable != nil }},
 	{"gateway-dispatch", func(w *WorkflowData) bool { return len(w.WebhookSubscriptions) > 0 }},
 	{"gateway-dispatch-projects-items", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "projects_v2_item") }},

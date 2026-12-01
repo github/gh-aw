@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,45 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDatabricksOIDCExperimentalWarning(t *testing.T) {
+	auth := &EngineConfig{Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "databricks"}}
+	tests := []struct {
+		name string
+		data *WorkflowData
+		want bool
+	}{
+		{"main engine", &WorkflowData{EngineConfig: auth}, true},
+		{"detector engine", &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: auth}}}, true},
+		{"both engines", &WorkflowData{EngineConfig: auth, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: auth}}}, true},
+		{"disabled detector", &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, EngineConfig: auth}}}, false},
+		{"other provider", &WorkflowData{EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "anthropic"}}}, false},
+		{"no auth", &WorkflowData{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, batch := range []bool{false, true} {
+				compiler := NewCompiler()
+				compiler.SetBatchMode(batch)
+				var output bytes.Buffer
+				compiler.emitExperimentalFeatureWarningsTo(tt.data, &output)
+				const warning = "Using experimental feature: Databricks OIDC"
+				if tt.want {
+					assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
+					if batch {
+						assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()[warning])
+					} else {
+						assert.Contains(t, output.String(), warning)
+					}
+				} else {
+					assert.Zero(t, compiler.GetExperimentalWarningCount())
+					assert.NotContains(t, output.String(), warning)
+					assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+				}
+			}
+		})
+	}
+}
 
 func TestValidateDatabricksOIDC(t *testing.T) {
 	tests := []struct {
@@ -132,7 +172,9 @@ network:
 ---
 Inspect the repository.
 `), 0o644))
-	require.NoError(t, NewCompiler().CompileWorkflow(file))
+	compiler := NewCompiler()
+	require.NoError(t, compiler.CompileWorkflow(file))
+	assert.GreaterOrEqual(t, compiler.GetExperimentalWarningCount(), 1)
 	content, err := os.ReadFile(filepath.Join(workflows, "databricks.lock.yml"))
 	require.NoError(t, err)
 	lock := string(content)

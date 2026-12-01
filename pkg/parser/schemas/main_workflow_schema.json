@@ -16084,7 +16084,7 @@
                 "provider": {
                   "type": "string",
                   "enum": ["azure", "anthropic", "databricks", "gcp", "openai"],
-                  "description": "Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic', 'databricks', 'gcp', and 'openai'."
+                  "description": "Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic', 'databricks' (experimental), 'gcp', and 'openai'."
                 },
                 "databricks-host": {
                   "type": "string",

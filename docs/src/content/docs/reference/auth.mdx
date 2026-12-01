@@ -231,6 +231,9 @@ See also [AI Engines](/gh-aw/reference/engines/#built-in-ai-engines) for additio
 
 ### Databricks OIDC (Unity Gateway)
 
+> [!WARNING]
+> Databricks OIDC authentication is experimental. Configuration and behavior may change without deprecation.
+
 Claude can authenticate to Databricks Unity Gateway using GitHub OIDC and the AWF API proxy, without an `ANTHROPIC_API_KEY`. AWF v0.29.21 or newer and an enabled firewall are required.
 
 Configure a service-principal federation policy with issuer `https://token.actions.githubusercontent.com`, the Databricks account ID as audience, and a subject such as `repo:<owner>/<repo>:ref:refs/heads/main`. Grant the service principal access to the model through Unity Gateway.
