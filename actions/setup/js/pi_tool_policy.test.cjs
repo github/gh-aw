@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 
 const { default: policyExtension, isPiBashAllowed } = await import("./pi_tool_policy.cjs");
@@ -72,6 +72,51 @@ describe("Pi tool policy", () => {
     "echo allowed # '\nprintf blocked\n# '",
   ])("refuses ambiguous or out-of-scope commands: %s", command => {
     expect(isPiBashAllowed(command, ["echo"])).toBe(false);
+  });
+
+  it.each([
+    'X=a"b echo " forbidden_probe',
+    "X=a'b echo ' forbidden_probe",
+    `X=a"b Y='" forbidden_probe ' Z='`,
+    "X=${Y:- echo } forbidden_probe",
+    "X=${Y:-' echo '} forbidden_probe",
+    String.raw`X=a\ echo forbidden_probe`,
+    "X=\\\necho forbidden_probe",
+    "X=a\\\necho forbidden_probe",
+    "echo $(forbidden_probe)",
+    "echo `forbidden_probe`",
+    'echo "$(forbidden_probe)"',
+    "echo $[1] && forbidden_probe",
+    "echo ok; forbidden_probe",
+    "echo ok | forbidden_probe",
+    "echo ok || true; X='a b' forbidden_probe",
+  ])("refuses commands where Bash reaches a disallowed command: %j", command => {
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", 'forbidden_probe() { builtin printf "\\nMOCK_REACHED\\n"; }\n' + command], { env: {}, encoding: "utf8", timeout: 2000 });
+    expect(result.error).toBeUndefined();
+    expect(result.stdout).toContain("MOCK_REACHED");
+    for (const allowed of [["echo"], ["echo:*"], ["echo *"], ["echo", "true"]]) {
+      expect(isPiBashAllowed(command, allowed), JSON.stringify(allowed)).toBe(false);
+    }
+  });
+
+  it.each(["then", "!", "do"])("treats %s after an assignment as the command name", word => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-bash-keyword-"));
+    try {
+      fs.writeFileSync(path.join(dir, word), "#!/bin/sh\necho MOCK_REACHED\n", { mode: 0o755 });
+      const command = `X=1 ${word} echo ok`;
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", command], { env: { PATH: dir }, encoding: "utf8", timeout: 2000 });
+      expect(result.stdout).toBe("MOCK_REACHED\n");
+      expect(isPiBashAllowed(command, ["echo"])).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("allows leading assignments before an allowed command", () => {
+    expect(isPiBashAllowed("X=1 echo ok", ["echo"])).toBe(true);
+    expect(isPiBashAllowed(`X='a b' Y="c d" echo ok | cat`, ["echo", "cat"])).toBe(true);
+    expect(isPiBashAllowed("X=a'b echo 'c echo ok", ["echo"])).toBe(true);
+    expect(isPiBashAllowed("X=1", ["echo"])).toBe(false);
   });
 
   it("checks every pipeline segment and exact command prefixes", () => {

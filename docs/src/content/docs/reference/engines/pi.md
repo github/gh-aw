@@ -37,7 +37,7 @@ Pi's OpenAI-compatible requests omit `uniqueItems` from provider-facing function
 | `max-turns`, `max-ai-credits` | Enforced by the AWF inference proxy. |
 | `max-tool-calls` | Pre-dispatch limit covering local, MCP, and nested codemode calls. |
 | `max-tool-denials` | Stops inference after repeated policy denials. |
-| `tools.bash` | Supports disabling bash, executable-name rules, exact multiword commands, and explicit argument wildcards (`:*` or ` *`). Restricted commands reject shell comments, dynamic expansions, redirections, grouping, and background execution. |
+| `tools.bash` | Supports disabling bash, executable-name rules, exact multiword commands, and explicit argument wildcards (`:*` or ` *`). Restricted commands reject shell comments, dynamic expansions, redirections, grouping, and background execution. Leading `NAME=value` assignments are split with Bash quoting rules, and every command segment must be allowed. |
 | `tools.edit: false` | Disables native `edit` and `write` tools. |
 | `engine.bare: true` | Disables automatic context, skill, prompt-template, extension, and theme discovery; retains explicit workflow infrastructure extensions and workflow-declared or imported inline skills. |
 | `engine.extensions` | Installs npm, pinned git, or local Pi packages into the managed runtime directory. |

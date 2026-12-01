@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { splitOnPipelineOperators, extractCommandName } = require("./bash_command_parser.cjs");
+const { splitOnPipelineOperators, extractCommandName, skipRestrictedAssignmentWords } = require("./bash_command_parser.cjs");
 const { parseMaxToolCalls } = require("./copilot_sdk_tool_budget.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -55,6 +55,20 @@ function maskQuotedLiterals(command) {
   return masked;
 }
 
+/**
+ * Resolves the executable Bash would run for a restricted pipeline segment.
+ * Leading `NAME=value` words are split with Bash quoting rules, and a word after
+ * them is always the command name (reserved words lose their meaning there).
+ * @param {string} segment @returns {string|null}
+ */
+function resolvePiExecutable(segment) {
+  const commandText = skipRestrictedAssignmentWords(segment);
+  if (!commandText) return null;
+  const executable = extractCommandName(commandText);
+  if (!executable || commandText === segment.trim()) return executable;
+  return commandText.split(/[ \t\n]/, 1)[0] === executable ? executable : null;
+}
+
 /** @param {unknown} command @param {unknown} allowed @returns {boolean} */
 function isPiBashAllowed(command, allowed) {
   if (allowed === false || (Array.isArray(allowed) && allowed.length === 0)) return false;
@@ -65,11 +79,11 @@ function isPiBashAllowed(command, allowed) {
   // their executable scope.
   const unquoted = maskQuotedLiterals(command);
   if (unquoted === null || /[$`\\()<>{}#]/.test(unquoted) || /(^|[^&])&([^&]|$)/.test(unquoted)) return false;
-  const segments = splitOnPipelineOperators(command);
+  const segments = splitOnPipelineOperators(command, true);
   return (
     segments.length > 0 &&
     segments.every(segment => {
-      const executable = extractCommandName(segment);
+      const executable = resolvePiExecutable(segment);
       if (!executable) return false;
       return allowed.some(pattern => {
         if (typeof pattern !== "string") return false;
