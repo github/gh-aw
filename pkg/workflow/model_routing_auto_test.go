@@ -292,6 +292,7 @@ func TestAutoModelRouting_IneligibleKeepsAutoWithWarning(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, autoModelFixture(tc.engineYAML, tc.modelLine, tc.extra))
 			require.NoError(t, compiled.err, "ineligible model: auto must keep compiling cleanly")
 			require.False(t, isModelRoutingEnabled(compiled.data), "ineligible model: auto must not enable routing")
+			require.Nil(t, compiled.data.EngineConfig.ModelRouting, "rollback must clear tentative routing config")
 			require.Equal(t, tc.wantModel, compiled.data.Model, "rollback must preserve authored model")
 			require.Equal(t, tc.wantProvider, compiled.data.EngineConfig.LLMProvider, "rollback must restore original LLMProvider")
 
@@ -310,6 +311,29 @@ func TestAutoModelRouting_IneligibleKeepsAutoWithWarning(t *testing.T) {
 				require.Contains(t, compiled.stderr, "omit model")
 				require.Contains(t, compiled.stderr, "model-routing: false")
 			}
+		})
+	}
+}
+
+func TestAutoModelRouting_Stage2RollbackForCopilotAndPi(t *testing.T) {
+	for _, engine := range []string{"copilot", "pi"} {
+		t.Run(engine, func(t *testing.T) {
+			data := &WorkflowData{
+				Model:        "copilot/auto",
+				EngineConfig: &EngineConfig{ID: engine},
+				NetworkPermissions: &NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, SSLBump: true},
+				},
+			}
+
+			outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "workflow.md")
+
+			require.NotNil(t, outcome)
+			require.False(t, outcome.Routed)
+			require.Contains(t, outcome.Reason, "cannot be combined with SSL bump")
+			require.Equal(t, "copilot/auto", data.Model, "rollback must preserve authored model")
+			require.Nil(t, data.EngineConfig.ModelRouting, "rollback must clear tentative routing config")
+			require.Empty(t, data.EngineConfig.LLMProvider, "rollback must preserve the original provider")
 		})
 	}
 }

@@ -96,6 +96,7 @@ engine:
       const { runProcess } = require("./process_runner.cjs");
       const { isOpenCodeEvent, getOpenCodeMCPFailures, getOpenCodeSessionSteps } = require("./parse_opencode_log.cjs");
       const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
+      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[opencode-harness] ${message}\n`);
@@ -106,13 +107,12 @@ engine:
         if (separator <= 0 || separator === selectedModel.length - 1) {
           throw new Error("OPENCODE_MODEL must use provider/model format");
         }
-        const model = selectedModel.slice(separator + 1);
+        let model = selectedModel.slice(separator + 1);
         const rosterEnv = process.env.GH_AW_OPENCODE_MODELS || "";
         const roster = rosterEnv
           .split(",")
           .map(entry => entry.trim())
           .filter((entry, index, all) => entry && all.indexOf(entry) === index);
-        if (!roster.includes(model)) roster.unshift(model);
         const provider = process.env.GH_AW_LLM_PROVIDER;
         if (!["github", "anthropic", "openai"].includes(provider)) {
           throw new Error("GH_AW_LLM_PROVIDER must be github, anthropic, or openai");
@@ -136,6 +136,7 @@ engine:
         const toolTimeout = timeoutMs("GH_AW_TOOL_TIMEOUT");
         let baseURL;
         let apiKey;
+        let tierSelection = null;
         if (process.env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) throw new Error("Unable to discover the OpenCode LLM endpoint from /reflect");
@@ -149,12 +150,26 @@ engine:
           baseURL = deriveBaseUrlFromModelsURL(endpoint.models_url);
           // The firewall owns upstream credentials; the agent only needs a placeholder.
           apiKey = "awf-proxy";
+          const selectionResult = await selectDeclarativeModelFromAWF({
+            engine: "opencode",
+            configuredModel: selectedModel,
+            provider,
+            reflectData: result.reflectData,
+            logger: log,
+          });
+          if (selectionResult.status === "selected") {
+            tierSelection = selectionResult;
+            model = selectionResult.selection.wire_model;
+            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+          }
         } else {
           if (provider === "github") throw new Error("OpenCode Copilot routing requires the AWF sandbox");
           baseURL = isAnthropic ? process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1" : process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
           apiKey = isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY || process.env.CODEX_API_KEY;
           if (!apiKey) throw new Error("OpenCode provider API key is required without AWF");
         }
+        if (!roster.includes(model)) roster.unshift(model);
+        const providerPackage = isAnthropic ? "@opencode/ai/providers/anthropic" : provider === "openai" ? "@opencode/ai/providers/openai-compatible/responses" : "@opencode/ai/providers/openai-compatible";
         const config = {
           model: `awf-proxy/${model}`,
           update: "disable",
@@ -177,9 +192,16 @@ engine:
           providers: {
             "awf-proxy": {
               name: "GitHub Agentic Workflows",
-              package: isAnthropic ? "@opencode/ai/providers/anthropic" : provider === "openai" ? "@opencode/ai/providers/openai-compatible/responses" : "@opencode/ai/providers/openai-compatible",
+              package: providerPackage,
               settings: { baseURL, apiKey },
-              models: Object.fromEntries(roster.map(entry => [entry, { name: entry }])),
+              models: Object.fromEntries(
+                roster.map(entry => [
+                  entry,
+                  entry === model && tierSelection
+                    ? { name: entry, modelID: entry, package: providerPackage, settings: { reasoningEffort: tierSelection.mappedEffort } }
+                    : { name: entry },
+                ])
+              ),
             },
           },
         };
@@ -276,6 +298,9 @@ engine:
             process.stdout.write(JSON.stringify(entry) + "\n");
           }
         };
+        if (tierSelection) {
+          tierSelection.publish();
+        }
         let result = await runProcess({
           ...runOptions,
           args: [...commandArgs, "--model", `awf-proxy/${model}`],
@@ -378,6 +403,17 @@ configuration or credentials. Provider credentials remain in AWF;
 only a placeholder key reaches the agent. OpenAI and Codex providers use the
 bundled Responses adapter so reasoning models can call tools; GitHub retains
 the Chat Completions adapter, and Anthropic retains its native adapter.
+On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
+unshadowed automatic model such as `copilot/auto` (or `copilot/auto?effort=...`)
+uses the shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`)
+with OpenCode's `/chat/completions` entry in `model_routing_engines.json`. The
+selected lead model is bound to `@opencode/ai/providers/openai-compatible` and
+the selected reasoning effort (or `null` when omitted, overriding repository
+`reasoningEffort` settings) via `OPENCODE_CONFIG_CONTENT`, and provenance is
+recorded in `usage/aw_session.jsonl`. Concrete pins, optional roster entries,
+shadowed `models.auto` aliases, non-Copilot providers, `engine.model-catalog:
+false`, and older AWF proxies without `/select-model` keep their existing
+passthrough behavior.
 `engine.max-turns` limits completed
 model steps, and a tool-calling turn at the limit fails explicitly. Before each
 empty-run continuation, the harness reconciles completed steps and configures

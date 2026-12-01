@@ -18,6 +18,21 @@ and mixed edits continue to require write-or-higher repository permission.
 
 ### Breaking changes
 
+Cursor and Kiro vendor API, authentication, and CLI download hosts are no
+longer included in engine defaults. Workflows importing either engine must append
+`cursor-vendor` or `kiro-vendor` to their existing `network.allowed` list,
+preserving `defaults` and all other ecosystems and hosts, then recompile. If no
+list exists, use `network: { allowed: [defaults, cursor-vendor] }` or
+`network: { allowed: [defaults, kiro-vendor] }` as appropriate. This explicit
+opt-in is required because the vendor hosts are not available through the
+default network policy.
+
+Schedule validation now rejects minute intervals that do not divide 60 evenly
+and hour intervals that do not divide 24 evenly. Replace expressions such as
+`every 90 minutes` with `every 60 minutes` or `every 30 minutes`, and `every
+5h` with `every 4h` or `every 6h`. Use an external scheduler for cadences that
+cannot be represented by these cron-compatible intervals.
+
 `issue-intent` is now experimental and disabled by default for `close-issue`,
 `add-labels`, `assign-to-agent`, `assign-to-user`, `set-issue-type`, and
 `set-issue-field`. Workflows that relied on the implicit default no longer
