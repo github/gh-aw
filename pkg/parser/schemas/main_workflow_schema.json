@@ -16612,6 +16612,10 @@
                 "capabilities": {
                   "type": "object",
                   "properties": {
+                    "task-model-routing": {
+                      "type": "boolean",
+                      "description": "The Aider harness can bind AWF's routed main-agent model, endpoint, and effort on GitHub Copilot."
+                    },
                     "tools-allowlist": {
                       "type": "boolean"
                     },

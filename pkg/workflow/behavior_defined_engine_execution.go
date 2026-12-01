@@ -142,6 +142,10 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	applyEngineVersionEnv(env, workflowData)
 	applyHarnessRetryPolicyEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, behaviorDefinedEngineLog)
+	if e.behavior().Capabilities.TaskModelRouting {
+		env["GH_AW_MODEL_ROUTING"] = "0"
+		applyModelRoutingEnv(env, workflowData)
+	}
 	e.applyBehaviorDefinedModelEnv(exec, workflowData, env)
 	if exec.ProtectedSessionCapture && firewallEnabled {
 		env["RUNNER_TEMP"] = "${{ runner.temp }}"
