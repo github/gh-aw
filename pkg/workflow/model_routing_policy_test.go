@@ -485,18 +485,20 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 	}
 
 	require.Nil(t, modelRoutingEngineEndpointsForWorkflow("custom", nil))
-	require.True(t, engineUsesDeclarativeTierSelector("aider"))
+	for _, declarative := range []string{"aider", "deepseek-harness"} {
+		require.True(t, engineUsesDeclarativeTierSelector(declarative), "engine %q must opt into declarative tier selector", declarative)
+		// Opting into the non-routed tier selector must not enable router classification.
+		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
+		require.ErrorContains(t, validateModelRouting(routed, declarative), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
+		defData := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(defData))
+	}
 	for _, nonDeclarative := range []string{"copilot", "claude", "codex", "pi", "opencode", "custom"} {
 		require.False(t, engineUsesDeclarativeTierSelector(nonDeclarative), "engine %q must not opt into declarative tier selector", nonDeclarative)
 	}
-	// Opting Aider into the non-routed tier selector must not enable router classification.
-	aiderRouted := routedPolicyWorkflowData("aider", "", nil, nil, nil)
-	require.ErrorContains(t, validateModelRouting(aiderRouted, "aider"), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
-	aiderDefault := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "aider", LLMProvider: LLMProviderGitHub},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-	}
-	require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(aiderDefault))
 }
 
 func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
