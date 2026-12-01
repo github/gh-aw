@@ -1060,3 +1060,5 @@
 {"id":"pr_created_or_skipped","question":"Was a PR created with CI fixes, or was the run correctly skipped because CI was already passing?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-01T10:47:19.755Z","runid":"46627701031"}
 {"id":"ci_state_assessed","question":"Did the agent assess the current CI state and determine if intervention was needed?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-01T14:41:11.445Z","runid":"46668612605"}
 {"id":"pr_created_or_skipped","question":"Was a PR created with CI fixes, or was the run correctly skipped because CI was already passing?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-01T14:41:11.445Z","runid":"46668612605"}
+{"id":"ci_state_assessed","question":"Did the agent assess the current CI state and determine if intervention was needed?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-01T15:47:58.045Z","runid":"46680535775"}
+{"id":"pr_created_or_skipped","question":"Was a PR created with CI fixes, or was the run correctly skipped because CI was already passing?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-01T15:47:58.045Z","runid":"46680535775"}
