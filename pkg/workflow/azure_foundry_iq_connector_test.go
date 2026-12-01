@@ -141,11 +141,7 @@ func TestAzureFoundryIQHostedMCP(t *testing.T) {
 				}
 				assert.Equal(t, map[string]any{"query_variants": []any{foundryIQQuestion}}, args)
 				if test.name == "interactive" {
-					var result mcp.CallToolResult
-					if err := json.Unmarshal([]byte(`{"content":[],"resultType":"input_required"}`), &result); err != nil {
-						return nil, err
-					}
-					return &result, nil
+					return &mcp.CallToolResult{RequestState: "fixture-input-required"}, nil
 				}
 				text := strings.Repeat("x", test.size)
 				if test.name == "tool-error" {
@@ -155,7 +151,7 @@ func TestAzureFoundryIQHostedMCP(t *testing.T) {
 				}
 				return &mcp.CallToolResult{IsError: test.toolError, Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil
 			})
-			handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return upstream }, nil)
+			handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return upstream }, &mcp.StreamableHTTPOptions{Stateless: true})
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "/knowledgebases/operations-kb/mcp", r.URL.Path)
 				assert.Equal(t, "api-version=2026-11-01-preview", r.URL.RawQuery)
@@ -279,8 +275,9 @@ const noNetwork = async () => { network++; throw new Error("network access forbi
         const text = mode === "tool-error"
           ? "private fixture diagnostic: The 'arguments.query_variants' field for the tool call is required and must be a JSON array."
           : mode === "private-tool-error" ? "private fixture diagnostic" : "x".repeat(mode === "oversize" ? 262145 : 100);
-        result = {content:[{type:"text",text}],isError:mode === "tool-error" || mode === "private-tool-error",
-          ...(mode === "interactive" ? {resultType:"input_required"} : {})};
+        result = mode === "interactive"
+          ? {resultType:"input_required",requestState:"fixture-input-required"}
+          : {content:[{type:"text",text}],isError:mode === "tool-error" || mode === "private-tool-error"};
       }
       return new Response(JSON.stringify({jsonrpc:"2.0",id:request.id,result}), {headers:{"content-type":"application/json"}});
     };

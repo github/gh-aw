@@ -27,8 +27,8 @@ Forces:
 
 Upgrade the TUI stack to Bubble Tea v2.2.0 (with `x/ansi` v0.12.0), and make three coupled changes in the same PR:
 
-1. **Spinner lifecycle.** Stop by sending `tea.QuitMsg{}` through `program.Send` instead of calling `program.Quit()`. Route manual writes through `writeSpinnerOutput`, which logs write errors. Log `Run` errors instead of discarding them. Allow a stopped `SpinnerWrapper` to start again. Add tests for restart after stop and for `Stop` racing program startup.
-2. **Org rollout stream wiring.** Store `cmd.InOrStdin()` and `cmd.OutOrStdout()` in `orgRolloutOptions`. `runOrgRolloutTUI` uses those streams and falls back to `os.Stdin` and `os.Stdout` when they are nil. The `--interactive` precondition checks stdin and stdout terminals instead of stdin and stderr.
+1. **Spinner lifecycle.** Stop by sending `tea.QuitMsg{}` through `program.Send` instead of calling `program.Quit()`. Route manual writes through `writeSpinnerOutput`, which logs write errors. Log `Run` errors instead of discarding them. Serialize lifecycle calls and create a fresh program for each start so a stopped `SpinnerWrapper` can restart without reusing a canceled context. Add bounded tests for immediate stops after restart and concurrent start/stop calls.
+2. **Org rollout stream wiring.** Store `cmd.InOrStdin()` and `cmd.OutOrStdout()` in `orgRolloutOptions`. `runOrgRolloutTUI` uses those streams and falls back to `os.Stdin` and `os.Stdout` when they are nil. The `--interactive` precondition checks the resolved command input and output streams, including inherited stderr output.
 3. **Escaping work queue state.** Wrap `work.State`, `work.Reason`, `claim.State`, and `dispatch.State` in `workQueueText` wherever they are rendered. Add a test asserting that escape bytes do not appear in the details pane.
 
 The dependency bump and these changes ship together so the TUI code compiles and tests run against a single Bubble Tea version.
@@ -51,6 +51,6 @@ Positive:
 Negative:
 
 - The `x/ansi` bump from v0.11.10 to v0.12.0 is transitive for other Charm packages that import it (for example `huh`, `lipgloss`, and `bubbles`). Rendering differences in those packages are possible and are not covered by a dedicated test in this PR.
-- `--interactive` now requires a terminal on stdout, not stderr. Runs that redirect stdout (for example into `tee`) while stdin stays interactive now get the precondition error. Runs that redirect stderr now pass the check.
+- `--interactive` requires terminal input and output streams outside CI. Redirecting the command's resolved output stream is rejected; redirecting an unrelated stream does not prevent interaction.
 - Free-text formatting of the four newly escaped fields changes in the details pane, which may affect anyone scraping that output.
 - Validation status of this draft: the PR diff and tests are the source for these claims. This drafting step did not run the test suite.

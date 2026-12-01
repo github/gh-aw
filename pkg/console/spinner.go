@@ -96,13 +96,15 @@ func writeSpinnerOutput(output io.Writer, format string, args ...any) {
 
 // SpinnerWrapper wraps the spinner functionality with TTY detection and Bubble Tea program
 type SpinnerWrapper struct {
-	program    *tea.Program
-	out        io.Writer
-	enabled    bool
-	running    bool
-	suppressed bool
-	mu         sync.Mutex
-	wg         sync.WaitGroup
+	program     *tea.Program
+	newProgram  func() *tea.Program
+	out         io.Writer
+	enabled     bool
+	running     bool
+	suppressed  bool
+	mu          sync.Mutex
+	lifecycleMu sync.Mutex
+	wg          sync.WaitGroup
 }
 
 // Global spinner coordination.
@@ -164,13 +166,17 @@ func NewSpinner(message string) *SpinnerWrapper {
 		// Ctrl+C is still handled via OS signal delivery (SIGINT), which bubbletea
 		// processes independently of the input reader. This input-disabled path is
 		// officially supported as of bubbletea v2.0.7 (charmbracelet/bubbletea#1680).
-		s.program = tea.NewProgram(model, tea.WithOutput(out), tea.WithoutRenderer(), tea.WithInput(nil))
+		s.newProgram = func() *tea.Program {
+			return tea.NewProgram(model, tea.WithOutput(out), tea.WithoutRenderer(), tea.WithInput(nil))
+		}
 	}
 	return s
 }
 
 func (s *SpinnerWrapper) Start() {
-	if s.enabled && s.program != nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.enabled && s.newProgram != nil {
 		shouldStart := func() bool {
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -186,6 +192,7 @@ func (s *SpinnerWrapper) Start() {
 				return false
 			}
 			s.suppressed = false
+			s.program = s.newProgram()
 			s.running = true
 			s.wg.Add(1)
 			return true
@@ -219,7 +226,9 @@ func (s *SpinnerWrapper) Start() {
 }
 
 func (s *SpinnerWrapper) Stop() {
-	if s.enabled && s.program != nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.enabled && s.newProgram != nil {
 		var wasRendering bool
 		wasRunning := func() bool {
 			s.mu.Lock()
@@ -248,7 +257,9 @@ func (s *SpinnerWrapper) Stop() {
 }
 
 func (s *SpinnerWrapper) StopWithMessage(msg string) {
-	if s.enabled && s.program != nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.enabled && s.newProgram != nil {
 		var wasRendering bool
 		wasRunning := func() bool {
 			s.mu.Lock()
@@ -284,6 +295,8 @@ func (s *SpinnerWrapper) StopWithMessage(msg string) {
 }
 
 func (s *SpinnerWrapper) UpdateMessage(message string) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	if s.enabled && s.program != nil {
 		running := func() bool {
 			s.mu.Lock()

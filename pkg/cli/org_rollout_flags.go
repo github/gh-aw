@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/tty"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -82,8 +81,8 @@ func configureOrgRollout(cmd *cobra.Command, org, repo string, createPR, createI
 		}
 		return org, nil
 	}
-	if interactive && (!tty.IsStdinTerminal() || !tty.IsStdoutTerminal() || isRunningInCIFn()) {
-		return "", errors.New("--interactive requires a terminal on stdin and stdout; use --yes for unattended rollouts")
+	if interactive && (!isAdvisoryTerminal(cmd.InOrStdin()) || !isAdvisoryTerminal(cmd.OutOrStdout()) || isRunningInCIFn()) {
+		return "", errors.New("--interactive requires terminals on the command input and output streams outside CI; use --yes for unattended rollouts")
 	}
 	if replace && (!createPR || createIssue) && !worker {
 		return "", errors.New("--replace-existing requires --create-pull-request")

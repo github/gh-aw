@@ -236,30 +236,15 @@ func TestSpinnerStartRecoversFromProgramPanic(t *testing.T) {
 	}
 
 	spinner := &SpinnerWrapper{
-		enabled: true,
-		program: newPanicProgram(),
+		enabled:    true,
+		newProgram: newPanicProgram,
 	}
 
 	spinner.Start()
 	waitForSpinnerStopped(t, spinner)
 
-	spinner.program = newPanicProgram()
 	spinner.Start()
 	waitForSpinnerStopped(t, spinner)
-}
-
-func TestSpinnerCanRestartAfterStop(t *testing.T) {
-	spinner := &SpinnerWrapper{
-		enabled: true,
-		out:     io.Discard,
-		program: newNoopSpinnerProgram(),
-	}
-
-	for range 2 {
-		spinner.Start()
-		time.Sleep(10 * time.Millisecond)
-		spinner.Stop()
-	}
 }
 
 func TestSpinnerStopImmediatelyAfterStart(t *testing.T) {
@@ -271,26 +256,95 @@ func TestSpinnerStopImmediatelyAfterStart(t *testing.T) {
 		{name: "StopWithMessage", stop: func(spinner *SpinnerWrapper) { spinner.StopWithMessage("Done") }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			started := make(chan struct{}, 10)
 			spinner := &SpinnerWrapper{
 				enabled: true,
 				out:     io.Discard,
-				program: newNoopSpinnerProgram(),
+				newProgram: func() *tea.Program {
+					return tea.NewProgram(
+						startedSpinnerModel{started: started},
+						tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithInput(nil),
+					)
+				},
 			}
 			stopped := make(chan struct{})
 			go func() {
-				spinner.Start()
-				test.stop(spinner)
+				for range 10 {
+					spinner.Start()
+					test.stop(spinner)
+				}
 				close(stopped)
 			}()
 
 			select {
 			case <-stopped:
 			case <-time.After(time.Second):
-				spinner.program.Kill()
 				t.Fatal("spinner did not stop when Stop raced with program startup")
+			}
+			if len(started) != 10 {
+				t.Fatalf("expected 10 program runs, got %d", len(started))
 			}
 		})
 	}
+}
+
+type startedSpinnerModel struct {
+	spinnerModel
+	started chan<- struct{}
+	release <-chan struct{}
+}
+
+func (m startedSpinnerModel) Init() tea.Cmd {
+	m.started <- struct{}{}
+	if m.release != nil {
+		<-m.release
+	}
+	return nil
+}
+
+func TestSpinnerStartDuringStop(t *testing.T) {
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	runs := 0
+	spinner := &SpinnerWrapper{
+		enabled: true,
+		out:     io.Discard,
+		newProgram: func() *tea.Program {
+			runs++
+			model := startedSpinnerModel{started: started}
+			if runs == 1 {
+				model.release = release
+			}
+			return tea.NewProgram(model, tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithInput(nil))
+		},
+	}
+	spinner.Start()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("first spinner run did not start")
+	}
+	stopped := make(chan struct{})
+	go func() {
+		spinner.Stop()
+		close(stopped)
+	}()
+	waitForSpinnerStopped(t, spinner)
+	restarted := make(chan struct{})
+	go func() {
+		spinner.Start()
+		close(restarted)
+	}()
+	close(release)
+	for _, done := range []<-chan struct{}{stopped, restarted, started} {
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("concurrent restart was lost or did not complete")
+		}
+	}
+	spinner.Stop()
 }
 
 func waitForSpinnerStopped(t *testing.T, spinner *SpinnerWrapper) {
@@ -336,8 +390,8 @@ func TestSpinnerStopBeforeStartRaceCondition(t *testing.T) {
 // renders at a time: when a second spinner Start()s while another is active, it is
 // suppressed (does not claim the terminal) to avoid concurrent-spinner flicker.
 func TestSpinnerGlobalCoordinationSuppressesConcurrent(t *testing.T) {
-	first := &SpinnerWrapper{enabled: true, out: io.Discard, program: newNoopSpinnerProgram()}
-	second := &SpinnerWrapper{enabled: true, out: io.Discard, program: newNoopSpinnerProgram()}
+	first := &SpinnerWrapper{enabled: true, out: io.Discard, newProgram: newNoopSpinnerProgram}
+	second := &SpinnerWrapper{enabled: true, out: io.Discard, newProgram: newNoopSpinnerProgram}
 
 	first.Start()
 	defer first.Stop()
@@ -360,7 +414,7 @@ func TestSpinnerGlobalCoordinationSuppressesConcurrent(t *testing.T) {
 
 	// After the first stops, a newly started spinner should be able to claim the terminal.
 	first.Stop()
-	third := &SpinnerWrapper{enabled: true, out: io.Discard, program: newNoopSpinnerProgram()}
+	third := &SpinnerWrapper{enabled: true, out: io.Discard, newProgram: newNoopSpinnerProgram}
 	third.Start()
 	defer third.Stop()
 	third.mu.Lock()
