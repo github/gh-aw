@@ -33,6 +33,9 @@ echo "Building binaries with version: $VERSION"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_TOOLCHAIN="$(bash "${SCRIPT_DIR}/check-go-toolchain.sh")"
 
+# Release binaries and the setup action must use the same checked-in data.
+GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" go test ./scripts/generate_model_routing_engines
+
 # Create dist directory if it doesn't exist
 mkdir -p dist
 printf '%s\n' "$BUILD_TOOLCHAIN" > dist/build-toolchain.txt

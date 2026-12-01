@@ -8,28 +8,19 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/syncutil"
 )
 
 //go:embed data/model_routing_engines.json
 var builtinModelRoutingEnginesJSON []byte
 
-type modelRoutingEngineCapability struct {
-	Endpoints             []string          `json:"endpoints"`
-	AllowEndpointOverride bool              `json:"allow_endpoint_override"`
-	CandidateModels       []string          `json:"candidate_models,omitempty"`
-	SupportedEfforts      []string          `json:"supported_efforts"`
-	EffortMinVersions     map[string]string `json:"effort_min_versions,omitempty"`
-	EffortMap             map[string]string `json:"effort_map,omitempty"`
-	SelectorProviders     []string          `json:"selector_providers,omitempty"`
-}
-
 type modelRoutingEnginesFile struct {
-	Version          string                                  `json:"version"`
-	Description      string                                  `json:"description"`
-	ReasoningEfforts []string                                `json:"reasoning_efforts"`
-	Endpoints        []string                                `json:"endpoints"`
-	Engines          map[string]modelRoutingEngineCapability `json:"engines"`
+	Version          string                                 `json:"version"`
+	Description      string                                 `json:"description"`
+	ReasoningEfforts []string                               `json:"reasoning_efforts"`
+	Endpoints        []string                               `json:"endpoints"`
+	Engines          map[string]parser.EngineModelSelection `json:"engines"`
 }
 
 var builtinModelRoutingEnginesLoader syncutil.OnceLoader[*modelRoutingEnginesFile]
@@ -46,7 +37,7 @@ func loadModelRoutingEngines() (*modelRoutingEnginesFile, error) {
 
 // getModelRoutingEngineCapability returns the static capability entry for an engine.
 // Panics on invalid embedded model_routing_engines.json data.
-func getModelRoutingEngineCapability(engineName string) (modelRoutingEngineCapability, bool) {
+func getModelRoutingEngineCapability(engineName string) (parser.EngineModelSelection, bool) {
 	table, err := loadModelRoutingEngines()
 	if err != nil {
 		// Build-time invariant: model_routing_engines.json is embedded at compile time and
