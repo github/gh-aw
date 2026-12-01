@@ -50,6 +50,32 @@ func TestConnectorTargetedMCPProfiles(t *testing.T) {
 	}
 }
 
+func TestConnectorJiraMCPV2SearchOnly(t *testing.T) {
+	for _, profile := range []struct{ name, secret string }{
+		{"personal", "JIRA_MCP_PERSONAL_BASIC_AUTH"},
+		{"service-account", "JIRA_MCP_SERVICE_ACCOUNT_KEY"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			imports := strings.Replace(jiraEmbeddedImport, "      issues: [APP-1]\n", "", 1)
+			compiler, _, path, err := parseJiraMigrationWorkflow(t, imports+"tools:\n  jira:\n    "+profile.name+": [searchJiraIssuesUsingJql]\n")
+			require.NoError(t, err)
+			compiler.SetSkipValidation(false)
+			data, err := compiler.ParseWorkflowFile(path)
+			require.NoError(t, err)
+
+			plan := data.Connectors["jira"].Agent
+			require.Equal(t, []string{profile.secret}, plan.Secrets())
+			encoded, err := plan.Encode()
+			require.NoError(t, err)
+			raw, err := base64.StdEncoding.DecodeString(encoded)
+			require.NoError(t, err)
+			require.Contains(t, string(raw), `"url":"https://mcp.atlassian.com/v2/mcp"`)
+			require.NotContains(t, string(raw), `"getJiraIssue"`)
+			checkMinimalConnectorAdvertisement(t, encoded, []string{profile.name + "__searchJiraIssuesUsingJql"})
+		})
+	}
+}
+
 func TestConnectorTargetedMCPRejectsWidening(t *testing.T) {
 	for _, selection := range []string{
 		"{}",

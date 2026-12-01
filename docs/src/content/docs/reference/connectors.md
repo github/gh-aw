@@ -750,6 +750,9 @@ creation. Resolved UUIDs stay execution-local. Dry-run and staged modes skip the
 
 Declaration: `.github/workflows/connectors/jira.md`.
 
+The Jira connector uses the fixed Atlassian MCP v2 endpoint `https://mcp.atlassian.com/v2/mcp`.
+It calls only the selected Jira methods by name; it does not expose the upstream tool catalog.
+
 Import `".github/workflows/connectors/jira.md"` with `site` set to the approved HTTPS origin for writes.
 `cloud-ids`, `issues`, `projects`, `queries`, and `issue-ids` are exact string-array grants, empty by default.
 A full MCP profile needs `cloud-ids`, `issues`, and `queries`. `tools.jira: {personal: [getJiraIssue]}` or
@@ -794,13 +797,25 @@ Report staged or skipped, never posted. Do not change credentials or grants.
 
 #### Credentials
 
-For hosted MCP, an Atlassian administrator can create a scoped service-account key, stored as
-`JIRA_MCP_SERVICE_ACCOUNT_KEY`, or a personal token stored as `base64(email:api_token)` in
-`JIRA_MCP_PERSONAL_BASIC_AUTH`. Both profiles list `read:jira:agent-interface` and
-`search:jira:agent-interface` as metadata only. Confirm that organization policy permits token
-authentication ([Atlassian MCP token setup](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/)).
-Successful initialization is not authorization; policy can still deny tool calls, and the connector never
-switches credentials.
+Hosted MCP supports two non-interactive credential profiles:
+
+| Profile | GitHub Actions secret | HTTP authentication |
+| --- | --- | --- |
+| `personal` | `JIRA_MCP_PERSONAL_BASIC_AUTH` contains `base64(email:api_token)` for a scoped personal API token | Basic |
+| `service-account` | `JIRA_MCP_SERVICE_ACCOUNT_KEY` contains the raw scoped service-account API key | `Bearer` |
+
+Grant `read:jira:agent-interface` and `search:jira:agent-interface` for issue reads and JQL search.
+For a service-account key, also grant `read:me` and `read:account` so Atlassian can resolve the account
+and its sites. The connector does not grant these scopes. An organization administrator must
+[enable API-token authentication](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/);
+the connector does not support interactive OAuth or fall back to another credential.
+
+A scoped personal API token can use Atlassian's `searchJiraIssuesUsingJql` when the account has access
+to the target Jira site and issues. To expose only JQL search, select
+`tools.jira: {personal: [searchJiraIssuesUsingJql]}` and grant the exact `cloud-ids` and `queries`.
+Call `personal__searchJiraIssuesUsingJql` with the approved `cloudId`, exact `jql`, and `maxResults`
+from 1 to 25. This is not Rovo's cross-product `search` tool, which the connector does not expose.
+Successful MCP initialization does not prove that the token can call the selected tool.
 
 The site-origin write route needs a separate unscoped REST token for an account that can perform the
 operations, stored as `base64(email:api_token)` in `JIRA_REST_BASIC_AUTH`. The trusted host must combine
@@ -817,6 +832,17 @@ Scoped-token gateways need a reviewed endpoint **and path** change, not just a n
 | Read evidence | Bounded reads only. Hosted results are untrusted and are not local identity evidence. Validate cloud, site, and project authority independently. Search results are not filtered by the issue-key grant. |
 
 #### Migration limits
+
+In [gh-aw v1.2.2](https://github.com/github/gh-aw/blob/v1.2.2/docs/src/content/docs/reference/tools.md#jira-tools-jira),
+the built-in integration defaults to `https://mcp.atlassian.com/v1/mcp`. If you are still on that
+release, `tools.jira.url` can target v2 without changing `auth` or broadening `allowed`.
+Atlassian documents [`https://mcp.atlassian.com/v2/mcp?tools=all`](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2/)
+for gateways that need a flat tool list. Keep `allowed: [searchJiraIssuesUsingJql]` for search-only
+access. An endpoint override does not verify that Atlassian will authorize the tool call.
+
+On the current connector, remove the URL override and replace `auth` and `allowed` with the connector
+import, the corresponding credential profile and exact tool selection, and explicit resource grants.
+Recompile the workflow to update its lock file.
 
 The former `tools.jira.auth`/`allowed` settings, native `jira_*` tools, automatic
 `JIRA_USER_EMAIL`/`JIRA_API_TOKEN` injection, and `on.gateway-dispatch.jira-issue` are removed. A missing
