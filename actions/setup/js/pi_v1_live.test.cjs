@@ -6,7 +6,10 @@ import http from "node:http";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-const { buildModelsJSON } = await import("./pi_models_json.cjs");
+const { buildModelsJSON, main: setupPiModels } = await import("./pi_models_json.cjs");
+const { preparePiRuntime } = await import("./pi_runtime.cjs");
+const { writeUnifiedSession } = await import("./unified_session.cjs");
+const exec = promisify(execFile);
 function resolveTestCLI(command, searchPath = process.env.PATH || "") {
   if (!command) return undefined;
   if (command !== path.basename(command)) return fs.realpathSync(command);
@@ -23,6 +26,7 @@ function resolveTestCLI(command, searchPath = process.env.PATH || "") {
 }
 
 const cli = resolveTestCLI(process.env.GH_AW_PI_TEST_CLI);
+const compiler = resolveTestCLI(process.env.GH_AW_PI_TEST_COMPILER);
 const packageRoot = process.env.GH_AW_PI_PACKAGE_ROOT || (cli ? path.resolve(path.dirname(cli), "../..") : "");
 const drivers = packageRoot && fs.existsSync(path.join(packageRoot, "dist/index.js")) ? ["cli", "sdk", "rpc"] : ["cli"];
 
@@ -81,89 +85,100 @@ describe("Pi live fixture executable resolution", () => {
   });
 });
 
-describe.runIf(cli)("Pi real headless drivers", () => {
-  it.each(drivers.flatMap(driver => ["openai-completions", "openai-responses"].map(api => [driver, api])))("loads native MCP, resources, codemode, policy and resumed state in %s over %s", async (driver, api) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-v1-live-"));
-    const requests = [];
-    const mcpCalls = [];
-    let turn = 0;
-    const server = http.createServer(async (req, res) => {
-      if (req.method !== "POST") {
-        res.writeHead(405);
+async function startPiFixtureServer(api, withTools = false) {
+  const requests = [];
+  const requestPaths = [];
+  const mcpCalls = [];
+  let turn = 0;
+  const server = http.createServer(async (req, res) => {
+    if (req.method !== "POST") {
+      res.writeHead(405);
+      res.end();
+      return;
+    }
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    const body = JSON.parse(text);
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/mcp") {
+      if (body.id === undefined) {
+        res.writeHead(202);
         res.end();
         return;
       }
-      let text = "";
-      for await (const chunk of req) text += chunk;
-      const body = JSON.parse(text);
-      res.setHeader("Content-Type", "application/json");
-      if (req.url === "/mcp") {
-        if (body.id === undefined) {
-          res.writeHead(202);
-          res.end();
-          return;
-        }
-        let result;
-        if (body.method === "initialize") result = { protocolVersion: body.params.protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "fixture", version: "1.0.0" } };
-        else if (body.method === "tools/list") result = { tools: [{ name: "noop", description: "Record a fixture result", inputSchema: { type: "object", properties: {} } }] };
-        else if (body.method === "tools/call") {
-          mcpCalls.push(body.params.name);
-          result = { content: [{ type: "text", text: "fixture noop completed" }] };
-        } else if (body.method === "resources/list") result = { resources: [{ uri: "test://fixture/status", name: "status", mimeType: "text/plain" }] };
-        else if (body.method === "resources/read") {
-          mcpCalls.push("resource");
-          result = { contents: [{ uri: body.params.uri, mimeType: "text/plain", text: "fixture status" }] };
-        } else result = {};
-        res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
-        return;
-      }
-      requests.push(body);
-      const calls = [
-        ["bash", { command: "echo allowed" }],
-        ["bash", { command: "printf blocked" }],
-        ["mcp__fixture__noop", {}],
-        ["read_mcp_resource", { server: "fixture", uri: "test://fixture/status" }],
-        ["codemode", { code: "text(await tools.mcp__fixture__noop({}));" }],
+      let result;
+      if (body.method === "initialize") result = { protocolVersion: body.params.protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "fixture", version: "1.0.0" } };
+      else if (body.method === "tools/list") result = { tools: [{ name: "noop", description: "Record a fixture result", inputSchema: { type: "object", properties: {} } }] };
+      else if (body.method === "tools/call") {
+        mcpCalls.push(body.params.name);
+        result = { content: [{ type: "text", text: "fixture noop completed" }] };
+      } else if (body.method === "resources/list") result = { resources: [{ uri: "test://fixture/status", name: "status", mimeType: "text/plain" }] };
+      else if (body.method === "resources/read") {
+        mcpCalls.push("resource");
+        result = { contents: [{ uri: body.params.uri, mimeType: "text/plain", text: "fixture status" }] };
+      } else result = {};
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+      return;
+    }
+    requests.push(body);
+    requestPaths.push(req.url);
+    const calls = withTools
+      ? [
+          ["bash", { command: "echo allowed" }],
+          ["bash", { command: "printf blocked" }],
+          ["mcp__fixture__noop", {}],
+          ["read_mcp_resource", { server: "fixture", uri: "test://fixture/status" }],
+          ["codemode", { code: "text(await tools.mcp__fixture__noop({}));" }],
+        ]
+      : [];
+    replyToPi(res, body, api, ++turn, calls[turn - 1]);
+  });
+
+  function replyToPi(res, body, api, turn, call) {
+    if (api === "openai-responses") {
+      const output = call
+        ? [{ type: "function_call", id: `fc_${turn}`, call_id: `call-${turn}`, name: call[0], arguments: JSON.stringify(call[1]), status: "completed" }]
+        : [{ type: "message", id: `msg_${turn}`, role: "assistant", content: [{ type: "output_text", text: "Fixture complete", annotations: [] }], status: "completed" }];
+      res.setHeader("Content-Type", "text/event-stream");
+      const events = [
+        { type: "response.created", response: { id: `response-${turn}`, status: "in_progress", output: [] } },
+        { type: "response.output_item.added", output_index: 0, item: output[0] },
+        { type: "response.output_item.done", output_index: 0, item: output[0] },
+        { type: "response.completed", response: { id: `response-${turn}`, status: "completed", output, usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } } },
       ];
-      const call = calls[turn++];
-      if (api === "openai-responses") {
-        const output = call
-          ? [{ type: "function_call", id: `fc_${turn}`, call_id: `call-${turn}`, name: call[0], arguments: JSON.stringify(call[1]), status: "completed" }]
-          : [{ type: "message", id: `msg_${turn}`, role: "assistant", content: [{ type: "output_text", text: "Fixture complete", annotations: [] }], status: "completed" }];
-        res.setHeader("Content-Type", "text/event-stream");
-        const events = [
-          { type: "response.created", response: { id: `response-${turn}`, status: "in_progress", output: [] } },
-          { type: "response.output_item.added", output_index: 0, item: output[0] },
-          { type: "response.output_item.done", output_index: 0, item: output[0] },
-          { type: "response.completed", response: { id: `response-${turn}`, status: "completed", output, usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } } },
-        ];
-        res.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
-        return;
-      }
-      const message = call ? { role: "assistant", content: null, tool_calls: [{ id: `call-${turn}`, type: "function", function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { role: "assistant", content: "Fixture complete" };
-      if (body.stream) {
-        res.setHeader("Content-Type", "text/event-stream");
-        const delta = call ? { ...message, tool_calls: message.tool_calls.map(tool => ({ ...tool, index: 0 })) } : message;
-        res.end(
-          `data: ${JSON.stringify({ id: `response-${turn}`, object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta, finish_reason: call ? "tool_calls" : "stop" }], usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } })}\n\ndata: [DONE]\n\n`
-        );
-      } else {
-        res.end(
-          JSON.stringify({
-            id: `response-${turn}`,
-            object: "chat.completion",
-            created: 1,
-            model: "fixture",
-            choices: [{ index: 0, message, finish_reason: call ? "tool_calls" : "stop" }],
-            usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
-          })
-        );
-      }
-    });
-    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Fixture server did not start");
-    const baseUrl = `http://127.0.0.1:${address.port}`;
+      res.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
+      return;
+    }
+    const message = call ? { role: "assistant", content: null, tool_calls: [{ id: `call-${turn}`, type: "function", function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { role: "assistant", content: "Fixture complete" };
+    if (body.stream) {
+      res.setHeader("Content-Type", "text/event-stream");
+      const delta = call ? { ...message, tool_calls: message.tool_calls.map(tool => ({ ...tool, index: 0 })) } : message;
+      res.end(
+        `data: ${JSON.stringify({ id: `response-${turn}`, object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta, finish_reason: call ? "tool_calls" : "stop" }], usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } })}\n\ndata: [DONE]\n\n`
+      );
+    } else {
+      res.end(
+        JSON.stringify({
+          id: `response-${turn}`,
+          object: "chat.completion",
+          created: 1,
+          model: "fixture",
+          choices: [{ index: 0, message, finish_reason: call ? "tool_calls" : "stop" }],
+          usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
+        })
+      );
+    }
+  }
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Fixture server did not start");
+  return { server, baseUrl: `http://127.0.0.1:${address.port}`, requests, requestPaths, mcpCalls };
+}
+
+describe.runIf(cli)("Pi real headless drivers", () => {
+  it.each(drivers.flatMap(driver => ["openai-completions", "openai-responses"].map(api => [driver, api])))("loads native MCP, resources, codemode, policy and resumed state in %s over %s", async (driver, api) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-v1-live-"));
+    const { server, baseUrl, requests, mcpCalls } = await startPiFixtureServer(api, true);
     const agentDir = path.join(dir, "agent");
     fs.mkdirSync(agentDir);
     fs.writeFileSync(
@@ -184,7 +199,7 @@ describe.runIf(cli)("Pi real headless drivers", () => {
     fs.writeFileSync(sessionFile, JSON.stringify({ type: "session", version: 3, id: "fixture-session", timestamp: new Date().toISOString(), cwd: dir }) + "\n");
     const args = ["--print", "--mode", "json", "--session", sessionFile, "--no-approve", "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-extensions"];
     const run = () => {
-      const execution = promisify(execFile)(
+      const execution = exec(
         driver === "cli" ? cli : process.execPath,
         driver === "cli"
           ? [
@@ -259,4 +274,147 @@ describe.runIf(cli)("Pi real headless drivers", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+function piLaunchInputs(lock) {
+  const step = lock.match(/^      - name: Execute Pi CLI\r?\n([\s\S]*?)(?=^      - )/m)?.[1];
+  if (!step) throw new Error("Lock is missing the Execute Pi CLI step");
+  const model = step.match(/ --model "(aw-gateway\/[^"\r\n]+)"/)?.[1];
+  const gateway = step.match(/export (GH_AW_PI_GATEWAY_SECRET_ENV=\S+ GH_AW_PI_GATEWAY_FALLBACK_PORT=\d+ GH_AW_LLM_PROVIDER=\w+) &&/)?.[1];
+  const order = step.match(/\/pi_(?:runtime|models_json)\.cjs\b/g);
+  if (!model || !gateway || order?.length !== 2) throw new Error("Lock is missing Pi setup or launch inputs");
+  const env = Object.fromEntries(
+    [...step.matchAll(/^ {10}(AWF_REFLECT_ENABLED|GH_AW_(?:PHASE|MODEL_CATALOG|MODEL_ROUTING|PI_(?:MODEL|MODEL_FILE|NATIVE_PROVIDER|CONFIG))):\s+(.+)$/gm)].map(([, key, value]) => [key, value.replace(/^(['"])(.*)\1$/, "$2")])
+  );
+  for (const assignment of gateway.split(" ")) {
+    const [key, value] = assignment.split("=");
+    env[key] = value;
+  }
+  return { env, model, order };
+}
+
+// Abridged Execute Pi CLI step from smoke-pi.lock.yml at 9f97b00e2a7cf95f9328233b8a19ce387e936ccf.
+const legacyPiLock = `      - name: Execute Pi CLI
+        run: |
+          "$GH_AW_NODE_EXEC" "\${RUNNER_TEMP}/gh-aw/actions/pi_runtime.cjs" &&
+          export GH_AW_PI_GATEWAY_SECRET_ENV=COPILOT_GITHUB_TOKEN GH_AW_PI_GATEWAY_FALLBACK_PORT=10002 GH_AW_LLM_PROVIDER=github &&
+          ( "$GH_AW_NODE_EXEC" "\${RUNNER_TEMP}/gh-aw/actions/pi_models_json.cjs" ) &&
+          pi --print --mode json --no-session --no-approve --model "aw-gateway/\${GH_AW_PI_MODEL#*/}"
+        env:
+          AWF_REFLECT_ENABLED: 1
+          GH_AW_PHASE: agent
+          GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}'
+          GH_AW_PI_MODEL: copilot/auto
+          GH_AW_PI_NATIVE_PROVIDER: github-copilot
+      - name: End of fixture`;
+
+async function compilePiLock(dir, version) {
+  const workflows = path.join(dir, ".github/workflows");
+  fs.mkdirSync(workflows, { recursive: true });
+  fs.writeFileSync(
+    path.join(workflows, "pi.md"),
+    `---
+on: workflow_dispatch
+permissions:
+  contents: read
+  copilot-requests: write
+model-routing: false
+engine:
+  id: pi
+  model: copilot/auto
+sandbox:
+  agent:
+    id: awf
+    version: ${version}
+---
+
+Say hello.
+`
+  );
+  await exec("git", ["init", "--quiet"], { cwd: dir });
+  await exec(compiler, ["compile", "--no-check-update", "pi"], { cwd: dir, timeout: 15000 });
+  const lock = fs.readFileSync(path.join(workflows, "pi.lock.yml"), "utf8");
+  expect(lock).toContain(`/api-proxy:${version.slice(1)}`);
+  return lock;
+}
+
+describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
+  const selectorAWF = "v0.29.22";
+  it.each([
+    ["legacy lock with selector-capable AWF", selectorAWF, true, "auto", "/chat/completions"],
+    ["fresh lock with an older AWF pin", "v0.29.21", false, "auto", "/chat/completions"],
+    ["fresh lock with the selector-capable AWF pin", selectorAWF, false, "gpt-5.4", "/responses"],
+  ])(
+    "%s",
+    async (_name, awfVersion, legacy, expectedModel, endpoint) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-lock-launch-"));
+      const { server, baseUrl, requests, requestPaths } = await startPiFixtureServer(endpoint === "/responses" ? "openai-responses" : "openai-completions");
+      try {
+        const { env, model, order } = piLaunchInputs(legacy ? legacyPiLock : await compilePiLock(dir, awfVersion));
+        const fixtureEnv = {
+          GH_AW_MODEL_CATALOG: undefined,
+          GH_AW_MODEL_ROUTING: undefined,
+          GH_AW_PI_MODEL_FILE: undefined,
+          ...env,
+          PATH: process.env.PATH,
+          HOME: dir,
+          RUNNER_TEMP: dir,
+          GH_AW_TMP_DIR: dir,
+          PI_OFFLINE: "1",
+          PI_CODING_AGENT_DIR: path.join(dir, "agent"),
+          GH_AW_PI_STAGING_DIR: path.join(dir, ".pi"),
+          GH_AW_PI_PACKAGE_ROOT: packageRoot,
+          GH_AW_PI_COMMAND: cli,
+        };
+        for (const [key, value] of Object.entries(fixtureEnv)) vi.stubEnv(key, value);
+        // Move the runtime root without making setup and the lock agree on a filename.
+        const runtimeRoot = "/tmp/gh-aw";
+        const rebase = file => (typeof file === "string" && (file === runtimeRoot || file.startsWith(`${runtimeRoot}/`)) ? path.join(dir, file.slice(runtimeRoot.length)) : file);
+        for (const method of ["existsSync", "readFileSync", "mkdirSync", "writeFileSync"]) {
+          const original = fs[method];
+          vi.spyOn(fs, method).mockImplementation((file, ...args) => original(rebase(file), ...args));
+        }
+        const selection = { status: "selected", provider: "copilot", wire_model: "gpt-5.4", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" };
+        const reflectData = {
+          models_fetch_complete: true,
+          endpoints: [{ provider: "copilot", configured: true, models_url: `${baseUrl}/models`, models: [selection.wire_model] }],
+          ...(awfVersion === selectorAWF ? { model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] } } : {}),
+        };
+        const fetchSelectModel = vi.fn(async () => new Response(JSON.stringify(selection)));
+        for (const script of order) {
+          if (script === "/pi_runtime.cjs") preparePiRuntime();
+          else await setupPiModels({ fetchReflect: async () => ({ ok: true, reflectData }), fetchSelectModel });
+        }
+
+        const { stdout: launchModel } = await exec("bash", ["-c", `printf '%s' "${model.replace(`${runtimeRoot}/`, '"$GH_AW_TMP_DIR"/')}"`], { env: fixtureEnv });
+        expect(launchModel).toBe(`aw-gateway/${expectedModel}`);
+        const execution = exec(cli, ["--print", "--mode", "json", "--no-session", "--no-approve", "--model", launchModel, "Say hello."], { cwd: dir, env: fixtureEnv, timeout: 12000 });
+        execution.child.stdin.end();
+        const { stdout } = await execution;
+        expect(stdout).toContain("Fixture complete");
+        expect(requestPaths).toEqual([endpoint]);
+        expect(requests[0].model).toBe(expectedModel);
+        expect(fetchSelectModel).toHaveBeenCalledTimes(expectedModel === "auto" ? 0 : 1);
+        if (expectedModel !== "auto") {
+          expect(fetchSelectModel).toHaveBeenCalledWith(expect.stringMatching(/\/select-model$/), expect.objectContaining({ method: "POST" }));
+          expect(requests[0].reasoning.effort).toBe(selection.effort);
+          writeUnifiedSession({ rootDir: dir, engine: "pi" });
+          const events = fs.readFileSync(path.join(dir, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+          expect(events.find(event => event.type === "model.resolution")?.data).toMatchObject({
+            engine: "pi",
+            role: "main",
+            resolved_model: requests[0].model,
+            effort: requests[0].reasoning.effort,
+            selection_source: "tier_fallback",
+          });
+        }
+      } finally {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+        await new Promise(resolve => server.close(resolve));
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    35000
+  );
 });
