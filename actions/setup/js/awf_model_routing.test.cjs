@@ -383,6 +383,33 @@ describe("AWF POST /select-model tier selector core", () => {
     }
   });
 
+  it.each(["https://example.invalid/select-model", "//example.invalid/select-model", "http://[", "/not-the-selector", "/select-model?unexpected", "/select-model#unexpected"])(
+    "rejects selector endpoint %s without sending a request",
+    async endpoint => {
+      const fetchImpl = vi.fn();
+      const logger = vi.fn();
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-endpoint-"));
+      try {
+        await expect(
+          selectModelFromAWF({
+            engine: "goose",
+            provider: "copilot",
+            configuredModel: "copilot/auto",
+            reflectData: { model_selector: { endpoint, method: "POST" } },
+            env: { GH_AW_TMP_DIR: tmpDir },
+            logger,
+            fetchImpl,
+          })
+        ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+        expect(fetchImpl).not.toHaveBeenCalled();
+        expect(logger).toHaveBeenCalledWith(expect.stringContaining("model selector: POST error"));
+        expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toMatchObject([{ status: "failed", cause: "catalog_unavailable" }]);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
+  );
+
   it("handles selected, unsupported_provider, catalog_unavailable, and terminal no_eligible_candidate", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-model-"));
     try {
@@ -399,7 +426,9 @@ describe("AWF POST /select-model tier selector core", () => {
         configuredModel: "",
         reflectData: selectorReflect,
         env: { GH_AW_TMP_DIR: tmpDir },
-        fetchImpl: async (_url, init) => {
+        fetchImpl: async (url, init) => {
+          expect(url).toBe("http://api-proxy:10000/select-model");
+          expect(init?.redirect).toBe("error");
           capturedBody = JSON.parse(String(init?.body || "{}"));
           return /** @type {any} */ {
             ok: true,
@@ -664,10 +693,20 @@ describe("AWF POST /select-model tier selector core", () => {
         allowEndpointOverride: false,
         selectorProviders: ["copilot"],
       });
+      expect(getAWFModelRoutingPolicy("crush")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        selectorProviders: ["copilot"],
+      });
+      expect(getAWFModelRoutingPolicy("opencode")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        selectorProviders: ["copilot"],
+      });
 
       const unusedFetch = vi.fn();
       for (const [label, opts] of [
-        ["non-opted-in engine", { engine: "opencode", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
+        ["non-opted-in engine", { engine: "custom", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
         ["unknown engine", { engine: "custom-engine", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
         ["non-opted-in provider openai", { engine: "aider", configuredModel: "openai/auto", provider: "openai", reflectData, env }],
         ["non-opted-in provider anthropic", { engine: "aider", configuredModel: "anthropic/auto", provider: "anthropic", reflectData, env }],
@@ -839,6 +878,22 @@ describe("AWF POST /select-model tier selector core", () => {
       });
       expect(unsupported).toEqual({ status: "unsupported_provider", provider: "copilot" });
       expect(fs.existsSync(recordPath)).toBe(false);
+
+      // Goose opts into /chat/completions on Copilot with effort omission only (supported_efforts: []).
+      expect(getAWFModelRoutingPolicy("goose")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        supportedEfforts: [],
+        selectorProviders: ["copilot"],
+      });
+
+      // DeepSeek Harness opts into Copilot with all three llm-pi-ai endpoints and excludes "none" effort.
+      expect(getAWFModelRoutingPolicy("deepseek-harness")).toMatchObject({
+        endpoints: ["/v1/messages", "/responses", "/chat/completions"],
+        allowEndpointOverride: false,
+        supportedEfforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
+        selectorProviders: ["copilot"],
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

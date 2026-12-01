@@ -166,7 +166,7 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 		"Tip: " + workQueueText(inspection.Tip),
 		fmt.Sprintf("WORK %s\nID: %s\nGraph: %s\nPool: %s\nPriority: %d (1 is dispatched first)\nFairness key: %s\nWorker profile: %s\nState: %s | scheduling: %s\nPosition: %d/%d | attempts: %d\nCurrent/last Claim: %s\nCompletion: %s | effects: %d\nCancellation: %s",
 			workQueueText(work.NodeKey), workQueueText(work.WorkID), workQueueText(work.GraphID), workQueueText(work.Pool), work.Priority,
-			workQueueText(work.FairnessKey), workQueueText(work.WorkerProfile), work.State, work.Reason, work.Position.Commit, work.Position.Operation,
+			workQueueText(work.FairnessKey), workQueueText(work.WorkerProfile), workQueueText(work.State), workQueueText(work.Reason), work.Position.Commit, work.Position.Operation,
 			work.Attempts, workQueueText(work.ClaimID), workQueueText(work.CompletionID), workQueueEffectCount(work.Effects), workQueueText(work.CancellationReason)),
 	}
 	if work.BackingIssue != nil {
@@ -174,7 +174,7 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 	}
 	if claim := inspection.Claim; claim != nil {
 		blocks = append(blocks, fmt.Sprintf("CLAIM %s\nState: %s | current: %t\nHandle: %s\nClaim commit: %s\nRequest: %s\nTerminal commit: %s\nReason: %s\nEffects: %d",
-			workQueueText(claim.ClaimID), claim.State, claim.Current, workQueueText(claim.Handle), workQueueText(claim.CommitID),
+			workQueueText(claim.ClaimID), workQueueText(claim.State), claim.Current, workQueueText(claim.Handle), workQueueText(claim.CommitID),
 			workQueueText(claim.RequestID), workQueueText(claim.TerminalCommitID), workQueueText(claim.CancellationReason), workQueueEffectCount(claim.Effects)))
 	}
 	if dispatch := inspection.Dispatch; dispatch != nil {
@@ -183,9 +183,9 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 			run = fmt.Sprintf("%s attempt %d", workQueueText(dispatch.Run.RunID), dispatch.Run.RunAttempt)
 		}
 		lines := []string{fmt.Sprintf("DISPATCH %s\nState: %s (reserved -> started -> bound -> closed)\nWorkflow: %s | profile: %s\nRun: %s",
-			workQueueText(dispatch.DispatchID), dispatch.State, workQueueText(dispatch.Workflow), workQueueText(dispatch.WorkerProfile), run)}
+			workQueueText(dispatch.DispatchID), workQueueText(dispatch.State), workQueueText(dispatch.Workflow), workQueueText(dispatch.WorkerProfile), run)}
 		for _, member := range dispatch.Claims {
-			lines = append(lines, fmt.Sprintf("  member: %s -> Work %s handle=%s state=%s", workQueueText(member.ClaimID), workQueueText(member.WorkID), workQueueText(member.Handle), member.State))
+			lines = append(lines, fmt.Sprintf("  member: %s -> Work %s handle=%s state=%s", workQueueText(member.ClaimID), workQueueText(member.WorkID), workQueueText(member.Handle), workQueueText(member.State)))
 		}
 		blocks = append(blocks, strings.Join(lines, "\n"))
 	}

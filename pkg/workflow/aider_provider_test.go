@@ -120,39 +120,6 @@ func TestAiderHarnessDirectProviderRouting(t *testing.T) {
 	}
 }
 
-func collectUnifiedSessionModelResolution(t *testing.T, rootDir string) []map[string]any {
-	t.Helper()
-	actionsDir, err := filepath.Abs("../../actions/setup/js")
-	require.NoError(t, err)
-	script := `
-const fs = require("fs");
-const path = require("path");
-const { writeUnifiedSession } = require(process.argv[1]);
-const rootDir = process.argv[2];
-const outFile = path.join(rootDir, "usage", "aw_session.jsonl");
-const result = writeUnifiedSession({ rootDir, engine: "aider", outputPath: outFile });
-if (!Array.isArray(result)) throw new Error("writeUnifiedSession failed: " + JSON.stringify(result));
-process.stdout.write(fs.readFileSync(outFile, "utf8"));
-`
-	cmd := exec.Command("node", "-e", script, filepath.Join(actionsDir, "unified_session.cjs"), rootDir)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, "%s", out)
-	var records []map[string]any
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		if line == "" {
-			continue
-		}
-		var event map[string]any
-		require.NoError(t, json.Unmarshal([]byte(line), &event))
-		if event["type"] == "model.resolution" {
-			data, ok := event["data"].(map[string]any)
-			require.True(t, ok)
-			records = append(records, data)
-		}
-	}
-	return records
-}
-
 func TestAiderHarnessTierSelector(t *testing.T) {
 	newInspectFixture := func(t *testing.T, dir string) string {
 		t.Helper()
@@ -200,7 +167,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		reflectJSON, err := json.Marshal(map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 				},
@@ -211,6 +178,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
 			"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 			"AIDER_MODEL=copilot/auto",
 			"GH_AW_LLM_PROVIDER=github",
 		)
@@ -242,7 +210,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
 		}, result.Args)
 
-		records := collectUnifiedSessionModelResolution(t, dir)
+		records := collectUnifiedSessionModelResolution(t, dir, "aider")
 		require.Len(t, records, 1)
 		assert.Equal(t, map[string]any{
 			"engine":           "aider",
@@ -279,7 +247,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		reflectJSON, err := json.Marshal(map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 				},
@@ -290,6 +258,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
 			"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 			"AIDER_MODEL=copilot/auto",
 			"GH_AW_LLM_PROVIDER=github",
 		)
@@ -308,7 +277,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
 		}, result.Args)
 
-		records := collectUnifiedSessionModelResolution(t, dir)
+		records := collectUnifiedSessionModelResolution(t, dir, "aider")
 		require.Len(t, records, 1)
 		assert.Equal(t, "gpt-5.4-mini", records[0]["resolved_model"])
 		assert.Nil(t, records[0]["effort"])
@@ -348,7 +317,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 				reflectJSON, err := json.Marshal(map[string]any{
 					"ok": true,
 					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 						"endpoints": []any{
 							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 						},
@@ -359,6 +328,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"AIDER_MODEL="+tc.model,
 					"GH_AW_LLM_PROVIDER=github",
 				)
@@ -422,7 +392,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 				reflectJSON, err := json.Marshal(map[string]any{
 					"ok": true,
 					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 						"endpoints": []any{
 							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
 						},
@@ -433,13 +403,14 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"AIDER_MODEL=copilot/auto",
 					"GH_AW_LLM_PROVIDER=github",
 				)
 				output, err := cmd.CombinedOutput()
 				require.Error(t, err)
 				assert.NotContains(t, string(output), "spawning:")
-				records := collectUnifiedSessionModelResolution(t, dir)
+				records := collectUnifiedSessionModelResolution(t, dir, "aider")
 				require.Len(t, records, 1)
 				assert.Equal(t, "failed", records[0]["status"])
 				assert.Equal(t, tc.wantCause, records[0]["cause"])
@@ -496,7 +467,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					},
 				}
 				if tc.hasSelector {
-					reflectData["model_selector"] = map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"}
+					reflectData["model_selector"] = map[string]any{"endpoint": "/select-model", "method": "POST"}
 				}
 				reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflectData})
 				require.NoError(t, err)
@@ -504,6 +475,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
 					"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON),
+					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 					"AIDER_MODEL="+tc.model,
 					"GH_AW_LLM_PROVIDER="+tc.provider,
 				)

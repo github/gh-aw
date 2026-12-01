@@ -2,7 +2,12 @@
 
 package typeutil
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
 
 func TestParseInt64KMSuffix(t *testing.T) {
 	t.Parallel()
@@ -25,17 +30,19 @@ func TestParseInt64KMSuffix(t *testing.T) {
 		{name: "K multiplier overflow", input: "9223372036854776K", expected: 0, ok: false},
 		{name: "M multiplier overflow", input: "9223372036855M", expected: 0, ok: false},
 		{name: "integer overflow", input: "9999999999999999999K", expected: 0, ok: false},
+		{name: "max plain int64", input: "9223372036854775807", expected: 9223372036854775807, ok: true},
+		{name: "empty string", input: "", expected: 0, ok: false},
+		{name: "whitespace only", input: "   ", expected: 0, ok: false},
+		{name: "bare suffix", input: "K", expected: 0, ok: false},
+		{name: "negative value", input: "-5K", expected: 0, ok: false},
+		{name: "fractional value", input: "1.5K", expected: 0, ok: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, ok := ParseInt64KMSuffix(tt.input)
-			if ok != tt.ok {
-				t.Fatalf("ParseInt64KMSuffix(%q) ok = %v, want %v", tt.input, ok, tt.ok)
-			}
-			if got != tt.expected {
-				t.Fatalf("ParseInt64KMSuffix(%q) = %d, want %d", tt.input, got, tt.expected)
-			}
+			require.Equal(t, tt.ok, ok, "ParseInt64KMSuffix(%q) ok", tt.input)
+			assert.Equal(t, tt.expected, got, "ParseInt64KMSuffix(%q)", tt.input)
 		})
 	}
 }
@@ -53,17 +60,16 @@ func TestNormalizeInt64KMSuffix(t *testing.T) {
 		{name: "uppercase M suffix", input: "100M", expected: "100000000", ok: true},
 		{name: "lowercase k suffix", input: "250k", expected: "250000", ok: true},
 		{name: "invalid string", input: "0M", expected: "", ok: false},
+		{name: "max plain int64", input: "9223372036854775807", expected: "9223372036854775807", ok: true},
+		{name: "bare suffix", input: "K", expected: "", ok: false},
+		{name: "negative value", input: "-1", expected: "", ok: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, ok := NormalizeInt64KMSuffix(tt.input)
-			if ok != tt.ok {
-				t.Fatalf("NormalizeInt64KMSuffix(%q) ok = %v, want %v", tt.input, ok, tt.ok)
-			}
-			if got != tt.expected {
-				t.Fatalf("NormalizeInt64KMSuffix(%q) = %q, want %q", tt.input, got, tt.expected)
-			}
+			require.Equal(t, tt.ok, ok, "NormalizeInt64KMSuffix(%q) ok", tt.input)
+			assert.Equal(t, tt.expected, got, "NormalizeInt64KMSuffix(%q)", tt.input)
 		})
 	}
 }
