@@ -27,6 +27,7 @@ const SETUP_TIMEOUTS = Object.freeze({
   mcpServerCheck: { env: "GH_AW_MCP_SERVER_CHECK_TIMEOUT_MS", defaultMs: 120_000 },
   adoptionGh: { env: "GH_AW_ADOPTION_GH_TIMEOUT_MS", defaultMs: 300_000 },
   safeoutputsCli: { env: "GH_AW_SAFEOUTPUTS_CLI_TIMEOUT_MS", defaultMs: 120_000 },
+  workQueueCli: { env: "GH_AW_WORK_QUEUE_CLI_TIMEOUT_MS", defaultMs: 120_000 },
 });
 
 /**

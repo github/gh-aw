@@ -1,21 +1,19 @@
-// Smoke program for the experimental program engine (.github/workflows/smoke-program.md).
-// Uses Node built-ins only; gh-aw is reached through the safeoutputs CLI on PATH.
-import { execFileSync } from "node:child_process";
+// Smoke producer for the experimental program engine (.github/workflows/smoke-program.md).
+// Dispatches one of two tasks to the smoke worker through the WorkQueue SDK.
+import { WorkQueue } from "gh-aw/workqueue";
+import { assertProgramSandbox } from "./smoke-sandbox.mts";
 
-// gh-aw-owned credentials that the agent sandbox must never receive. Model credential
-// names are not checked: AWF hands the sandbox placeholder values for them.
-const forbidden: string[] = ["GH_AW_WORK_QUEUE_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "GITHUB_MCP_SERVER_TOKEN"];
-const leaked = forbidden.filter(name => process.env[name] !== undefined);
-if (leaked.length > 0) throw new Error(`Program received credentials: ${leaked.join(", ")}`);
-if (!process.env.GH_AW_PROGRAM) throw new Error("GH_AW_PROGRAM is not set");
+// effect_contract kind "none" forbids the Claim any resource write.
+const tasks = [
+  { task: "square", value: 3, effect_contract: { kind: "none" } },
+  { task: "cube", value: 3, effect_contract: { kind: "none" } },
+];
 
-execFileSync("safeoutputs", ["--help"], { stdio: ["ignore", "ignore", "inherit"] });
+function getRandomInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
-const message = `Program smoke completed: node ${process.version}`;
-const response = execFileSync("safeoutputs", ["noop", JSON.stringify({ message }), "--json"], {
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "inherit"],
-});
-const body = JSON.parse(response) as { error?: unknown; result?: { isError?: boolean } };
-if (body.error || body.result?.isError) throw new Error(`safeoutputs noop failed: ${response}`);
-console.log(message);
+assertProgramSandbox();
+const wq = new WorkQueue({ pool: "program-smoke", worker: "smoke-program-worker" });
+const work = wq.dispatch(tasks[getRandomInt(0, tasks.length - 1)]);
+console.log(`Program smoke staged: graph=${work.graph_id} node=${work.node_key} task=${work.payload.task} runtime=${process.version}`);

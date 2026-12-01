@@ -9,8 +9,9 @@
  * Runs the workflow's `program:` file (GH_AW_PROGRAM, repository-relative) inside the
  * agent sandbox instead of prompting a model. The program inherits the agent
  * environment unchanged and reaches gh-aw only through the `safeoutputs`,
- * `work-queue` and `gh` CLIs on PATH. The runner reads no prompt, opens no network
- * connection and preserves the program's exit code.
+ * `work-queue` and `gh` CLIs on PATH, directly or through the `gh-aw/workqueue` SDK
+ * preloaded here. The runner reads no prompt, opens no network connection and
+ * preserves the program's exit code.
  */
 
 const fs = require("fs");
@@ -19,6 +20,7 @@ const { runProcess } = require("./process_runner.cjs");
 
 const PROGRAM_EXTENSIONS = new Set([".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"]);
 const TYPESCRIPT_EXTENSIONS = new Set([".ts", ".mts", ".cts"]);
+const MODULE_RESOLUTION = path.join(__dirname, "program_module_resolution.cjs");
 
 /**
  * @param {string} code
@@ -79,7 +81,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const log = (/** @type {string} */ message) => process.stderr.write(`[program-harness] ${message}\n`);
   const result = await runProcess({
     command: command === "node" ? process.execPath : command,
-    args: [...commandArgs, programPath],
+    args: [...(command === "node" ? ["--require", MODULE_RESOLUTION] : []), ...commandArgs, programPath],
     attempt: 0,
     log,
     env,

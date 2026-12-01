@@ -85,5 +85,21 @@ process.exitCode = Number(process.env.PROGRAM_TEST_EXIT || 0);
       await expect(main(["node"], { ...env("programs/run.cjs"), PROGRAM_TEST_EXIT: "2" })).rejects.toThrow("Program exited with code 2");
       expect(process.exitCode).toBe(2);
     });
+
+    it("resolves gh-aw/workqueue from ES module and CommonJS programs", async () => {
+      const marker = `writeFileSync(join(process.env.GITHUB_WORKSPACE, "marker.txt"), typeof WorkQueue);\n`;
+      writeProgram("programs/sdk.mjs", `import { WorkQueue } from "gh-aw/workqueue";\nimport { writeFileSync } from "node:fs";\nimport { join } from "node:path";\n${marker}`);
+      await main(["node"], env("programs/sdk.mjs"));
+      expect(fs.readFileSync(path.join(workspace, "marker.txt"), "utf8")).toBe("function");
+      fs.rmSync(path.join(workspace, "marker.txt"));
+      writeProgram("programs/sdk.cjs", `const { WorkQueue } = require("gh-aw/workqueue");\nconst { writeFileSync } = require("node:fs");\nconst { join } = require("node:path");\n${marker}`);
+      await main(["node"], env("programs/sdk.cjs"));
+      expect(fs.readFileSync(path.join(workspace, "marker.txt"), "utf8")).toBe("function");
+    });
+
+    it("resolves no other gh-aw specifier", async () => {
+      writeProgram("programs/other.mjs", `import "gh-aw/unknown";\n`);
+      await expect(main(["node"], env("programs/other.mjs"))).rejects.toThrow("Program exited with code 1");
+    });
   });
 });
