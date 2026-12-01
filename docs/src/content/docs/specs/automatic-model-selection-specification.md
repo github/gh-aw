@@ -114,7 +114,7 @@ The compiler and runtime harnesses MUST use the packaged capabilities keyed by e
 
 ### 4.2 Per-Engine Frontmatter
 
-Each `engine.options.model-selection` block declares:
+The generator rejects unknown or duplicate values in `endpoints` and `supported-efforts`. Each `engine.options.model-selection` block declares:
 
 - `endpoints`: Ordered wire API paths the engine can drive.
 - `allow-endpoint-override`: Whether a **routed** runtime harness may reconcile AWF's reported endpoint with a verified engine-compatible endpoint advertised in `/reflect` `routing_models` (when `candidate_metadata_complete: true`). This flag does not relax non-routed `POST /select-model` validation, which always requires the returned endpoint to be in the requested `endpoints`.

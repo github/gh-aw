@@ -1,6 +1,9 @@
+//go:build !integration
+
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,4 +31,32 @@ func TestReadCapabilitiesRejectsMissingDeclaration(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("---\nengine:\n  id: pi\n---\n"), 0600))
 	_, err := readCapabilities(path, "pi")
 	require.ErrorContains(t, err, "engine.options.model-selection must be a mapping")
+}
+
+func TestReadCapabilitiesRejectsInvalidSelectorValues(t *testing.T) {
+	for _, tt := range []struct {
+		name, endpoints, efforts, wantError string
+	}{
+		{"unknown endpoint", "[/chat/completion]", "[]", `endpoints contains unknown value "/chat/completion"`},
+		{"unknown effort", "[/responses]", "[xhigh2]", `supported-efforts contains unknown value "xhigh2"`},
+		{"duplicate endpoint", "[/responses, /responses]", "[]", `endpoints contains duplicate value "/responses"`},
+		{"duplicate effort", "[/responses]", "[high, high]", `supported-efforts contains duplicate value "high"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "pi.md")
+			content := fmt.Sprintf(`---
+engine:
+  id: pi
+  options:
+    model-selection:
+      endpoints: %s
+      allow-endpoint-override: false
+      supported-efforts: %s
+---
+`, tt.endpoints, tt.efforts)
+			require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+			_, err := readCapabilities(path, "pi")
+			require.ErrorContains(t, err, tt.wantError)
+		})
+	}
 }

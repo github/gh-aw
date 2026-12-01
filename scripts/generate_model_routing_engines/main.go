@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -14,6 +15,11 @@ import (
 )
 
 const tablePath = "pkg/workflow/data/model_routing_engines.json"
+
+var (
+	reasoningEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+	endpoints        = []string{"/v1/messages", "/responses", "/chat/completions"}
+)
 
 var engineSources = []string{
 	"pkg/workflow/data/engines/claude.md",
@@ -57,8 +63,8 @@ func generate(root string) ([]byte, error) {
 	}{
 		Version:          "1",
 		Description:      "Generated from engine frontmatter by make sync-model-routing-engines. Do not edit.",
-		ReasoningEfforts: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"},
-		Endpoints:        []string{"/v1/messages", "/responses", "/chat/completions"},
+		ReasoningEfforts: reasoningEfforts,
+		Endpoints:        endpoints,
 		Engines:          engines,
 	}
 	data, err := json.MarshalIndent(table, "", "  ")
@@ -97,5 +103,23 @@ func readCapabilities(path, id string) (parser.EngineModelSelection, error) {
 	if _, ok := raw["allow-endpoint-override"].(bool); !ok || len(capabilities.Endpoints) == 0 || capabilities.SupportedEfforts == nil {
 		return capabilities, errors.New("model-selection requires endpoints, allow-endpoint-override, and supported-efforts (which can be empty)")
 	}
+	if err := validateValues("endpoints", capabilities.Endpoints, endpoints); err != nil {
+		return capabilities, err
+	}
+	if err := validateValues("supported-efforts", capabilities.SupportedEfforts, reasoningEfforts); err != nil {
+		return capabilities, err
+	}
 	return capabilities, nil
+}
+
+func validateValues(field string, values, allowed []string) error {
+	for i, value := range values {
+		if !slices.Contains(allowed, value) {
+			return fmt.Errorf("%s contains unknown value %q", field, value)
+		}
+		if slices.Contains(values[:i], value) {
+			return fmt.Errorf("%s contains duplicate value %q", field, value)
+		}
+	}
+	return nil
 }
