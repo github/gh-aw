@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.1.0\
+**Version**: 1.2.0\
 **Status**: Draft\
-**Publication Date**: 2026-11-30\
+**Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -127,8 +127,9 @@ Each entry under `engines.<id>` declares:
 | `claude` | `/v1/messages` | `true` | `claude-*` | `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
 | `codex` | `/responses` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* |
 | `pi` | `/v1/messages`, `/responses`, `/chat/completions` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `max` requires `>= 1.3.0`; `none` maps to `off` |
+| `crush` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `selector_providers: ["copilot"]` |
 
-Future engines opting into automatic selection (such as declarative engines or native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches.
+Future engines opting into automatic selection (such as declarative engines or native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches. An engine's `selector_providers` declaration MUST restrict non-routed `POST /select-model` selection to the listed providers. Crush declares `["copilot"]`; it MUST NOT use this selector path for another provider.
 
 ### 4.3 Workflow and Runtime Narrowing
 
@@ -251,7 +252,7 @@ Agent-phase selector outcomes are written to `agent/model-resolution.json` and p
 
 ### 8.1 Main Agent
 
-For non-routed built-in main-agent launches (`copilot`, `claude`, `codex`, `pi`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`.
+For non-routed built-in main-agent launches (`copilot`, `claude`, `codex`, `pi`, `crush`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`. For `crush`, this selector path is permitted only with the GitHub Copilot provider and the selected endpoint MUST be `/chat/completions`.
 
 When a main-agent harness receives an unlisted concrete pin that it can bind unambiguously to a configured provider and wire API and AWF runtime recovery or `apiProxy.fallbackModels` is active for that provider, it hands the pin off to AWF rather than failing with `model_unavailable` (see [Model Alias Format Specification §8.8 rule 3](/gh-aw/specs/model-alias-specification/#88-runtime-resolution-and-provider-prefixed-aliases)).
 
@@ -313,6 +314,14 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
   - When an automatic child selection conflicts with the endpoint or effective reasoning settings of the main agent, a pinned, inherited, or alias-resolved child, or an earlier accepted automatic child, the implementation MUST retry with AWF over the same provider's advertised alternative model IDs, retaining the original constraints and AWF policy, excluding already rejected model IDs, and remaining bounded by advertised candidates. Main, pins, and earlier accepted children MUST NOT be reselected, and only the accepted choice is recorded.
   - If no compatible alternative exists or a conflict cannot be resolved by reselecting an automatic child, startup MUST fail with an actionable error identifying the conflicting model ID and incompatible settings.
 
+### 9.5 Crush
+
+- **Provider and endpoint**: Crush automatic non-routed selection MUST use AWF `POST /select-model` only with the GitHub Copilot provider and MUST accept a selected result only when its endpoint is `/chat/completions`.
+- **Selection and launch binding**: On AWF reflection, the Crush harness MUST invoke `selectDeclarativeModelFromAWF` with engine `crush`, the configured model, the provider, and reflection data. A successful result MUST bind the selected model to Crush's OpenAI-compatible `awf-proxy` provider.
+- **Effort handling**: The harness MUST configure selected reasoning metadata and pass `--reasoning-effort` only when the selected effort is non-null. A null effort MUST omit that flag.
+- **Provenance and failure handling**: Selector provenance MUST be published before launch. Selector failures, unsupported endpoints, and an empty eligible pool MUST prevent launch and retain failed provenance.
+- **Compatibility**: Concrete pins and existing compatibility paths remain unchanged.
+
 ---
 
 ## 10. Compliance Testing
@@ -367,6 +376,15 @@ The Copilot harness and SDK session regression suites (`actions/setup/js/copilot
 - **T-MAF-082**: Single-wire-API native OpenAI and native Anthropic SDK registrations narrow the selector request to the bound endpoint (for example, `/chat/completions` when `openai` binds `completions`), never send a Responses-only child down a Chat Completions binding, and verify the actual SDK `createSession` configuration (`inference.providers`, `inference.models`, `agents.definitions`).
 - **T-MAF-083**: Selected per-agent effort is applied to `CustomAgentConfig.reasoningEffort` (or omitted for effort-free selections); an omitted-effort answer matching the main model while the main session sets a reasoning effort fails with `no_eligible_candidate`; invalid repository-agent effort warns without aborting; unloadable agent files are skipped before selection; and explicit pins, omitted or `inherited` models, reserved `main`, shadowed `models.auto`, `engine.model-catalog: false`, `unsupported_provider`, and older-AWF or unsandboxed runs preserve existing behavior.
 
+#### 10.1.7 Crush Declarative Engine Tests
+
+The Crush workflow and model-routing regression suites exercise these runtime cases:
+
+- **T-MAF-084**: Crush automatic selection invokes `POST /select-model` through `selectDeclarativeModelFromAWF` only for the GitHub Copilot provider, requests `/chat/completions`, and preserves the configured model and reflection inputs.
+- **T-MAF-085**: A selected model whose name suggests another API is still forced to `/chat/completions`; an unsupported endpoint or empty eligible pool fails closed before launch and records failed provenance.
+- **T-MAF-086**: A null selected effort omits `--reasoning-effort`; a non-null effort configures the corresponding reasoning metadata and CLI argument.
+- **T-MAF-087**: Successful selection binds the selected model to Crush's `awf-proxy` OpenAI-compatible provider and publishes selector provenance before launch. Concrete pins and compatibility paths remain unchanged.
+
 ---
 
 ## 11. Sync Notes
@@ -384,6 +402,7 @@ This table maps specification sections to their primary implementation files and
 | §9.2 Claude | Inline sub-agent selection, `CLAUDE_CODE_EFFORT_LEVEL`, CLI `--effort`, version gating | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.3 Codex | Provider matching, required explicit effort, TOML role staging | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
+| §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
 
 ---
 
@@ -403,6 +422,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.2.0 (Draft)
+
+- **Added**: Crush declarative-engine automatic non-routed tier selection through AWF `POST /select-model` for GitHub Copilot, constrained to `/chat/completions`, with selected-model binding, effort handling, pre-launch provenance, and fail-closed selector behavior (§4.2, §8.1, §9.5, §10.1.7).
 
 ### Version 1.1.0 (Draft)
 
