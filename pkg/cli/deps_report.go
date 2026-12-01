@@ -121,7 +121,7 @@ func DisplayDependencyReport(report *DependencyReport) {
 	v0Percentage := safePercent(report.V0Count, report.TotalDeps)
 	fmt.Fprintf(os.Stderr, "v0.x dependencies: %d (%.0f%%)", report.V0Count, v0Percentage)
 	if v0Percentage > 30 {
-		fmt.Fprintf(os.Stderr, " ⚠️")
+		fmt.Fprint(os.Stderr, " "+console.FormatWarningMessage(""))
 	}
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "")
@@ -149,7 +149,7 @@ func DisplayDependencyReport(report *DependencyReport) {
 	fmt.Fprintln(os.Stderr, console.FormatLightRule(19))
 	fmt.Fprintf(os.Stderr, "v0.x (unstable): %d (%.0f%%)", report.V0Count, v0Percentage)
 	if v0Percentage > 30 {
-		fmt.Fprintf(os.Stderr, " ⚠️")
+		fmt.Fprint(os.Stderr, " "+console.FormatWarningMessage(""))
 	}
 	fmt.Fprintln(os.Stderr, "")
 
@@ -174,7 +174,7 @@ func DisplayDependencyReport(report *DependencyReport) {
 		}
 
 		if v0Percentage > 30 {
-			fmt.Fprintf(os.Stderr, "⚠️  Reduce v0.x exposure from %.0f%% to <30%%\n", v0Percentage)
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Reduce v0.x exposure from %.0f%% to <30%%", v0Percentage)))
 		}
 
 		fmt.Fprintln(os.Stderr, "")
