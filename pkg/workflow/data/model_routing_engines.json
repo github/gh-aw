@@ -1,65 +1,173 @@
 {
   "version": "1",
-  "description": "Engine capabilities for automatic model selection and model routing. Shared between the compiler (pkg/workflow/data/model_routing_engines.json) and setup scripts (actions/setup/js/model_routing_engines.json).",
-  "reasoning_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-  "endpoints": ["/v1/messages", "/responses", "/chat/completions"],
+  "description": "Generated from engine frontmatter by make sync-model-routing-engines. Do not edit.",
+  "reasoning_efforts": [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "endpoints": [
+    "/v1/messages",
+    "/responses",
+    "/chat/completions"
+  ],
   "engines": {
-    "copilot": {
-      "endpoints": ["/responses", "/chat/completions"],
+    "aider": {
       "allow_endpoint_override": false,
-      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+      "endpoints": [
+        "/chat/completions"
+      ],
+      "selector_providers": [
+        "copilot"
+      ],
+      "supported_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude": {
-      "endpoints": ["/v1/messages"],
       "allow_endpoint_override": true,
-      "candidate_models": ["claude-*"],
-      "supported_efforts": ["low", "medium", "high", "xhigh", "max"]
+      "candidate_models": [
+        "claude-*"
+      ],
+      "endpoints": [
+        "/v1/messages"
+      ],
+      "supported_efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "codex": {
-      "endpoints": ["/responses"],
       "allow_endpoint_override": true,
-      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+      "endpoints": [
+        "/responses"
+      ],
+      "supported_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "copilot": {
+      "allow_endpoint_override": false,
+      "endpoints": [
+        "/responses",
+        "/chat/completions"
+      ],
+      "supported_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "crush": {
+      "allow_endpoint_override": false,
+      "endpoints": [
+        "/chat/completions"
+      ],
+      "selector_providers": [
+        "copilot"
+      ],
+      "supported_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "deepseek-harness": {
+      "allow_endpoint_override": false,
+      "endpoints": [
+        "/v1/messages",
+        "/responses",
+        "/chat/completions"
+      ],
+      "selector_providers": [
+        "copilot"
+      ],
+      "supported_efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "goose": {
+      "allow_endpoint_override": false,
+      "endpoints": [
+        "/chat/completions"
+      ],
+      "selector_providers": [
+        "copilot"
+      ],
+      "supported_efforts": []
+    },
+    "opencode": {
+      "allow_endpoint_override": false,
+      "endpoints": [
+        "/chat/completions"
+      ],
+      "selector_providers": [
+        "copilot"
+      ],
+      "supported_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "pi": {
-      "endpoints": ["/v1/messages", "/responses", "/chat/completions"],
       "allow_endpoint_override": true,
-      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      "effort_map": {
+        "none": "off"
+      },
       "effort_min_versions": {
         "max": "1.3.0"
       },
-      "effort_map": {
-        "none": "off"
-      }
-    },
-    "aider": {
-      "endpoints": ["/chat/completions"],
-      "allow_endpoint_override": false,
-      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-      "selector_providers": ["copilot"]
-    },
-    "goose": {
-      "endpoints": ["/chat/completions"],
-      "allow_endpoint_override": false,
-      "supported_efforts": [],
-      "selector_providers": ["copilot"]
-    },
-    "crush": {
-      "endpoints": ["/chat/completions"],
-      "allow_endpoint_override": false,
-      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-      "selector_providers": ["copilot"]
-    },
-    "deepseek-harness": {
-      "endpoints": ["/v1/messages", "/responses", "/chat/completions"],
-      "allow_endpoint_override": false,
-      "supported_efforts": ["minimal", "low", "medium", "high", "xhigh", "max"],
-      "selector_providers": ["copilot"]
-    },
-    "opencode": {
-      "endpoints": ["/chat/completions"],
-      "allow_endpoint_override": false,
-      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-      "selector_providers": ["copilot"]
+      "endpoints": [
+        "/v1/messages",
+        "/responses",
+        "/chat/completions"
+      ],
+      "supported_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     }
   }
 }

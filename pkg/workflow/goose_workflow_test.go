@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -683,19 +684,32 @@ func TestGooseHarnessTierSelector(t *testing.T) {
 func TestGooseTierSelectorWorkflowCompilation(t *testing.T) {
 	source, err := os.ReadFile("../../.github/workflows/shared/goose.md")
 	require.NoError(t, err)
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "goose.md"), source, 0o600))
 	workflow := "---\non: workflow_dispatch\npermissions:\n  contents: read\n  copilot-requests: write\n" +
 		"engine:\n  id: goose\nmodel: copilot/auto\nmax-ai-credits: 5\nimports: [goose.md]\n---\nRun the test.\n"
-	path := filepath.Join(dir, "test.md")
-	require.NoError(t, os.WriteFile(path, []byte(workflow), 0o600))
-	compiler := NewCompiler()
-	require.NoError(t, compiler.CompileWorkflow(path))
-	lock, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
-	require.NoError(t, err)
-	compiled := string(lock)
-	assert.Contains(t, compiled, "selectDeclarativeModelFromAWF")
-	assert.Contains(t, compiled, "GOOSE_MODEL: copilot/auto")
-	assert.Contains(t, compiled, "/tmp/gh-aw/agent/model-resolution.json")
-	assert.NotContains(t, compiled, "GH_AW_MODEL_ROUTING")
+	for _, name := range []string{"current definition", "older definition without model-selection"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			enginePath := filepath.Join(dir, "goose.md")
+			require.NoError(t, os.WriteFile(enginePath, source, 0o600))
+			if name == "older definition without model-selection" {
+				require.NoError(t, parser.UpdateWorkflowFrontmatter(enginePath, func(frontmatter map[string]any) error {
+					engine, ok := frontmatter["engine"].(map[string]any)
+					require.True(t, ok)
+					require.Contains(t, engine, "model-selection")
+					delete(engine, "model-selection")
+					return nil
+				}, false))
+			}
+			path := filepath.Join(dir, "test.md")
+			require.NoError(t, os.WriteFile(path, []byte(workflow), 0o600))
+			require.NoError(t, NewCompiler().CompileWorkflow(path))
+			lock, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
+			require.NoError(t, err)
+			compiled := string(lock)
+			assert.Contains(t, compiled, "selectDeclarativeModelFromAWF")
+			assert.Contains(t, compiled, "GOOSE_MODEL: copilot/auto")
+			assert.Contains(t, compiled, "/tmp/gh-aw/agent/model-resolution.json")
+			assert.NotContains(t, compiled, "GH_AW_MODEL_ROUTING")
+		})
+	}
 }

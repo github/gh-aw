@@ -16559,6 +16559,52 @@
               },
               "additionalProperties": false
             },
+            "model-selection": {
+              "type": "object",
+              "description": "Static AWF capabilities of a bundled or repository-maintained engine. Used at build time, not as a workflow override.",
+              "properties": {
+                "endpoints": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string" },
+                  "description": "Ordered AWF API paths supported by the engine."
+                },
+                "allow-endpoint-override": {
+                  "type": "boolean",
+                  "description": "Whether a routed harness may reconcile the selected endpoint with another verified compatible endpoint."
+                },
+                "candidate-models": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "description": "Model-family glob patterns restricting eligible models."
+                },
+                "supported-efforts": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": { "type": "string" },
+                  "description": "Allowed canonical reasoning efforts. An empty list means no explicit effort."
+                },
+                "effort-min-versions": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1 },
+                  "description": "Minimum engine version for each gated effort."
+                },
+                "effort-map": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1 },
+                  "description": "Canonical effort names mapped to their engine-native spellings."
+                },
+                "selector-providers": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": { "type": "string" },
+                  "description": "Providers opted in to non-routed AWF tier selection."
+                }
+              },
+              "required": ["endpoints", "allow-endpoint-override", "supported-efforts"],
+              "additionalProperties": false
+            },
             "options": {
               "type": "object",
               "description": "Additional engine-specific options",

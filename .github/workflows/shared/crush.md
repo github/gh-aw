@@ -4,6 +4,11 @@ engine:
   detection-engine: copilot
   version: "0.98.1"
   display-name: Crush
+  model-selection:
+    endpoints: ["/chat/completions"]
+    allow-endpoint-override: false
+    supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+    selector-providers: [copilot]
   description: Crush CLI with non-interactive execution and native MCP support
   experimental: true
   provider:

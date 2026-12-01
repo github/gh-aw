@@ -4,6 +4,11 @@ engine:
   detection-engine: copilot
   version: "2.0.26"
   display-name: OpenCode
+  model-selection:
+    endpoints: ["/chat/completions"]
+    allow-endpoint-override: false
+    supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+    selector-providers: [copilot]
   description: OpenCode CLI with headless mode and multi-provider LLM support
   runtime-id: opencode
   experimental: true
@@ -406,7 +411,7 @@ the Chat Completions adapter, and Anthropic retains its native adapter.
 On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
 unshadowed automatic model such as `copilot/auto` (or `copilot/auto?effort=...`)
 uses the shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`)
-with OpenCode's `/chat/completions` entry in `model_routing_engines.json`. The
+with OpenCode's `/chat/completions` endpoint declared above. The
 selected lead model is bound to `@opencode/ai/providers/openai-compatible` and
 the selected reasoning effort (or `null` when omitted, overriding repository
 `reasoningEffort` settings) via `OPENCODE_CONFIG_CONTENT`, and provenance is
