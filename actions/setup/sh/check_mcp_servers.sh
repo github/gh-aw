@@ -94,24 +94,63 @@ if [ ! -f "$GATEWAY_CONFIG_PATH" ]; then
   exit 1
 fi
 
-# Parse the mcpServers section from gateway-output.json
-if ! MCP_SERVERS=$(jq -r '.mcpServers' "$GATEWAY_CONFIG_PATH" 2>/dev/null); then
-  echo "ERROR: Failed to parse mcpServers from configuration file" >&2
-  exit 1
-fi
+# Use the same JSON parser as gateway startup. Emit only the fields needed by
+# the probe, one per line, with a nonempty status field at the end of each record.
+SERVER_RECORDS=$("${GH_AW_NODE:-node}" - "$GATEWAY_CONFIG_PATH" <<'NODE'
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 
-# Check if mcpServers is null or empty
-if [ "$MCP_SERVERS" = "null" ] || [ "$MCP_SERVERS" = "{}" ]; then
+function fail(reason) {
+  console.error(`ERROR: Failed to parse mcpServers from configuration file: ${reason}`);
+  process.exit(1);
+}
+
+let bytes;
+try {
+  bytes = fs.readFileSync(process.argv[2]);
+} catch (error) {
+  fail(`cannot read file (${error.code || "unknown error"})`);
+}
+
+let config;
+try {
+  config = JSON.parse(bytes.toString("utf8"));
+} catch {
+  // Node's SyntaxError can quote configuration values, including credentials.
+  fail(`invalid JSON (bytes=${bytes.length}, sha256=${createHash("sha256").update(bytes).digest("hex")})`);
+}
+
+const servers = config?.mcpServers;
+if (servers == null) process.exit(0);
+if (typeof servers !== "object" || Array.isArray(servers)) fail("mcpServers must be an object");
+
+const records = [];
+for (const name of Object.keys(servers).sort()) {
+  const server = servers[name];
+  const url = server?.url ?? "";
+  const authorization = server?.headers?.Authorization ?? "";
+  if ([name, url, authorization].some(value => typeof value !== "string" || /[\r\n\0]/.test(value))) {
+    fail("server name, URL, and Authorization must be single-line strings");
+  }
+  const status = server === null ? "null" : server.required === false ? "optional" : "required";
+  records.push(name, url, authorization, status);
+}
+process.stdout.write(records.join("\n"));
+NODE
+) || {
+  echo "ERROR: Gateway configuration parser exited with status $?" >&2
+  exit 1
+}
+
+# Check if mcpServers is missing, null, or empty
+if [ -z "$SERVER_RECORDS" ]; then
   echo "No MCP servers configured"
   exit 0
 fi
 
-# Get list of server names
-SERVER_NAMES=$(echo "$MCP_SERVERS" | jq -r 'keys[]' 2>/dev/null)
-
-if [ -z "$SERVER_NAMES" ]; then
-  echo "No MCP servers found"
-  exit 0
+if ! command -v jq >/dev/null 2>&1; then
+  echo "ERROR: jq is required to inspect MCP server responses" >&2
+  exit 1
 fi
 
 print_timing $CONFIG_VALIDATION_START "Configuration validation"
@@ -130,14 +169,12 @@ REQUIRED_SERVERS_FAILED=0
 MAX_RETRIES=3
 
 # Iterate through each server
-while IFS= read -r SERVER_NAME; do
+while IFS= read -r SERVER_NAME && IFS= read -r SERVER_URL &&
+      IFS= read -r AUTH_HEADER && IFS= read -r SERVER_STATUS; do
   SERVERS_CHECKED=$((SERVERS_CHECKED + 1))
   SERVER_START_TIME=$(date +%s%3N)
   
-  # Extract server configuration
-  SERVER_CONFIG=$(echo "$MCP_SERVERS" | jq -r ".\"$SERVER_NAME\"" 2>/dev/null)
-  
-  if [ "$SERVER_CONFIG" = "null" ]; then
+  if [ "$SERVER_STATUS" = "null" ]; then
     echo "⚠ $SERVER_NAME: configuration is null"
     SERVERS_FAILED=$((SERVERS_FAILED + 1))
     continue
@@ -153,14 +190,9 @@ while IFS= read -r SERVER_NAME; do
   # GH_AW_MCP_OPTIONAL_SERVERS environment variable.
   # Servers are required by default; set required: false to degrade failures to warnings.
   REQUIRED=true
-  if echo "$SERVER_CONFIG" | jq -e '.required == false' >/dev/null 2>&1; then
-    REQUIRED=false
-  elif is_optional_server "$SERVER_NAME"; then
+  if [ "$SERVER_STATUS" = "optional" ] || is_optional_server "$SERVER_NAME"; then
     REQUIRED=false
   fi
-  
-  # Extract server URL (should be HTTP URL pointing to gateway)
-  SERVER_URL=$(echo "$SERVER_CONFIG" | jq -r '.url // empty' 2>/dev/null)
   
   if [ -z "$SERVER_URL" ] || [ "$SERVER_URL" = "null" ]; then
     echo "⚠ $SERVER_NAME: skipped (not HTTP)"
@@ -168,11 +200,6 @@ while IFS= read -r SERVER_NAME; do
     continue
   fi
   
-  # Extract authentication headers from gateway configuration
-  AUTH_HEADER=""
-  if echo "$SERVER_CONFIG" | jq -e '.headers.Authorization' >/dev/null 2>&1; then
-    AUTH_HEADER=$(echo "$SERVER_CONFIG" | jq -r '.headers.Authorization' 2>/dev/null)
-  fi
   if [ "$SERVER_NAME" = "github" ] && [ -n "${GH_AW_MCP_GITHUB_CHECK_AGENT_ID:-}" ]; then
     AUTH_HEADER="$GH_AW_MCP_GITHUB_CHECK_AGENT_ID"
   fi
@@ -205,7 +232,7 @@ while IFS= read -r SERVER_NAME; do
     fi
     
     # Step 1: Send ping to verify basic connectivity
-    CURL_ARGS=(-s -w "\n%{http_code}" --max-time "$TIMEOUT" -X POST "$SERVER_URL"
+    CURL_ARGS=(-s -w "\n%{http_code}" --max-time "$TIMEOUT" -X POST --url "$SERVER_URL"
       -H "Content-Type: application/json")
     [ -n "$AUTH_HEADER" ] && CURL_ARGS+=(-H "Authorization: $AUTH_HEADER")
     CURL_ARGS+=(-d "$PING_PAYLOAD")
@@ -219,7 +246,7 @@ while IFS= read -r SERVER_NAME; do
     fi
     
     # Step 2: Send MCP initialize request, capturing response headers for Mcp-Session-Id
-    CURL_ARGS=(-s -D - --max-time "$TIMEOUT" -X POST "$SERVER_URL"
+    CURL_ARGS=(-s -D - --max-time "$TIMEOUT" -X POST --url "$SERVER_URL"
       -H "Content-Type: application/json")
     [ -n "$AUTH_HEADER" ] && CURL_ARGS+=(-H "Authorization: $AUTH_HEADER")
     CURL_ARGS+=(-d "$INIT_PAYLOAD")
@@ -235,7 +262,7 @@ while IFS= read -r SERVER_NAME; do
     fi
     
     # Step 3: Send tools/list, including Mcp-Session-Id header if returned by initialize
-    CURL_ARGS=(-s -w "\n%{http_code}" --max-time "$TIMEOUT" -X POST "$SERVER_URL"
+    CURL_ARGS=(-s -w "\n%{http_code}" --max-time "$TIMEOUT" -X POST --url "$SERVER_URL"
       -H "Content-Type: application/json")
     [ -n "$AUTH_HEADER" ] && CURL_ARGS+=(-H "Authorization: $AUTH_HEADER")
     [ -n "$SESSION_ID" ] && CURL_ARGS+=(-H "Mcp-Session-Id: $SESSION_ID")
@@ -292,7 +319,7 @@ while IFS= read -r SERVER_NAME; do
   print_timing $SERVER_START_TIME "Server check for $SERVER_NAME"
   echo ""
   
-done <<< "$SERVER_NAMES"
+done <<< "$SERVER_RECORDS"
 
 # Print summary
 print_timing $SCRIPT_START_TIME "Overall MCP server checks"

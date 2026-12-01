@@ -220,12 +220,14 @@ test_invalid_json_config() {
   local config_file="$tmpdir/config.json"
   
   # Create invalid JSON
-  echo "{ invalid json" > "$config_file"
+  echo '{ "Authorization": "do-not-log-this-value",' > "$config_file"
   
-  if ! bash "$SCRIPT_PATH" "$config_file" "http://localhost:8080" "test-key" 2>/dev/null; then
-    print_result "Script rejects invalid JSON" "PASS"
+  local output
+  if ! output=$(bash "$SCRIPT_PATH" "$config_file" "http://localhost:8080" "test-key" 2>&1) &&
+    [[ "$output" == *"invalid JSON"* && "$output" == *"sha256="* && "$output" != *"do-not-log-this-value"* ]]; then
+    print_result "Script rejects invalid JSON with a content-free diagnostic" "PASS"
   else
-    print_result "Script should reject invalid JSON" "FAIL"
+    print_result "Script should reject invalid JSON with a content-free diagnostic" "FAIL"
   fi
   
   rm -rf "$tmpdir"
@@ -952,6 +954,34 @@ EOF
   rm -rf "$tmpdir"
 }
 
+# Test 21: Node-compatible JSON still reaches the MCP connectivity probe.
+test_node_compatible_gateway_config() {
+  local tmpdir server_pid port output
+  tmpdir=$(mktemp -d)
+  if ! server_pid=$(start_and_validate_mock_server "$tmpdir/port" "$tmpdir/mock.log"); then
+    print_result "Mock MCP server failed to start (check $tmpdir/mock.log)" "FAIL"
+    rm -rf "$tmpdir"
+    return
+  fi
+  port=$(cat "$tmpdir/port")
+
+  # JSON.parse accepts this escaped surrogate in unused server metadata; jq 1.6 does not.
+  cat > "$tmpdir/config.json" <<EOF
+{"mcpServers":{"github":{"url":"http://127.0.0.1:${port}/mcp/github","description":"\ud800"}}}
+EOF
+
+  if output=$(bash "$SCRIPT_PATH" "$tmpdir/config.json" "http://127.0.0.1:${port}" "test-key" 2>&1) &&
+    [[ "$output" == *"github: connected"* ]]; then
+    print_result "Node-compatible config reaches the MCP connectivity probe" "PASS"
+  else
+    print_result "Node-compatible config should reach the MCP connectivity probe" "FAIL"
+  fi
+
+  kill "$server_pid" 2>/dev/null || true
+  wait "$server_pid" 2>/dev/null || true
+  rm -rf "$tmpdir"
+}
+
 # Run all tests
 echo "=== Testing check_mcp_servers.sh ==="
 echo "Script: $SCRIPT_PATH"
@@ -976,6 +1006,7 @@ test_deferred_enclave_with_healthy_required_server
 test_unclassified_enclave_server_is_fatal
 test_arbitrary_deferred_server_name_is_fatal
 test_github_uses_enclave_check_identity_when_configured
+test_node_compatible_gateway_config
 
 # Print summary
 echo ""
