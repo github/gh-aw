@@ -639,7 +639,7 @@ describe("OpenCode shared workflow harness", () => {
       });
       const result = await harness({
         env: { OPENCODE_MODEL: "copilot/auto", GH_AW_OPENCODE_MODELS: " fast , helper ", GH_AW_TMP_DIR: tmpDir },
-        modelSelector: { endpoint: "http://127.0.0.1:10002/select-model", method: "POST" },
+        modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl,
       });
       expect(result.process.exitCode).toBeUndefined();
@@ -693,7 +693,7 @@ describe("OpenCode shared workflow harness", () => {
 
       const explicit = await harness({
         env: { OPENCODE_MODEL: "copilot/auto?effort=high", GH_AW_TMP_DIR: tmpDir },
-        modelSelector: { endpoint: "http://127.0.0.1:10002/select-model", method: "POST" },
+        modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl: makeFetch({
           status: "selected",
           provider: "copilot",
@@ -715,7 +715,7 @@ describe("OpenCode shared workflow harness", () => {
 
       const omitted = await harness({
         env: { OPENCODE_MODEL: "copilot/auto", GH_AW_TMP_DIR: tmpDir },
-        modelSelector: { endpoint: "http://127.0.0.1:10002/select-model", method: "POST" },
+        modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl: makeFetch({
           status: "selected",
           provider: "copilot",
@@ -748,7 +748,7 @@ describe("OpenCode shared workflow harness", () => {
     const fetchImpl = vi.fn();
     const result = await harness({
       env,
-      modelSelector: { endpoint: "http://127.0.0.1:10002/select-model", method: "POST" },
+      modelSelector: { endpoint: "/select-model", method: "POST" },
       fetchImpl,
     });
     expect(result.process.exitCode).toBeUndefined();
@@ -767,7 +767,7 @@ describe("OpenCode shared workflow harness", () => {
       const fetchImpl = vi.fn(async () => ({ ok: true, status: 200, json: async () => payload }));
       const result = await harness({
         env: { OPENCODE_MODEL: "copilot/auto", GH_AW_TMP_DIR: tmpDir },
-        modelSelector: { endpoint: "http://127.0.0.1:10002/select-model", method: "POST" },
+        modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl,
       });
       expect(result.process.exitCode).toBe(1);
@@ -808,7 +808,7 @@ describe("OpenCode shared workflow harness", () => {
       const result = await harness({
         env: { OPENCODE_MODEL: "copilot/auto", GH_AW_MCP_CONFIG: "/mcp.json", GH_AW_TMP_DIR: tmpDir },
         mcp: { mcp: {} },
-        modelSelector: { endpoint: "http://127.0.0.1:10002/select-model", method: "POST" },
+        modelSelector: { endpoint: "/select-model", method: "POST" },
         fetchImpl,
       });
       expect(result.process.exitCode).toBe(1);
