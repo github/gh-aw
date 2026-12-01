@@ -153,10 +153,18 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
   threat-detection:
     report-as-issue: true
 `,
-			wantActionsRead:      true,
-			wantIssues:           "read",
-			wantPullRequestsRead: true,
-			wantDetection:        true,
+			wantActionsRead: true,
+			wantIssues:      "read",
+			wantDetection:   true,
+		},
+		{
+			name: "report-issues preserves absent issue and pull request permissions",
+			safeOutputsConfig: `
+  create-issue: false
+  report-issues: false
+`,
+			wantActionsRead: true,
+			wantDetection:   true,
 		},
 		{
 			name: "safe output issue writes remain separate",
@@ -167,10 +175,9 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
     private-key: ${{ secrets.APP_PRIVATE_KEY }}
   create-issue:
 `,
-			wantActionsRead:      true,
-			wantIssues:           "read",
-			wantPullRequestsRead: true,
-			wantDetection:        true,
+			wantActionsRead: true,
+			wantIssues:      "read",
+			wantDetection:   true,
 		},
 	}
 

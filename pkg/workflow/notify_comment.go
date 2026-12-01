@@ -318,10 +318,18 @@ func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permission
 		}
 		return
 	}
-	// Failure diagnostics inspect check annotations and PR lifecycle events even
-	// when creating a failure issue is disabled.
-	for _, scope := range []PermissionScope{PermissionIssues, PermissionPullRequests, PermissionChecks} {
-		if level, ok := permissions.Get(scope); !ok || level == PermissionNone || (scope == PermissionIssues && level == PermissionWrite) {
+	if level, ok := permissions.Get(PermissionIssues); ok && level == PermissionWrite {
+		permissions.Set(PermissionIssues, PermissionRead)
+	}
+	// The failure handler runs independently of issue reporting and checks timeout
+	// annotations. PR lifecycle checks run for PR events, including callers of
+	// reusable workflows.
+	scopes := []PermissionScope{PermissionChecks}
+	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "workflow_call") {
+		scopes = append(scopes, PermissionIssues, PermissionPullRequests)
+	}
+	for _, scope := range scopes {
+		if level, ok := permissions.Get(scope); !ok || level == PermissionNone {
 			permissions.Set(scope, PermissionRead)
 		}
 	}
