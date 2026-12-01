@@ -489,34 +489,34 @@ func TestCrushMCPAdapter(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
+type capturedCrushLaunch struct {
+	Args   []string `json:"args"`
+	Config struct {
+		Providers map[string]struct {
+			Type   string `json:"type"`
+			URL    string `json:"base_url"`
+			APIKey string `json:"api_key"`
+			Models []struct {
+				ID                     string   `json:"id"`
+				CanReason              bool     `json:"can_reason"`
+				ReasoningLevels        []string `json:"reasoning_levels"`
+				DefaultReasoningEffort string   `json:"default_reasoning_effort"`
+			} `json:"models"`
+		} `json:"providers"`
+		Models map[string]map[string]any `json:"models"`
+	} `json:"config"`
+}
+
+func readCapturedCrushLaunch(t *testing.T, directory string) capturedCrushLaunch {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(directory, "captured.json"))
+	require.NoError(t, err)
+	var captured capturedCrushLaunch
+	require.NoError(t, json.Unmarshal(content, &captured))
+	return captured
+}
+
 func TestCrushHarnessTierSelector(t *testing.T) {
-	type capturedCrushLaunch struct {
-		Args   []string `json:"args"`
-		Config struct {
-			Providers map[string]struct {
-				Type   string `json:"type"`
-				URL    string `json:"base_url"`
-				APIKey string `json:"api_key"`
-				Models []struct {
-					ID                     string   `json:"id"`
-					CanReason              bool     `json:"can_reason"`
-					ReasoningLevels        []string `json:"reasoning_levels"`
-					DefaultReasoningEffort string   `json:"default_reasoning_effort"`
-				} `json:"models"`
-			} `json:"providers"`
-			Models map[string]map[string]any `json:"models"`
-		} `json:"config"`
-	}
-
-	readCaptured := func(t *testing.T, directory string) capturedCrushLaunch {
-		t.Helper()
-		content, err := os.ReadFile(filepath.Join(directory, "captured.json"))
-		require.NoError(t, err)
-		var captured capturedCrushLaunch
-		require.NoError(t, json.Unmarshal(content, &captured))
-		return captured
-	}
-
 	t.Run("binds selected /chat/completions endpoint even for Responses-capable model ID and records aw_session.jsonl", func(t *testing.T) {
 		type selectorRequest struct {
 			method, path string
@@ -575,7 +575,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, request.body["supported_efforts"])
 		assert.Equal(t, "high", request.body["effort_override"])
 
-		captured := readCaptured(t, dir)
+		captured := readCapturedCrushLaunch(t, dir)
 		providerCfg := captured.Config.Providers["awf-proxy"]
 		// gpt-6.1-sol also exists on /responses, but the selected /chat/completions endpoint must win over model-name heuristics.
 		assert.Equal(t, "openai-compat", providerCfg.Type)
@@ -648,7 +648,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
 
-		captured := readCaptured(t, dir)
+		captured := readCapturedCrushLaunch(t, dir)
 		providerCfg := captured.Config.Providers["awf-proxy"]
 		assert.Equal(t, "openai-compat", providerCfg.Type)
 		require.Len(t, providerCfg.Models, 1)
@@ -754,4 +754,116 @@ func TestCrushTierSelectorCompilerIntegration(t *testing.T) {
 	compiler := NewCompiler()
 	artifactPaths := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
 	assert.Contains(t, artifactPaths, "/tmp/gh-aw/agent/model-resolution.json")
+}
+
+func TestCrushTaskRoutingCompileToLaunch(t *testing.T) {
+	definition, err := os.ReadFile("../../.github/workflows/shared/crush.md")
+	require.NoError(t, err)
+	const workflow = `---
+on: workflow_dispatch
+permissions:
+  contents: read
+  copilot-requests: write
+imports: [shared/crush.md]
+engine:
+  id: crush
+model: router
+`
+	compile := func(t *testing.T, source, extra string) defaultRoutingCompilation {
+		t.Helper()
+		return compileDefaultRoutingFiles(t, map[string]string{
+			"main.md":         workflow + extra + "---\nFix the failing test.\n",
+			"shared/crush.md": source,
+		})
+	}
+	compiled := compile(t, string(definition), "")
+	require.NoError(t, compiled.err)
+	proxy := agentAWFConfigFromLock(t, []byte(compiled.lock))["apiProxy"].(map[string]any)
+	routing := proxy["routing"].(map[string]any)
+	assert.Equal(t, []any{"/chat/completions"}, routing["endpoints"])
+	assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, routing["supportedEfforts"])
+	env := agentExecutionEnv(t, compiled.lock)
+	assert.Equal(t, "1", env["GH_AW_MODEL_ROUTING"])
+	assert.NotContains(t, env, "CRUSH_MODEL")
+
+	t.Run("rejects incompatible workflows", func(t *testing.T) {
+		legacy := strings.Replace(string(definition), "    capabilities:\n      task-model-routing: true\n", "", 1)
+		require.ErrorContains(t, compile(t, legacy, "").err, "routing-capable Crush definition")
+		require.ErrorContains(t, compile(t, string(definition), "env:\n  GH_AW_LLM_PROVIDER: openai\n").err, "requires GitHub Copilot inference")
+		require.ErrorContains(t, compile(t, string(definition), "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n").err, "AWF and an apiProxy image at v0.29.22 or newer")
+	})
+
+	for _, tc := range []struct {
+		name, endpoint, wantError string
+		effort                    any
+	}{
+		{name: "binds Chat rather than Responses for a GPT model", endpoint: "/chat/completions", effort: "high"},
+		{name: "omits effort when AWF leaves it unset", endpoint: "/chat/completions"},
+		{name: "rejects a Responses choice", endpoint: "/responses", wantError: "not supported by this engine"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var selectorCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				selectorCalls.Add(1)
+				http.Error(w, "unexpected request for a routed launch", http.StatusBadRequest)
+			}))
+			defer server.Close()
+			const model = "gpt-6.1-sol"
+			reflected, err := json.Marshal(map[string]any{
+				"ok": true, "reflectData": map[string]any{
+					"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
+					"endpoints": []any{map[string]any{
+						"provider": "copilot", "configured": true, "models_url": server.URL + "/v1/models",
+						"models": []string{model},
+					}},
+					"routing": map[string]any{"status": "selected", "selection": map[string]any{
+						"provider": "copilot", "model": "github-copilot/" + model,
+						"wire_model": model, "effort": tc.effort, "endpoint": tc.endpoint,
+					}},
+				},
+			})
+			require.NoError(t, err)
+			dir := t.TempDir()
+			cmd := crushHarnessCommand(t, dir,
+				"GH_AW_MODEL_ROUTING="+env["GH_AW_MODEL_ROUTING"],
+				"GH_AW_LLM_PROVIDER="+env["GH_AW_LLM_PROVIDER"],
+				"AWF_REFLECT_ENABLED="+env["AWF_REFLECT_ENABLED"],
+				"GH_AW_TMP_DIR="+dir, "CRUSH_TEST_REFLECT="+string(reflected),
+				"TEST_AWF_REFLECT_URL="+server.URL+"/reflect",
+			)
+			output, err := cmd.CombinedOutput()
+			require.Zero(t, selectorCalls.Load())
+			if tc.wantError != "" {
+				require.Error(t, err, "%s", output)
+				require.Contains(t, string(output), tc.wantError)
+				require.NoFileExists(t, filepath.Join(dir, "captured.json"))
+				return
+			}
+			require.NoError(t, err, "%s", output)
+
+			launch := readCapturedCrushLaunch(t, dir)
+			provider := launch.Config.Providers["awf-proxy"]
+			assert.Equal(t, "openai-compat", provider.Type)
+			assert.Equal(t, server.URL+"/v1", provider.URL)
+			require.Len(t, provider.Models, 1)
+			assert.Equal(t, model, provider.Models[0].ID)
+			assert.Equal(t, tc.effort != nil, provider.Models[0].CanReason)
+			wantArgs := []string{"run", "--quiet", "--verbose", "--model", "awf-proxy/" + model}
+			wantLarge := map[string]any{"provider": "awf-proxy", "model": model}
+			if effort, ok := tc.effort.(string); ok {
+				wantArgs = append(wantArgs, "--reasoning-effort", effort)
+				wantLarge["reasoning_effort"] = effort
+				assert.Equal(t, []string{effort}, provider.Models[0].ReasoningLevels)
+			}
+			assert.Equal(t, wantArgs, launch.Args)
+			assert.Equal(t, wantLarge, launch.Config.Models["large"])
+
+			outcomes := collectUnifiedSessionEventData(t, dir, "crush", "model_routing.outcome")
+			require.Len(t, outcomes, 1)
+			assert.Equal(t, "selected", outcomes[0]["status"])
+			assert.Equal(t, model, outcomes[0]["wireModel"])
+			assert.Equal(t, tc.endpoint, outcomes[0]["effectiveEndpoint"])
+			assert.Equal(t, tc.effort, outcomes[0]["appliedEffort"])
+		})
+	}
 }

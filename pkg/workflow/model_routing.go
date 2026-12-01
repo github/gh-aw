@@ -432,22 +432,35 @@ func matchesModelPolicy(model, qualifiedModel string, rules []string) bool {
 	return false
 }
 
+func declarativeTaskRoutingEngineName(engineID string) string {
+	switch engineID {
+	case "aider":
+		return "Aider"
+	case "crush":
+		return "Crush"
+	default:
+		return ""
+	}
+}
+
 func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}
 	routing := workflowData.EngineConfig.ModelRouting
 	engineName = strings.ToLower(engineName)
+	declarativeEngine := declarativeTaskRoutingEngineName(engineName)
 	switch engineName {
 	case "copilot", "claude", "codex", "pi":
-	case "aider":
+	default:
+		if declarativeEngine == "" {
+			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider and Crush definitions", "Choose a supported engine, or remove model routing.")
+		}
 		def := workflowData.engineDefinition
 		if routing.requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
-			return NewValidationError("model", routing.requested, "Aider task-level routing requires an explicit router model and a routing-capable Aider definition",
-				"Import an updated shared/aider.md definition and use model: router, or choose a non-routed model such as copilot/auto.")
+			return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeEngine, declarativeEngine),
+				fmt.Sprintf("Import an updated shared/%s.md definition and use model: router, or choose a non-routed model such as copilot/auto.", engineName))
 		}
-	default:
-		return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider definitions", "Choose a supported engine, or remove model routing.")
 	}
 	if !isFirewallEnabled(workflowData) {
 		return NewValidationError("engine.model-routing", "", "task-level model routing requires the AWF firewall", "Enable the AWF firewall for this workflow.")
@@ -459,8 +472,8 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	if err := validateModelRoutingProviderTarget(workflowData, engineName); err != nil {
 		return err
 	}
-	if engineName == "aider" && !apiProxySupportsRoutingEfforts(workflowData) {
-		return NewValidationError("model", routing.requested, fmt.Sprintf("Aider task-level routing requires AWF and an apiProxy image at %s or newer", constants.AWFRoutingSupportedEffortsMinVersion),
+	if declarativeEngine != "" && !apiProxySupportsRoutingEfforts(workflowData) {
+		return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeEngine, constants.AWFRoutingSupportedEffortsMinVersion),
 			"Use matching AWF and apiProxy pins that support both routing endpoints and reasoning efforts, or choose a non-routed model.")
 	}
 	if routing.requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModels(workflowData) {
