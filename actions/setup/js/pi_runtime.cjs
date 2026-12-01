@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { execFileSync } = require("node:child_process");
+const { canonicalProviderName } = require("./provider_names.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
@@ -174,7 +175,9 @@ async function loadPiSDK() {
 
 /** @param {string} provider @returns {string} */
 function nativePiProvider(provider) {
-  return { copilot: "github-copilot", github: "github-copilot", codex: "openai", gemini: "google" }[provider] || provider || "github-copilot";
+  const canonical = canonicalProviderName(provider);
+  if (!canonical) return "github-copilot";
+  return { copilot: "github-copilot", gemini: "google" }[canonical] || canonical;
 }
 
 /** @param {Record<string, any>} config */
