@@ -1,4 +1,13 @@
-# Agent Performance Analyzer - Latest Run (2026-11-30)
+# Agent Performance Analyzer - Latest Run (2026-12-01)
+
+## 2026-12-01 run (noop)
+- Data basis: `metrics/latest.json` (2026-12-01T03:05Z) is partial. Logs hit a 60s deadline after 12 batches (237 run attempts over 5.58h, oldest 11-30T21:30Z). The API fallback is rate limited (retry-after 22m56s). Engagement and quality are unavailable. Scores use executed-run success from this partial window only. No output sampling.
+- Snapshot ranking (executed >= 3): pr-code-quality-reviewer 24/25 (96.0%); test-quality-sentinel 25/25; ponytail-reviewer 22/23 (95.7%); pr-sous-chef 19/20 (95.0%); mattpocock-skills-reviewer 22/24 (91.7%); issue-monster 16/16; design-decision-gate 3/3; auto-triage-issues 7/10 (70.0%); pr-specification-reviewer 20/28 (71.4%); auditor 3/5 (60.0%); ai-moderator 1/4 (25.0%); smoke-work-queue-worker 0/3. Insufficient data (executed < 3): visual-regression-checker 0/2.
+- Snapshot artifact, not regression: pr-specification-reviewer 71% here vs 144/159 (90.6%) in the 11-29 API window. The partial window undercounts.
+- Resource outliers (partial tokens): ponytail-reviewer 6.86M tokens over 23 runs (about 298k per run). auto-triage-issues 1.79M over 10 runs (about 179k per run). Single runs above 2.7M: lint-monster and daily-awf-spec-compiler-surfacing.
+- Root-cause check (re-verified with issue_read on 12-01): #82697 (smoke worker), #82595 and #82554 (auto-triage), #82082 and #82377 are closed not_planned about 24h after creation. This matches the `expires: 1d` auto-close, so closure is not a fix. #82671 (VRC) is open. #81203 and #82710 (Auditor) are both open and duplicate each other.
+- Behavior patterns (labels from profile data only): auditor `repetition` (two open trackers for one failure: #81203, #82710). auto-triage-issues `repetition` (two trackers within 24h, #82554 and #82595, both expired). No other labels.
+- Decision: noop. The weekly discussion is due 2026-12-06. No new issue: the expiry policy is already a pending maintainer decision in shared-alerts, and Auditor tracker consolidation is owned by Workflow Health.
 
 ## 2026-11-30 run (noop)
 - Data basis: `metrics/latest.json` (2026-11-30T03:18Z) is partial: logs hit a 60s deadline at batch 26 (497 runs), and quality, engagement and safe-output fields are null. Scores use executed-run success rate only. No output sampling. Lifecycle snapshot partial (checkpoint 2026-11-24, deferred 2923), so it is not mixed into run counts.
