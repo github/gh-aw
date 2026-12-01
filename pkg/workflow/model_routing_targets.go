@@ -43,9 +43,6 @@ func validateModelRoutingProviderTarget(data *WorkflowData, engineName string) e
 			fmt.Sprintf("task-level model routing for the %s engine runs only on GitHub Copilot or the engine's native %q provider, but the %s engine resolves to the %q provider; AWF native routing does not cross providers", engineName, native, engineName, provider),
 			fmt.Sprintf("Set engine.model-provider: %s (native, with %s) or github, or remove engine.model-routing.", native, modelRoutingNativeTargets[native].keyName))
 	}
-	if engineName == "aider" {
-		return validateAiderModelRoutingTarget(data)
-	}
 	if !hasNative {
 		return nil
 	}
@@ -66,7 +63,7 @@ func validateModelRoutingProviderTarget(data *WorkflowData, engineName string) e
 	return nil
 }
 
-func validateAiderModelRoutingTarget(data *WorkflowData) error {
+func validateAiderModelRoutingTarget(data *WorkflowData, workflowEnv map[string]any) error {
 	const providerEnv = "GH_AW_LLM_PROVIDER"
 	agent := getAgentConfig(data)
 	effectiveEnv := func(key string) (string, bool) {
@@ -75,8 +72,13 @@ func validateAiderModelRoutingTarget(data *WorkflowData) error {
 				return value, true
 			}
 		}
-		value, ok := data.EngineConfig.Env[key]
-		return value, ok
+		if value, ok := data.EngineConfig.Env[key]; ok {
+			return value, true
+		}
+		if value := workflowEnv[key]; value != nil {
+			return fmt.Sprint(value), true
+		}
+		return "", false
 	}
 	if override, present := effectiveEnv(providerEnv); present && override != string(LLMProviderGitHub) {
 		return NewValidationError(providerEnv, override, "Aider task-level routing requires GitHub Copilot inference",
