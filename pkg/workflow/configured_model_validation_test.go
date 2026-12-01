@@ -231,18 +231,20 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 	shadowedAuto := BuiltinModelAliases()
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 	for _, tt := range []struct {
-		name        string
-		engine      string
-		model       string
-		aliases     map[string][]string
-		catalogOff  bool
-		wantWarning bool
+		name            string
+		engine          string
+		model           string
+		aliases         map[string][]string
+		catalogOff      bool
+		firewallVersion string
+		wantWarning     bool
 	}{
 		{name: "gemini small", engine: "gemini", model: "small", wantWarning: true},
 		{name: "gemini google/small", engine: "gemini", model: "google/small?effort=high", wantWarning: true},
 		{name: "aider opus", engine: "aider", model: "opus", wantWarning: true},
 		{name: "aider copilot/auto opted in", engine: "aider", model: "copilot/auto"},
 		{name: "aider copilot/auto?effort=high opted in", engine: "aider", model: "copilot/auto?effort=high"},
+		{name: "aider copilot/auto older AWF", engine: "aider", model: "copilot/auto", firewallVersion: "v0.29.21", wantWarning: true},
 		{name: "aider openai/auto not opted in", engine: "aider", model: "openai/auto", wantWarning: true},
 		{name: "aider shadowed models.auto", engine: "aider", model: "copilot/auto", aliases: shadowedAuto, wantWarning: true},
 		{name: "aider copilot/auto catalog off", engine: "aider", model: "copilot/auto", catalogOff: true, wantWarning: true},
@@ -266,10 +268,15 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 			if aliases == nil {
 				aliases = builtins
 			}
+			var network *NetworkPermissions
+			if tt.firewallVersion != "" {
+				network = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.firewallVersion}}
+			}
 			compiler.warnEngineCannotResolveModelAlias(&WorkflowData{
-				Model:         tt.model,
-				EngineConfig:  &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
-				ModelMappings: aliases,
+				Model:              tt.model,
+				EngineConfig:       &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
+				NetworkPermissions: network,
+				ModelMappings:      aliases,
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)

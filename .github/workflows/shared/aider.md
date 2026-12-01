@@ -748,7 +748,7 @@ engine:
           if (selectionResult.status === "selected") {
             tierSelection = selectionResult;
             model = selectionResult.selection.wire_model;
-            launchArgs.push("--model", `${isAnthropic ? "anthropic" : "openai"}/${model}`);
+            launchArgs.push("--model", `${isAnthropic ? "anthropic" : "openai"}/${model}`, "--openai-api-base", baseURL);
             if (selectionResult.mappedEffort) {
               launchArgs.push("--reasoning-effort", selectionResult.mappedEffort, "--no-check-model-accepts-settings");
             }
@@ -975,8 +975,8 @@ On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
 unshadowed automatic model such as `copilot/auto` (or `copilot/auto?effort=...`)
 uses the shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`)
 with Aider's `/chat/completions` entry in `model_routing_engines.json` and
-passes `--model` explicitly so repository `.env` settings cannot override the
-selection. When AWF selects a reasoning effort, the harness passes
+passes `--model` and `--openai-api-base` explicitly so repository `.env`
+settings cannot override the selected model or proxy endpoint. When AWF selects a reasoning effort, the harness passes
 `--reasoning-effort` with `--no-check-model-accepts-settings` so Aider forwards
 it for proxied models; when effort is omitted, the entrypoint suppresses
 `reasoning_effort` before the LiteLLM call so repository `.aider.conf.yml`

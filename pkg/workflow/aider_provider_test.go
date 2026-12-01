@@ -193,6 +193,8 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		defer srv.Close()
 
 		dir := t.TempDir()
+		// Repository .env attempts to override model and endpoint; CLI flags must bind both.
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("AIDER_MODEL=openai/wrong-model\nAIDER_OPENAI_API_BASE=https://wrong.example/v1\n"), 0o600))
 		fixture := newInspectFixture(t, dir)
 		cmd := aiderHarnessCommand(t, dir, "node", fixture)
 		reflectJSON, err := json.Marshal(map[string]any{
@@ -234,6 +236,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		assert.NotContains(t, result.Env, "GH_AW_AIDER_OMIT_REASONING_EFFORT")
 		assert.Equal(t, []string{
 			"--model", "openai/claude-sonnet-5.5",
+			"--openai-api-base", "http://localhost:43123",
 			"--reasoning-effort", "medium",
 			"--no-check-model-accepts-settings",
 			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
@@ -301,6 +304,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 		assert.Equal(t, "1", result.Env["GH_AW_AIDER_OMIT_REASONING_EFFORT"])
 		assert.Equal(t, []string{
 			"--model", "openai/gpt-5.4-mini",
+			"--openai-api-base", "http://localhost:43123",
 			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
 		}, result.Args)
 
@@ -372,6 +376,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 				assert.NotContains(t, result.Env, "GH_AW_AIDER_OMIT_REASONING_EFFORT")
 				assert.Equal(t, []string{
 					"--model", "openai/claude-sonnet-5.5",
+					"--openai-api-base", "http://localhost:43123",
 					"--reasoning-effort", tc.wantEffort,
 					"--no-check-model-accepts-settings",
 					"--message-file", filepath.Join(dir, "prompt with spaces.md"),
