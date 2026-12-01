@@ -477,9 +477,7 @@ MCP_CHECK_START=$(date +%s%3N)
 if [ -f "${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.cjs" ]; then
   echo "Running MCP server checks..."
   if ! "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.cjs" \
-    /tmp/gh-aw/mcp-config/gateway-output.json \
-    "http://localhost:${MCP_GATEWAY_PORT}" \
-    "${MCP_GATEWAY_AGENT_ID}"; then
+    /tmp/gh-aw/mcp-config/gateway-output.json; then
     echo "ERROR: MCP server checks failed - no servers could be connected"
     echo "Gateway process will be terminated"
     kill $GATEWAY_PID 2>/dev/null || true

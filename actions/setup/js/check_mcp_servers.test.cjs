@@ -13,8 +13,9 @@ const SCRIPT_PATH = path.join(__dirname, "check_mcp_servers.cjs");
 /**
  * Mock MCP gateway: /github succeeds; /datadog rejects initialize with HTTP 403.
  * @param {string} [expectedGithubAuth]
+ * @param {number} [listenPort]
  */
-async function startMockServer(expectedGithubAuth = "") {
+async function startMockServer(expectedGithubAuth = "", listenPort = 0) {
   const requests = [];
   const server = http.createServer((req, res) => {
     let raw = "";
@@ -27,6 +28,10 @@ async function startMockServer(expectedGithubAuth = "") {
         data = {};
       }
       requests.push({ url: req.url, method: data.method, headers: req.headers });
+      if (req.url.endsWith("/redirect")) {
+        res.writeHead(302, { Location: "/mcp/github" });
+        return res.end();
+      }
       const send = (code, payload, sessionId) => {
         res.writeHead(code, { "Content-Type": "application/json", ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}) });
         res.end(JSON.stringify(payload));
@@ -52,7 +57,7 @@ async function startMockServer(expectedGithubAuth = "") {
       send(404, { error: "not found" });
     });
   });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => server.once("error", reject).listen(listenPort, "127.0.0.1", resolve));
   const { port } = /** @type {import("net").AddressInfo} */ server.address();
   return { server, port, requests, url: name => `http://127.0.0.1:${port}/mcp/${name}` };
 }
@@ -80,7 +85,7 @@ describe("check_mcp_servers.cjs", () => {
   };
 
   const run = (configPath, env = {}, extra = {}) =>
-    checkMcpServers([configPath, "http://127.0.0.1:8080", "test-key"], {
+    checkMcpServers([configPath], {
       env,
       log: line => lines.push(line),
       logError: line => lines.push(line),
@@ -90,8 +95,8 @@ describe("check_mcp_servers.cjs", () => {
 
   const output = () => lines.join("\n");
 
-  it("requires exactly three arguments", async () => {
-    for (const args of [[], ["config.json"], ["config.json", "http://localhost:8080"]]) {
+  it("requires exactly one argument", async () => {
+    for (const args of [[], ["config.json", "http://localhost:8080"]]) {
       expect(await checkMcpServers(args, { log: () => {}, logError: () => {} })).toBe(1);
     }
   });
@@ -120,12 +125,22 @@ describe("check_mcp_servers.cjs", () => {
   });
 
   it("fails when no servers can connect", async () => {
-    const fetchImpl = async () => {
-      throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
-    };
     const file = writeConfig({ mcpServers: { github: { type: "http", url: "http://127.0.0.1:1/mcp/github" } } });
-    expect(await run(file, {}, { fetchImpl })).toBe(1);
+    expect(await run(file)).toBe(1);
     expect(output()).toContain("github: failed to connect (required)");
+  });
+
+  it("uses progressive timeouts and delays for failed probes", async () => {
+    const timeouts = [];
+    const delays = [];
+    const postImpl = async (url, headers, payload, timeout) => {
+      timeouts.push(timeout);
+      return { status: "000", headers: null, body: "" };
+    };
+    const file = writeConfig({ mcpServers: { github: { url: "http://127.0.0.1:1/mcp/github" } } });
+    expect(await run(file, {}, { postImpl, sleep: async ms => delays.push(ms) })).toBe(1);
+    expect(timeouts).toEqual([10, 20, 30]);
+    expect(delays).toEqual([2000, 4000]);
   });
 
   it("fails when only stdio servers are configured", async () => {
@@ -142,6 +157,21 @@ describe("check_mcp_servers.cjs", () => {
     expect(mock.requests.map(r => r.method)).toEqual(["ping", "initialize", "tools/list"]);
     expect(mock.requests.every(r => r.headers.authorization === "test-key")).toBe(true);
     expect(output()).toContain("github: connected");
+  });
+
+  it("probes a gateway on a browser-forbidden port", async () => {
+    mock = await startMockServer("test-key", 6000);
+    const file = writeConfig({ mcpServers: { github: { url: mock.url("github"), headers: { Authorization: "test-key" } } } });
+    expect(await run(file)).toBe(0);
+    expect(mock.requests.map(r => r.method)).toEqual(["ping", "initialize", "tools/list"]);
+  });
+
+  it("does not follow redirects or send credentials to their target", async () => {
+    mock = await startMockServer();
+    const file = writeConfig({ mcpServers: { github: { url: mock.url("redirect"), headers: { Authorization: "test-key" } } } });
+    expect(await run(file)).toBe(1);
+    expect(mock.requests.map(r => r.url)).toEqual(["/mcp/redirect", "/mcp/redirect", "/mcp/redirect"]);
+    expect(output()).toContain('Last error: "Ping failed: HTTP 302"');
   });
 
   it("treats a JSON-RPC error from tools/list as a failure", async () => {
@@ -169,7 +199,18 @@ describe("check_mcp_servers.cjs", () => {
     mock = await startMockServer();
     const file = writeConfig({ mcpServers: { datadog: { required: false, url: mock.url("datadog") } } });
     expect(await run(file)).toBe(1);
-    expect(output()).toContain("optional server");
+    expect(lines).toContain("Succeeded: 0, Failed: 1, Skipped: 0, Deferred: 0");
+  });
+
+  it("fails for a required null server even when another server connects", async () => {
+    mock = await startMockServer();
+    const file = writeConfig({ mcpServers: { broken: null, github: { url: mock.url("github") } } });
+    expect(await run(file)).toBe(1);
+    expect(lines).toContain("ERROR: 1 required server(s) failed connectivity check");
+    expect(lines).toContain("Succeeded: 1, Failed: 1, Skipped: 0, Deferred: 0");
+    lines = [];
+    expect(await run(file, { GH_AW_MCP_OPTIONAL_SERVERS: "broken" })).toBe(0);
+    expect(output()).toContain("1 optional server(s) failed");
   });
 
   it("honors GH_AW_MCP_OPTIONAL_SERVERS only for listed servers", async () => {
@@ -183,12 +224,12 @@ describe("check_mcp_servers.cjs", () => {
 
   it("defers the awf-enclave server without probing it", async () => {
     let calls = 0;
-    const fetchImpl = async () => {
+    const postImpl = async () => {
       calls++;
-      return new Response("{}", { status: 503 });
+      return { status: "503", headers: null, body: "{}" };
     };
     const file = writeConfig({ mcpServers: { "awf-enclave": { url: "http://127.0.0.1:8080/mcp/awf-enclave" } } });
-    expect(await run(file, { GH_AW_MCP_DEFERRED_SERVERS: "awf-enclave" }, { fetchImpl })).toBe(0);
+    expect(await run(file, { GH_AW_MCP_DEFERRED_SERVERS: "awf-enclave" }, { postImpl })).toBe(0);
     expect(calls).toBe(0);
     expect(output()).toContain("awf-enclave: deferred until its AWF-owned backend starts");
   });
@@ -204,12 +245,12 @@ describe("check_mcp_servers.cjs", () => {
     ["github", { GH_AW_MCP_DEFERRED_SERVERS: "github" }],
   ])("probes %s when it is not a compiler-owned deferral", async (name, env) => {
     let calls = 0;
-    const fetchImpl = async () => {
+    const postImpl = async () => {
       calls++;
-      return new Response("{}", { status: 503 });
+      return { status: "503", headers: null, body: "{}" };
     };
     const file = writeConfig({ mcpServers: { [name]: { url: `http://127.0.0.1:8080/mcp/${name}` } } });
-    expect(await run(file, env, { fetchImpl })).toBe(1);
+    expect(await run(file, env, { postImpl })).toBe(1);
     expect(calls).toBeGreaterThan(0);
     expect(output()).toContain("failed to connect (required)");
   });
@@ -230,7 +271,7 @@ describe("check_mcp_servers.cjs", () => {
 
   it("runs as a CLI and sets the exit code", () => {
     const file = writeConfig({ mcpServers: {} });
-    const ok = spawnSync(process.execPath, [SCRIPT_PATH, file, "http://127.0.0.1:8080", "test-key"], { encoding: "utf8" });
+    const ok = spawnSync(process.execPath, [SCRIPT_PATH, file], { encoding: "utf8" });
     expect(ok.status).toBe(0);
     expect(ok.stderr).toContain("No MCP servers configured");
     const usage = spawnSync(process.execPath, [SCRIPT_PATH], { encoding: "utf8" });

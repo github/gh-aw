@@ -15,7 +15,7 @@
  * Mcp-Session-Id); tools/list confirms the backend container is truly ready (must be forwarded
  * by the gateway, unlike ping which may be handled at the proxy layer).
  *
- * Usage: node check_mcp_servers.cjs GATEWAY_CONFIG_PATH GATEWAY_URL GATEWAY_AGENT_ID
+ * Usage: node check_mcp_servers.cjs GATEWAY_CONFIG_PATH
  *
  * Optional environment variables:
  * - GH_AW_MCP_OPTIONAL_SERVERS: comma-separated names of non-critical servers. The gateway output
@@ -33,6 +33,8 @@ require("./shim.cjs");
 
 const fs = require("fs");
 const { createHash } = require("crypto");
+const http = require("http");
+const https = require("https");
 
 const MAX_RETRIES = 3;
 const DEFERRABLE_SERVER = "awf-enclave";
@@ -45,7 +47,7 @@ const TOOLS_LIST_PAYLOAD = '{"jsonrpc":"2.0","id":3,"method":"tools/list"}';
  * @property {NodeJS.ProcessEnv} [env]
  * @property {(line: string) => void} [log]
  * @property {(line: string) => void} [logError]
- * @property {typeof fetch} [fetchImpl]
+ * @property {typeof postJSON} [postImpl]
  * @property {(ms: number) => Promise<void>} [sleep]
  */
 
@@ -103,23 +105,38 @@ function describeConnectionError(err) {
 
 /**
  * Sends one JSON-RPC request. Network failures resolve with status "000".
- * @param {typeof fetch} fetchImpl
  * @param {string} url
  * @param {Record<string, string>} headers
  * @param {string} payload
  * @param {number} timeoutSeconds
- * @returns {Promise<{ status: string, headers: Headers | null, body: string, error?: unknown }>}
+ * @returns {Promise<{ status: string, headers: import("http").IncomingHttpHeaders | null, body: string, error?: unknown }>}
  */
-async function postJSON(fetchImpl, url, headers, payload, timeoutSeconds) {
+async function postJSON(url, headers, payload, timeoutSeconds) {
   try {
-    const response = await fetchImpl(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: payload,
-      signal: AbortSignal.timeout(timeoutSeconds * 1000),
+    const target = new URL(url);
+    if (target.protocol !== "http:" && target.protocol !== "https:") throw new Error("Unsupported protocol");
+    const transport = target.protocol === "https:" ? https : http;
+    return await new Promise((resolve, reject) => {
+      const request = transport.request(
+        target,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          signal: AbortSignal.timeout(timeoutSeconds * 1000),
+        },
+        response => {
+          let body = "";
+          response.setEncoding("utf8");
+          response.on("data", chunk => {
+            body += chunk;
+          });
+          response.on("error", reject);
+          response.on("end", () => resolve({ status: String(response.statusCode), headers: response.headers, body }));
+        }
+      );
+      request.on("error", reject);
+      request.end(payload);
     });
-    const body = await response.text();
-    return { status: String(response.status), headers: response.headers, body };
   } catch (error) {
     return { status: "000", headers: null, body: "", error };
   }
@@ -129,12 +146,12 @@ async function postJSON(fetchImpl, url, headers, payload, timeoutSeconds) {
  * Runs ping → initialize → tools/list against one server with retries.
  * @param {string} url
  * @param {string} authorization
- * @param {typeof fetch} fetchImpl
+ * @param {typeof postJSON} postImpl
  * @param {(ms: number) => Promise<void>} sleep
  * @param {(line: string) => void} log
  * @returns {Promise<{ success: boolean, lastError: string }>}
  */
-async function probeServer(url, authorization, fetchImpl, sleep, log) {
+async function probeServer(url, authorization, postImpl, sleep, log) {
   let lastError = "";
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const timeout = 10 + attempt * 10;
@@ -149,20 +166,20 @@ async function probeServer(url, authorization, fetchImpl, sleep, log) {
     /** @type {Record<string, string>} */
     const headers = authorization ? { Authorization: authorization } : {};
 
-    const ping = await postJSON(fetchImpl, url, headers, PING_PAYLOAD, timeout);
+    const ping = await postImpl(url, headers, PING_PAYLOAD, timeout);
     if (ping.status !== "200") {
       lastError = `Ping failed: HTTP ${ping.status}`;
       continue;
     }
 
-    const init = await postJSON(fetchImpl, url, headers, INIT_PAYLOAD, timeout);
+    const init = await postImpl(url, headers, INIT_PAYLOAD, timeout);
     if (init.status !== "200") {
       lastError = `Initialize failed: HTTP ${init.status}`;
       continue;
     }
-    const sessionId = init.headers?.get("mcp-session-id") || "";
+    const sessionId = init.headers?.["mcp-session-id"] || "";
 
-    const tools = await postJSON(fetchImpl, url, sessionId ? { ...headers, "Mcp-Session-Id": sessionId } : headers, TOOLS_LIST_PAYLOAD, timeout);
+    const tools = await postImpl(url, sessionId ? { ...headers, "Mcp-Session-Id": Array.isArray(sessionId) ? sessionId[0] : sessionId } : headers, TOOLS_LIST_PAYLOAD, timeout);
     if (tools.status === "200") {
       /** @type {any} */
       let rpcError = null;
@@ -187,7 +204,7 @@ async function probeServer(url, authorization, fetchImpl, sleep, log) {
 }
 
 /**
- * @param {string[]} args - GATEWAY_CONFIG_PATH GATEWAY_URL GATEWAY_AGENT_ID
+ * @param {string[]} args - GATEWAY_CONFIG_PATH
  * @param {CheckOptions} [options]
  * @returns {Promise<number>} process exit code
  */
@@ -195,12 +212,12 @@ async function checkMcpServers(args, options = {}) {
   const env = options.env || process.env;
   const log = options.log || (line => core.info(line));
   const logError = options.logError || (line => core.error(line));
-  const fetchImpl = options.fetchImpl || fetch;
+  const postImpl = options.postImpl || postJSON;
   const sleep = options.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const printTiming = (/** @type {number} */ start, /** @type {string} */ label) => log(`⏱️  TIMING: ${label} took ${Date.now() - start}ms`);
 
-  if (args.length !== 3) {
-    logError("Usage: check_mcp_servers.cjs GATEWAY_CONFIG_PATH GATEWAY_URL GATEWAY_AGENT_ID");
+  if (args.length !== 1) {
+    logError("Usage: check_mcp_servers.cjs GATEWAY_CONFIG_PATH");
     return 1;
   }
   const [configPath] = args;
@@ -252,10 +269,14 @@ async function checkMcpServers(args, options = {}) {
   for (const name of names) {
     const serverStart = Date.now();
     const server = servers[name];
+    // Servers are required by default; `required: false` or GH_AW_MCP_OPTIONAL_SERVERS
+    // degrades failures to warnings.
+    const required = server?.required !== false && !optionalServers.has(name);
 
     if (server === null) {
       log(`⚠ ${name}: configuration is null`);
       failed++;
+      if (required) requiredFailed++;
       continue;
     }
 
@@ -264,10 +285,6 @@ async function checkMcpServers(args, options = {}) {
       deferred++;
       continue;
     }
-
-    // Servers are required by default; `required: false` or GH_AW_MCP_OPTIONAL_SERVERS
-    // degrades failures to warnings.
-    const required = server?.required !== false && !optionalServers.has(name);
 
     const url = typeof server?.url === "string" ? server.url : "";
     if (!url || url === "null") {
@@ -281,7 +298,7 @@ async function checkMcpServers(args, options = {}) {
       authorization = env.GH_AW_MCP_GITHUB_CHECK_AGENT_ID;
     }
 
-    const result = await probeServer(url, authorization, fetchImpl, sleep, log);
+    const result = await probeServer(url, authorization, postImpl, sleep, log);
     if (result.success) {
       log(`✓ ${name}: connected`);
       succeeded++;
