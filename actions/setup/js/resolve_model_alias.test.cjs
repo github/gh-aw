@@ -582,3 +582,102 @@ describe("alias wildcards and automatic selection eligibility", () => {
     expect(resolveConfiguredModel({ configuredModel: "auto", aliasMap: ALIAS_MAP, reflectData: reflect(routingModels) }).modelId).toBe("gpt-6-luna-decisions");
   });
 });
+
+describe("authored default alias ('')", () => {
+  const defaultAliasMap = { ...ALIAS_MAP, "": ["sonnet", "gpt-5"] };
+  const reflect = (models, extra = {}) => ({
+    models_fetch_complete: true,
+    endpoints: [{ configured: true, provider: "copilot", models, ...extra }],
+  });
+
+  it("resolves an empty model through aliasMap[''] with provider scoping and eligibility filtering", () => {
+    const reflectData = reflect(["gpt-5.3-codex", "gpt-5.6-luna-utility"], {
+      routing_models: [
+        { model_id: "gpt-5.3-codex", automatic_selection_eligible: true },
+        { model_id: "gpt-5.6-luna-utility", automatic_selection_eligible: false },
+      ],
+    });
+    expect(resolveConfiguredModel({ configuredModel: "", aliasMap: defaultAliasMap, reflectData, provider: "github" })).toEqual({
+      configuredModel: "",
+      resolvedModel: "gpt-5.3-codex",
+      modelId: "gpt-5.3-codex",
+      provider: "copilot",
+      alias: true,
+      status: "resolved",
+    });
+    expect(resolveConfiguredModel({ configuredModel: "", aliasMap: { "": ["copilot/claude-sonnet-5?effort=high"] }, reflectData: reflect(["claude-sonnet-5"]), provider: "github" })).toMatchObject({
+      resolvedModel: "claude-sonnet-5?effort=high",
+      modelId: "claude-sonnet-5?effort=high",
+      alias: true,
+      status: "resolved",
+    });
+  });
+
+  it("throws catalog_unavailable or model_unavailable when aliasMap[''] cannot resolve", () => {
+    expect(() => resolveConfiguredModel({ configuredModel: "", aliasMap: defaultAliasMap, reflectData: null, provider: "github" })).toThrow(
+      expect.objectContaining({ reason: "catalog_unavailable", configuredModel: "", provider: "copilot" })
+    );
+    expect(() => resolveConfiguredModel({ configuredModel: "", aliasMap: defaultAliasMap, reflectData: reflect(["claude-haiku-4.5"]), provider: "github" })).toThrow(
+      expect.objectContaining({ reason: "model_unavailable", configuredModel: "", provider: "copilot" })
+    );
+    expect(() =>
+      resolveConfiguredModel({
+        configuredModel: "",
+        aliasMap: { "": ["copilot/sonnet", "anthropic/sonnet"], sonnet: ["copilot/*sonnet*", "anthropic/*sonnet*"] },
+        reflectData: {
+          endpoints: [
+            { configured: true, provider: "copilot", models: ["gpt-4o"] },
+            { configured: true, provider: "anthropic", models: null },
+          ],
+        },
+      })
+    ).toThrow(expect.objectContaining({ reason: "catalog_unavailable", configuredModel: "" }));
+  });
+
+  it("treats empty model as exact without a non-empty default alias and ignores malformed empty-key inputs", () => {
+    const reflectData = reflect(["claude-sonnet-5"]);
+    expect(resolveConfiguredModel({ configuredModel: "", aliasMap: ALIAS_MAP, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
+    expect(resolveConfiguredModel({ configuredModel: "", aliasMap: { "": [] }, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
+    expect(resolveConfiguredModel({ configuredModel: "", aliasMap: { "": ["", "   ", "?effort=high"] }, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
+    expect(resolveConfiguredModel({ configuredModel: " ", aliasMap: defaultAliasMap, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
+    expect(resolveConfiguredModel({ configuredModel: "copilot/", aliasMap: defaultAliasMap, reflectData })).toMatchObject({ resolvedModel: "copilot/", alias: false, status: "exact" });
+    expect(resolveConfiguredModel({ configuredModel: "?effort=high", aliasMap: defaultAliasMap, reflectData })).toMatchObject({ resolvedModel: "?effort=high", alias: false, status: "exact" });
+  });
+
+  it("skips empty entries in alias lists without invoking aliasMap[''] or logging a cycle", () => {
+    const logs = [];
+    const aliasMap = { "": ["", "copilot/gpt-4o"], custom: ["", "copilot/claude-haiku-4.5"] };
+    expect(resolveModelAlias("", aliasMap, ["copilot/gpt-4o"], { logger: msg => logs.push(msg) })).toBe("copilot/gpt-4o");
+    expect(resolveModelAlias("custom", aliasMap, ["copilot/gpt-4o", "copilot/claude-haiku-4.5"], { logger: msg => logs.push(msg) })).toBe("copilot/claude-haiku-4.5");
+    expect(logs).toEqual([]);
+  });
+
+  it("refreshes /reflect once in resolveEngineModel for an authored default alias and preserves model_unavailable", async () => {
+    const refreshed = reflect(["claude-sonnet-5"]);
+    const resolved = await resolveEngineModel({
+      engine: "pi",
+      configuredModel: "",
+      provider: "github",
+      aliasMap: defaultAliasMap,
+      reflectData: null,
+      refetchReflectData: async () => refreshed,
+      env: { AWF_REFLECT_ENABLED: "1" },
+      record: false,
+      normalize: result => result.modelId,
+    });
+    expect(resolved).toMatchObject({ engineModel: "claude-sonnet-5", status: "resolved", reflectData: refreshed });
+
+    await expect(
+      resolveEngineModel({
+        engine: "pi",
+        configuredModel: "",
+        provider: "github",
+        aliasMap: defaultAliasMap,
+        reflectData: reflect(["claude-haiku-4.5"]),
+        refetchReflectData: async () => null,
+        env: { AWF_REFLECT_ENABLED: "1" },
+        record: false,
+      })
+    ).rejects.toMatchObject({ reason: "model_unavailable", configuredModel: "" });
+  });
+});
