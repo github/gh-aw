@@ -423,18 +423,21 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
     if (canUseAWFMainModelSelector(reflectData, env)) {
       const aliasMap = loadModelAliasMap({ reflectData, env });
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
+      const isDetection = isDetectionPhase(env.GH_AW_PHASE);
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetection });
       if (autoMatch) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
         }
         const selectorProvider = copilotProvider ? "copilot" : provider;
         const envEffortOverride = (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
-        const effortOverride = options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
+        const omitEffortOnly = !isDetection && !options.cliEffort && envEffortOverride.toLowerCase() === "unset";
+        const effortOverride = omitEffortOnly ? null : options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
         const selected = await selectModelFromAWF({
           engine: "claude",
           provider: selectorProvider,
           effortOverride,
+          supportedEfforts: omitEffortOnly ? [] : undefined,
           configuredModel: effectiveModel,
           reflectData,
           env,
