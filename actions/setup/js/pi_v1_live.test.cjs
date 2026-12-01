@@ -291,6 +291,22 @@ function piLaunchInputs(lock) {
   return { env, model, order };
 }
 
+// Launch inputs from smoke-pi.lock.yml at 9f97b00e2a7cf95f9328233b8a19ce387e936ccf.
+const legacyPiLaunch = {
+  env: {
+    AWF_REFLECT_ENABLED: "1",
+    GH_AW_PHASE: "agent",
+    GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}',
+    GH_AW_PI_MODEL: "copilot/auto",
+    GH_AW_PI_NATIVE_PROVIDER: "github-copilot",
+    GH_AW_PI_GATEWAY_SECRET_ENV: "COPILOT_GITHUB_TOKEN",
+    GH_AW_PI_GATEWAY_FALLBACK_PORT: "10002",
+    GH_AW_LLM_PROVIDER: "github",
+  },
+  model: "aw-gateway/${GH_AW_PI_MODEL#*/}",
+  order: ["/pi_runtime.cjs", "/pi_models_json.cjs"],
+};
+
 async function compilePiLock(dir, version) {
   const workflows = path.join(dir, ".github/workflows");
   fs.mkdirSync(workflows, { recursive: true });
@@ -332,8 +348,7 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-lock-launch-"));
       const { server, baseUrl, requests, requestPaths } = await startPiFixtureServer(endpoint === "/responses" ? "openai-responses" : "openai-completions");
       try {
-        const lock = version ? await compilePiLock(dir, version) : (await exec("git", ["show", "9f97b00e2a7cf95f9328233b8a19ce387e936ccf:.github/workflows/smoke-pi.lock.yml"], { cwd: import.meta.dirname })).stdout;
-        const { env, model, order } = piLaunchInputs(lock);
+        const { env, model, order } = version ? piLaunchInputs(await compilePiLock(dir, version)) : legacyPiLaunch;
         const fixtureEnv = {
           ...env,
           PATH: process.env.PATH,
@@ -351,7 +366,7 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
         const selection = { status: "selected", provider: "copilot", wire_model: "gpt-5.4", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" };
         const reflectData = {
           models_fetch_complete: true,
-          endpoints: [{ provider: "copilot", configured: true, base_url: baseUrl, models: [selection.wire_model] }],
+          endpoints: [{ provider: "copilot", configured: true, models_url: `${baseUrl}/models`, models: [selection.wire_model] }],
           ...(selector ? { model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] } } : {}),
         };
         const fetchSelectModel = vi.fn(async () => new Response(JSON.stringify(selection)));
@@ -362,7 +377,9 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
 
         const { stdout: launchModel } = await exec("bash", ["-c", `printf '%s' "${model.replace("/tmp/gh-aw/pi-model", "$GH_AW_PI_MODEL_FILE")}"`], { env: fixtureEnv });
         expect(launchModel).toBe(`aw-gateway/${expectedModel}`);
-        const { stdout } = await exec(cli, ["--print", "--mode", "json", "--no-session", "--no-approve", "--model", launchModel, "Say hello."], { cwd: dir, env: fixtureEnv, timeout: 12000 });
+        const execution = exec(cli, ["--print", "--mode", "json", "--no-session", "--no-approve", "--model", launchModel, "Say hello."], { cwd: dir, env: fixtureEnv, timeout: 12000 });
+        execution.child.stdin.end();
+        const { stdout } = await execution;
         expect(stdout).toContain("Fixture complete");
         expect(requestPaths).toEqual([endpoint]);
         expect(requests[0].model).toBe(expectedModel);
