@@ -46,6 +46,7 @@ Baseline rule implementation and test-file locations are maintained in [spec §7
 | CTR-037 | T-CTR-052 |
 | CTR-038 | T-CTR-053 |
 | CTR-039 | T-CTR-054 |
+| CTR-040 | T-CTR-055 |
 
 Note: `CTR-025`–`CTR-030` map to `T-CTR-039` and `T-CTR-041`–`T-CTR-045` because `T-CTR-024` through `T-CTR-038` and `T-CTR-040` were already allocated to Section 6 false-positive and optimizer protocol norms. The shared `T-CTR-*` sequence is intentionally non-sequential with respect to `CTR-*` rule IDs.
 

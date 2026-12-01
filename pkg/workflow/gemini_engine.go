@@ -176,13 +176,18 @@ func (e *GeminiEngine) GetAgentManifestPathPrefixes() []string {
 // GetPreBundleSteps returns a step that moves Gemini CLI error reports from /tmp/ into
 // /tmp/gh-aw/ before the unified artifact upload. This keeps all artifact paths under
 // /tmp/gh-aw/ so that actions/upload-artifact computes the correct least-common-ancestor
-// path and downstream jobs find files at the expected locations.
+// path and downstream jobs find files at the expected locations. Both directories are
+// agent-writable, so only regular files are moved and planted symlinks are never followed.
 func (e *GeminiEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubActionStep {
 	return []GitHubActionStep{
 		{
 			"      - name: Move Gemini error files to artifact directory",
 			"        if: always()",
-			"        run: mv /tmp/gemini-client-error-*.json /tmp/gh-aw/ 2>/dev/null || true",
+			"        run: |",
+			"          for file in /tmp/gemini-client-error-*.json; do",
+			"            [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue",
+			"            bash \"" + safeCopyScriptPath + "\" file \"$file\" \"/tmp/gh-aw/${file##*/}\" && rm -f -- \"$file\" || true",
+			"          done",
 		},
 	}
 }

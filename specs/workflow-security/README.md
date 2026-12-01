@@ -49,6 +49,7 @@ sandboxed agent principal, even when GitHub Actions runs both in the same job.
 | Issue relationships | [`IssueRelationshipAuthorization.tla`](IssueRelationshipAuthorization.tla) | Resolved repository authorization before reads, writes, or per-item mention lookups; fixed/triggering parents, staged isolation, and deferred revalidation. |
 | Bundle Git operations | [`SafeOutputGit.tla`](SafeOutputGit.tla) | Explicit prerequisite recovery, offline optional discovery, bounded comparison/history work, credential roles, and separate size/protection provenance. |
 | Host-side MCP compilation | [`MCPCompile.tla`](MCPCompile.tla) | Startup write capability, actor authorization, early option rejection, filesystem isolation, cached-only imports, repository-root cache selection, validation, and write-enabled emission. |
+| Post-agent host copies | [`HostArtifactCopy.tla`](HostArtifactCopy.tla) | Planted leaf, parent, and source links in agent-writable trees; no-follow copy, fail-closed refusal, `actions`-excluding consolidation, the secret-bearing trusted module load, and privacy-preserving copy diagnostics (CTR-040). |
 | Cooperative activation admission | [`ActivationAdmission.tla`](ActivationAdmission.tla) | Optional endpoint, activation/conclusion OIDC capabilities, verified identity, retry/outage classification, independently resolved runtime allowances, privacy, and caller-owned trace correlation. |
 | Admission conclusion delivery | [`AdmissionConclusion.tla`](AdmissionConclusion.tla) | Artifact-first compact delivery, hard payload bounds, upload-bound artifact references, full-artifact preservation, fresh OIDC, stable retries, outcome-preserving warnings, and durable deduplicated acceptance. |
 
@@ -762,6 +763,37 @@ real-binary snapshots of file inventory, bytes, modes, and modification times,
 isolated temporary-directory include tests, fake-Docker regressions, and the
 implementation and unit-test mapping in compiler threat §7.3.
 
+## Post-agent host copies
+
+[`HostArtifactCopy.tla`](HostArtifactCopy.tla) models compiler threat
+[CTR-040](../compiler-threat-detection-spec.md#515-host-copy-link-following-ctr-040).
+The agent shares `/tmp`, `/tmp/gh-aw`, and `HOME` with the runner host and exits
+before post-agent host steps run. `Plant` lets it choose any combination of a
+destination leaf (absent, regular, or a link to `${RUNNER_TEMP}/gh-aw/actions`),
+a destination parent (directory or link), a session source (regular, a link to
+a host-only file, or a special file), an agent-chosen name that embeds a workflow
+command, and an `actions/` entry in a consolidated artifact tree. `Copy` is one
+`safe_copy.sh` decision, `Consolidate` is the no-clobber merge into
+`${RUNNER_TEMP}/gh-aw` that excludes `actions`, and `Load` is the next host step that
+`require()`s `redact_secrets.cjs` with GitHub and engine tokens in its environment.
+
+| Invariants | Boundary |
+|---|---|
+| `TrustedModuleIntegrity`, `TrustedHostLoad` | No host write through a planted leaf or parent link, a fallback raw copy, or unguarded consolidation reaches the action directory, so the secret-bearing step loads only setup-action bytes. |
+| `HostSecretConfinement` | Symlinked and special sources are skipped, so the host never copies a file the agent cannot read into an artifact. |
+| `RefusalStatus`, `DiagnosedRefusal` | Every refusal exits with the refused status and emits an error with its stable reason code. |
+| `PrivacyPreservingLogs`, `NoLogInjection` | Diagnostics never reveal link targets or contents, and agent-chosen names cannot inject workflow commands. |
+
+`check.py` runs the secure baseline, nine single-guard negative controls (leaf,
+parent, and source link following; fallback copy; unguarded consolidation; a
+successful exit after refusal; a silent refusal; a logged link target; and an
+unsanitized name), and four reachability witnesses (a copied artifact, a refusal,
+a trusted load, and an excluded `actions` entry), so blanket refusal cannot satisfy the
+model vacuously. The model abstracts bytes, path resolution depth, staging, and
+rename atomicity. It does not model sources swapped while an agent is still
+running, pre-agent copies, or jobs that do not share the agent filesystem. Concrete
+evidence is the local filesystem regressions listed in compiler threat §7.19.
+
 ## Run the machine
 
 Use Java 21, Python 3 (standard library only), the repository's Go toolchain,
@@ -811,6 +843,8 @@ witnesses cover authenticated push, temporary host credentials, and a blocking
 cleanup failure. The additional runtime-checkout model exhausts both job kinds
 and verifies the controls and witnesses described above. The MCP compilation
 model adds its secure baseline, nineteen negative controls, and seven witnesses.
+The host artifact copy model adds its secure baseline, nine negative controls,
+and four witnesses.
 
 Counterexamples include the full textual trace in `TLC.log`, normalized `trace.json`, and
 `events.txt`. `CompiledWorkflow` negative controls also generate `source.md` and

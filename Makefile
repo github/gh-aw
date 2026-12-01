@@ -20,7 +20,9 @@ DOCKER_PLATFORMS=linux/amd64,linux/arm64
 BASE_REF ?= origin/main
 # Use the runtime's locked Prettier version from every working directory.
 PRETTIER := $(abspath actions/setup/js/node_modules/.bin/prettier)
-JS_IMPACTED_TEST_EXCLUDES=--exclude '**/*.integration.test.cjs' --exclude '**/frontmatter_hash_github_api.test.cjs'
+JS_IMPACTED_TEST_MAX_SECONDS ?= 120
+JS_IMPACTED_TEST_MIN_PROBABILITY ?= 0.02
+JS_IMPACTED_TEST_CACHE_DIR ?=
 CI_WORKFLOW_FILE ?= ci.yml
 CI_COVERAGE_ARTIFACT_PATTERN ?= ci-integration-coverage-*
 CI_COVERAGE_DIR ?= /tmp/gh-aw-ci-coverage
@@ -120,9 +122,12 @@ test-unit-slow:
 	go test -v -parallel=4 -timeout=10m -run="$$pattern" ./... -short
 
 # Run concurrency-heavy package tests with the Go race detector
+RACE_TEST_PACKAGES ?= ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow
+
 .PHONY: test-race
 test-race:
-	go test -race -count=1 -short -parallel=4 -timeout=30m ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow
+	go test -race -count=1 -short -parallel=4 -timeout=30m \
+		-run="$${RACE_TEST_RUN:-}" -skip="$${RACE_TEST_SKIP:-}" $(RACE_TEST_PACKAGES)
 
 # Test impacted Go unit tests first for faster feedback (target budget: ~30s)
 .PHONY: test-unit
@@ -350,25 +355,19 @@ test-impacted-js: build-js test-workflow-tool-contracts
 	CHANGED_ESLINT_FACTORY_FILES=$$(printf '%s\n' "$$CHANGED_JS_FILES" | grep '^eslint-factory/' || true); \
 	ROOT=$$(pwd); \
 	if [ -n "$$CHANGED_SETUP_JS_FILES" ]; then \
-		RUN_ALL_SETUP_TESTS=0; \
 		set --; \
 		OLD_IFS=$$IFS; IFS=$$(printf '\n_'); IFS=$${IFS%_}; set -f; \
 		for file in $$CHANGED_SETUP_JS_FILES; do \
 			case "$$file" in \
 				*.integration.test.cjs|*/frontmatter_hash_github_api.test.cjs|*/git_simulator_memory_helpers.test.cjs) \
-					if [ ! -f "$$file" ]; then RUN_ALL_SETUP_TESTS=1; fi ;; \
-				*.test.js|*.test.cjs) \
-					if [ -f "$$file" ]; then set -- "$$@" "$${file#actions/setup/js/}"; else RUN_ALL_SETUP_TESTS=1; fi ;; \
-				*) RUN_ALL_SETUP_TESTS=1 ;; \
+					if [ ! -f "$$file" ]; then set -- "$$@" "$$file"; fi ;; \
+				*) set -- "$$@" "$$file" ;; \
 			esac; \
 		done; \
 		IFS=$$OLD_IFS; set +f; \
-		if [ "$$RUN_ALL_SETUP_TESTS" = 1 ]; then \
-			echo "Running all setup JavaScript unit tests (source changes or deletions)."; \
-			(cd "$$ROOT/actions/setup/js" && npm run test:js -- --no-file-parallelism $(JS_IMPACTED_TEST_EXCLUDES)); \
-		elif [ "$$#" -gt 0 ]; then \
-			echo "Running changed setup JavaScript unit tests."; \
-			(cd "$$ROOT/actions/setup/js" && npm run test:js -- --no-file-parallelism $(JS_IMPACTED_TEST_EXCLUDES) "$$@"); \
+		if [ "$$#" -gt 0 ]; then \
+			echo "Running impacted setup JavaScript unit tests in statistical priority order within $(JS_IMPACTED_TEST_MAX_SECONDS)s."; \
+			(cd "$$ROOT/actions/setup/js" && npm run test:js-impacted -- --max-seconds $(JS_IMPACTED_TEST_MAX_SECONDS) --min-probability $(JS_IMPACTED_TEST_MIN_PROBABILITY) $(if $(JS_IMPACTED_TEST_CACHE_DIR),--cache-dir '$(JS_IMPACTED_TEST_CACHE_DIR)') -- "$$@"); \
 		else \
 			echo "Only excluded setup tests changed; skipping setup unit tests."; \
 		fi; \
@@ -1616,7 +1615,7 @@ help:
 	@echo "  check-agent-local-settings - Reject tracked Claude Code local permission settings"
 	@echo "  test-agent-local-settings - Test local settings secret-leak prevention"
 	@echo "  test-js          - Run JavaScript tests"
-	@echo "  test-impacted-js - Run impacted JavaScript unit tests for current branch changes"
+	@echo "  test-impacted-js - Run impacted JavaScript unit tests, statistically prioritized within JS_IMPACTED_TEST_MAX_SECONDS (120)"
 	@echo "  test-impacted-go - Run impacted Go unit tests for current branch changes"
 	@echo "  test-impacted    - Run impacted JavaScript and Go unit tests for current branch changes"
 	@echo "  test-scripts     - Run Bash script tests (check-stale-lock-files, check-workflow-drift)"
