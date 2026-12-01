@@ -258,7 +258,12 @@ fs.writeFileSync(process.env.TEST_OUTPUT, JSON.stringify({
 	basePath: process.env.OPENAI_BASE_PATH,
 	root: process.env.GOOSE_PATH_ROOT,
 	keyring: process.env.GOOSE_DISABLE_KEYRING,
-	env: process.env,
+	env: {
+		GOOSE_THINKING_EFFORT: process.env.GOOSE_THINKING_EFFORT,
+		CLAUDE_THINKING_TYPE: process.env.CLAUDE_THINKING_TYPE,
+		CLAUDE_THINKING_ENABLED: process.env.CLAUDE_THINKING_ENABLED,
+		GEMINI3_THINKING_LEVEL: process.env.GEMINI3_THINKING_LEVEL
+	},
 	config: JSON.parse(fs.readFileSync(configPath, "utf8")),
 	mode: fs.statSync(configPath).mode & 0o777
 }));
