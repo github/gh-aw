@@ -604,7 +604,7 @@ process.exit(1);`);
       const { result, calls, outcome } = runRoutedHarness("high", "{", { routing: { status: "failed", failure_code: "no_route" } });
       expect(result.status).toBe(1);
       expect(calls).toHaveLength(0);
-      expect(outcome).toMatchObject({ status: "rejected", failure_code: "no_route", detail: "AWF model routing is failed (no_route)" });
+      expect(outcome).toMatchObject({ status: "failed", failure_code: "no_route", detail: "AWF model routing is failed (no_route)" });
     });
 
     describe("native OpenAI routing", () => {
