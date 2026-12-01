@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
@@ -64,6 +64,42 @@ test("release checkout is credential-free while tag publishing retains git authe
     assert.ok(pushTagJob, "Missing push_tag job");
     assert.match(pushTagJob, /persist-credentials: true/);
     assert.match(pushTagJob, /git push origin "\$RELEASE_TAG"/);
+  }
+});
+
+test("release verifies the exact synced tag and reports API failures", () => {
+  const lock = fs.readFileSync(path.join(root, ".github/workflows/release.lock.yml"), "utf8");
+  for (const source of [release, lock]) {
+    const section = source.split("- name: Verify tag exists in gh-aw-actions\n")[1]?.split(/\n      - name:/)[0];
+    assert.ok(section, "Missing tag verification step");
+    const match = section.match(/^(\s*)run: \|\n((?:\1  .*\n|\n)+)/m);
+    assert.ok(match, "Missing tag verification script");
+    const body = match[2].replace(new RegExp(`^${match[1]}  `, "gm"), "");
+    for (const fail of [false, true]) {
+      const result = spawnSync(
+        "bash",
+        [
+          "-e",
+          "-c",
+          `
+        gh() {
+          [[ "$1" == api && "$2" == "repos/github/gh-aw-actions/git/ref/tags/v1.4.3" && "$3" == --jq && "$4" == .ref ]] || return 2
+          if [[ "$FAIL" == true ]]; then echo "API failure" >&2; return 1; fi
+          echo refs/tags/v1.4.3
+        }
+        ${body}
+      `,
+        ],
+        { encoding: "utf8", env: { ...process.env, RELEASE_TAG: "v1.4.3", FAIL: String(fail) }, timeout: 5000 }
+      );
+      assert.equal(result.status, fail ? 1 : 0, result.stderr);
+      if (fail) {
+        assert.match(result.stderr, /API failure/);
+        assert.match(result.stdout, /Could not verify tag/);
+      } else {
+        assert.match(result.stdout, /Tag v1\.4\.3 exists/);
+      }
+    }
   }
 });
 

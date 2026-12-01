@@ -604,10 +604,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "Verifying tag $RELEASE_TAG exists in github/gh-aw-actions..."
-          if gh api "repos/github/gh-aw-actions/git/refs/tags/$RELEASE_TAG" --jq '.ref' > /dev/null 2>&1; then
+          if gh api "repos/github/gh-aw-actions/git/ref/tags/$RELEASE_TAG" --jq '.ref' > /dev/null; then
             echo "✓ Tag $RELEASE_TAG exists in github/gh-aw-actions"
           else
-            echo "Error: Tag $RELEASE_TAG not found in github/gh-aw-actions after sync"
+            echo "Error: Could not verify tag $RELEASE_TAG in github/gh-aw-actions after sync"
             exit 1
           fi
 
