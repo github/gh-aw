@@ -965,7 +965,8 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
+					ExplicitlyDefined: true,
+					Firewall:          &FirewallConfig{Enabled: true},
 				},
 			},
 		}
@@ -974,6 +975,32 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.Contains(t, jsonStr, `"allowDomains":[]`)
+	})
+
+	t.Run("synthetic network policies do not emit an empty allowlist", func(t *testing.T) {
+		for name, network := range map[string]*NetworkPermissions{
+			"absent":        nil,
+			"empty":         {},
+			"firewall only": {Firewall: &FirewallConfig{Enabled: true}},
+			"blocked only":  {Blocked: []string{"blocked.example.com"}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
+					EngineName: "copilot",
+					WorkflowData: &WorkflowData{
+						EngineConfig:       &EngineConfig{ID: "copilot"},
+						NetworkPermissions: network,
+					},
+				})
+				require.NoError(t, err)
+				assert.NotContains(t, jsonStr, `"allowDomains"`)
+				if network != nil && len(network.Blocked) > 0 {
+					assert.Contains(t, jsonStr, `"blockDomains":["blocked.example.com"]`)
+				} else {
+					assert.NotContains(t, jsonStr, `"network"`)
+				}
+			})
+		}
 	})
 
 	t.Run("output is compact valid JSON (no pretty-print indentation)", func(t *testing.T) {

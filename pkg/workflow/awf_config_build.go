@@ -68,7 +68,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Network section ──────────────────────────────────────────────────────
-	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.NetworkPermissions != nil) {
+	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.NetworkPermissions != nil && config.WorkflowData.NetworkPermissions.ExplicitlyDefined) {
 		allowList := splitDomainList(config.AllowedDomains)
 		// AWF's domain validator rejects the IPv6 loopback literal.
 		allowList = slices.DeleteFunc(allowList, func(domain string) bool {

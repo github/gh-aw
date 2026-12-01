@@ -61,6 +61,39 @@ Use the example tool.
 	}
 }
 
+func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		tool   map[string]any
+		domain string
+	}{
+		{"HTTP", map[string]any{"type": "http", "url": "https://mcp.example.com:8443/mcp"}, "mcp.example.com"},
+		{"implicit HTTP", map[string]any{"url": "https://mcp.example.com/mcp"}, "mcp.example.com"},
+		{"remote GitHub", map[string]any{"type": "remote"}, constants.GitHubCopilotMCPDomain},
+		{"legacy remote GitHub", map[string]any{"mode": "remote"}, constants.GitHubCopilotMCPDomain},
+		{"stdio", map[string]any{"type": "stdio", "url": "https://mcp.example.com/mcp"}, ""},
+		{"empty URL", map[string]any{"type": "http", "url": ""}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			data := &WorkflowData{
+				EngineConfig:       &EngineConfig{ID: "copilot"},
+				NetworkPermissions: &NetworkPermissions{ExplicitlyDefined: true},
+				Tools:              map[string]any{"github": tt.tool},
+			}
+			for range 2 {
+				domains, err := compiler.computeAllowedDomainsForSanitization(data)
+				require.NoError(t, err)
+				assert.Equal(t, tt.domain, domains)
+				assert.Empty(t, data.CachedAllowedDomainsStr)
+				firewall, err := compiler.computeAllowedDomainsForFirewall(data)
+				require.NoError(t, err)
+				assert.Empty(t, firewall, "sanitization must not widen agent egress")
+			}
+		})
+	}
+}
+
 // TestExtractDomainFromURL tests domain extraction from various URL formats
 func TestExtractDomainFromURL(t *testing.T) {
 	tests := []struct {

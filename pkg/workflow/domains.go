@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
@@ -487,6 +488,29 @@ func matchesDomain(domain, pattern string) bool {
 	return false
 }
 
+// extractHTTPMCPDomains extracts gateway hostnames for link sanitization, not agent egress.
+func extractHTTPMCPDomains(tools map[string]any) []string {
+	var domains []string
+	for name, tool := range tools {
+		config, ok := tool.(map[string]any)
+		if !ok {
+			continue
+		}
+		if name == "github" && getGitHubType(config) == GitHubMCPModeRemote {
+			domains = append(domains, constants.GitHubCopilotMCPDomain)
+			continue
+		}
+		mcpType, hasType := config["type"].(string)
+		mcpURL, hasURL := config["url"].(string)
+		if hasURL && (!hasType || mcpType == "http") {
+			if domain := stringutil.ExtractDomainFromURL(mcpURL); domain != "" {
+				domains = append(domains, domain)
+			}
+		}
+	}
+	return domains
+}
+
 // extractPlaywrightDomains returns Playwright domains when Playwright tool is configured
 // Returns a slice of domain names required for Playwright browser downloads
 // These domains are needed when Playwright CLI installs browser binaries.
@@ -785,7 +809,7 @@ func mergeAllowedDomainList(domainsStr string, extraDomains ...string) string {
 	return strings.Join(sliceutil.SortedKeys(domainMap), ",")
 }
 
-// computeAllowedDomainsForSanitization also permits proxy upstream links in agent output,
+// computeAllowedDomainsForSanitization also permits gateway and proxy upstream links,
 // without adding those upstreams to the cached agent firewall policy.
 func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (string, error) {
 	base, err := c.computeAllowedDomainsForFirewall(data)
@@ -796,6 +820,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	if err != nil {
 		return "", err
 	}
+	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools)...)
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
