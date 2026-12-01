@@ -54,6 +54,7 @@ func TestNewDeployCommand_RegistersCoreFlags(t *testing.T) {
 		"no-stop-after",
 		"stop-after",
 		"no-security-scanner",
+		"gh-aw-ref",
 		"cool-down",
 	}
 
@@ -67,6 +68,34 @@ func TestNewDeployCommand_RegistersCoreFlags(t *testing.T) {
 	repoFlag := cmd.Flags().Lookup("repo")
 	require.NotNil(t, repoFlag, "expected --repo flag to be registered")
 	assert.Contains(t, repoFlag.Usage, "Required unless --org is provided")
+}
+
+func TestDeployGhAwRef(t *testing.T) {
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cmd := NewDeployCommand(validateEngineStub)
+	require.NoError(t, cmd.Flags().Set("gh-aw-ref", sha))
+	opts, _, err := parseDeployCommandOptions(cmd, []string{"workflow"}, validateEngineStub)
+	require.NoError(t, err)
+	require.Equal(t, sha, opts.GhAwRef)
+
+	dir := t.TempDir()
+	require.NoError(t, initTestGitRepo(dir))
+	workflowDir := filepath.Join(dir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workflowDir, "pinned.md"), []byte(`---
+on: workflow_dispatch
+permissions:
+  contents: read
+---
+
+# Pinned workflow
+`), 0o644))
+	t.Chdir(dir)
+	opts.WorkflowDir = ".github/workflows"
+	require.NoError(t, runDeployCompilePass(context.Background(), opts))
+	lock, err := os.ReadFile(filepath.Join(workflowDir, "pinned.lock.yml"))
+	require.NoError(t, err)
+	require.Contains(t, string(lock), "github/gh-aw/actions/setup@"+sha)
 }
 
 func TestNewDeployCommand_CoolDownFlagUsageMatchesUpdate(t *testing.T) {

@@ -23,8 +23,8 @@ const defaultWorkQueueMaxAttempts = 3
 func NewWorkCommand() *cobra.Command {
 	var root *cobra.Command
 	root = &cobra.Command{
-		Use: "work-queue", Aliases: []string{"work"}, Short: "Inspect and operate the Git-backed priority-FIFO work queue",
-		Long: "Inspect and operate the Git-backed work queue (protocol v4).\n\n" +
+		Use: "work-queue", Aliases: []string{"work"}, Short: "Experimental: inspect and operate the Git-backed priority-FIFO work queue",
+		Long: "Experimental: inspect and operate the Git-backed work queue (protocol v4).\n\n" +
 			"Dispatchers claim and launch Work; workers bind and finish their own Claims;\n" +
 			"agentics-maintenance releases dispatches whose runs ended. Operator commands\n" +
 			"publish as the administrator of the target repository: cancel-work, release,\n" +

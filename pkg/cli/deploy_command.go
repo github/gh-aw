@@ -115,6 +115,7 @@ func registerDeployFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("no-stop-after", false, "Remove any stop-after field from the workflow")
 	cmd.Flags().String("stop-after", "", "Override stop-after value in the workflow (e.g., '+48h', '2025-12-31 23:59:59')")
 	addSecurityScannerFlag(cmd)
+	cmd.Flags().String("gh-aw-ref", "", "Pin compiled workflows to a branch, tag, or commit SHA of github/gh-aw; branch and tag names are resolved to an immutable full SHA")
 	cmd.Flags().String("cool-down", defaultDeployCooldown, coolDownFlagUsage)
 	cmd.Flags().String("org", "", "Deploy workflows across repositories in an organization")
 	cmd.Flags().StringSlice("repos", nil, "Limit --org mode to repositories matching one or more glob patterns")
@@ -183,6 +184,12 @@ func parseDeployCommandOptions(cmd *cobra.Command, workflows []string, validateE
 		return AddOptions{}, 0, fmt.Errorf("invalid --cool-down value: %w", err)
 	}
 
+	ghAwRef, _ := cmd.Flags().GetString("gh-aw-ref")
+	resolvedGhAwRef, err := resolveAddGhAwRef(cmd.Context(), ghAwRef)
+	if err != nil {
+		return AddOptions{}, 0, err
+	}
+
 	return AddOptions{
 		Verbose:                verbose,
 		EngineOverride:         engineOverride,
@@ -196,6 +203,7 @@ func parseDeployCommandOptions(cmd *cobra.Command, workflows []string, validateE
 		NoStopAfter:            noStopAfter,
 		StopAfter:              stopAfter,
 		DisableSecurityScanner: disableSecurityScanner,
+		GhAwRef:                resolvedGhAwRef,
 	}, coolDown, nil
 }
 
@@ -271,6 +279,7 @@ func runDeployCompilePass(ctx context.Context, addOpts AddOptions) error {
 		EngineOverride: addOpts.EngineOverride,
 		WorkflowDir:    addOpts.WorkflowDir,
 		Purge:          true,
+		ActionTag:      addOpts.GhAwRef,
 	}
 	if _, err := CompileWorkflows(ctx, compileConfig); err != nil {
 		return fmt.Errorf("failed to compile workflows with purge: %w", err)

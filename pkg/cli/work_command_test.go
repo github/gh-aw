@@ -24,6 +24,8 @@ func (f workAPIRoundTripper) RoundTrip(request *http.Request) (*http.Response, e
 
 func TestWorkCommandClosedOperatorSurfaces(t *testing.T) {
 	command := NewWorkCommand()
+	require.Contains(t, command.Short, "Experimental:")
+	require.Contains(t, command.Long, "Experimental:")
 	names := []string{}
 	for _, subcommand := range command.Commands() {
 		names = append(names, subcommand.Name())
