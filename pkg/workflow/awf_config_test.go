@@ -958,7 +958,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		assert.Contains(t, jsonStr, `"imageTag"`, "should include imageTag in container section")
 	})
 
-	t.Run("empty allowed domains produces no network section", func(t *testing.T) {
+	t.Run("configured network without allowed domains produces an empty allowlist", func(t *testing.T) {
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "",
@@ -973,7 +973,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 
-		assert.NotContains(t, jsonStr, `"network"`, "should not include network section when no domains")
+		assert.Contains(t, jsonStr, `"allowDomains":[]`)
 	})
 
 	t.Run("output is compact valid JSON (no pretty-print indentation)", func(t *testing.T) {
