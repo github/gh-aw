@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -200,7 +201,8 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 				require.Empty(t, output, "the CLI fixture must not run")
 				return
 			}
-			if exitError, ok := err.(*exec.ExitError); ok {
+			var exitError *exec.ExitError
+			if errors.As(err, &exitError) {
 				t.Fatalf("Aider harness exited: %s", exitError.Stderr)
 			}
 			require.NoError(t, err)

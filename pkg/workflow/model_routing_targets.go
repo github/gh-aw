@@ -9,6 +9,8 @@ package workflow
 import (
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // modelRoutingNativeTarget describes the native endpoint used by native routing and
@@ -42,22 +44,7 @@ func validateModelRoutingProviderTarget(data *WorkflowData, engineName string) e
 			fmt.Sprintf("Set engine.model-provider: %s (native, with %s) or github, or remove engine.model-routing.", native, modelRoutingNativeTargets[native].keyName))
 	}
 	if engineName == "aider" {
-		const providerEnv = "GH_AW_LLM_PROVIDER"
-		agent := getAgentConfig(data)
-		override, present := data.EngineConfig.Env[providerEnv]
-		if agent != nil {
-			if value, ok := agent.Env[providerEnv]; ok {
-				override, present = value, true
-			}
-		}
-		if present && override != string(LLMProviderGitHub) {
-			return NewValidationError(providerEnv, override, "Aider task-level routing requires GitHub Copilot inference",
-				"Remove the provider environment override or choose a non-routed Aider model.")
-		}
-		if isCopilotCustomConfig(data) || (agent != nil && agent.Targets["copilot"] != nil) {
-			return NewValidationError("model", data.EngineConfig.ModelRouting.requested, "Aider task-level routing does not support custom Copilot inference targets",
-				"Remove the custom target or choose a non-routed Aider model.")
-		}
+		return validateAiderModelRoutingTarget(data)
 	}
 	if !hasNative {
 		return nil
@@ -75,6 +62,31 @@ func validateModelRoutingProviderTarget(data *WorkflowData, engineName string) e
 		return NewValidationError(source, value,
 			fmt.Sprintf("task-level model routing on the native %q provider requires its native HTTPS endpoint (https://%s), but %s sets a custom target; AWF native routing does not support custom targets, BYOK gateways, or Azure OpenAI", native, target.host, source),
 			fmt.Sprintf("Remove %s so the %s engine uses https://%s, use GitHub Copilot inference (engine.model-provider: github), or remove engine.model-routing.", source, engineName, target.host))
+	}
+	return nil
+}
+
+func validateAiderModelRoutingTarget(data *WorkflowData) error {
+	const providerEnv = "GH_AW_LLM_PROVIDER"
+	agent := getAgentConfig(data)
+	effectiveEnv := func(key string) (string, bool) {
+		if agent != nil {
+			if value, ok := agent.Env[key]; ok {
+				return value, true
+			}
+		}
+		value, ok := data.EngineConfig.Env[key]
+		return value, ok
+	}
+	if override, present := effectiveEnv(providerEnv); present && override != string(LLMProviderGitHub) {
+		return NewValidationError(providerEnv, override, "Aider task-level routing requires GitHub Copilot inference",
+			"Remove the provider environment override or choose a non-routed Aider model.")
+	}
+	target, _ := effectiveEnv("COPILOT_API_TARGET")
+	providerURL, _ := effectiveEnv(constants.CopilotProviderBaseURL)
+	if isCopilotCustomConfig(data) || strings.TrimSpace(target) != "" || strings.TrimSpace(providerURL) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
+		return NewValidationError("model", data.EngineConfig.ModelRouting.requested, "Aider task-level routing does not support custom Copilot inference targets",
+			"Remove the custom target or choose a non-routed Aider model.")
 	}
 	return nil
 }

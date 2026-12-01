@@ -377,6 +377,8 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 		{name: "non-Copilot", model: "router", engineFields: "  model-provider: openai\n", wantError: "requires GitHub Copilot inference"},
 		{name: "provider env override", model: "router", engineFields: "  env:\n    GH_AW_LLM_PROVIDER: openai\n", wantError: "requires GitHub Copilot inference"},
 		{name: "custom target", model: "router", engineFields: "  api-target: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
+		{name: "custom target via engine env", model: "router", engineFields: "  env:\n    COPILOT_API_TARGET: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
+		{name: "custom provider URL via sandbox env", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    env:\n      COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "disabled catalogue", model: "router", engineFields: "  model-catalog: false\n", wantError: "requires the live model catalogue"},
 		{name: "no sandbox", model: "router", workflowFields: "strict: false\nsandbox:\n  agent: false\n", wantError: "requires the AWF firewall"},
 		{name: "old AWF", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
