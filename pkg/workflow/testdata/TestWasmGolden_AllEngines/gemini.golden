@@ -979,7 +979,11 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
       - name: Move Gemini error files to artifact directory
         if: always()
-        run: mv /tmp/gemini-client-error-*.json /tmp/gh-aw/ 2>/dev/null || true
+        run: |
+          for file in /tmp/gemini-client-error-*.json; do
+            [ -f "$file" ] && [ ! -L "$file" ] || continue
+            bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" file "$file" "/tmp/gh-aw/${file##*/}" && rm -f -- "$file" || true
+          done
       - name: Stop MCP Gateway
         if: always()
         continue-on-error: true
@@ -1031,8 +1035,7 @@ jobs:
         env:
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
         run: |
-          mkdir -p /tmp/gh-aw
-          cp "$GH_AW_SAFE_OUTPUTS" /tmp/gh-aw/safeoutputs.jsonl 2>/dev/null || true
+          bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" file "$GH_AW_SAFE_OUTPUTS" /tmp/gh-aw/safeoutputs.jsonl || true
       - name: Ingest agent output
         id: collect_output
         if: always()

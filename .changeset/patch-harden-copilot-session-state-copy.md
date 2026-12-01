@@ -2,4 +2,4 @@
 "gh-aw": patch
 ---
 
-Harden the Copilot session state copy step so it never follows symbolic links in the source or destination paths and publishes each copied file through a fresh staging file.
+Harden post-agent host steps that copy agent-writable state so they never follow symbolic links planted in source or destination paths. A new shared `safe_copy.sh` helper validates every destination component, skips symlinked or special source entries, and publishes each file through an exclusively created staging file. It now backs the Copilot session state copy, the safe outputs and work-queue finish copies, ARC DinD artifact consolidation, threat detection firewall log copies, and Gemini client error files. Durable Copilot session capture and log trimming also refuse symlinked paths.

@@ -1600,15 +1600,14 @@ jobs:
         env:
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
         run: |
-          mkdir -p /tmp/gh-aw
-          cp "$GH_AW_SAFE_OUTPUTS" /tmp/gh-aw/safeoutputs.jsonl 2>/dev/null || true
+          bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" file "$GH_AW_SAFE_OUTPUTS" /tmp/gh-aw/safeoutputs.jsonl || true
       - name: Copy work queue claim finish intent
         if: always()
         env:
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
         run: |
           finish_intent_dir="$(dirname "$GH_AW_SAFE_OUTPUTS")/work-queue"
-          if cp "$finish_intent_dir/work-queue.finish.jsonl" /tmp/gh-aw/work-queue.finish.jsonl 2>/dev/null; then
+          if [ -f "$finish_intent_dir/work-queue.finish.jsonl" ] && bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" file "$finish_intent_dir/work-queue.finish.jsonl" /tmp/gh-aw/work-queue.finish.jsonl; then
             echo 'Work queue: copied finish intent into agent artifact'
           else
             echo 'Work queue: no finish intent to copy (tool not called or file unavailable)'
