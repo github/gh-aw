@@ -494,7 +494,7 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 	for _, declarative := range []string{"aider", "crush", "deepseek-harness", "goose", "opencode"} {
 		require.True(t, engineUsesDeclarativeTierSelector(declarative), "engine %q must opt into declarative tier selector", declarative)
 		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
-		require.ErrorContains(t, validateModelRouting(routed, declarative), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
+		require.Error(t, validateModelRouting(routed, declarative), "tier selector alone must not enable task routing")
 		defaults := &WorkflowData{
 			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},

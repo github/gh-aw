@@ -85,8 +85,14 @@ func aiderHarnessCommandWithSource(t *testing.T, tempDir, source, command string
 	writeDeclarativeSelectorFixture(t, tempDir, actionsDir)
 	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
-	reflectSource := "module.exports = { ...require(" + string(reflectPath) + `),
-fetchAWFReflect: async () => JSON.parse(process.env.GH_AW_AIDER_TEST_REFLECT || "{}") };`
+	reflectSource := "const reflect = require(" + string(reflectPath) + `);
+module.exports = {
+  ...reflect,
+  fetchAWFReflect: async options => process.env.GH_AW_AIDER_TEST_REFLECT
+    ? JSON.parse(process.env.GH_AW_AIDER_TEST_REFLECT)
+    : reflect.fetchAWFReflect({ ...options, reflectUrl: process.env.TEST_AWF_REFLECT_URL,
+        outputPath: require("path").join(process.env.GH_AW_TMP_DIR, "awf-reflect.json") }),
+};`
 	require.NoError(t, os.WriteFile(filepath.Join(tempDir, "awf_reflect.cjs"), []byte(reflectSource), 0o600))
 	promptPath := filepath.Join(tempDir, "prompt with spaces.md")
 	require.NoError(t, os.WriteFile(promptPath, []byte("test prompt"), 0o600))
@@ -369,10 +375,12 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 	}{
 		{name: "older import", model: "router", legacyImport: true, wantError: "routing-capable Aider definition"},
 		{name: "non-Copilot", model: "router", engineFields: "  model-provider: openai\n", wantError: "requires GitHub Copilot inference"},
+		{name: "provider env override", model: "router", engineFields: "  env:\n    GH_AW_LLM_PROVIDER: openai\n", wantError: "requires GitHub Copilot inference"},
+		{name: "custom target", model: "router", engineFields: "  api-target: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "disabled catalogue", model: "router", engineFields: "  model-catalog: false\n", wantError: "requires the live model catalogue"},
-		{name: "no sandbox", model: "router", workflowFields: "sandbox:\n  agent: false\n", wantError: "requires the AWF firewall"},
+		{name: "no sandbox", model: "router", workflowFields: "strict: false\nsandbox:\n  agent: false\n", wantError: "requires the AWF firewall"},
 		{name: "old AWF", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
-		{name: "old proxy", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    images:\n      api-proxy: ghcr.io/github/gh-aw-firewall/api-proxy:0.29.21\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
+		{name: "old proxy", model: "router", workflowFields: "sandbox:\n  agent:\n    id: awf\n    images:\n      api-proxy: ghcr.io/github/gh-aw-firewall/api-proxy:0.29.21@sha256:" + strings.Repeat("0", 64) + "\n", wantError: "AWF and an apiProxy image at v0.29.22 or newer"},
 		{name: "nested routing", model: "copilot/auto", engineFields: "  model-routing:\n    goal: cost\n    mode: balanced\n", wantError: "requires an explicit router model"},
 		{name: "fixed model", model: "copilot/claude-sonnet-5.5"},
 		{name: "old import auto model", model: "copilot/auto", legacyImport: true},

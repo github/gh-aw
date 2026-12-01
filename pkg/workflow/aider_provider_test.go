@@ -146,12 +146,6 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 		{name: "missing route", wantError: "did not return the required model-routing selection"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var selectorCalls atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				selectorCalls.Add(1)
-				http.Error(w, "unexpected selector call", http.StatusBadRequest)
-			}))
-			defer server.Close()
 			dir := t.TempDir()
 			fixture := filepath.Join(dir, "inspect.cjs")
 			require.NoError(t, os.WriteFile(fixture, []byte(`process.stdout.write(JSON.stringify({
@@ -159,10 +153,6 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 			}));`), 0o600))
 			reflect := map[string]any{
 				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-				"endpoints": []any{map[string]any{
-					"provider": "copilot", "configured": true, "models_url": server.URL + "/v1/models",
-					"available_models": []string{"claude-sonnet-5.5", "gpt-5.4-mini", "gpt-6.2-sol"},
-				}},
 			}
 			var effort any
 			if tc.effort != "" {
@@ -174,8 +164,23 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 					"wire_model": tc.model, "effort": effort, "endpoint": tc.endpoint,
 				}}
 			}
-			reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflect})
-			require.NoError(t, err)
+			var reflectCalls, selectorCalls atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/reflect" {
+					reflectCalls.Add(1)
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(reflect)
+					return
+				}
+				selectorCalls.Add(1)
+				http.Error(w, "unexpected proxy request", http.StatusBadRequest)
+			}))
+			reflect["endpoints"] = []any{map[string]any{
+				"provider": "copilot", "configured": true, "models_url": "http://" + server.Listener.Addr().String() + "/v1/models",
+				"models": []string{"claude-sonnet-5.5", "gpt-5.4-mini", "gpt-6.2-sol"},
+			}}
+			server.Start()
+			defer server.Close()
 			cmd := aiderHarnessCommandWithSource(t, dir, harness, "node", fixture)
 			cmd.Env = append(cmd.Env,
 				"GH_AW_MODEL_ROUTING="+env["GH_AW_MODEL_ROUTING"],
@@ -183,9 +188,10 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 				"GH_AW_LLM_PROVIDER="+env["GH_AW_LLM_PROVIDER"],
 				"AIDER_MODEL="+env["AIDER_MODEL"],
 				"AIDER_REASONING_EFFORT=high", "GH_AW_TMP_DIR="+dir,
-				"GH_AW_AIDER_TEST_REFLECT="+string(reflectJSON), "TEST_AWF_REFLECT_URL="+server.URL+"/reflect",
+				"GH_AW_AIDER_TEST_REFLECT=", "TEST_AWF_REFLECT_URL="+server.URL+"/reflect",
 			)
 			output, err := cmd.Output()
+			require.Equal(t, int32(1), reflectCalls.Load())
 			require.Zero(t, selectorCalls.Load())
 			if tc.wantError != "" {
 				var exitError *exec.ExitError
@@ -194,7 +200,10 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 				require.Empty(t, output, "the CLI fixture must not run")
 				return
 			}
-			require.NoError(t, err, "%v", err)
+			if exitError, ok := err.(*exec.ExitError); ok {
+				t.Fatalf("Aider harness exited: %s", exitError.Stderr)
+			}
+			require.NoError(t, err)
 			var result struct {
 				Args        []string
 				Model, Omit string
