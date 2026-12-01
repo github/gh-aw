@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.4.0\
+**Version**: 1.5.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -193,6 +193,7 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 - **Native providers**: Copilot and Pi route on GitHub Copilot; Claude and Codex route on GitHub Copilot with `model-provider: github`, or on native `anthropic` (Claude) and `openai` (Codex) when given an explicit router value. Native routing uses the configured provider (`apiProxy.routing.provider`) and MUST NOT switch accounts or providers.
 - **Router fallback**: When both AWF and `apiProxy` are v0.29.21+, if no eligible model is in AWF's router tables or the router cannot choose, AWF falls back deterministically to the highest-tier eligible model and records `selection_source: "fallback"` with the triggering `fallback_reason` (for example `router_unavailable` when the router cannot respond, or `no_route` when no eligible model is in the router tables or no more specific reason applies). A run fails before launch only when no compatible model exists.
 - **Aider and OpenCode binding**: The compiler MUST emit each engine's table constraints for both ranking and fallback. The launcher MUST apply the Copilot wire model, `/chat/completions` endpoint, and selected effort (or preserve its omission) from `/reflect` to the lead model. It MUST reject a missing or incompatible selection before launch, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
+- **OpenCode effort omission**: When `/reflect` supplies no effort, the outbound Chat Completions request MUST omit `reasoning_effort`. The launcher may set the internal `reasoningEffort` setting to `null` to clear a repository default; that setting is not the outbound request field.
 
 ---
 
@@ -418,7 +419,7 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 
 #### 10.1.12 OpenCode Task Routing Tests
 
-- **T-MAF-093** (`TestOpenCodeTaskRoutingCompiler`, `TestOpenCodeHarnessModelSelectionUnifiedSession`): The compiler constrains explicit OpenCode routes to Copilot Chat Completions and supported efforts. The harness applies the routed lead model and selected or omitted effort without a `/select-model` request, records the applied choice in `usage/aw_session.jsonl`, and rejects a Responses route before launch.
+- **T-MAF-093** (`TestOpenCodeTaskRoutingCompiler`, `TestOpenCodeHarnessModelSelectionUnifiedSession`): The compiler constrains explicit OpenCode routes to Copilot Chat Completions and supported efforts. The harness binds the routed lead model and selected effort, or clears the internal effort setting to omit `reasoning_effort` from the request, without a `/select-model` request. It records the applied choice in `usage/aw_session.jsonl` and rejects a Responses route before launch.
 
 ---
 
@@ -460,6 +461,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.5.0 (Draft)
+
+- **Added**: Explicit task routing for the main declarative OpenCode agent on GitHub Copilot, with compile-time eligibility checks, fail-closed Chat Completions binding, and outbound effort omission when AWF supplies no effort (§6.1, §6.2, `T-MAF-093`).
 
 ### Version 1.4.0 (Draft)
 
