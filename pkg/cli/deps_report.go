@@ -119,11 +119,11 @@ func DisplayDependencyReport(report *DependencyReport) {
 	fmt.Fprintf(os.Stderr, "Security advisories: %d\n", len(report.Advisories))
 
 	v0Percentage := safePercent(report.V0Count, report.TotalDeps)
-	fmt.Fprintf(os.Stderr, "v0.x dependencies: %d (%.0f%%)", report.V0Count, v0Percentage)
+	v0Summary := fmt.Sprintf("v0.x dependencies: %d (%.0f%%)", report.V0Count, v0Percentage)
 	if v0Percentage > 30 {
-		fmt.Fprintf(os.Stderr, " ⚠️")
+		v0Summary = console.FormatWarningMessage(v0Summary)
 	}
-	fmt.Fprintln(os.Stderr, "")
+	fmt.Fprintln(os.Stderr, v0Summary)
 	fmt.Fprintln(os.Stderr, "")
 
 	// Outdated dependencies section
@@ -147,11 +147,11 @@ func DisplayDependencyReport(report *DependencyReport) {
 	// Dependency maturity section
 	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Dependency Maturity"))
 	fmt.Fprintln(os.Stderr, console.FormatLightRule(19))
-	fmt.Fprintf(os.Stderr, "v0.x (unstable): %d (%.0f%%)", report.V0Count, v0Percentage)
+	v0Maturity := fmt.Sprintf("v0.x (unstable): %d (%.0f%%)", report.V0Count, v0Percentage)
 	if v0Percentage > 30 {
-		fmt.Fprintf(os.Stderr, " ⚠️")
+		v0Maturity = console.FormatWarningMessage(v0Maturity)
 	}
-	fmt.Fprintln(os.Stderr, "")
+	fmt.Fprintln(os.Stderr, v0Maturity)
 
 	v1Percentage := safePercent(report.V1PlusCount, report.TotalDeps)
 	fmt.Fprintf(os.Stderr, "v1.x (stable): %d (%.0f%%)\n", report.V1PlusCount, v1Percentage)
@@ -174,7 +174,7 @@ func DisplayDependencyReport(report *DependencyReport) {
 		}
 
 		if v0Percentage > 30 {
-			fmt.Fprintf(os.Stderr, "⚠️  Reduce v0.x exposure from %.0f%% to <30%%\n", v0Percentage)
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Reduce v0.x exposure from %.0f%% to <30%%", v0Percentage)))
 		}
 
 		fmt.Fprintln(os.Stderr, "")

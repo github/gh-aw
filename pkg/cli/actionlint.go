@@ -145,9 +145,9 @@ func displayActionlintSummary() {
 
 		// Break down by error kind if we have multiple kinds
 		if len(actionlintStats.ErrorsByKind) > 0 {
-			fmt.Fprintf(os.Stderr, "\n%s\n", console.FormatInfoMessage("Issues by type:"))
+			fmt.Fprintf(os.Stderr, "\n%s\n", console.FormatSectionHeader("Issues by type:"))
 			for kind, count := range actionlintStats.ErrorsByKind {
-				fmt.Fprintf(os.Stderr, "  • %s: %d\n", kind, count)
+				fmt.Fprintln(os.Stderr, console.FormatListItem(fmt.Sprintf("%s: %d", kind, count)))
 			}
 		}
 	} else if actionlintStats.IntegrationErrors > 0 {

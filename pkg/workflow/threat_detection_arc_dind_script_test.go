@@ -116,7 +116,7 @@ execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-l
 						require.Equal(t, "skipped", got.outputs["conclusion"])
 						return
 					}
-					out, code = run(nil, "bash", filepath.Join(setup, "sh/prepare_threat_detection_files.sh"), activation, host)
+					out, code = run([]string{"ACTIVATION_DOWNLOAD_OUTCOME=success"}, "bash", filepath.Join(setup, "sh/prepare_detection_inputs.sh"), activation, host)
 					require.Zero(t, code, out)
 					if topology == "arc" {
 						out, code = run(nil, "bash", stageScript, "stage", resultDir)

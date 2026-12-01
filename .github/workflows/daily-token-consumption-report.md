@@ -100,15 +100,15 @@ Treat "no usable records" as either:
 
 Use the Grafana MCP server in this workflow.
 
-1. Call `list_datasources` and identify the tracing datasource used for Tempo. Note the datasource UID — pass it explicitly to all subsequent Tempo tool calls.
-2. Call `tempo_get-attribute-names` (with the datasource UID from step 1) to confirm available attribute keys.
-3. Query recent traces in the last 24 hours with `tempo_traceql-search` (datasource UID from step 1, `start: now-24h`, `end: now`), scoped to gh-aw telemetry using `{.service.name =~ "gh-aw.*"}`. If attribute values returned by `tempo_get-attribute-values` reveal the actual `service.name`, use that value instead.
-4. If needed, call `tempo_get-trace` (datasource UID from step 1) on representative traces to verify whether AIC fields are present and numeric on spans.
+1. Call `list_datasources` and identify the tracing datasource used for Tempo. Pass its UID as `datasourceUid` to Tempo query and discovery calls.
+2. Call `list_tempo_attribute_names` with the datasource UID to confirm available attribute keys.
+3. Query recent traces with `search_tempo_traces`, using RFC3339 UTC `start` and `end` timestamps for the last 24 hours and the filter `{.service.name =~ "gh-aw.*"}`. If `list_tempo_attribute_values` reveals the actual `service.name`, use that value instead.
+4. If needed, call `get_tempo_trace` on representative traces to verify whether AIC fields are present and numeric on spans.
 5. Record any query constraints or backend limitations (missing attributes, string-only values, fields not indexed, or inability to aggregate numerically).
 
 Treat Grafana data as "no usable AIC records" when traces exist but none expose a finite non-negative numeric `gh-aw.aic` value (including explicit zero), or a legacy alias whose meaning and numeric type are confirmed in raw telemetry per Step 4, in queryable numeric form.
 
-If `list_datasources` returns no Tempo datasource, or if `tempo_get-attribute-names` or `tempo_traceql-search` returns an error, treat this as "Grafana data unavailable" and record it as an observability gap in the Grafana AIC Findings section. Do not abort the workflow — continue to Step 4 with Sentry data only. Similarly, if the Grafana MCP server itself is unreachable (bad credentials, network error, or unconfigured secrets), record the failure reason and continue with Sentry-only data.
+If `list_datasources` returns no Tempo datasource, or if `list_tempo_attribute_names` or `search_tempo_traces` returns an error, treat this as "Grafana data unavailable" and record it as an observability gap in the Grafana AIC Findings section. Do not abort the workflow — continue to Step 4 with Sentry data only. Similarly, if the Grafana MCP server itself is unreachable (bad credentials, network error, or unconfigured secrets), record the failure reason and continue with Sentry-only data.
 
 ### Step 4: Extract Workflow + AIC Fields
 
