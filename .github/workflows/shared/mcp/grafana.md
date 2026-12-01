@@ -1,19 +1,20 @@
 ---
 mcp-servers:
   grafana:
-    container: "grafana/mcp-grafana:1.1.0-alpine"
+    container: "grafana/mcp-grafana:2.4.0-alpine"
     entrypointArgs:
       - "-t"
       - "stdio"
       - "--disable-write"
+      - "--usage-stats=disabled"
     allowed:
       - list_datasources
       - get_datasource
-      - tempo_traceql-search
-      - tempo_get-trace
-      - tempo_get-attribute-names
-      - tempo_get-attribute-values
-      - tempo_docs-traceql
+      - search_tempo_traces
+      - get_tempo_trace
+      - list_tempo_attribute_names
+      - list_tempo_attribute_values
+      - get_tempo_traceql_docs
     env:
       GRAFANA_URL: "${{ secrets.GRAFANA_URL }}"
       GRAFANA_SERVICE_ACCOUNT_TOKEN: "${{ secrets.GRAFANA_SERVICE_ACCOUNT_TOKEN }}"
@@ -28,7 +29,7 @@ Required secrets:
 - GRAFANA_SERVICE_ACCOUNT_TOKEN
 
 This shared component runs the Grafana MCP server in stdio mode with write
-operations disabled.
+operations and anonymous usage reporting disabled.
 
 The Alpine-based image variant (`-alpine`) is used instead of the default
 Debian bookworm-slim variant: the Debian base layer ships a large set of OS
@@ -37,18 +38,16 @@ GPL/LGPL licenses rejected by the repository license policy.
 
 The image tag is pinned to an explicit upstream release so container scans
 report against a known reference. Vulnerabilities in the Go modules linked into
-the upstream binary (for example GO-2026-5970 in `golang.org/x/text`) can only
-be fixed by a new `grafana/mcp-grafana` release; bump the tag here once
-upstream ships the updated dependency.
+the upstream binary can only be fixed by a new `grafana/mcp-grafana` release.
 
 Allowed tools:
 - list_datasources
 - get_datasource
-- tempo_traceql-search
-- tempo_get-trace
-- tempo_get-attribute-names
-- tempo_get-attribute-values
-- tempo_docs-traceql
+- search_tempo_traces
+- get_tempo_trace
+- list_tempo_attribute_names
+- list_tempo_attribute_values
+- get_tempo_traceql_docs
 
 Usage:
   imports:

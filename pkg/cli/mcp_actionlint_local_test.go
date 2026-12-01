@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -20,6 +21,7 @@ func TestCompileToolPreservesLocalActionlintWhenDockerUnavailable(t *testing.T) 
 		t.Skip("test binaries use a POSIX shell")
 	}
 
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	installTestScanner(t, dir, "actionlint", minActionlintVersion)
 	t.Setenv("PATH", dir)
@@ -75,5 +77,61 @@ func TestCompileToolPreservesLocalActionlintWhenDockerUnavailable(t *testing.T) 
 	require.False(t, repeatedResult.IsError)
 	assert.JSONEq(t, extractTextResult(t, result), extractTextResult(t, repeatedResult))
 	assert.Contains(t, capturedArgs, "--actionlint")
+	assert.NotContains(t, capturedArgs, "--grant")
+}
+
+func TestCompileToolPreservesLocalContainerScannersWhenDockerUnavailable(t *testing.T) {
+	t.Setenv(localScannerTrustEnv, "true")
+	dir := t.TempDir()
+	t.Setenv("SCANNER_ARGS_FILE", filepath.Join(dir, "args"))
+	installContainerScanner(t, dir, "syft", minSyftVersion, "", "", 0)
+	installContainerScanner(t, dir, "grype", minGrypeVersion, "", "", 0)
+	installContainerScanner(t, dir, "grant", minGrantVersion, "", "", 0)
+	mockCommand := installContainerScanner(t, dir, "compilemock", "",
+		`[{"workflow":"test.md","valid":true,"errors":[],"warnings":[]}]`, "", 0)
+	t.Setenv("PATH", dir)
+	ResetDockerPullState()
+	SetMockDockerAvailable(false)
+	t.Cleanup(ResetDockerPullState)
+
+	var capturedArgs []string
+	mockExec := func(ctx context.Context, args ...string) *exec.Cmd {
+		capturedArgs = slices.Clone(args)
+		return exec.CommandContext(ctx, mockCommand, "compile")
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "gh-aw", Version: "test"}, nil)
+	require.NoError(t, registerCompileTool(server, mockExec, "", true))
+	session := connectInMemory(t, server)
+	params := &mcp.CallToolParams{
+		Name: "compile",
+		Arguments: map[string]any{
+			"workflows":    []string{"test.md"},
+			"syft":         true,
+			"grype":        true,
+			"grant":        true,
+			"runner-guard": true,
+		},
+	}
+
+	result, err := session.CallTool(context.Background(), params)
+	require.NoError(t, err)
+	require.False(t, result.IsError)
+	for _, flag := range []string{"--syft", "--grype", "--grant"} {
+		assert.Contains(t, capturedArgs, flag)
+	}
+	assert.NotContains(t, capturedArgs, "--runner-guard")
+
+	var results []ValidationResult
+	require.NoError(t, json.Unmarshal([]byte(extractTextResult(t, result)), &results))
+	require.Len(t, results, 1)
+	require.Len(t, results[0].Warnings, 1)
+	assert.Equal(t, "docker_unavailable", results[0].Warnings[0].Type)
+
+	t.Setenv("GH_AW_TEST_SCANNER_GRANT_VERSION", "0.7.9")
+	result, err = session.CallTool(context.Background(), params)
+	require.NoError(t, err)
+	require.False(t, result.IsError)
+	assert.Contains(t, capturedArgs, "--syft")
+	assert.Contains(t, capturedArgs, "--grype")
 	assert.NotContains(t, capturedArgs, "--grant")
 }
