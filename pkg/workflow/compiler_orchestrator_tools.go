@@ -236,6 +236,9 @@ func (c *Compiler) resolveToolsConfiguration(
 	if err != nil {
 		return nil, err
 	}
+	if err := validateMCPServerNames(resolvedMCPServers); err != nil {
+		return nil, err
+	}
 	orchestratorToolsLog.Printf("Merging tools and MCP servers")
 	tools, err := c.mergeToolsAndMCPServers(topTools, resolvedMCPServers, allIncludedTools)
 	if err != nil {
