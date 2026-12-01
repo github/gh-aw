@@ -4,6 +4,12 @@ engine:
   detection-engine: copilot
   version: "0.2.0-rc.2"
   display-name: DeepSeek Harness
+  options:
+    model-selection:
+      endpoints: ["/v1/messages", "/responses", "/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: [minimal, low, medium, high, xhigh, max]
+      selector-providers: [copilot]
   description: DeepSeek Harness (dsh) with headless execution and multi-provider LLM support
   experimental: true
   mcp: false
@@ -236,7 +242,7 @@ provider; Copilot requires AWF. On GitHub Copilot inside AWF v0.29.22+ with
 the model catalogue enabled, an unshadowed automatic model such as
 `copilot/auto` (or `copilot/auto?effort=...`) uses the shared
 `selectDeclarativeModelFromAWF` helper (`POST /select-model`) with the
-`deepseek-harness` entry in `model_routing_engines.json`, writes the selected
+model-selection capabilities declared above. It writes the selected
 concrete model and matching `llm-pi-ai` protocol (`anthropic-messages`,
 `openai-responses`, or `openai-completions`) into `cordis.patch.yml`, and
 records `model.resolution` in `usage/aw_session.jsonl`. Reasoning efforts

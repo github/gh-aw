@@ -7,6 +7,12 @@ engine:
   detection-engine: copilot
   version: "0.86.2"
   display-name: Aider
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+      selector-providers: [copilot]
   description: Aider AI pair programming CLI running in scripting (non-interactive) mode
   experimental: true
   mcp: false
@@ -975,7 +981,7 @@ model IDs exposed by the proxy, such as `claude-sonnet-4.5`.
 On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
 unshadowed automatic model such as `copilot/auto` (or `copilot/auto?effort=...`)
 uses the shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`)
-with Aider's `/chat/completions` entry in `model_routing_engines.json` and
+with Aider's `/chat/completions` endpoint declared above and
 passes `--model` and `--openai-api-base` explicitly so repository `.env`
 settings cannot override the selected model or proxy endpoint. When AWF selects a reasoning effort, the harness passes
 `--reasoning-effort` with `--no-check-model-accepts-settings` so Aider forwards
