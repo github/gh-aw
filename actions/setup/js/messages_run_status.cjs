@@ -8,8 +8,10 @@
  */
 
 const { getMessages, renderTemplate, renderTemplateFromFile, toSnakeCase, getPromptPath } = require("./messages_core.cjs");
-const { getDetectionReasonText, getThreatDetectedMarkerTemplate, getThreatEngineErrorMarkerTemplate, normalizeThreatKinds, isToolingFailureReason } = require("./threat_detection_warning.cjs");
+const { getDetectionReasonText, normalizeThreatKinds, isToolingFailureReason } = require("./threat_detection_warning.cjs");
 const { parseReportMarkdown } = require("./report_markdown.cjs");
+const { renderReport } = require("./report_ast.cjs");
+const { validateModelIdentifier } = require("./model_attribution.cjs");
 const PULL_REQUEST_CREATED = "Pull request created: [#{item_number}]({item_url})";
 const ISSUE_CREATED = "Issue created: [#{item_number}]({item_url})";
 const COMMIT_PUSHED = "Commit pushed: [`{short_sha}`]({commit_url})";
@@ -82,6 +84,8 @@ function getRunFailureMessage(ctx) {
  * @property {string} runUrl - URL of the workflow run
  * @property {string} [reason] - Categorized detection outcome
  * @property {string} [threatKinds] - Schema-defined threat categories
+ * @property {string|string[]} [detectionModels] - Models observed in Detection-phase usage evidence
+ * @property {string} [runDetection] - Whether Detection inference was enabled
  */
 
 const DETECTION_FAILURE_TEMPLATE = "⚠️ Security scanning failed for [{workflow_name}]({run_url}). {reason_text} Review the logs for details.";
@@ -96,14 +100,71 @@ function detectionMessageContext(ctx) {
 }
 
 /**
+ * @param {{detectionModels?: string|string[], runDetection?: string}} [ctx]
+ * @returns {import("./report_ast.cjs").ReportBlock[]}
+ */
+function getDetectionModelAttributionBlocks(ctx = {}) {
+  const rawModels = ctx.detectionModels ?? process.env.GH_AW_DETECTION_MODELS ?? "";
+  /** @type {unknown} */
+  let parsedModels = rawModels;
+  if (typeof rawModels === "string" && rawModels.trim()) {
+    try {
+      parsedModels = JSON.parse(rawModels);
+    } catch {
+      parsedModels = null;
+    }
+  }
+
+  /** @type {string[]} */
+  let models = [];
+  let invalidEvidence = false;
+  if (Array.isArray(parsedModels) && parsedModels.every(model => typeof model === "string")) {
+    const validatedModels = parsedModels.map(validateModelIdentifier);
+    invalidEvidence = validatedModels.some(model => !model);
+    if (!invalidEvidence) models = [...new Set(validatedModels.filter(model => model !== "unknown"))].sort();
+  } else if (parsedModels !== "" && parsedModels !== undefined) {
+    invalidEvidence = true;
+  }
+  if (invalidEvidence) {
+    if (typeof core !== "undefined" && typeof core.warning === "function") {
+      core.warning("Detection model attribution unavailable because model usage evidence was invalid");
+    }
+  }
+
+  const runDetection = ctx.runDetection ?? process.env.GH_AW_RUN_DETECTION;
+  /** @type {import("./report_ast.cjs").ReportInline[]} */
+  const children = [];
+  if (models.length) {
+    children.push({ type: "text", value: "Detection performed by: ", agentTainted: false });
+    models.forEach((model, index) => {
+      if (index > 0) children.push({ type: "text", value: ", ", agentTainted: false });
+      children.push({ type: "code", value: model, agentTainted: false });
+    });
+  } else {
+    children.push({
+      type: "text",
+      value: invalidEvidence
+        ? "Detection model attribution unavailable: model usage evidence was invalid."
+        : runDetection === "false"
+          ? "Detection model attribution unavailable: no Detection inference ran for this workflow item."
+          : "Detection model attribution unavailable: no successful inference usage was recorded.",
+      agentTainted: false,
+    });
+  }
+  return [{ type: "paragraph", children, agentTainted: false }];
+}
+
+/**
  * @param {DetectionFailureContext} ctx
  * @returns {import("./report_ast.cjs").ReportBlock[]}
  */
 function getDetectionFailureBlocks(ctx) {
-  return parseReportMarkdown(getMessages()?.detectionFailure ?? DETECTION_FAILURE_TEMPLATE, {
+  const blocks = parseReportMarkdown(getMessages()?.detectionFailure ?? DETECTION_FAILURE_TEMPLATE, {
     context: toSnakeCase(detectionMessageContext(ctx)),
     agentTainted: false,
   });
+  blocks.push(...getDetectionModelAttributionBlocks(ctx));
+  return blocks;
 }
 
 /**
@@ -169,6 +230,8 @@ function buildCreatedMessageBlocks(kind, ctx) {
  * @property {string} runUrl - URL of the workflow run
  * @property {string} reason - Categorized reason for the warning (e.g. "threat_detected", "agent_failure", "parse_error")
  * @property {string} [threatKinds] - Schema-defined threat categories
+ * @property {string|string[]} [detectionModels] - Models observed in Detection-phase usage evidence
+ * @property {string} [runDetection] - Whether Detection inference was enabled
  */
 
 /**
@@ -184,16 +247,7 @@ function buildCreatedMessageBlocks(kind, ctx) {
  * @returns {string} Detection-warning message with admonition
  */
 function getDetectionWarningMessage(ctx) {
-  const isEngineError = isToolingFailureReason(ctx.reason);
-  const templateFile = isEngineError ? "threat_detection_engine_error.md" : "threat_detection_caution.md";
-  const messageKey = isEngineError ? "detectionEngineError" : "detectionWarning";
-  const markerTemplate = isEngineError ? getThreatEngineErrorMarkerTemplate() : getThreatDetectedMarkerTemplate();
-  const messages = getMessages();
-  const configTemplate = messages?.[messageKey];
-  if (configTemplate) {
-    return renderTemplate(configTemplate, toSnakeCase({ ...detectionMessageContext(ctx), threat_detected_marker: markerTemplate }));
-  }
-  return renderTemplateFromFile(getPromptPath(templateFile), toSnakeCase({ ...detectionMessageContext(ctx), threat_detected_marker: markerTemplate })).trimEnd();
+  return renderReport({ type: "report", title: "Detection warning", children: getDetectionWarningBlocks(ctx), agentTainted: false }).body;
 }
 
 /**
@@ -204,7 +258,7 @@ function getDetectionWarningBlocks(ctx) {
   const isEngineError = isToolingFailureReason(ctx.reason);
   const key = isEngineError ? "detectionEngineError" : "detectionWarning";
   const template = getMessages()?.[key] || renderTemplateFromFile(getPromptPath(isEngineError ? "threat_detection_engine_error.md" : "threat_detection_caution.md"), {});
-  return parseReportMarkdown(template, {
+  const blocks = parseReportMarkdown(template, {
     agentTainted: false,
     allowFlagMarkers: true,
     context: toSnakeCase({
@@ -212,6 +266,8 @@ function getDetectionWarningBlocks(ctx) {
       threat_detected_marker: [{ type: "marker", name: isEngineError ? "gh-aw-threat-engine-error" : "gh-aw-threat-detected", agentTainted: false }],
     }),
   });
+  blocks.push(...getDetectionModelAttributionBlocks(ctx));
+  return blocks;
 }
 
 module.exports = {
@@ -221,6 +277,7 @@ module.exports = {
   getDetectionFailureBlocks,
   getDetectionWarningMessage,
   getDetectionWarningBlocks,
+  getDetectionModelAttributionBlocks,
   getPullRequestCreatedMessage,
   getIssueCreatedMessage,
   getCommitPushedMessage,

@@ -71,6 +71,9 @@ Create an issue.
 	if !strings.Contains(detectionSection, "detection_threat_kinds: ${{ steps.detection_conclusion.outputs.threat_kinds }}") {
 		t.Error("Detection job missing schema-defined threat categories output")
 	}
+	if !strings.Contains(detectionSection, "detection_models: ${{ steps.parse_detection_token_usage.outputs.models }}") {
+		t.Error("Detection job missing observed models output")
+	}
 	if !strings.Contains(yaml, "aic:") {
 		t.Error("Detection job missing aic output")
 	}
@@ -97,6 +100,9 @@ Create an issue.
 	}
 	if !strings.Contains(detectionSection, "GH_AW_TOKEN_USAGE_SUMMARY_TITLE: Threat Detection Token Usage") {
 		t.Error("Detection token usage step missing threat detection summary title")
+	}
+	if !strings.Contains(detectionSection, "GH_AW_PHASE: detection") {
+		t.Error("Detection token usage step must mark usage evidence as Detection-phase")
 	}
 	if !strings.Contains(detectionSection, "require(path.join(actionsDir, 'parse_token_usage.cjs'))") {
 		t.Error("Detection token usage step doesn't use require to load parse_token_usage.cjs")
@@ -172,8 +178,15 @@ Create outputs.
 		t.Error("Safe output jobs should receive threat-detection AI Credits separately")
 	}
 	for _, job := range []string{"safe_outputs", "conclusion"} {
-		if !strings.Contains(extractJobSection(yaml, job), "GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}") {
+		jobSection := extractJobSection(yaml, job)
+		if !strings.Contains(jobSection, "GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}") {
 			t.Errorf("%s job should receive detector-defined threat types", job)
+		}
+		if !strings.Contains(jobSection, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}") {
+			t.Errorf("%s job should receive observed Detection models", job)
+		}
+		if !strings.Contains(jobSection, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}") {
+			t.Errorf("%s job should receive Detection inference status", job)
 		}
 	}
 }
@@ -232,6 +245,12 @@ Create an issue.
 	}
 	if !strings.Contains(conclusionSection, "GH_AW_DETECTION_REASON:") {
 		t.Error("Detection runs step missing GH_AW_DETECTION_REASON env var")
+	}
+	if !strings.Contains(conclusionSection, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}") {
+		t.Error("Detection runs step missing observed model evidence")
+	}
+	if !strings.Contains(conclusionSection, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}") {
+		t.Error("Detection runs step missing inference-enabled status")
 	}
 
 	// Verify step has run URL

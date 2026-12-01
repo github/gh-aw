@@ -458,6 +458,39 @@ describe("parse_token_usage", () => {
       expect(originalReadFileSync(tokenUsagePath, "utf8")).toBe(content);
     });
 
+    test("exports auto-selected and fallback Detection models without requiring credit data", async () => {
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      process.env.GH_AW_PHASE = "detection";
+      process.env.GH_AW_ENGINE_MODEL = "main-agent-only-model";
+      process.env.GH_AW_INFO_MODEL = "copilot/auto";
+      const tokenUsagePath = path.join(tmpDir, "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl");
+      fs.mkdirSync(path.dirname(tokenUsagePath), { recursive: true });
+      fs.writeFileSync(
+        tokenUsagePath,
+        [
+          { event: "token_usage", model: "claude-haiku-5.5", provider: "anthropic" },
+          {
+            _schema: "token-usage/v1",
+            event: "token_usage",
+            request_id: "fallback-request",
+            model: "github-copilot/gpt-5.6-luna",
+            model_fallback: { model: "github-copilot/gpt-5.6-luna" },
+            provider: "copilot",
+            status: 200,
+          },
+          { event: "token_usage", model: "claude-haiku-5.5", provider: "anthropic" },
+        ]
+          .map(record => JSON.stringify(record))
+          .join("\n") + "\n"
+      );
+
+      await main(path.join(tmpDir, "missing-session-state"));
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("models", JSON.stringify(["claude-haiku-5.5", "github-copilot/gpt-5.6-luna"]));
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("aic", expect.anything());
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("models", expect.stringContaining("main-agent-only-model"));
+    });
+
     test.each([
       ["a malformed provider", "claude", "not a provider"],
       ["another native provider", "claude", "openai"],

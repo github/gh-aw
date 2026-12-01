@@ -381,6 +381,17 @@ function writeEmptyUsageEvidence() {
 }
 
 /**
+ * Collect model identifiers observed in trusted token-usage records, independent
+ * of whether the records include cost data.
+ * @param {{entries: Array<{model: string}>}|null} summary
+ * @returns {string[]}
+ */
+function getObservedDetectionModels(summary) {
+  if (!summary) return [];
+  return [...new Set(summary.entries.map(entry => validateModelIdentifier(entry.model)).filter(model => model && model !== "unknown"))].sort();
+}
+
+/**
  * Returns readable, non-empty token usage files, skipping paths that error.
  * @param {string[]} paths
  * @returns {string[]}
@@ -650,6 +661,7 @@ async function appendStepSummarySection(title, markdown, workingSet = null) {
 async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/copilot-session-state")) {
   /** @type {{routing: any, effective: any}|null} */
   let routedAttribution = null;
+  if (process.env.GH_AW_PHASE === "detection") core.setOutput("models", "[]");
   // Invalid selection evidence is not persisted; its error is reported after routing attribution and usage accounting.
   let selectionError = "";
   try {
@@ -684,6 +696,9 @@ async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/cop
       writeEmptyUsageEvidence();
       core.info("Token usage file contained no valid entries");
       return;
+    }
+    if (process.env.GH_AW_PHASE === "detection") {
+      core.setOutput("models", JSON.stringify(getObservedDetectionModels(summary)));
     }
     for (const warning of summary.aiCreditsWarnings) {
       core.warning(`[ai-credits] ${warning}`);
@@ -767,6 +782,7 @@ async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/cop
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     main,
+    getObservedDetectionModels,
     getReadableTokenUsagePaths,
     extractRequestId,
     extractTokenUsageDedupeKey,

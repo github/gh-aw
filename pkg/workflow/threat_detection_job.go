@@ -133,6 +133,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		"detection_conclusion":   "${{ steps.detection_conclusion.outputs.conclusion }}",
 		"detection_reason":       "${{ steps.detection_conclusion.outputs.reason }}",
 		"detection_threat_kinds": "${{ steps.detection_conclusion.outputs.threat_kinds }}",
+		"detection_models":       "${{ steps.parse_detection_token_usage.outputs.models }}",
 		"run_detection":          "${{ steps.detection_guard.outputs.run_detection }}",
 		"aic":                    "${{ steps.parse_detection_token_usage.outputs.aic }}",
 	}
