@@ -202,6 +202,8 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 		"AWF_REFLECT_ENABLED=1",
 		"GH_AW_TMP_DIR="+dir,
 		"GH_AW_PROMPT="+promptPath,
+		"GH_AW_MCP_CONFIG=",
+		"GH_AW_SAFE_OUTPUTS=",
 		"GH_AW_TEST_CAPTURE="+capturePath,
 		"GH_AW_OPENCODE_TEST_REFLECT="+string(reflectJSON),
 		"OPENCODE_MODEL=copilot/auto",
