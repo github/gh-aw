@@ -103,6 +103,7 @@ type WorkflowData struct {
 	GeneratedPreSteps              string                                // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
 	PreAgentSteps                  string                                // steps to run immediately before the agent execution step
 	enginePrerequisites            map[string]parser.EnginePrerequisites // definition-local runtimes and pinned pre-agent-steps
+	activationJobOmitted           bool                                  // set when compilation emits no activation job; detection then has no trusted prompt
 	PostSteps                      string                                // steps to run after AI execution
 	RunsOn                         string
 	RunsOnSlim                     string // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)

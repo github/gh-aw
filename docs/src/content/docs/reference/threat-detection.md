@@ -15,8 +15,18 @@ Threat detection provides an additional security layer by analyzing agent output
 Detection takes workflow intent from the activation job's prompt, not the agent
 artifact. Context added later in the agent job is not part of that reference.
 If the activation prompt is unavailable, the detection job fails and safe
-outputs are blocked even in warn mode. Recompile and redeploy existing workflow
-locks with the updated compiler to use this behavior.
+outputs are blocked even in warn mode. The same applies when the setup action
+revision (for example one pinned with `features.action-tag`) does not stage
+the activation prompt as detection input. Recompile and redeploy existing workflow
+locks with the updated compiler to use this behavior. If a compiled workflow
+has no activation job, detection runs with the workflow intent marked
+unavailable; it never falls back to the agent's copy of the prompt.
+
+When the prompt references outputs of jobs that run between activation and the
+agent, the activation prompt keeps `__GH_AW_DEFERRED_*__` placeholders. The
+detection job reads the same job outputs the agent received and stages them
+separately as untrusted runtime inputs, so the detector inspects them without
+treating them as workflow intent.
 
 Detection sanitizes its files after firewall-log collection and custom post-steps,
 before accounting reads or renders them. A second redaction pass covers newly

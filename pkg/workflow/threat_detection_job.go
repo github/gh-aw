@@ -34,7 +34,11 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		return nil, nil
 	}
 	detectionEngineID := c.getThreatDetectionEngineID(data)
-	needs := []string{string(constants.AgentJobName), string(constants.ActivationJobName)}
+	needs := []string{string(constants.AgentJobName)}
+	if !data.activationJobOmitted {
+		needs = append(needs, string(constants.ActivationJobName))
+	}
+	needs = appendDeferredPromptProducers(needs, data.DeferredPromptExpressions)
 	if !isThreatDetectionCapableEngineID(detectionEngineID) {
 		engine, err := c.getAgenticEngine(detectionEngineID)
 		if err != nil {
@@ -83,13 +87,20 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		// For dev mode (local action path), checkout the actions folder first
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
-		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		detectionParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
+		traceSourceJob := constants.ActivationJobName
+		if data.activationJobOmitted {
+			traceSourceJob = constants.AgentJobName
+		}
+		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
+		detectionParentSpanID := setupParentSpanNeedsExpr(traceSourceJob)
 		steps = append(steps, c.generateSetupStepForJob("detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")...)
 	}
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
-	steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
+	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
+	if !data.activationJobOmitted {
+		steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
+	}
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
 	// Use agent-downstream prefix since this job depends on the agent job.
@@ -101,10 +112,12 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		"        if: always()\n",
 		"        run: rm -f /tmp/gh-aw/agent_usage.json\n",
 	)
-
-	// Download experiment artifact so the detection agent can read the current variant assignments.
-	// The experiment artifact is uploaded by the activation job.
-	steps = append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	if !data.activationJobOmitted {
+		steps = append(steps, buildDetectionActivationMetadataRestoreStep()...)
+		// Download experiment artifact so the detection agent can read the current variant assignments.
+		// The experiment artifact is uploaded by the activation job.
+		steps = append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	}
 
 	// Conditionally checkout the target repository so the detection engine can
 	// analyze patches in the context of the surrounding codebase.
@@ -312,6 +325,24 @@ func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction
 		StepName:     "Download activation artifact",
 		StepID:       detectionActivationDownloadID,
 	}, pinAction)
+}
+
+// Restore activation metadata after the agent download so agent-artifact copies never win.
+// Runs even when detection is skipped because later steps read these paths.
+func buildDetectionActivationMetadataRestoreStep() []string {
+	return []string{
+		"      - name: Restore activation metadata\n",
+		"        if: always()\n",
+		"        run: |\n",
+		"          mkdir -p /tmp/gh-aw\n",
+		"          for metadata_file in aw_info.json models.json; do\n",
+		"            source_file=\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "/${metadata_file}\"\n",
+		"            rm -rf \"/tmp/gh-aw/${metadata_file}\"\n",
+		"            if [ -f \"${source_file}\" ] && [ ! -L \"${source_file}\" ]; then\n",
+		"              cp \"${source_file}\" \"/tmp/gh-aw/${metadata_file}\"\n",
+		"            fi\n",
+		"          done\n",
+	}
 }
 
 // Inspect Actions expressions, not YAML source text: ordinary script text is

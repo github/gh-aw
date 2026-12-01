@@ -105,11 +105,35 @@ test_fails_without_activation_prompt() {
   rm -rf "${sandbox}"
 }
 
+test_no_activation_never_uses_agent_prompt() {
+  local sandbox
+  sandbox="$(mktemp -d)"
+  local source_dir="${sandbox}/gh-aw"
+  mkdir -p "${source_dir}/aw-prompts" "${source_dir}/threat-detection/aw-prompts"
+  printf 'diagnostic prompt\n' >"${source_dir}/aw-prompts/prompt.txt"
+  printf 'stale prompt\n' >"${source_dir}/threat-detection/aw-prompts/prompt.txt"
+  printf '{"items":[]}\n' >"${source_dir}/agent_output.json"
+
+  if ! bash "${PREPARE_SCRIPT}" --no-activation "${source_dir}" >/dev/null 2>&1; then
+    fail "no-activation mode" "script failed"
+  elif [ -e "${source_dir}/threat-detection/aw-prompts/prompt.txt" ] ||
+       [ -e "${source_dir}/threat-detection-inputs/aw-prompts/prompt.txt" ]; then
+    fail "no-activation mode" "a prompt was staged without an activation artifact"
+  elif [ ! -f "${source_dir}/threat-detection-inputs/agent_output.json" ]; then
+    fail "no-activation mode" "agent output was not staged"
+  else
+    pass "no-activation mode stages agent outputs without a prompt"
+  fi
+
+  rm -rf "${sandbox}"
+}
+
 echo "Running prepare_threat_detection_files.sh tests..."
 echo
 
 test_stages_detection_inputs
 test_fails_without_activation_prompt
+test_no_activation_never_uses_agent_prompt
 
 echo
 echo "==============================="

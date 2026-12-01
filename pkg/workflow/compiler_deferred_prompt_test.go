@@ -362,3 +362,55 @@ Release result: ${{ needs.release.result }}
 		})
 	}
 }
+
+func TestDeferredPromptValuesStagedForDetection(t *testing.T) {
+	dir := t.TempDir()
+	source := `---
+on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  create-issue:
+jobs:
+  release:
+    needs: activation
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        run: echo "id=123" >> "$GITHUB_OUTPUT"
+---
+Release ID: ${{ needs.release.outputs.release_id }}
+`
+	path := filepath.Join(dir, "release.md")
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	compiler := NewCompiler()
+	compiler.SetQuiet(true)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.NoError(t, compiler.CompileWorkflowData(data, path))
+	content, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))
+	require.NoError(t, err)
+	require.Len(t, data.DeferredPromptExpressions, 1)
+	var document struct {
+		Jobs map[string]struct {
+			Needs any `yaml:"needs"`
+			Steps []struct {
+				ID  string         `yaml:"id"`
+				Env map[string]any `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(content, &document))
+	detection := document.Jobs["detection"]
+	assert.Contains(t, detection.Needs, "release")
+	found := false
+	for _, step := range detection.Steps {
+		if step.ID == "detection_prepare" {
+			found = true
+			mapping := data.DeferredPromptExpressions[0]
+			assert.Equal(t, "${{ "+mapping.Content+" }}", step.Env[mapping.EnvVar])
+		}
+	}
+	assert.True(t, found)
+}

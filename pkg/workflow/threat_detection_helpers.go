@@ -4,6 +4,7 @@ package workflow
 import (
 	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -35,6 +36,21 @@ const defaultThreatDetectionMaxTurns = 50
 // Detection steps only run when the detection guard determines there's output to analyze.
 const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true'"
 const detectionPreparedCondition = detectionStepCondition + " && steps.detection_prepare.outcome == 'success'"
+
+// detectionDeferredPromptValuesDir holds runtime values that the agent job substituted
+// for activation-time __GH_AW_DEFERRED_*__ placeholders. They are untrusted evidence.
+const detectionDeferredPromptValuesDir = "deferred-prompt-values"
+
+// appendDeferredPromptProducers adds the jobs whose outputs resolve deferred prompt
+// placeholders, so the detection job can stage the same values the agent received.
+func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping) []string {
+	for _, mapping := range mappings {
+		if producer, _, ok := deferredPromptOutputReference(mapping.Content); ok && !slices.Contains(needs, producer) {
+			needs = append(needs, producer)
+		}
+	}
+	return needs
+}
 
 // A successful setup step can still return early in warn mode without preparing a detector prompt.
 const detectionExecutionCondition = detectionStepCondition + " && steps.detection_setup.outcome == 'success' && steps.detection_setup.outputs.ready == 'true'"

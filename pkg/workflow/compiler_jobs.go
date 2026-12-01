@@ -367,6 +367,7 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, frontmatter ma
 	if err != nil {
 		return false, err
 	}
+	data.activationJobOmitted = !activationJobCreated
 
 	if err := c.buildMainJobWrapper(data, activationJobCreated); err != nil {
 		return false, err

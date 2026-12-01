@@ -58,7 +58,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	steps = append(steps, c.buildClearMCPConfigStep()...)
 
 	// Step 4: Prepare files - copies agent output files to expected paths
-	steps = append(steps, c.buildPrepareDetectionFilesStep()...)
+	steps = append(steps, c.buildPrepareDetectionFilesStep(data)...)
 
 	// Step 5: Custom pre-steps if configured (run before engine execution)
 	if len(data.SafeOutputs.ThreatDetection.Steps) > 0 {
@@ -262,21 +262,70 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 }
 
 // buildPrepareDetectionFilesStep stages the activation prompt and agent outputs separately.
-func (c *Compiler) buildPrepareDetectionFilesStep() []string {
-	return []string{
+// It then verifies the staging contract, so a setup action that does not honour it
+// (for example an older pinned revision) fails this step instead of passing silently.
+// Deferred prompt values are staged from job outputs as separate untrusted evidence.
+func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
+	activationPrompt := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "/aw-prompts/prompt.txt\""
+	stagedPrompt := "\"" + constants.ThreatDetectionInputDir + "/aw-prompts/prompt.txt\""
+	steps := []string{
 		"      - name: Prepare threat detection files\n",
 		"        id: detection_prepare\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
-		"        env:\n",
-		"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps." + detectionActivationDownloadID + ".outcome }}\n",
+	}
+	if !data.activationJobOmitted {
+		steps = append(steps,
+			"        env:\n",
+			"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n",
+		)
+	} else if len(data.DeferredPromptExpressions) > 0 {
+		steps = append(steps, "        env:\n")
+	}
+	for _, mapping := range data.DeferredPromptExpressions {
+		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
+	}
+	if data.activationJobOmitted {
+		// No activation job means no trusted prompt. Stage agent outputs only, and require
+		// the prompt to be absent so the detector reports the workflow intent as unavailable.
+		steps = append(steps,
+			"        run: |\n",
+			"          rm -rf \""+constants.ThreatDetectionInputDir+"\"\n",
+			"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\" --no-activation\n",
+			"          if [[ -e "+stagedPrompt+" || -L "+stagedPrompt+" || ! -d \""+constants.ThreatDetectionInputDir+"\" ]]; then\n",
+			"            echo '::error::Threat detection inputs were not staged correctly without an activation job. The setup action revision is incompatible with this compiled workflow.'\n",
+			"            exit 1\n",
+			"          fi\n",
+		)
+		return appendDeferredPromptValueStaging(steps, data)
+	}
+	steps = append(steps,
 		"        run: |\n",
 		"          if [[ \"$ACTIVATION_DOWNLOAD_OUTCOME\" != success ]]; then\n",
 		"            echo '::error::Threat detection cannot proceed without the activation artifact.'\n",
 		"            exit 1\n",
 		"          fi\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\" " +
-			"\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\"\n",
+		"          rm -rf \""+constants.ThreatDetectionInputDir+"\"\n",
+		"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\" "+
+			"\"${RUNNER_TEMP}"+detectionActivationArtifactDir+"\"\n",
+		"          if [[ -L "+stagedPrompt+" || ! -f "+stagedPrompt+" || ! -s "+stagedPrompt+" ]] || ! cmp -s "+activationPrompt+" "+stagedPrompt+"; then\n",
+		"            echo '::error::Threat detection inputs were not staged from the activation artifact. The setup action revision is incompatible with this compiled workflow.'\n",
+		"            exit 1\n",
+		"          fi\n",
+	)
+	return appendDeferredPromptValueStaging(steps, data)
+}
+
+// appendDeferredPromptValueStaging stages deferred prompt values from job outputs as untrusted evidence.
+func appendDeferredPromptValueStaging(steps []string, data *WorkflowData) []string {
+	if len(data.DeferredPromptExpressions) == 0 {
+		return steps
 	}
+	deferredDir := constants.ThreatDetectionInputDir + "/" + detectionDeferredPromptValuesDir
+	steps = append(steps, "          mkdir -p \""+deferredDir+"\"\n")
+	for _, mapping := range data.DeferredPromptExpressions {
+		steps = append(steps, fmt.Sprintf("          printf '%%s' \"$%s\" > \"%s/%s\"\n", mapping.EnvVar, deferredDir, mapping.EnvVar))
+	}
+	return steps
 }
 
 // resolveThreatDetectionContinueOnError determines the continue-on-error mode for
@@ -498,19 +547,19 @@ func (c *Compiler) buildResultsParsingScriptRequire() string {
 }
 
 // buildCustomThreatDetectionSteps builds YAML steps from user-configured threat detection steps.
-// It injects the detection guard condition into each step unless an explicit if: condition is
-// already set, ensuring custom steps only run when the detection_guard determines that detection
-// should proceed and preventing unexpected side effects in runs with no agent outputs to analyze.
+// It injects the detection guard and preparation-success condition into each step unless an
+// explicit if: condition is already set, ensuring default custom steps only run when detection
+// should proceed and its inputs were prepared. Explicit if: conditions (e.g. cleanup) are kept.
 func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
 	var result []string
 	for _, step := range steps {
 		if stepMap, ok := step.(map[string]any); ok {
-			// Inject the detection guard condition unless the user already provided an if: condition.
+			// Inject the guard and preparation condition unless the user already provided an if: condition.
 			if _, hasIf := stepMap["if"]; !hasIf {
 				// Clone the map to avoid mutating the original config.
 				injected := make(map[string]any, typeutil.SafeAllocationCapacity(len(stepMap), 1))
 				maps.Copy(injected, stepMap)
-				injected["if"] = detectionStepCondition
+				injected["if"] = detectionPreparedCondition
 				stepMap = injected
 			}
 			if stepYAML, err := ConvertStepToYAML(stepMap); err == nil {

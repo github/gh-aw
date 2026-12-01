@@ -3,7 +3,13 @@ set +o histexpand
 
 set -euo pipefail
 
-ACTIVATION_DIR="${1:?Expected an isolated activation artifact directory}"
+# Pass --no-activation when the workflow has no activation job: no prompt is staged,
+# and the agent's copy is never used as a substitute.
+ACTIVATION_DIR="${1:?Expected an isolated activation artifact directory or --no-activation}"
+NO_ACTIVATION=false
+if [ "${ACTIVATION_DIR}" = "--no-activation" ]; then
+  NO_ACTIVATION=true
+fi
 SOURCE_DIR="${2:-/tmp/gh-aw}"
 DETECTION_DIR="${3:-${SOURCE_DIR}/threat-detection}"
 PROMPT_SOURCE_DIR="${ACTIVATION_DIR}/aw-prompts"
@@ -29,7 +35,7 @@ copy_detection_input() {
   fi
 }
 
-if [[ -L "${PROMPT_SOURCE_DIR}" || ! -f "${PROMPT_SOURCE_DIR}/prompt.txt" ||
+if [ "${NO_ACTIVATION}" = false ] && [[ -L "${PROMPT_SOURCE_DIR}" || ! -f "${PROMPT_SOURCE_DIR}/prompt.txt" ||
       -L "${PROMPT_SOURCE_DIR}/prompt.txt" || ! -s "${PROMPT_SOURCE_DIR}/prompt.txt" ]]; then
   echo "::error::ERR_VALIDATION: Missing or invalid workflow prompt in the activation artifact."
   exit 1
@@ -37,11 +43,16 @@ fi
 
 mkdir -p "${PROMPT_DETECTION_DIR}"
 
+rm -f "${DETECTION_DIR}/aw_info.json"
 for prompt_file in prompt.txt prompt-template.txt prompt-import-tree.json; do
   rm -f "${PROMPT_DETECTION_DIR}/${prompt_file}"
-  copy_optional_file "${PROMPT_SOURCE_DIR}/${prompt_file}" "${PROMPT_DETECTION_DIR}/${prompt_file}"
+  if [ "${NO_ACTIVATION}" = false ]; then
+    copy_optional_file "${PROMPT_SOURCE_DIR}/${prompt_file}" "${PROMPT_DETECTION_DIR}/${prompt_file}"
+  fi
 done
-copy_optional_file "${ACTIVATION_DIR}/aw_info.json" "${DETECTION_DIR}/aw_info.json"
+if [ "${NO_ACTIVATION}" = false ]; then
+  copy_optional_file "${ACTIVATION_DIR}/aw_info.json" "${DETECTION_DIR}/aw_info.json"
+fi
 copy_optional_file "${SOURCE_DIR}/agent_output.json" "${DETECTION_DIR}/agent_output.json"
 
 if [ -d "${SOURCE_DIR}/comment-memory" ] && [ ! -L "${SOURCE_DIR}/comment-memory" ]; then
