@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.118
+**Version**: 1.0.119
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.117` | Unreleased |
+| `1.0.60`–`1.0.119` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -51,6 +51,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 |---|---|---|---|
 | Active `CTR-*` catalog and test IDs | `pkg/workflow/compiler_threat_detection_compliance_formal_test.go` | `TestFormal_RuleTestIDBijection`, `TestFormal_ActiveRuleCoverageComplete` | 2026-11-04 |
 | CTR-005 custom-job detection gates | `pkg/workflow/compiler_custom_job_detection.go`, `pkg/workflow/aw/job_dependencies.go` | `pkg/workflow/compiler_custom_job_detection_test.go`, `pkg/workflow/aw/job_dependencies_test.go` | 2026-11-04 |
+| Detection input provenance (Safe Outputs TDP1–TDP7) | `pkg/workflow/threat_detection_job.go`, `pkg/workflow/threat_detection_steps.go`, `actions/setup/sh/prepare_threat_detection_files.sh` | `pkg/workflow/threat_detection_job_test.go`, `pkg/workflow/threat_detection_steps_test.go`, `actions/setup/sh/prepare_threat_detection_files_test.sh`, `specs/workflow-security/check.py` | 2026-11-30 |
 | CTR-006 heredoc and MCP expression boundaries | `pkg/workflow/template_injection_utils.go`, `pkg/workflow/mcp_expression_transport.go` | `pkg/workflow/template_injection_heredoc_test.go`, `pkg/workflow/mcp_expression_transport_test.go` | 2026-11-04 |
 | CTR-019 cache-memory publication | `pkg/workflow/cache_memory.go`, `pkg/workflow/cache_integrity.go` | `pkg/workflow/cache_memory_threat_detection_test.go`, `pkg/workflow/cache_access_test.go` | 2026-11-04 |
 | Host-side MCP compilation | `pkg/cli/mcp_server.go`, `pkg/cli/compile_pipeline.go` | `pkg/cli/mcp_server_compile_test.go`, `pkg/cli/compile_validation_no_emit_test.go` | 2026-11-04 |
@@ -319,6 +320,8 @@ When a detection job exists, the compiler MUST inspect the final dependency grap
 For each downstream custom job, including reusable workflow calls, the compiler MUST add a direct `detection` dependency and an outer condition requiring both `needs.detection.result == 'success'` and `needs.detection.outputs.detection_success == 'true'`. Any authored condition MUST remain conjunctive with this gate; `always()`, `failure()`, `cancelled()`, and alternative `||` branches MUST NOT bypass it. Invalid or interpolated conditions that cannot be safely wrapped as one Actions expression MUST be rejected. Failed, cancelled, skipped, or missing detection results and warn-mode findings MUST block the custom job, even when the detection job itself succeeds. Upstream custom conditions MUST remain unchanged.
 
 An authored downstream custom job MAY set `detection-gate: status-only`. The compiler MUST validate that it has no `actions/download-artifact` step or opaque reusable-workflow call; no expression reference to outputs of `agent`, `detection`, any custom job, or any other job not itself gated on detection; and no `GH_AW_AGENT_OUTPUT` or agent/safe-output file path in job/step `env` or `run`. `needs.<job>.result` references are allowed, as are outputs from compiler-owned jobs that are themselves gated on detection, including `safe_outputs`. If validation succeeds, the compiler MUST retain the authored `if` unchanged while adding a direct `detection` dependency, without adding the outer clean-detection condition. A job using this option MUST NOT have dependent custom jobs. The `custom-job-detection` linter MUST report contract violations and MUST NOT diagnose a valid `always()` condition on such a job as a detection bypass. When detection is disabled and no detection job is generated, these additional ordering and gating requirements do not apply.
+
+The detection job's own inputs are a separate boundary. Safe Outputs [§10.7 TDP1–TDP7](../docs/src/content/docs/specs/safe-outputs-specification.md#107-threat-detection-input-provenance) require the compiler to take workflow intent and metadata only from the activation artifact, stage deferred runtime values as untrusted inputs, fail closed when staged intent does not match the activation prompt, gate the detector and default-condition custom detection steps on successful preparation, and leave intent unavailable when no activation job is emitted. The detector MUST NOT read intent from the agent artifact. [`CompiledWorkflow.tla`](workflow-security/CompiledWorkflow.tla) checks this as `DetectionIntentProvenance`, with the `agent-intent` negative control.
 
 [`StatusOnlyJob.tla`](workflow-security/StatusOnlyJob.tla) models detection completion, the status-only continuation, and the abstract no-agent-data contract. It is bounded policy evidence and does not prove the completeness of Actions expression parsing or artifact/access validation.
 

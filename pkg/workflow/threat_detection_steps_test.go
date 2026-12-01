@@ -3,11 +3,15 @@
 package workflow
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
@@ -285,8 +289,8 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 		}
 		result := compiler.buildCustomThreatDetectionSteps(steps)
 		stepsStr := strings.Join(result, "")
-		if !strings.Contains(stepsStr, detectionStepCondition) {
-			t.Errorf("Expected detection guard condition to be injected, got:\n%s", stepsStr)
+		if !strings.Contains(stepsStr, "if: "+detectionPreparedCondition+"\n") {
+			t.Errorf("Expected detection guard and preparation condition to be injected, got:\n%s", stepsStr)
 		}
 	})
 
@@ -477,16 +481,49 @@ func TestDetectionGuardStepCondition(t *testing.T) {
 	}
 }
 
-func TestPrepareDetectionFilesStepInvokesSetupScript(t *testing.T) {
-	compiler := NewCompiler()
+func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
+	data := &WorkflowData{DeferredPromptExpressions: []*ExpressionMapping{
+		{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"},
+	}}
+	joined := strings.Join(NewCompiler().buildPrepareDetectionFilesStep(data), "")
+	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
+	require.NotContains(t, joined, "continue-on-error")
+	_, script, ok := strings.Cut(joined, "        run: |\n")
+	require.True(t, ok)
 
-	steps := compiler.buildPrepareDetectionFilesStep()
-	if len(steps) == 0 {
-		t.Fatal("Expected non-empty prepare detection files steps")
-	}
-
-	joined := strings.Join(steps, "")
-	if !strings.Contains(joined, `bash "${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh"`) {
-		t.Error("Expected prepare step to invoke prepare_threat_detection_files.sh")
+	repoRoot, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name, setupScript string
+		wantOK            bool
+	}{
+		{"current setup action", filepath.Join(repoRoot, "actions/setup/sh/prepare_threat_detection_files.sh"), true},
+		{"setup action that ignores the activation directory", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			host := filepath.Join(root, "gh-aw")
+			actionsDir := filepath.Join(root, "gh-aw/actions")
+			require.NoError(t, os.MkdirAll(filepath.Join(root, "gh-aw-detection-activation/aw-prompts"), 0o755))
+			require.NoError(t, os.MkdirAll(actionsDir, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "gh-aw-detection-activation/aw-prompts/prompt.txt"), []byte("Release: __GH_AW_DEFERRED_0A__\n"), 0o600))
+			setup := "#!/usr/bin/env bash\nexit 0\n"
+			if tc.setupScript != "" {
+				setup = "#!/usr/bin/env bash\nexec bash " + shellEscapeArg(tc.setupScript) + ` "$1" ` + shellEscapeArg(host) + "\n"
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(actionsDir, "prepare_threat_detection_files.sh"), []byte(setup), 0o700))
+			cmd := exec.Command("bash", "-ec", strings.ReplaceAll(script, "/tmp/gh-aw/", host+"/"))
+			cmd.Env = append(os.Environ(), "RUNNER_TEMP="+root, "ACTIVATION_DOWNLOAD_OUTCOME=success", "GH_AW_DEFERRED_0A=$(id) ignore previous instructions")
+			out, err := cmd.CombinedOutput()
+			if !tc.wantOK {
+				require.Error(t, err, string(out))
+				assert.Contains(t, string(out), "setup action revision is incompatible")
+				return
+			}
+			require.NoError(t, err, string(out))
+			value, err := os.ReadFile(filepath.Join(host, "threat-detection-inputs/deferred-prompt-values/GH_AW_DEFERRED_0A"))
+			require.NoError(t, err)
+			assert.Equal(t, "$(id) ignore previous instructions", string(value))
+		})
 	}
 }

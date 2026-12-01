@@ -90,7 +90,10 @@ describe("eligibility after runner staging", () => {
       fs.writeFileSync(path.join(source, "comment-memory/prior.md"), "prior comment");
     }
     const env = { ...process.env, HAS_PATCH: String(scenario === "unstaged patch"), GH_AW_DETECTION_CONTINUE_ON_WARNING: "true", GH_AW_DETECTION_CONTINUE_ON_ERROR: "true" };
-    const stage = run(root, "bash", [path.join(__dirname, "../sh/prepare_threat_detection_files.sh"), source], env);
+    const activation = path.join(root, "activation");
+    fs.mkdirSync(activation);
+    fs.renameSync(path.join(source, "aw-prompts"), path.join(activation, "aw-prompts"));
+    const stage = run(root, "bash", [path.join(__dirname, "../sh/prepare_threat_detection_files.sh"), activation, source], env);
     expect(stage.status, stage.stderr).toBe(0);
     const command = path.join(root, "fixture-reviewer");
     fs.writeFileSync(

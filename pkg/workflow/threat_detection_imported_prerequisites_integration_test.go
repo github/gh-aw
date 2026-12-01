@@ -230,7 +230,7 @@ exec "$@"
 `)
 	write(filepath.Join(root, "pip.conf"), "[global]\nno-index = true\nfind-links = "+(&url.URL{Scheme: "file", Path: wheels}).String()+"\n")
 	write(filepath.Join(host, "aw-input.patch"), "diff --git a/file b/file\n+fixture-patch-marker\n")
-	write(filepath.Join(host, "aw-prompts/prompt.txt"), "Inspect fixture-patch-marker")
+	write(filepath.Join(runner, "gh-aw-detection-activation/aw-prompts/prompt.txt"), "Inspect fixture-patch-marker")
 	write(filepath.Join(host, "agent_output.json"), `{"items":[]}`)
 	python, err := exec.LookPath("python3")
 	require.NoError(t, err)
@@ -263,11 +263,15 @@ exec "$@"
 			v = strings.ReplaceAll(v, "${{ runner.temp }}", runner)
 			if strings.Contains(v, "${{") {
 				// Bind only known Actions-context values; leave credentials unset.
-				if k != "MODEL" {
+				switch k {
+				case "MODEL":
+					require.Contains(t, v, "copilot/gpt-5.2")
+					v = "copilot/gpt-5.2"
+				case "ACTIVATION_DOWNLOAD_OUTCOME":
+					v = "success"
+				default:
 					continue
 				}
-				require.Contains(t, v, "copilot/gpt-5.2")
-				v = "copilot/gpt-5.2"
 			}
 			env = append(env, k+"="+v)
 		}
