@@ -78,6 +78,7 @@ const {
   recordAWFModelRoutingOutcome,
   getAWFModelRoutingFailureCode,
   canUseAWFMainModelSelector,
+  isAutoAliasShadowed,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
@@ -680,8 +681,8 @@ function replaceCodexModelArgInPlace(args, wireModel) {
 
 /**
  * Resolve Codex non-routed model selection: preserve concrete pins (env, CLI -m/--model/-c model=,
- * TOML model, authored default alias), invoke AWF POST /select-model for automatic selection
- * when sandboxed and advertised, and keep legacy alias/preserveAuto behind compatibility branches.
+ * TOML model, authored default alias), resolve authored auto aliases, and use AWF
+ * POST /select-model for unshadowed automatic selection when supported.
  * @param {{
  *   args: string[],
  *   env?: NodeJS.ProcessEnv,
@@ -702,9 +703,13 @@ async function resolveCodexNonRoutedModelSelection(options) {
   const overrides = extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
   const effectiveModel = overrides.hasCliModel ? overrides.cliModel : envModel || overrides.tomlModel || "";
 
-  if (canUseAWFMainModelSelector(options.reflectData, env)) {
-    const aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
-    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
+  const selectorEnabled = canUseAWFMainModelSelector(options.reflectData, env);
+  const aliasMap = selectorEnabled ? loadModelAliasMap({ reflectData: options.reflectData, env }) : undefined;
+  let authoredAuto = false;
+  if (selectorEnabled) {
+    const mainPhase = !isDetectionPhase(env.GH_AW_PHASE);
+    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: mainPhase });
+    authoredAuto = mainPhase && isAutoAliasShadowed(aliasMap) && Boolean(parseAutomaticModelSelector(effectiveModel, { engineProvider: provider, allowEmpty: false }));
     if (autoMatch) {
       if (effectiveModel) {
         // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
@@ -733,13 +738,18 @@ async function resolveCodexNonRoutedModelSelection(options) {
   }
 
   const resolvedModel = await resolveCodexConfiguredModel({
-    model: envModel,
+    model: authoredAuto ? effectiveModel : envModel,
     provider,
+    aliasMap,
+    preserveAuto: !authoredAuto,
     reflectData: options.reflectData,
     refetchReflectData: options.refetchReflectData,
     env,
     logger,
   });
+  if (authoredAuto && overrides.hasCliModel) {
+    return { resolvedModel, args: replaceCodexModelArgInPlace(options.args, resolvedModel), tierSelected: false };
+  }
   let nextArgs = normalizeCodexModelArgs(options.args, provider, { env, logger });
   nextArgs = injectModelFlagAfterExec(nextArgs, resolvedModel);
   return { resolvedModel, args: nextArgs, tierSelected: false };
@@ -747,8 +757,8 @@ async function resolveCodexNonRoutedModelSelection(options) {
 
 /**
  * Run the shared "resolve configured model" step for the Codex main model, then
- * Codex's provider-prefix check. `auto` keeps its Copilot gateway meaning.
- * @param {{ model: string, provider: string, reflectData?: any, refetchReflectData?: () => Promise<any>, env?: NodeJS.ProcessEnv, logger?: (message: string) => void }} options
+ * Codex's provider-prefix check. Legacy `auto` keeps its Copilot gateway meaning.
+ * @param {Pick<Parameters<typeof resolveEngineModel>[0], "aliasMap" | "preserveAuto" | "reflectData" | "refetchReflectData" | "env" | "logger"> & { model: string, provider: string }} options
  * @returns {Promise<string>}
  */
 async function resolveCodexConfiguredModel(options) {
@@ -760,9 +770,10 @@ async function resolveCodexConfiguredModel(options) {
     role: "main",
     configuredModel: options.model,
     provider: options.provider,
+    aliasMap: options.aliasMap,
     reflectData: options.reflectData,
     refetchReflectData: options.refetchReflectData,
-    preserveAuto: true,
+    preserveAuto: options.preserveAuto ?? true,
     normalize: resolution => normalizeCodexModel(resolution.resolvedModel, options.provider, { env, logger }),
     logger,
     env,

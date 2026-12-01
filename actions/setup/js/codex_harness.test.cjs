@@ -3349,7 +3349,14 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
       const fetchImpl = vi.fn();
       const result = await resolveCodexNonRoutedModelSelection({
         args: ["exec"],
-        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_MODEL_CATALOG: "false", GH_AW_MODEL_AGENT_CODEX: "auto", GH_AW_TMP_DIR: tmpDir },
+        env: {
+          AWF_REFLECT_ENABLED: "1",
+          GH_AW_LLM_PROVIDER: "openai",
+          GH_AW_MODEL_CATALOG: "false",
+          GH_AW_MODEL_AGENT_CODEX: "auto",
+          GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["openai/gpt-5.6-luna"] }),
+          GH_AW_TMP_DIR: tmpDir,
+        },
         reflectData: selectorReflect,
         codexHome: tmpDir,
         fetchImpl,

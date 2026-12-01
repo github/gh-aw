@@ -2650,7 +2650,11 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     const tmpDir = makeHarnessTempDir("claude-compat-");
     try {
       const oldReflect = { endpoints: selectorReflect.endpoints };
-      const childEnv = await buildClaudeChildEnv(oldReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {});
+      const childEnv = await buildClaudeChildEnv(
+        oldReflect,
+        { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["copilot/claude-haiku-4.5"] }), GH_AW_TMP_DIR: tmpDir },
+        () => {}
+      );
       expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
