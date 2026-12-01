@@ -2117,6 +2117,19 @@ on:
   # (optional)
   report-blocked-version: true
 
+  # Selects the commit the activation job checks out to load the workflow prompt,
+  # runtime imports, skills, and agent configuration on pull_request,
+  # pull_request_review, and pull_request_review_comment events. 'base' (default)
+  # pins the checkout to the pull request base SHA so pull request authors cannot
+  # change the instructions used to process their own pull request. 'current' uses
+  # the run's own commit (the pull request merge commit), matching where GitHub
+  # Actions loads the workflow file; use it when the workflow or its configuration
+  # is introduced by the pull request, such as in stacked pull requests. 'current'
+  # lets pull request authors supply the agent's instructions and the base
+  # configuration restored in the agent job. Other events are unaffected.
+  # (optional)
+  activation-context: "base"
+
 # ⚠️ Experimental. Agent Plugins to install after the agentic engine. Each GitHub
 # repository reference must include a ref that the compiler resolves to a commit
 # SHA. Using this field emits a compile-time warning. Entries may also be objects

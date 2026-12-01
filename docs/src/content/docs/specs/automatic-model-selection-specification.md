@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.2.0\
+**Version**: 1.3.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -173,7 +173,8 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 
 ### 6.1 Router Selectors, Eligibility, and Opt-Out
 
-- **Explicit router values**: `router` (`mode: auto`), `router/economy`, `router/balanced`, and `router/robust` all normalize to `engine.model-routing` with `goal: cost` and MUST NOT be passed to the engine as literal model identifiers. Explicit `model: router` requires AWF sandboxing and `engine.model-catalog` enabled; disabling AWF or setting `engine.model-catalog: false` fails compilation rather than silently falling back to a compatibility path. Explicit and expression-driven routing remain valid on routing-capable AWF pins older than v0.29.21 (such as v0.29.20), omitting only the newer fields gated in Section 6.2.
+- **Explicit router values**: `router` (`mode: auto`), `router/economy`, `router/balanced`, and `router/robust` all normalize to `engine.model-routing` with `goal: cost` and MUST NOT be passed to the engine as literal model identifiers. Explicit `model: router` requires AWF sandboxing and `engine.model-catalog` enabled; disabling AWF or setting `engine.model-catalog: false` fails compilation rather than silently falling back to a compatibility path. For built-in routing engines, explicit and expression-driven routing remain valid on routing-capable AWF pins older than v0.29.21 (such as v0.29.20), omitting only the newer fields gated in Section 6.2.
+- **Declarative Aider**: Aider MUST use an explicit router value, a definition with `behaviors.capabilities.task-model-routing: true` and a compatible harness, GitHub Copilot inference, and AWF and `apiProxy` v0.29.22 or newer. The compiler MUST reject an explicit route that cannot meet those requirements. Aider does not opt into implicit routing, `auto` normalization, expression-driven routing, or the deprecated nested routing syntax. Fixed and non-routed automatic models are unchanged.
 - **Authored `auto` normalization**: As in Section 5.1 rule 3, eligible main-agent workflows authoring `auto` or `copilot/auto` normalize to `model: router` when both AWF and `apiProxy` are v0.29.21+; ineligible workflows roll back to non-routed behavior.
 - **Implicit default routing**: Eligible workflows using GitHub Copilot inference route automatically when both AWF and `apiProxy` are v0.29.21+ and no model and no `models[""]` entry are set. With `engine.model-catalog: false`, or when either AWF or `apiProxy` is older than v0.29.21 (lacking router fallback), implicit routing is not applied and the workflow keeps its non-routed default.
 - **Top-level opt-out**: `model-routing: false` (in the workflow or a shared import) MUST disable implicit routing without selecting a model or changing model override precedence. It MUST NOT be combined with a literal router selector or a shortlist. `true` is not a valid selector.
@@ -187,6 +188,7 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 - **Supported efforts (`apiProxy.routing.supportedEfforts`)**: On AWF and `apiProxy` v0.29.22+, the compiler MUST emit `apiProxy.routing.supportedEfforts` from Section 4 (applying `effort_min_versions`). Naturally effort-free models remain eligible. Older pins MUST omit this field.
 - **Native providers**: Copilot and Pi route on GitHub Copilot; Claude and Codex route on GitHub Copilot with `model-provider: github`, or on native `anthropic` (Claude) and `openai` (Codex) when given an explicit router value. Native routing uses the configured provider (`apiProxy.routing.provider`) and MUST NOT switch accounts or providers.
 - **Router fallback**: When both AWF and `apiProxy` are v0.29.21+, if no eligible model is in AWF's router tables or the router cannot choose, AWF falls back deterministically to the highest-tier eligible model and records `selection_source: "fallback"` with the triggering `fallback_reason` (for example `router_unavailable` when the router cannot respond, or `no_route` when no eligible model is in the router tables or no more specific reason applies). A run fails before launch only when no compatible model exists.
+- **Aider binding**: The compiler MUST emit the Aider table constraints for both ranking and fallback. The launcher MUST apply the Copilot wire model, `/chat/completions` endpoint, and selected effort (or preserve its omission) from `/reflect`. It MUST reject a missing or incompatible selection before spawning Aider, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
 
 ---
 
@@ -335,7 +337,7 @@ Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model c
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-089`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-091`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -400,6 +402,11 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 
 - **T-MAF-089**: An eligible Goose `copilot/auto` selection sends `/chat/completions` with `supported_efforts: []`, validates the selected endpoint and effort through the shared helper, binds the selected wire model, clears inherited effort environment variables, publishes standard `model.resolution` provenance, fails closed on terminal selector errors, and preserves compatibility passthrough for explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector.
 
+#### 10.1.10 Aider Task Routing Tests
+
+- **T-MAF-090** (`TestAiderTaskRoutingCompatibility`): Explicit Aider routing rejects unsupported imports, providers, custom targets, disabled catalogues, unsandboxed execution, old AWF or proxy images, and deprecated nested routing. Fixed, omitted, and non-routed automatic models retain their existing behavior.
+- **T-MAF-091** (`TestAiderTaskRoutingCompileToLaunch`): The compiler emits Aider's ranking and fallback constraints. For a ranked result and a `no_route` fallback, launch applies the `/reflect` model, Chat Completions endpoint, and selected or omitted effort, makes zero `/select-model` calls, and records the applied choice and AWF provenance in `usage/aw_session.jsonl`. Missing or incompatible selections stop launch.
+
 ---
 
 ## 11. Sync Notes
@@ -412,6 +419,7 @@ This table maps specification sections to their primary implementation files and
 |---|---|---|
 | §4 Engine Capability Table | Static engine capabilities and build-time generation | `pkg/workflow/data/engines/`, `.github/workflows/shared/`, `scripts/generate_model_routing_engines/` |
 | §4.3, §6.2 Compiler Routing Constraints | Workflow narrowing, `apiProxy.routing.endpoints`, `supportedEfforts`, and AWF version gates | `pkg/workflow/model_routing_endpoints.go`, `pkg/workflow/model_routing.go` |
+| §6.1, §6.2 Aider | Explicit Copilot routing eligibility, Chat Completions binding, and fail-closed route validation | `pkg/workflow/model_routing.go`, `pkg/workflow/model_routing_targets.go`, `.github/workflows/shared/aider.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/aider_workflow_test.go`, `pkg/workflow/aider_provider_test.go` |
 | §5, §7, §8 Shared Selector Path | `parseAutomaticModelSelector`, `getAWFSelectorConstraints`, `selectModelFromAWF`, `selectSubagentModelFromAWF`, and answer validation | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/awf_model_routing.test.cjs` |
 | §9.1 Copilot CLI & SDK | Main-first selection, session effort, SDK provider/endpoint/effort binding, reserved `main` | `actions/setup/js/copilot_harness.cjs`, `actions/setup/js/copilot_sdk_session.cjs`, `actions/setup/js/copilot_harness.test.cjs`, `actions/setup/js/copilot_sdk_session.test.cjs` |
 | §9.2 Claude | Inline sub-agent selection, `CLAUDE_CODE_EFFORT_LEVEL`, CLI `--effort`, version gating | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
@@ -438,6 +446,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.3.0 (Draft)
+
+- **Added**: Explicit task routing for the main declarative Aider agent on GitHub Copilot, with compile-time eligibility checks and fail-closed binding of AWF's Chat Completions route (§6.1, §6.2, `T-MAF-090` and `T-MAF-091`).
 
 ### Version 1.2.0 (Draft)
 

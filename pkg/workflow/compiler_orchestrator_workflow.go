@@ -102,6 +102,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
+	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.requested == "" {
+		if err := c.validateUniversalLLMConsumerModel(ctx.frontmatter.Frontmatter, engineSetup.agenticEngine); err != nil {
+			return c.formatToolsProcessingError(ctx.cleanPath, err)
+		}
+	}
 	if _, local := ctx.frontmatter.Frontmatter["runs-on"]; !local && engineSetup.importsResult.MergedRunsOn != nil {
 		runsOn := engineSetup.importsResult.MergedRunsOn
 		if err := validateRunsOnValue(runsOn); err != nil {
@@ -538,6 +543,11 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		if err := c.withEffectiveStrictMode(frontmatter, func() error {
 			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
 		}); err != nil {
+			return err
+		}
+	}
+	if isModelRoutingEnabled(workflowData) && workflowData.EngineConfig.ID == "aider" {
+		if err := validateAiderModelRoutingTarget(workflowData, mergedEnvMap); err != nil {
 			return err
 		}
 	}

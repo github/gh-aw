@@ -33,6 +33,47 @@ func loadCursorSample(t *testing.T) *EngineDefinition {
 	return &frontmatter.Engine
 }
 
+func vendorWorkflowEngineID(engine *yaml.Node) (string, error) {
+	if engine.Kind == yaml.AliasNode {
+		engine = engine.Alias
+	}
+	if engine.Kind == 0 {
+		return "", nil
+	}
+	if engine.Kind == yaml.ScalarNode {
+		var id string
+		err := engine.Decode(&id)
+		return id, err
+	}
+	var definition struct {
+		ID string `yaml:"id"`
+	}
+	err := engine.Decode(&definition)
+	return definition.ID, err
+}
+
+func TestVendorWorkflowEngineID(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"scalar", "engine: cursor", "cursor"},
+		{"mapping", "engine:\n  id: kiro", "kiro"},
+		{"unrelated", "engine: pi", "pi"},
+		{"absent", "on: workflow_dispatch", ""},
+		{"alias", "other: &engine {id: cursor}\nengine: *engine", "cursor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var frontmatter struct {
+				Engine yaml.Node `yaml:"engine"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(tc.input), &frontmatter))
+			id, err := vendorWorkflowEngineID(&frontmatter.Engine)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, id)
+		})
+	}
+}
+
 func TestCursorAndKiroWorkflowsOptIntoVendorDomains(t *testing.T) {
 	const workflowsDir = "../../.github/workflows"
 	seen := map[string]bool{"cursor": false, "kiro": false}
@@ -59,23 +100,31 @@ func TestCursorAndKiroWorkflowsOptIntoVendorDomains(t *testing.T) {
 			return nil
 		}
 		var frontmatter struct {
-			Engine struct {
-				ID string `yaml:"id"`
-			} `yaml:"engine"`
-			Network struct {
-				Allowed []string `yaml:"allowed"`
-			} `yaml:"network"`
+			Engine  yaml.Node `yaml:"engine"`
+			Network yaml.Node `yaml:"network"`
 		}
 		if err := yaml.Unmarshal([]byte(parts[1]), &frontmatter); err != nil {
 			return err
 		}
-		if _, relevant := seen[frontmatter.Engine.ID]; !relevant {
+		engineID, err := vendorWorkflowEngineID(&frontmatter.Engine)
+		if err != nil {
+			return err
+		}
+		if _, relevant := seen[engineID]; !relevant {
 			return nil
 		}
 
-		seen[frontmatter.Engine.ID] = true
-		vendorDomain := frontmatter.Engine.ID + "-vendor"
-		assert.Containsf(t, frontmatter.Network.Allowed, vendorDomain,
+		seen[engineID] = true
+		var network struct {
+			Allowed []string `yaml:"allowed"`
+		}
+		if frontmatter.Network.Kind == yaml.MappingNode || frontmatter.Network.Kind == yaml.AliasNode {
+			if err := frontmatter.Network.Decode(&network); err != nil {
+				return err
+			}
+		}
+		vendorDomain := engineID + "-vendor"
+		assert.Containsf(t, network.Allowed, vendorDomain,
 			"%s must explicitly allow its engine vendor network set", path)
 		return nil
 	})
