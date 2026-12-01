@@ -33,7 +33,9 @@ func (p *Plan) CallMCP(ctx context.Context, runtime Runtime, registration, tool 
 	client.Transport = proxy
 	ctx, cancel := context.WithTimeout(ctx, client.Timeout)
 	defer cancel()
-	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "gh-aw-connector", Version: "v1"}, nil)
+	mcpClient := mcp.NewClient(&mcp.Implementation{Name: "gh-aw-connector", Version: "v1"}, &mcp.ClientOptions{
+		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
+	})
 	session, err := mcpClient.Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint: server.URL, HTTPClient: client, MaxRetries: -1,
 		DisableStandaloneSSE: true, MaxEventSize: server.MaxResponseBytes,
