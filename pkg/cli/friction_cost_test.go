@@ -335,14 +335,14 @@ func TestAuditDataSerializesFriction(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	require.NotNil(t, decoded.Friction, "friction round-trip failed")
-	assert.Equal(t, 1.25, decoded.Friction.Cost.AIC)
+	assert.InDelta(t, 1.25, decoded.Friction.Cost.AIC, 1e-9)
 	assert.Len(t, decoded.Friction.Events, 2, "expected event-level detail in audit JSON")
 	require.NotEmpty(t, decoded.Friction.Drivers)
 	assert.Equal(t, "mcp_gateway", decoded.Friction.Drivers[0].Source, "audit JSON must retain source-attributed driver cost")
-	assert.Equal(t, 0.5, decoded.Friction.Drivers[0].Cost.AIC)
+	assert.InDelta(t, 0.5, decoded.Friction.Drivers[0].Cost.AIC, 1e-9)
 	require.NotEmpty(t, decoded.Friction.Events)
 	assert.Equal(t, "mcp_gateway", decoded.Friction.Events[0].Source, "audit JSON must retain source-attributed event cost")
-	assert.Equal(t, 0.5, decoded.Friction.Events[0].Cost.AIC)
+	assert.InDelta(t, 0.5, decoded.Friction.Events[0].Cost.AIC, 1e-9)
 	assert.NotContains(t, decoded.Metrics, "friction", "friction must be serialized once, at the top level")
 
 	// Historical audit payloads omit the key entirely.

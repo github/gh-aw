@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 func TestJobManager_AddJob(t *testing.T) {
@@ -689,6 +691,57 @@ func TestRewriteWindowsPathOutputs(t *testing.T) {
 	)
 	if !strings.Contains(configCopy, `if [ "${RUNNER_TEMP}/gh-aw/awf-config.json" -ef "/tmp/gh-aw/awf-config.json" ]; then :; else cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json; fi`) {
 		t.Fatalf("AWF config copy was not guarded against the WSL alias resolving to the same file:\n%s", configCopy)
+	}
+}
+
+func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
+	geminiStep := strings.Join((&GeminiEngine{}).GetPreBundleSteps(nil)[0], "\n") + "\n"
+	detectionSteps := (&Compiler{}).buildCopyDetectionFirewallLogsStep(&WorkflowData{
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	})
+	if len(detectionSteps) == 0 {
+		t.Fatal("detection firewall copy step was not generated")
+	}
+
+	tests := []struct {
+		name string
+		step string
+		want []string
+	}{
+		{
+			name: "gemini error files",
+			step: geminiStep,
+			want: []string{`file "$file" "${RUNNER_TEMP}/gh-aw/${file##*/}"`},
+		},
+		{
+			name: "detection firewall logs",
+			step: strings.Join(detectionSteps, ""),
+			want: []string{
+				`tree "${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs" "${RUNNER_TEMP}/gh-aw/threat-detection/sandbox/firewall/logs"`,
+				`tree "${RUNNER_TEMP}/gh-aw/sandbox/firewall/audit" "${RUNNER_TEMP}/gh-aw/threat-detection/sandbox/firewall/audit"`,
+			},
+		},
+		{
+			name: "work queue finish intent",
+			step: "      - name: Copy work queue claim finish intent\n        run: |\n          if [ -f \"$dir/work-queue.finish.jsonl\" ] && bash \"" + safeCopyScriptPath + "\" file \"$dir/work-queue.finish.jsonl\" " + constants.WorkQueueFinishIntentPath + "; then\n            echo copied\n          fi\n",
+			want: []string{`"${RUNNER_TEMP}/gh-aw/work-queue.finish.jsonl"; then`},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := renderStepForRunner("    steps:\n"+tt.step, "runs-on: windows-latest", "agent")
+			script := decodeWindowsWSLRunScript(t, got)
+			for _, want := range tt.want {
+				if !strings.Contains(script, want) {
+					t.Errorf("WSL safe_copy arguments do not use %q:\n%s", want, script)
+				}
+			}
+			for line := range strings.Lines(script) {
+				if strings.Contains(line, "safe_copy.sh") && strings.Contains(line, constants.TmpGhAwDir) {
+					t.Errorf("WSL safe_copy call still passes the symlinked /tmp/gh-aw alias:\n%s", line)
+				}
+			}
+		})
 	}
 }
 

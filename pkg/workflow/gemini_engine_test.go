@@ -67,7 +67,9 @@ func TestGeminiEngine(t *testing.T) {
 
 		stepContent := strings.Join(steps[0], "\n")
 		assert.Contains(t, stepContent, "Move Gemini error files", "Step name should describe move operation")
-		assert.Contains(t, stepContent, "mv /tmp/gemini-client-error-*.json /tmp/gh-aw/", "Step should move files to /tmp/gh-aw/")
+		assert.Contains(t, stepContent, "for file in /tmp/gemini-client-error-*.json; do", "Step should move Gemini error files")
+		assert.Contains(t, stepContent, `bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" file "$file" "/tmp/gh-aw/${file##*/}"`, "Step should copy files to /tmp/gh-aw/ without following symlinks")
+		assert.NotContains(t, stepContent, "mv ", "Step should not rename through agent-writable directories")
 		assert.Contains(t, stepContent, "if: always()", "Step should run always so files are captured on failure")
 	})
 }

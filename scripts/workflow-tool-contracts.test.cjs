@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 const { buildCopilotSDKPermissionHandler } = require("../actions/setup/js/copilot_sdk_permissions.cjs");
@@ -105,11 +106,12 @@ test("Daily Graft uses full history and fails closed on unusable graph analysis"
   assert.match(source, /each query as a separate bash call.*without pipes or redirections/);
 });
 
-test("Daily malicious code scan has bounded local history without agent-side fetching", () => {
+test("Daily malicious code scan hydrates bounded local history without agent-side fetching", () => {
   const source = workflowSource("daily-malicious-code-scan");
   assert.match(source, /checkout:\s*\n\s+fetch-depth: 300/);
   assert.doesNotMatch(source, /\bgit fetch\b/);
   assert.match(source, /Use local history for commit enumeration and patches/);
+  assert.match(source, /300 commits and their file objects before the credential-free agent starts/);
   assert.match(source, /oldest reachable commit is newer than three days ago, call `report_incomplete` with the coverage gap and stop; never report a clean scan/);
 
   const lock = workflowLock("daily-malicious-code-scan");
@@ -118,6 +120,56 @@ test("Daily malicious code scan has bounded local history without agent-side fet
   assert.match(checkout.uses, /^actions\/checkout@/);
   assert.equal(checkout.with["fetch-depth"], 300);
   assert.equal(checkout.with["persist-credentials"], false);
+
+  const steps = lock.jobs.agent.steps;
+  const hydrate = steps.find(step => step.name === "Hydrate scan history");
+  assert.ok(hydrate, "Missing authenticated history hydration");
+  assert.ok(steps.indexOf(checkout) < steps.indexOf(hydrate));
+  assert.ok(steps.indexOf(hydrate) < steps.findIndex(step => step.name === "Execute GitHub Copilot CLI"));
+  assert.equal(hydrate.env.GH_TOKEN, "${{ github.token }}");
+  assert.match(hydrate.run, /set -euo pipefail/);
+  assert.match(hydrate.run, /::add-mask::\$auth/);
+  assert.match(hydrate.run, /git -c "http\.\$\{GITHUB_SERVER_URL\}\/\.extraheader=AUTHORIZATION: basic \$auth"/);
+  assert.match(hydrate.run, /fetch --refetch --no-filter --no-tags --no-recurse-submodules/);
+  assert.match(hydrate.run, /--depth=300 origin "\$GITHUB_SHA"/);
+  assert.doesNotMatch(hydrate.run, /git config|persist-credentials/);
+});
+
+test("Daily malicious code scan hydration restores historical blobs from a reused partial checkout", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "scan-history-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const origin = path.join(directory, "origin");
+  const checkout = path.join(directory, "checkout");
+  fs.mkdirSync(origin);
+  fs.mkdirSync(checkout);
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git(origin, "init");
+  git(origin, "config", "user.name", "Scan test");
+  git(origin, "config", "user.email", "scan@example.invalid");
+  git(origin, "config", "uploadpack.allowFilter", "true");
+  fs.writeFileSync(path.join(origin, "file.txt"), "historical content\n");
+  git(origin, "add", "file.txt");
+  git(origin, "-c", "commit.gpgsign=false", "commit", "-m", "Original");
+  const historicalBlob = git(origin, "rev-parse", "HEAD:file.txt");
+  fs.writeFileSync(path.join(origin, "file.txt"), "current content\n");
+  git(origin, "-c", "commit.gpgsign=false", "commit", "-am", "Update");
+  const head = git(origin, "rev-parse", "HEAD");
+  git(checkout, "init");
+  git(checkout, "remote", "add", "origin", `file://${origin}`);
+  git(checkout, "fetch", "--filter=blob:none", "--depth=1", "origin", head);
+  git(checkout, "checkout", "--detach", "FETCH_HEAD");
+  git(checkout, "fetch", "--depth=300", "origin", head);
+  assert.match(git(checkout, "rev-list", "--objects", "--missing=print", "HEAD"), new RegExp(`\\?${historicalBlob}`));
+
+  const hydrate = workflowLock("daily-malicious-code-scan").jobs.agent.steps.find(step => step.name === "Hydrate scan history");
+  execFileSync("bash", ["-c", hydrate.run], {
+    cwd: checkout,
+    env: { ...process.env, GH_TOKEN: "fixture-token", GITHUB_SERVER_URL: "https://github.com", GITHUB_SHA: head },
+    stdio: "pipe",
+  });
+  assert.doesNotMatch(git(checkout, "rev-list", "--objects", "--missing=print", "HEAD"), /^\?/m);
+  assert.match(git(checkout, "-c", "protocol.file.allow=never", "diff", "HEAD~1", "HEAD"), /-historical content\n\+current content/);
+  assert.doesNotMatch(git(checkout, "config", "--local", "--list"), /extraheader|fixture-token/);
 });
 
 test("Daily Graft runs the native CLI against a read-only graph without a Graft MCP backend", () => {
