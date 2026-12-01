@@ -383,6 +383,30 @@ describe("AWF POST /select-model tier selector core", () => {
     }
   });
 
+  it.each(["https://example.invalid/select-model", "//example.invalid/select-model", "http://["])("rejects selector endpoint %s without sending a request", async endpoint => {
+    const fetchImpl = vi.fn();
+    const logger = vi.fn();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-endpoint-"));
+    try {
+      await expect(
+        selectModelFromAWF({
+          engine: "goose",
+          provider: "copilot",
+          configuredModel: "copilot/auto",
+          reflectData: { model_selector: { endpoint, method: "POST" } },
+          env: { GH_AW_TMP_DIR: tmpDir },
+          logger,
+          fetchImpl,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(logger).toHaveBeenCalledWith(expect.stringContaining("model selector: POST error"));
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toMatchObject([{ status: "failed", cause: "catalog_unavailable" }]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("handles selected, unsupported_provider, catalog_unavailable, and terminal no_eligible_candidate", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-model-"));
     try {
@@ -399,7 +423,9 @@ describe("AWF POST /select-model tier selector core", () => {
         configuredModel: "",
         reflectData: selectorReflect,
         env: { GH_AW_TMP_DIR: tmpDir },
-        fetchImpl: async (_url, init) => {
+        fetchImpl: async (url, init) => {
+          expect(url).toBe("http://api-proxy:10000/select-model");
+          expect(init?.redirect).toBe("error");
           capturedBody = JSON.parse(String(init?.body || "{}"));
           return /** @type {any} */ {
             ok: true,
