@@ -379,14 +379,10 @@ func TestGrypeRunOnImage_AcceptsValidImageRef(t *testing.T) {
 
 func prependFakeDockerToPath(t *testing.T, stdout string) {
 	t.Helper()
-
 	binDir := t.TempDir()
-	dockerPath := filepath.Join(binDir, "docker")
-	script := "#!/bin/sh\nprintf '%s' '" + stdout + "'\nexit \"${TEST_DOCKER_EXIT_CODE:-0}\"\n"
-	if err := os.WriteFile(dockerPath, []byte(script), 0o755); err != nil {
-		t.Fatalf("Failed to write fake docker executable: %v", err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SCANNER_ARGS_FILE", filepath.Join(binDir, "args"))
+	installContainerScanner(t, binDir, "docker", "", stdout, "", 0)
+	t.Setenv("PATH", binDir)
 }
 
 func TestGrypeRunOnImageOutputValidation(t *testing.T) {
@@ -411,7 +407,7 @@ func TestGrypeRunOnImageOutputValidation(t *testing.T) {
 		for _, exitCode := range []int{0, 1, 2} {
 			t.Run(fmt.Sprintf("%s/exit-%d", tc.name, exitCode), func(t *testing.T) {
 				prependFakeDockerToPath(t, tc.stdout)
-				t.Setenv("TEST_DOCKER_EXIT_CODE", strconv.Itoa(exitCode))
+				t.Setenv("GH_AW_TEST_SCANNER_DOCKER_EXIT", strconv.Itoa(exitCode))
 				imageRef := fmt.Sprintf("test-output-%d-%d:latest", i, exitCode)
 				output, err := grypeRunOnImage(imageRef, "", false)
 				wantErr := tc.wantErr || exitCode == 2
