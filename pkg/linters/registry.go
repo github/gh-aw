@@ -71,6 +71,7 @@ import (
 	reflectdeepequalusage "github.com/github/gh-aw/pkg/linters/reflect-deepequal-usage"
 	"github.com/github/gh-aw/pkg/linters/regexpcompileinfunction"
 	"github.com/github/gh-aw/pkg/linters/regexpdynamicpattern"
+	"github.com/github/gh-aw/pkg/linters/regexpmatchstringinfunction"
 	"github.com/github/gh-aw/pkg/linters/seenmapbool"
 	"github.com/github/gh-aw/pkg/linters/slicemakezerolength"
 	"github.com/github/gh-aw/pkg/linters/sortbasicslices"
@@ -182,6 +183,7 @@ var allAnalyzers = []*analysis.Analyzer{
 	reflectdeepequalusage.Analyzer,
 	regexpcompileinfunction.Analyzer,
 	regexpdynamicpattern.Analyzer,
+	regexpmatchstringinfunction.Analyzer,
 	ssljson.Analyzer,
 	seenmapbool.Analyzer,
 	slicemakezerolength.Analyzer,
