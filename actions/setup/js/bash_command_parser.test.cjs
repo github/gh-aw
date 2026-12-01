@@ -200,6 +200,38 @@ describe("splitOnPipelineOperators in restricted mode", () => {
     expect(splitOnPipelineOperators(segment, true)).toEqual([]);
   });
 
+  it.each([
+    "fixture $[1 + 1]",
+    'fixture "$[1 + 1]"',
+    "fixture $\\\n[1 + 1]",
+    'fixture "$\\\n[1 + 1]"',
+    "fixture ${value@P}",
+    'fixture "${value@P}"',
+    "fixture ${array[0]}",
+    'fixture "${array[0]}"',
+    "fixture ${!reference}",
+    'fixture "${!reference}"',
+    "fixture ${value:1:2}",
+    'fixture "${value:1:2}"',
+    "fixture ${value:-$HOME}",
+  ])("rejects unsupported parameter and arithmetic expansion syntax in %j", script => {
+    expect(splitOnPipelineOperators(script)).not.toEqual([]);
+    expect(splitOnPipelineOperators(script, true)).toEqual([]);
+  });
+
+  it.each([
+    "fixture ${VALUE}",
+    'fixture "${VALUE}"',
+    "fixture ${VALUE:-default}",
+    'fixture "${OUTER:-${INNER:-x|y#z}}"',
+    "fixture '$[1 + 1] ${value@P}'",
+    String.raw`fixture "\$[1 + 1] \${value@P}"`,
+    String.raw`fixture \${value@P}`,
+    'fixture "${VALUE:-\\$[1 + 1]}"',
+  ])("keeps literal syntax and the safe parameter subset in restricted mode: %j", script => {
+    expect(splitOnPipelineOperators(script, true)).toEqual([script]);
+  });
+
   it.each(["\n", "\r\n"])("ignores unsupported syntax in comments but resumes scanning at %j", newline => {
     const comment = "# $() << ' \" ` ; |& \\";
     const prefix = ["before", `fixture literal ${comment}`];

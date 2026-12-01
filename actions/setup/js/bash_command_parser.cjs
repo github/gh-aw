@@ -19,6 +19,56 @@ function findShellExpansionOpener(commandText, dollarIndex) {
   return ["{", "(", "'"].includes(commandText[openerIndex]) ? openerIndex : -1;
 }
 
+function findSafeParameterExpansionEnd(commandText, dollarIndex, depth = 0, insideDoubleQuotes = false) {
+  if (depth >= 256) return -1;
+
+  const openerIndex = skipLineContinuations(commandText, dollarIndex + 1);
+  if (openerIndex !== dollarIndex + 1 || commandText[openerIndex] !== "{") return -1;
+
+  let i = openerIndex + 1;
+  if (!/[A-Za-z_]/.test(commandText[i] || "")) return -1;
+  i++;
+  while (i < commandText.length && /[A-Za-z0-9_]/.test(commandText[i])) i++;
+
+  if (commandText[i] === "}") return i + 1;
+
+  let operatorLength = 0;
+  if (commandText[i] === ":" && ["-", "+"].includes(commandText[i + 1])) {
+    operatorLength = 2;
+  } else if (["-", "+"].includes(commandText[i])) {
+    operatorLength = 1;
+  }
+  if (operatorLength === 0) return -1;
+  i += operatorLength;
+
+  while (i < commandText.length) {
+    const ch = commandText[i];
+    if (ch === "\\") {
+      if (i + 1 >= commandText.length) return -1;
+      i += 2;
+      continue;
+    }
+    if (ch === "}") return i + 1;
+    if (ch === "$") {
+      if (commandText[i + 1] !== "{") return -1;
+      const nestedEnd = findSafeParameterExpansionEnd(commandText, i, depth + 1, insideDoubleQuotes);
+      if (nestedEnd < 0) return -1;
+      i = nestedEnd;
+      continue;
+    }
+    if (ch === "'" && !insideDoubleQuotes) {
+      const end = commandText.indexOf("'", i + 1);
+      if (end < 0) return -1;
+      i = end + 1;
+      continue;
+    }
+    if (ch === "`" || ch === "'" || ch === '"' || ch === "(" || ch === ")") return -1;
+    i++;
+  }
+
+  return -1;
+}
+
 /**
  * bash_command_parser.cjs
  *
@@ -48,9 +98,10 @@ function findShellExpansionOpener(commandText, dollarIndex) {
  *
  * @param {string} commandText
  * @param {number} start
+ * @param {boolean} [forPermissionCheck=false]
  * @returns {number} Exclusive end offset, or -1 for unsupported/unclosed quoting.
  */
-function findShellQuoteEnd(commandText, start) {
+function findShellQuoteEnd(commandText, start, forPermissionCheck = false) {
   const quote = commandText[start];
   let parameterDepth = 0;
   for (let i = start + 1; i < commandText.length; i++) {
@@ -62,10 +113,18 @@ function findShellQuoteEnd(commandText, start) {
       }
       if (ch === "`") return -1;
       if (ch === "$") {
+        const arithmeticIndex = skipLineContinuations(commandText, i + 1);
+        if (forPermissionCheck && commandText[arithmeticIndex] === "[") return -1;
         const openerIndex = findShellExpansionOpener(commandText, i);
         if (openerIndex > i + 1) return -1;
         if (openerIndex === i + 1 && (commandText[openerIndex] === "(" || commandText[openerIndex] === "'")) return -1;
         if (openerIndex === i + 1 && commandText[openerIndex] === "{") {
+          if (forPermissionCheck) {
+            const end = findSafeParameterExpansionEnd(commandText, i, 0, true);
+            if (end < 0) return -1;
+            i = end - 1;
+            continue;
+          }
           parameterDepth++;
           i = openerIndex;
           continue;
@@ -121,10 +180,20 @@ function splitOnPipelineOperators(commandText, forPermissionCheck = false) {
     if (ch === "`") return [];
 
     if (ch === "$") {
+      const arithmeticIndex = skipLineContinuations(commandText, i + 1);
+      if (forPermissionCheck && commandText[arithmeticIndex] === "[") return [];
       const openerIndex = findShellExpansionOpener(commandText, i);
       if (openerIndex > i + 1) return [];
       if (openerIndex === i + 1 && commandText[openerIndex] === "'") return [];
       if (forPermissionCheck && openerIndex !== -1 && commandText[openerIndex] === "(") return [];
+      if (forPermissionCheck && openerIndex === i + 1 && commandText[openerIndex] === "{") {
+        const end = findSafeParameterExpansionEnd(commandText, i);
+        if (end < 0) return [];
+        current += commandText.slice(i, end);
+        atWordStart = false;
+        i = end;
+        continue;
+      }
     }
 
     if (ch === "\\" && i + 1 < len) {
@@ -152,7 +221,7 @@ function splitOnPipelineOperators(commandText, forPermissionCheck = false) {
     if (ch === "}" && parameterDepth > 0) parameterDepth--;
 
     if (ch === "'" || ch === '"') {
-      const end = findShellQuoteEnd(commandText, i);
+      const end = findShellQuoteEnd(commandText, i, forPermissionCheck);
       if (end < 0) return [];
       atWordStart = false;
       current += commandText.slice(i, end);

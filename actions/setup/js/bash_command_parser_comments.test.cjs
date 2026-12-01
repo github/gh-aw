@@ -421,6 +421,31 @@ describe("comment parser security boundaries", () => {
     expect(checkPermission({ kind: "shell", fullCommandText: script }).kind).toBe("approve-once");
   });
 
+  it.each([
+    "echo $[1 + 1]",
+    'echo "$[1 + 1]"',
+    "echo $\\\n[1 + 1]",
+    'echo "$\\\n[1 + 1]"',
+    "echo ${value@P}",
+    'echo "${value@P}"',
+    "echo ${array[0]}",
+    'echo "${array[0]}"',
+    "echo ${!reference}",
+    'echo "${!reference}"',
+    "echo ${value:1:2}",
+    'echo "${value:1:2}"',
+    "echo ${value:-$HOME}",
+  ])("denies active unsafe expansions before matching restricted grants: %s", fullCommandText => {
+    for (const grant of ["shell(echo)", "shell(echo:*)", `shell(${fullCommandText})`]) {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+    }
+  });
+
+  it.each(["echo '$[1 + 1] ${value@P}'", String.raw`echo "\$[1 + 1] \${value@P}"`, String.raw`echo \$[1 + 1] \${value@P}`, 'echo "${value:-\\$[1 + 1]}"'])("permits literal and escaped unsafe expansion syntax: %s", fullCommandText => {
+    expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("approve-once");
+  });
+
   it.each(["echo $()", "X=$() echo ok", "echo ${X:-$()}", 'echo "$()"', "echo $\\\n()", "echo ok | echo $()"])("denies active substitutions before matching restricted grants: %s", fullCommandText => {
     for (const grant of ["shell(echo)", "shell(echo:*)", `shell(${fullCommandText})`]) {
       const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }));
