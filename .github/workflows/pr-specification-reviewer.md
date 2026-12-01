@@ -90,7 +90,6 @@ safe-outputs:
     target: triggering
     max: 1
     allowed-files:
-      - 'specs/*.md'
       - 'docs/src/content/docs/specs/*.md'
     protected-files: allowed
     fallback-as-pull-request: false
@@ -181,15 +180,15 @@ gap without claiming a clean review or publishing speculative proposals.
 ## Select Applicable Specifications
 
 Start with these contracts, then discover other applicable specifications in
-`specs/` and `docs/src/content/docs/specs/` from changed paths, documented scope,
+`docs/src/content/docs/specs/` from changed paths, documented scope,
 references, and requirement IDs:
 
 | Changed surface | Primary specifications and supporting evidence |
 |---|---|
-| Compiler, parser, generated workflow security | `specs/compiler-threat-detection-spec.md`, `specs/compiler-threat-detection-changelog.md`, `specs/security-architecture-spec.md`, compiler threat compliance fixtures and tests |
-| Safe-output schemas, handlers, publication, sanitization, dependencies, limits | `docs/src/content/docs/specs/safe-outputs-specification.md`, `specs/safe-output-lifecycle.md`, `specs/security-architecture-spec.md`, handler tests and `scripts/check-safe-outputs-conformance.sh` |
+| Compiler, parser, generated workflow security | `docs/src/content/docs/specs/compiler-threat-detection-spec.md`, `docs/src/content/docs/specs/compiler-threat-detection-changelog.md`, `docs/src/content/docs/specs/security-architecture-spec.md`, compiler threat compliance fixtures and tests |
+| Safe-output schemas, handlers, publication, sanitization, dependencies, limits | `docs/src/content/docs/specs/safe-outputs-specification.md`, `docs/src/content/docs/specs/safe-output-lifecycle.md`, `docs/src/content/docs/specs/security-architecture-spec.md`, handler tests and `scripts/check-safe-outputs-conformance.sh` |
 | Checkout, credentials, ref or artifact trust | `docs/src/content/docs/specs/checkout-behavior-specification.md`, security architecture and compiler threat contracts |
-| Session collection, graders, models, credits, OTEL | Relevant session, graders, model-alias, AI-credits, and `specs/otel-observability-spec.md` contracts |
+| Session collection, graders, models, credits, OTEL | Relevant session, graders, model-alias, AI-credits, and `docs/src/content/docs/specs/otel-observability-spec.md` contracts |
 | Work queues, ledger/memory, scheduling, MCP scripts, admissions, manifests | Corresponding specifications in `docs/src/content/docs/specs/` and their referenced compliance fixtures |
 
 Do not treat scratchpad documents or generated spec summaries as authoritative.
@@ -237,7 +236,7 @@ Wait for its result before publication. If unavailable, report that limitation
 and the needed updates without claiming that specifications were synchronized.
 
 Limit proposals to five existing, directly affected specification documents in
-`specs/*.md` and `docs/src/content/docs/specs/*.md`.
+`docs/src/content/docs/specs/*.md`.
 Preserve W3C-style structure, normative/informative separation, RFC 2119
 terminology, requirement/test IDs, examples, references, and links. Include
 proposed version, date/status, and existing change-log updates where applicable;

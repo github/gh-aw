@@ -1,3 +1,9 @@
+---
+title: Safe-output delivery and adoption specification
+description: The implementation contract for safe-output delivery, adoption, and retained evidence.
+spec: true
+---
+
 # Safe-output delivery and adoption
 
 Status: implementation contract.

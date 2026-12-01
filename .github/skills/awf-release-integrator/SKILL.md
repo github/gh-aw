@@ -17,7 +17,7 @@ Consult these sources before editing anything:
 
 1. The latest `github/gh-aw-firewall` and `github/gh-aw-mcpg` release metadata and bodies.
 2. The current gh-aw version pins in `pkg/constants/version_constants.go`.
-3. The canonical AWF config sources spec in `specs/awf-config-sources-spec.md`.
+3. The canonical AWF config sources spec in `docs/src/content/docs/specs/awf-config-sources-spec.md`.
 4. The embedded AWF schema in `pkg/workflow/schemas/awf-config.schema.json`.
 5. AWF config integration code in:
    - `pkg/workflow/awf_config.go`
@@ -58,7 +58,7 @@ For upstream spec review, compare these files from the target `github/gh-aw-fire
    - behavioral changes that could require new tests, docs, or ADR/spec updates
 7. Review the upstream AWF specification and schema changes against:
    - `pkg/workflow/schemas/awf-config.schema.json`
-   - `specs/awf-config-sources-spec.md`
+   - `docs/src/content/docs/specs/awf-config-sources-spec.md`
    - local AWF config generation and validation code
 8. Update any directly related gh-aw files needed for a complete integration, such as:
    - embedded schema copies
@@ -89,5 +89,5 @@ When deciding whether more than a version bump is needed, specifically check for
 - new AWF schema properties not represented in gh-aw
 - new CLI flags that need `AWF*MinVersion` gates
 - config fields present in schema but absent from gh-aw generation/validation
-- drift that should update `specs/awf-config-sources-spec.md`
+- drift that should update `docs/src/content/docs/specs/awf-config-sources-spec.md`
 - tests whose expected pinned AWF version or schema URLs need refresh

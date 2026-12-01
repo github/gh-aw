@@ -4,7 +4,7 @@
 //
 // This file encodes the formal specification predicates (P1–P10) for the
 // gh-aw 7-layer security architecture defined in
-// specs/security-architecture-spec-summary.md.
+// docs/src/content/docs/specs/security-architecture-spec-summary.md.
 //
 // Each predicate is mapped to a Go test function:
 //

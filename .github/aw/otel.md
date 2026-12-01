@@ -8,6 +8,8 @@ description: Consumer reference for OpenTelemetry signals, attributes, export, a
 
 This guide describes telemetry available to downstream collectors and dashboards. Telemetry is optional and conditional on workflow configuration and available run data. An absent span or attribute means unknown or unavailable, not zero.
 
+For normative requirements, see the [OpenTelemetry observability specification](../../docs/src/content/docs/specs/otel-observability-spec.md).
+
 ## Signals and span placement
 
 gh-aw exports traces over OTLP/HTTP. Built-in spans identify job setup and conclusion; agent execution can have a dedicated agent span. Other spans may describe admission checks, work-queue operations, or tool calls. Span names and attributes are useful for grouping, but are not a promise that every workflow or engine emits every span.

@@ -8,7 +8,7 @@
 
 ### Context
 
-`specs/otel-observability-spec.md` (v0.4.0) Sections 13-16 define normative MUST/SHOULD behavior for outcome-evaluation trace correlation, the `/tmp/gh-aw/otel.jsonl` local mirror's durability guarantees, header/content redaction defaults, and bounded-retry/fail-closed reliability. The prior formalization pass (`pkg/workflow/otel_observability_formal_test.go`, ADR-49809) covered Sections 4-12 and established a precedent for pending predicates: `t.Skip("pending: ...")` with an explicit rationale, rather than a stub interface validated against its own test-only implementation, which would be tautological.
+`docs/src/content/docs/specs/otel-observability-spec.md` (v0.4.0) Sections 13-16 define normative MUST/SHOULD behavior for outcome-evaluation trace correlation, the `/tmp/gh-aw/otel.jsonl` local mirror's durability guarantees, header/content redaction defaults, and bounded-retry/fail-closed reliability. The prior formalization pass (`pkg/workflow/otel_observability_formal_test.go`, ADR-49809) covered Sections 4-12 and established a precedent for pending predicates: `t.Skip("pending: ...")` with an explicit rationale, rather than a stub interface validated against its own test-only implementation, which would be tautological.
 
 No outcome-evaluation span emitter or mirror writer exists in `pkg/workflow`. The mirror writer and fan-out/retry orchestration are implemented in JavaScript (`actions/setup/js/send_otlp_span.cjs`), and the outcome-status taxonomy is implemented in `pkg/cli` (`OutcomeStatus`, covered by `pkg/cli/outcome_eval_formal_test.go`), which `pkg/workflow` cannot import without creating an import cycle (`pkg/cli` already imports `pkg/workflow`).
 

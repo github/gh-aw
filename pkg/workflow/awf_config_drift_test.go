@@ -13,7 +13,7 @@ import (
 )
 
 // driftRecord mirrors the DriftRecord entity schema defined in
-// specs/awf-config-sources-spec.md §6.5.1 and validated by the conformance
+// docs/src/content/docs/specs/awf-config-sources-spec.md §6.5.1 and validated by the conformance
 // test IDs listed in specs/awf-config-sources-compliance/README.md.
 type driftRecord struct {
 	PropertyPath    string `json:"property_path"`

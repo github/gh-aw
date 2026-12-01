@@ -17,11 +17,11 @@ type: project
 
 ### Context
 
-`gh-aw` embeds the `gh-aw-firewall` (AWF) JSON schema at `pkg/workflow/schemas/awf-config.schema.json` and generates a populated AWF config object at compile time from workflow frontmatter. The embedded schema was last synced against firewall `v0.25.38`; since then, upstream firewall `v0.25.43` introduced new config surface — `apiProxy.modelMultipliers`, `apiProxy.maxRuns`, `apiProxy.auth.*` (GitHub-OIDC → Azure/AWS/GCP exchange), and `container.dockerHostPathPrefix`. Workflow frontmatter already carries a `engine.token-weights.multipliers` map that captures per-model AI Credits weights, but the generated AWF config was not emitting it because the schema field did not yet exist. Without a sync, valid AWF capabilities are silently unreachable from `gh-aw`, and `specs/awf-config-sources-spec.md` (which tracks "known drift") goes out of date.
+`gh-aw` embeds the `gh-aw-firewall` (AWF) JSON schema at `pkg/workflow/schemas/awf-config.schema.json` and generates a populated AWF config object at compile time from workflow frontmatter. The embedded schema was last synced against firewall `v0.25.38`; since then, upstream firewall `v0.25.43` introduced new config surface — `apiProxy.modelMultipliers`, `apiProxy.maxRuns`, `apiProxy.auth.*` (GitHub-OIDC → Azure/AWS/GCP exchange), and `container.dockerHostPathPrefix`. Workflow frontmatter already carries a `engine.token-weights.multipliers` map that captures per-model AI Credits weights, but the generated AWF config was not emitting it because the schema field did not yet exist. Without a sync, valid AWF capabilities are silently unreachable from `gh-aw`, and `docs/src/content/docs/specs/awf-config-sources-spec.md` (which tracks "known drift") goes out of date.
 
 ### Decision
 
-We will sync the embedded AWF schema to the firewall `main` snapshot covering `v0.25.43`, and we will wire the newly available `apiProxy.modelMultipliers` field from the **existing** `engine.token-weights.multipliers` workflow input rather than introducing a new frontmatter key. Emission is conditional: when the multipliers map is absent or empty, the generated AWF config **omits** the field entirely (relying on AWF's per-model default of `1`). The drift-tracking spec (`specs/awf-config-sources-spec.md`) is updated in the same PR so the newly surfaced config paths are explicitly recorded.
+We will sync the embedded AWF schema to the firewall `main` snapshot covering `v0.25.43`, and we will wire the newly available `apiProxy.modelMultipliers` field from the **existing** `engine.token-weights.multipliers` workflow input rather than introducing a new frontmatter key. Emission is conditional: when the multipliers map is absent or empty, the generated AWF config **omits** the field entirely (relying on AWF's per-model default of `1`). The drift-tracking spec (`docs/src/content/docs/specs/awf-config-sources-spec.md`) is updated in the same PR so the newly surfaced config paths are explicitly recorded.
 
 ### Alternatives Considered
 
@@ -65,7 +65,7 @@ Land the schema update only and treat `modelMultipliers` emission as a follow-up
 
 1. `pkg/workflow/schemas/awf-config.schema.json` **MUST** track the published `gh-aw-firewall` schema for the version (or snapshot) that `gh-aw` is integrated against.
 2. The schema's `$id` **MUST** point to a stable, fetchable URL identifying the upstream source of truth (a release artifact URL or the `main`-branch raw URL is acceptable).
-3. When a firewall schema change adds new config paths, `specs/awf-config-sources-spec.md` **MUST** be updated in the same PR to record those paths under its "known drift" coverage table.
+3. When a firewall schema change adds new config paths, `docs/src/content/docs/specs/awf-config-sources-spec.md` **MUST** be updated in the same PR to record those paths under its "known drift" coverage table.
 4. Schema syncs **MUST NOT** narrow the accepted document set in ways that reject configurations the previous embedded schema accepted, unless the upstream firewall also rejects them.
 
 ### `apiProxy.modelMultipliers` wire-up

@@ -37,10 +37,10 @@ class PRSpecificationReviewerTests(unittest.TestCase):
 
     def test_primary_contracts_and_other_specs_are_in_scope(self):
         for path in (
-            "specs/compiler-threat-detection-spec.md",
-            "specs/compiler-threat-detection-changelog.md",
+            "docs/src/content/docs/specs/compiler-threat-detection-spec.md",
+            "docs/src/content/docs/specs/compiler-threat-detection-changelog.md",
             "docs/src/content/docs/specs/safe-outputs-specification.md",
-            "specs/security-architecture-spec.md",
+            "docs/src/content/docs/specs/security-architecture-spec.md",
         ):
             self.assertIn(path, self.prompt)
         self.assertIn("discover other applicable specifications", self.text)
@@ -72,18 +72,14 @@ class PRSpecificationReviewerTests(unittest.TestCase):
         push = self.config["push_to_pull_request_branch"]
         self.assertEqual(
             push["allowed_files"],
-            ["specs/*.md", "docs/src/content/docs/specs/*.md"],
+            ["docs/src/content/docs/specs/*.md"],
         )
         self.assertEqual(push["target"], "triggering")
         self.assertEqual(push["max"], 1)
         self.assertIs(push["fallback_as_pull_request"], False)
         self.assertIn("never run `git push` directly", self.text)
         self.assertIn("Limit proposals to five existing", self.text)
-        for path in (
-            "specs/*.md",
-            "docs/src/content/docs/specs/*.md",
-        ):
-            self.assertIn(path, self.prompt)
+        self.assertIn("`docs/src/content/docs/specs/*.md`", self.prompt)
         self.assertIn("safeoutputs create_pull_request_review_comment", self.text)
         self.assertIn("exact proposed replacement text", self.text)
         self.assertIn("without a valid changed-line anchor belong in the overall review", self.text)

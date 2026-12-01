@@ -10,6 +10,10 @@ models with explicit algebraic effects and effect handlers. Choose the approach
 that fits the property being investigated; Koka's type and effect checks are not
 a substitute for TLC's model checking.
 
+Keep public contracts in [`docs/src/content/docs/specs/`](../../docs/src/content/docs/specs/).
+Keep executable models, runner configurations, and conformance fixtures under `specs/`
+and link them from the contract rather than copying the requirements.
+
 ## Specify APIs with TypeSpec
 
 - Define API operations, inputs, outputs, and errors in [TypeSpec](https://typespec.io/)

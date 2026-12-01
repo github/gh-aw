@@ -4,7 +4,7 @@
 //
 // This file encodes the formal specification predicates (SG-01 through SG-07)
 // plus eight supporting invariants for the gh-aw 7-layer security architecture
-// defined in specs/security-architecture-spec-summary.md.
+// defined in docs/src/content/docs/specs/security-architecture-spec-summary.md.
 //
 // Each predicate maps to exactly one Go test function as specified in the
 // Behavioral Coverage Map in the spec summary:
@@ -35,7 +35,7 @@
 //	JobTopologyOrder                → TestFormalJobTopology_PipelineOrderEnforced
 //
 // All tests call production code directly without stubs; no mocking is used.
-// See specs/security-architecture-spec-summary.md §"Formal Model" for the
+// See docs/src/content/docs/specs/security-architecture-spec-summary.md §"Formal Model" for the
 // TLA+ state-machine invariants these tests encode.
 package workflow
 

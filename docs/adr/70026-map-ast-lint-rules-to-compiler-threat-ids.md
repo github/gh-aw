@@ -8,7 +8,7 @@
 
 ### Context
 
-`gh aw lint` runs an in-process registry of AST lint rules (see ADR-69813). The rules check authored AW Markdown and parsed Actions YAML without recompiling. The Compiler Threat Detection Specification (`specs/compiler-threat-detection-spec.md`) lists numbered threat rules (`CTR-NNN`) that the compiler enforces, but before this PR the linter had no checks for several of them. These included privileged `pull_request_target` role admission (CTR-008), shell expansion in safe-output steps (CTR-009), and SSL inspection for firewall URL filters (CTR-011). Lint findings also gave no way to trace a diagnostic back to the threat rule it relates to. The compiler already had a private lexical detector for unsafe shell expansion in `safe_outputs_steps_shell_expansion_validation.go`. Reimplementing that detector in the linter would let the two drift apart.
+`gh aw lint` runs an in-process registry of AST lint rules (see ADR-69813). The rules check authored AW Markdown and parsed Actions YAML without recompiling. The Compiler Threat Detection Specification (`docs/src/content/docs/specs/compiler-threat-detection-spec.md`) lists numbered threat rules (`CTR-NNN`) that the compiler enforces, but before this PR the linter had no checks for several of them. These included privileged `pull_request_target` role admission (CTR-008), shell expansion in safe-output steps (CTR-009), and SSL inspection for firewall URL filters (CTR-011). Lint findings also gave no way to trace a diagnostic back to the threat rule it relates to. The compiler already had a private lexical detector for unsafe shell expansion in `safe_outputs_steps_shell_expansion_validation.go`. Reimplementing that detector in the linter would let the two drift apart.
 
 ### Decision
 

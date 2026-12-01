@@ -3,7 +3,7 @@
 // Package workflow – replace_label security & error-handling formal model tests.
 //
 // This file encodes the formal specification predicates for the security (§8)
-// and error-handling (§7) surface of specs/replace-label-spec.md, which is not
+// and error-handling (§7) surface of docs/src/content/docs/specs/replace-label-spec.md, which is not
 // covered by replace_label_formal_test.go (schema/allowlist/staged/target
 // resolution) or replace_label_transitions_formal_test.go (transitions and
 // POST-setLabels verification).

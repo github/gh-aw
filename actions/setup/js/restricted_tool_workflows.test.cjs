@@ -54,23 +54,23 @@ describe("restricted workflow operation contracts", () => {
     for (const command of [
       "go test ./pkg/workflow -run '^TestReplaceLabel' -count=1",
       "gofmt -w pkg/workflow/replace_label_formal_test.go",
-      'find specs -type f -name "*.md" | sort',
+      'find docs/src/content/docs/specs -type f -name "*.md" | sort',
       'gh pr list --state open --search "replace-label formal" --json number,title',
       "cat /tmp/gh-aw/repo-memory/default/formal-spec-verifier/notes-index.json",
-      "node /opt/gh-aw/formal-check/formal_spec_check.cjs sany specs/replace-label-spec.md Model.tla",
-      "node /opt/gh-aw/formal-check/formal_spec_check.cjs tlc specs/replace-label-spec.md Model.tla Model.cfg",
-      "node /opt/gh-aw/formal-check/formal_spec_check.cjs koka specs/replace-label-spec.md main.kk",
+      "node /opt/gh-aw/formal-check/formal_spec_check.cjs sany docs/src/content/docs/specs/replace-label-spec.md Model.tla",
+      "node /opt/gh-aw/formal-check/formal_spec_check.cjs tlc docs/src/content/docs/specs/replace-label-spec.md Model.tla Model.cfg",
+      "node /opt/gh-aw/formal-check/formal_spec_check.cjs koka docs/src/content/docs/specs/replace-label-spec.md main.kk",
     ]) {
       expect(permission(command), command).toBe("approve-once");
     }
     for (const command of [
       "go version",
       "go run ./cmd/gh-aw",
-      "git log --oneline -5 -- specs/replace-label-spec.md",
+      "git log --oneline -5 -- docs/src/content/docs/specs/replace-label-spec.md",
       "go test ./pkg/workflow; python3 -c 'print(1)'",
       "gofmt -w pkg/workflow/replace_label_formal_test.go && go version",
       "node -e 'console.log(1)'",
-      "node .github/scripts/formal_spec_check.cjs sany specs/replace-label-spec.md Model.tla",
+      "node .github/scripts/formal_spec_check.cjs sany docs/src/content/docs/specs/replace-label-spec.md Model.tla",
       "cd specs/formal/replace-label-spec",
       "timeout 2m /tmp/gh-aw/agent/koka/bin/koka main.kk",
     ]) {

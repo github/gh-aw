@@ -1,7 +1,7 @@
 # Replace-Label Compliance Fixtures
 
 This directory contains normative compliance fixtures for the
-[`replace-label` safe-output type](../replace-label-spec.md) and the formal
+[`replace-label` safe-output type](../../docs/src/content/docs/specs/replace-label-spec.md) and the formal
 predicate model used by the Go testify suite.
 
 The fixtures are the ground truth for RL-001, RL-002, and RL-003 decision
@@ -153,7 +153,7 @@ scenarios:
 3. Update `input.safe_output_config` and `input.message` to reflect the new scenario.
 4. Set `expected` fields to match the required outcome.
 5. Register the new fixture in the table above and reference it from §9 of
-   `specs/replace-label-spec.md`.
+   `docs/src/content/docs/specs/replace-label-spec.md`.
 
 ## Related Test IDs
 
@@ -189,7 +189,7 @@ The RL-057/RL-058/RL-059 post-`setLabels` checks are enforced by
 
 Each MUST-level requirement is mapped to a test ID and its implementation test,
 or to a specific evidence gap. This index is complete when every requirement in
-§§5–8 of `specs/replace-label-spec.md` appears below with a test mapping or an
+§§5–8 of `docs/src/content/docs/specs/replace-label-spec.md` appears below with a test mapping or an
 explicit gap; completion does not depend on an owner or a review date.
 
 The remaining evidence gaps are **pipeline** (RL-033), **observability**

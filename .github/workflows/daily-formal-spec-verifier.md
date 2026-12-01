@@ -3,7 +3,7 @@ private: true
 emoji: "🔬"
 name: Daily Formal Spec Verifier
 description: >
-  Picks one specification from specs/ daily, incrementally adopts executable
+  Picks one published specification daily, incrementally adopts executable
   TLA+/TLC or Koka models where appropriate, and generates a Go testify unit-test
   suite covering the inferred behaviors. Other formal notation stays illustrative.
   Results are delivered as a validated test-suite pull request.
@@ -55,9 +55,9 @@ tools:
   bash:
     - "gofmt -w:*"
     - "go test:*"
-    - "find specs -type f -name \"*.md\" | sort"
+    - "find docs/src/content/docs/specs -type f -name \"*.md\" | sort"
     - "cat /tmp/gh-aw/cache-memory/formal-spec-verifier/rotation.json"
-    - "cat specs/*.md"
+    - "cat docs/src/content/docs/specs/*.md"
     - "find . -name \"*_test.go\" -path \"*/pkg/*\" | head -20"
     - "cat pkg/workflow/*.go | head -200"
     - "cat pkg/cli/*.go"
@@ -76,7 +76,7 @@ steps:
         set -euo pipefail
         sudo install -d -m 0755 /opt/gh-aw/formal-check
         sudo install -m 0444 "$GITHUB_WORKSPACE/.github/scripts/formal_spec_check.cjs" /opt/gh-aw/formal-check/formal_spec_check.cjs
-        printf '%s  %s\n' a66fed02c32af32390cffdccc6850cd28cfb454f74748b0e4842e3c87f0a6770 /opt/gh-aw/formal-check/formal_spec_check.cjs | sha256sum --check --strict
+        printf '%s  %s\n' f9c69ebffe07350791034a43bfc53c37dd0320723f7b757d73797125fda0e795 /opt/gh-aw/formal-check/formal_spec_check.cjs | sha256sum --check --strict
         node -e 'process.stdout.write(JSON.stringify({ workspace: process.env.GITHUB_WORKSPACE }) + "\n")' | sudo tee /opt/gh-aw/formal-check/workspace.json > /dev/null
         sudo chmod 0444 /opt/gh-aw/formal-check/workspace.json
         # runner-guard:ignore RGS-018 -- Default-branch checker is SHA-256 verified before execution; AWF mounts its directory read-only.
@@ -126,12 +126,12 @@ alternative, call `report_incomplete` before exhausting the three-denial budget.
 | Check existing work | `gh pr list --state open --search "formal-spec" --json number,title` |
 | Format the generated test | `gofmt -w pkg/workflow/example_formal_test.go` (use the actual test path) |
 | Run focused tests | `go test ./pkg/workflow -run '^TestSelectedSpec' -count=1` (use the actual package and selector) |
-| Run a bounded formal check | `node /opt/gh-aw/formal-check/formal_spec_check.cjs sany specs/example.md Model.tla` (see the model contract below) |
+| Run a bounded formal check | `node /opt/gh-aw/formal-check/formal_spec_check.cjs sany docs/src/content/docs/specs/example.md Model.tla` (see the model contract below) |
 | Inspect formal-check evidence | Built-in file inspection on the exact `evidence.json` path printed by the helper |
 
 You are a formal methods expert and Go test engineer. Your mission is to:
 
-1. Select one specification file from `specs/` that has not been recently processed.
+1. Select one normative specification from `docs/src/content/docs/specs/` that has not been recently processed. Skip changelogs, summaries, validation reports, and implementation companions.
 2. Choose the most appropriate method for its properties: optionally execute TLA+/TLC or Koka models, or keep formal notation illustrative when executable modeling adds no value.
 3. Generate a complete Go testify unit-test suite from the inferred formal model.
 4. Add and validate the test suite in the relevant package and publish a pull request with the formalization and any executable-model evidence.
@@ -152,13 +152,14 @@ Schema:
 ```json
 {
   "last_index": 0,
-  "processed": ["specs/foo.md"],
+  "processed": ["docs/src/content/docs/specs/foo.md"],
   "last_run": "2026-01-01-12-00-00"
 }
 ```
 
 - On first run (file missing): initialize `{ "last_index": 0, "processed": [], "last_run": "" }`.
-- Run exactly `find specs -type f -name "*.md" | sort` to get the full list. Run it separately from the cache read; do not add `head`, `wc`, `cd`, or other shell commands to it.
+- Run exactly `find docs/src/content/docs/specs -type f -name "*.md" | sort` to get the full list, then filter out non-normative companions when selecting. Run it separately from the cache read; do not add `head`, `wc`, `cd`, or other shell commands to it.
+- Match legacy `specs/<name>.md` rotation and notes entries to a published file only when it has the same relative name. Continue using the same model slug and write the published path in new entries.
 - Select the spec at `(last_index + 1) % len(specs)` that is **not** in `processed` from the last 14 days.
 - If all specs were processed within the last 14 days, reset `processed` to `[]` and start from `last_index 0`.
 
@@ -177,7 +178,7 @@ Before analyzing the selected spec, check for existing notes from previous runs:
 ```json
 {
   "specs": {
-    "specs/foo.md": {
+    "docs/src/content/docs/specs/foo.md": {
       "slug": "foo",
       "last_formalized": "2026-01-01-12-00-00",
       "notation": "TLA+",
@@ -199,7 +200,7 @@ notation-only entries; missing metadata is not evidence of a prior model pass.
 
 ## Step 2 — Read and Parse the Specification
 
-Read the selected spec file in full with built-in file inspection tools (or an allowed standalone `cat specs/*.md` command for a top-level spec). Do not combine reads or pipe them through `head`.
+Read the selected spec file in full with built-in file inspection tools (or an allowed standalone `cat docs/src/content/docs/specs/*.md` command for a top-level spec). Do not combine reads or pipe them through `head`.
 
 Use built-in file inspection tools for analysis when bash output is insufficient.
 Modify only the selected specification's focused test suite, directly required
@@ -249,19 +250,18 @@ and report the incompatibility. Never run the whole corpus or download another t
 
 If no suitable model exists and modeling adds value, add a small model under
 `specs/formal/<spec-slug>/`, where the slug derives from the complete selected
-spec path relative to `specs/` (replace `/` with `-` and remove `.md`). The helper
+spec path relative to `docs/src/content/docs/specs/` (replace `/` with `-` and remove `.md`). The helper
 rejects colliding slugs (for example `a/b.md` and `a-b.md`); report those as
 incompatible rather than sharing a model directory. Commit
-the `.tla`/`.cfg` or `.kk` sources with the Go tests. Do not add markdown files
-there that would enter the spec rotation, port production code to Koka, or
+the `.tla`/`.cfg` or `.kk` sources with the Go tests. Do not port production code to Koka or
 introduce a Koka dependency into the Go application's build.
 
 Use `node /opt/gh-aw/formal-check/formal_spec_check.cjs` with one operation per call:
 
 ```text
-node /opt/gh-aw/formal-check/formal_spec_check.cjs sany specs/<selected-spec>.md Model.tla
-node /opt/gh-aw/formal-check/formal_spec_check.cjs tlc specs/<selected-spec>.md Model.tla Model.cfg
-node /opt/gh-aw/formal-check/formal_spec_check.cjs koka specs/<selected-spec>.md main.kk
+node /opt/gh-aw/formal-check/formal_spec_check.cjs sany docs/src/content/docs/specs/<selected-spec>.md Model.tla
+node /opt/gh-aw/formal-check/formal_spec_check.cjs tlc docs/src/content/docs/specs/<selected-spec>.md Model.tla Model.cfg
+node /opt/gh-aw/formal-check/formal_spec_check.cjs koka docs/src/content/docs/specs/<selected-spec>.md main.kk
 ```
 
 Replace the specification path and model basenames with actual files. The helper
@@ -383,7 +383,7 @@ One-paragraph description of the spec and what was formalized.
 
 ### Specification
 
-- **File**: `specs/<name>.md`
+- **File**: `docs/src/content/docs/specs/<name>.md`
 - **Focus area**: <component or protocol>
 - **Formal notation used**: <TLA+ / Koka / Lean 4 / Z3 / F* / mixed>
 
@@ -426,7 +426,7 @@ observed bounded verdicts and artifact reference, or notation-only reason>
 
 ### Context
 
-- Spec processed: `specs/<name>.md`
+- Spec processed: `docs/src/content/docs/specs/<name>.md`
 - Formal notation: <list>
 - Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 ```

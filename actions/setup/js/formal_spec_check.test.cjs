@@ -19,8 +19,8 @@ beforeEach(() => {
   workspace = join(directory, "workspace");
   models = join(workspace, "specs/formal/nested-selected");
   mkdirSync(models, { recursive: true });
-  mkdirSync(join(workspace, "specs/nested"));
-  writeFileSync(join(workspace, "specs/nested/selected.md"), "# Specification\n");
+  mkdirSync(join(workspace, "docs/src/content/docs/specs/nested"), { recursive: true });
+  writeFileSync(join(workspace, "docs/src/content/docs/specs/nested/selected.md"), "# Specification\n");
   writeFileSync(join(models, "Model.tla"), "---- MODULE Model ----\n====\n");
   writeFileSync(join(models, "Model.cfg"), "SPECIFICATION Spec\n");
   writeFileSync(join(models, "main.kk"), 'fun main() { println("checked") }\n');
@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe("bounded formal-spec check helper", () => {
   it.each(["sany", "tlc"])("runs %s with fixed tools, snapshotted inputs, bounds and hashed evidence", action => {
-    const result = runFormalCheck([action, "specs/nested/selected.md", "Model.tla", ...(action === "tlc" ? ["Model.cfg"] : [])], options);
+    const result = runFormalCheck([action, "docs/src/content/docs/specs/nested/selected.md", "Model.tla", ...(action === "tlc" ? ["Model.cfg"] : [])], options);
     expect(result.status).toBe(0);
     expect(result.results).toMatch(new RegExp(`/results/nested-selected/${action}-`));
     expect(calls).toHaveLength(2);
@@ -65,7 +65,7 @@ describe("bounded formal-spec check helper", () => {
       expect(calls[1].args).toEqual(expect.arrayContaining(["-noGenerateSpecTE", "-workers", "2", "-config", "Model.cfg", "-metadir", join(result.results, "states")]));
     }
     const evidence = JSON.parse(readFileSync(join(result.results, "evidence.json"), "utf8"));
-    expect(evidence.sources.map(source => source.path)).toEqual(["specs/nested/selected.md", "specs/formal/nested-selected/Model.tla", ...(action === "tlc" ? ["specs/formal/nested-selected/Model.cfg"] : [])]);
+    expect(evidence.sources.map(source => source.path)).toEqual(["docs/src/content/docs/specs/nested/selected.md", "specs/formal/nested-selected/Model.tla", ...(action === "tlc" ? ["specs/formal/nested-selected/Model.cfg"] : [])]);
     expect(evidence.sources.every(source => /^[a-f0-9]{64}$/.test(source.sha256))).toBe(true);
     expect(evidence.records.map(record => record.status)).toEqual([0, 0]);
     expect(evidence.records.map(record => record.validation_status)).toEqual([0, 0]);
@@ -83,24 +83,24 @@ describe("bounded formal-spec check helper", () => {
     ["koka", "import escaped\n"],
     ["koka", 'extern include "escaped.h"\n'],
   ])("rejects unsupported %s dependency before starting any child: %s", (action, dependency) => {
-    symlinkSync(join(workspace, "specs/nested/selected.md"), join(models, action === "koka" ? "escaped.kk" : "Escaped.tla"));
+    symlinkSync(join(workspace, "docs/src/content/docs/specs/nested/selected.md"), join(models, action === "koka" ? "escaped.kk" : "Escaped.tla"));
     const model = action === "koka" ? "main.kk" : "Model.tla";
     writeFileSync(join(models, model), dependency);
-    expect(() => runFormalCheck([action, "specs/nested/selected.md", model, ...(action === "tlc" ? ["Model.cfg"] : [])], options)).toThrow(/Unsupported.*dependency/);
+    expect(() => runFormalCheck([action, "docs/src/content/docs/specs/nested/selected.md", model, ...(action === "tlc" ? ["Model.cfg"] : [])], options)).toThrow(/Unsupported.*dependency/);
     expect(calls).toHaveLength(0);
   });
 
   it("uses the hashed snapshot even if the checkout changes, and excludes neighboring standard-module shadows", () => {
     const source = '---- MODULE Model ----\nEXTENDS (* comment *) Naturals, Sequences\nValue == "INSTANCE is not a dependency"\n====\n';
     writeFileSync(join(models, "Model.tla"), source);
-    symlinkSync(join(workspace, "specs/nested/selected.md"), join(models, "Naturals.tla"));
+    symlinkSync(join(workspace, "docs/src/content/docs/specs/nested/selected.md"), join(models, "Naturals.tla"));
     options.spawnSync.mockImplementation((command, args, settings) => {
       writeFileSync(join(models, "Model.tla"), "changed after validation");
       expect(readFileSync(join(settings.cwd, "Model.tla"), "utf8")).toBe(source);
       expect(readdirSync(settings.cwd)).toEqual(["Model.tla"]);
       return { status: 0, signal: null };
     });
-    const result = runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options);
+    const result = runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options);
     const evidence = JSON.parse(readFileSync(join(result.results, "evidence.json"), "utf8"));
     expect(evidence.sources[1].sha256).toBe(createHash("sha256").update(source).digest("hex"));
   });
@@ -113,7 +113,7 @@ describe("bounded formal-spec check helper", () => {
     `${"x".repeat(9000)}\n*** Errors: 1\nSemantic failure beyond the persisted preview`,
   ])("fails zero-exit SANY diagnostics while preserving raw process status: %s", diagnostic => {
     options.spawnSync.mockReturnValueOnce({ status: 0, signal: null }).mockReturnValueOnce({ status: 0, signal: null, stdout: Buffer.from(diagnostic) });
-    const result = runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options);
+    const result = runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options);
     expect(result.status).toBe(1);
     const record = JSON.parse(readFileSync(join(result.results, "evidence.json"), "utf8")).records[1];
     expect(record.status).toBe(0);
@@ -123,7 +123,7 @@ describe("bounded formal-spec check helper", () => {
 
   it("does not mistake zero-exit SANY warnings for errors", () => {
     options.spawnSync.mockReturnValueOnce({ status: 0, signal: null }).mockReturnValueOnce({ status: 0, signal: null, stdout: Buffer.from("*** Warnings: 1\nUnused operator") });
-    expect(runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options).status).toBe(0);
+    expect(runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options).status).toBe(0);
   });
 
   it("suppresses TLC trace-explorer generation for negative controls without changing source files", () => {
@@ -133,14 +133,14 @@ describe("bounded formal-spec check helper", () => {
       expect(settings.cwd).not.toBe(models);
       return { status: 12, signal: null, stdout: Buffer.from("Invariant NegativeControl is violated.") };
     });
-    const result = runFormalCheck(["tlc", "specs/nested/selected.md", "Model.tla", "Model.cfg"], options);
+    const result = runFormalCheck(["tlc", "docs/src/content/docs/specs/nested/selected.md", "Model.tla", "Model.cfg"], options);
     expect(result.status).toBe(12);
     expect(readdirSync(models)).toEqual(before);
   });
 
   it("rejects colliding spec slugs before using a shared model directory", () => {
-    writeFileSync(join(workspace, "specs/nested-selected.md"), "# Another specification\n");
-    for (const spec of ["specs/nested/selected.md", "specs/nested-selected.md"]) {
+    writeFileSync(join(workspace, "docs/src/content/docs/specs/nested-selected.md"), "# Another specification\n");
+    for (const spec of ["docs/src/content/docs/specs/nested/selected.md", "docs/src/content/docs/specs/nested-selected.md"]) {
       expect(() => runFormalCheck(["sany", spec, "Model.tla"], options)).toThrow(/slug.*collision/i);
     }
     expect(calls).toHaveLength(0);
@@ -154,7 +154,7 @@ describe("bounded formal-spec check helper", () => {
     vi.stubEnv("PATH", "/agent/bin");
     vi.stubEnv("HOME", "/agent/home");
     vi.stubEnv("TMPDIR", "/agent/tmp");
-    const result = runFormalCheck(["koka", "specs/nested/selected.md", "main.kk"], options);
+    const result = runFormalCheck(["koka", "docs/src/content/docs/specs/nested/selected.md", "main.kk"], options);
     expect(calls).toHaveLength(3);
     for (const { settings } of calls) {
       expect(settings.env).toEqual({
@@ -183,7 +183,7 @@ describe("bounded formal-spec check helper", () => {
       stderr: Buffer.from(`diagnostic ${secret}`),
       error: new Error(message),
     });
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow("runtime unavailable: [REDACTED]");
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow("runtime unavailable: [REDACTED]");
     const results = join(options.resultsRoot, "nested-selected", readdirSync(join(options.resultsRoot, "nested-selected"))[0]);
     const evidenceText = readFileSync(join(results, "evidence.json"), "utf8");
     const record = JSON.parse(evidenceText).records[0];
@@ -198,22 +198,23 @@ describe("bounded formal-spec check helper", () => {
   });
 
   it("compiles and runs Koka only in a fresh confined output directory", () => {
-    const result = runFormalCheck(["koka", "specs/nested/selected.md", "main.kk"], options);
+    const result = runFormalCheck(["koka", "docs/src/content/docs/specs/nested/selected.md", "main.kk"], options);
     expect(result.status).toBe(0);
     expect(calls).toHaveLength(3);
     expect(calls[1].args).toEqual(["--kill-after=30s", "120s", options.koka, `--builddir=${join(result.results, "build")}`, "-o", join(result.results, "model"), "main.kk"]);
     expect(calls[2].args).toEqual(["--kill-after=30s", "30s", join(result.results, "model")]);
-    const next = runFormalCheck(["koka", "specs/nested/selected.md", "main.kk"], options);
+    const next = runFormalCheck(["koka", "docs/src/content/docs/specs/nested/selected.md", "main.kk"], options);
     expect(next.results).not.toBe(result.results);
   });
 
   it.each([
-    ["shell", "specs/nested/selected.md", "Model.tla"],
-    ["sany", "specs/nested/selected.md", "Model.tla", "--unsafe"],
-    ["sany", "specs/../outside.md", "Model.tla"],
-    ["sany", "specs/nested/selected.md", "../Model.tla"],
-    ["sany", "specs/nested/selected.md", "-Model.tla"],
-    ["tlc", "specs/nested/selected.md", "Model.tla", "../Model.cfg"],
+    ["shell", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"],
+    ["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla", "--unsafe"],
+    ["sany", "specs/nested/selected.md", "Model.tla"],
+    ["sany", "docs/src/content/docs/specs/../outside.md", "Model.tla"],
+    ["sany", "docs/src/content/docs/specs/nested/selected.md", "../Model.tla"],
+    ["sany", "docs/src/content/docs/specs/nested/selected.md", "-Model.tla"],
+    ["tlc", "docs/src/content/docs/specs/nested/selected.md", "Model.tla", "../Model.cfg"],
   ])("rejects unsupported arguments before execution: %j", (...args) => {
     expect(() => runFormalCheck(args, options)).toThrow();
     expect(calls).toHaveLength(0);
@@ -225,21 +226,21 @@ describe("bounded formal-spec check helper", () => {
       symlinkSync(join(models, "Model.cfg"), join(models, "Model.tla"));
     } else if (target === "model-directory") {
       rmSync(models, { recursive: true });
-      symlinkSync(join(workspace, "specs/nested"), models);
+      symlinkSync(join(workspace, "docs/src/content/docs/specs/nested"), models);
     } else if (target === "spec") {
-      rmSync(join(workspace, "specs/nested/selected.md"));
-      symlinkSync(join(models, "Model.cfg"), join(workspace, "specs/nested/selected.md"));
+      rmSync(join(workspace, "docs/src/content/docs/specs/nested/selected.md"));
+      symlinkSync(join(models, "Model.cfg"), join(workspace, "docs/src/content/docs/specs/nested/selected.md"));
     } else {
       symlinkSync(models, options.resultsRoot);
       if (target === "results-parent") options.resultsRoot = join(options.resultsRoot, "nested");
     }
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/Symlinks|real directory/);
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/Symlinks|real directory/);
     expect(calls).toHaveLength(0);
   });
 
   it.each([124, 42])("preserves failing tool status %i and does not execute later stages", status => {
     options.spawnSync.mockImplementationOnce(() => ({ status: 0, signal: null })).mockImplementationOnce(() => ({ status, signal: null }));
-    const result = runFormalCheck(["koka", "specs/nested/selected.md", "main.kk"], options);
+    const result = runFormalCheck(["koka", "docs/src/content/docs/specs/nested/selected.md", "main.kk"], options);
     expect(result.status).toBe(status);
     expect(options.spawnSync).toHaveBeenCalledTimes(2);
     expect(JSON.parse(readFileSync(join(result.results, "evidence.json"), "utf8")).records[1].status).toBe(status);
@@ -247,7 +248,7 @@ describe("bounded formal-spec check helper", () => {
 
   it("fails explicitly on a missing runtime and records process errors", () => {
     options.spawnSync.mockReturnValue({ status: null, signal: null, error: new Error("runtime unavailable") });
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow("runtime unavailable");
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow("runtime unavailable");
     expect(options.spawnSync).toHaveBeenCalledTimes(1);
     expect(readFileSync(join(options.resultsRoot, "budget.lock.done"), "utf8")).toBe("");
     expect(JSON.parse(readFileSync(join(options.resultsRoot, "budget.json"), "utf8")).elapsed_ms).toBe(480000);
@@ -256,7 +257,7 @@ describe("bounded formal-spec check helper", () => {
   it.each([480000, -1, "invalid"])("rejects exhausted or corrupt shared budgets: %j", elapsed => {
     mkdirSync(options.resultsRoot);
     writeFileSync(join(options.resultsRoot, "budget.json"), JSON.stringify({ elapsed_ms: elapsed }));
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/budget/);
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/budget/);
     expect(calls).toHaveLength(0);
   });
 
@@ -264,12 +265,12 @@ describe("bounded formal-spec check helper", () => {
     mkdirSync(options.resultsRoot);
     const owner = JSON.stringify({ pid: process.pid, identity: "fixture-owner" });
     writeFileSync(join(options.resultsRoot, "budget.lock"), owner);
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/still running; wait/);
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/still running; wait/);
     expect(readFileSync(join(options.resultsRoot, "budget.lock"), "utf8")).toBe(owner);
     expect(calls).toHaveLength(0);
     rmSync(join(options.resultsRoot, "budget.lock"));
     writeFileSync(join(options.resultsRoot, "budget.json"), JSON.stringify({ elapsed_ms: 470000 }));
-    runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options);
+    runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options);
     expect(calls.every(call => call.args[1] === "10s" || call.args[1] === "9s")).toBe(true);
   });
 
@@ -279,7 +280,7 @@ describe("bounded formal-spec check helper", () => {
     writeFileSync(join(options.resultsRoot, "budget.lock"), owner);
     writeFileSync(join(options.resultsRoot, "budget.json"), JSON.stringify({ elapsed_ms: 480000 }));
     options.processIdentity = pid => (pid === process.pid ? "fixture-owner" : identity);
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/budget is exhausted/);
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/budget is exhausted/);
     expect(readFileSync(join(options.resultsRoot, "budget.lock"), "utf8")).toBe(owner);
     expect(readFileSync(join(options.resultsRoot, "budget.lock.1.done"), "utf8")).toBe("");
     expect(calls).toHaveLength(0);
@@ -290,10 +291,10 @@ describe("bounded formal-spec check helper", () => {
     writeFileSync(join(options.resultsRoot, "budget.lock"), JSON.stringify({ pid: 12345, identity: "old-process-start" }));
     options.spawnSync.mockImplementation(() => {
       expect(JSON.parse(readFileSync(join(options.resultsRoot, "budget.json"), "utf8")).elapsed_ms).toBe(480000);
-      expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/still running; wait/);
+      expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/still running; wait/);
       return { status: 0, signal: null };
     });
-    const result = runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options);
+    const result = runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options);
     expect(result.status).toBe(0);
     expect(options.spawnSync).toHaveBeenCalledTimes(2);
     expect(readFileSync(join(options.resultsRoot, "budget.lock.1.done"), "utf8")).toBe("");
@@ -304,8 +305,8 @@ describe("bounded formal-spec check helper", () => {
       expect(JSON.parse(readFileSync(join(options.resultsRoot, "budget.json"), "utf8")).elapsed_ms).toBe(480000);
       return { status: null, signal: "SIGTERM" };
     });
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/terminated by SIGTERM/);
-    expect(() => runFormalCheck(["sany", "specs/nested/selected.md", "Model.tla"], options)).toThrow(/budget is exhausted/);
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/terminated by SIGTERM/);
+    expect(() => runFormalCheck(["sany", "docs/src/content/docs/specs/nested/selected.md", "Model.tla"], options)).toThrow(/budget is exhausted/);
     expect(options.spawnSync).toHaveBeenCalledTimes(1);
   });
 
@@ -329,9 +330,9 @@ describe("bounded formal-spec check helper", () => {
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(join(staged, "formal_spec_check.cjs"))).toEqual(original);
     expect(JSON.parse(readFileSync(join(staged, "workspace.json"), "utf8"))).toEqual({ workspace });
-    const missing = spawnSync(process.execPath, [join(staged, "formal_spec_check.cjs"), "sany", "specs/missing.md", "Model.tla"], { encoding: "utf8" });
+    const missing = spawnSync(process.execPath, [join(staged, "formal_spec_check.cjs"), "sany", "docs/src/content/docs/specs/missing.md", "Model.tla"], { encoding: "utf8" });
     expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain(join(workspace, "specs/missing.md"));
+    expect(missing.stderr).toContain(join(workspace, "docs/src/content/docs/specs/missing.md"));
     writeFileSync(checkout, "throw new Error('editable checkout replacement');\n");
     expect(readFileSync(join(staged, "formal_spec_check.cjs"))).toEqual(original);
     const rejected = spawnSync("bash", ["-c", script], { env: { ...process.env, GITHUB_WORKSPACE: workspace }, encoding: "utf8" });

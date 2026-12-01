@@ -5,7 +5,7 @@
 
 ## Context
 
-The compiler-side threat controls (CTR-001, CTR-011, CTR-014, CTR-015, CTR-016) are specified normatively in `specs/compiler-threat-detection-spec.md` (v1.0.13), but the existing tests for these controls were scattered and not traceable back to individual spec predicates. There was no convention that tied each control's invariants to a dedicated, machine-checkable test, nor a guarantee that such tests exercised the real compiler logic rather than reimplemented or stubbed approximations. As the threat-detection surface grows, the project needs conformance tests that stay anchored to production behavior and map clearly to the spec so that regressions in security-critical validators are caught deterministically.
+The compiler-side threat controls (CTR-001, CTR-011, CTR-014, CTR-015, CTR-016) are specified normatively in `docs/src/content/docs/specs/compiler-threat-detection-spec.md` (v1.0.13), but the existing tests for these controls were scattered and not traceable back to individual spec predicates. There was no convention that tied each control's invariants to a dedicated, machine-checkable test, nor a guarantee that such tests exercised the real compiler logic rather than reimplemented or stubbed approximations. As the threat-detection surface grows, the project needs conformance tests that stay anchored to production behavior and map clearly to the spec so that regressions in security-critical validators are caught deterministically.
 
 ## Decision
 

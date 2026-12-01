@@ -41,13 +41,12 @@ tools:
   cache-memory: true
   edit: null
   bash:
-    - "find specs docs scratchpad -type f -name \"*.md\""
+    - "find docs/src/content/docs/specs docs/src/content/docs/reference scratchpad -type f -name \"*.md\""
     - "cat /tmp/gh-aw/cache-memory/spdd-daily/rotation.json"
-    - "cat specs/*.md"
-    - "cat specs/**/*.md"
+    - "cat docs/src/content/docs/specs/*.md"
     - "cat docs/src/content/docs/reference/*specification*.md"
     - "cat scratchpad/*specification*.md"
-    - "git log --oneline --since=\"14 days ago\" -- specs docs/src/content/docs/reference scratchpad"
+    - "git log --oneline --since=\"14 days ago\" -- docs/src/content/docs/specs docs/src/content/docs/reference scratchpad"
     - "sed *"
 
 steps:
@@ -102,13 +101,13 @@ Your job is to review repository specification documents and create a daily issu
 ### Scope
 
 Inspect specification files from:
-- `specs/**/*.md`
+- `docs/src/content/docs/specs/*.md` (normative specifications only; skip companion notes and audit reports)
 - `docs/src/content/docs/reference/*specification*.md`
 - `scratchpad/*specification*.md`
 
 Use the allowed shell commands above or built-in file inspection tools only for read-only analysis. Do not modify repository files.
 
-**File Discovery**: Run exactly the allowed bash command `find specs docs scratchpad -type f -name "*.md"` to list spec files, then select relevant paths from its output. Do not append `grep`, `sort`, or other shell commands, chain it with other commands, or use the `glob` tool on the workspace root directory — those calls will be denied and consume tool-denial budget.
+**File Discovery**: Run exactly the allowed bash command `find docs/src/content/docs/specs docs/src/content/docs/reference scratchpad -type f -name "*.md"` to list candidates, then select relevant paths from its output. Do not append `grep`, `sort`, or other shell commands, chain it with other commands, or use the `glob` tool on the workspace root directory — those calls will be denied and consume tool-denial budget.
 
 ### Daily Rotation
 

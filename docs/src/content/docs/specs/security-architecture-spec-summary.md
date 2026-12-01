@@ -1,3 +1,10 @@
+---
+title: Security Architecture Specification Summary
+description: Overview of the security architecture and its formal model.
+sidebar:
+  hidden: true
+---
+
 # Security Architecture Specification - Summary
 
 **Document**: `security-architecture-spec.md`  
@@ -6,8 +13,8 @@
 **Status**: Candidate Recommendation  
 **Date**: November 11, 2026
 **Last full validation of the 1.0.0 baseline**: 2026-07-15
-**Full requirement revalidation**: 2026-11-08 (see [validation report](security-architecture-spec-validation.md); unresolved mappings are not certified)
-**Current compiled-lock structure check**: 2026-11-08 (representative ten-job topology; see [validation report](security-architecture-spec-validation.md))
+**Full requirement revalidation**: 2026-11-08 (see [validation report](/gh-aw/specs/security-architecture-spec-validation/); unresolved mappings are not certified)
+**Current compiled-lock structure check**: 2026-11-08 (representative ten-job topology; see [validation report](/gh-aw/specs/security-architecture-spec-validation/))
 
 ## Overview
 
@@ -31,7 +38,7 @@ subsequent v1.1.10 revision is summarized above.
 
 ### RS-05a Update (v1.1.7 / 2026-10-27)
 
-This summary retains its historical validation baseline above. Current [RS-05a requirements](security-architecture-spec.md#113-repository-validation) bind PR checkout to a validated immutable SHA from `origin` and verify actual `HEAD` before success or patch-baseline export. Ordinary PR events retain their recorded revision; label/review/revision-bound dispatch paths reject detected head changes. Malformed or cross-repository PR dispatch context fails explicitly. Issue-comment commands and unbound manual dispatch select the current head, not an approved revision; timestamps cannot prove which revision was reviewed. Actor trust, credential constraints, and independent safe-output lifecycle checks remain unchanged. The [validation mapping](security-architecture-spec-validation.md#7b-pr-checkout-authorization-and-revision-isolation-section-113---rs-05a) records runtime evidence, not a new formal freshness proof or live GitHub fetch test; targeted formal revalidation remains pending.
+This summary retains its historical validation baseline above. Current [RS-05a requirements](/gh-aw/specs/security-architecture-spec/#113-repository-validation) bind PR checkout to a validated immutable SHA from `origin` and verify actual `HEAD` before success or patch-baseline export. Ordinary PR events retain their recorded revision; label/review/revision-bound dispatch paths reject detected head changes. Malformed or cross-repository PR dispatch context fails explicitly. Issue-comment commands and unbound manual dispatch select the current head, not an approved revision; timestamps cannot prove which revision was reviewed. Actor trust, credential constraints, and independent safe-output lifecycle checks remain unchanged. The [validation mapping](/gh-aw/specs/security-architecture-spec-validation/#7b-pr-checkout-authorization-and-revision-isolation-section-113---rs-05a) records runtime evidence, not a new formal freshness proof or live GitHub fetch test; targeted formal revalidation remains pending.
 
 ## Key Highlights
 
@@ -239,60 +246,60 @@ variant shown in that section.
 
 | Formal requirement | Entry in `security-architecture-spec.md` |
 |---|---|
-| SG-01–SG-07 | [§3.2 Security Guarantees](security-architecture-spec.md#32-security-guarantees) |
-| SP-01–SP-06 | [§3.4 Security Principles](security-architecture-spec.md#34-security-principles) |
-| IS-01–IS-03 | [§4.2 Sanitization Requirements](security-architecture-spec.md#42-sanitization-requirements) |
-| IS-04 | [§4.3.1 Mention Neutralization](security-architecture-spec.md#431-mention-neutralization) |
-| IS-05 | [§4.3.2 Bot Trigger Protection](security-architecture-spec.md#432-bot-trigger-protection) |
-| IS-06, IS-06a–IS-06b | [§4.3.3 HTML/XML Tag Filtering](security-architecture-spec.md#433-htmlxml-tag-filtering) |
-| IS-07, IS-07a–IS-07b | [§4.3.4 URL Filtering and Validation](security-architecture-spec.md#434-url-filtering-and-validation) |
-| IS-08 | [§4.3.5 Content Limits](security-architecture-spec.md#435-content-limits) |
-| IS-09, IS-09a | [§4.3.6 Control Character Removal](security-architecture-spec.md#436-control-character-removal) |
-| IS-10 | [§4.4 Sanitization Pipeline](security-architecture-spec.md#44-sanitization-pipeline) |
-| IS-11 | [§4.5 Bypass Prevention](security-architecture-spec.md#45-bypass-prevention) |
-| OI-01–OI-02 | [§5.2 Job Architecture](security-architecture-spec.md#52-job-architecture) |
-| OI-03–OI-05 | [§5.3 Safe Output Configuration](security-architecture-spec.md#53-safe-output-configuration) |
-| OI-06–OI-07 | [§5.4 Output Validation](security-architecture-spec.md#54-output-validation) |
-| OI-08–OI-10 | [§5.5 Token Management](security-architecture-spec.md#55-token-management) |
-| OI-11 | [§5.6 Output Isolation Guarantees](security-architecture-spec.md#56-output-isolation-guarantees) |
-| NI-01–NI-03 | [§6.2 Network Configuration](security-architecture-spec.md#62-network-configuration) |
-| NI-04–NI-05 | [§6.3 Ecosystem Identifiers](security-architecture-spec.md#63-ecosystem-identifiers) |
-| NI-06–NI-08 | [§6.4 Domain Allowlisting](security-architecture-spec.md#64-domain-allowlisting) |
-| NI-09–NI-11 | [§6.5 Domain Blocking](security-architecture-spec.md#65-domain-blocking) |
-| NI-12–NI-13 | [§6.6 Enforcement Mechanisms](security-architecture-spec.md#66-enforcement-mechanisms) |
-| NI-14 | [§6.7 Content Sanitization Integration](security-architecture-spec.md#67-content-sanitization-integration) |
-| TT-01–TT-04 | [§6.8 Transport Trust and Bootstrap Integrity](security-architecture-spec.md#68-transport-trust-and-bootstrap-integrity) |
-| PM-01–PM-02 | [§7.2 Permission Defaults](security-architecture-spec.md#72-permission-defaults) |
-| PM-03–PM-04 | [§7.3 Permission Configuration](security-architecture-spec.md#73-permission-configuration) |
-| PM-05–PM-07 | [§7.4 Strict Mode](security-architecture-spec.md#74-strict-mode) |
-| PM-08–PM-09 | [§7.5 Fork Protection](security-architecture-spec.md#75-fork-protection) |
-| PM-10–PM-12, PM-10a, PM-10b, PM-10c, PM-10d | [§7.6 Role-Based Access Control](security-architecture-spec.md#76-role-based-access-control) |
-| PM-13–PM-15 | [§7.7 Token Validation](security-architecture-spec.md#77-token-validation) |
-| SI-01–SI-03 | [§8.2 Coding Agent Sandbox](security-architecture-spec.md#82-coding-agent-sandbox) |
-| SI-04–SI-05 | [§8.3 AWF Sandbox Requirements](security-architecture-spec.md#83-awf-sandbox-requirements) |
-| SI-08–SI-10 | [§8.4 MCP Server Sandbox](security-architecture-spec.md#84-mcp-server-sandbox) |
-| SI-06–SI-07 | [§8.5 Environment Variable Inheritance](security-architecture-spec.md#85-environment-variable-inheritance) and [§8.6 Sandbox Guarantees](security-architecture-spec.md#86-sandbox-guarantees) |
-| TD-01–TD-03 | [§9.2 Threat Detection Requirements](security-architecture-spec.md#92-threat-detection-requirements) |
-| TD-04–TD-05 | [§9.3 Detection Categories](security-architecture-spec.md#93-detection-categories) |
-| TD-06–TD-07 | [§9.4 Detection Methods](security-architecture-spec.md#94-detection-methods) |
-| TD-08–TD-10 | [§9.5 Detection Output](security-architecture-spec.md#95-detection-output) |
-| TD-11–TD-12 | [§9.6 Custom Prompts](security-architecture-spec.md#96-custom-prompts) |
-| TD-13–TD-15 | [§9.7 Engine Configuration](security-architecture-spec.md#97-engine-configuration) |
-| CS-01–CS-03 | [§10.2 Schema Validation](security-architecture-spec.md#102-schema-validation) |
-| CS-04–CS-05 | [§10.3 Expression Safety](security-architecture-spec.md#103-expression-safety) |
-| CS-06–CS-07 | [§10.4 Permission Validation](security-architecture-spec.md#104-permission-validation) |
-| CS-08–CS-09 | [§10.5 Network Validation](security-architecture-spec.md#105-network-validation) |
-| CS-10–CS-11 | [§10.6 Action Pinning](security-architecture-spec.md#106-action-pinning) |
-| CS-12–CS-13 | [§10.7 Deprecated Features](security-architecture-spec.md#107-deprecated-features) |
-| RS-01–RS-03 | [§11.2 Timestamp Validation](security-architecture-spec.md#112-timestamp-validation) |
-| RS-04–RS-05a | [§11.3 Repository Validation](security-architecture-spec.md#113-repository-validation) |
-| RS-06–RS-08 | [§11.4 Role Validation](security-architecture-spec.md#114-role-validation) |
-| RS-09–RS-11 | [§11.5 Token Validation](security-architecture-spec.md#115-token-validation) |
-| RS-12–RS-13 | [§11.6 Network Enforcement](security-architecture-spec.md#116-network-enforcement) |
-| RS-14–RS-15 | [§11.7 Output Validation](security-architecture-spec.md#117-output-validation) |
-| RS-16–RS-22 | [§11.8 Concurrency Control](security-architecture-spec.md#118-concurrency-control) |
-| TP-01–TP-03 | [§12.4 Test Execution Procedures](security-architecture-spec.md#124-test-execution-procedures) |
-| BP-01–BP-06 (best practices) | [Appendix H: Security Best Practices](security-architecture-spec.md#appendix-h-security-best-practices) |
+| SG-01–SG-07 | [§3.2 Security Guarantees](/gh-aw/specs/security-architecture-spec/#32-security-guarantees) |
+| SP-01–SP-06 | [§3.4 Security Principles](/gh-aw/specs/security-architecture-spec/#34-security-principles) |
+| IS-01–IS-03 | [§4.2 Sanitization Requirements](/gh-aw/specs/security-architecture-spec/#42-sanitization-requirements) |
+| IS-04 | [§4.3.1 Mention Neutralization](/gh-aw/specs/security-architecture-spec/#431-mention-neutralization) |
+| IS-05 | [§4.3.2 Bot Trigger Protection](/gh-aw/specs/security-architecture-spec/#432-bot-trigger-protection) |
+| IS-06, IS-06a–IS-06b | [§4.3.3 HTML/XML Tag Filtering](/gh-aw/specs/security-architecture-spec/#433-htmlxml-tag-filtering) |
+| IS-07, IS-07a–IS-07b | [§4.3.4 URL Filtering and Validation](/gh-aw/specs/security-architecture-spec/#434-url-filtering-and-validation) |
+| IS-08 | [§4.3.5 Content Limits](/gh-aw/specs/security-architecture-spec/#435-content-limits) |
+| IS-09, IS-09a | [§4.3.6 Control Character Removal](/gh-aw/specs/security-architecture-spec/#436-control-character-removal) |
+| IS-10 | [§4.4 Sanitization Pipeline](/gh-aw/specs/security-architecture-spec/#44-sanitization-pipeline) |
+| IS-11 | [§4.5 Bypass Prevention](/gh-aw/specs/security-architecture-spec/#45-bypass-prevention) |
+| OI-01–OI-02 | [§5.2 Job Architecture](/gh-aw/specs/security-architecture-spec/#52-job-architecture) |
+| OI-03–OI-05 | [§5.3 Safe Output Configuration](/gh-aw/specs/security-architecture-spec/#53-safe-output-configuration) |
+| OI-06–OI-07 | [§5.4 Output Validation](/gh-aw/specs/security-architecture-spec/#54-output-validation) |
+| OI-08–OI-10 | [§5.5 Token Management](/gh-aw/specs/security-architecture-spec/#55-token-management) |
+| OI-11 | [§5.6 Output Isolation Guarantees](/gh-aw/specs/security-architecture-spec/#56-output-isolation-guarantees) |
+| NI-01–NI-03 | [§6.2 Network Configuration](/gh-aw/specs/security-architecture-spec/#62-network-configuration) |
+| NI-04–NI-05 | [§6.3 Ecosystem Identifiers](/gh-aw/specs/security-architecture-spec/#63-ecosystem-identifiers) |
+| NI-06–NI-08 | [§6.4 Domain Allowlisting](/gh-aw/specs/security-architecture-spec/#64-domain-allowlisting) |
+| NI-09–NI-11 | [§6.5 Domain Blocking](/gh-aw/specs/security-architecture-spec/#65-domain-blocking) |
+| NI-12–NI-13 | [§6.6 Enforcement Mechanisms](/gh-aw/specs/security-architecture-spec/#66-enforcement-mechanisms) |
+| NI-14 | [§6.7 Content Sanitization Integration](/gh-aw/specs/security-architecture-spec/#67-content-sanitization-integration) |
+| TT-01–TT-04 | [§6.8 Transport Trust and Bootstrap Integrity](/gh-aw/specs/security-architecture-spec/#68-transport-trust-and-bootstrap-integrity) |
+| PM-01–PM-02 | [§7.2 Permission Defaults](/gh-aw/specs/security-architecture-spec/#72-permission-defaults) |
+| PM-03–PM-04 | [§7.3 Permission Configuration](/gh-aw/specs/security-architecture-spec/#73-permission-configuration) |
+| PM-05–PM-07 | [§7.4 Strict Mode](/gh-aw/specs/security-architecture-spec/#74-strict-mode) |
+| PM-08–PM-09 | [§7.5 Fork Protection](/gh-aw/specs/security-architecture-spec/#75-fork-protection) |
+| PM-10–PM-12, PM-10a, PM-10b, PM-10c, PM-10d | [§7.6 Role-Based Access Control](/gh-aw/specs/security-architecture-spec/#76-role-based-access-control) |
+| PM-13–PM-15 | [§7.7 Token Validation](/gh-aw/specs/security-architecture-spec/#77-token-validation) |
+| SI-01–SI-03 | [§8.2 Coding Agent Sandbox](/gh-aw/specs/security-architecture-spec/#82-coding-agent-sandbox) |
+| SI-04–SI-05 | [§8.3 AWF Sandbox Requirements](/gh-aw/specs/security-architecture-spec/#83-awf-sandbox-requirements) |
+| SI-08–SI-10 | [§8.4 MCP Server Sandbox](/gh-aw/specs/security-architecture-spec/#84-mcp-server-sandbox) |
+| SI-06–SI-07 | [§8.5 Environment Variable Inheritance](/gh-aw/specs/security-architecture-spec/#85-environment-variable-inheritance) and [§8.6 Sandbox Guarantees](/gh-aw/specs/security-architecture-spec/#86-sandbox-guarantees) |
+| TD-01–TD-03 | [§9.2 Threat Detection Requirements](/gh-aw/specs/security-architecture-spec/#92-threat-detection-requirements) |
+| TD-04–TD-05 | [§9.3 Detection Categories](/gh-aw/specs/security-architecture-spec/#93-detection-categories) |
+| TD-06–TD-07 | [§9.4 Detection Methods](/gh-aw/specs/security-architecture-spec/#94-detection-methods) |
+| TD-08–TD-10 | [§9.5 Detection Output](/gh-aw/specs/security-architecture-spec/#95-detection-output) |
+| TD-11–TD-12 | [§9.6 Custom Prompts](/gh-aw/specs/security-architecture-spec/#96-custom-prompts) |
+| TD-13–TD-15 | [§9.7 Engine Configuration](/gh-aw/specs/security-architecture-spec/#97-engine-configuration) |
+| CS-01–CS-03 | [§10.2 Schema Validation](/gh-aw/specs/security-architecture-spec/#102-schema-validation) |
+| CS-04–CS-05 | [§10.3 Expression Safety](/gh-aw/specs/security-architecture-spec/#103-expression-safety) |
+| CS-06–CS-07 | [§10.4 Permission Validation](/gh-aw/specs/security-architecture-spec/#104-permission-validation) |
+| CS-08–CS-09 | [§10.5 Network Validation](/gh-aw/specs/security-architecture-spec/#105-network-validation) |
+| CS-10–CS-11 | [§10.6 Action Pinning](/gh-aw/specs/security-architecture-spec/#106-action-pinning) |
+| CS-12–CS-13 | [§10.7 Deprecated Features](/gh-aw/specs/security-architecture-spec/#107-deprecated-features) |
+| RS-01–RS-03 | [§11.2 Timestamp Validation](/gh-aw/specs/security-architecture-spec/#112-timestamp-validation) |
+| RS-04–RS-05a | [§11.3 Repository Validation](/gh-aw/specs/security-architecture-spec/#113-repository-validation) |
+| RS-06–RS-08 | [§11.4 Role Validation](/gh-aw/specs/security-architecture-spec/#114-role-validation) |
+| RS-09–RS-11 | [§11.5 Token Validation](/gh-aw/specs/security-architecture-spec/#115-token-validation) |
+| RS-12–RS-13 | [§11.6 Network Enforcement](/gh-aw/specs/security-architecture-spec/#116-network-enforcement) |
+| RS-14–RS-15 | [§11.7 Output Validation](/gh-aw/specs/security-architecture-spec/#117-output-validation) |
+| RS-16–RS-22 | [§11.8 Concurrency Control](/gh-aw/specs/security-architecture-spec/#118-concurrency-control) |
+| TP-01–TP-03 | [§12.4 Test Execution Procedures](/gh-aw/specs/security-architecture-spec/#124-test-execution-procedures) |
+| BP-01–BP-06 (best practices) | [Appendix H: Security Best Practices](/gh-aw/specs/security-architecture-spec/#appendix-h-security-best-practices) |
 
 ### Test Categories
 
@@ -353,7 +360,7 @@ Six key best practices with "Don't" and "Do" examples.
 
 ### Requirements
 
-The normative requirements remain in [`security-architecture-spec.md`](security-architecture-spec.md), Sections 4–12. This summary describes their architecture and evidence; it does not replace those requirements.
+The normative requirements remain in [`security-architecture-spec.md`](/gh-aw/specs/security-architecture-spec/), Sections 4–12. This summary describes their architecture and evidence; it does not replace those requirements.
 
 ### Entities
 
@@ -365,11 +372,11 @@ Workflows are compiled to GitHub Actions with least-privilege job separation: th
 
 ### Structure
 
-The full specification's Sections 4–12 define the security layers, and the [validation report](security-architecture-spec-validation.md#current-compiled-job-structure-2026-11-08) maps them to the compiled job structure.
+The full specification's Sections 4–12 define the security layers, and the [validation report](/gh-aw/specs/security-architecture-spec-validation/#current-compiled-job-structure) maps them to the compiled job structure.
 
 ### Evidence
 
-The [validation report](security-architecture-spec-validation.md) distinguishes the historical 2026-07-15 full validation of the 1.0.0 baseline from the 2026-11-08 requirement revalidation and compiled-lock check. The November 8 lock check confirms the representative ten-job topology, not uniform permissions across workflows or completion of unresolved requirement mappings.
+The [validation report](/gh-aw/specs/security-architecture-spec-validation/) distinguishes the historical 2026-07-15 full validation of the 1.0.0 baseline from the 2026-11-08 requirement revalidation and compiled-lock check. The November 8 lock check confirms the representative ten-job topology, not uniform permissions across workflows or completion of unresolved requirement mappings.
 
 ### Assumptions
 
@@ -388,7 +395,7 @@ Compiled lock files are the evidence for generated job structure and permissions
 
 ### Operations
 
-The representative workflow orders its jobs as `pre_activation` → `admission` → `activation` → `agent` → `detection` → `evals` → `push_evals_state`, with `safe_outputs` also following `detection`, and `conclusion` → `conclusion_admission` terminal. The conclusion job is terminal reporting/cleanup, not a required security layer. See the current job table in the [validation report](security-architecture-spec-validation.md#current-compiled-job-structure-2026-11-08).
+The November 8 representative workflow ordered its jobs as `pre_activation` → `admission` → `activation` → `agent` → `detection` → `evals` → `push_evals_state`, with `safe_outputs` also following `detection`, and `conclusion` → `conclusion_admission` terminal. The conclusion job is terminal reporting/cleanup, not a required security layer. See the current job table in the [validation report](/gh-aw/specs/security-architecture-spec-validation/#current-compiled-job-structure).
 
 ### Norms
 
@@ -447,7 +454,7 @@ Key implementation files referenced in the specification:
 
 ### Spec-to-Lock Sync (v1.0.0)
 
-The 1.0.0 architecture baseline was last fully validated on **2026-07-15**, matching the historical validation marker in `specs/security-architecture-spec-validation.md`.
+The 1.0.0 architecture baseline was last fully validated on **2026-07-15**, matching the historical validation marker in `docs/src/content/docs/specs/security-architecture-spec-validation.md`.
 
 The historical validation established the following minimum `.lock.yml` behaviors:
 
@@ -487,17 +494,17 @@ The **2026-11-08 compiled-lock check** confirms the ten-job structure in `.githu
 | Add job dependency diagram to Appendix A | ✅ Done (2026-05-10) | Added to `security-architecture-spec.md` Appendix A |
 | Add lock file validation checklist as Appendix G | ✅ Done (2026-05-10) | Added to `security-architecture-spec.md` as Appendix G; old Appendix G renamed to Appendix H |
 | Document the pre_activation pattern in Section 7.6 | ✅ Done (2026-05-10) | Added Section 7.6.1 "Pre-Activation Pattern" with normative requirements PM-10a through PM-10d |
-| Rerun validation report after Appendix A update | ✅ Done (2026-05-15) | Revalidated against `specs/security-architecture-spec-validation.md`; grade remains pass with job architecture, sanitization, permissions, and threat-detection mappings verified |
+| Rerun validation report after Appendix A update | ✅ Done (2026-05-15) | Revalidated against `docs/src/content/docs/specs/security-architecture-spec-validation.md`; grade remains pass with job architecture, sanitization, permissions, and threat-detection mappings verified |
 | Update summary to reflect v1.0.2 CTR-012 work | ✅ Done (2026-05-10) | Appendix count updated; security architecture remains at version 1.0.0 |
 | Audit "Next Steps" for stale v1.0.0 tasks | ✅ Done (2026-05-10) | This table replaces the stale untracked list |
 | Add spec-to-lock sync note for security summary consumers | ✅ Done (2026-06-25) | Added "Spec-to-Lock Sync (v1.0.0)" section mapping summary version to validated `.lock.yml` behaviors |
-| Track pre_activation note from validation doc | ✅ Done (2026-07-06) | Added an explicit PM-11 note tying runtime membership validation to the separate `pre_activation` job in `specs/security-architecture-spec.md` |
+| Track pre_activation note from validation doc | ✅ Done (2026-07-06) | Added an explicit PM-11 note tying runtime membership validation to the separate `pre_activation` job in `docs/src/content/docs/specs/security-architecture-spec.md` |
 | Track detection job naming note from validation doc | ✅ Done (2026-07-06) | Appendix D now names the `detection` job explicitly as the runtime threat-detection layer |
 | Track conclusion job note from validation doc | ✅ Done (2026-07-06) | Documented the optional `conclusion` job as non-normative cleanup/reporting guidance |
 | Audit trusted-users runtime enforcement coverage | ✅ Done (2026-07-06) | Sections 8-9 now document runtime `trusted-users` enforcement scope directly in this spec summary (membership checks gate privileged runtime access) |
 | Add formal model and test suite for SG-01 through SG-07 | ✅ Done (2026-07-09) | Added "Formal Model" (TLA+/F*/Z3 invariants), "Behavioral Coverage Map" (15 predicates), and "Generated Test Suite" sections; 15 tests in `pkg/workflow/security_architecture_sg_formal_test.go` |
 | Sync PM-11 formal coverage into behavioral coverage map | ✅ Done (2026-07-15) | Added `TestFormalPM11_PreActivationContainsMembershipStep` to the behavioral coverage map and generated suite notes; formal suite now tracks 16 tests in `pkg/workflow/security_architecture_sg_formal_test.go` |
-| Sync §12 CS/RS coverage update from daily SPDD queue | ✅ Done (2026-07-28) | Added formal coverage map/test-suite entries for T-CS-001/002 and T-RS-003..008; synced to `specs/security-architecture-spec-validation.md` §12 matrix |
+| Sync §12 CS/RS coverage update from daily SPDD queue | ✅ Done (2026-07-28) | Added formal coverage map/test-suite entries for T-CS-001/002 and T-RS-003..008; synced to `docs/src/content/docs/specs/security-architecture-spec-validation.md` §12 matrix |
 | Add RS-05a for workflow_dispatch + aw_context PR checkout | ✅ Done (2026-08-01) | Security threat review cleared; added RS-05a to §11.3 (repository scope, actor trust, parse resilience, ref isolation); validation §7a added with 9-test unit evidence; §12 matrix updated; spec bumped to v1.0.1 |
 | Recheck compiled ten-job structure | ✅ Targeted check (2026-11-03) | `.github/workflows/security-review.lock.yml` confirms the ten jobs; full revalidation remains pending and PM-08 is UNVERIFIED in the validation report |
 | Revalidate compiled ten-job structure and PM-08 | ✅ Full requirement revalidation (2026-11-08) | Representative ten-job topology checked; PM-08 default fork denial and explicit allowlisting verified; unresolved TT/version mappings remain tracked in the validation report |

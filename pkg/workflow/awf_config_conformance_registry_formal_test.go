@@ -236,7 +236,7 @@ func TestFormalConformanceRegistry_P7_SafeguardRowRoutingDecision(t *testing.T) 
 }
 
 func TestFormalConformanceRegistry_P8_SpecCrossReferenceRequired(t *testing.T) {
-	specContent := formalConformanceRegistryReadFile(t, "specs/awf-config-sources-spec.md")
+	specContent := formalConformanceRegistryReadFile(t, "docs/src/content/docs/specs/awf-config-sources-spec.md")
 	for _, row := range formalConformanceRegistryBaselineRows(t) {
 		assert.True(t, formalConformanceRegistryHasSpecCrossReference(specContent, row.TestID), row.TestID)
 	}

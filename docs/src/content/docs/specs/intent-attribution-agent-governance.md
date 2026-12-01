@@ -1,11 +1,13 @@
 ---
 
 title: Intent Attribution & Agent Governance Specification
+description: Deterministic intent attribution, policy compilation, and agent governance requirements.
 version: 2.0.0
 status: Partially Implemented
 date: 2026-06-09
 last_updated: 2026-11-03
 replaces: objective-mapping-portfolio-reporting.md
+spec: true
 ---
 
 # Intent Attribution & Agent Governance Specification
@@ -87,7 +89,7 @@ The directory contains six YAML fixtures and this README.
 
 ## Current implementation
 
-Implementation status, operational sync guidance, and the runtime enforcement map are maintained in the [implementation companion](intent-attribution-agent-governance-implementation.md#current-implementation). This heading remains as a stable reference anchor; normative safeguards remain below.
+Implementation status, operational sync guidance, and the runtime enforcement map are maintained in the [implementation companion](/gh-aw/specs/intent-attribution-agent-governance-implementation/#current-implementation). This heading remains as a stable reference anchor; normative safeguards remain below.
 
 ### Safeguards
 
@@ -104,7 +106,7 @@ fallback to safe policy decision SHOULD be recorded in execution provenance.
 
 ### Sync Notes
 
-See the [implementation companion's sync notes](intent-attribution-agent-governance-implementation.md#sync-notes). This heading remains as a stable reference anchor.
+See the [implementation companion's sync notes](/gh-aw/specs/intent-attribution-agent-governance-implementation/#sync-notes). This heading remains as a stable reference anchor.
 
 ### Non-normative maintenance split proposal
 
@@ -927,7 +929,7 @@ The agent must not be able to modify or expand its own policy.
 
 ### `Authorizer.AuthorizeTool` Implementation Audit
 
-See the [implementation companion's runtime enforcement map](intent-attribution-agent-governance-implementation.md#authorizerauthorizetool-implementation-audit). This heading remains as a stable reference anchor.
+See the [implementation companion's runtime enforcement map](/gh-aw/specs/intent-attribution-agent-governance-implementation/#authorizerauthorizetool-implementation-audit). This heading remains as a stable reference anchor.
 
 
 Initial observable rules:

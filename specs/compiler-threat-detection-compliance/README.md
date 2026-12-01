@@ -1,10 +1,10 @@
 # Compiler Threat Detection Compliance Map
 
-This directory maps the threat-detection rule catalog in the [Compiler Threat Detection Specification](../compiler-threat-detection-spec.md#8-compliance-testing) to its conformance test IDs. Each active `CTR-*` rule has one required `T-CTR-*` test ID. Test IDs are allocated from a single sequence shared with the Section 6 norm tests below, so a test ID number does not necessarily match its rule ID number.
+This directory maps the threat-detection rule catalog in the [Compiler Threat Detection Specification](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#8-compliance-testing) to its conformance test IDs. Each active `CTR-*` rule has one required `T-CTR-*` test ID. Test IDs are allocated from a single sequence shared with the Section 6 norm tests below, so a test ID number does not necessarily match its rule ID number.
 
 ## Structure
 
-Baseline rule implementation and test-file locations are maintained in [spec §7.1](../compiler-threat-detection-spec.md#71-baseline-rule-mapping). Use that table as the canonical structure map for `CTR-*` rule source paths and test targets; this README only summarizes the compliance ID crosswalk.
+Baseline rule implementation and test-file locations are maintained in [spec §7.1](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#71-baseline-rule-mapping). Use that table as the canonical structure map for `CTR-*` rule source paths and test targets; this README only summarizes the compliance ID crosswalk.
 
 | Rule ID | Test ID |
 |---------|---------|
@@ -49,11 +49,11 @@ Baseline rule implementation and test-file locations are maintained in [spec §7
 
 Note: `CTR-025`–`CTR-030` map to `T-CTR-039` and `T-CTR-041`–`T-CTR-045` because `T-CTR-024` through `T-CTR-038` and `T-CTR-040` were already allocated to Section 6 false-positive and optimizer protocol norms. The shared `T-CTR-*` sequence is intentionally non-sequential with respect to `CTR-*` rule IDs.
 
-The test triggers, expected compiler actions, and stable diagnostics are defined in [Section 8.1](../compiler-threat-detection-spec.md#81-test-id-catalog). The implementation and concrete test-file mappings are defined in [Section 7.1](../compiler-threat-detection-spec.md#71-baseline-rule-mapping).
+The test triggers, expected compiler actions, and stable diagnostics are defined in [Section 8.1](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#81-test-id-catalog). The implementation and concrete test-file mappings are defined in [Section 7.1](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#71-baseline-rule-mapping).
 
 ## CTR-006 Heredoc and MCP Expression Evidence
 
-`T-CTR-006` includes the [heredoc and MCP boundary contract](../compiler-threat-detection-spec.md#514-heredoc-and-mcp-expression-boundaries-ctr-006). These regressions refine the existing test ID; they do not add a threat identifier or claim formal verification of Bash parsing.
+`T-CTR-006` includes the [heredoc and MCP boundary contract](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#514-heredoc-and-mcp-expression-boundaries-ctr-006). These regressions refine the existing test ID; they do not add a threat identifier or claim formal verification of Bash parsing.
 
 | Boundary | Concrete evidence |
 |---|---|
@@ -71,7 +71,7 @@ Quoted-body preservation is a compatibility boundary, not a guarantee for arbitr
 
 ## Section 5.4 Deprecation Policy Annotations
 
-So that the [§5.4 Deprecation Policy](../compiler-threat-detection-spec.md#54-deprecation-policy) obligations are mechanically verifiable, a deprecated rule is annotated as follows:
+So that the [§5.4 Deprecation Policy](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#54-deprecation-policy) obligations are mechanically verifiable, a deprecated rule is annotated as follows:
 
 | Artifact | Annotation |
 |----------|------------|

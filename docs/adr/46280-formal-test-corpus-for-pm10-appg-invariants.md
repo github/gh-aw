@@ -8,7 +8,7 @@
 
 ### Context
 
-The gh-aw workflow compiler is governed by a W3C-style security architecture specification (`specs/security-architecture-spec-summary.md`) that formally defines security invariants using TLA+, F*, and Z3/SMT-LIB notation. Two invariant groups — PM-10 (pre-activation RBAC topology and permission constraints) and Appendix G (lock-file SHA-pinning and fork-filter validation) — had no corresponding automated checks in the compiler's test suite. This left a gap between the written spec and the compiled YAML output, meaning regressions in these invariants would not be caught by CI. The fix closes issue #46279 by adding a dedicated formal test file in `pkg/workflow/` that exercises the compiler's output directly.
+The gh-aw workflow compiler is governed by a W3C-style security architecture specification (`docs/src/content/docs/specs/security-architecture-spec-summary.md`) that formally defines security invariants using TLA+, F*, and Z3/SMT-LIB notation. Two invariant groups — PM-10 (pre-activation RBAC topology and permission constraints) and Appendix G (lock-file SHA-pinning and fork-filter validation) — had no corresponding automated checks in the compiler's test suite. This left a gap between the written spec and the compiled YAML output, meaning regressions in these invariants would not be caught by CI. The fix closes issue #46279 by adding a dedicated formal test file in `pkg/workflow/` that exercises the compiler's output directly.
 
 ### Decision
 

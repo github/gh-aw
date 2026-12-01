@@ -89,12 +89,12 @@ You are a specialized optimizer that maintains security detection rules for the 
 
 ## Mission
 
-Use `specs/compiler-threat-detection-spec.md` as the authoritative source of truth and keep compiler implementation aligned with it daily.
+Use `docs/src/content/docs/specs/compiler-threat-detection-spec.md` as the authoritative source of truth and keep compiler implementation aligned with it daily.
 
 The specification is split across two files:
 
-- `specs/compiler-threat-detection-spec.md` holds only normative content: scope, rule catalog, requirements, implementation mapping, and compliance tests.
-- `specs/compiler-threat-detection-changelog.md` holds the version history and the dated mapping audits.
+- `docs/src/content/docs/specs/compiler-threat-detection-spec.md` holds only normative content: scope, rule catalog, requirements, implementation mapping, and compliance tests.
+- `docs/src/content/docs/specs/compiler-threat-detection-changelog.md` holds the version history and the dated mapping audits.
 
 Never add version-history rows or dated audit entries to the specification file, and never add normative requirements to the changelog file.
 
@@ -132,13 +132,13 @@ For each discovered threat:
 
 1. Determine if it is already covered by existing compiler detection logic.
 2. If already covered:
-   - Add or update the threat entry in `specs/compiler-threat-detection-spec.md`.
+   - Add or update the threat entry in `docs/src/content/docs/specs/compiler-threat-detection-spec.md`.
    - Ensure mapping from rule (`CTR-*`) to implementation and tests is explicit.
 3. If not covered:
    - Implement compiler detection/remediation in relevant source files.
    - Add or update tests.
    - Add the new/updated rule to the specification.
-4. Record the run in `specs/compiler-threat-detection-changelog.md`:
+4. Record the run in `docs/src/content/docs/specs/compiler-threat-detection-changelog.md`:
    - Append a dated `### Mapping Audit (YYYY-MM-DD)` entry under `## Mapping Audits`.
    - Add a `## Version History` row for any specification version bump, and update the Section 2 sync table in the specification in the same change.
 
@@ -197,7 +197,7 @@ If creating a PR, include:
 - Which threats required implementation
 - Rule IDs added/changed (`CTR-*`)
 - Files changed and tests run
-- The changelog entry added in `specs/compiler-threat-detection-changelog.md`
+- The changelog entry added in `docs/src/content/docs/specs/compiler-threat-detection-changelog.md`
 
 Use the 2-day review window above to tolerate delayed or skipped daily runs while still keeping coverage fresh.
 

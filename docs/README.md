@@ -302,7 +302,14 @@ Root-level endpoints on `https://github.github.com/` (for example `/robots.txt`)
 
 Check out [Starlight’s docs](https://starlight.astro.build/), read [the Astro documentation](https://docs.astro.build), or jump into the [Astro Discord server](https://astro.build/chat).
 
-## Web API specifications
+## Specifications
+
+Maintain public specifications in [`src/content/docs/specs/`](src/content/docs/specs/).
+Link to the canonical contract instead of copying requirements into reference guides
+or maintenance notes. Executable models, conformance fixtures, and their runner
+documentation remain in [`../specs/`](../specs/).
+
+### Web API specifications
 
 Every specification that defines a service-side web API must include a linked
 TypeSpec (`.tsp`) definition next to the Markdown source. Update both files

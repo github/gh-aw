@@ -3,13 +3,14 @@ title: GitHub Agentic Workflows Security Architecture Specification
 description: Formal W3C-style specification for the security architecture and guarantees of GitHub Agentic Workflows
 sidebar:
   order: 1000
+spec: true
 ---
 
 # GitHub Agentic Workflows Security Architecture Specification
 
 **Version**: 1.1.11<br>
 **Status**: Candidate Recommendation  
-**Latest Version**: https://github.com/github/gh-aw/blob/main/specs/security-architecture-spec.md  
+**Latest Version**: https://github.com/github/gh-aw/blob/main/docs/src/content/docs/specs/security-architecture-spec.md<br>
 **Editors**: GitHub Next (GitHub, Inc.)
 
 ---
@@ -1242,7 +1243,7 @@ A conforming implementation MUST provide a compliance test suite covering all MU
 
 These `T-RS-*` IDs belong to this specification's Runtime Security test namespace. They are
 not part of the Compiler Threat Detection compliance map in
-[`compiler-threat-detection-compliance/README.md`](compiler-threat-detection-compliance/README.md),
+[`compiler-threat-detection-compliance/README.md`](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-compliance/README.md),
 which maps `CTR-*` rules and Section 6 norms to `T-CTR-*` IDs. The two ranges are separate;
 the README does not define or crosswalk `T-RS-009` through `T-RS-011`.
 
@@ -1676,7 +1677,7 @@ safe-outputs:
 
 #### Example 5: Pre-Activation, Detection, and Conclusion Job Structure
 
-The following excerpt (abridged from a compiled `.lock.yml`) shows the three implementation-detail jobs referenced in the Minor Discrepancies section of `specs/security-architecture-spec-validation.md`: `pre_activation` (role-based access control ahead of `activation`), `detection` (runtime manifestation of the Threat Detection Layer, Section 9), and `conclusion` (cleanup/summary reporting job that always runs).
+The following excerpt (abridged from a compiled `.lock.yml`) shows the three implementation-detail jobs referenced in the Minor Discrepancies section of `docs/src/content/docs/specs/security-architecture-spec-validation.md`: `pre_activation` (role-based access control ahead of `activation`), `detection` (runtime manifestation of the Threat Detection Layer, Section 9), and `conclusion` (cleanup/summary reporting job that always runs).
 
 ```yaml
 jobs:
@@ -2280,24 +2281,24 @@ This section cross-references the normative compliance validation document and d
 
 The compliance validation pass for this specification is documented in:
 
-- **`specs/security-architecture-spec-validation.md`** — records the results of the most recent full validation pass against each MUST/SHALL requirement, including test IDs, pass/fail status, and any open findings. All conforming implementations **SHOULD** consult this document to understand the current validation state before making security architecture changes.
+- The [validation report](/gh-aw/specs/security-architecture-spec-validation/) records test IDs, results, and open findings. All conforming implementations **SHOULD** consult it before making security architecture changes. The [architecture summary](/gh-aw/specs/security-architecture-spec-summary/) describes the formal model and historical baseline.
 
 ### Revalidation Trigger
 
-A full revalidation pass **MUST** be triggered and the results in `specs/security-architecture-spec-validation.md` **MUST** be updated whenever:
+A full revalidation pass **MUST** be triggered and the results in `docs/src/content/docs/specs/security-architecture-spec-validation.md` **MUST** be updated whenever:
 
 1. This specification is incremented to a new minor version (e.g., `1.0.x` → `1.1.0` or higher).
 2. A new MUST-level requirement is added or an existing MUST-level requirement is modified or removed in any section.
 3. A security incident or CVE is attributed to a control defined in this specification.
 4. The reference implementation (GitHub Agentic Workflows) ships a change that affects a control described in Sections 4–11.
 
-The revalidation cadence **SHOULD** also include a review of `specs/security-architecture-spec-validation.md` on every minor version bump, even in the absence of the above triggers, to ensure the validation summary table remains current.
+The revalidation cadence **SHOULD** also include a review of `docs/src/content/docs/specs/security-architecture-spec-validation.md` on every minor version bump, even in the absence of the above triggers, to ensure the validation summary table remains current.
 
 ### Last Revalidation
 
-The most recent full validation pass against this specification was completed on **2026-11-08**. The results and remaining evidence gaps are recorded in `specs/security-architecture-spec-validation.md`. Any changes to MUST-level requirements after this date require a new validation pass per the triggers above.
+The most recent full validation pass against this specification was completed on **2026-11-08**. The results and remaining evidence gaps are recorded in `docs/src/content/docs/specs/security-architecture-spec-validation.md`. Any changes to MUST-level requirements after this date require a new validation pass per the triggers above.
 
-Sync check on **2026-08-25** found no new minor-version bump, reported security incident, or reference-implementation change requiring a full revalidation since the 2026-07-15 pass. This maintenance pass synchronized §9/§11 prose to the existing `pkg/workflow/threat_detection_config.go` parser and `pkg/workflow/threat_detection_inline_engine.go` runtime behavior; because it clarifies MUST-level runtime sequencing text, a targeted §9/§11 revalidation was scheduled with the Security Architecture maintainers by **2026-09-01**. That deadline was missed. On **2026-11-15**, Security Architecture maintainers formally rescheduled the targeted revalidation to **2026-11-30**; it remains incomplete, with no result claimed. The known Appendix G.10 partial-coverage gaps remain tracked in `specs/security-architecture-spec-validation.md`.
+Sync check on **2026-08-25** found no new minor-version bump, reported security incident, or reference-implementation change requiring a full revalidation since the 2026-07-15 pass. This maintenance pass synchronized §9/§11 prose to the existing `pkg/workflow/threat_detection_config.go` parser and `pkg/workflow/threat_detection_inline_engine.go` runtime behavior; because it clarifies MUST-level runtime sequencing text, a targeted §9/§11 revalidation was scheduled with the Security Architecture maintainers by **2026-09-01**. That deadline was missed. On **2026-11-15**, Security Architecture maintainers formally rescheduled the targeted revalidation to **2026-11-30**; it remains incomplete, with no result claimed. The known Appendix G.10 partial-coverage gaps remain tracked in `docs/src/content/docs/specs/security-architecture-spec-validation.md`.
 
 On **2026-10-09**, RS-05a was targeted-revalidated against the allow-listed same-repository App comment implementation, unit tests, and Z3 safety model for Version 1.1.1. On **2026-11-09**, the bounded RS-05a authorization model was revalidated: `checkout_pr_branch_z3.test.cjs` passed all 14 expected query results (11 `unsat`, 3 `sat`), alongside the runtime and Go formal tests recorded in `security-architecture-spec-validation.md` §7b. The model does not prove webhook change-field semantics, revision freshness, fetch-time races, checked-out commit identity, or live GitHub SHA-fetch support. The November 8, 2026 full revalidation confirms runtime mappings for v1.1.2 through v1.1.8, verifies PM-08 default fork denial and configured allowlisting, and records the separate TT-01–04 evidence gap. The prior RS-05a branch-event revalidation was completed on 2026-10-01.
 

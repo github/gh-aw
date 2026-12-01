@@ -7,10 +7,10 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Changelog
 
-**Specification**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md
+**Specification**: https://github.com/github/gh-aw/blob/main/docs/src/content/docs/specs/compiler-threat-detection-spec.md
 **Editors**: GitHub Next (GitHub, Inc.)
 
-This changelog records the version history and the dated mapping audits for `specs/compiler-threat-detection-spec.md`. The specification itself holds only normative requirements; every version bump and every daily optimizer audit entry is recorded here.
+This changelog records the version history and the dated mapping audits for `docs/src/content/docs/specs/compiler-threat-detection-spec.md`. The specification itself holds only normative requirements; every version bump and every daily optimizer audit entry is recorded here.
 
 ## Version History
 

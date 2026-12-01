@@ -1,7 +1,7 @@
 # Intent Attribution Compliance Fixtures
 
 This directory defines the minimum compliance scenarios for the
-[Intent Attribution & Agent Governance Specification](../intent-attribution-agent-governance.md).
+[Intent Attribution & Agent Governance Specification](../../docs/src/content/docs/specs/intent-attribution-agent-governance.md).
 
 The fixture files in this directory are the normative ground truth for the
 minimum attribution-resolution and fail-closed governance behaviors. The formal
@@ -12,7 +12,7 @@ pre-resolved candidate directly into the compiler because the current resolver
 does not generate suggestions.
 
 Implementation status and the runtime enforcement map are documented in the
-[governance implementation companion](../intent-attribution-agent-governance-implementation.md).
+[governance implementation companion](../../docs/src/content/docs/specs/intent-attribution-agent-governance-implementation.md).
 
 ## Required scenarios
 

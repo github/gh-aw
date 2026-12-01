@@ -17,9 +17,9 @@ We will extend the formal OTLP observability test suite by adding predicates P16
 
 #### Alternative 1: Informal Go unit tests without predicate naming
 
-Add standard `TestXxx` functions without the `P16`-style numbering convention. This was rejected because the numbered predicate convention ties directly to the prose specification (`specs/otel-observability-spec.md`) and makes it easy to cross-reference which behaviors are covered. Informal tests provide the same runtime coverage but lose the self-documenting, spec-linked quality.
+Add standard `TestXxx` functions without the `P16`-style numbering convention. This was rejected because the numbered predicate convention ties directly to the prose specification (`docs/src/content/docs/specs/otel-observability-spec.md`) and makes it easy to cross-reference which behaviors are covered. Informal tests provide the same runtime coverage but lose the self-documenting, spec-linked quality.
 
-#### Alternative 2: Documentation-only approach in `specs/otel-observability-spec.md`
+#### Alternative 2: Documentation-only approach in `docs/src/content/docs/specs/otel-observability-spec.md`
 
 Write the invariants as prose in the specification document without adding executable tests. This was rejected because documentation drifts from implementation over time; executable predicates remain accurate by construction — if the implementation drifts, the test fails. A prose-only spec cannot prevent regressions.
 
@@ -32,7 +32,7 @@ Apply fuzz testing to `validateOTLPResourceAttributes` and `mergeOTLPStringMaps`
 #### Positive
 - P16–P19 are backed by concrete implementations; regressions in security-critical behaviors (secret rejection, attribute isolation, merge semantics) will be caught immediately by CI.
 - P20 and P21 establish interface contracts (`metricAttributeRegistry`, `instrumentationScopeResolver`) before the production implementations exist, enabling interface-first design and reducing future coupling.
-- The numbered predicate style makes it straightforward to audit which invariants from `specs/otel-observability-spec.md` are machine-verified vs. not yet covered.
+- The numbered predicate style makes it straightforward to audit which invariants from `docs/src/content/docs/specs/otel-observability-spec.md` are machine-verified vs. not yet covered.
 
 #### Negative
 - P20 and P21 are currently skipped (`t.Skip("pending: ...")`); they do not exercise real production code until the cardinality filter and instrumentation-scope resolver are implemented.

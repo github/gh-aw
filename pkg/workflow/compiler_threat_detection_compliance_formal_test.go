@@ -21,12 +21,18 @@ var (
 	formalMapEntry      = regexp.MustCompile(`(?m)^\| (CTR-\d{3}) \| (T-CTR-\d{3}) \|$`)
 )
 
+const (
+	compilerThreatSpecPath       = "docs/src/content/docs/specs/compiler-threat-detection-spec.md"
+	compilerThreatChangelogPath  = "docs/src/content/docs/specs/compiler-threat-detection-changelog.md"
+	compilerThreatCompliancePath = "specs/compiler-threat-detection-compliance/README.md"
+)
+
 func formalSpecSection(t *testing.T, filename, start, end string) string {
 	t.Helper()
 
 	_, thisFile, _, ok := runtime.Caller(0)
 	require.True(t, ok, "locate formal compliance test")
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "specs", filename))
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", filename))
 	require.NoError(t, err)
 
 	section := strings.SplitN(string(data), start, 2)
@@ -41,7 +47,7 @@ func formalSpecSection(t *testing.T, filename, start, end string) string {
 
 func formalActiveRules(t *testing.T) map[string]struct{} {
 	t.Helper()
-	section := formalSpecSection(t, "compiler-threat-detection-spec.md", "### 5.1 Core Rule Catalog", "### 5.2")
+	section := formalSpecSection(t, compilerThreatSpecPath, "### 5.1 Core Rule Catalog", "### 5.2")
 	rules := make(map[string]struct{})
 	for _, match := range formalRuleEntry.FindAllStringSubmatch(section, -1) {
 		rules[match[1]] = struct{}{}
@@ -51,7 +57,7 @@ func formalActiveRules(t *testing.T) map[string]struct{} {
 
 func formalCatalogTests(t *testing.T) map[string]string {
 	t.Helper()
-	section := formalSpecSection(t, "compiler-threat-detection-spec.md", "### 8.1 Test ID Catalog", "### 8.2")
+	section := formalSpecSection(t, compilerThreatSpecPath, "### 8.1 Test ID Catalog", "### 8.2")
 	tests := make(map[string]string)
 	for _, match := range formalTestEntry.FindAllStringSubmatch(section, -1) {
 		tests[match[1]] = match[2]
@@ -61,7 +67,7 @@ func formalCatalogTests(t *testing.T) map[string]string {
 
 func formalComplianceMap(t *testing.T) map[string]string {
 	t.Helper()
-	section := formalSpecSection(t, filepath.Join("compiler-threat-detection-compliance", "README.md"), "# Compiler Threat Detection Compliance Map", "")
+	section := formalSpecSection(t, compilerThreatCompliancePath, "# Compiler Threat Detection Compliance Map", "")
 	mapping := make(map[string]string)
 	for _, match := range formalMapEntry.FindAllStringSubmatch(section, -1) {
 		mapping[match[1]] = match[2]

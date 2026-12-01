@@ -7,7 +7,7 @@ description: Built-in Actions/AW lint rules, compiler threat references, analysi
 
 ## Built-in rules
 
-Threat IDs refer to the [Compiler Threat Detection Specification](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md). A mapping covers only the checks listed here. Extension rules may omit a threat ID.
+Threat IDs refer to the [Compiler Threat Detection Specification](/gh-aw/specs/compiler-threat-detection-spec/). A mapping covers only the checks listed here. Extension rules may omit a threat ID.
 
 | Built-in rule | Threat ID | ASTs | Checks |
 |---|---|---|---|

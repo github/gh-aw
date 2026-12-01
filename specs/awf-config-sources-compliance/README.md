@@ -1,7 +1,7 @@
 # AWF Config Sources Compliance Fixtures
 
 This directory contains conformance test IDs and fixture stubs for the `DriftRecord` entity
-and safeguards defined in the [AWF Config Canonical Sources Specification](../awf-config-sources-spec.md).
+and safeguards defined in the [AWF Config Canonical Sources Specification](../../docs/src/content/docs/specs/awf-config-sources-spec.md).
 
 All automation and agents that produce or consume drift reports **MUST** use the `DriftRecord` schema
 defined in §3.1 of the specification for structured drift output.
@@ -49,8 +49,8 @@ The following test IDs cover the unavailable-source safeguards from §8.
 
 ## Spec Reference
 
-- **Specification**: `specs/awf-config-sources-spec.md`
-- **Repository structure**: [Structure](../awf-config-sources-spec.md#structure)
+- **Specification**: `docs/src/content/docs/specs/awf-config-sources-spec.md`
+- **Repository structure**: [Structure](../../docs/src/content/docs/specs/awf-config-sources-spec.md#structure)
 - **Defining section**: §3.1 — DriftRecord
 - **Related sections**: §7.2 (Drift Detection Procedure), §6 (Conformance Requirements CR-05, CR-06), §8 (Safeguards)
 
@@ -79,17 +79,17 @@ go test -v -run "TestDriftRecord|TestAWFConfigSafeguard|TestFormalConformanceReg
 1. Assign a new `T-DR-xxx` identifier (increment from the last used ID).
 2. Add a row to the table above with the test ID, requirement reference (§ number), and description.
 3. Implement the test in the conformance test file listed above.
-4. Cross-reference the new test ID from the relevant subsection of `specs/awf-config-sources-spec.md`.
+4. Cross-reference the new test ID from the relevant subsection of `docs/src/content/docs/specs/awf-config-sources-spec.md`.
 
 ## Adding New Safeguard Conformance Tests
 
 1. Assign the next available `T-DR-###` identifier for new safeguard behavior that is not part of the existing unavailable-source series by running this deterministic lookup from the repository root:
    ```bash
-   next=$(grep -Rho 'T-DR-[0-9]\{3\}' specs/awf-config-sources-compliance specs/awf-config-sources-spec.md \
+   next=$(grep -Rho 'T-DR-[0-9]\{3\}' specs/awf-config-sources-compliance docs/src/content/docs/specs/awf-config-sources-spec.md \
      | sed 's/T-DR-//' | sort -n | tail -1 | awk '{printf "T-DR-%03d", $1 + 1}')
    printf '%s\n' "$next"
    ```
    The unavailable-source series uses the separate `T-DR-SAFE-###` namespace; continue that series independently when adding another unavailable-source safeguard case.
 2. Add a row to the Safeguards Conformance Tests table with the requirement reference, for example `§8 Safeguards — degraded-run reporting`.
 3. Implement the test in `pkg/workflow/awf_config_safeguards_formal_test.go` when it exercises safeguard behavior, or in the closest AWF config drift test file when the safeguard spans drift output and schema validation.
-4. Cross-reference the new safeguard test ID from the relevant safeguard bullet in `specs/awf-config-sources-spec.md` so the spec and fixture index stay synchronized.
+4. Cross-reference the new safeguard test ID from the relevant safeguard bullet in `docs/src/content/docs/specs/awf-config-sources-spec.md` so the spec and fixture index stay synchronized.

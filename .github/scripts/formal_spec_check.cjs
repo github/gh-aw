@@ -11,6 +11,7 @@ const JAR = "/tmp/gh-aw/agent/tla-tools/tla2tools.jar";
 const KOKA = "/tmp/gh-aw/agent/koka/bin/koka";
 const BUDGET_MS = 8 * 60 * 1000;
 const OUTPUT_LIMIT = 8192;
+const SPEC_ROOT = "docs/src/content/docs/specs";
 const TLA_MODULES = new Set(["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "Bags", "TLC", "TLCExt", "Randomization"]);
 
 function validateDependencies(action, source) {
@@ -105,7 +106,7 @@ function rejectSlugCollision(root, selected, slug, prefix = "") {
     if (entry.isDirectory()) {
       rejectSlugCollision(path.join(root, entry.name), selected, slug, `${relative}/`);
     } else if (entry.isFile() && relative.endsWith(".md") && relative !== selected && specSlug(relative) === slug) {
-      throw new Error(`Formal-check spec slug collision: specs/${selected} and specs/${relative} both map to ${slug}`);
+      throw new Error(`Formal-check spec slug collision: ${SPEC_ROOT}/${selected} and ${SPEC_ROOT}/${relative} both map to ${slug}`);
     }
   }
 }
@@ -152,14 +153,14 @@ function createDirectory(directory) {
 function runFormalCheck(args, options = {}) {
   const [action, spec, model, config] = args;
   if (!["sany", "tlc", "koka"].includes(action) || args.length !== (action === "tlc" ? 4 : 3)) {
-    throw new Error("Usage: formal_spec_check.cjs sany|koka <specs/path.md> <Model.tla|main.kk>, or tlc <specs/path.md> <Model.tla> <Model.cfg>");
+    throw new Error(`Usage: formal_spec_check.cjs sany|koka <${SPEC_ROOT}/path.md> <Model.tla|main.kk>, or tlc <${SPEC_ROOT}/path.md> <Model.tla> <Model.cfg>`);
   }
-  if (!spec.startsWith("specs/") || !spec.endsWith(".md")) throw new Error("Select one Markdown specification under specs/");
+  if (!spec.startsWith(`${SPEC_ROOT}/`) || !spec.endsWith(".md")) throw new Error(`Select one Markdown specification under ${SPEC_ROOT}/`);
   const workspace = fs.realpathSync(options.workspace || path.resolve(__dirname, "../.."));
   const specPath = confinedPath(workspace, spec);
-  const relativeSpec = spec.slice("specs/".length);
+  const relativeSpec = spec.slice(SPEC_ROOT.length + 1);
   const slug = specSlug(relativeSpec);
-  rejectSlugCollision(path.join(workspace, "specs"), relativeSpec, slug);
+  rejectSlugCollision(path.join(workspace, SPEC_ROOT), relativeSpec, slug);
   const modelDirectory = confinedPath(workspace, `specs/formal/${slug}`, true);
   const extension = action === "koka" ? "kk" : "tla";
   if (!new RegExp(`^[A-Za-z][A-Za-z0-9_-]*\\.${extension}$`).test(model)) throw new Error(`Expected a ${extension} model basename`);

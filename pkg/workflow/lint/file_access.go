@@ -11,7 +11,7 @@ import (
 
 // FileAccessRule simulates the agent's effective file-access capabilities and
 // predicts prompt instructions that the sandbox or tool configuration will
-// block. The behavior is specified in specs/file-access-lint-spec.md.
+// block. The behavior is specified in docs/src/content/docs/specs/file-access-lint-spec.md.
 func FileAccessRule() Rule {
 	return Rule{
 		ID:          "file-access",

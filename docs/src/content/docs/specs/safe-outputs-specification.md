@@ -3216,7 +3216,7 @@ All implementation and test paths in this table are under `actions/setup/js/`. T
 
 These requirements apply to agent-side generation for `create_pull_request` and
 `push_to_pull_request_branch` and the separate trusted publisher. They refine
-AGG-001–005 in the [compiler threat specification](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md).
+AGG-001–005 in the [compiler threat specification](/gh-aw/specs/compiler-threat-detection-spec/).
 Bounded object-pack recovery is distinct from ordinary bundle-prerequisite
 recovery under BGO-002; `allow-full-history-fetch` MUST NOT grant network authority
 to generation or remove object-pack budgets.
@@ -6551,7 +6551,7 @@ Guarded staging MUST exclusively create regular files with mode `0600`; private 
 
 Unreadable staging MUST fail the artifact upload rather than report successful publication. An absent producer artifact and the downstream missing-asset errors MUST remain distinguishable from a Git push failure or an artifact-storage quota error. Owner equality and successful upload establish access, not trusted content, detector acceptance, or authorization for additional effects.
 
-Implementation and regression mappings are maintained in the [compiler threat specification's runtime staging boundary](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md#79-safe-output-staging-ownership-boundary). Linux conformance coverage MUST exercise guarded `0600` asset files and `0700` Claim directories written with the selected backend identity and read by a separate host-uploader process. Configuration-only or non-Linux tests MUST NOT be presented as live container-to-host verification.
+Implementation and regression mappings are maintained in the [compiler threat specification's runtime staging boundary](/gh-aw/specs/compiler-threat-detection-spec/#79-safe-output-staging-ownership-boundary). Linux conformance coverage MUST exercise guarded `0600` asset files and `0700` Claim directories written with the selected backend identity and read by a separate host-uploader process. Configuration-only or non-Linux tests MUST NOT be presented as live container-to-host verification.
 
 ---
 
@@ -8901,7 +8901,7 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 **Version 1.28.3** (2026-08-14):
 
-- **Editorial-only**: Added the [safe-outputs scratchpad removal checklist](https://github.com/github/gh-aw/blob/main/specs/safe-outputs-scratchpad-removal.md) to track deletion of a deprecated scratchpad document by 2026-09-21; no normative requirements changed.
+- **Editorial-only**: Added a checklist to track deletion of the deprecated scratchpad copy by 2026-09-21. The copy was subsequently removed; no normative requirements changed.
 - **Updated**: Publication metadata to 1.28.3.
 
 **Version 1.28.2** (2026-08-07):

@@ -10,7 +10,7 @@
 // # Config File Schema
 //
 // The generated config file follows the AWF config file format:
-// Cross-reference: /specs/awf-config-sources-spec.md documents the canonical
+// Cross-reference: /docs/src/content/docs/specs/awf-config-sources-spec.md documents the canonical
 // gh-aw-firewall spec/schema sources that MUST be checked when evolving mappings.
 //
 //	{

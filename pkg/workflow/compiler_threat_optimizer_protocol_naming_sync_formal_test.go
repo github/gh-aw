@@ -118,7 +118,7 @@ func formalZeroPad3(n int) string {
 func normTestIDsFromComplianceReadme(t *testing.T) map[string]bool {
 	t.Helper()
 
-	section := formalSpecSection(t, filepath.Join("compiler-threat-detection-compliance", "README.md"),
+	section := formalSpecSection(t, compilerThreatCompliancePath,
 		"## Section 6.4 False-Positive Handling Norms", "The Section 6 norm tests are implemented in")
 
 	idPattern := regexp.MustCompile(`\| (T-CTR-\d{3}) \|`)

@@ -3,13 +3,14 @@ title: replace-label Safe-Output Type Specification
 description: Formal W3C-style specification for the replace-label safe-output type in GitHub Agentic Workflows
 sidebar:
   order: 1005
+spec: true
 ---
 
 # replace-label Safe-Output Type Specification
 
 **Version**: 1.0.3
 **Status**: Candidate Recommendation  
-**Latest Version**: https://github.com/github/gh-aw/blob/main/specs/replace-label-spec.md  
+**Latest Version**: https://github.com/github/gh-aw/blob/main/docs/src/content/docs/specs/replace-label-spec.md<br>
 **Editors**: GitHub gh-aw Team (GitHub, Inc.)  
 **Publication Date**: 2026-09-12
 
@@ -525,7 +526,7 @@ The staged-mode preview SHOULD identify the `label_to_add` value that would be r
 
 ### 8.7 Sync Notes
 
-Review changes to the REST failure and retry semantics in [Section 7](#7-error-handling) against the shared [delivery and adoption contract](safe-output-lifecycle.md). Provider failures, including `404`, MUST NOT establish rejection or deletion without supporting evidence.
+Review changes to the REST failure and retry semantics in [Section 7](#7-error-handling) against the shared [delivery and adoption contract](/gh-aw/specs/safe-output-lifecycle/). Provider failures, including `404`, MUST NOT establish rejection or deletion without supporting evidence.
 
 ---
 
@@ -538,7 +539,7 @@ The test suite for `replace-label` spans two layers:
 - **Unit tests** (`actions/setup/js/replace_label.test.cjs`): Test the JavaScript handler in isolation using mocked GitHub API clients.
 - **Integration tests** (`pkg/workflow/`): Test Go configuration parsing and schema validation using the common safe-output test infrastructure.
 
-For post-delivery effect checks, see the `replace_label` cases in `pkg/cli/testdata/outcome_conformance.json`. Adoption, provider-error coverage, replay, and survival follow the shared [delivery and adoption contract](safe-output-lifecycle.md#verification) and its lifecycle tests.
+For post-delivery effect checks, see the `replace_label` cases in `pkg/cli/testdata/outcome_conformance.json`. Adoption, provider-error coverage, replay, and survival follow the shared [delivery and adoption contract](/gh-aw/specs/safe-output-lifecycle/#verification) and its lifecycle tests.
 
 ### 9.2 Test Requirements
 
@@ -677,7 +678,7 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 
 Each MUST-level requirement is mapped to a compliance test ID or an explicit
 evidence gap. Test IDs identify the expected conformance case; the evidence table
-in [`specs/replace-label-compliance/README.md`](replace-label-compliance/README.md)
+in [`specs/replace-label-compliance/README.md`](https://github.com/github/gh-aw/blob/main/specs/replace-label-compliance/README.md)
 records the implementation test or remaining gap.
 
 | Requirement | Test ID(s) or documented gap |
@@ -880,9 +881,9 @@ The message is skipped. The workflow run is not marked as failed.
 
 ### Informative References
 
-- **[GH-AW-SECURITY]** GitHub gh-aw Team, "GitHub Agentic Workflows Security Architecture Specification", 2026. `specs/security-architecture-spec.md`
+- **[GH-AW-SECURITY]** GitHub gh-aw Team, "GitHub Agentic Workflows Security Architecture Specification", 2026. `docs/src/content/docs/specs/security-architecture-spec.md`
 
-- **[GH-AW-CONFIG]** GitHub gh-aw Team, "AWF Config Canonical Sources Specification", 2026. `specs/awf-config-sources-spec.md`
+- **[GH-AW-CONFIG]** GitHub gh-aw Team, "AWF Config Canonical Sources Specification", 2026. `docs/src/content/docs/specs/awf-config-sources-spec.md`
 
 - **[GOBWAS-GLOB]** Gobwas, "glob — Go glob matching library". https://github.com/gobwas/glob
 

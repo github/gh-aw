@@ -3,7 +3,7 @@
 **Date**: 2026-11-26
 **Status**: Draft
 **Deciders**: Not stated in PR evidence (PR author: pelikhan)
-**Related**: [PR #81371](https://github.com/github/gh-aw/pull/81371), [specs/file-access-lint-spec.md](../../specs/file-access-lint-spec.md)
+**Related**: [PR #81371](https://github.com/github/gh-aw/pull/81371), [docs/src/content/docs/specs/file-access-lint-spec.md](../../docs/src/content/docs/specs/file-access-lint-spec.md)
 
 ## Context
 
@@ -23,7 +23,7 @@ Add a built-in AW lint rule, `file-access`, at **Warning** severity. The rule:
 2. Extracts file-access instructions from Markdown prose and fenced shell blocks (`file_access_prompt.go`, FAL-X1 to FAL-X5). It skips negated and illustrative sentences, and it matches paths conservatively.
 3. Reports five finding classes (FAL-R1 to FAL-R5). Each finding points to the frontmatter key that causes it.
 4. **Defers rather than guesses.** When imports could change the result, the capability state stays unknown and the rule reports nothing.
-5. Is specified in `specs/file-access-lint-spec.md`. `TestFileAccessSpecTraceability` fails if a requirement ID or conformance case has no named test.
+5. Is specified in `docs/src/content/docs/specs/file-access-lint-spec.md`. `TestFileAccessSpecTraceability` fails if a requirement ID or conformance case has no named test.
 
 ## Alternatives Considered
 

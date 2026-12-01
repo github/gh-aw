@@ -1,3 +1,10 @@
+---
+title: Security Architecture Specification Validation
+description: Dated validation evidence and open conformance gaps for the security architecture.
+sidebar:
+  hidden: true
+---
+
 # Security Architecture Specification Validation
 
 **Document**: Validation of `security-architecture-spec.md` against compiled `.lock.yml` files  
@@ -42,19 +49,19 @@ The statuses below distinguish implementation/runtime evidence from a targeted f
 
 | Version | Change | Revalidation status | Evidence |
 |---|---|---|---|
-| v1.1.2 | Allow-listed App review checkout | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), review-author and repository-identity cases; formal model status in §7b. |
-| v1.1.3 | Same-repository bot `ready_for_review` and `reopened` events | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), lifecycle action and repository-ID cases; formal model status in §7b. |
-| v1.1.4 | Transport trust and bootstrap integrity (TT-01–04) | **UNVERIFIED** at requirement level; requirement-specific evidence mapping is assigned to Security Architecture maintainers by **2026-11-30**. | The TT-01–04 rows below identify the evidence gaps; [`release_integrity_test.sh`](../actions/setup/sh/release_integrity_test.sh) and [`release_integrity_validation.go`](../pkg/workflow/release_integrity_validation.go) cover only parts of TT-02. |
-| v1.1.5 | Labeled PR permission floor | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), `labeled` action negative cases; formal model status in §7b. |
-| v1.1.6 | Body-only bot PR edits | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), body-only and malformed/mixed edit cases; formal model status in §7b. |
-| v1.1.7 | Immutable revision binding and explicit dispatch-context failures | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), SHA binding, stale-head, malformed-context, and checked-out-HEAD cases; formal model status in §7b. |
-| v1.1.8 | Explicit floating-head checkout | Compiler and runtime tests verified; targeted formal proof unverified. | [`pr_floating_head_test.go`](../pkg/workflow/pr_floating_head_test.go), [`pr_checkout_test.go`](../pkg/workflow/pr_checkout_test.go), and [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs). |
-| v1.1.9 | Appendix G test mapping | **UNVERIFIED** as a version-specific update; the 2026-11-08 pass mapped through v1.1.8. **Owner:** Security Architecture maintainers; **due:** 2026-11-30. | [`security-architecture-spec.md` §Appendix G.10](security-architecture-spec.md#appendix-g-lock-file-validation-checklist) maps the checklist to [`security_architecture_sg_formal_test.go`](../pkg/workflow/security_architecture_sg_formal_test.go); review the v1.1.9 changes against these paths and record a separate result. |
-| v1.1.10 | Go toolchain security baseline | **UNVERIFIED** pending release-build evidence. **Owner:** Security Architecture maintainers; **due:** 2026-11-30. | [`check-go-toolchain_test.sh`](../scripts/check-go-toolchain_test.sh) covers the version gate; [`build-release.sh`](../scripts/build-release.sh) produces `dist/build-toolchain.txt`. Inspect the release artifact and embedded toolchains before recording a result. |
-| TT-01 (v1.1.4) | HTTPS-only bootstrap and TLS certificate validation | **UNVERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`install_awf_binary_test.sh`](../actions/setup/sh/install_awf_binary_test.sh), [`install_gh_cli_test.sh`](../actions/setup/sh/install_gh_cli_test.sh), [`release_integrity_test.sh`](../actions/setup/sh/release_integrity_test.sh), [`docker_compose_installation_test.go`](../pkg/workflow/docker_compose_installation_test.go), and [`enclave_cloud_hypervisor_test.go`](../pkg/workflow/enclave_cloud_hypervisor_test.go) cover HTTPS-only download/redirect options; certificate-validation behavior and all installer paths remain to be mapped before claiming complete coverage. |
-| TT-02 (v1.1.4) | Independent release-integrity verification | **PARTIALLY VERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`release_integrity_test.sh`](../actions/setup/sh/release_integrity_test.sh), [`release_integrity_validation_test.go`](../pkg/workflow/release_integrity_validation_test.go), [`copilot_installer_test.go`](../pkg/workflow/copilot_installer_test.go), [`docker_compose_installation_test.go`](../pkg/workflow/docker_compose_installation_test.go), and [`install_gh_cli_test.sh`](../actions/setup/sh/install_gh_cli_test.sh) cover selected archive, checksum, Compose, and apt-key flows; remaining overrides and installer-specific clauses still need review. |
-| TT-03 (v1.1.4, v1.1.10) | Go 1.27.4 minimum, embedded release-toolchain evidence, and `GOROOT` isolation | **PARTIALLY VERIFIED**; release-artifact inspection is assigned to Security Architecture maintainers by **2026-11-30**. | [`check-go-toolchain_test.sh`](../scripts/check-go-toolchain_test.sh) and [`runtime_go_root_test.go`](../pkg/workflow/runtime_go_root_test.go) cover the version gate and runtime `GOROOT` isolation. [`build-release.sh`](../scripts/build-release.sh) was not run, so `dist/build-toolchain.txt` and embedded toolchains remain unverified. |
-| TT-04 (v1.1.4) | Bounded host TLS-consumer inventory and explicit uninspected stores | **UNVERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`runtime_trust_inventory.sh`](../actions/setup/sh/runtime_trust_inventory.sh) and [`runtime_trust_inventory_test.sh`](../actions/setup/sh/runtime_trust_inventory_test.sh) cover the bounded inventory, missing inspection tools, and warning behavior; container/proxy trust-store selection remains unverified. |
+| v1.1.2 | Allow-listed App review checkout | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/checkout_pr_branch.test.cjs), review-author and repository-identity cases; formal model status in §7b. |
+| v1.1.3 | Same-repository bot `ready_for_review` and `reopened` events | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/checkout_pr_branch.test.cjs), lifecycle action and repository-ID cases; formal model status in §7b. |
+| v1.1.4 | Transport trust and bootstrap integrity (TT-01–04) | **UNVERIFIED** at requirement level; requirement-specific evidence mapping is assigned to Security Architecture maintainers by **2026-11-30**. | The TT-01–04 rows below identify the evidence gaps; [`release_integrity_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/release_integrity_test.sh) and [`release_integrity_validation.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/release_integrity_validation.go) cover only parts of TT-02. |
+| v1.1.5 | Labeled PR permission floor | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/checkout_pr_branch.test.cjs), `labeled` action negative cases; formal model status in §7b. |
+| v1.1.6 | Body-only bot PR edits | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/checkout_pr_branch.test.cjs), body-only and malformed/mixed edit cases; formal model status in §7b. |
+| v1.1.7 | Immutable revision binding and explicit dispatch-context failures | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/checkout_pr_branch.test.cjs), SHA binding, stale-head, malformed-context, and checked-out-HEAD cases; formal model status in §7b. |
+| v1.1.8 | Explicit floating-head checkout | Compiler and runtime tests verified; targeted formal proof unverified. | [`pr_floating_head_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/pr_floating_head_test.go), [`pr_checkout_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/pr_checkout_test.go), and [`checkout_pr_branch.test.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/checkout_pr_branch.test.cjs). |
+| v1.1.9 | Appendix G test mapping | **UNVERIFIED** as a version-specific update; the 2026-11-08 pass mapped through v1.1.8. **Owner:** Security Architecture maintainers; **due:** 2026-11-30. | [`security-architecture-spec.md` §Appendix G.10](/gh-aw/specs/security-architecture-spec/#appendix-g-lock-file-validation-checklist) maps the checklist to [`security_architecture_sg_formal_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/security_architecture_sg_formal_test.go); review the v1.1.9 changes against these paths and record a separate result. |
+| v1.1.10 | Go toolchain security baseline | **UNVERIFIED** pending release-build evidence. **Owner:** Security Architecture maintainers; **due:** 2026-11-30. | [`check-go-toolchain_test.sh`](https://github.com/github/gh-aw/blob/main/scripts/check-go-toolchain_test.sh) covers the version gate; [`build-release.sh`](https://github.com/github/gh-aw/blob/main/scripts/build-release.sh) produces `dist/build-toolchain.txt`. Inspect the release artifact and embedded toolchains before recording a result. |
+| TT-01 (v1.1.4) | HTTPS-only bootstrap and TLS certificate validation | **UNVERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`install_awf_binary_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/install_awf_binary_test.sh), [`install_gh_cli_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/install_gh_cli_test.sh), [`release_integrity_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/release_integrity_test.sh), [`docker_compose_installation_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/docker_compose_installation_test.go), and [`enclave_cloud_hypervisor_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/enclave_cloud_hypervisor_test.go) cover HTTPS-only download/redirect options; certificate-validation behavior and all installer paths remain to be mapped before claiming complete coverage. |
+| TT-02 (v1.1.4) | Independent release-integrity verification | **PARTIALLY VERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`release_integrity_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/release_integrity_test.sh), [`release_integrity_validation_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/release_integrity_validation_test.go), [`copilot_installer_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/copilot_installer_test.go), [`docker_compose_installation_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/docker_compose_installation_test.go), and [`install_gh_cli_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/install_gh_cli_test.sh) cover selected archive, checksum, Compose, and apt-key flows; remaining overrides and installer-specific clauses still need review. |
+| TT-03 (v1.1.4, v1.1.10) | Go 1.27.4 minimum, embedded release-toolchain evidence, and `GOROOT` isolation | **PARTIALLY VERIFIED**; release-artifact inspection is assigned to Security Architecture maintainers by **2026-11-30**. | [`check-go-toolchain_test.sh`](https://github.com/github/gh-aw/blob/main/scripts/check-go-toolchain_test.sh) and [`runtime_go_root_test.go`](https://github.com/github/gh-aw/blob/main/pkg/workflow/runtime_go_root_test.go) cover the version gate and runtime `GOROOT` isolation. [`build-release.sh`](https://github.com/github/gh-aw/blob/main/scripts/build-release.sh) was not run, so `dist/build-toolchain.txt` and embedded toolchains remain unverified. |
+| TT-04 (v1.1.4) | Bounded host TLS-consumer inventory and explicit uninspected stores | **UNVERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`runtime_trust_inventory.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/runtime_trust_inventory.sh) and [`runtime_trust_inventory_test.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/runtime_trust_inventory_test.sh) cover the bounded inventory, missing inspection tools, and warning behavior; container/proxy trust-store selection remains unverified. |
 
 ---
 
@@ -64,7 +71,7 @@ The statuses below distinguish implementation/runtime evidence from a targeted f
 
 ---
 
-### Current Compiled Job Structure (2026-11-29)
+### Current Compiled Job Structure
 
 Evidence was rechecked in `.github/workflows/security-review.lock.yml` on 2026-11-29. The generated file declares eight top-level jobs; their YAML declaration order is not execution order. Admission is a step in `activation`, not a separate job.
 
@@ -533,7 +540,7 @@ The evidence date in each row distinguishes the 2026-11-08 revalidation from old
 
 **Clarification**: `pre_activation` handles role-based access control before activation. This is an implementation detail that doesn't contradict the specification - it's an additional security layer.
 
-**Status**: ✅ **CLOSED** — Appendix D of `specs/security-architecture-spec.md` (Example 5) now shows `pre_activation` as a separate job gating `activation` on role membership.
+**Status**: ✅ **CLOSED** — Appendix D of `docs/src/content/docs/specs/security-architecture-spec.md` (Example 5) now shows `pre_activation` as a separate job gating `activation` on role membership.
 
 ### 2. Detection Job Naming
 
@@ -541,7 +548,7 @@ The evidence date in each row distinguishes the 2026-11-08 revalidation from old
 
 **Clarification**: The `detection` job is the runtime manifestation of the threat detection layer described in Section 9.
 
-**Status**: ✅ **CLOSED** — Appendix D of `specs/security-architecture-spec.md` (Example 5) now shows `detection` as a separate job between `agent` and `safe_outputs`.
+**Status**: ✅ **CLOSED** — Appendix D of `docs/src/content/docs/specs/security-architecture-spec.md` (Example 5) now shows `detection` as a separate job between `agent` and `safe_outputs`.
 
 ### 3. Conclusion Job
 
@@ -549,7 +556,7 @@ The evidence date in each row distinguishes the 2026-11-08 revalidation from old
 
 **Clarification**: The `conclusion` job is an implementation detail for workflow cleanup and summary generation.
 
-**Status**: ✅ **CLOSED** — Appendix D of `specs/security-architecture-spec.md` (Example 5) now shows `conclusion` as the terminal `always()` job for cleanup/status reporting.
+**Status**: ✅ **CLOSED** — Appendix D of `docs/src/content/docs/specs/security-architecture-spec.md` (Example 5) now shows `conclusion` as the terminal `always()` job for cleanup/status reporting.
 
 ---
 
@@ -559,7 +566,7 @@ The evidence date in each row distinguishes the 2026-11-08 revalidation from old
 
 A conforming maintainer MUST re-run this validation when any of the following occur:
 
-1. `specs/security-architecture-spec.md` changes any MUST/SHALL-level requirement, compliance-test mapping, or security guarantee wording.
+1. `docs/src/content/docs/specs/security-architecture-spec.md` changes any MUST/SHALL-level requirement, compliance-test mapping, or security guarantee wording.
 2. Compiler or runtime changes alter compiled job structure, permission separation, threat-detection placement, timestamp validation, or other `.lock.yml` security behaviors described in this report.
 3. Companion security specifications (`scratchpad/guard-policies-specification.md`, `scratchpad/github-mcp-access-control-specification.md`) add or revise GitHub guard-policy or runtime-access-control behaviors that the top-level security architecture depends on.
 4. Validation evidence files, example workflows, or implementation locations cited in the Detailed Validation table move or change substantially.
@@ -572,7 +579,7 @@ For each re-validation pass, reviewers MUST rerun the Detailed Validation proced
 
 `scratchpad/github-mcp-access-control-specification.md`'s Divergence Audit (§Sync Notes) flagged that §4.4.1 historically used `repos` as the field name while §4.1 and the guard-policies spec used `allowed-repos`. This was investigated as a potential trigger-#3 event (companion guard-policy spec revision).
 
-**Decision: Defer — no re-validation of this report required.** The companion spec's own Divergence Audit already marked the item **Resolved**: `allowed-repos` is the canonical frontmatter key, `repos` is a documented deprecated alias for backward compatibility (`pkg/workflow/mcp_github_config.go` lines ~322-335), and `pkg/workflow/tools_validation_github.go` validates both spellings identically via the shared `AllowedRepos` field. This is a terminology/alias clarification, not a change to guard-policy *behavior*, job structure, or security guarantees. It does not affect the §3.2 Security Guarantees or §9 Threat Detection claims in `specs/security-architecture-spec.md`, so the Specification Accuracy Summary table below requires no update. `go test ./pkg/workflow/ -run TestValidateGitHubGuardPolicy` already exercises both the `repos` alias and `allowed-repos` field name (see `pkg/workflow/tools_validation_test.go`) and passes.
+**Decision: Defer — no re-validation of this report required.** The companion spec's own Divergence Audit already marked the item **Resolved**: `allowed-repos` is the canonical frontmatter key, `repos` is a documented deprecated alias for backward compatibility (`pkg/workflow/mcp_github_config.go` lines ~322-335), and `pkg/workflow/tools_validation_github.go` validates both spellings identically via the shared `AllowedRepos` field. This is a terminology/alias clarification, not a change to guard-policy *behavior*, job structure, or security guarantees. It does not affect the §3.2 Security Guarantees or §9 Threat Detection claims in `docs/src/content/docs/specs/security-architecture-spec.md`, so the Specification Accuracy Summary table below requires no update. `go test ./pkg/workflow/ -run TestValidateGitHubGuardPolicy` already exercises both the `repos` alias and `allowed-repos` field name (see `pkg/workflow/tools_validation_test.go`) and passes.
 
 ### Failure Escalation
 
@@ -604,7 +611,7 @@ This job SHOULD be implemented as a lightweight script (e.g., a YAML-parsing she
 
 **Approach 2 — Spec-to-implementation cross-reference linter**: Extend the existing `gh aw compile` linter to emit warnings when compiled output omits patterns required by the security architecture specification (e.g., missing timestamp validation step in activation job, missing fork-protection condition in `if:` expressions).
 
-A conforming CI pipeline SHOULD implement at least Approach 1 and SHOULD run the assertion suite on every pull request that modifies `.github/workflows/*.md` files or `specs/security-architecture-spec.md`.
+A conforming CI pipeline SHOULD implement at least Approach 1 and SHOULD run the assertion suite on every pull request that modifies `.github/workflows/*.md` files or `docs/src/content/docs/specs/security-architecture-spec.md`.
 
 ---
 

@@ -3,6 +3,7 @@ title: File-Access Lint Specification
 description: Normative model for the file-access lint rule, which predicts prompt file-access instructions that the agent sandbox or tool configuration will block
 sidebar:
   order: 1006
+spec: true
 ---
 
 # File-Access Lint Specification

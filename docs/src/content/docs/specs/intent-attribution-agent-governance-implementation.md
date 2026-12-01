@@ -1,8 +1,15 @@
+---
+title: Intent Attribution & Agent Governance Implementation Notes
+description: Implementation status, operational guidance, and runtime enforcement coverage for intent attribution.
+sidebar:
+  hidden: true
+---
+
 # Intent Attribution & Agent Governance Implementation Notes
 
 This companion records implementation status, safeguards, operational sync
 guidance, and the runtime enforcement map for the
-[Intent Attribution & Agent Governance Specification](intent-attribution-agent-governance.md).
+[Intent Attribution & Agent Governance Specification](/gh-aw/specs/intent-attribution-agent-governance/).
 Normative attribution and policy requirements remain in the main specification.
 
 ## Current implementation
@@ -29,7 +36,7 @@ In the main specification, they are treated as an early implementation of **inte
 ### Safeguards
 
 The normative safeguards remain in the main specification's
-[Safeguards section](intent-attribution-agent-governance.md#safeguards).
+[Safeguards section](/gh-aw/specs/intent-attribution-agent-governance/#safeguards).
 
 ### Sync Notes
 

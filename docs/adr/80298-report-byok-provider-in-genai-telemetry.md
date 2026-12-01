@@ -29,7 +29,7 @@ Resolve the effective BYOK GenAI provider at compile time and carry it to runtim
 - The compiler emits `GH_AW_INFO_GENAI_PROVIDER` in the aw_info step and in both setup-step paths, so post-step spans in non-agent jobs see the same value.
 - `actions/setup/js/generate_aw_info.cjs` records it as `genai_provider` in `aw_info.json`.
 - `send_otlp_span.cjs` (`resolveRunGenAiProvider`) prefers the BYOK value over the engine mapping for `gen_ai.provider.name`, the legacy `gen_ai.system` (mapped to `az.ai.openai` for Azure), and the metrics `provider` field.
-- Spec section 10.3 (`specs/otel-observability-spec.md`) and the OpenTelemetry attributes reference are updated to describe BYOK provider values.
+- Spec section 10.3 (`docs/src/content/docs/specs/otel-observability-spec.md`) and the OpenTelemetry attributes reference are updated to describe BYOK provider values.
 
 ## Alternatives Considered
 

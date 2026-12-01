@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Requirement IDs refer to specs/file-access-lint-spec.md.
+// Requirement IDs refer to docs/src/content/docs/specs/file-access-lint-spec.md.
 
 type fileAccessCase struct {
 	name     string
@@ -219,7 +219,7 @@ func TestFileAccessDiagnostics(t *testing.T) {
 func TestFileAccessSpecTraceability(t *testing.T) {
 	_, file, _, ok := runtime.Caller(0)
 	require.True(t, ok)
-	spec, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "specs", "file-access-lint-spec.md"))
+	spec, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "docs", "src", "content", "docs", "specs", "file-access-lint-spec.md"))
 	require.NoError(t, err)
 	tests, err := os.ReadFile(file)
 	require.NoError(t, err)

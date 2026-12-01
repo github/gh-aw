@@ -198,4 +198,4 @@ episode evidence, or zero adopted items suppress the episode ratio.
 
 See [Measuring Impact](/gh-aw/guides/measuring-impact/), the
 [CLI reference](/gh-aw/setup/cli/), and the
-[lifecycle specification](https://github.com/github/gh-aw/blob/main/specs/safe-output-lifecycle.md).
+[lifecycle specification](/gh-aw/specs/safe-output-lifecycle/).

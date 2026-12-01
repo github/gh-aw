@@ -105,7 +105,7 @@ and counterexample traces, and rejects tooling failures as evidence.
 
 ## Cache lifecycle and read-only boundaries
 
-The compiler's [CTR-019 cache contract](../compiler-threat-detection-spec.md#513-cache-access-and-publication-ctr-019)
+The compiler's [CTR-019 cache contract](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#513-cache-access-and-publication-ctr-019)
 separates cache restoration and local edits from artifact handoff and
 detection-gated cache publication. Unlike the safe-output lifecycle above,
 the cache-memory publisher requires the agent job to succeed as well as
@@ -324,8 +324,8 @@ generation/upload/retry/callback ordering for ordinary and work-queue workflows.
 ## Evidence and invariants
 
 Reviewed baseline: `542e937dd8447172c8c484cda3a9a5716ae99245`.
-The authorities are [Security Architecture v1.1.0](../security-architecture-spec.md),
-[Compiler Threat Detection v1.0.54](../compiler-threat-detection-spec.md),
+The authorities are [Security Architecture v1.1.0](../../docs/src/content/docs/specs/security-architecture-spec.md),
+[Compiler Threat Detection v1.0.54](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md),
 [Checkout Behavior](../../docs/src/content/docs/specs/checkout-behavior-specification.md),
 and the [Safe Outputs specification](../../docs/src/content/docs/specs/safe-outputs-specification.md).
 Line references describe that baseline; symbols are the more durable mapping.
@@ -719,7 +719,7 @@ adding remote access to the credential-free agent's `GitOperation` transition.
 ## Host-side MCP compilation
 
 [`MCPCompile.tla`](MCPCompile.tla) models the compiler threat specification's
-[MCP-COMPILE-001–006](../compiler-threat-detection-spec.md#521-host-side-mcp-compilation-boundary)
+[MCP-COMPILE-001–006](../../docs/src/content/docs/specs/compiler-threat-detection-spec.md#521-host-side-mcp-compilation-boundary)
 as a separate host-side boundary, not a generated workflow job. Each bounded
 request selects an MCP or trusted CLI no-emit entry point, tool, immutable
 server-startup write capability, configured actor validation and permission,

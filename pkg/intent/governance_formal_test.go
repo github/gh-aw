@@ -11,7 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/intent"
 )
 
-// Formal test suite derived from specs/intent-attribution-agent-governance.md,
+// Formal test suite derived from docs/src/content/docs/specs/intent-attribution-agent-governance.md,
 // focusing on Enforcement (Authorizer.AuthorizeTool) sections, plus fail-closed
 // policy compilation for unlinked/ambiguous attribution. Each test corresponds
 // to a named predicate or invariant in the behavioral coverage map.

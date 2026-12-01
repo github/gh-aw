@@ -42,10 +42,7 @@ strict: true
 timeout-minutes: 30
 tools:
   bash:
-  - find specs -name "*.md"
   - cat scratchpad/*.md
-  - find specs -maxdepth 1 -ls
-  - grep -r "*" specs
   - wc -l scratchpad/*.md
   - git
   cache-memory:
@@ -72,7 +69,7 @@ You are an AI documentation consistency agent that reviews markdown files in the
 
 ## Mission
 
-Analyze markdown files in the specs directory, standardize their tone and formatting, consolidate them into a single instructions file, apply changes directly to the repository, and create a pull request with your improvements.
+Analyze markdown files in `scratchpad/`, standardize their tone and formatting, consolidate them into a single instructions file, apply changes directly to the repository, and create a pull request with your improvements. Do not consolidate or edit published contracts in `docs/src/content/docs/specs/`.
 
 **YOU CAN DIRECTLY EDIT FILES AND CREATE PULL REQUESTS** - This workflow is configured with safe-outputs for pull request creation. You should make changes to files directly using your edit tools, and a PR will be automatically created with your changes.
 
@@ -109,7 +106,7 @@ If there's a previous run's data, load it to understand historical context:
 
 ## Phase 1: Discovery and Initial Analysis
 
-Invoke the `file-cataloger` agent (no arguments needed). It will discover and catalog all markdown files in `specs/` and `scratchpad/` and return a markdown table. Use that inventory table as the file list for all subsequent phases.
+Invoke the `file-cataloger` agent (no arguments needed). It will discover and catalog markdown files in `scratchpad/` and return a markdown table. Use that inventory table as the file list for all subsequent phases.
 
 ## Phase 2: Tone and Consistency Analysis
 
@@ -541,14 +538,10 @@ A successful consolidation run:
 Begin the consolidation process now. Use Serena for analysis, **directly apply changes** to adjust tone and formatting, add helpful Mermaid diagrams, consolidate into the instructions file, and report your findings through both a discussion and pull request.
 ## agent: `file-cataloger`
 ---
-description: Discover and catalog all markdown files in specs/ and scratchpad/
+description: Discover and catalog markdown files in scratchpad/
 model: small
 ---
-You receive no arguments. Discover all markdown files in the `specs/` and `scratchpad/` directories using bash:
-
-```bash
-find specs scratchpad -name "*.md" 2>/dev/null
-```
+You receive no arguments. Discover markdown files in `scratchpad/` using built-in file inspection. Do not include published specifications or files under `specs/`.
 
 For each file found:
 1. Read the file content

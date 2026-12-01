@@ -7,6 +7,7 @@ date: 2026-06-18
 last_updated: 2026-11-28
 editors:
   - GitHub gh-aw Team
+spec: true
 ---
 
 # gh-aw OpenTelemetry Observability Specification
@@ -14,7 +15,7 @@ editors:
 **Version**: 0.10.0
 **Status**: Working Draft  
 **Publication Date**: November 28, 2026
-**Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
+**Latest Version**: https://github.com/github/gh-aw/blob/main/docs/src/content/docs/specs/otel-observability-spec.md<br>
 **Previous Version**: 0.9.0
 **Editors**: GitHub gh-aw Team
 
@@ -1074,7 +1075,7 @@ It SHOULD include `gh-aw.adoption.type`, `gh-aw.adoption.result`, `gh-aw.adoptio
 Map `outputType`, `adoptionState`, `sourceRunId`, `sourceWorkflow`, and `repository` from `lifecycle.adoption.data` to those corresponding attributes. `adoptionCoverage`, `acceptanceKind`, and `humanVerified` MAY be separate span attributes; delivery fields MUST remain distinct and MUST NOT be substituted for `gh-aw.adoption.result`.
 
 `gh-aw.adoption.result` SHOULD use the lifecycle taxonomy in
-`specs/safe-output-lifecycle.md`: `accepted`, `rejected`, `pending`, `lifecycle`,
+`docs/src/content/docs/specs/safe-output-lifecycle.md`: `accepted`, `rejected`, `pending`, `lifecycle`,
 `not_applicable`, or `unknown`. Coverage and acceptance kind remain separate.
 
 URLs and item identifiers MUST NOT be metric dimensions.
@@ -1209,7 +1210,7 @@ The following requirements apply to every runtime span emitter that consumes `GH
 
 Endpoint resolution and credential filtering MUST complete before fan-out. Eligible endpoint requests MAY run concurrently; retries remain bounded per endpoint. The ordered export/fan-out/finalization contract is in §6.4 and §16.5.
 
-The CLI outcome evaluator currently emits JSON/JSONL and has no OTLP exporter. OTLP unavailability therefore MUST NOT change its classification or suppress its output; any downstream exporter is responsible for preserving those records on export failure. See the [Safe-output Lifecycle Specification](safe-output-lifecycle.md#existing-command-integration).
+The CLI outcome evaluator currently emits JSON/JSONL and has no OTLP exporter. OTLP unavailability therefore MUST NOT change its classification or suppress its output; any downstream exporter is responsible for preserving those records on export failure. See the [Safe-output Lifecycle Specification](/gh-aw/specs/safe-output-lifecycle/#existing-command-integration).
 
 ---
 
@@ -1349,7 +1350,7 @@ The following implementation areas are authoritative for version 0.4.0 compatibi
 Any change that alters a listed compatibility surface MUST update the corresponding tests in the same change.
 
 Outcome-evaluation span contracts SHOULD stay aligned with the governance and attribution
-schema defined in `specs/intent-attribution-agent-governance.md`, especially when intent
+schema defined in `docs/src/content/docs/specs/intent-attribution-agent-governance.md`, especially when intent
 context is added to outcome spans or links.
 
 ---
@@ -1388,7 +1389,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 - `docs/src/content/docs/reference/open-telemetry.mdx`
 - `docs/src/content/docs/reference/frontmatter.md`
 - `docs/src/content/docs/reference/mcp-gateway.md`
-- `specs/safe-output-lifecycle.md`
+- `docs/src/content/docs/specs/safe-output-lifecycle.md`
 
 ---
 
@@ -1445,7 +1446,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 - **Added**: Metric cardinality, privacy, redaction, and secret-handling guidance while preserving existing artifacts and query surfaces.
 - **Added**: Inlined compatibility validation requirements, optional extension tests, and the implementation map so this document is self-contained.
 - **Added**: Consolidated fail-closed safeguards for export, endpoint fan-out, and shutdown handling.
-- **See also**: `specs/safe-output-lifecycle.md` (Change Log, Version 1.0.1) for aligned outcome-taxonomy and provenance rules.
+- **See also**: `docs/src/content/docs/specs/safe-output-lifecycle.md` (Change Log, Version 1.0.1) for aligned outcome-taxonomy and provenance rules.
 
 ### Version 0.3.0 (Working Draft, June 15, 2026)
 
