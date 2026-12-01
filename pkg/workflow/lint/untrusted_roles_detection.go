@@ -17,7 +17,7 @@ var untrustedRolesTrustedOnlyEvents = []string{"merge_group", "push", "schedule"
 // on: section; they are not GitHub events. Unknown keys are treated as events
 // so new triggers fail closed.
 var untrustedRolesOnSettings = []string{
-	"admission", "allow-bot-authored-trigger-comment", "bots", "cooldown", "github-app", "github-token",
+	"activation-context", "admission", "allow-bot-authored-trigger-comment", "bots", "cooldown", "github-app", "github-token",
 	"labels", "manual-approval", "needs", "permissions", "reaction", "report-blocked-version",
 	"restore-memory", "roles", "skip-author-associations", "skip-bots", "skip-if-check-failing",
 	"skip-if-match", "skip-if-no-match", "skip-roles", "stale-check", "status-comment", "steps", "stop-after",

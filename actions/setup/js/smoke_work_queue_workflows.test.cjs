@@ -430,6 +430,8 @@ describe("native work queue smoke verification", () => {
         expect(steps[finish].id).toBe("work_queue_finish");
         expect(steps[finish].env.GH_AW_WORK_QUEUE_EFFECTS).toBe("/tmp/gh-aw/work-queue.effects.jsonl");
         expect(steps[handler].env.GH_AW_WORK_QUEUE_EFFECTS).toBe("/tmp/gh-aw/work-queue.effects.jsonl");
+        expect(steps[finish].env.GH_AW_WORK_QUEUE_FINISH_INTENT).toBe("/tmp/gh-aw/work-queue.finish.jsonl");
+        expect(steps[handler].env.GH_AW_WORK_QUEUE_FINISH_INTENT).toBe("/tmp/gh-aw/work-queue.finish.jsonl");
         expect(compiled.jobs.safe_outputs.outputs.work_queue_outcome).toBe("${{ steps.work_queue_finish.outputs.work_queue_outcome }}");
         expect(steps[finish].env.GH_AW_CONTINUATION_ROUTE).toBe("workqueue");
         expect(steps[finish].env.GH_AW_CONTINUATION_MAX_DEPTH).toBe("2");
