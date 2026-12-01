@@ -2,10 +2,13 @@
 
 "use strict";
 
-const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, normalizeReflectProviderName } = require("./awf_reflect.cjs");
-const { canonicalModelProvider, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
+const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
+
+/** The `model.resolution` role of the engine's main model; no sub-agent may use it. */
+const RESERVED_SUBAGENT_NAME = "main";
 
 /**
  * @typedef {{
@@ -99,8 +102,8 @@ const ROUTING_PROTOCOL_ENDPOINTS = Object.freeze({
 function resolveAWFRoutingProvider(engine, llmProvider) {
   const engineName = String(engine || "").toLowerCase();
   const nativeProvider = AWF_NATIVE_ROUTING_PROVIDERS[engineName] || "";
-  const provider = normalizeReflectProviderName(llmProvider, nativeProvider || "github");
-  if (REFLECT_PROVIDER_ALIASES.github.has(provider)) return "github";
+  const provider = canonicalProviderName(llmProvider, nativeProvider || "copilot");
+  if (provider === "copilot") return "github";
   return nativeProvider && provider === nativeProvider ? nativeProvider : "";
 }
 
@@ -189,11 +192,11 @@ function resolveAWFModelRoutingSelection(reflectData, routingRequired = false, a
   const wireModel = typeof selection.wire_model === "string" ? selection.wire_model.trim() : "";
   const endpoint = typeof selection.endpoint === "string" ? selection.endpoint.trim() : "";
   const selectedEndpoint = typeof selection.selected_endpoint === "string" ? selection.selected_endpoint.trim() : endpoint;
-  const routingProvider = normalizeReflectProviderName(expectedProvider, "github");
-  if (routingProvider !== "github") {
+  const routingProvider = canonicalProviderName(expectedProvider, "copilot");
+  if (routingProvider !== "copilot") {
     return resolveNativeAWFModelRoutingSelection(reflectData, selection, routingProvider, allowedEndpoints, allowEndpointOverride);
   }
-  if (!["copilot", "github-copilot", "github"].includes(provider) || !wireModel || !endpoint) {
+  if (canonicalProviderName(provider) !== "copilot" || !wireModel || !endpoint) {
     return { selection: null, error: "AWF /reflect returned an incomplete or unsupported Copilot routing selection" };
   }
   if (endpoint !== selectedEndpoint && allowedEndpoints) {
@@ -257,8 +260,8 @@ function resolveAWFModelRoutingSelection(reflectData, routingRequired = false, a
  * @returns {{selection: {provider: string, model: string, wire_model: string, effort: string|null, endpoint: string, selected_endpoint: string}|null, error: string|null}}
  */
 function resolveNativeAWFModelRoutingSelection(reflectData, selection, expectedProvider, allowedEndpoints, allowEndpointOverride) {
-  const providerAliases = REFLECT_PROVIDER_ALIASES[expectedProvider];
-  if (!providerAliases || expectedProvider === "github") {
+  const providerAliases = Object.values(AWF_NATIVE_ROUTING_PROVIDERS).some(supported => supported === expectedProvider) ? reflectProviderAliases(expectedProvider) : null;
+  if (!providerAliases) {
     return { selection: null, error: `AWF model routing provider ${expectedProvider} is not supported by this engine` };
   }
   const provider = normalizeReflectProviderName(selection.provider);
@@ -412,22 +415,6 @@ function isModelAvailableInReflectData(model, reflectData, allowedProviders = nu
 }
 
 /**
- * Normalize an engine/reflect provider name into the canonical AWF selector/adapter name
- * ("copilot", "openai", "anthropic", "gemini", or the normalized raw name).
- * @param {unknown} provider
- * @param {string} [fallback]
- * @returns {string}
- */
-function canonicalSelectorProvider(provider, fallback = "") {
-  const normalized = normalizeReflectProviderName(provider, fallback);
-  if (!normalized) return "";
-  if (REFLECT_PROVIDER_ALIASES.github.has(normalized)) return "copilot";
-  if (normalized === "codex") return "openai";
-  if (normalized === "google") return "gemini";
-  return normalized;
-}
-
-/**
  * Whether AWF /reflect advertises the read-only POST /select-model endpoint.
  * @param {any} reflectData
  * @returns {boolean}
@@ -478,7 +465,7 @@ function getAWFModelSelectorURL(reflectData, reflectUrl = AWF_API_PROXY_REFLECT_
  * @returns {boolean}
  */
 function hasAWFModelRecovery(reflectData, provider, awfConfig = null) {
-  const adapter = canonicalSelectorProvider(provider);
+  const adapter = canonicalProviderName(provider);
   const fallbackModels = awfConfig?.apiProxy?.fallbackModels;
   if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
     const matchesProvider = fallbackModels.some(entry => {
@@ -486,7 +473,7 @@ function hasAWFModelRecovery(reflectData, provider, awfConfig = null) {
       if (!value) return false;
       const slash = value.indexOf("/");
       if (slash <= 0) return true;
-      return !adapter || canonicalSelectorProvider(value.slice(0, slash)) === adapter;
+      return !adapter || canonicalProviderName(value.slice(0, slash)) === adapter;
     });
     if (matchesProvider) return true;
   }
@@ -533,12 +520,13 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
   const prefix = slash > 0 ? base.slice(0, slash).trim().toLowerCase() : "";
   const id = (slash > 0 ? base.slice(slash + 1) : base).trim().toLowerCase();
   if (id !== "auto") return null;
-  const engineProvider = canonicalSelectorProvider(options.engineProvider || "");
+  const engineProvider = canonicalProviderName(options.engineProvider || "");
   let providerPrefix = "";
   if (prefix) {
-    if (REFLECT_PROVIDER_ALIASES.github.has(prefix)) {
+    const canonicalPrefix = canonicalProviderName(prefix);
+    if (canonicalPrefix === "copilot") {
       providerPrefix = "copilot";
-    } else if (engineProvider && canonicalSelectorProvider(prefix) === engineProvider && ["openai", "anthropic"].includes(engineProvider)) {
+    } else if (engineProvider && canonicalPrefix === engineProvider && ["openai", "anthropic"].includes(engineProvider)) {
       providerPrefix = engineProvider;
     } else {
       return null;
@@ -572,7 +560,7 @@ function getAWFSelectorConstraints(options) {
   const engine = String(options.engine || "").toLowerCase();
   const known = Object.prototype.hasOwnProperty.call(MODEL_ROUTING_ENGINES, engine);
   const policy = known ? MODEL_ROUTING_ENGINES[engine] : EMPTY_MODEL_ROUTING_POLICY;
-  const provider = canonicalSelectorProvider(options.provider, AWF_NATIVE_ROUTING_PROVIDERS[engine] || "copilot");
+  const provider = canonicalProviderName(options.provider, AWF_NATIVE_ROUTING_PROVIDERS[engine] || "copilot");
   const wireApi = String(options.wireApi || "")
     .trim()
     .toLowerCase();
@@ -668,7 +656,8 @@ async function selectModelFromAWF(options) {
   if (constraints.candidate_models && constraints.candidate_models.length > 0) {
     requestBody.candidate_models = constraints.candidate_models;
   }
-  if (options.allowNoEffort === false) {
+  const allowNoEffort = options.allowNoEffort !== false;
+  if (!allowNoEffort) {
     requestBody.allow_no_effort = false;
   }
   if (effortOverride !== null) {
@@ -683,6 +672,24 @@ async function selectModelFromAWF(options) {
     const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields };
     if (typeof options.record === "function") options.record(record);
     else recordModelResolution(record, env);
+  };
+
+  /**
+   * @param {"catalog_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} cause
+   * @param {string} detail
+   * @returns {never}
+   */
+  const rejectSelection = (cause, detail) => {
+    logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
+    recordOutcome({
+      resolved_model: null,
+      provider: constraints.provider || null,
+      status: "failed",
+      cause,
+    });
+    const error = new ModelAliasResolutionError(configuredModel || "auto", cause, { provider: constraints.provider, rejectedSelection: true });
+    error.message = `${error.message} ${detail}`;
+    throw error;
   };
 
   const url = getAWFModelSelectorURL(options.reflectData, options.reflectUrl || AWF_API_PROXY_REFLECT_URL);
@@ -701,14 +708,14 @@ async function selectModelFromAWF(options) {
     if (!response || !response.ok) {
       const status = response ? response.status : "no_response";
       logger(`model selector: POST ${url} failed with HTTP ${status} for engine=${options.engine} provider=${constraints.provider}`);
-      recordOutcome({ resolved_model: null, provider: canonicalModelProvider(constraints.provider) || null, status: "failed", cause: "catalog_unavailable" });
+      recordOutcome({ resolved_model: null, provider: constraints.provider || null, status: "failed", cause: "catalog_unavailable" });
       throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
     }
     payload = await response.json();
   } catch (err) {
     if (err instanceof ModelAliasResolutionError) throw err;
     logger(`model selector: POST ${url} error for engine=${options.engine} provider=${constraints.provider}: ${err instanceof Error ? err.message : String(err)}`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(constraints.provider) || null, status: "failed", cause: "catalog_unavailable" });
+    recordOutcome({ resolved_model: null, provider: constraints.provider || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
   }
 
@@ -721,48 +728,65 @@ async function selectModelFromAWF(options) {
   if (status === "no_eligible_candidate") {
     const provider = typeof payload.provider === "string" ? payload.provider : constraints.provider;
     logger(`model selector: engine=${options.engine} role=${role} provider=${provider} returned terminal no_eligible_candidate`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(provider) || null, status: "failed", cause: "no_eligible_candidate" });
+    recordOutcome({ resolved_model: null, provider: canonicalProviderName(provider) || null, status: "failed", cause: "no_eligible_candidate" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "no_eligible_candidate", { provider });
   }
   if (status === "catalog_unavailable") {
     const provider = typeof payload.provider === "string" ? payload.provider : constraints.provider;
     const discoveryState = typeof payload.discovery_state === "string" ? ` (discovery_state=${payload.discovery_state})` : "";
     logger(`model selector: engine=${options.engine} role=${role} provider=${provider} returned catalog_unavailable${discoveryState}`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(provider) || null, status: "failed", cause: "catalog_unavailable" });
+    recordOutcome({ resolved_model: null, provider: canonicalProviderName(provider) || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider });
   }
   if (status !== "selected") {
     logger(`model selector: unexpected status '${status}' from POST ${url}`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(constraints.provider) || null, status: "failed", cause: "catalog_unavailable" });
+    recordOutcome({ resolved_model: null, provider: constraints.provider || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
   }
 
   const wireModel = typeof payload.wire_model === "string" ? payload.wire_model.trim() : "";
   const endpoint = typeof payload.endpoint === "string" ? payload.endpoint.trim() : "";
-  const selectedProvider = canonicalSelectorProvider(payload.provider, constraints.provider);
-  const effort = typeof payload.effort === "string" && payload.effort.trim() ? payload.effort.trim().toLowerCase() : null;
-  const tier = typeof payload.tier === "string" && payload.tier.trim() ? payload.tier.trim().toLowerCase() : null;
-  if (!wireModel || !ROUTING_ENDPOINTS.includes(endpoint)) {
-    logger(`model selector: incomplete selected response from POST ${url} (wire_model=${JSON.stringify(wireModel)}, endpoint=${JSON.stringify(endpoint)})`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "catalog_unavailable" });
-    throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: selectedProvider });
+  const rawProvider = typeof payload.provider === "string" ? payload.provider.trim() : "";
+  const selectedProvider = rawProvider ? canonicalProviderName(rawProvider) : "";
+  if (!isValidAWFWireModel(wireModel)) {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid wire model ID ${JSON.stringify(payload.wire_model)} for ${options.engine}.`);
+  }
+  if (!ROUTING_ENDPOINTS.includes(endpoint)) {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid endpoint ${JSON.stringify(payload.endpoint)} for ${options.engine}.`);
+  }
+  if (!selectedProvider || selectedProvider !== constraints.provider) {
+    rejectSelection("catalog_unavailable", `AWF selected provider "${rawProvider || "(none)"}" instead of "${constraints.provider}".`);
+  }
+  if (!constraints.endpoints.includes(endpoint)) {
+    rejectSelection("unsupported_endpoint", `AWF selected endpoint "${endpoint}", outside requested endpoints [${constraints.endpoints.join(", ")}] for ${options.engine}.`);
+  }
+  if (constraints.candidate_models && constraints.candidate_models.length > 0 && !constraints.candidate_models.some(pattern => globMatch(pattern, wireModel))) {
+    rejectSelection("no_eligible_candidate", `AWF selected wire model "${wireModel}", outside candidate_models [${constraints.candidate_models.join(", ")}] for ${options.engine}.`);
+  }
+  if (payload.effort !== null && payload.effort !== undefined && (typeof payload.effort !== "string" || !payload.effort.trim())) {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid reasoning effort value for ${options.engine}.`);
+  }
+  const effort = typeof payload.effort === "string" ? payload.effort.trim().toLowerCase() : null;
+  if (effort !== null && !isRoutingReasoningEffort(effort)) {
+    rejectSelection("catalog_unavailable", `AWF model selector returned unsupported reasoning effort "${effort}" for ${options.engine}.`);
+  }
+  if (effortOverride !== null && effort !== effortOverride) {
+    rejectSelection("no_eligible_candidate", `AWF selected reasoning effort "${effort ?? "(unset)"}" instead of the requested reasoning effort "${effortOverride}".`);
+  }
+  if (effort === null && !allowNoEffort) {
+    rejectSelection("no_eligible_candidate", `AWF did not select an explicit reasoning effort for ${options.engine}.`);
   }
   if (effort !== null && !constraints.supported_efforts.includes(effort)) {
-    const detail = `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`;
-    if (!options.supportedEfforts) throw new Error(detail);
-    logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "no_eligible_candidate" });
-    const error = new ModelAliasResolutionError(configuredModel || "auto", "no_eligible_candidate", { provider: selectedProvider });
-    error.message = `${error.message} ${detail}`;
-    throw error;
+    rejectSelection("no_eligible_candidate", `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}.`);
   }
   const mapped = mapAWFRoutingEffort(options.engine, effort);
   if (mapped.error) {
-    throw new Error(mapped.error);
+    rejectSelection("no_eligible_candidate", mapped.error);
   }
+  const tier = typeof payload.tier === "string" && payload.tier.trim() ? payload.tier.trim().toLowerCase() : null;
   recordOutcome({
     resolved_model: wireModel,
-    provider: canonicalModelProvider(selectedProvider) || null,
+    provider: selectedProvider || null,
     status: "resolved",
     cause: null,
     effort,
@@ -783,13 +807,204 @@ async function selectModelFromAWF(options) {
   };
 }
 
+/**
+ * Shared automatic sub-agent selection flow across engines.
+ *
+ * Enforces the reserved `main` role name, checks the selector gate, parses unshadowed
+ * automatic model selectors (`auto`, `<provider>/auto`, `auto?effort=...`), rejects a
+ * mismatched provider prefix before calling AWF, calls `selectModelFromAWF` (which
+ * validates the answer against its own request constraints), and defers recording a
+ * `resolved` record until the caller publishes provenance after applying the child
+ * definition. Failed selections and rejected answers record a `failed` provenance entry
+ * with their cause.
+ *
+ * @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, { status: "selected" }>} SelectedAWFModel
+ * @typedef {NonNullable<ReturnType<typeof parseAutomaticModelSelector>>} AutomaticModelSelectorMatch
+ * @typedef {{
+ *   status: "selected",
+ *   selection: SelectedAWFModel["selection"],
+ *   mappedEffort: string | null,
+ *   auto: AutomaticModelSelectorMatch,
+ *   request: Parameters<typeof selectModelFromAWF>[0],
+ *   select: (overrides?: Partial<Parameters<typeof selectModelFromAWF>[0]>) => ReturnType<typeof selectModelFromAWF>,
+ *   publish: (status: "resolved" | "failed") => boolean,
+ *   recordFailure: (cause: "catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate", detail?: string) => InstanceType<typeof ModelAliasResolutionError>,
+ * }} SubagentAWFSelectionHandle
+ *
+ * @param {{
+ *   engine: string,
+ *   role: string,
+ *   configuredModel: string | null | undefined,
+ *   provider: string,
+ *   aliasMap?: Record<string, string[]> | null,
+ *   reflectData: any,
+ *   enabled?: boolean,
+ *   allowNoEffort?: boolean,
+ *   buildRequest?: (auto: AutomaticModelSelectorMatch) => Partial<Parameters<typeof selectModelFromAWF>[0]> | void,
+ *   env?: NodeJS.ProcessEnv,
+ *   logger?: (msg: string) => void,
+ *   fetchImpl?: typeof fetch,
+ * }} options
+ * @returns {Promise<{ status: "skipped" } | { status: "unsupported_provider", provider: string } | SubagentAWFSelectionHandle>}
+ */
+async function selectSubagentModelFromAWF(options) {
+  const env = options.env || process.env;
+  const logger = options.logger ?? (() => {});
+  if (options.role === RESERVED_SUBAGENT_NAME) {
+    throw new Error(`Sub-agent name '${RESERVED_SUBAGENT_NAME}' is reserved for the main agent's model resolution record`);
+  }
+  if (options.enabled === false || !canUseAWFMainModelSelector(options.reflectData, env)) {
+    return { status: "skipped" };
+  }
+  const engineProvider = canonicalProviderName(options.provider);
+  const rawConfigured = String(options.configuredModel || "").trim();
+  const auto = parseAutomaticModelSelector(rawConfigured, {
+    aliasMap: options.aliasMap,
+    engineProvider,
+    allowEmpty: false,
+  });
+  let mismatchedProvider = auto && auto.providerPrefix && auto.providerPrefix !== engineProvider ? auto.providerPrefix : "";
+  if (!auto && rawConfigured && !isAutoAliasShadowed(options.aliasMap)) {
+    const { base } = splitModelIdentifier(rawConfigured);
+    const slash = base.indexOf("/");
+    const prefix = slash > 0 ? base.slice(0, slash).trim().toLowerCase() : "";
+    const id = (slash > 0 ? base.slice(slash + 1) : base).trim().toLowerCase();
+    const parsedProvider = prefix ? canonicalProviderName(prefix) : "";
+    if (id === "auto" && ["copilot", "openai", "anthropic"].includes(parsedProvider) && parsedProvider !== engineProvider) {
+      mismatchedProvider = parsedProvider;
+    }
+  }
+  if (mismatchedProvider) {
+    recordModelResolution(
+      {
+        engine: options.engine,
+        role: options.role,
+        configured_model: rawConfigured,
+        resolved_model: null,
+        provider: canonicalProviderName(mismatchedProvider) || null,
+        status: "failed",
+        cause: "model_unavailable",
+      },
+      env
+    );
+    const failure = new ModelAliasResolutionError(rawConfigured, "model_unavailable", { provider: mismatchedProvider });
+    failure.message = `${failure.message} Sub-agent model '${rawConfigured}' names provider '${mismatchedProvider}', but ${options.engine} is provisioned for '${engineProvider}'.`;
+    throw failure;
+  }
+  if (!auto) {
+    return { status: "skipped" };
+  }
+
+  /** @type {Partial<Parameters<typeof selectModelFromAWF>[0]>} */
+  let extraRequest = {};
+  if (options.buildRequest) {
+    try {
+      extraRequest = options.buildRequest(auto) || {};
+    } catch (error) {
+      if (error instanceof ModelAliasResolutionError) {
+        recordModelResolution(
+          {
+            engine: options.engine,
+            role: options.role,
+            configured_model: auto.configuredModel,
+            resolved_model: null,
+            provider: error.provider || canonicalProviderName(engineProvider) || null,
+            status: "failed",
+            cause: error.reason,
+            selection_source: "tier_fallback",
+          },
+          env
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** @type {Parameters<typeof selectModelFromAWF>[0]} */
+  const baseRequest = {
+    engine: options.engine,
+    role: options.role,
+    provider: engineProvider,
+    effortOverride: auto.effortOverride,
+    allowNoEffort: options.allowNoEffort,
+    configuredModel: auto.configuredModel,
+    reflectData: options.reflectData,
+    env,
+    logger,
+    fetchImpl: options.fetchImpl,
+    ...extraRequest,
+  };
+
+  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
+  let pendingRecord;
+  const publish = (/** @type {"resolved" | "failed"} */ status) => {
+    if (pendingRecord?.status !== status) return false;
+    const record = pendingRecord;
+    pendingRecord = undefined;
+    recordModelResolution(record, env);
+    return true;
+  };
+  /**
+   * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} cause
+   * @param {string} [detail]
+   */
+  const recordFailure = (cause, detail = "") => {
+    pendingRecord = {
+      engine: options.engine,
+      role: options.role,
+      configured_model: auto.configuredModel,
+      resolved_model: null,
+      provider: canonicalProviderName(baseRequest.provider) || null,
+      status: "failed",
+      cause,
+      selection_source: "tier_fallback",
+    };
+    publish("failed");
+    const error = new ModelAliasResolutionError(auto.configuredModel, cause, { provider: baseRequest.provider });
+    if (detail) error.message = `${error.message} ${detail}`;
+    return error;
+  };
+  /** @param {Partial<Parameters<typeof selectModelFromAWF>[0]>} [overrides] */
+  const runSelect = (overrides = {}) => {
+    pendingRecord = undefined;
+    return selectModelFromAWF({
+      ...baseRequest,
+      ...overrides,
+      record: record => {
+        pendingRecord = record;
+      },
+    });
+  };
+
+  let result;
+  try {
+    result = await runSelect();
+  } catch (error) {
+    publish("failed");
+    throw error;
+  }
+  if (result.status === "unsupported_provider") {
+    return result;
+  }
+  return {
+    status: "selected",
+    selection: result.selection,
+    mappedEffort: result.mappedEffort,
+    auto,
+    request: baseRequest,
+    select: runSelect,
+    publish,
+    recordFailure,
+  };
+}
+
 module.exports = {
+  RESERVED_SUBAGENT_NAME,
   ROUTING_REASONING_EFFORTS,
   ROUTING_ENDPOINTS,
   PI_ROUTING_ENDPOINT_APIS,
   PI_API_ROUTING_ENDPOINTS,
   AWF_NATIVE_ROUTING_PROVIDERS,
-  canonicalSelectorProvider,
   hasAWFModelSelector,
   canUseAWFMainModelSelector,
   getAWFModelSelectorURL,
@@ -799,6 +1014,7 @@ module.exports = {
   parseAutomaticModelSelector,
   getAWFSelectorConstraints,
   selectModelFromAWF,
+  selectSubagentModelFromAWF,
   getAWFModelRoutingPolicy,
   resolveAWFRoutingProvider,
   routingEndpointPaths,

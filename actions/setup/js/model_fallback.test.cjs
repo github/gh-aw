@@ -118,6 +118,10 @@ describe("Codex model arguments", () => {
     ["auto", "openai", "auto"],
     ["copilot/gpt-5", "github", "gpt-5"],
     ["openai/gpt-5", "openai", "gpt-5"],
+    ["codex/team/model-v2", "openai", "codex/team/model-v2"],
+    ["google/gemini-3-pro", "openai", "google/gemini-3-pro"],
+    ["gemini/gemini-3-pro", "openai", "gemini/gemini-3-pro"],
+    ["custom-org/gpt-5", "openai", "custom-org/gpt-5"],
     ["gpt-5", "github", "gpt-5"],
   ])("normalizes a model with a matching provisioned provider", (model, provider, expected) => {
     expect(normalizeCodexModel(model, provider)).toBe(expected);
@@ -131,6 +135,7 @@ describe("Codex model arguments", () => {
 
   it("rejects a prefix requiring different credentials or a different proxy", () => {
     expect(() => normalizeCodexModel("copilot/gpt-5", "openai", { env: {} })).toThrow("does not match");
+    expect(() => normalizeCodexModel("anthropic/claude-opus-5", "openai", { env: { GH_AW_LLM_PROVIDER_EXPLICIT: "1" } })).toThrow("does not match");
   });
 
   it.each(["copilot", "github", "github-copilot", "github_models", "COPILOT"])("honors an explicit provider override for the %s alias without changing or logging credentials", prefix => {
