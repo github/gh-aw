@@ -55,6 +55,8 @@ class ModelAliasResolutionError extends Error {
     this.configuredModel = configuredModel;
     this.reason = reason;
     this.provider = provider || undefined;
+    /** @type {any} */
+    this.reflectData = undefined;
   }
 }
 
@@ -263,7 +265,7 @@ function resolveModelAlias(target, aliasMap, catalog, options = {}) {
   const logger = options.logger ?? (() => {});
   const wildcardCatalog = options.wildcardCatalog ?? catalog;
   const { base, params } = splitModelIdentifier(target);
-  if (!base) {
+  if (!base && !Object.prototype.hasOwnProperty.call(aliasMap, "")) {
     return null;
   }
 
@@ -283,6 +285,10 @@ function resolveModelAlias(target, aliasMap, catalog, options = {}) {
         return resolved;
       }
     }
+  }
+
+  if (!base) {
+    return null;
   }
 
   const exact = catalog.find(entry => {
@@ -308,6 +314,9 @@ function resolveModelAlias(target, aliasMap, catalog, options = {}) {
  */
 function resolveAliasEntry(entry, inheritedParams, aliasMap, catalog, visited, logger, wildcardCatalog = catalog) {
   const { base: eBase, params: eParams } = splitModelIdentifier(entry);
+  if (!eBase) {
+    return null;
+  }
   const mergedParams = mergeParams(inheritedParams, eParams);
   const suffix = marshalParams(mergedParams);
 
@@ -477,9 +486,20 @@ function isExplicitModelId(modelId) {
  */
 
 /**
+ * Whether the alias map contains a non-empty authored default ("") alias.
+ * @param {Record<string, string[]>|null|undefined} aliasMap
+ * @returns {aliasMap is Record<string, string[]>}
+ */
+function hasAuthoredDefaultAlias(aliasMap) {
+  return Boolean(aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, "") && Array.isArray(aliasMap[""]) && aliasMap[""].length > 0);
+}
+
+/**
  * Resolve a configured model with the rules shared by every engine:
  * - a gh-aw alias (built-in or workflow-defined), optionally behind a `provider/` prefix,
  *   resolves to the newest live match in the `/reflect` catalogue;
+ * - an empty configured model resolves through an authored `aliasMap[""]` default alias
+ *   when present;
  * - `*` alias entries skip models AWF marks as not automatically selectable
  *   (`filterAutomaticallySelectable`); exact alias entries such as `evals` do not;
  * - a provider prefix (or the engine's `provider`) limits the lookup to that provider;
@@ -522,7 +542,8 @@ function resolveConfiguredModel(options) {
   const scope = canonicalModelProvider(prefix || options.provider || "");
   /** @type {ConfiguredModelResolution} */
   const exact = { configuredModel, resolvedModel: configuredModel, modelId: slash > 0 ? configuredModel.slice(slash + 1) : configuredModel, provider: scope, alias: false, status: "exact" };
-  if (!configuredModel || !aliasMap || !Object.prototype.hasOwnProperty.call(aliasMap, aliasKey)) {
+  const isDefaultAlias = options.configuredModel === "" && hasAuthoredDefaultAlias(aliasMap);
+  if (!aliasMap || (!isDefaultAlias && (!configuredModel || !aliasKey || !Object.prototype.hasOwnProperty.call(aliasMap, aliasKey)))) {
     return exact;
   }
   if (options.preserveAuto && aliasKey.toLowerCase() === "auto") {
@@ -636,7 +657,10 @@ async function resolveConfiguredModelWithRefresh(options) {
       return { ...resolveConfiguredModel({ ...options, reflectData: refreshedReflectData, noCatalog: options.noCatalog && !refreshedReflectData }), reflectData: refreshedReflectData };
     } catch (retryErr) {
       if (!(retryErr instanceof ModelAliasResolutionError)) throw retryErr;
-      throw err.reason === "model_unavailable" ? err : retryErr;
+      const keepInitial = err.reason === "model_unavailable" && retryErr.reason !== "model_unavailable";
+      const kept = keepInitial ? err : retryErr;
+      kept.reflectData = keepInitial ? options.reflectData : refreshedReflectData;
+      throw kept;
     }
   }
 }
@@ -872,6 +896,7 @@ module.exports = {
   canonicalModelProvider,
   filterAutomaticallySelectable,
   globMatch,
+  hasAuthoredDefaultAlias,
   isExplicitModelId,
   isLiveModelId,
   loadBuiltinModelAliases,
