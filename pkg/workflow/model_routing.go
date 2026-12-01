@@ -275,6 +275,7 @@ func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
 
 var declarativeTaskRoutingEngines = map[string]string{
 	"aider":            "Aider",
+	"crush":            "Crush",
 	"deepseek-harness": "DeepSeek Harness",
 	"opencode":         "OpenCode",
 }
@@ -451,7 +452,7 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	case "copilot", "claude", "codex", "pi":
 	default:
 		if declarativeName == "" {
-			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
+			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, Crush, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
 		}
 		def := workflowData.engineDefinition
 		if routing.requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
