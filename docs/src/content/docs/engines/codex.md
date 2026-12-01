@@ -9,7 +9,7 @@ Run Codex on GitHub events using an OpenAI API key, OpenAI Workload Identity Fed
 
 Set `engine: codex`, choose an OpenAI model, and add a [`CODEX_API_KEY` or `OPENAI_API_KEY`](/gh-aw/reference/auth/#openai_api_key) repository secret.
 
-For keyless OpenAI inference, configure an OpenAI identity provider and service account, grant `id-token: write`, and set [`engine.auth` for OpenAI WIF](/gh-aw/reference/auth/#codex-openai-workload-identity-federation). This replaces the API key for Codex inference and requires the AWF sandbox at `v0.29.11` or newer.
+For keyless OpenAI inference, configure an OpenAI identity provider and service account, grant `id-token: write`, and set [`engine.auth` for OpenAI WIF](/gh-aw/reference/auth/#codex-openai-workload-identity-federation). This replaces the API key for Codex inference and requires the AWF sandbox at `v0.29.21` or newer.
 
 To use Copilot inference instead, select a Codex-compatible `copilot/` model and grant [`copilot-requests: write`](/gh-aw/reference/auth/#copilot-requests-write-permission). This requires no OpenAI key. See [provider configuration](/gh-aw/reference/engines/codex/#github-copilot-inference) for details.
 

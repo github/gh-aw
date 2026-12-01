@@ -68,8 +68,8 @@ const {
   extractModelIds,
   fetchAWFReflect,
   fetchModelsFromUrl,
+  canonicalProviderName,
   normalizeReflectProviderName,
-  REFLECT_PROVIDER_ALIASES,
   resolveProviderEndpointFromReflect,
 } = require("./awf_reflect.cjs");
 const { emitMissingToolPermissionIssue, emitInfrastructureIncomplete, hasExpectedSafeOutputs, hasNoopInSafeOutputs } = require("./safeoutputs_cli.cjs");
@@ -418,7 +418,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
     applyModelFallback(childEnv, "ANTHROPIC_MODEL", logger);
   }
   const provider = normalizeReflectProviderName(env.GH_AW_LLM_PROVIDER, "anthropic");
-  const copilotProvider = REFLECT_PROVIDER_ALIASES.github.has(provider);
+  const copilotProvider = canonicalProviderName(provider) === "copilot";
   if (env.GH_AW_MODEL_ROUTING !== "1" && env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && !copilotProvider) {
     const overriddenModel = /^copilot\/(.+)$/i.exec(String(childEnv.ANTHROPIC_MODEL || "").trim());
     if (overriddenModel) childEnv.ANTHROPIC_MODEL = overriddenModel[1];
@@ -476,10 +476,10 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
     }
   }
   const resolved = reflectData ? resolveProviderEndpointFromReflect({ provider: copilotProvider ? "github" : provider, reflectData, logger }) : null;
-  if (copilotProvider && (!resolved || !REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(resolved.endpointProvider)))) {
+  if (copilotProvider && (!resolved || canonicalProviderName(resolved.endpointProvider) !== "copilot")) {
     throw new Error("Claude GitHub Copilot inference requires a configured Copilot endpoint from AWF /reflect; keep the agent sandbox enabled and configure permissions.copilot-requests: write or COPILOT_GITHUB_TOKEN");
   }
-  if (env.GH_AW_MODEL_ROUTING === "1" && !copilotProvider && (!resolved?.baseUrl || !REFLECT_PROVIDER_ALIASES.anthropic.has(normalizeReflectProviderName(resolved.endpointProvider)))) {
+  if (env.GH_AW_MODEL_ROUTING === "1" && !copilotProvider && (!resolved?.baseUrl || canonicalProviderName(resolved.endpointProvider) !== "anthropic")) {
     throw new Error("Claude native Anthropic model routing requires the configured Anthropic endpoint from AWF /reflect; refusing to start Claude");
   }
   if (resolved?.baseUrl) {
@@ -549,12 +549,14 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
   };
   const settings = (env.GH_AW_CLAUDE_SETTINGS || "").trim();
   if (settings) return applySettings(settings);
-  if (!REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(env.GH_AW_LLM_PROVIDER, "anthropic"))) return applySettings("");
-  const endpoints = reflectData?.endpoints?.filter(endpoint => endpoint?.configured === true && REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(endpoint.provider))) || [];
+  if (canonicalProviderName(env.GH_AW_LLM_PROVIDER, "anthropic") !== "copilot") return applySettings("");
+  const endpoints = reflectData?.endpoints?.filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === "copilot") || [];
   /** @type {Record<string, string>} */
   const modelOverrides = {};
   for (const value of [...buildCatalogFromReflect({ endpoints }), env.ANTHROPIC_MODEL || "", ...resolvedModels]) {
-    const id = splitModelIdentifier(value).base.replace(/^(?:copilot|github-copilot|github)\//, "");
+    const { base } = splitModelIdentifier(value);
+    const slash = base.indexOf("/");
+    const id = slash > 0 && canonicalProviderName(base.slice(0, slash)) === "copilot" ? base.slice(slash + 1) : base;
     if (id.startsWith("claude-") && id.includes(".")) modelOverrides[id.replaceAll(".", "-")] = id;
   }
   return applySettings(Object.keys(modelOverrides).length ? JSON.stringify({ modelOverrides }) : "");

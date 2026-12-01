@@ -108,8 +108,16 @@ func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 }
 
 func claudeSkipsStaticSecret(provider LLMProvider, workflowData *WorkflowData) bool {
-	return provider == LLMProviderAnthropic && isAnthropicWIF(workflowData) ||
+	return provider == LLMProviderAnthropic && (isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData)) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
+}
+
+func isDatabricksOIDC(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
+		return false
+	}
+	auth := workflowData.EngineConfig.Auth
+	return auth.Type == "github-oidc" && auth.Provider == "databricks"
 }
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic
@@ -235,7 +243,11 @@ func (e *ClaudeEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 
 	// Filter environment variables to only include allowed secrets.
 	// This is a security measure to prevent exposing unnecessary secrets to the AWF container.
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
+	allowedSecrets := e.GetRequiredSecretNames(workflowData)
+	if isDatabricksOIDC(workflowData) {
+		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
+	}
+	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
 
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)

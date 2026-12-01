@@ -360,6 +360,74 @@ func TestCopilotDetectionNpmRegistryOptIn(t *testing.T) {
 	}
 }
 
+func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			compiler := NewCompiler()
+			data := &WorkflowData{
+				AI:          engine,
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			}
+			allowedDomains := func() []string {
+				t.Helper()
+				command := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+				if !strings.Contains(command, "awf-config.json") {
+					t.Fatal("expected generated AWF configuration")
+				}
+				if !strings.Contains(command, "allowDomains") {
+					return nil
+				}
+				return firewallDomainRules(t, command, "allowDomains")
+			}
+			want := allowedDomains()
+			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			got := allowedDomains()
+			if !slices.Equal(got, want) {
+				t.Errorf("Node.js version pin changed detector firewall rules: got %v, want %v", got, want)
+			}
+			for _, rule := range got {
+				if awfDomainAllowsHost(rule, "registry.npmjs.org") {
+					t.Errorf("Node.js version pin allowed npm registry via %q", rule)
+				}
+			}
+			data.NetworkPermissions = &NetworkPermissions{Allowed: []string{"copilot-vendor"}}
+			data.Runtimes = nil
+			optIn := allowedDomains()
+			if !slices.Contains(optIn, "telemetry.enterprise.githubcopilot.com") {
+				t.Fatalf("expected explicit vendor opt-in in detector allowlist, got %v", optIn)
+			}
+			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			if got := allowedDomains(); !slices.Equal(got, optIn) {
+				t.Errorf("Node.js version pin changed opted-in detector firewall rules: got %v, want %v", got, optIn)
+			}
+			steps := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
+			if !strings.Contains(steps, "- name: Setup Node.js") || !strings.Contains(steps, "node-version: '24.21.0'") {
+				t.Errorf("expected detector setup to use pinned Node.js version:\n%s", steps)
+			}
+		})
+	}
+}
+
+func TestExternalDetectorPreservesBlocksWithoutAllowDomains(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude"} {
+		t.Run(engine, func(t *testing.T) {
+			data := &WorkflowData{
+				AI:                 engine,
+				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				NetworkPermissions: &NetworkPermissions{Blocked: []string{"blocked.example.com"}},
+				Runtimes:           map[string]any{"node": map[string]any{"version": "24.21.0"}},
+			}
+			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+			if strings.Contains(command, "allowDomains") {
+				t.Fatal("expected an empty detector allowlist")
+			}
+			if got := firewallDomainRules(t, command, "blockDomains"); !slices.Equal(got, []string{"blocked.example.com"}) {
+				t.Errorf("detector block rules = %v", got)
+			}
+		})
+	}
+}
+
 func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 	compiler := NewCompiler()
 	for _, blocked := range []string{"auth.openai.com", "openai.com"} {

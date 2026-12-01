@@ -443,6 +443,9 @@ func (c *Compiler) extractAgentSandboxConfig(agentVal any) *AgentSandboxConfig {
 				if authHeader, ok := targetObj["auth-header"].(string); ok {
 					targetConfig.AuthHeader = authHeader
 				}
+				if authScheme, ok := targetObj["auth-scheme"].(string); ok {
+					targetConfig.AuthScheme = authScheme
+				}
 				if extraHeaders, ok := targetObj["extra-headers"].(map[string]any); ok {
 					targetConfig.ExtraHeaders = make(map[string]string)
 					for k, v := range extraHeaders {

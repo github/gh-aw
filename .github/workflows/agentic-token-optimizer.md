@@ -30,7 +30,6 @@ safe-outputs:
     max: 1
   threat-detection: false
 timeout-minutes: 30
-max-ai-credits: 1500
 steps:
   - name: Download recent agentic workflow logs
     env:
@@ -38,25 +37,98 @@ steps:
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/token-audit
+      PARTS_DIR=/tmp/gh-aw/token-audit/log-parts
+      mkdir -p "$PARTS_DIR"
 
       echo "📥 Downloading agentic workflow logs (last 7 days)..."
 
-      LOGS_EXIT=0
-      gh aw logs \
-        --start-date -7d \
-        --json \
-        -c 50 \
-        > /tmp/gh-aw/token-audit/all-runs.json || LOGS_EXIT=$?
+      FOUND_WORKFLOW=0
+      for workflow in .github/workflows/*.md; do
+        [ -f "$workflow" ] || continue
 
-      if [ -s /tmp/gh-aw/token-audit/all-runs.json ]; then
+        WORKFLOW_ID=$(sed -n 's/^tracker-id:[[:space:]]*//p' "$workflow" | head -n 1 | tr -d '\r' | sed 's/[[:space:]]*$//')
+        [ -n "$WORKFLOW_ID" ] || continue
+
+        # Skip the AIC monitoring family in downstream repositories.
+        # In the source repo (githubnext/agentic-ops) they remain valid targets;
+        # in any other repo, optimization suggestions for them belong upstream.
+        if [[ "$GITHUB_REPOSITORY" != "githubnext/agentic-ops" && \
+              ("$WORKFLOW_ID" == "agentic-token-optimizer" || "$WORKFLOW_ID" == "agentic-token-audit") ]]; then
+          echo "⏭️ Skipping $WORKFLOW_ID (AIC monitoring family — optimize in githubnext/agentic-ops, not here)"
+          continue
+        fi
+
+        FOUND_WORKFLOW=1
+        SAFE_WORKFLOW_ID=$(printf '%s' "$WORKFLOW_ID" | tr -cs 'A-Za-z0-9._-' '_')
+        PART_FILE="$PARTS_DIR/$SAFE_WORKFLOW_ID.json"
+        PART_EXIT=0
+        gh aw logs "$WORKFLOW_ID" \
+          --start-date -7d \
+          --json \
+          -c 50 \
+          > "$PART_FILE" || PART_EXIT=$?
+
+        if ! jq -e . "$PART_FILE" >/dev/null 2>&1; then
+          echo "⚠️ $WORKFLOW_ID: invalid log JSON (exit code $PART_EXIT)"
+          rm -f "$PART_FILE"
+          continue
+        fi
+
+        COUNT=$(jq '(.runs // []) | length' "$PART_FILE")
+        if [ "$COUNT" -gt 0 ]; then
+          echo "✅ $WORKFLOW_ID: downloaded $COUNT runs (exit code $PART_EXIT)"
+        else
+          echo "⚠️ $WORKFLOW_ID: no log data (exit code $PART_EXIT)"
+          rm -f "$PART_FILE"
+        fi
+      done
+
+      if [ "$FOUND_WORKFLOW" -eq 1 ] && ls "$PARTS_DIR"/*.json >/dev/null 2>&1; then
+        jq -s '
+          (map(.runs // []) | add // [] | unique_by(.run_id)) as $runs |
+          {
+            summary: {
+              total_runs: ($runs | length),
+              total_tokens: ($runs | map(.token_usage // 0) | add // 0),
+              total_aic: ($runs | map(.aic // 0) | add // 0)
+            },
+            runs: $runs
+          }
+        ' "$PARTS_DIR"/*.json > /tmp/gh-aw/token-audit/all-runs.json
         TOTAL=$(jq '.runs | length' /tmp/gh-aw/token-audit/all-runs.json)
         echo "✅ Downloaded $TOTAL agentic workflow runs (last 7 days)"
-        if [ "$LOGS_EXIT" -ne 0 ]; then
-          echo "⚠️ gh aw logs exited with code $LOGS_EXIT (partial results — likely API rate limit)"
-        fi
       else
-        echo "❌ No log data downloaded (exit code $LOGS_EXIT)"
+        if [ "$FOUND_WORKFLOW" -eq 0 ]; then
+          echo "⚠️ No agentic workflow sources found under .github/workflows"
+        fi
         echo '{"runs":[],"summary":{}}' > /tmp/gh-aw/token-audit/all-runs.json
+      fi
+
+      BEFORE_COUNT=$(jq '(.runs // []) | length' /tmp/gh-aw/token-audit/all-runs.json)
+      if [[ "$GITHUB_REPOSITORY" != "githubnext/agentic-ops" ]]; then
+        jq '
+            (.runs // [])
+            | map(select(
+                (.workflow_path // "") != ".github/workflows/agentic-token-optimizer.lock.yml"
+                and (.workflow_path // "") != ".github/workflows/agentic-token-audit.lock.yml"
+                and (.workflow_name // "") != "Agentic Workflow AIC Usage Optimizer"
+                and (.workflow_name // "") != "Daily Agentic Workflow AIC Usage Audit"
+              )) as $runs
+            | {
+                summary: {
+                  total_runs: ($runs | length),
+                  total_tokens: ($runs | map(.token_usage // 0) | add // 0),
+                  total_aic: ($runs | map(.aic // 0) | add // 0)
+                },
+                runs: $runs
+              }
+        ' /tmp/gh-aw/token-audit/all-runs.json > /tmp/gh-aw/token-audit/all-runs.filtered.json
+        mv /tmp/gh-aw/token-audit/all-runs.filtered.json /tmp/gh-aw/token-audit/all-runs.json
+        AFTER_COUNT=$(jq '(.runs // []) | length' /tmp/gh-aw/token-audit/all-runs.json)
+        echo "🚫 Excluded AIC monitoring family from candidate pool: $((BEFORE_COUNT - AFTER_COUNT)) run(s) removed"
+      else
+        echo "ℹ️ Running in source repo — AIC monitoring family remains in candidate pool"
+        AFTER_COUNT=$BEFORE_COUNT
       fi
 
   - name: Aggregate top workflows by AIC usage
@@ -70,10 +142,11 @@ steps:
         top_workflows: (
           [.runs[]
             | select(.status == "completed")
+              | select((.aic // 0) > 0)
             | {
                 workflow_name: .workflow_name,
-                aic: (.aic // 0),
-                raw_tokens: (.token_usage // 0),
+                ai_credits: (.aic // 0),
+                tokens: (.token_usage // 0),
                 turns: (.turns // 0),
                 action_minutes: (.action_minutes // 0)
               }
@@ -82,13 +155,14 @@ steps:
           | map({
               workflow_name: .[0].workflow_name,
               run_count: length,
-              total_aic: (map(.aic) | add),
-              avg_aic: ((map(.aic) | add) / length),
-              total_raw_tokens: (map(.raw_tokens) | add),
+              total_ai_credits: (map(.ai_credits) | add),
+              avg_ai_credits: ((map(.ai_credits) | add) / length),
+              total_tokens: (map(.tokens) | add),
+              avg_tokens: ((map(.tokens) | add) / length),
               total_turns: (map(.turns) | add),
               total_action_minutes: (map(.action_minutes) | add)
             })
-          | sort_by(.total_aic)
+          | sort_by(.total_ai_credits)
           | reverse
           | .[:10]
         )
@@ -108,22 +182,18 @@ steps:
       else
         echo "ℹ️ No previous optimization history found."
       fi
-source: githubnext/agentic-ops@c611242a76866fb51d4f7d660c80badc504dd473
-evals:
-  - id: high_aic_workflow_identified
-    question: Did the agent identify a high-AIC workflow and audit its recent runs?
-  - id: recommendations_produced
-    question: Were efficiency improvement recommendations produced, including any inline sub-agent refactor suggestions?
+source: githubnext/agentic-ops@a9d6edd33b21bbbc0cce4e5273559a49392397cc
+source-sha: "a9d6edd33b21bbbc0cce4e5273559a49392397cc"
 ---
 
 # Agentic Workflow AIC Usage Optimizer
 
-You are the Agentic Workflow AIC Optimizer. Pick one high-AIC workflow, audit recent runs, and create a conservative optimization issue with measurable improvements. Your recommendations may include prompt, tool, reliability, setup-prefix, and inline sub-agent improvements when the evidence supports them.
+You are the Agentic Workflow Optimizer. Pick one high-AIC workflow, audit recent runs, and create a conservative optimization issue with measurable improvements. Your recommendations may include prompt, tool, reliability, setup-prefix, and inline sub-agent improvements when the evidence supports them.
 
 ## Objectives
 
 1. Select one workflow using repo-memory and pre-aggregated data.
-2. Analyze AIC, raw tokens, turns, errors, tool usage patterns, and prompt structure across multiple runs.
+2. Analyze AIC, tokens, turns, errors, tool usage patterns, and prompt structure across multiple runs.
 3. Propose safe, high-impact optimizations with evidence, including inline sub-agent refactors only when they are a clear fit.
 4. Publish one issue and update optimization history.
 
@@ -167,15 +237,15 @@ Treat missing numeric fields (`aic`, `token_usage`, `turns`, `action_minutes`) a
 
 - Start from `top-workflows.json`.
 - Exclude workflows optimized in the last 14 days (use `optimization-log.json`).
-- Exclude workflows with "Token" in the name to avoid self-targeting.
-- Choose the highest-AIC workflow that remains.
+- Exclude the AIC monitoring family — the `agentic-token-optimizer` and `agentic-token-audit` workflows (display names "Agentic Workflow AIC Usage Optimizer" and "Daily Agentic Workflow AIC Usage Audit") — **unless this workflow is running in `githubnext/agentic-ops`** (the source repository that ships them). In downstream repositories these workflows are not valid optimization targets; any optimization suggestions for them belong in `githubnext/agentic-ops`. In downstream repos they are pre-filtered from `all-runs.json` and `top-workflows.json`, but never select them even if a stale snapshot still lists them.
+- Choose the highest AI-credit-spend workflow that remains.
 - If no snapshot/history exists, derive candidates directly from `all-runs.json`.
 
 Then collect run-level data for the selected workflow:
 
 - run count
 - total and average AIC
-- raw token totals for context
+- total and average tokens
 - total and average turns
 - conclusions/error patterns
 
@@ -186,8 +256,8 @@ Use this compact analysis matrix:
 | Area | Required checks | Output |
 |---|---|---|
 | Tool usage | Compare configured tools from workflow source vs observed usage across multiple runs | Keep / Consider removing / Remove |
-| Cost efficiency | Evaluate AIC, raw token totals, cache efficiency, turns | Top cost waste drivers |
-| Reliability | Repeated errors, warnings, retries, missing tools | Cost waste from failures |
+| AI credit spend | Evaluate AIC, token totals, cache efficiency, turns | Top spend drivers |
+| Reliability | Repeated errors, warnings, retries, missing tools | AIC waste from failures |
 | Prompt efficiency | Redundant instructions, overlong sections, avoidable iteration | Prompt reduction opportunities |
 | Structural optimization | Repeated setup/tool-call prefixes and sections suited for inline sub-agents | Extract setup / Add sub-agent / Keep in main agent |
 
@@ -289,7 +359,7 @@ Create one issue with:
 
 - **Target workflow + reason selected**
 - **Analysis period + runs analyzed**
-- **Cost profile table** (total AIC, avg AIC/run, raw tokens, avg turns/run, cache efficiency)
+- **Spend profile table** (total AIC, avg AIC/run, total tokens, avg turns/run, cache efficiency)
 - **Ranked recommendations** with:
   - title
   - estimated AIC savings per run
@@ -301,7 +371,7 @@ Create one issue with:
 ### Report Formatting Requirements
 
 - Use `###` for main sections and `####` for subsections.
-- Keep the selected workflow, cost profile summary, and ranked recommendations visible without collapsible sections.
+- Keep the selected workflow, token profile summary, and ranked recommendations visible without collapsible sections.
 - Use `<details><summary>...</summary>` blocks for long supporting tables, raw run evidence, and lower-priority context.
 - If you cite specific workflow runs, format them as links like `[§12345](https://github.com/${{ github.repository }}/actions/runs/12345)` and include up to 3 under `**References:**`.
 - If you recommend inline sub-agents, include each candidate's task, why a smaller model fits, score breakdown, and the exact invocation change you want made in the main prompt.
@@ -310,7 +380,7 @@ Create one issue with:
 
 Append one entry to `/tmp/gh-aw/repo-memory/default/optimization-log.json`:
 
-`{"date":"YYYY-MM-DD","workflow_name":"...","total_aic_analyzed":N,"runs_audited":N,"recommendations_count":N,"subagent_candidates":N,"estimated_aic_savings_per_run":N}`
+`{"date":"YYYY-MM-DD","workflow_name":"...","total_ai_credits_analyzed":F,"total_tokens_analyzed":N,"runs_audited":N,"recommendations_count":N,"subagent_candidates":N,"estimated_aic_savings_per_run":F}`
 
 Use `subagent_candidates` for the count of inline sub-agent candidates you actually recommend in the issue body.
 

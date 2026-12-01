@@ -229,6 +229,8 @@ mcp-servers:
 
 **Options**: `command` + `args` (process-based), `container` (Docker image), `url` + `headers` (HTTP endpoint), `ca-cert-file` (per-server HTTPS CA trust), `registry` (MCP registry URI), `env` (environment variables), `allowed` (tool restrictions), `required` (startup criticality). See [MCPs Guide](/gh-aw/guides/mcps/) for setup.
 
+The compiler rejects reserved JavaScript property names such as `__proto__`, `constructor`, `prototype`, and `toString` as server names, including in imported configurations.
+
 ### Custom CA Certificates
 
 `ca-cert-file` adds PEM CA certificates to system trust for one custom HTTPS MCP server; other servers and model-provider connections keep their trust. Certificate and hostname verification stay enabled. Requires MCP Gateway v0.4.35 or later.

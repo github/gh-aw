@@ -810,6 +810,27 @@ func TestExtractEngineConfig_AnthropicWIFMapsToAWFEnv(t *testing.T) {
 	assert.Equal(t, "ws_01GHI", config.Env["AWF_AUTH_ANTHROPIC_WORKSPACE_ID"])
 }
 
+func TestExtractEngineConfig_DatabricksOIDCMapsToAWFEnv(t *testing.T) {
+	_, config, _ := NewCompiler().ExtractEngineConfig(map[string]any{
+		"engine": map[string]any{
+			"id":  "claude",
+			"env": map[string]any{"AWF_AUTH_DATABRICKS_CLIENT_ID": "override"},
+			"auth": map[string]any{
+				"type": "github-oidc", "provider": "databricks", "audience": "account-id",
+				"databricks-host": "https://workspace.example.com", "databricks-client-id": "client-id",
+			},
+		},
+	})
+	if assert.NotNil(t, config.Auth) {
+		assert.Equal(t, "client-id", config.Auth.DatabricksClientID)
+		assert.Equal(t, "https://workspace.example.com", config.Auth.DatabricksHost)
+	}
+	assert.Equal(t, "databricks", config.Env["AWF_AUTH_PROVIDER"])
+	assert.Equal(t, "https://workspace.example.com", config.Env["AWF_AUTH_DATABRICKS_HOST"])
+	assert.Equal(t, "override", config.Env["AWF_AUTH_DATABRICKS_CLIENT_ID"])
+	assert.Equal(t, "account-id", config.Env["AWF_AUTH_OIDC_AUDIENCE"])
+}
+
 func TestExtractEngineConfig_OpenAIWIFMapsToAWFEnv(t *testing.T) {
 	_, config, _ := NewCompiler().ExtractEngineConfig(map[string]any{
 		"engine": map[string]any{
