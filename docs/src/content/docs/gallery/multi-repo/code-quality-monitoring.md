@@ -39,6 +39,7 @@ Create a fine-grained PAT (`GH_AW_MAIN_REPO_TOKEN`) scoped **only to `my-org/mai
 |------------|-------|---------|
 | Contents | Read-only | Checkout the repository |
 | Issues | Read & write | Create quality issues |
+| Pull requests | Read-only | Review merged pull requests |
 | Dependabot alerts | Read-only | Check open Dependabot alerts |
 
 Store it as a secret in the **side repository**:
@@ -63,7 +64,6 @@ on: weekly on monday
 permissions:
   contents: read
   vulnerability-alerts: read
-  security-events: read
 
 checkout:
   repository: my-org/main-repo
