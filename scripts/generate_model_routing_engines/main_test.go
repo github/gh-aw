@@ -35,12 +35,14 @@ func TestReadCapabilitiesRejectsMissingDeclaration(t *testing.T) {
 
 func TestReadCapabilitiesRejectsInvalidSelectorValues(t *testing.T) {
 	for _, tt := range []struct {
-		name, endpoints, efforts, wantError string
+		name, endpoints, efforts, extra, wantError string
 	}{
-		{"unknown endpoint", "[/chat/completion]", "[]", `endpoints contains unknown value "/chat/completion"`},
-		{"unknown effort", "[/responses]", "[xhigh2]", `supported-efforts contains unknown value "xhigh2"`},
-		{"duplicate endpoint", "[/responses, /responses]", "[]", `endpoints contains duplicate value "/responses"`},
-		{"duplicate effort", "[/responses]", "[high, high]", `supported-efforts contains duplicate value "high"`},
+		{"unknown endpoint", "[/chat/completion]", "[]", "", `endpoints contains unknown value "/chat/completion"`},
+		{"unknown effort", "[/responses]", "[xhigh2]", "", `supported-efforts contains unknown value "xhigh2"`},
+		{"duplicate endpoint", "[/responses, /responses]", "[]", "", `endpoints contains duplicate value "/responses"`},
+		{"duplicate effort", "[/responses]", "[high, high]", "", `supported-efforts contains duplicate value "high"`},
+		{"unknown effort version key", "[/responses]", "[max]", "effort-min-versions: {mx: '1.3.0'}", `effort-min-versions keys contains unknown value "mx"`},
+		{"unknown effort mapping key", "[/responses]", "[none]", "effort-map: {non: off}", `effort-map keys contains unknown value "non"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "pi.md")
@@ -52,8 +54,9 @@ engine:
       endpoints: %s
       allow-endpoint-override: false
       supported-efforts: %s
+      %s
 ---
-`, tt.endpoints, tt.efforts)
+`, tt.endpoints, tt.efforts, tt.extra)
 			require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 			_, err := readCapabilities(path, "pi")
 			require.ErrorContains(t, err, tt.wantError)

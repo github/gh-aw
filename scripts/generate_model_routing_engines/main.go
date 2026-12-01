@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,6 +108,12 @@ func readCapabilities(path, id string) (parser.EngineModelSelection, error) {
 		return capabilities, err
 	}
 	if err := validateValues("supported-efforts", capabilities.SupportedEfforts, reasoningEfforts); err != nil {
+		return capabilities, err
+	}
+	if err := validateValues("effort-min-versions keys", slices.Sorted(maps.Keys(capabilities.EffortMinVersions)), reasoningEfforts); err != nil {
+		return capabilities, err
+	}
+	if err := validateValues("effort-map keys", slices.Sorted(maps.Keys(capabilities.EffortMap)), reasoningEfforts); err != nil {
 		return capabilities, err
 	}
 	return capabilities, nil

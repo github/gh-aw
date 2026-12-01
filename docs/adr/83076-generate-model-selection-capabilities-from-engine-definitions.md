@@ -46,7 +46,7 @@ Declare static model-selection capabilities under `engine.options.model-selectio
 **Negative**
 
 - Two byte-identical generated copies must stay in sync. Release packaging checks them, but a local copy can be stale until `make build` runs.
-- The generator has a fixed source list. A new engine must be added to `scripts/generate_model_routing_engines/` by hand.
+- The generator has a fixed source list. Opting in a new engine also requires adding it to that list. A declaration on its own does not opt in an engine.
 - Metadata hash changes require recompiling lock files that import the migrated definitions.
 - Runtime narrowing rules still live in both Go and JavaScript. The table is data-driven only for the static part.
 
