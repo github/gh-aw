@@ -245,7 +245,7 @@ func TestWorkTUIRefreshKeepsCursorAndReportsErrors(t *testing.T) {
 	require.Len(t, m.rows, 5, "the refreshed forest shows the new Claim")
 	require.Equal(t, key, m.rows[m.cursor].key(), "refresh lost the cursor")
 	require.Contains(t, m.details.GetContent(), workQueueText(ids[1]))
-	require.Contains(t, m.details.GetContent(), "State: available")
+	require.Contains(t, m.details.GetContent(), "State: "+workQueueText("available"))
 
 	m = tuiLoad(t, m, workQueueLoaded{err: errors.New("permission denied\x1b[31m")})
 	require.Contains(t, m.status, "Error (view may be stale)")

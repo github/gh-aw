@@ -172,6 +172,21 @@ describe("parseDeepSeekLog", () => {
     expect(result.logEntries.some(event => event.type === "session.result")).toBe(false);
   });
 
+  it("ignores pre-configuration tier-selector logs and records the selected concrete model", () => {
+    const withSelectorLogs = [
+      "[deepseek-harness] model selector: engine=deepseek-harness role=main provider=copilot selected=gpt-6.2-sol endpoint=/responses effort=medium tier=standard",
+      "[deepseek-harness] inference routing: mode=awf-tier-selector model=gpt-6.2-sol effort=medium endpoint=/responses",
+      fixture.replace("model=claude-sonnet-4.5", "model=gpt-6.2-sol"),
+    ].join("\n");
+
+    const result = parseDeepSeekLog(withSelectorLogs);
+    expect(isDeepSeekLog(withSelectorLogs)).toBe(true);
+    expect(result.logEntries).toEqual([
+      { type: "session.init", data: { sourceEngine: "deepseek-harness", provider: "github", model: "gpt-6.2-sol" } },
+      { type: "assistant.message", data: { content: answer } },
+    ]);
+  });
+
   it("does not attribute an unframed Error line, provider warning, or a quoted stack to the engine", () => {
     const text = "The tool failed:\nError: tool build download forbidden\n    at tool.js:1\nTry another mirror.";
     const quoted = parseDeepSeekLog(fixture.replace(answer, text));

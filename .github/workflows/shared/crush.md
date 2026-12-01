@@ -136,6 +136,7 @@ engine:
       const { accessSync, closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } = require("fs");
       const { isAbsolute, join } = require("path");
       const { fetchAWFReflect, resolveProviderEndpointFromReflect, deriveBaseUrlFromModelsURL, inferWireApiForModel, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
+      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[crush-harness] ${message}\n`);
@@ -177,11 +178,12 @@ engine:
         if (!selectedModel || !selectedModel.includes("/")) {
           throw new Error("CRUSH_MODEL must use provider/model format");
         }
-        const model = selectedModel.slice(selectedModel.indexOf("/") + 1);
+        let model = selectedModel.slice(selectedModel.indexOf("/") + 1);
         const provider = process.env.GH_AW_LLM_PROVIDER;
         if (!provider) throw new Error("GH_AW_LLM_PROVIDER is required");
 
         let baseUrl = process.env.OPENAI_BASE_URL;
+        let tierSelection = null;
         if (process.env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) {
@@ -207,6 +209,21 @@ engine:
             // "api-proxy" hostname.
             baseUrl = deriveBaseUrlFromModelsURL(reflectedEndpoint.models_url);
           }
+          const selectionResult = await selectDeclarativeModelFromAWF({
+            engine: "crush",
+            configuredModel: selectedModel,
+            provider,
+            reflectData: result.reflectData,
+            logger: log,
+          });
+          if (selectionResult.status === "selected") {
+            if (selectionResult.selection.endpoint !== "/chat/completions") {
+              throw new Error(`Unsupported Crush tier-selector endpoint: ${selectionResult.selection.endpoint}`);
+            }
+            tierSelection = selectionResult;
+            model = selectionResult.selection.wire_model;
+            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+          }
         }
         if (!baseUrl) {
           throw new Error("Crush requires AWF endpoint discovery or OPENAI_BASE_URL");
@@ -217,10 +234,28 @@ engine:
         if (!workspace) throw new Error("GITHUB_WORKSPACE is required");
         const configPath = process.env.GH_AW_MCP_CONFIG || join(workspace, ".crush.json");
         const config = JSON.parse(readFileSync(configPath, "utf8"));
-        const providerType = provider === "anthropic"
-          ? "anthropic"
-          : inferWireApiForModel("openai", model) === "responses" ? "openai" : "openai-compat";
+        // Bound tier-selected launches to the selected /chat/completions endpoint via
+        // "openai-compat" (with id "awf-proxy", Crush never switches to /responses by model name).
+        const providerType = tierSelection
+          ? "openai-compat"
+          : provider === "anthropic"
+            ? "anthropic"
+            : inferWireApiForModel("openai", model) === "responses" ? "openai" : "openai-compat";
+        const selectedEffort = tierSelection ? tierSelection.mappedEffort : null;
         const apiKey = providerType === "anthropic" ? "$ANTHROPIC_API_KEY" : "$OPENAI_API_KEY";
+        const modelEntry = {
+          id: model,
+          name: model,
+          cost_per_1m_in: 0,
+          cost_per_1m_out: 0,
+          cost_per_1m_in_cached: 0,
+          cost_per_1m_out_cached: 0,
+          context_window: 200000,
+          default_max_tokens: 64000,
+          can_reason: Boolean(selectedEffort),
+          ...(selectedEffort ? { reasoning_levels: [selectedEffort], default_reasoning_effort: selectedEffort } : {}),
+          supports_attachments: false,
+        };
         config.providers = {
           ...(config.providers || {}),
           "awf-proxy": {
@@ -230,23 +265,16 @@ engine:
             type: providerType,
             api_key: apiKey,
             discover_models: false,
-            models: [{
-              id: model,
-              name: model,
-              cost_per_1m_in: 0,
-              cost_per_1m_out: 0,
-              cost_per_1m_in_cached: 0,
-              cost_per_1m_out_cached: 0,
-              context_window: 200000,
-              default_max_tokens: 64000,
-              can_reason: false,
-              supports_attachments: false,
-            }],
+            models: [modelEntry],
           },
         };
+        const largeModelConfig = { provider: "awf-proxy", model };
+        if (selectedEffort) {
+          largeModelConfig.reasoning_effort = selectedEffort;
+        }
         config.models = {
           ...(config.models || {}),
-          large: { provider: "awf-proxy", model },
+          large: largeModelConfig,
         };
         writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
         log(`configuration ready (provider type: ${providerType}; MCP servers: ${Object.keys(config.mcp || {}).length})`);
@@ -255,13 +283,20 @@ engine:
         if (!promptPath) throw new Error("GH_AW_PROMPT is required");
         const executable = resolveCommand(command);
         log(`resolved ${command} to ${executable}`);
+        const launchArgs = [...commandArgs, "--model", `awf-proxy/${model}`];
+        if (selectedEffort) {
+          launchArgs.push("--reasoning-effort", selectedEffort);
+        }
         const startedAt = Date.now();
         const promptFd = openSync(promptPath, "r");
         let result;
         try {
+          if (tierSelection) {
+            tierSelection.publish();
+          }
           log(`prompt loaded (${fstatSync(promptFd).size} bytes)`);
           log("starting Crush CLI");
-          result = spawnSync(executable, [...commandArgs, "--model", `awf-proxy/${model}`], {
+          result = spawnSync(executable, launchArgs, {
             cwd: workspace,
             env: process.env,
             stdio: [promptFd, "inherit", "inherit"],
@@ -359,11 +394,25 @@ script to provision the native binary, so lifecycle scripts remain enabled
 only for the pinned installation.
 
 The harness discovers the selected provider's endpoint through AWF reflection
-and retains its API path prefix. GPT-5 and newer models use Crush's native
-OpenAI Responses provider; other non-Anthropic models retain Chat Completions.
-Anthropic uses its native Messages provider. Credential references remain
-environment-variable expressions in the private config, not literal API keys.
-Copilot inference uses the workflow's `copilot-requests: write` permission.
+and retains its API path prefix. For concrete pins, GPT-5 and newer models use
+Crush's native OpenAI Responses provider; other non-Anthropic models retain
+Chat Completions, and Anthropic uses its native Messages provider. On GitHub
+Copilot inside AWF v0.29.22+ with the model catalogue enabled, an unshadowed
+automatic model such as `copilot/auto` (or `copilot/auto?effort=...`) uses the
+shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`) narrowed
+to `/chat/completions` (`type: "openai-compat"` with provider ID `awf-proxy`),
+so Crush always uses the selected endpoint even when the same model ID also
+appears on `/responses` and forwards any selected reasoning effort (or omits it
+when unset). Crush 0.98.1's `openai` provider gates `/responses` and reasoning
+effort on hardcoded model-name checks (silently dropping `reasoning.effort` on
+`gpt-6*` models), and its `anthropic` provider supports only `low` through
+`max` paired with adaptive thinking, so tier selection stays narrowed to
+`/chat/completions`. Selection provenance is recorded in `usage/aw_session.jsonl`.
+Concrete pins, shadowed `models.auto` aliases, non-Copilot providers,
+`engine.model-catalog: false`, and older AWF proxies without `/select-model`
+keep their existing behavior. Credential references remain environment-variable
+expressions in the private config, not literal API keys. Copilot inference uses
+the workflow's `copilot-requests: write` permission.
 
 JSON configuration and native HTTP/stdio MCP remain supported. CLI-mounted
 servers are excluded from the native MCP config. `run --quiet` emits plain
