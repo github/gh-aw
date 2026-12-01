@@ -5,10 +5,13 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -154,6 +157,9 @@ func gooseReleaseDownloadCommand(t *testing.T, dir, harness string) *exec.Cmd {
 	t.Helper()
 	harnessPath := filepath.Join(dir, "goose_harness.cjs")
 	require.NoError(t, os.WriteFile(harnessPath, []byte(harness), 0o600))
+	actionsDir, err := filepath.Abs("../../actions/setup/js")
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(dir, "awf_model_routing.cjs")))
 	reflect := `exports.fetchAWFReflect = async () => { throw new Error("unexpected endpoint discovery"); };`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflect), 0o600))
 	// Intercept the process boundary, retaining the real harness checksum and cleanup.
@@ -220,26 +226,29 @@ func TestGooseMCPAdapterUsesContainerGateway(t *testing.T) {
 	}
 }
 
-func TestGooseHarnessCLIContract(t *testing.T) {
+func setupGooseHarness(t *testing.T, dir, mcpConfig string, reflectResult map[string]any) (run func(extra ...string) ([]byte, error), prompt, outputPath string) {
+	t.Helper()
 	def := loadGooseSample(t)
-	dir := t.TempDir()
 	harness := filepath.Join(dir, "goose_harness.cjs")
 	require.NoError(t, os.WriteFile(harness, []byte(def.Behaviors.HarnessScript), 0o600))
-	reflect := `exports.fetchAWFReflect = async () => ({ok: true, reflectData: {}});
-exports.resolveOpenAICompatibleEndpointFromReflect = () => ({provider: "github", host: "http://test-proxy:10002", basePath: "chat/completions"});`
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflect), 0o600))
-	prompt := filepath.Join(dir, "prompt.txt")
+	actionsDir, err := filepath.Abs("../../actions/setup/js")
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(dir, "awf_model_routing.cjs")))
+	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
+	require.NoError(t, err)
+	reflectJSON, err := json.Marshal(reflectResult)
+	require.NoError(t, err)
+	reflectSource := "module.exports = { ...require(" + string(reflectPath) + "), fetchAWFReflect: async () => (" + string(reflectJSON) + ") };"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflectSource), 0o600))
+	prompt = filepath.Join(dir, "prompt.txt")
 	require.NoError(t, os.WriteFile(prompt, []byte("test prompt"), 0o600))
 	config := filepath.Join(dir, "mcp.json")
-	require.NoError(t, os.WriteFile(config, []byte(`{"mcpServers":{
-		"github":{"url":"http://awmg-mcpg:8080/mcp/github","headers":{"Authorization":"Bearer test-only"},"tools":["pull_request_read"]},
-		"probe":{"url":"http://awmg-mcpg:8080/mcp/probe","tools":["echo"]},
-		"local":{"command":"node","args":["a b","quote'","$(not-a-command)"],"env":{"TEST":"a b"}}
-	}}`), 0o600))
+	require.NoError(t, os.WriteFile(config, []byte(mcpConfig), 0o600))
+	outputPath = filepath.Join(dir, "output.json")
 	binary := filepath.Join(dir, "test-goose")
 	fixture := `#!/usr/bin/env node
 const fs = require("fs");
-if (process.argv.includes("--version")) { console.log("1.54.0"); process.exit(0); }
+if (process.argv.includes("--version")) { console.log("` + def.Version + `"); process.exit(0); }
 const configPath = process.env.GOOSE_ADDITIONAL_CONFIG_FILES;
 fs.writeFileSync(process.env.TEST_OUTPUT, JSON.stringify({
 	args: process.argv.slice(2),
@@ -249,22 +258,47 @@ fs.writeFileSync(process.env.TEST_OUTPUT, JSON.stringify({
 	basePath: process.env.OPENAI_BASE_PATH,
 	root: process.env.GOOSE_PATH_ROOT,
 	keyring: process.env.GOOSE_DISABLE_KEYRING,
+	env: process.env,
 	config: JSON.parse(fs.readFileSync(configPath, "utf8")),
 	mode: fs.statSync(configPath).mode & 0o777
 }));
 process.exit(Number(process.env.TEST_EXIT || 0));
 `
 	require.NoError(t, os.WriteFile(binary, []byte(fixture), 0o700))
-	outputPath := filepath.Join(dir, "output.json")
-	run := func(extra ...string) ([]byte, error) {
+	run = func(extra ...string) ([]byte, error) {
 		cmd := exec.Command("node", harness, binary)
-		cmd.Env = append(os.Environ(), "GH_AW_ENGINE_VERSION="+def.Version,
-			"GH_AW_MCP_CONFIG="+config, "GH_AW_PROMPT="+prompt,
-			"GOOSE_MODEL=copilot/org/model", "GH_AW_MAX_TURNS=30",
-			"AWF_REFLECT_ENABLED=1", "GH_AW_LLM_PROVIDER=github",
-			"TEST_OUTPUT="+outputPath)
+		cmd.Env = append(os.Environ(),
+			"GH_AW_ENGINE_VERSION="+def.Version,
+			"GH_AW_MCP_CONFIG="+config,
+			"GH_AW_PROMPT="+prompt,
+			"GH_AW_TMP_DIR="+dir,
+			"AWF_REFLECT_ENABLED=1",
+			"GH_AW_LLM_PROVIDER=github",
+			"TEST_OUTPUT="+outputPath,
+		)
 		cmd.Env = append(cmd.Env, extra...)
 		return cmd.CombinedOutput()
+	}
+	return run, prompt, outputPath
+}
+
+func TestGooseHarnessCLIContract(t *testing.T) {
+	dir := t.TempDir()
+	mcpConfig := `{"mcpServers":{
+		"github":{"url":"http://awmg-mcpg:8080/mcp/github","headers":{"Authorization":"Bearer test-only"},"tools":["pull_request_read"]},
+		"probe":{"url":"http://awmg-mcpg:8080/mcp/probe","tools":["echo"]},
+		"local":{"command":"node","args":["a b","quote'","$(not-a-command)"],"env":{"TEST":"a b"}}
+	}}`
+	baseRun, prompt, outputPath := setupGooseHarness(t, dir, mcpConfig, map[string]any{
+		"ok": true,
+		"reflectData": map[string]any{
+			"endpoints": []any{
+				map[string]any{"provider": "copilot", "configured": true, "models_url": "http://test-proxy:10002/models"},
+			},
+		},
+	})
+	run := func(extra ...string) ([]byte, error) {
+		return baseRun(append([]string{"GOOSE_MODEL=copilot/org/model", "GH_AW_MAX_TURNS=30"}, extra...)...)
 	}
 	t.Run("headless invocation", func(t *testing.T) {
 		output, err := run()
@@ -388,4 +422,274 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 		})
 	}
 	assert.Equal(t, "1.53.0", data.EngineConfig.Version)
+}
+
+func TestGooseHarnessTierSelector(t *testing.T) {
+	t.Run("selects compatible Chat Completions model over Responses-only model and records aw_session.jsonl", func(t *testing.T) {
+		var receivedReq map[string]any
+		var receivedMethod, receivedPath string
+		var decodeErr error
+		var callCount atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			callCount.Add(1)
+			receivedMethod = r.Method
+			receivedPath = r.URL.Path
+			decodeErr = json.NewDecoder(r.Body).Decode(&receivedReq)
+			endpoints, _ := receivedReq["endpoints"].([]any)
+			// Simulate AWF skipping an ineligible Responses-only first candidate (gpt-6.2-sol)
+			// and selecting the highest compatible /chat/completions model with effort omitted.
+			w.Header().Set("Content-Type", "application/json")
+			for _, ep := range endpoints {
+				if ep == "/chat/completions" {
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"status":           "selected",
+						"provider":         "copilot",
+						"wire_model":       "claude-sonnet-5.5",
+						"endpoint":         "/chat/completions",
+						"effort":           nil,
+						"tier":             "standard",
+						"selection_source": "tier_fallback",
+					})
+					return
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "no_eligible_candidate", "provider": "copilot"})
+		}))
+		defer srv.Close()
+
+		dir := t.TempDir()
+		run, _, outputPath := setupGooseHarness(t, dir, `{"mcpServers":{}}`, map[string]any{
+			"ok": true,
+			"reflectData": map[string]any{
+				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"endpoints": []any{
+					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://test-proxy:10002/models"},
+				},
+			},
+		})
+		output, err := run(
+			"GOOSE_MODEL=copilot/auto",
+			"GOOSE_THINKING_EFFORT=high",
+			"CLAUDE_THINKING_TYPE=adaptive",
+			"CLAUDE_THINKING_ENABLED=1",
+			"GEMINI3_THINKING_LEVEL=high",
+		)
+		require.NoError(t, err, "%s", output)
+		require.Equal(t, int32(1), callCount.Load())
+		require.Equal(t, http.MethodPost, receivedMethod)
+		require.Equal(t, "/select-model", receivedPath)
+		require.NoError(t, decodeErr)
+		assert.Equal(t, "copilot", receivedReq["provider"])
+		assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
+		assert.Equal(t, []any{}, receivedReq["supported_efforts"])
+
+		content, err := os.ReadFile(outputPath)
+		require.NoError(t, err)
+		var result struct {
+			Model    string            `json:"model"`
+			Provider string            `json:"provider"`
+			Host     string            `json:"host"`
+			BasePath string            `json:"basePath"`
+			Env      map[string]string `json:"env"`
+		}
+		require.NoError(t, json.Unmarshal(content, &result))
+		assert.Equal(t, "claude-sonnet-5.5", result.Model)
+		assert.Equal(t, "openai", result.Provider)
+		assert.Equal(t, "http://test-proxy:10002", result.Host)
+		assert.Equal(t, "chat/completions", result.BasePath)
+		for _, key := range []string{"GOOSE_THINKING_EFFORT", "CLAUDE_THINKING_TYPE", "CLAUDE_THINKING_ENABLED", "GEMINI3_THINKING_LEVEL"} {
+			assert.NotContains(t, result.Env, key, "tier-selected Goose runs must clear %s", key)
+		}
+
+		records := collectUnifiedSessionModelResolution(t, dir, "goose")
+		require.Len(t, records, 1)
+		assert.Equal(t, map[string]any{
+			"engine":           "goose",
+			"role":             "main",
+			"configured_model": "copilot/auto",
+			"resolved_model":   "claude-sonnet-5.5",
+			"provider":         "copilot",
+			"status":           "resolved",
+			"cause":            nil,
+			"effort":           nil,
+			"tier":             "standard",
+			"selection_source": "tier_fallback",
+		}, records[0])
+	})
+
+	t.Run("fails closed without launching on empty eligible pool, unsupported endpoint, non-null effort, or effort override", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			model     string
+			response  map[string]any
+			wantCause string
+		}{
+			{
+				name:      "empty eligible pool",
+				model:     "copilot/auto",
+				response:  map[string]any{"status": "no_eligible_candidate", "provider": "copilot"},
+				wantCause: "no_eligible_candidate",
+			},
+			{
+				name:  "out-of-constraint endpoint",
+				model: "copilot/auto",
+				response: map[string]any{
+					"status":           "selected",
+					"provider":         "copilot",
+					"wire_model":       "gpt-6.2-sol",
+					"endpoint":         "/responses",
+					"effort":           nil,
+					"tier":             "standard",
+					"selection_source": "tier_fallback",
+				},
+				wantCause: "unsupported_endpoint",
+			},
+			{
+				name:  "unexpected non-null effort",
+				model: "copilot/auto",
+				response: map[string]any{
+					"status":           "selected",
+					"provider":         "copilot",
+					"wire_model":       "gpt-5.4",
+					"endpoint":         "/chat/completions",
+					"effort":           "medium",
+					"tier":             "standard",
+					"selection_source": "tier_fallback",
+				},
+				wantCause: "no_eligible_candidate",
+			},
+			{
+				name:      "explicit effort override rejected",
+				model:     "copilot/auto?effort=high",
+				response:  map[string]any{"status": "no_eligible_candidate", "provider": "copilot"},
+				wantCause: "no_eligible_candidate",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(tc.response)
+				}))
+				defer srv.Close()
+
+				dir := t.TempDir()
+				run, _, outputPath := setupGooseHarness(t, dir, `{"mcpServers":{}}`, map[string]any{
+					"ok": true,
+					"reflectData": map[string]any{
+						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"endpoints": []any{
+							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://test-proxy:10002/models"},
+						},
+					},
+				})
+				output, err := run("GOOSE_MODEL=" + tc.model)
+				require.Error(t, err, "expected failure for %s", tc.name)
+				assert.NotEmpty(t, string(output))
+				_, statErr := os.Stat(outputPath)
+				assert.True(t, os.IsNotExist(statErr), "Goose CLI must not be spawned on selector failure")
+
+				records := collectUnifiedSessionModelResolution(t, dir, "goose")
+				require.Len(t, records, 1)
+				assert.Equal(t, "goose", records[0]["engine"])
+				assert.Equal(t, "failed", records[0]["status"])
+				assert.Equal(t, tc.wantCause, records[0]["cause"])
+				assert.Nil(t, records[0]["resolved_model"])
+			})
+		}
+	})
+
+	t.Run("bypasses selector for explicit pin, older AWF, disabled catalog, shadowed auto, and non-Copilot provider", func(t *testing.T) {
+		var callCount atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			callCount.Add(1)
+			http.Error(w, "selector should not be called", http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+
+		for _, tc := range []struct {
+			name        string
+			provider    string
+			epProvider  string
+			modelsURL   string
+			model       string
+			hasSelector bool
+			extraEnv    []string
+			wantModel   string
+			wantBase    string
+		}{
+			{
+				name: "explicit pin", provider: "github", epProvider: "copilot",
+				modelsURL: "http://test-proxy:10002/models", model: "copilot/claude-haiku-5.5",
+				hasSelector: true, wantModel: "claude-haiku-5.5", wantBase: "chat/completions",
+			},
+			{
+				name: "older AWF without model_selector", provider: "github", epProvider: "copilot",
+				modelsURL: "http://test-proxy:10002/models", model: "copilot/auto",
+				hasSelector: false, wantModel: "auto", wantBase: "chat/completions",
+			},
+			{
+				name: "disabled model catalog", provider: "github", epProvider: "copilot",
+				modelsURL: "http://test-proxy:10002/models", model: "copilot/auto",
+				hasSelector: true, extraEnv: []string{"GH_AW_MODEL_CATALOG=false"}, wantModel: "auto", wantBase: "chat/completions",
+			},
+			{
+				name: "shadowed models.auto", provider: "github", epProvider: "copilot",
+				modelsURL: "http://test-proxy:10002/models", model: "copilot/auto",
+				hasSelector: true, extraEnv: []string{`GH_AW_MODEL_ALIASES={"auto":["copilot/claude-haiku-5.5"]}`}, wantModel: "auto", wantBase: "chat/completions",
+			},
+			{
+				name: "non-Copilot openai provider", provider: "openai", epProvider: "openai",
+				modelsURL: "http://test-proxy:10003/v1/models", model: "openai/auto",
+				hasSelector: true, wantModel: "auto", wantBase: "v1/chat/completions",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				reflectData := map[string]any{
+					"endpoints": []any{
+						map[string]any{"provider": tc.epProvider, "configured": true, "models_url": tc.modelsURL},
+					},
+				}
+				if tc.hasSelector {
+					reflectData["model_selector"] = map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"}
+				}
+				run, _, outputPath := setupGooseHarness(t, dir, `{"mcpServers":{}}`, map[string]any{
+					"ok":          true,
+					"reflectData": reflectData,
+				})
+				output, err := run(append([]string{"GH_AW_LLM_PROVIDER=" + tc.provider, "GOOSE_MODEL=" + tc.model}, tc.extraEnv...)...)
+				require.NoError(t, err, "%s", output)
+				content, err := os.ReadFile(outputPath)
+				require.NoError(t, err)
+				var result struct {
+					Model    string `json:"model"`
+					BasePath string `json:"basePath"`
+				}
+				require.NoError(t, json.Unmarshal(content, &result))
+				assert.Equal(t, tc.wantModel, result.Model)
+				assert.Equal(t, tc.wantBase, result.BasePath)
+			})
+		}
+		assert.Equal(t, int32(0), callCount.Load())
+	})
+}
+
+func TestGooseTierSelectorWorkflowCompilation(t *testing.T) {
+	source, err := os.ReadFile("../../.github/workflows/shared/goose.md")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "goose.md"), source, 0o600))
+	workflow := "---\non: workflow_dispatch\npermissions:\n  contents: read\n  copilot-requests: write\n" +
+		"engine:\n  id: goose\nmodel: copilot/auto\nmax-ai-credits: 5\nimports: [goose.md]\n---\nRun the test.\n"
+	path := filepath.Join(dir, "test.md")
+	require.NoError(t, os.WriteFile(path, []byte(workflow), 0o600))
+	compiler := NewCompiler()
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
+	require.NoError(t, err)
+	compiled := string(lock)
+	assert.Contains(t, compiled, "selectDeclarativeModelFromAWF")
+	assert.Contains(t, compiled, "GOOSE_MODEL: copilot/auto")
+	assert.Contains(t, compiled, "/tmp/gh-aw/agent/model-resolution.json")
+	assert.NotContains(t, compiled, "GH_AW_MODEL_ROUTING")
 }

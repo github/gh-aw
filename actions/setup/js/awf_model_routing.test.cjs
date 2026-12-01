@@ -839,6 +839,14 @@ describe("AWF POST /select-model tier selector core", () => {
       });
       expect(unsupported).toEqual({ status: "unsupported_provider", provider: "copilot" });
       expect(fs.existsSync(recordPath)).toBe(false);
+
+      // Goose opts into /chat/completions on Copilot with effort omission only (supported_efforts: []).
+      expect(getAWFModelRoutingPolicy("goose")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        supportedEfforts: [],
+        selectorProviders: ["copilot"],
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

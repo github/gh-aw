@@ -486,17 +486,20 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 
 	require.Nil(t, modelRoutingEngineEndpointsForWorkflow("custom", nil))
 	require.True(t, engineUsesDeclarativeTierSelector("aider"))
+	require.True(t, engineUsesDeclarativeTierSelector("goose"))
 	for _, nonDeclarative := range []string{"copilot", "claude", "codex", "pi", "opencode", "custom"} {
 		require.False(t, engineUsesDeclarativeTierSelector(nonDeclarative), "engine %q must not opt into declarative tier selector", nonDeclarative)
 	}
-	// Opting Aider into the non-routed tier selector must not enable router classification.
-	aiderRouted := routedPolicyWorkflowData("aider", "", nil, nil, nil)
-	require.ErrorContains(t, validateModelRouting(aiderRouted, "aider"), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
-	aiderDefault := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "aider", LLMProvider: LLMProviderGitHub},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	// Opting Aider or Goose into the non-routed tier selector must not enable router classification.
+	for _, declarativeEngine := range []string{"aider", "goose"} {
+		routed := routedPolicyWorkflowData(declarativeEngine, "", nil, nil, nil)
+		require.ErrorContains(t, validateModelRouting(routed, declarativeEngine), "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines")
+		defaultData := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: declarativeEngine, LLMProvider: LLMProviderGitHub},
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+		require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(defaultData))
 	}
-	require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(aiderDefault))
 }
 
 func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
