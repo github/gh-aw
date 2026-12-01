@@ -878,6 +878,14 @@ describe("AWF POST /select-model tier selector core", () => {
         supportedEfforts: [],
         selectorProviders: ["copilot"],
       });
+
+      // DeepSeek Harness opts into Copilot with all three llm-pi-ai endpoints and excludes "none" effort.
+      expect(getAWFModelRoutingPolicy("deepseek-harness")).toMatchObject({
+        endpoints: ["/v1/messages", "/responses", "/chat/completions"],
+        allowEndpointOverride: false,
+        supportedEfforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
+        selectorProviders: ["copilot"],
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

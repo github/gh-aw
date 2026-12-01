@@ -128,6 +128,11 @@
       "version": "v10.3.3",
       "sha": "68559e99cc807c1eb7e9238fd43a15bba460eec2"
     },
+    "astral-sh/setup-uv@v10.4.0": {
+      "repo": "astral-sh/setup-uv",
+      "version": "v10.4.0",
+      "sha": "1db35dd8eee11c5894872e0b383ae6c406cf738d"
+    },
     "denoland/setup-deno@v2.0.5": {
       "repo": "denoland/setup-deno",
       "version": "v2.0.5",
@@ -163,6 +168,11 @@
       "version": "v4.39.3",
       "sha": "33d7b85da1a04171e211befe2c739303b9a4c066"
     },
+    "github/codeql-action/upload-sarif@v4.39.5": {
+      "repo": "github/codeql-action/upload-sarif",
+      "version": "v4.39.5",
+      "sha": "915412ff23e8b7659517e607487dbeae018f2934"
+    },
     "github/stale-repos@v9.1.1": {
       "repo": "github/stale-repos",
       "version": "v9.1.1",
@@ -182,6 +192,11 @@
       "repo": "ruby/setup-ruby",
       "version": "v1.342.0",
       "sha": "f9c4492e86def3e644ab32a0ef185eda5b0c20d0"
+    },
+    "ruby/setup-ruby@v1.344.0": {
+      "repo": "ruby/setup-ruby",
+      "version": "v1.344.0",
+      "sha": "78c62f2208e480ce3d5ae4dfd9b9e181acf48b63"
     },
     "safedep/pmg@v1": {
       "repo": "safedep/pmg",
