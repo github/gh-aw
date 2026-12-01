@@ -380,6 +380,8 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 		{name: "custom target", model: "router", engineFields: "  api-target: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom target via engine env", model: "router", engineFields: "  env:\n    COPILOT_API_TARGET: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom target via workflow env", model: "router", workflowFields: "env:\n  COPILOT_API_TARGET: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
+		{name: "custom base path via workflow env", model: "router", workflowFields: "env:\n  COPILOT_API_BASE_PATH: /custom\n", wantError: "does not support custom Copilot inference targets"},
+		{name: "custom target via AWF flag", model: "router", workflowFields: "strict: false\nsandbox:\n  agent:\n    args: [--copilot-api-target=custom.example.com]\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom provider URL via workflow env", model: "router", workflowFields: "env:\n  COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom provider URL via sandbox env", model: "router", workflowFields: "strict: false\nsandbox:\n  agent:\n    id: awf\n    env:\n      COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "disabled catalogue", model: "router", engineFields: "  model-catalog: false\n", wantError: "requires the live model catalogue"},
