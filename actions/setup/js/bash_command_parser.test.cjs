@@ -170,6 +170,71 @@ describe("splitOnPipelineOperators", () => {
   });
 });
 
+describe("splitOnPipelineOperators in restricted mode", () => {
+  describe.each([
+    ["AND", " && "],
+    ["OR", " || "],
+    ["pipe", " | "],
+    ["stderr pipe", " |& "],
+    ["background", " & "],
+    ["semicolon", "; "],
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+  ])("across a %s separator", (_name, separator) => {
+    it.each(["fixture '$() << <() ; | # `'", 'fixture "\\$() << <() ; | # \\`"', String.raw`fixture \$\(\) \<\< \# \|`, "fixture ${OUTER:-${INNER:-x|y#z}}", "fixture <<< '$() <<'"])(
+      "preserves literal syntax in %j without swallowing adjacent stages",
+      middle => {
+        const expected = ["before", middle, "after"];
+        expect(splitOnPipelineOperators(expected.join(separator), true)).toEqual(expected);
+      }
+    );
+
+    it.each(["fixture $()", "VALUE=$() fixture", 'fixture "${VALUE:-$()}"', "fixture ${VALUE:-${FALLBACK:-$()}}", "fixture $\\\n\\\n()", "fixture $((1 + 1))"])("rejects the entire script for unsupported expansion syntax in %j", middle => {
+      expect(splitOnPipelineOperators(["before", middle, "after"].join(separator), true)).toEqual([]);
+    });
+  });
+
+  it.each(["fixture $()", "VALUE=$() fixture", "fixture ${VALUE:-$()}", "fixture $((1 + 1))"])("keeps token extraction distinct from restricted parsing for %j", segment => {
+    expect(splitOnPipelineOperators(segment)).toEqual([segment]);
+    expect(extractCommandNamesFromPipeline(segment)).toEqual(["fixture"]);
+    expect(splitOnPipelineOperators(segment, true)).toEqual([]);
+  });
+
+  it.each(["\n", "\r\n"])("ignores unsupported syntax in comments but resumes scanning at %j", newline => {
+    const comment = "# $() << ' \" ` ; |& \\";
+    const prefix = ["before", `fixture literal ${comment}`];
+    expect(splitOnPipelineOperators([...prefix, "after"].join(newline), true)).toEqual(["before", "fixture literal", "after"]);
+    expect(splitOnPipelineOperators([...prefix, "after $()"].join(newline), true)).toEqual([]);
+  });
+
+  it.each(["<<", "<<-", "<\\\n<", "<\\\n\\\n<-"])("rejects here-document operator %j, including with a literal delimiter", operator => {
+    expect(splitOnPipelineOperators(`before\nfixture ${operator}'LABEL'\nliteral\nLABEL\nafter`, true)).toEqual([]);
+  });
+
+  it.each(["<<<", "<<\\\n<", "<\\\n<\\\n<"])("preserves here-string operator %j and checks its operand", operator => {
+    expect(splitOnPipelineOperators(`fixture ${operator} '$()' && after`, true)).toEqual(["fixture <<< '$()'", "after"]);
+    expect(splitOnPipelineOperators(`fixture ${operator} $() && after`, true)).toEqual([]);
+  });
+
+  it.each(["fixture 'unclosed", 'fixture "unclosed', "fixture ${OUTER:-${INNER:-unclosed}", 'fixture "${VALUE:-"ambiguous"}"', "fixture $'unsupported'", "fixture <()", "fixture >()", "fixture @(unsupported)"])(
+    "does not return partial results when a later segment is unparseable: %j",
+    segment => {
+      const script = `before && middle | ${segment}`;
+      expect(splitOnPipelineOperators(script, true)).toEqual([]);
+      expect(extractCommandNamesFromPipeline(script)).toEqual([]);
+    }
+  );
+
+  it("distinguishes deeply nested parameter defaults from unsupported expansions", () => {
+    const depth = 128;
+    const prefix = `fixture \${OUTER:-${"${VALUE:-".repeat(depth)}`;
+    const suffix = "}".repeat(depth + 1);
+    const literal = `${prefix}'$() | # <<'${suffix}`;
+    expect(splitOnPipelineOperators(`${literal} && after`, true)).toEqual([literal, "after"]);
+    expect(splitOnPipelineOperators(`before && ${prefix}$()${suffix}`, true)).toEqual([]);
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // extractCommandName
 // ─────────────────────────────────────────────────────────────────────────────
