@@ -198,7 +198,7 @@ func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, 
 		Mode:      defaultModelRoutingMode,
 		requested: "router",
 	}
-	if reason := autoModelRoutingValidationFailure(c, data); reason != "" {
+	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
 		data.Model = prevModel
 		data.EngineConfig.ModelRouting = nil
 		data.EngineConfig.LLMProvider = prevProvider
@@ -236,27 +236,6 @@ func autoModelRoutingStage1Ineligibility(data *WorkflowData, authored string) st
 		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
 	return autoModelThreatDetectionProviderChange(data, authored)
-}
-
-// autoModelRoutingValidationFailure runs the same explicit-routing validators
-// as defaultModelRoutingValidationFailure, returning a concise, timestamp-free
-// single-line reason suitable for deterministic compiler warnings.
-func autoModelRoutingValidationFailure(c *Compiler, data *WorkflowData) string {
-	engineID := data.EngineConfig.ID
-	for _, err := range []error{
-		validateModelRouting(data, engineID),
-		validateSandboxAgentImages(data),
-		c.validatePiEngineConfig(data),
-		validateEngineFallbackModels(data),
-	} {
-		if err != nil {
-			return conciseValidationReason(err)
-		}
-	}
-	if warnings := modelRoutingCompileWarnings(data); len(warnings) > 0 {
-		return strings.Join(warnings, "; ")
-	}
-	return ""
 }
 
 func conciseValidationReason(err error) string {

@@ -3,7 +3,16 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, normalizeReflectProviderName } = require("./awf_reflect.cjs");
-const { canonicalModelProvider, globMatch, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const {
+  canonicalModelProvider,
+  globMatch,
+  hasAuthoredDefaultAlias,
+  isModelCatalogDisabled,
+  loadBuiltinModelAliases,
+  ModelAliasResolutionError,
+  recordModelResolution,
+  splitModelIdentifier,
+} = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
 
@@ -464,15 +473,6 @@ function hasAWFModelRecovery(reflectData, provider, awfConfig = null) {
     return Boolean(effective && (effective.enabled === true || effective.suppression_reason === "explicit_fallback_chain"));
   }
   return false;
-}
-
-/**
- * Whether the alias map contains a non-empty authored default ("") alias.
- * @param {Record<string, string[]>|null|undefined} aliasMap
- * @returns {boolean}
- */
-function hasAuthoredDefaultAlias(aliasMap) {
-  return Boolean(aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, "") && Array.isArray(aliasMap[""]) && aliasMap[""].length > 0);
 }
 
 /**

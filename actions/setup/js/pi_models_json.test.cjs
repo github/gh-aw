@@ -1683,6 +1683,166 @@ describe("pi_models_json.cjs", () => {
       expect(fs.existsSync(staleSelection)).toBe(false);
     });
 
+    it("refreshes /reflect once for an authored models[''] default alias and records resolved or failed causes", async () => {
+      const modelFile = path.join(tmpDir, "pi-model");
+      const resolutionFile = path.join(tmpDir, "agent", "model-resolution.json");
+      const configureDefault = aliases => {
+        delete process.env.GH_AW_PI_MODEL;
+        delete process.env.GH_AW_PI_MODEL_ID;
+        process.env.GH_AW_PI_MODEL_FILE = modelFile;
+        process.env.GH_AW_PI_MODEL_ALIASES = JSON.stringify(aliases);
+        process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+        process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+        process.env.GH_AW_LLM_PROVIDER = "github";
+        process.env.PI_CODING_AGENT_DIR = tmpDir;
+        process.env.AWF_REFLECT_ENABLED = "1";
+        process.env.GH_AW_TMP_DIR = tmpDir;
+        delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+      };
+
+      configureDefault({ "": ["sonnet", "gpt-5"] });
+      const fetchReflect = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false })
+        .mockResolvedValueOnce({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.4"] }],
+          },
+        });
+      await piModelsJson.main({ loadSDK, fetchReflect });
+      expect(fetchReflect).toHaveBeenCalledTimes(2);
+      expect(fs.readFileSync(modelFile, "utf8")).toBe("gpt-5.4");
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: "gpt-5.4", provider: "copilot", status: "resolved", cause: null }]);
+
+      await expect(
+        piModelsJson.main({
+          loadSDK,
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["claude-haiku-4.5"] }],
+            },
+          }),
+        })
+      ).rejects.toMatchObject({ reason: "model_unavailable" });
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" }]);
+
+      await expect(piModelsJson.main({ loadSDK, fetchReflect: async () => ({ ok: false }) })).rejects.toMatchObject({ reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "catalog_unavailable" }]);
+
+      // A whitespace-only GH_AW_PI_MODEL must not silently activate models[""].
+      process.env.GH_AW_PI_MODEL = "   ";
+      await expect(
+        piModelsJson.main({
+          loadSDK,
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-5.4"] }],
+            },
+          }),
+        })
+      ).rejects.toMatchObject({ reason: "model_unavailable" });
+    });
+
+    it("hands a single unlisted concrete default pin to AWF recovery when active and fails closed otherwise", async () => {
+      const modelFile = path.join(tmpDir, "pi-model");
+      const resolutionFile = path.join(tmpDir, "agent", "model-resolution.json");
+      delete process.env.GH_AW_PI_MODEL;
+      delete process.env.GH_AW_PI_MODEL_ID;
+      process.env.GH_AW_PI_MODEL_FILE = modelFile;
+      process.env.GH_AW_PI_MODEL_ALIASES = JSON.stringify({ "": ["copilot/retired-model"] });
+      process.env.GH_AW_PI_CONFIG = JSON.stringify({ model: { api: "openai-completions" } });
+      process.env.GH_AW_PI_GATEWAY_SECRET_ENV = "COPILOT_GITHUB_TOKEN";
+      process.env.GH_AW_PI_GATEWAY_FALLBACK_PORT = "10002";
+      process.env.GH_AW_LLM_PROVIDER = "github";
+      process.env.PI_CODING_AGENT_DIR = tmpDir;
+      process.env.AWF_REFLECT_ENABLED = "1";
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      delete process.env.GH_AW_PI_MODELS_JSON_PATH;
+
+      stderrOutput = [];
+      await piModelsJson.main({
+        loadSDK,
+        fetchReflect: async () => ({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-4o"] }],
+            model_fallback_effective: { copilot: { enabled: true, suppressed: false } },
+          },
+        }),
+      });
+      expect(fs.readFileSync(modelFile, "utf8")).toBe("retired-model");
+      expect(stderrOutput.join("")).not.toContain("The requested model is not supported");
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: "retired-model", provider: "copilot", status: "resolved", cause: null }]);
+
+      // When initial /reflect fails and refresh returns a complete catalog without recovery, fail closed.
+      const refreshWithoutRecovery = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false })
+        .mockResolvedValueOnce({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-4o"] }],
+            model_fallback_effective: { copilot: { enabled: false, suppressed: false } },
+          },
+        });
+      await expect(piModelsJson.main({ loadSDK, fetchReflect: refreshWithoutRecovery })).rejects.toMatchObject({ reason: "model_unavailable" });
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" }]);
+
+      // When initial /reflect has a complete inventory without recovery and retry loses the inventory, keep the first snapshot and fail closed.
+      const retryLosesInventory = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-4o"] }],
+            model_fallback_effective: { copilot: { enabled: false, suppressed: false } },
+          },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: null }],
+          },
+        });
+      await expect(piModelsJson.main({ loadSDK, fetchReflect: retryLosesInventory })).rejects.toMatchObject({ reason: "model_unavailable" });
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" }]);
+
+      // When initial /reflect is complete without recovery and retry becomes incomplete with a non-empty inventory, keep the complete snapshot and fail closed.
+      const retryLosesCompleteness = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: true,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-4o"] }],
+            model_fallback_effective: { copilot: { enabled: false, suppressed: false } },
+          },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          reflectData: {
+            models_fetch_complete: false,
+            endpoints: [{ provider: "copilot", configured: true, port: 10002, models: ["gpt-4o"] }],
+          },
+        });
+      await expect(piModelsJson.main({ loadSDK, fetchReflect: retryLosesCompleteness })).rejects.toMatchObject({ reason: "model_unavailable" });
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" }]);
+
+      // Without any catalog after refresh, fail with catalog_unavailable (no recovery handoff).
+      await expect(piModelsJson.main({ loadSDK, fetchReflect: async () => ({ ok: false }) })).rejects.toMatchObject({ reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(resolutionFile, "utf8"))).toEqual([{ engine: "pi", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "catalog_unavailable" }]);
+    });
+
     describe("automatic Pi sub-agents", () => {
       const { subagentArgs } = require("./pi_subagent_extension.cjs");
       const { collectUnifiedSession, writeUnifiedSession } = require("./unified_session.cjs");

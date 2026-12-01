@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -18,7 +17,7 @@ func piConfiguredModelEndpoint(data *WorkflowData) string {
 			API string `json:"api"`
 		} `json:"model"`
 	}
-	if err := json.Unmarshal([]byte(data.EngineConfig.Config), &parsed); err != nil {
+	if err := decodeModelRoutingJSONDocument(data.EngineConfig.Config, &parsed); err != nil {
 		return ""
 	}
 	switch strings.TrimSpace(parsed.Model.API) {
@@ -79,32 +78,53 @@ func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *Work
 	}
 }
 
+type apiProxyFeatureCheck uint8
+
+const (
+	// apiProxyCheckOptionalImage checks the effective AWF release and any
+	// custom sandbox.agent.images.api-proxy override, without requiring
+	// ModelRouting to be enabled or a custom proxy image to be set.
+	apiProxyCheckOptionalImage apiProxyFeatureCheck = iota
+	// apiProxyCheckRoutedImage requires ModelRouting to be enabled and checks
+	// both the effective AWF release and a readable, non-"latest" semver tag
+	// on the resolved sandbox api-proxy image.
+	apiProxyCheckRoutedImage
+)
+
+// apiProxySupportsVersion reports whether the workflow's effective AWF release
+// and api-proxy image are at least minVersion (rejecting unpinned "latest").
+func apiProxySupportsVersion(data *WorkflowData, minVersion constants.Version, check apiProxyFeatureCheck) bool {
+	if check == apiProxyCheckRoutedImage && !isModelRoutingEnabled(data) {
+		return false
+	}
+	firewall := getFirewallConfig(data)
+	if (firewall != nil && strings.EqualFold(strings.TrimSpace(firewall.Version), "latest")) ||
+		!awfVersionAtLeast(firewall, minVersion) {
+		return false
+	}
+	var image string
+	if check == apiProxyCheckRoutedImage {
+		image = getSandboxAgentImages(data)[awfImageRoleAPIProxy]
+	} else if agentConfig := getAgentConfig(data); agentConfig != nil {
+		image = agentConfig.Images[awfImageRoleAPIProxy]
+	}
+	if image == "" {
+		return check == apiProxyCheckOptionalImage
+	}
+	tag, found := imageReferenceTag(image)
+	return found && !strings.EqualFold(tag, "latest") &&
+		versionAtLeast(tag, "", string(minVersion))
+}
+
 // apiProxySupportsModelSelector reports whether the workflow's effective AWF
 // release and apiProxy image support the v0.29.22+ POST /select-model endpoint
 // (and supportedEfforts), callable before or without ModelRouting enabled.
 func apiProxySupportsModelSelector(data *WorkflowData) bool {
-	firewall := getFirewallConfig(data)
-	if (firewall != nil && strings.EqualFold(strings.TrimSpace(firewall.Version), "latest")) ||
-		!awfVersionAtLeast(firewall, constants.AWFRoutingSupportedEffortsMinVersion) {
-		return false
-	}
-	if agentConfig := getAgentConfig(data); agentConfig != nil {
-		if image := agentConfig.Images[awfImageRoleAPIProxy]; image != "" {
-			tag, found := imageReferenceTag(image)
-			return found && !strings.EqualFold(tag, "latest") &&
-				versionAtLeast(tag, "", string(constants.AWFRoutingSupportedEffortsMinVersion))
-		}
-	}
-	return true
+	return apiProxySupportsVersion(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckOptionalImage)
 }
 
 func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
-	if !apiProxySupportsRoutingEndpoints(data) ||
-		!awfVersionAtLeast(getFirewallConfig(data), constants.AWFRoutingSupportedEffortsMinVersion) {
-		return false
-	}
-	tag, found := imageReferenceTag(getSandboxAgentImages(data)[awfImageRoleAPIProxy])
-	return found && versionAtLeast(tag, "", string(constants.AWFRoutingSupportedEffortsMinVersion))
+	return apiProxySupportsVersion(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage)
 }
 
 // apiProxySupportsRoutingFallback reports whether the workflow's effective AWF
@@ -112,34 +132,11 @@ func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
 // apiProxySupportsRoutingEndpoints, it can be called before ModelRouting is
 // enabled during implicit default and authored model: auto eligibility checks.
 func apiProxySupportsRoutingFallback(data *WorkflowData) bool {
-	firewall := getFirewallConfig(data)
-	if (firewall != nil && strings.EqualFold(strings.TrimSpace(firewall.Version), "latest")) ||
-		!awfVersionAtLeast(firewall, constants.AWFModelRoutingFallbackMinVersion) {
-		return false
-	}
-	if agentConfig := getAgentConfig(data); agentConfig != nil {
-		if image := agentConfig.Images[awfImageRoleAPIProxy]; image != "" {
-			tag, found := imageReferenceTag(image)
-			return found && !strings.EqualFold(tag, "latest") &&
-				versionAtLeast(tag, "", string(constants.AWFModelRoutingFallbackMinVersion))
-		}
-	}
-	return true
+	return apiProxySupportsVersion(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckOptionalImage)
 }
 
 // apiProxySupportsRoutingEndpoints reports whether both the effective AWF release
 // and its apiProxy image support apiProxy.routing.endpoints (AWF v0.29.21+).
 func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
-	if !isModelRoutingEnabled(data) {
-		return false
-	}
-	firewall := getFirewallConfig(data)
-	if (firewall != nil && strings.EqualFold(strings.TrimSpace(firewall.Version), "latest")) ||
-		!awfVersionAtLeast(firewall, constants.AWFModelRoutingFallbackMinVersion) {
-		return false
-	}
-	image := getSandboxAgentImages(data)[awfImageRoleAPIProxy]
-	tag, found := imageReferenceTag(image)
-	return found && !strings.EqualFold(tag, "latest") &&
-		versionAtLeast(tag, "", string(constants.AWFModelRoutingFallbackMinVersion))
+	return apiProxySupportsVersion(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage)
 }
