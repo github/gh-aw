@@ -27,7 +27,7 @@ class ModelAliasResolutionError extends Error {
   /**
    * @param {string} configuredModel
    * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} [reason]
-   * @param {{ provider?: string }} [options] The Copilot integration sentence appears only
+   * @param {{ provider?: string, reflectData?: any }} [options] The Copilot integration sentence appears only
    *   when the provider is Copilot or unknown.
    */
   constructor(configuredModel, reason = "catalog_unavailable", options = {}) {
@@ -48,6 +48,7 @@ class ModelAliasResolutionError extends Error {
     this.configuredModel = configuredModel;
     this.reason = reason;
     this.provider = provider || undefined;
+    this.reflectData = options.reflectData;
   }
 }
 
@@ -259,7 +260,7 @@ function resolveModelAlias(target, aliasMap, catalog, options = {}) {
   const logger = options.logger ?? (() => {});
   const wildcardCatalog = options.wildcardCatalog ?? catalog;
   const { base, params } = splitModelIdentifier(target);
-  if (!base) {
+  if (!base && !Object.prototype.hasOwnProperty.call(aliasMap, "")) {
     return null;
   }
 
@@ -279,6 +280,10 @@ function resolveModelAlias(target, aliasMap, catalog, options = {}) {
         return resolved;
       }
     }
+  }
+
+  if (!base) {
+    return null;
   }
 
   const exact = catalog.find(entry => {
@@ -304,6 +309,9 @@ function resolveModelAlias(target, aliasMap, catalog, options = {}) {
  */
 function resolveAliasEntry(entry, inheritedParams, aliasMap, catalog, visited, logger, wildcardCatalog = catalog) {
   const { base: eBase, params: eParams } = splitModelIdentifier(entry);
+  if (!eBase) {
+    return null;
+  }
   const mergedParams = mergeParams(inheritedParams, eParams);
   const suffix = marshalParams(mergedParams);
 
@@ -452,9 +460,20 @@ function isExplicitModelId(modelId) {
  */
 
 /**
+ * Whether the alias map contains an authored default ("") alias with at least one non-empty entry.
+ * @param {Record<string, string[]>|null|undefined} aliasMap
+ * @returns {aliasMap is Record<string, string[]>}
+ */
+function hasAuthoredDefaultAlias(aliasMap) {
+  return Boolean(aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, "") && Array.isArray(aliasMap[""]) && aliasMap[""].some(entry => Boolean(splitModelIdentifier(String(entry || "")).base)));
+}
+
+/**
  * Resolve a configured model with the rules shared by every engine:
  * - a gh-aw alias (built-in or workflow-defined), optionally behind a `provider/` prefix,
  *   resolves to the newest live match in the `/reflect` catalogue;
+ * - an empty configured model resolves through an authored `aliasMap[""]` default alias
+ *   when present;
  * - `*` alias entries skip models AWF marks as not automatically selectable
  *   (`filterAutomaticallySelectable`); exact alias entries such as `evals` do not;
  * - a provider prefix (or the engine's `provider`) limits the lookup to that provider;
@@ -497,7 +516,8 @@ function resolveConfiguredModel(options) {
   const scope = canonicalProviderName(prefix || options.provider || "");
   /** @type {ConfiguredModelResolution} */
   const exact = { configuredModel, resolvedModel: configuredModel, modelId: slash > 0 ? configuredModel.slice(slash + 1) : configuredModel, provider: scope, alias: false, status: "exact" };
-  if (!configuredModel || !aliasMap || !Object.prototype.hasOwnProperty.call(aliasMap, aliasKey)) {
+  const isDefaultAlias = options.configuredModel === "" && hasAuthoredDefaultAlias(aliasMap);
+  if (!aliasMap || (!isDefaultAlias && (!configuredModel || !aliasKey || !Object.prototype.hasOwnProperty.call(aliasMap, aliasKey)))) {
     return exact;
   }
   if (options.preserveAuto && aliasKey.toLowerCase() === "auto") {
@@ -533,7 +553,7 @@ function resolveConfiguredModel(options) {
     // real cause (catalog retrieval failure). Callers should retry/refresh the catalog
     // and, if it still cannot be built, stop before invoking the engine.
     logger(`${logPrefix}: catalog unavailable from awf-reflect for known alias '${configuredModel}'${scope ? ` (provider=${scope})` : ""}`);
-    throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope });
+    throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope, reflectData: options.reflectData });
   }
 
   const selectableReflectData = filterAutomaticallySelectable(options.reflectData);
@@ -553,10 +573,10 @@ function resolveConfiguredModel(options) {
   if (!resolved) {
     if (!scope && !Array.isArray(options.catalog) && hasIncompleteCandidateCatalog(aliasKey, aliasMap, options.reflectData)) {
       logger(`${logPrefix}: candidate provider catalog unavailable from awf-reflect for known alias '${configuredModel}'`);
-      throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope });
+      throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope, reflectData: options.reflectData });
     }
     logger(`${logPrefix}: known alias '${configuredModel}' did not resolve against catalog${scope ? ` (provider=${scope})` : ""}`);
-    throw new ModelAliasResolutionError(configuredModel, "model_unavailable", { provider: scope });
+    throw new ModelAliasResolutionError(configuredModel, "model_unavailable", { provider: scope, reflectData: options.reflectData });
   }
 
   const resolvedParts = splitModelIdentifier(resolved);
@@ -611,7 +631,8 @@ async function resolveConfiguredModelWithRefresh(options) {
       return { ...resolveConfiguredModel({ ...options, reflectData: refreshedReflectData, noCatalog: options.noCatalog && !refreshedReflectData }), reflectData: refreshedReflectData };
     } catch (retryErr) {
       if (!(retryErr instanceof ModelAliasResolutionError)) throw retryErr;
-      throw err.reason === "model_unavailable" ? err : retryErr;
+      const keepInitial = err.reason === "model_unavailable" && (retryErr.reason !== "model_unavailable" || (options.reflectData?.models_fetch_complete === true && refreshedReflectData?.models_fetch_complete !== true));
+      throw keepInitial ? err : retryErr;
     }
   }
 }
@@ -846,6 +867,7 @@ module.exports = {
   buildProviderCatalog,
   filterAutomaticallySelectable,
   globMatch,
+  hasAuthoredDefaultAlias,
   isExplicitModelId,
   isLiveModelId,
   loadBuiltinModelAliases,
