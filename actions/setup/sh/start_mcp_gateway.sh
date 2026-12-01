@@ -474,9 +474,9 @@ echo ""
 # Check MCP server functionality
 echo "Checking MCP server functionality..."
 MCP_CHECK_START=$(date +%s%3N)
-if [ -f ${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.sh ]; then
+if [ -f "${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.cjs" ]; then
   echo "Running MCP server checks..."
-  if ! bash ${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.sh \
+  if ! "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.cjs" \
     /tmp/gh-aw/mcp-config/gateway-output.json \
     "http://localhost:${MCP_GATEWAY_PORT}" \
     "${MCP_GATEWAY_AGENT_ID}"; then
@@ -487,7 +487,7 @@ if [ -f ${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.sh ]; then
   fi
   print_timing $MCP_CHECK_START "MCP server connectivity checks"
 else
-  echo "WARNING: MCP server check script not found at ${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.sh"
+  echo "WARNING: MCP server check script not found at ${RUNNER_TEMP}/gh-aw/actions/check_mcp_servers.cjs"
   echo "Skipping MCP server functionality checks"
 fi
 echo ""
