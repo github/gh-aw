@@ -48,11 +48,11 @@ const logsCommandExampleTemplate = `  # Basic usage
   %[1]s logs -c 10                     # Download last 10 matching runs
 
   # Date filtering
-  %[1]s logs --start-date 2024-01-01   # Download up to 10 runs after date
-  %[1]s logs --end-date 2024-01-31     # Download up to 10 runs before date
+  %[1]s logs --start-date 2024-01-01   # Download up to 10 runs on or after date
+  %[1]s logs --end-date 2024-01-31     # Download up to 10 runs on or before date
   %[1]s logs --start-date -1w          # Download up to 10 runs from last week
   %[1]s logs --start-date -1w -c 5     # Download up to 5 runs from last week
-  %[1]s logs --end-date -1d            # Download up to 10 runs before yesterday
+  %[1]s logs --end-date -1d            # Download up to 10 runs on or before yesterday
   %[1]s logs --start-date -1mo         # Download up to 10 runs from last month
 
   # Content filtering
@@ -688,8 +688,8 @@ func addLogsCommandFlags(logsCmd *cobra.Command, validArtifactSets string) {
 	logsCmd.Flags().Bool("episodes", false, "Include recorded episode membership and hops; combine with --adoption for episode adoption summaries")
 	logsCmd.Flags().Bool("harbor", false, "Export downloaded runs as a Harbor job in the output directory using recorded results and available sessions")
 	logsCmd.Flags().StringSlice("additional-grader", nil, "Additional in-memory grader WORKFLOW:GRADER to execute before --harbor export (repeatable)")
-	logsCmd.Flags().String("start-date", "", "Filter runs created after this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)")
-	logsCmd.Flags().String("end-date", "", "Filter runs created before this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)")
+	logsCmd.Flags().String("start-date", "", "Filter runs created at or after this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)")
+	logsCmd.Flags().String("end-date", "", "Filter runs created at or before this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)")
 	addOutputFlag(logsCmd, defaultLogsOutputDir)
 	addEngineFilterFlag(logsCmd)
 	logsCmd.Flags().String("runtime", "", "Filter to runs using a specific sandbox agent runtime (e.g., cloud-hypervisor)")

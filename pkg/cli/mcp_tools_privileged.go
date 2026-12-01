@@ -103,8 +103,8 @@ type logsArgs struct {
 	Refresh               bool     `json:"refresh,omitempty" jsonschema:"Refresh the cached episode_run snapshot instead of reusing it"`
 	WorkflowName          string   `json:"workflow_name,omitempty" jsonschema:"Name of the workflow to download logs for (empty for all)"`
 	Count                 int      `json:"count,omitempty" jsonschema:"Number of workflow runs to download (default: 100)"`
-	StartDate             string   `json:"start_date,omitempty" jsonschema:"Filter runs created after this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)"`
-	EndDate               string   `json:"end_date,omitempty" jsonschema:"Filter runs created before this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)"`
+	StartDate             string   `json:"start_date,omitempty" jsonschema:"Filter runs created at or after this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)"`
+	EndDate               string   `json:"end_date,omitempty" jsonschema:"Filter runs created at or before this date (YYYY-MM-DD or delta like -1d, -1w, -1mo)"`
 	Engine                string   `json:"engine,omitempty" jsonschema:"Filter logs by agentic engine type (claude, codex, copilot)"`
 	Runtime               string   `json:"runtime,omitempty" jsonschema:"Filter logs by sandbox agent runtime (cloud-hypervisor)"`
 	Firewall              bool     `json:"firewall,omitempty" jsonschema:"Filter to only runs with firewall enabled"`
