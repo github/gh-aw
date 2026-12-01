@@ -495,7 +495,7 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 		require.True(t, engineUsesDeclarativeTierSelector(declarative), "engine %q must opt into declarative tier selector", declarative)
 		routed := routedPolicyWorkflowData(declarative, "", nil, nil, nil)
 		want := "task-level model routing is supported only"
-		if declarative == "aider" || declarative == "deepseek-harness" || declarative == "opencode" {
+		if declarative == "aider" || declarative == "crush" || declarative == "deepseek-harness" || declarative == "opencode" {
 			want = "requires an explicit router model"
 		}
 		require.ErrorContains(t, validateModelRouting(routed, declarative), want, "tier selector alone must not enable task routing")

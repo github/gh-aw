@@ -15,6 +15,8 @@ engine:
   provider:
     name: github
   behaviors:
+    capabilities:
+      task-model-routing: true
     secret-strategy: universal-llm-consumer
     manifest:
       files:
@@ -142,7 +144,7 @@ engine:
       const { accessSync, closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } = require("fs");
       const { isAbsolute, join } = require("path");
       const { fetchAWFReflect, resolveProviderEndpointFromReflect, deriveBaseUrlFromModelsURL, inferWireApiForModel, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
-      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
+      const { resolveDeclarativeModelRouting, selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[crush-harness] ${message}\n`);
@@ -180,16 +182,20 @@ engine:
 
       const main = async () => {
         log("preparing non-interactive execution");
-        const selectedModel = process.env.CRUSH_MODEL;
-        if (!selectedModel || !selectedModel.includes("/")) {
+        const routingRequired = process.env.GH_AW_MODEL_ROUTING === "1";
+        const selectedModel = process.env.CRUSH_MODEL || "";
+        if (!routingRequired && !selectedModel.includes("/")) {
           throw new Error("CRUSH_MODEL must use provider/model format");
         }
-        let model = selectedModel.slice(selectedModel.indexOf("/") + 1);
+        let model = routingRequired ? "" : selectedModel.slice(selectedModel.indexOf("/") + 1);
         const provider = process.env.GH_AW_LLM_PROVIDER;
         if (!provider) throw new Error("GH_AW_LLM_PROVIDER is required");
+        if (routingRequired && (provider !== "github" || process.env.AWF_REFLECT_ENABLED !== "1")) {
+          throw new Error("Crush task-level routing requires GitHub Copilot inference in the AWF sandbox");
+        }
 
         let baseUrl = process.env.OPENAI_BASE_URL;
-        let tierSelection = null;
+        let selection = null;
         if (process.env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) {
@@ -215,20 +221,22 @@ engine:
             // "api-proxy" hostname.
             baseUrl = deriveBaseUrlFromModelsURL(reflectedEndpoint.models_url);
           }
-          const selectionResult = await selectDeclarativeModelFromAWF({
-            engine: "crush",
-            configuredModel: selectedModel,
-            provider,
-            reflectData: result.reflectData,
-            logger: log,
-          });
+          const selectionResult = routingRequired
+            ? resolveDeclarativeModelRouting("crush", result.reflectData)
+            : await selectDeclarativeModelFromAWF({
+                engine: "crush",
+                configuredModel: selectedModel,
+                provider,
+                reflectData: result.reflectData,
+                logger: log,
+              });
           if (selectionResult.status === "selected") {
             if (selectionResult.selection.endpoint !== "/chat/completions") {
               throw new Error(`Unsupported Crush tier-selector endpoint: ${selectionResult.selection.endpoint}`);
             }
-            tierSelection = selectionResult;
+            selection = selectionResult;
             model = selectionResult.selection.wire_model;
-            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+            log(`inference routing: mode=${routingRequired ? "awf-router" : "awf-tier-selector"} model=${model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
           }
         }
         if (!baseUrl) {
@@ -240,14 +248,14 @@ engine:
         if (!workspace) throw new Error("GITHUB_WORKSPACE is required");
         const configPath = process.env.GH_AW_MCP_CONFIG || join(workspace, ".crush.json");
         const config = JSON.parse(readFileSync(configPath, "utf8"));
-        // Bound tier-selected launches to the selected /chat/completions endpoint via
+        // Bind AWF-selected launches to /chat/completions via
         // "openai-compat" (with id "awf-proxy", Crush never switches to /responses by model name).
-        const providerType = tierSelection
+        const providerType = selection
           ? "openai-compat"
           : provider === "anthropic"
             ? "anthropic"
             : inferWireApiForModel("openai", model) === "responses" ? "openai" : "openai-compat";
-        const selectedEffort = tierSelection ? tierSelection.mappedEffort : null;
+        const selectedEffort = selection?.mappedEffort;
         const apiKey = providerType === "anthropic" ? "$ANTHROPIC_API_KEY" : "$OPENAI_API_KEY";
         const modelEntry = {
           id: model,
@@ -297,9 +305,7 @@ engine:
         const promptFd = openSync(promptPath, "r");
         let result;
         try {
-          if (tierSelection) {
-            tierSelection.publish();
-          }
+          selection?.publish();
           log(`prompt loaded (${fstatSync(promptFd).size} bytes)`);
           log("starting Crush CLI");
           result = spawnSync(executable, launchArgs, {
@@ -419,6 +425,13 @@ Concrete pins, shadowed `models.auto` aliases, non-Copilot providers,
 keep their existing behavior. Credential references remain environment-variable
 expressions in the private config, not literal API keys. Copilot inference uses
 the workflow's `copilot-requests: write` permission.
+
+Set `model: router` for task routing on GitHub Copilot with AWF and `apiProxy`
+v0.29.22 or newer and the model catalogue enabled. Crush uses the selected
+Chat Completions model and effort from `/reflect`, including AWF fallback,
+without calling `/select-model` again. It stops before launch if the required
+choice is missing or incompatible and records the applied choice in
+`usage/aw_session.jsonl`.
 
 JSON configuration and native HTTP/stdio MCP remain supported. CLI-mounted
 servers are excluded from the native MCP config. `run --quiet` emits plain

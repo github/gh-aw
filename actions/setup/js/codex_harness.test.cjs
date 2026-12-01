@@ -3137,6 +3137,37 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
     model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["openai", "copilot"] },
   };
 
+  it.each([
+    { source: "the authored default", args: [], config: undefined, modelArgs: ["--model", "gpt-5.3-codex"] },
+    { source: "a CLI pin", args: ["--model", "gpt-5.6-sol"], config: undefined, modelArgs: ["--model", "gpt-5.6-sol"] },
+    { source: "a TOML pin", args: [], config: 'model = "gpt-5.6-sol"\n', modelArgs: [] },
+  ])("launches with $source without calling the selector when a default alias is authored", ({ args, config, modelArgs }) => {
+    const dir = makeHarnessTempDir("codex-default-alias-");
+    const preload = path.join(dir, "no-selector.cjs");
+    fs.writeFileSync(preload, 'globalThis.fetch = async () => { throw new Error("unexpected AWF selector request"); };\n');
+    const { result, calls } = runHarnessFixture("process.exit(0);", {
+      args,
+      config,
+      reflectData: {
+        ...selectorReflect,
+        endpoints: [{ provider: "copilot", configured: true, models: ["gpt-5.3-codex", "gpt-5.6-sol"] }],
+      },
+      env: {
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_PHASE: "agent",
+        GH_AW_LLM_PROVIDER: "github",
+        GH_AW_MODEL_AGENT_CODEX: "",
+        GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/gpt-5.3-codex"] }),
+        GH_AW_TMP_DIR: dir,
+        GH_AW_AWF_CONFIG_PATH: path.join(dir, "missing-awf-config.json"),
+        NODE_OPTIONS: `--require=${JSON.stringify(preload)}`,
+      },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args).toEqual(["exec", "--json", ...modelArgs, "-"]);
+  });
+
   it("calls POST /select-model without a gpt-* filter, replaces -m auto in place, and applies effort", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-select-model-"));
     try {
