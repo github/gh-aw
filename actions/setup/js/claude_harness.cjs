@@ -421,11 +421,12 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   if (env.GH_AW_MODEL_ROUTING !== "1") {
     const catalogDisabled = isModelCatalogDisabled(env);
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
-    const allowEmpty = !isDetectionPhase(env.GH_AW_PHASE);
-    let aliasMap;
-    if (canUseAWFMainModelSelector(reflectData, env)) {
-      aliasMap = loadModelAliasMap({ reflectData, env });
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty });
+    const canSelect = canUseAWFMainModelSelector(reflectData, env);
+    // An authored default needs the catalogue, not the selector. The resolver can refresh a failed read.
+    const canResolveDefault = !effectiveModel && canResolveOmittedClaudeModel(env);
+    const aliasMap = canSelect || canResolveDefault ? loadModelAliasMap({ reflectData, env }) : undefined;
+    if (canSelect) {
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
       if (autoMatch) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
@@ -454,7 +455,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         }
       }
     }
-    if (!selectedViaTierSelector && (effectiveModel || (allowEmpty && hasAuthoredDefaultAlias(aliasMap)))) {
+    if (!selectedViaTierSelector && (effectiveModel || (canResolveDefault && hasAuthoredDefaultAlias(aliasMap)))) {
       const resolution = await resolveEngineModel({
         engine: "claude",
         role: "main",
@@ -560,17 +561,14 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
 }
 
 /** @param {NodeJS.ProcessEnv} env */
-function shouldRefreshClaudeModelDiscovery(env) {
+function canResolveOmittedClaudeModel(env) {
   const phase = (env.GH_AW_PHASE || "").trim().toLowerCase();
-  return (
-    (!phase || phase === "agent") &&
-    env.GH_AW_MODEL_ROUTING !== "1" &&
-    env.AWF_REFLECT_ENABLED === "1" &&
-    !isModelCatalogDisabled(env) &&
-    canonicalProviderName(env.GH_AW_LLM_PROVIDER, "anthropic") === "anthropic" &&
-    !resolveModelWithFallback(env, "ANTHROPIC_MODEL") &&
-    !hasAuthoredDefaultAlias(loadModelAliasMap({ env }))
-  );
+  return (!phase || phase === "agent") && env.GH_AW_MODEL_ROUTING !== "1" && env.AWF_REFLECT_ENABLED === "1" && !isModelCatalogDisabled(env);
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function shouldRefreshClaudeModelDiscovery(env) {
+  return canResolveOmittedClaudeModel(env) && canonicalProviderName(env.GH_AW_LLM_PROVIDER, "anthropic") === "anthropic" && !resolveModelWithFallback(env, "ANTHROPIC_MODEL") && !hasAuthoredDefaultAlias(loadModelAliasMap({ env }));
 }
 
 /**
@@ -609,8 +607,12 @@ async function main() {
   }
   // Auto model selection needs the configured provider's live inventory.
   const reflection = await fetchAWFReflect({ logger: log });
-  const refetchReflectData = async () => (await fetchAWFReflect({ logger: log })).reflectData;
   let reflectData = reflection.reflectData;
+  const refetchReflectData = async () => {
+    const { reflectData: refreshedData } = await fetchAWFReflect({ logger: log });
+    if (refreshedData) reflectData = refreshedData;
+    return refreshedData;
+  };
   let childEnv;
   /** @type {string | null} */
   let cliEffort = null;

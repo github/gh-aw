@@ -2434,6 +2434,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       replies: [null, nativeReflect],
       events: ["/reflect", "/reflect", "/select-model", "launch", "/reflect"],
       launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl },
+      diagnostic: /awf-reflect: fetching \S+ \(timeout=3000ms\)/,
     },
     {
       scenario: "reuses recovered discovery for a declared sub-agent alias",
@@ -2471,10 +2472,10 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       extraEnv: { GH_AW_MODEL_CATALOG: "false" },
     },
     {
-      scenario: "does not retry discovery for an authored default alias",
-      replies: [null],
-      events: ["/reflect", "launch", "/reflect"],
-      launch: { model: "", effort: "", baseUrl: "" },
+      scenario: "fails clearly when the authored default cannot be resolved after one catalogue retry",
+      replies: [null, null],
+      events: ["/reflect", "/reflect"],
+      diagnostic: "model-catalog retrieval prevented alias resolution",
       extraEnv: { GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-opus-5"] }) },
     },
     {
@@ -2490,6 +2491,21 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       events: ["/reflect", "launch", "/reflect"],
       launch: { model: "claude-haiku-4.5" },
       extraEnv: copilotAliasEnv,
+    },
+    {
+      scenario: "resolves the authored Copilot default after the first catalogue read fails",
+      replies: [null, copilotReflect],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-4.5" },
+      extraEnv: copilotAliasEnv,
+    },
+    {
+      scenario: "shares the catalogue refreshed by the authored default with sub-agents",
+      replies: [selectorReflect, copilotReflect, null],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-4.5", workerModel: "claude-haiku-4.5" },
+      stagedAgent: true,
+      extraEnv: { ...copilotAliasEnv, GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/claude-haiku-4.5"], "worker-model": ["copilot/claude-haiku-4.5"] }) },
     },
     {
       scenario: "keeps a concrete CLI model above the authored Copilot default",
@@ -2556,8 +2572,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     expect(calls.map(call => call.event)).toEqual(events);
     if (launch) expect(calls.find(call => call.event === "launch")).toMatchObject(launch);
     if (events.includes("/select-model")) expect(calls.find(call => call.event === "/select-model").body).toMatchObject({ provider: "anthropic", endpoints: ["/v1/messages"] });
-    if (events[1] === "/reflect") expect(result.stderr).toMatch(/awf-reflect: fetching \S+ \(timeout=3000ms\)/);
-    if (diagnostic) expect(result.stderr).toContain(diagnostic);
+    if (diagnostic) expect(result.stderr).toMatch(diagnostic);
   });
 
   it("calls POST /select-model for sandboxed Claude with omitted model or auto and clears effort when null", async () => {
