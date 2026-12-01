@@ -17,6 +17,8 @@ engine:
     name: github
   behaviors:
     secret-strategy: universal-llm-consumer
+    capabilities:
+      task-model-routing: true
     manifest:
       files:
         - AGENTS.md
@@ -75,7 +77,7 @@ engine:
       const { spawnSync } = require("child_process");
       const { constants } = require("os");
       const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
-      const { PI_ROUTING_ENDPOINT_APIS, selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
+      const { PI_ROUTING_ENDPOINT_APIS, resolveDeclarativeModelRouting, selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[deepseek-harness] ${message}\n`);
@@ -94,22 +96,26 @@ engine:
         const workspace = process.env.GITHUB_WORKSPACE;
         if (!workspace) throw new Error("GITHUB_WORKSPACE is required");
 
+        const routingRequired = process.env.GH_AW_MODEL_ROUTING === "1";
         const selectedModel = process.env.DSH_MODEL;
         const separator = selectedModel?.indexOf("/") ?? -1;
-        if (separator <= 0 || separator === selectedModel.length - 1) {
+        if (!routingRequired && (separator <= 0 || separator === selectedModel.length - 1)) {
           throw new Error("DSH_MODEL must use provider/model format");
         }
-        let model = selectedModel.slice(separator + 1);
+        let model = routingRequired ? "" : selectedModel.slice(separator + 1);
 
         const provider = process.env.GH_AW_LLM_PROVIDER;
         if (!["github", "anthropic", "openai"].includes(provider)) {
           throw new Error("GH_AW_LLM_PROVIDER must be github, anthropic, or openai");
         }
+        if (routingRequired && (provider !== "github" || process.env.AWF_REFLECT_ENABLED !== "1")) {
+          throw new Error("DeepSeek Harness task-level routing requires GitHub Copilot inference in the AWF sandbox");
+        }
         const isAnthropic = provider === "anthropic";
         const apiKeyEnv = isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
         let api = isAnthropic ? "anthropic-messages" : "openai-completions";
         let reasoningEffort = null;
-        let tierSelection = null;
+        let selection = null;
 
         let baseURL;
         let apiKey;
@@ -128,23 +134,25 @@ engine:
           baseURL = deriveBaseUrlFromModelsURL(endpoint.models_url);
           // AWF supplies the real credentials; dsh only needs a nonempty key.
           apiKey = "awf-proxy";
-          const selectionResult = await selectDeclarativeModelFromAWF({
-            engine: "deepseek-harness",
-            configuredModel: selectedModel,
-            provider,
-            reflectData: result.reflectData,
-            logger: log,
-          });
+          const selectionResult = routingRequired
+            ? resolveDeclarativeModelRouting("deepseek-harness", result.reflectData)
+            : await selectDeclarativeModelFromAWF({
+                engine: "deepseek-harness",
+                configuredModel: selectedModel,
+                provider,
+                reflectData: result.reflectData,
+                logger: log,
+              });
           if (selectionResult.status === "selected") {
             const selectedApi = PI_ROUTING_ENDPOINT_APIS[selectionResult.selection.endpoint];
             if (!selectedApi) {
               throw new Error(`Unsupported DeepSeek Harness endpoint ${selectionResult.selection.endpoint}`);
             }
-            tierSelection = selectionResult;
+            selection = selectionResult;
             model = selectionResult.selection.wire_model;
             api = selectedApi;
             reasoningEffort = selectionResult.mappedEffort;
-            log(`inference routing: mode=awf-tier-selector model=${model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+            log(`inference routing: mode=${routingRequired ? "awf-router" : "awf-tier-selector"} model=${model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
           }
         } else {
           if (provider === "github") throw new Error("DeepSeek Harness Copilot routing requires the AWF sandbox");
@@ -197,7 +205,7 @@ engine:
           },
         ];
         writeFileSync(patchPath, JSON.stringify(patch, null, 2) + "\n", { mode: 0o600 });
-        tierSelection?.publish();
+        selection?.publish();
         const env = { ...process.env, DSH_HOME: dshHome, [apiKeyEnv]: apiKey };
         log(`configured provider=${provider} model=${model}`);
         fail(
@@ -258,4 +266,10 @@ runs with `DSH_TOOLS_MODE: native`, which selects how dsh's own tools are
 presented to the model (every tool schema, rather than Code Mode's single
 `run_code` entry point). Native MCP configuration is intentionally disabled for
 this initial integration; gh-aw exposes configured tools through its CLI proxy.
+
+Use `model: router` instead to opt the main agent into task routing on GitHub
+Copilot. This requires AWF and its API proxy at v0.29.22 or newer and an enabled
+model catalogue. The harness binds the model, protocol, and optional effort
+chosen by AWF, including on router fallback, without calling `/select-model`.
+Missing or incompatible routes stop launch.
 -->

@@ -269,19 +269,14 @@ func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
 	case "claude", "codex":
 		return strings.HasPrefix(strings.ToLower(candidate), modelRoutingEngineFamilyPrefixes[engineName])
 	default:
-		return declarativeTaskRoutingEngineDisplayName(engineName) != ""
+		return declarativeTaskRoutingEngines[engineName] != ""
 	}
 }
 
-func declarativeTaskRoutingEngineDisplayName(engineID string) string {
-	switch engineID {
-	case "aider":
-		return "Aider"
-	case "opencode":
-		return "OpenCode"
-	default:
-		return ""
-	}
+var declarativeTaskRoutingEngines = map[string]string{
+	"aider":            "Aider",
+	"deepseek-harness": "DeepSeek Harness",
+	"opencode":         "OpenCode",
 }
 
 // modelRoutingEngineFamilyPrefixes holds the model families that engines with a
@@ -391,15 +386,18 @@ func modelRoutingNamespace(data *WorkflowData, engineName string) string {
 func modelRoutingProvider(engineName string, data *WorkflowData) LLMProvider {
 	engineName = strings.ToLower(engineName)
 	switch engineName {
+	case "copilot", "pi":
+		return resolveEngineLLMProvider(data, LLMProviderGitHub)
 	case "claude":
 		return resolveEngineLLMProvider(data, LLMProviderAnthropic)
 	case "codex":
 		return resolveEngineLLMProvider(data, LLMProviderOpenAI)
+	default:
+		if declarativeTaskRoutingEngines[engineName] != "" {
+			return resolveEngineLLMProvider(data, LLMProviderGitHub)
+		}
+		return LLMProviderGitHub
 	}
-	if engineName == "copilot" || engineName == "pi" || declarativeTaskRoutingEngineDisplayName(engineName) != "" {
-		return resolveEngineLLMProvider(data, LLMProviderGitHub)
-	}
-	return LLMProviderGitHub
 }
 
 func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
@@ -448,12 +446,12 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	}
 	routing := workflowData.EngineConfig.ModelRouting
 	engineName = strings.ToLower(engineName)
-	declarativeName := declarativeTaskRoutingEngineDisplayName(engineName)
+	declarativeName := declarativeTaskRoutingEngines[engineName]
 	switch engineName {
 	case "copilot", "claude", "codex", "pi":
 	default:
 		if declarativeName == "" {
-			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider and OpenCode definitions", "Choose a supported engine, or remove model routing.")
+			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
 		}
 		def := workflowData.engineDefinition
 		if routing.requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {

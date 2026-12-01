@@ -101,7 +101,7 @@ func getUniversalLLMBackendProfile(backend UniversalLLMBackend, useCopilotReques
 }
 
 func (e *UniversalLLMConsumerEngine) resolveBackend(workflowData *WorkflowData) UniversalLLMBackend {
-	if isModelRoutingEnabled(workflowData) && declarativeTaskRoutingEngineDisplayName(workflowData.EngineConfig.ID) != "" {
+	if isModelRoutingEnabled(workflowData) && declarativeTaskRoutingEngines[workflowData.EngineConfig.ID] != "" {
 		// The router selector is not a provider/model pin; AWF binds the Copilot model at launch.
 		return UniversalLLMBackendCopilot
 	}

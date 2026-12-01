@@ -64,7 +64,10 @@ func validateModelRoutingProviderTarget(data *WorkflowData, engineName string) e
 }
 
 func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[string]any) error {
-	engineName := declarativeTaskRoutingEngineDisplayName(data.EngineConfig.ID)
+	if !isModelRoutingEnabled(data) {
+		return nil
+	}
+	engineName := declarativeTaskRoutingEngines[data.EngineConfig.ID]
 	if engineName == "" {
 		return nil
 	}

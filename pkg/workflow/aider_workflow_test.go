@@ -411,25 +411,23 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 	}
 }
 
-func compiledAiderHarness(t *testing.T, lock string) string {
+func compiledDeclarativeHarness(t *testing.T, lock, filename string) string {
 	t.Helper()
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []struct {
-				Name, Run string
+				Run string
 			}
 		}
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
 	for _, step := range workflow.Jobs["agent"].Steps {
-		if step.Name == "Write Aider harness script" {
-			_, heredoc, ok := strings.Cut(step.Run, "/aider_harness.cjs\"\n")
-			require.True(t, ok)
+		if _, heredoc, ok := strings.Cut(step.Run, "/"+filename+"\"\n"); ok {
 			source, _, ok := strings.Cut(heredoc, "\n"+harnessScriptHeredocDelimiter)
 			require.True(t, ok)
 			return source
 		}
 	}
-	t.Fatal("agent job has no Aider harness write step")
+	t.Fatalf("agent job has no write step for %s", filename)
 	return ""
 }

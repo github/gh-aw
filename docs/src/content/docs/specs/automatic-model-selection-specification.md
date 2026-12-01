@@ -63,7 +63,7 @@ This specification covers:
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
 - Role-specific rules for the main agent, threat detection, and sub-agents
 - Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, Pi, Goose, and OpenCode
-- Conformance tests (`T-MAF-060` through `T-MAF-096`, preserving migrated IDs)
+- Conformance tests (`T-MAF-060` through `T-MAF-097`, preserving migrated IDs)
 
 This specification does NOT cover:
 
@@ -178,7 +178,7 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 ### 6.1 Router Selectors, Eligibility, and Opt-Out
 
 - **Explicit router values**: `router` (`mode: auto`), `router/economy`, `router/balanced`, and `router/robust` all normalize to `engine.model-routing` with `goal: cost` and MUST NOT be passed to the engine as literal model identifiers. Explicit `model: router` requires AWF sandboxing and `engine.model-catalog` enabled; disabling AWF or setting `engine.model-catalog: false` fails compilation rather than silently falling back to a compatibility path. For built-in routing engines, explicit and expression-driven routing remain valid on routing-capable AWF pins older than v0.29.21 (such as v0.29.20), omitting only the newer fields gated in Section 6.2.
-- **Declarative Aider and OpenCode**: These engines MUST use an explicit router value, a definition with `behaviors.capabilities.task-model-routing: true` and a compatible harness, the default GitHub Copilot inference target, and AWF and `apiProxy` v0.29.22 or newer. The compiler MUST reject an explicit route that cannot meet those requirements. Neither engine opts into implicit routing, `auto` normalization, expression-driven routing, or the deprecated nested routing syntax. Fixed and non-routed automatic models are unchanged.
+- **Declarative routing**: Aider, DeepSeek Harness, and OpenCode MUST use an explicit router value, a definition with `behaviors.capabilities.task-model-routing: true` and a compatible harness, the default GitHub Copilot inference target, and AWF and `apiProxy` v0.29.22 or newer. The compiler MUST reject an explicit route that cannot meet those requirements. These engines do not opt into implicit routing, `auto` normalization, expression-driven routing, or the deprecated nested routing syntax. Fixed and non-routed automatic models are unchanged.
 - **Authored `auto` normalization**: As in Section 5.1 rule 3, eligible main-agent workflows authoring `auto` or `copilot/auto` normalize to `model: router` when both AWF and `apiProxy` are v0.29.21+; ineligible workflows roll back to non-routed behavior.
 - **Implicit default routing**: Eligible workflows using GitHub Copilot inference route automatically when both AWF and `apiProxy` are v0.29.21+ and no model and no `models[""]` entry are set. With `engine.model-catalog: false`, or when either AWF or `apiProxy` is older than v0.29.21 (lacking router fallback), implicit routing is not applied and the workflow keeps its non-routed default.
 - **Top-level opt-out**: `model-routing: false` (in the workflow or a shared import) MUST disable implicit routing without selecting a model or changing model override precedence. It MUST NOT be combined with a literal router selector or a shortlist. `true` is not a valid selector.
@@ -193,7 +193,7 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 - **Supported efforts (`apiProxy.routing.supportedEfforts`)**: On AWF and `apiProxy` v0.29.22+, the compiler MUST emit `apiProxy.routing.supportedEfforts` from Section 4 (applying `effort_min_versions`). Naturally effort-free models remain eligible. Older pins MUST omit this field.
 - **Native providers**: Copilot and Pi route on GitHub Copilot; Claude and Codex route on GitHub Copilot with `model-provider: github`, or on native `anthropic` (Claude) and `openai` (Codex) when given an explicit router value. Native routing uses the configured provider (`apiProxy.routing.provider`) and MUST NOT switch accounts or providers.
 - **Router fallback**: When both AWF and `apiProxy` are v0.29.21+, if no eligible model is in AWF's router tables or the router cannot choose, AWF falls back deterministically to the highest-tier eligible model and records `selection_source: "fallback"` with the triggering `fallback_reason` (for example `router_unavailable` when the router cannot respond, or `no_route` when no eligible model is in the router tables or no more specific reason applies). AWF fallback fails only when no compatible model exists.
-- **Aider and OpenCode binding**: The compiler MUST emit each engine's table constraints for both ranking and fallback. The launcher MUST apply the Copilot wire model, `/chat/completions` endpoint, and selected effort (or preserve its omission) from `/reflect` to the lead model. It MUST reject a missing or incompatible selection before launch, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
+- **Declarative binding**: The compiler MUST emit each engine's table constraints for both ranking and fallback. Aider and OpenCode bind `/chat/completions`; DeepSeek Harness binds `/v1/messages`, `/responses`, or `/chat/completions` and does not support explicit `none` effort. The launcher MUST apply the Copilot wire model, endpoint, and selected effort (or preserve its omission) from `/reflect`. It MUST reject a missing or incompatible selection before spawning the engine, without rewriting the endpoint or calling `/select-model`. The applied tuple and AWF selection provenance are recorded in `usage/aw_session.jsonl`.
 - **OpenCode effort omission**: When `/reflect` supplies no effort, the outbound Chat Completions request MUST omit `reasoning_effort`. The launcher may set the internal `reasoningEffort` setting to `null` to clear a repository default; that setting is not the outbound request field.
 
 ---
@@ -344,7 +344,7 @@ Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model c
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-096`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-097`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -424,9 +424,13 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 - **T-MAF-094**: A routed Codex main launch with runtime `apiProxy.routing.endpoints` constrained to `/responses` accepts a compatible AWF-selected endpoint and launches only on `/responses`; a mismatched AWF-selected endpoint is rejected before launch. When the runtime AWF configuration is missing, legacy endpoint reconciliation is preserved with a warning.
 - **T-MAF-095**: A routed Codex launch with a malformed or unreadable runtime AWF configuration is rejected before startup.
 
-#### 10.1.13 OpenCode Task Routing Tests
+#### 10.1.13 DeepSeek Harness Task Routing Tests
 
-- **T-MAF-096** (`TestOpenCodeTaskRoutingCompiler`, `TestOpenCodeHarnessModelSelectionUnifiedSession`): The compiler constrains explicit OpenCode routes to Copilot Chat Completions and supported efforts. The harness binds the routed lead model and selected effort, or clears the internal effort setting to omit `reasoning_effort` from the request, without a `/select-model` request. It records the applied choice in `usage/aw_session.jsonl` and rejects a Responses route before launch.
+- **T-MAF-096** (`TestDeepSeekTaskRoutingCompileToLaunch`): The compiler emits DeepSeek Harness's endpoint and effort constraints. The launcher binds each compatible `/reflect` protocol and preserves effort omission, records the applied choice in `usage/aw_session.jsonl`, and makes zero `/select-model` calls. Explicit `none` stops launch.
+
+#### 10.1.14 OpenCode Task Routing Tests
+
+- **T-MAF-097** (`TestOpenCodeTaskRoutingCompiler`, `TestOpenCodeHarnessModelSelectionUnifiedSession`): The compiler constrains explicit OpenCode routes to Copilot Chat Completions and supported efforts. The harness binds the routed lead model and selected effort, or clears the internal effort setting to omit `reasoning_effort` from the request, without a `/select-model` request. It records the applied choice in `usage/aw_session.jsonl` and rejects a Responses route before launch.
 
 ---
 
@@ -450,6 +454,7 @@ This table maps specification sections to their primary implementation files and
 | §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
 | §8.1, §9.6 Goose | Declarative non-routed selection, shared selector validation, wire-model binding, effort-environment clearing, and provenance | `.github/workflows/shared/goose.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/goose_workflow_test.go`, `pkg/workflow/goose_runtime_test.go` |
 | §6.2, §10.1.12 Claude and Codex Routed Main Launch | Runtime AWF configuration loading, fixed `/v1/messages` and `/responses` endpoint binding, configured-endpoint enforcement, legacy missing-config reconciliation warning, and malformed/unreadable-config refusal | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/claude_harness.cjs`, `actions/setup/js/claude_harness.test.cjs`, `actions/setup/js/codex_harness.cjs`, `actions/setup/js/codex_harness.test.cjs` |
+| §6.2, §10.1.13 DeepSeek Harness (T-MAF-096) | Explicit Copilot task routing, `/reflect` binding for all supported protocols, effort omission and explicit `none` rejection, and applied-choice provenance without a second selection | `.github/workflows/shared/deepseek-harness.md`, `pkg/workflow/deepseek_workflow_test.go` |
 
 ---
 
@@ -472,7 +477,7 @@ This table maps specification sections to their primary implementation files and
 
 ### Version 1.5.0 (Draft)
 
-- **Added**: Explicit task routing for the main declarative OpenCode agent on GitHub Copilot, with compile-time eligibility checks, fail-closed Chat Completions binding, and outbound effort omission when AWF supplies no effort (§6.1, §6.2, `T-MAF-096`).
+- **Added**: Explicit task routing for the main declarative OpenCode agent on GitHub Copilot, with compile-time eligibility checks, fail-closed Chat Completions binding, and outbound effort omission when AWF supplies no effort (§6.1, §6.2, `T-MAF-097`).
 
 ### Version 1.4.0 (Draft)
 
