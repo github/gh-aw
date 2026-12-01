@@ -1805,14 +1805,7 @@ jobs:
       - name: Restore activation metadata
         if: always()
         run: |
-          mkdir -p /tmp/gh-aw
-          for metadata_file in aw_info.json models.json; do
-            source_file="${RUNNER_TEMP}/gh-aw-detection-activation/${metadata_file}"
-            rm -rf "/tmp/gh-aw/${metadata_file}"
-            if [ -f "${source_file}" ] && [ ! -L "${source_file}" ]; then
-              cp "${source_file}" "/tmp/gh-aw/${metadata_file}"
-            fi
-          done
+          bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Checkout repository for patch context
         if: needs.agent.outputs.has_patch == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1864,16 +1857,7 @@ jobs:
         env:
           ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}
         run: |
-          if [[ "$ACTIVATION_DOWNLOAD_OUTCOME" != success ]]; then
-            echo '::error::Threat detection cannot proceed without the activation artifact.'
-            exit 1
-          fi
-          rm -rf "/tmp/gh-aw/threat-detection-inputs"
-          bash "${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh" "${RUNNER_TEMP}/gh-aw-detection-activation"
-          if [[ -L "/tmp/gh-aw/threat-detection-inputs/aw-prompts/prompt.txt" || ! -f "/tmp/gh-aw/threat-detection-inputs/aw-prompts/prompt.txt" || ! -s "/tmp/gh-aw/threat-detection-inputs/aw-prompts/prompt.txt" ]] || ! cmp -s "${RUNNER_TEMP}/gh-aw-detection-activation/aw-prompts/prompt.txt" "/tmp/gh-aw/threat-detection-inputs/aw-prompts/prompt.txt"; then
-            echo '::error::Threat detection inputs were not staged from the activation artifact. The setup action revision is incompatible with this compiled workflow.'
-            exit 1
-          fi
+          bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Install AWF binary
         id: detection_awf_install
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" vAWF_VERSION --rootless

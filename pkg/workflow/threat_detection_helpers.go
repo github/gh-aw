@@ -37,10 +37,6 @@ const defaultThreatDetectionMaxTurns = 50
 const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true'"
 const detectionPreparedCondition = detectionStepCondition + " && steps.detection_prepare.outcome == 'success'"
 
-// detectionDeferredPromptValuesDir holds runtime values that the agent job substituted
-// for activation-time __GH_AW_DEFERRED_*__ placeholders. They are untrusted evidence.
-const detectionDeferredPromptValuesDir = "deferred-prompt-values"
-
 // appendDeferredPromptProducers adds the jobs whose outputs resolve deferred prompt
 // placeholders, so the detection job can stage the same values the agent received.
 func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping) []string {
