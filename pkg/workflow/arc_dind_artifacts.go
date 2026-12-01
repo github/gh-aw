@@ -20,7 +20,11 @@ func rewriteTmpGhAwPathsForArcDind(paths []string) []string {
 	result := make([]string, 0, len(paths))
 	rewritten := 0
 	for _, p := range paths {
-		if after, ok := strings.CutPrefix(p, constants.TmpGhAwDirSlash); ok {
+		if p == conditionalOTLPMetricsArtifactPath {
+			// Rewrite the path inside this compiler-owned expression, keeping the runtime opt-out.
+			result = append(result, conditionalArcDindOTLPMetricsArtifactPath)
+			rewritten++
+		} else if after, ok := strings.CutPrefix(p, constants.TmpGhAwDirSlash); ok {
 			// /tmp/gh-aw/foo → ${{ runner.temp }}/gh-aw/foo
 			rewrittenPath := path.Join(constants.GhAwRootDir, after)
 			if strings.HasSuffix(after, "/") {
