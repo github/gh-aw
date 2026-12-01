@@ -15,6 +15,7 @@ engine:
       tools-allowlist: true
       web-fetch-fallback: true
       max-turns: true
+      task-model-routing: true
     manifest:
       files:
         - opencode.json
@@ -96,18 +97,19 @@ engine:
       const { runProcess } = require("./process_runner.cjs");
       const { isOpenCodeEvent, getOpenCodeMCPFailures, getOpenCodeSessionSteps } = require("./parse_opencode_log.cjs");
       const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
-      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
+      const { resolveDeclarativeModelRouting, selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[opencode-harness] ${message}\n`);
       const main = async () => {
         if (!command) throw new Error("OpenCode command is required");
+        const routingRequired = process.env.GH_AW_MODEL_ROUTING === "1";
         const selectedModel = process.env.OPENCODE_MODEL;
         const separator = selectedModel?.indexOf("/") ?? -1;
-        if (separator <= 0 || separator === selectedModel.length - 1) {
+        if (!routingRequired && (separator <= 0 || separator === selectedModel.length - 1)) {
           throw new Error("OPENCODE_MODEL must use provider/model format");
         }
-        let model = selectedModel.slice(separator + 1);
+        let model = routingRequired ? "" : selectedModel.slice(separator + 1);
         const rosterEnv = process.env.GH_AW_OPENCODE_MODELS || "";
         const roster = rosterEnv
           .split(",")
@@ -116,6 +118,9 @@ engine:
         const provider = process.env.GH_AW_LLM_PROVIDER;
         if (!["github", "anthropic", "openai"].includes(provider)) {
           throw new Error("GH_AW_LLM_PROVIDER must be github, anthropic, or openai");
+        }
+        if (routingRequired && (provider !== "github" || process.env.AWF_REFLECT_ENABLED !== "1")) {
+          throw new Error("OpenCode task-level routing requires GitHub Copilot inference in the AWF sandbox");
         }
         const rawMaxTurns = process.env.GH_AW_MAX_TURNS;
         const maxTurns = rawMaxTurns === undefined || rawMaxTurns === "" ? undefined : Number(rawMaxTurns);
@@ -136,7 +141,7 @@ engine:
         const toolTimeout = timeoutMs("GH_AW_TOOL_TIMEOUT");
         let baseURL;
         let apiKey;
-        let tierSelection = null;
+        let selection = null;
         if (process.env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) throw new Error("Unable to discover the OpenCode LLM endpoint from /reflect");
@@ -150,17 +155,19 @@ engine:
           baseURL = deriveBaseUrlFromModelsURL(endpoint.models_url);
           // The firewall owns upstream credentials; the agent only needs a placeholder.
           apiKey = "awf-proxy";
-          const selectionResult = await selectDeclarativeModelFromAWF({
-            engine: "opencode",
-            configuredModel: selectedModel,
-            provider,
-            reflectData: result.reflectData,
-            logger: log,
-          });
+          const selectionResult = routingRequired
+            ? resolveDeclarativeModelRouting("opencode", result.reflectData)
+            : await selectDeclarativeModelFromAWF({
+                engine: "opencode",
+                configuredModel: selectedModel,
+                provider,
+                reflectData: result.reflectData,
+                logger: log,
+              });
           if (selectionResult.status === "selected") {
-            tierSelection = selectionResult;
+            selection = selectionResult;
             model = selectionResult.selection.wire_model;
-            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+            log(`inference routing: mode=${routingRequired ? "awf-router" : "awf-tier-selector"} model=${model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
           }
         } else {
           if (provider === "github") throw new Error("OpenCode Copilot routing requires the AWF sandbox");
@@ -197,8 +204,8 @@ engine:
               models: Object.fromEntries(
                 roster.map(entry => [
                   entry,
-                  entry === model && tierSelection
-                    ? { name: entry, modelID: entry, package: providerPackage, settings: { reasoningEffort: tierSelection.mappedEffort } }
+                  entry === model && selection
+                    ? { name: entry, modelID: entry, package: providerPackage, settings: { reasoningEffort: selection.mappedEffort } }
                     : { name: entry },
                 ])
               ),
@@ -298,9 +305,7 @@ engine:
             process.stdout.write(JSON.stringify(entry) + "\n");
           }
         };
-        if (tierSelection) {
-          tierSelection.publish();
-        }
+        selection?.publish();
         let result = await runProcess({
           ...runOptions,
           args: [...commandArgs, "--model", `awf-proxy/${model}`],
@@ -391,7 +396,8 @@ imports:
 ```
 
 This integration is an unsupported repository sample. `model` must use
-`provider/model` format with `copilot`, `anthropic`, `openai`, or `codex`.
+`provider/model` format with `copilot`, `anthropic`, `openai`, or `codex`, or
+explicitly opt into GitHub Copilot task routing with `model: router`.
 Copilot requires AWF; direct Anthropic and OpenAI BYOK execution is available
 when the sandbox is explicitly disabled.
 
@@ -410,7 +416,12 @@ with OpenCode's `/chat/completions` entry in `model_routing_engines.json`. The
 selected lead model is bound to `@opencode/ai/providers/openai-compatible` and
 the selected reasoning effort (or `null` when omitted, overriding repository
 `reasoningEffort` settings) via `OPENCODE_CONFIG_CONTENT`, and provenance is
-recorded in `usage/aw_session.jsonl`. Concrete pins, optional roster entries,
+recorded in `usage/aw_session.jsonl`. With `model: router` and matching AWF and
+API proxy v0.29.22 or newer, the launcher instead applies the task-routed model
+and effort to the same adapter. It stops before launch if the routed result
+is missing or incompatible and does not call `/select-model`.
+
+Concrete pins, optional roster entries,
 shadowed `models.auto` aliases, non-Copilot providers, `engine.model-catalog:
 false`, and older AWF proxies without `/select-model` keep their existing
 passthrough behavior.
