@@ -128,7 +128,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
     const reflectPreload = path.join(dir, "reflect-fixture.cjs");
     fs.writeFileSync(
       reflectPreload,
-      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
+      `const fs=require("fs");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};reflect.fetchAWFReflect=async()=>{fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
     );
     childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ""} --require=${JSON.stringify(reflectPreload)}`;
   }
@@ -500,6 +500,37 @@ process.exit(1);`);
       expect(result.selection).toMatchObject({ endpoint: "/responses", selected_endpoint: "/chat/completions" });
     });
 
+    it.each([
+      ["/responses", "/responses", null],
+      ["/responses", "/chat/completions", "not supported by this engine"],
+      ["/chat/completions", "/responses", "not configured in apiProxy.routing.endpoints"],
+    ])("binds routed Codex to the selected endpoint only when compatible (configured %s, selected %s)", (configuredEndpoint, endpoint, error) => {
+      const dir = makeHarnessTempDir("constrained-routing-");
+      const awfConfigPath = path.join(dir, "effective-awf.json");
+      fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { endpoints: [configuredEndpoint] } } }));
+      const reflect = {
+        ...reflectData,
+        endpoints: [{ ...reflectData.endpoints[0], routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions", "/responses"] }] }],
+        routing: { ...reflectData.routing, selection: { ...reflectData.routing.selection, endpoint } },
+      };
+      const { result, calls } = runHarnessFixture("process.exit(0);", {
+        env: { ...COPILOT_ROUTING_ENV, GH_AW_MODEL_ROUTING: "1", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
+        reflectData: reflect,
+      });
+      const outcome = JSON.parse(fs.readFileSync(path.join(dir, "agent", "awf-routing-outcome.json"), "utf8"));
+      if (error) {
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`selected endpoint ${endpoint}, which is ${error}; refusing to start Codex`);
+        expect(calls).toHaveLength(0);
+        expect(outcome).toMatchObject({ status: "rejected", failure_code: "unsupported_endpoint" });
+      } else {
+        expect(result.status, result.stderr).toBe(0);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].args).toContain("gpt-5.6-sol");
+        expect(outcome).toMatchObject({ status: "selected", endpoint, selected_endpoint: endpoint });
+      }
+    });
+
     it("drops fixed model and reasoning-effort configuration", () => {
       const args = removeCodexRoutingOverrides(["exec", "-m", "fixed", "-c", 'model_reasoning_effort="low"', "--json"]);
       expect(args).toEqual(["exec", "--json"]);
@@ -508,12 +539,14 @@ process.exit(1);`);
 
     // Derived fixtures: the recorded /reflect from run 38945917145 (routing: null) with an
     // added selected routing block for gpt-5.6-luna, which advertises none..max there.
-    const runRoutedHarness = effort => {
+    const runRoutedHarness = (effort, awfConfigText, reflectData = reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort)) => {
       const dir = makeHarnessTempDir("routed-effort-");
+      const awfConfigPath = path.join(dir, "awf-config.json");
+      if (awfConfigText !== undefined) fs.writeFileSync(awfConfigPath, awfConfigText);
       const { result, calls } = runHarnessFixture("process.exit(0);", {
         args: ["--model", "fixed-model", "-c", 'model_reasoning_effort="low"'],
-        env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir },
-        reflectData: reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort),
+        env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
+        reflectData,
       });
       const outcomePath = path.join(dir, "agent", "awf-routing-outcome.json");
       const outcome = fs.existsSync(outcomePath) ? JSON.parse(fs.readFileSync(outcomePath, "utf8")) : null;
@@ -557,6 +590,21 @@ process.exit(1);`);
       expect(result.stderr).toContain("unsupported reasoning effort ultra; refusing to start Codex");
       expect(calls).toHaveLength(0);
       expect(outcome).toMatchObject({ status: "rejected", failure_code: "unsupported_effort", detail: "AWF /reflect returned unsupported reasoning effort ultra" });
+    });
+
+    it("records a launch rejection when the effective AWF config is unreadable", () => {
+      const { result, calls, outcome } = runRoutedHarness("high", "{");
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(0);
+      expect(result.stderr).toContain("refusing to start Codex");
+      expect(outcome).toMatchObject({ status: "rejected", failure_code: "invalid_selection", detail: expect.stringContaining("Cannot read AWF config for Codex model routing") });
+    });
+
+    it("reports the AWF routing failure even when the effective config is malformed", () => {
+      const { result, calls, outcome } = runRoutedHarness("high", "{", { routing: { status: "failed", failure_code: "no_route" } });
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(0);
+      expect(outcome).toMatchObject({ status: "failed", failure_code: "no_route", detail: "AWF model routing is failed (no_route)" });
     });
 
     describe("native OpenAI routing", () => {
