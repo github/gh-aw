@@ -3,7 +3,7 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
-const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
 
@@ -18,6 +18,7 @@ const RESERVED_SUBAGENT_NAME = "main";
  *   supported_efforts: string[],
  *   effort_min_versions?: Record<string, string>,
  *   effort_map?: Record<string, string>,
+ *   selector_providers?: string[],
  * }} RawModelRoutingEngineEntry
  *
  * @typedef {{
@@ -35,6 +36,7 @@ const RESERVED_SUBAGENT_NAME = "main";
  *   supportedEfforts: readonly string[],
  *   effortMinVersions: Readonly<Record<string, string>>,
  *   effortMap: Readonly<Record<string, string>>,
+ *   selectorProviders: readonly string[],
  * }} AWFModelRoutingPolicy
  */
 
@@ -63,6 +65,7 @@ const MODEL_ROUTING_ENGINES = Object.freeze(
         supportedEfforts: Object.freeze([...entry.supported_efforts]),
         effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
         effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
+        selectorProviders: Array.isArray(entry.selector_providers) && entry.selector_providers.length > 0 ? Object.freeze(entry.selector_providers.map(provider => canonicalProviderName(provider)).filter(Boolean)) : Object.freeze([]),
       }),
     ])
   )
@@ -76,6 +79,7 @@ const EMPTY_MODEL_ROUTING_POLICY = Object.freeze({
   supportedEfforts: Object.freeze([]),
   effortMinVersions: Object.freeze({}),
   effortMap: Object.freeze({}),
+  selectorProviders: Object.freeze([]),
 });
 
 const MAPPED_ROUTING_EFFORT_SET = new Set(Object.values(MODEL_ROUTING_ENGINES).flatMap(policy => Object.values(policy.effortMap)));
@@ -998,6 +1002,115 @@ async function selectSubagentModelFromAWF(options) {
   };
 }
 
+/**
+ * Shared non-routed automatic model selection for AWF-backed declarative engines
+ * that explicitly opt in via `selector_providers` in `model_routing_engines.json`.
+ *
+ * Non-opted-in engines, non-opted-in providers, non-agent phases (including threat
+ * detection), concrete pins, shadowed `models.auto` overrides, disabled model
+ * catalogues (`GH_AW_MODEL_CATALOG=false`), and older AWF proxies without
+ * `/select-model` return `{ status: "skipped" }` without calling AWF or inventing a
+ * fallback picker.
+ *
+ * When active, calls `selectModelFromAWF` using the engine's table constraints,
+ * validates the answer against its own request, and defers recording a `resolved`
+ * `model.resolution` entry until the launcher calls `publish()` after applying the
+ * tuple. Failed selections and rejected answers write a `failed` record immediately
+ * and throw `ModelAliasResolutionError`.
+ *
+ * @param {{
+ *   engine: string,
+ *   configuredModel: string | null | undefined,
+ *   provider: string,
+ *   reflectData: any,
+ *   aliasMap?: Record<string, string[]> | null,
+ *   effortOverride?: string | null,
+ *   env?: NodeJS.ProcessEnv,
+ *   logger?: (msg: string) => void,
+ *   fetchImpl?: typeof fetch,
+ *   reflectUrl?: string,
+ *   timeoutMs?: number,
+ * }} options
+ * @returns {Promise<
+ *   | { status: "skipped" }
+ *   | { status: "unsupported_provider", provider: string }
+ *   | {
+ *       status: "selected",
+ *       selection: SelectedAWFModel["selection"],
+ *       mappedEffort: string | null,
+ *       publish: () => boolean,
+ *     }
+ * >}
+ */
+async function selectDeclarativeModelFromAWF(options) {
+  const env = options.env || process.env;
+  const logger = options.logger ?? (() => {});
+  const phase = String(env.GH_AW_PHASE || "")
+    .trim()
+    .toLowerCase();
+  if (phase && phase !== "agent") {
+    return { status: "skipped" };
+  }
+  const policy = getAWFModelRoutingPolicy(options.engine);
+  const provider = canonicalProviderName(options.provider);
+  if (!provider || !policy.selectorProviders.includes(provider)) {
+    return { status: "skipped" };
+  }
+  if (!canUseAWFMainModelSelector(options.reflectData, env)) {
+    return { status: "skipped" };
+  }
+  const aliasMap = options.aliasMap !== undefined ? options.aliasMap : loadModelAliasMap({ reflectData: options.reflectData, env });
+  const auto = parseAutomaticModelSelector(options.configuredModel, {
+    aliasMap,
+    engineProvider: provider,
+    allowEmpty: false,
+  });
+  if (!auto || (auto.providerPrefix && auto.providerPrefix !== provider)) {
+    return { status: "skipped" };
+  }
+
+  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
+  let pendingRecord;
+  const publish = () => {
+    if (!pendingRecord) return false;
+    const record = pendingRecord;
+    pendingRecord = undefined;
+    return recordModelResolution(record, env);
+  };
+
+  let result;
+  try {
+    result = await selectModelFromAWF({
+      engine: options.engine,
+      role: RESERVED_SUBAGENT_NAME,
+      provider,
+      effortOverride: options.effortOverride || auto.effortOverride || null,
+      configuredModel: auto.configuredModel,
+      reflectData: options.reflectData,
+      env,
+      logger,
+      fetchImpl: options.fetchImpl,
+      reflectUrl: options.reflectUrl,
+      timeoutMs: options.timeoutMs,
+      record: record => {
+        pendingRecord = record;
+      },
+    });
+  } catch (error) {
+    if (pendingRecord?.status === "failed") publish();
+    throw error;
+  }
+  if (result.status === "unsupported_provider") {
+    return result;
+  }
+  return {
+    status: "selected",
+    selection: result.selection,
+    mappedEffort: result.mappedEffort,
+    publish,
+  };
+}
+
 module.exports = {
   RESERVED_SUBAGENT_NAME,
   ROUTING_REASONING_EFFORTS,
@@ -1015,6 +1128,7 @@ module.exports = {
   getAWFSelectorConstraints,
   selectModelFromAWF,
   selectSubagentModelFromAWF,
+  selectDeclarativeModelFromAWF,
   getAWFModelRoutingPolicy,
   resolveAWFRoutingProvider,
   routingEndpointPaths,

@@ -627,6 +627,20 @@ engine:
           base_coder.run_cmd = workflow_run_cmd
           base_coder.Coder.run_shell_commands = workflow_run_shell_commands
           base_coder.Coder.get_chat_files_messages = workflow_get_chat_files_messages
+          if os.environ.get("GH_AW_AIDER_OMIT_REASONING_EFFORT") == "1":
+              from aider import models as aider_models
+              aider_models.Model.set_reasoning_effort = lambda self, effort: None
+              original_send_completion = aider_models.Model.send_completion
+              def workflow_send_completion(self, *args, **kwargs):
+                  if isinstance(self.extra_params, dict):
+                      extra_body = self.extra_params.get("extra_body")
+                      if isinstance(extra_body, dict):
+                          extra_body.pop("reasoning_effort", None)
+                          if not extra_body:
+                              self.extra_params.pop("extra_body", None)
+                      self.extra_params.pop("reasoning_effort", None)
+                  return original_send_completion(self, *args, **kwargs)
+              aider_models.Model.send_completion = workflow_send_completion
           emit("session.init", {"model": os.environ.get("AIDER_MODEL"), "cwd": os.getcwd()})
           emit("user.message", {
               "content": Path(os.environ["GH_AW_PROMPT"]).read_text(encoding="utf-8"),
@@ -679,6 +693,7 @@ engine:
       const { homedir } = require("os");
       const { runProcess } = require("./process_runner.cjs");
       const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
+      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[aider-harness] ${message}\n`);
@@ -696,15 +711,14 @@ engine:
         }
         const isAnthropic = provider === "anthropic";
         let model = selectedModel.slice(separator + 1);
-        if (provider === "github") {
-          model = model.replace(/^(claude-(?:haiku|sonnet|opus)-\d+)-(\d+)$/, "$1.$2");
-        }
         const promptFile = process.env.GH_AW_PROMPT;
         if (!promptFile) throw new Error("GH_AW_PROMPT is not set");
         readFileSync(promptFile, "utf8");
 
         let baseURL;
         let apiKey;
+        const launchArgs = [...commandArgs];
+        let tierSelection = null;
         if (process.env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) {
@@ -719,6 +733,26 @@ engine:
           }
           baseURL = deriveBaseUrlFromModelsURL(endpoint.models_url);
           apiKey = "awf-proxy";
+          const envEffort = String(process.env.AIDER_REASONING_EFFORT || "").trim();
+          const selectionResult = await selectDeclarativeModelFromAWF({
+            engine: "aider",
+            configuredModel: selectedModel,
+            provider,
+            reflectData: result.reflectData,
+            effortOverride: envEffort || null,
+            logger: log,
+          });
+          if (selectionResult.status === "selected") {
+            tierSelection = selectionResult;
+            model = selectionResult.selection.wire_model;
+            launchArgs.push("--model", `${isAnthropic ? "anthropic" : "openai"}/${model}`);
+            if (selectionResult.mappedEffort) {
+              launchArgs.push("--reasoning-effort", selectionResult.mappedEffort, "--no-check-model-accepts-settings");
+            }
+            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+          } else if (provider === "github") {
+            model = model.replace(/^(claude-(?:haiku|sonnet|opus)-\d+)-(\d+)$/, "$1.$2");
+          }
         } else {
           if (provider === "github") throw new Error("Aider Copilot routing requires the AWF sandbox");
           baseURL = isAnthropic ? process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com" : process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
@@ -731,6 +765,16 @@ engine:
           PATH: `${localBin}:${process.env.PATH || ""}`,
           AIDER_MODEL: `${isAnthropic ? "anthropic" : "openai"}/${model}`,
         };
+        if (tierSelection) {
+          delete env.AIDER_REASONING_EFFORT;
+          if (!tierSelection.mappedEffort) {
+            env.GH_AW_AIDER_OMIT_REASONING_EFFORT = "1";
+          } else {
+            delete env.GH_AW_AIDER_OMIT_REASONING_EFFORT;
+          }
+        } else {
+          delete env.GH_AW_AIDER_OMIT_REASONING_EFFORT;
+        }
         delete env.GITHUB_COPILOT_TOKEN;
         delete env.COPILOT_GITHUB_TOKEN;
         delete env.CODEX_API_KEY;
@@ -753,13 +797,16 @@ engine:
           delete env.ANTHROPIC_API_KEY;
           delete env.AIDER_ANTHROPIC_API_KEY;
         }
+        if (tierSelection) {
+          tierSelection.publish();
+        }
         let reportedError = false;
         const observeLine = line => {
           if (/\blitellm\.\w*Error:/.test(line)) reportedError = true;
         };
         const result = await runProcess({
           command,
-          args: [...commandArgs, "--message-file", promptFile],
+          args: [...launchArgs, "--message-file", promptFile],
           logArgs: ["(configured arguments)", "--message-file", "(prompt file)"],
           attempt: 0,
           log,
@@ -921,6 +968,19 @@ Endpoint and authentication settings are supplied through environment variables,
 without overwriting repository `.aider.conf.yml` settings.
 Copilot Claude aliases such as `claude-sonnet-4-5` are normalized to the dotted
 model IDs exposed by the proxy, such as `claude-sonnet-4.5`.
+On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
+unshadowed automatic model such as `copilot/auto` (or `copilot/auto?effort=...`)
+uses the shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`)
+with Aider's `/chat/completions` entry in `model_routing_engines.json` and
+passes `--model` explicitly so repository `.env` settings cannot override the
+selection. When AWF selects a reasoning effort, the harness passes
+`--reasoning-effort` with `--no-check-model-accepts-settings` so Aider forwards
+it for proxied models; when effort is omitted, the entrypoint suppresses
+`reasoning_effort` before the LiteLLM call so repository `.aider.conf.yml`
+settings cannot reintroduce it. Selection provenance is recorded in
+`usage/aw_session.jsonl`. Concrete pins, shadowed `models.auto` aliases,
+non-Copilot providers, `engine.model-catalog: false`, and older AWF proxies
+without `/select-model` keep their existing passthrough behavior.
 Without AWF, OpenAI and Anthropic use their provider API key and optional
 `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`. Copilot requires AWF.
 
