@@ -37,6 +37,12 @@
       "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
       "selector_providers": ["copilot"]
     },
+    "crush": {
+      "endpoints": ["/chat/completions"],
+      "allow_endpoint_override": false,
+      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      "selector_providers": ["copilot"]
+    },
     "deepseek-harness": {
       "endpoints": ["/v1/messages", "/responses", "/chat/completions"],
       "allow_endpoint_override": false,
