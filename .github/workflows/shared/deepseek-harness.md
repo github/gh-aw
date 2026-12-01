@@ -4,11 +4,12 @@ engine:
   detection-engine: copilot
   version: "0.2.0-rc.2"
   display-name: DeepSeek Harness
-  model-selection:
-    endpoints: ["/v1/messages", "/responses", "/chat/completions"]
-    allow-endpoint-override: false
-    supported-efforts: [minimal, low, medium, high, xhigh, max]
-    selector-providers: [copilot]
+  options:
+    model-selection:
+      endpoints: ["/v1/messages", "/responses", "/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: [minimal, low, medium, high, xhigh, max]
+      selector-providers: [copilot]
   description: DeepSeek Harness (dsh) with headless execution and multi-provider LLM support
   experimental: true
   mcp: false

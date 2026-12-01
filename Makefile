@@ -61,7 +61,7 @@ check-agent-local-settings:
 test-agent-local-settings: check-agent-local-settings
 	bash scripts/check-agent-local-settings_test.sh
 
-build-all build-linux build-darwin build-windows build-android build-wasm: check-agent-local-settings
+build-all build-linux build-darwin build-windows build-android build-wasm: check-agent-local-settings sync-model-routing-engines
 
 # Build for all platforms
 .PHONY: build-all
@@ -1435,7 +1435,7 @@ sync-model-aliases:
 # Generate the shared model-selection data for the compiler and setup action.
 .PHONY: sync-model-routing-engines
 sync-model-routing-engines:
-	@go run ./scripts/generate_model_routing_engines
+	@GOOS= GOARCH= go run ./scripts/generate_model_routing_engines
 	@cp pkg/workflow/data/model_routing_engines.json actions/setup/js/model_routing_engines.json
 
 # Sync action scripts

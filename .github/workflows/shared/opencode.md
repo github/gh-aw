@@ -4,11 +4,12 @@ engine:
   detection-engine: copilot
   version: "2.0.26"
   display-name: OpenCode
-  model-selection:
-    endpoints: ["/chat/completions"]
-    allow-endpoint-override: false
-    supported-efforts: [none, minimal, low, medium, high, xhigh, max]
-    selector-providers: [copilot]
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+      selector-providers: [copilot]
   description: OpenCode CLI with headless mode and multi-provider LLM support
   runtime-id: opencode
   experimental: true

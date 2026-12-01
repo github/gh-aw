@@ -7,11 +7,12 @@ engine:
   detection-engine: copilot
   version: "0.86.2"
   display-name: Aider
-  model-selection:
-    endpoints: ["/chat/completions"]
-    allow-endpoint-override: false
-    supported-efforts: [none, minimal, low, medium, high, xhigh, max]
-    selector-providers: [copilot]
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+      selector-providers: [copilot]
   description: Aider AI pair programming CLI running in scripting (non-interactive) mode
   experimental: true
   mcp: false

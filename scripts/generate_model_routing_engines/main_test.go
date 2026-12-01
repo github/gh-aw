@@ -21,3 +21,10 @@ func TestGeneratedModelSelectionTablesMatchEngineDefinitions(t *testing.T) {
 		})
 	}
 }
+
+func TestReadCapabilitiesRejectsMissingDeclaration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pi.md")
+	require.NoError(t, os.WriteFile(path, []byte("---\nengine:\n  id: pi\n---\n"), 0600))
+	_, err := readCapabilities(path, "pi")
+	require.ErrorContains(t, err, "engine.options.model-selection must be a mapping")
+}

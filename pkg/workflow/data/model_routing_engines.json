@@ -17,13 +17,10 @@
   ],
   "engines": {
     "aider": {
-      "allow_endpoint_override": false,
       "endpoints": [
         "/chat/completions"
       ],
-      "selector_providers": [
-        "copilot"
-      ],
+      "allow_endpoint_override": false,
       "supported_efforts": [
         "none",
         "minimal",
@@ -32,15 +29,18 @@
         "high",
         "xhigh",
         "max"
+      ],
+      "selector_providers": [
+        "copilot"
       ]
     },
     "claude": {
+      "endpoints": [
+        "/v1/messages"
+      ],
       "allow_endpoint_override": true,
       "candidate_models": [
         "claude-*"
-      ],
-      "endpoints": [
-        "/v1/messages"
       ],
       "supported_efforts": [
         "low",
@@ -51,10 +51,10 @@
       ]
     },
     "codex": {
-      "allow_endpoint_override": true,
       "endpoints": [
         "/responses"
       ],
+      "allow_endpoint_override": true,
       "supported_efforts": [
         "none",
         "minimal",
@@ -66,11 +66,11 @@
       ]
     },
     "copilot": {
-      "allow_endpoint_override": false,
       "endpoints": [
         "/responses",
         "/chat/completions"
       ],
+      "allow_endpoint_override": false,
       "supported_efforts": [
         "none",
         "minimal",
@@ -82,13 +82,10 @@
       ]
     },
     "crush": {
-      "allow_endpoint_override": false,
       "endpoints": [
         "/chat/completions"
       ],
-      "selector_providers": [
-        "copilot"
-      ],
+      "allow_endpoint_override": false,
       "supported_efforts": [
         "none",
         "minimal",
@@ -97,18 +94,18 @@
         "high",
         "xhigh",
         "max"
+      ],
+      "selector_providers": [
+        "copilot"
       ]
     },
     "deepseek-harness": {
-      "allow_endpoint_override": false,
       "endpoints": [
         "/v1/messages",
         "/responses",
         "/chat/completions"
       ],
-      "selector_providers": [
-        "copilot"
-      ],
+      "allow_endpoint_override": false,
       "supported_efforts": [
         "minimal",
         "low",
@@ -116,26 +113,26 @@
         "high",
         "xhigh",
         "max"
+      ],
+      "selector_providers": [
+        "copilot"
       ]
     },
     "goose": {
-      "allow_endpoint_override": false,
       "endpoints": [
         "/chat/completions"
       ],
+      "allow_endpoint_override": false,
+      "supported_efforts": [],
       "selector_providers": [
         "copilot"
-      ],
-      "supported_efforts": []
+      ]
     },
     "opencode": {
-      "allow_endpoint_override": false,
       "endpoints": [
         "/chat/completions"
       ],
-      "selector_providers": [
-        "copilot"
-      ],
+      "allow_endpoint_override": false,
       "supported_efforts": [
         "none",
         "minimal",
@@ -144,21 +141,18 @@
         "high",
         "xhigh",
         "max"
+      ],
+      "selector_providers": [
+        "copilot"
       ]
     },
     "pi": {
-      "allow_endpoint_override": true,
-      "effort_map": {
-        "none": "off"
-      },
-      "effort_min_versions": {
-        "max": "1.3.0"
-      },
       "endpoints": [
         "/v1/messages",
         "/responses",
         "/chat/completions"
       ],
+      "allow_endpoint_override": true,
       "supported_efforts": [
         "none",
         "minimal",
@@ -167,7 +161,13 @@
         "high",
         "xhigh",
         "max"
-      ]
+      ],
+      "effort_min_versions": {
+        "max": "1.3.0"
+      },
+      "effort_map": {
+        "none": "off"
+      }
     }
   }
 }

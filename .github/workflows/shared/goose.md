@@ -4,11 +4,12 @@ engine:
   detection-engine: copilot
   version: "1.54.0"
   display-name: Goose
-  model-selection:
-    endpoints: ["/chat/completions"]
-    allow-endpoint-override: false
-    supported-efforts: []
-    selector-providers: [copilot]
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: []
+      selector-providers: [copilot]
   description: Goose CLI with headless execution and MCP support
   experimental: true
   provider:

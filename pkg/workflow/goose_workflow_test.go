@@ -695,8 +695,13 @@ func TestGooseTierSelectorWorkflowCompilation(t *testing.T) {
 				require.NoError(t, parser.UpdateWorkflowFrontmatter(enginePath, func(frontmatter map[string]any) error {
 					engine, ok := frontmatter["engine"].(map[string]any)
 					require.True(t, ok)
-					require.Contains(t, engine, "model-selection")
-					delete(engine, "model-selection")
+					options, ok := engine["options"].(map[string]any)
+					require.True(t, ok)
+					require.Contains(t, options, "model-selection")
+					delete(options, "model-selection")
+					if len(options) == 0 {
+						delete(engine, "options")
+					}
 					return nil
 				}, false))
 			}

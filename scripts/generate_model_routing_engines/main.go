@@ -5,15 +5,27 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/goccy/go-yaml"
 )
 
 const tablePath = "pkg/workflow/data/model_routing_engines.json"
+
+var engineSources = []string{
+	"pkg/workflow/data/engines/claude.md",
+	"pkg/workflow/data/engines/codex.md",
+	"pkg/workflow/data/engines/copilot.md",
+	"pkg/workflow/data/engines/pi.md",
+	".github/workflows/shared/aider.md",
+	".github/workflows/shared/crush.md",
+	".github/workflows/shared/deepseek-harness.md",
+	".github/workflows/shared/goose.md",
+	".github/workflows/shared/opencode.md",
+}
 
 func main() {
 	data, err := generate(".")
@@ -27,31 +39,21 @@ func main() {
 }
 
 func generate(root string) ([]byte, error) {
-	engines := make(map[string]map[string]any)
-	sources := os.DirFS(root)
-	for _, pattern := range []string{"pkg/workflow/data/engines/*.md", ".github/workflows/shared/*.md"} {
-		paths, err := fs.Glob(sources, pattern)
+	engines := make(map[string]parser.EngineModelSelection, len(engineSources))
+	for _, path := range engineSources {
+		id := strings.TrimSuffix(filepath.Base(path), ".md")
+		capabilities, err := readCapabilities(filepath.Join(root, filepath.FromSlash(path)), id)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		if len(paths) == 0 {
-			return nil, fmt.Errorf("no engine definitions found at %s", pattern)
-		}
-		for _, path := range paths {
-			if err := collectCapabilities(filepath.Join(root, filepath.FromSlash(path)), engines); err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
-			}
-		}
-	}
-	if len(engines) == 0 {
-		return nil, errors.New("no engine model-selection capabilities found")
+		engines[id] = capabilities
 	}
 	table := struct {
-		Version          string                    `json:"version"`
-		Description      string                    `json:"description"`
-		ReasoningEfforts []string                  `json:"reasoning_efforts"`
-		Endpoints        []string                  `json:"endpoints"`
-		Engines          map[string]map[string]any `json:"engines"`
+		Version          string                                 `json:"version"`
+		Description      string                                 `json:"description"`
+		ReasoningEfforts []string                               `json:"reasoning_efforts"`
+		Endpoints        []string                               `json:"endpoints"`
+		Engines          map[string]parser.EngineModelSelection `json:"engines"`
 	}{
 		Version:          "1",
 		Description:      "Generated from engine frontmatter by make sync-model-routing-engines. Do not edit.",
@@ -66,38 +68,34 @@ func generate(root string) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-func collectCapabilities(path string, engines map[string]map[string]any) error {
+func readCapabilities(path, id string) (parser.EngineModelSelection, error) {
+	var capabilities parser.EngineModelSelection
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return capabilities, err
 	}
 	result, err := parser.ExtractFrontmatterFromContent(string(content))
 	if err != nil {
-		return err
+		return capabilities, err
 	}
 	engine, _ := result.Frontmatter["engine"].(map[string]any)
-	raw, found := engine["model-selection"]
-	if !found {
-		return nil
+	if engine["id"] != id {
+		return capabilities, fmt.Errorf("expected engine.id %q", id)
 	}
-	if err := parser.ValidateIncludedFileFrontmatterWithSchemaAndLocation(result.Frontmatter, path); err != nil {
-		return err
-	}
-	capabilities, ok := raw.(map[string]any)
+	options, _ := engine["options"].(map[string]any)
+	raw, ok := options["model-selection"].(map[string]any)
 	if !ok {
-		return errors.New("engine.model-selection must be a mapping")
+		return capabilities, errors.New("engine.options.model-selection must be a mapping")
 	}
-	id, ok := engine["id"].(string)
-	if !ok || id == "" {
-		return errors.New("engine.model-selection requires an engine id")
+	data, err := yaml.Marshal(raw)
+	if err != nil {
+		return capabilities, err
 	}
-	if _, exists := engines[id]; exists {
-		return fmt.Errorf("duplicate model-selection capabilities for engine %q", id)
+	if err := yaml.UnmarshalWithOptions(data, &capabilities, yaml.DisallowUnknownField()); err != nil {
+		return capabilities, err
 	}
-	entry := make(map[string]any, len(capabilities))
-	for key, value := range capabilities {
-		entry[strings.ReplaceAll(key, "-", "_")] = value
+	if _, ok := raw["allow-endpoint-override"].(bool); !ok || len(capabilities.Endpoints) == 0 || capabilities.SupportedEfforts == nil {
+		return capabilities, errors.New("model-selection requires endpoints, allow-endpoint-override, and supported-efforts (which can be empty)")
 	}
-	engines[id] = entry
-	return nil
+	return capabilities, nil
 }

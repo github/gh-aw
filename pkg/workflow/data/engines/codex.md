@@ -2,10 +2,11 @@
 engine:
   id: codex
   display-name: Codex
-  model-selection:
-    endpoints: ["/responses"]
-    allow-endpoint-override: true
-    supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+  options:
+    model-selection:
+      endpoints: ["/responses"]
+      allow-endpoint-override: true
+      supported-efforts: [none, minimal, low, medium, high, xhigh, max]
   description: Uses OpenAI Codex CLI with MCP server support
   runtime-id: codex
   provider:
