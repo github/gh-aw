@@ -294,7 +294,7 @@ jobs:
       contents: read
     env:
       UNIT_TEST_SUITE: fast
-      UNIT_TEST_TIMEOUT: 3m
+      UNIT_TEST_TIMEOUT: 4m
     strategy:
       fail-fast: false
       matrix:

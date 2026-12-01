@@ -175,7 +175,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/weaver"
           asset=weaver-x86_64-unknown-linux-gnu.tar.xz
           # runner-guard:ignore RGS-018 -- SHA-256 checked before extraction.
-          curl --fail --location --proto '=https' --tlsv1.2 \
+          curl --fail --location --retry 3 --retry-all-errors --retry-max-time 60 --proto '=https' --tlsv1.2 \
             "https://github.com/open-telemetry/weaver/releases/download/v0.28.0/$asset" \
             --output "$RUNNER_TEMP/$asset"
           printf '%s  %s\n' '9878e2d56ad82ae441b0b527377a4f6001ae19f4af362fb0a4d951884f59ab61' "$RUNNER_TEMP/$asset" | sha256sum --check --strict
