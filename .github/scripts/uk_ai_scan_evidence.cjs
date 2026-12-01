@@ -1,0 +1,74 @@
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const SOURCES = ["code-scanning", "secret-scanning"];
+
+function collectScan(source, repo, { run = spawnSync, now = () => new Date() } = {}) {
+  const result = run("gh", ["api", "--paginate", "--slurp", `repos/${repo}/${source}/alerts?state=open&per_page=100`], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 120000,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  const evidence = { source, status: "unavailable", checked_at: now().toISOString(), observed_at: null };
+  // Never persist API bodies or errors: secret-scanning responses can contain credentials.
+  if (result.error || result.status !== 0) {
+    if (result.stdout?.length) evidence.status = "partial";
+    return evidence;
+  }
+  try {
+    const pages = JSON.parse(result.stdout);
+    if (!Array.isArray(pages) || pages.length === 0 || !pages.every(Array.isArray)) {
+      evidence.status = "malformed";
+      return evidence;
+    }
+    const alerts = pages.flat();
+    const numbers = alerts.map(alert => alert?.number);
+    if (
+      pages.slice(0, -1).some(page => page.length !== 100) ||
+      pages.some(page => page.length > 100) ||
+      alerts.some(alert => !Number.isSafeInteger(alert?.number) || alert.number < 1 || alert.state !== "open") ||
+      new Set(numbers).size !== numbers.length
+    ) {
+      evidence.status = "partial";
+      return evidence;
+    }
+    return { ...evidence, status: "available", observed_at: evidence.checked_at, count: alerts.length, alert_numbers: numbers };
+  } catch {
+    return { ...evidence, status: "malformed" };
+  }
+}
+
+function assessScans(evidence, now = new Date()) {
+  const sources = SOURCES.map(source => {
+    const entry = evidence.find(item => item.source === source);
+    const age = now.getTime() - Date.parse(entry?.observed_at);
+    if (entry?.status === "available" && Number.isFinite(age) && age >= 0 && age <= MAX_AGE_MS && Number.isSafeInteger(entry.count) && entry.count >= 0 && Array.isArray(entry.alert_numbers) && entry.alert_numbers.length === entry.count) {
+      return entry;
+    }
+    const status = entry?.status === "available" ? "stale" : entry?.status || "unavailable";
+    return { source, status, checked_at: entry?.checked_at || null, observed_at: entry?.observed_at || null };
+  });
+  return {
+    status: sources.every(source => source.status === "available") ? "complete" : "incomplete",
+    max_age_hours: 24,
+    sources,
+  };
+}
+
+function main() {
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo || "")) throw new Error("GITHUB_REPOSITORY must be owner/repo");
+  const dir = "/tmp/gh-aw/agent";
+  fs.mkdirSync(dir, { recursive: true });
+  const evidence = assessScans(SOURCES.map(source => collectScan(source, repo)));
+  for (const source of evidence.sources) {
+    fs.writeFileSync(path.join(dir, `open-${source.source}-alerts.json`), `${JSON.stringify(source, null, 2)}\n`);
+  }
+  fs.writeFileSync(path.join(dir, "scan-evidence.json"), `${JSON.stringify(evidence, null, 2)}\n`);
+}
+
+module.exports = { collectScan, assessScans };
+if (require.main === module) main();

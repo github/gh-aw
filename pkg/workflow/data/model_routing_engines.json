@@ -42,6 +42,12 @@
       "allow_endpoint_override": false,
       "supported_efforts": ["minimal", "low", "medium", "high", "xhigh", "max"],
       "selector_providers": ["copilot"]
+    },
+    "opencode": {
+      "endpoints": ["/chat/completions"],
+      "allow_endpoint_override": false,
+      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      "selector_providers": ["copilot"]
     }
   }
 }
