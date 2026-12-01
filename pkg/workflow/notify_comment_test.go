@@ -394,20 +394,38 @@ func TestConclusionCustomPrerequisitesPreserveReportingGates(t *testing.T) {
 }
 
 func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
-	compiler := NewCompiler()
-	disabled := false
-	data := &WorkflowData{
-		SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled},
-		Jobs:        map[string]any{"snapshot": map[string]any{}},
+	for _, tt := range []struct {
+		name        string
+		on          string
+		wantPRReads bool
+	}{
+		{name: "non-PR workflow", on: "on: workflow_dispatch"},
+		{name: "PR workflow", on: "on:\n  pull_request:", wantPRReads: true},
+		{name: "reusable workflow", on: "on:\n  workflow_call:", wantPRReads: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			disabled := false
+			data := &WorkflowData{
+				On:          tt.on,
+				SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled},
+				Jobs:        map[string]any{"snapshot": map[string]any{}},
+			}
+			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", Needs: []string{"activation", "snapshot"}}))
+			job, err := compiler.buildConclusionJob(data, "agent", nil)
+			require.NoError(t, err)
+			require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
+			require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
+			require.Contains(t, job.Permissions, "checks: read")
+			for _, scope := range []string{"pull-requests: read", "issues: read"} {
+				if tt.wantPRReads {
+					require.Contains(t, job.Permissions, scope)
+				} else {
+					require.NotContains(t, job.Permissions, scope)
+				}
+			}
+		})
 	}
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", Needs: []string{"activation", "snapshot"}}))
-	job, err := compiler.buildConclusionJob(data, "agent", nil)
-	require.NoError(t, err)
-	require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
-	require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
-	require.Contains(t, job.Permissions, "checks: read")
-	require.Contains(t, job.Permissions, "pull-requests: read")
-	require.Contains(t, job.Permissions, "issues: read")
 }
 
 func TestStatusCommentUpdateAfterAgentFailure(t *testing.T) {
