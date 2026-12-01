@@ -809,7 +809,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | Constants | 151 |
 | Variables | 43 |
 | Functions and methods | 670 |
-| Additional symbols documented in this appendix | 857 |
+| Additional symbols documented in this appendix | 859 |
 
 ### Additional types
 
@@ -972,6 +972,8 @@ This appendix is generated from the current non-test Go source files in this pac
 | `nodejs.go` | `NPMInstallOptions` | `type NPMInstallOptions struct { IncludeNodeSetup bool IsGlobal bool RunInstallScripts bool CooldownEnabled bool }` | NPMInstallOptions controls Node.js/npm bootstrap behavior in generated jobs. |
 | `frontmatter_types.go` | `OTLPWorkloadIdentityConfig` | `type OTLPWorkloadIdentityConfig struct { Provider string Audience string ServiceAccount string }` | OTLPWorkloadIdentityConfig holds workload-identity metadata for OTLP exporters. |
 | `safe_outputs_parser.go` | `SafeOutputAllowedLabelsConfig` | `type SafeOutputAllowedLabelsConfig struct { AllowedLabels []string }` | SafeOutputAllowedLabelsConfig configures optional safe-output label allowlists. |
+| `issue_status_filter.go` | `IssueStatusFilterConfig` | `type IssueStatusFilterConfig struct { StatusIDs []int64 StatusCategories []string }` | Filters issue status-transition events by status ID (`StatusIDs`) or planning-status category (`StatusCategories`). |
+| `set_issue_status.go` | `SetIssueStatusConfig` | `type SetIssueStatusConfig struct { BaseSafeOutputConfig SafeOutputTargetConfig SafeOutputFilterConfig Allowed []any AllowClose bool AllowReopen bool }` | Configures planning-status changes as a safe output. The embedded fields provide base safe-output settings, target selection, and filtering; `Allowed` lists permitted planning statuses, while `AllowClose` and `AllowReopen` control legacy issue-state changes. |
 
 ### Additional constants and variables
 
