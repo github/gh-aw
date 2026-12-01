@@ -34,7 +34,7 @@ class ModelAliasResolutionError extends Error {
   /**
    * @param {string} configuredModel
    * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} [reason]
-   * @param {{ provider?: string }} [options] The Copilot integration sentence appears only
+   * @param {{ provider?: string, reflectData?: any }} [options] The Copilot integration sentence appears only
    *   when the provider is Copilot or unknown.
    */
   constructor(configuredModel, reason = "catalog_unavailable", options = {}) {
@@ -55,8 +55,7 @@ class ModelAliasResolutionError extends Error {
     this.configuredModel = configuredModel;
     this.reason = reason;
     this.provider = provider || undefined;
-    /** @type {any} */
-    this.reflectData = undefined;
+    this.reflectData = options.reflectData;
   }
 }
 
@@ -486,12 +485,12 @@ function isExplicitModelId(modelId) {
  */
 
 /**
- * Whether the alias map contains a non-empty authored default ("") alias.
+ * Whether the alias map contains an authored default ("") alias with at least one non-empty entry.
  * @param {Record<string, string[]>|null|undefined} aliasMap
  * @returns {aliasMap is Record<string, string[]>}
  */
 function hasAuthoredDefaultAlias(aliasMap) {
-  return Boolean(aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, "") && Array.isArray(aliasMap[""]) && aliasMap[""].length > 0);
+  return Boolean(aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, "") && Array.isArray(aliasMap[""]) && aliasMap[""].some(entry => Boolean(splitModelIdentifier(String(entry || "")).base)));
 }
 
 /**
@@ -579,7 +578,7 @@ function resolveConfiguredModel(options) {
     // real cause (catalog retrieval failure). Callers should retry/refresh the catalog
     // and, if it still cannot be built, stop before invoking the engine.
     logger(`${logPrefix}: catalog unavailable from awf-reflect for known alias '${configuredModel}'${scope ? ` (provider=${scope})` : ""}`);
-    throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope });
+    throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope, reflectData: options.reflectData });
   }
 
   const selectableReflectData = filterAutomaticallySelectable(options.reflectData);
@@ -599,10 +598,10 @@ function resolveConfiguredModel(options) {
   if (!resolved) {
     if (!scope && !Array.isArray(options.catalog) && hasIncompleteCandidateCatalog(aliasKey, aliasMap, options.reflectData)) {
       logger(`${logPrefix}: candidate provider catalog unavailable from awf-reflect for known alias '${configuredModel}'`);
-      throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope });
+      throw new ModelAliasResolutionError(configuredModel, "catalog_unavailable", { provider: scope, reflectData: options.reflectData });
     }
     logger(`${logPrefix}: known alias '${configuredModel}' did not resolve against catalog${scope ? ` (provider=${scope})` : ""}`);
-    throw new ModelAliasResolutionError(configuredModel, "model_unavailable", { provider: scope });
+    throw new ModelAliasResolutionError(configuredModel, "model_unavailable", { provider: scope, reflectData: options.reflectData });
   }
 
   const resolvedParts = splitModelIdentifier(resolved);
@@ -657,10 +656,8 @@ async function resolveConfiguredModelWithRefresh(options) {
       return { ...resolveConfiguredModel({ ...options, reflectData: refreshedReflectData, noCatalog: options.noCatalog && !refreshedReflectData }), reflectData: refreshedReflectData };
     } catch (retryErr) {
       if (!(retryErr instanceof ModelAliasResolutionError)) throw retryErr;
-      const keepInitial = err.reason === "model_unavailable" && retryErr.reason !== "model_unavailable";
-      const kept = keepInitial ? err : retryErr;
-      kept.reflectData = keepInitial ? options.reflectData : refreshedReflectData;
-      throw kept;
+      const keepInitial = err.reason === "model_unavailable" && (retryErr.reason !== "model_unavailable" || (options.reflectData?.models_fetch_complete === true && refreshedReflectData?.models_fetch_complete !== true));
+      throw keepInitial ? err : retryErr;
     }
   }
 }

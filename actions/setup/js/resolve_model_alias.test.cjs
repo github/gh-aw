@@ -638,6 +638,7 @@ describe("authored default alias ('')", () => {
     const reflectData = reflect(["claude-sonnet-5"]);
     expect(resolveConfiguredModel({ configuredModel: "", aliasMap: ALIAS_MAP, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
     expect(resolveConfiguredModel({ configuredModel: "", aliasMap: { "": [] }, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
+    expect(resolveConfiguredModel({ configuredModel: "", aliasMap: { "": ["", "   ", "?effort=high"] }, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
     expect(resolveConfiguredModel({ configuredModel: " ", aliasMap: defaultAliasMap, reflectData, provider: "github" })).toMatchObject({ resolvedModel: "", alias: false, status: "exact" });
     expect(resolveConfiguredModel({ configuredModel: "copilot/", aliasMap: defaultAliasMap, reflectData })).toMatchObject({ resolvedModel: "copilot/", alias: false, status: "exact" });
     expect(resolveConfiguredModel({ configuredModel: "?effort=high", aliasMap: defaultAliasMap, reflectData })).toMatchObject({ resolvedModel: "?effort=high", alias: false, status: "exact" });

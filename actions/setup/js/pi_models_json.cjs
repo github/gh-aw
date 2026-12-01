@@ -623,7 +623,7 @@ async function main(options = {}) {
     }
   };
   const cliModelOverride = !routingRequired ? extractPiCLIModelOverride(process.env) : null;
-  const configuredModelForResolution = String(routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId).trim();
+  const configuredModelForResolution = routingRequired ? modelId : cliModelOverride?.model || configuredModel || modelId;
   /** @type {{ wire_model: string, mapped_effort: string | null, endpoint: string, effort: string | null } | null} */
   let tierSelection = null;
   let piSupportsMax = options.piSupportsMax;
