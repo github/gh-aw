@@ -308,6 +308,7 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
 
 ### 9.3 Codex
 
+- **Authored main default**: For a non-routed main launch meeting the Section 5.2 gate, if no model is supplied by the workflow, CLI, or top-level `config.toml`, Codex MUST resolve an authored `models[""]` through the model catalogue and pass the resulting wire model as `--model` without calling `POST /select-model`. An explicit CLI or top-level TOML model pin MUST NOT be replaced by the default alias.
 - **Provider prefix matching**: Unprefixed `auto` or `auto?effort=...` uses the configured provider. A prefixed selector MUST match that provider (`openai/auto` for OpenAI, `copilot/auto` for GitHub Copilot); a mismatched prefix (such as `copilot/auto` on an OpenAI run) MUST fail before making a selector request.
 - **Required explicit effort**: Alongside Codex's Section 4 defaults, workflow-declared Codex sub-agents MUST send `allow_no_effort: false`, because omitting `model_reasoning_effort` in a TOML role can inherit the parent or spawn-default effort. An explicit `none` effort is distinct from omission; an explicit `?effort=` constrains selection.
 - **Staged TOML role**: Codex MUST write both `model` and `model_reasoning_effort` to the generated TOML role and publish `resolved` provenance under the child's role only after role staging succeeds.

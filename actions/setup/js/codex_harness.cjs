@@ -69,7 +69,7 @@ const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { hasAttemptTerminalSafeOutput } = require("./harness_safe_outputs.cjs");
 const { resolveHarnessPromptFileArgs } = require("./harness_prompt_input.cjs");
 const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
-const { loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
+const { hasAuthoredDefaultAlias, loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
 const { applyCodexSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
 const {
@@ -701,10 +701,12 @@ async function resolveCodexNonRoutedModelSelection(options) {
   const envModel = codexModelEnvVar ? applyModelFallback(env, codexModelEnvVar, logger) : "";
   const overrides = extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
   const effectiveModel = overrides.hasCliModel ? overrides.cliModel : envModel || overrides.tomlModel || "";
+  const isMainLaunch = !isDetectionPhase(env.GH_AW_PHASE);
+  const canUseSelector = canUseAWFMainModelSelector(options.reflectData, env);
+  const aliasMap = canUseSelector ? loadModelAliasMap({ reflectData: options.reflectData, env }) : null;
 
-  if (canUseAWFMainModelSelector(options.reflectData, env)) {
-    const aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
-    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
+  if (canUseSelector) {
+    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: isMainLaunch });
     if (autoMatch) {
       if (effectiveModel) {
         // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
@@ -732,14 +734,18 @@ async function resolveCodexNonRoutedModelSelection(options) {
     }
   }
 
-  const resolvedModel = await resolveCodexConfiguredModel({
-    model: envModel,
-    provider,
-    reflectData: options.reflectData,
-    refetchReflectData: options.refetchReflectData,
-    env,
-    logger,
-  });
+  const useDefaultAlias = isMainLaunch && !effectiveModel && !overrides.hasCliModel && hasAuthoredDefaultAlias(aliasMap);
+  let resolvedModel = "";
+  if (envModel || useDefaultAlias) {
+    resolvedModel = await resolveCodexConfiguredModel({
+      model: envModel,
+      provider,
+      reflectData: options.reflectData,
+      refetchReflectData: options.refetchReflectData,
+      env,
+      logger,
+    });
+  }
   let nextArgs = normalizeCodexModelArgs(options.args, provider, { env, logger });
   nextArgs = injectModelFlagAfterExec(nextArgs, resolvedModel);
   return { resolvedModel, args: nextArgs, tierSelected: false };
@@ -754,7 +760,6 @@ async function resolveCodexNonRoutedModelSelection(options) {
 async function resolveCodexConfiguredModel(options) {
   const env = options.env || process.env;
   const logger = options.logger || log;
-  if (!options.model) return "";
   const result = await resolveEngineModel({
     engine: "codex",
     role: "main",
