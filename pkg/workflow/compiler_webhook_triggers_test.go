@@ -230,6 +230,7 @@ func TestWebhookMinimumRolesDoesNotRestrictNativeTriggers(t *testing.T) {
 
 func TestGatewayDispatchSettingsSchemaParity(t *testing.T) {
 	settings := map[string]any{
+		"activation-context":                 "current",
 		"admission":                          true,
 		"allow-bot-authored-trigger-comment": true, "bots": []any{"cao-gateway"}, "cooldown": "5m",
 		"github-app":   map[string]any{"client-id": "${{ vars.APP_ID }}", "private-key": "${{ secrets.APP_KEY }}"},

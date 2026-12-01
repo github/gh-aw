@@ -237,6 +237,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 		onSection             string
 		features              map[string]any
 		inlinedImports        bool   // whether InlinedImports is enabled in WorkflowData
+		activationCurrent     bool   // whether on.activation-context: current is set
 		wantRepository        string // expected repository: value ("" means field absent)
 		wantRef               string // expected ref: value ("" means field absent)
 		wantNil               bool   // whether nil is expected (action-tag skip)
@@ -373,6 +374,33 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 			wantSameRepoCondition: false,
 		},
 		{
+			name: "activation-context current keeps pull_request activation checkout on the run commit",
+			onSection: `"on":
+  pull_request:
+    types: [opened]`,
+			activationCurrent:     true,
+			wantRepository:        "",
+			wantRef:               "",
+			wantGitHubSparse:      true,
+			wantPersistFalse:      true,
+			wantFetchDepth1:       true,
+			wantSameRepoCondition: false,
+		},
+		{
+			name: "activation-context current with workflow_call uses resolved callee ref",
+			onSection: `"on":
+  pull_request:
+    types: [opened]
+  workflow_call:`,
+			activationCurrent:     true,
+			wantRepository:        workflowCallRepo,
+			wantRef:               workflowCallRef,
+			wantGitHubSparse:      true,
+			wantPersistFalse:      true,
+			wantFetchDepth1:       true,
+			wantSameRepoCondition: true,
+		},
+		{
 			name: "issue_comment only - no repository field",
 			onSection: `"on":
   issue_comment:
@@ -399,9 +427,10 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 			c.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				On:             tt.onSection,
-				Features:       tt.features,
-				InlinedImports: tt.inlinedImports,
+				On:                       tt.onSection,
+				Features:                 tt.features,
+				InlinedImports:           tt.inlinedImports,
+				ActivationContextCurrent: tt.activationCurrent,
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)
