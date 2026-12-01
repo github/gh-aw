@@ -170,6 +170,10 @@ func (c *Compiler) extractGlobalConfigFields(outputMap map[string]any, config *S
 		}
 	}
 
+	if reportIssues, ok := outputMap["report-issues"].(bool); ok {
+		config.ReportIssues = &reportIssues
+	}
+
 	// Handle report-failure-as-issue as templatable bool or array of categories.
 	if reportFailureAsIssue, exists := outputMap["report-failure-as-issue"]; exists {
 		// Support []any category filters.

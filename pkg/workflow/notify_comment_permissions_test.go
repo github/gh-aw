@@ -80,6 +80,7 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 		if worker {
 			data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
 		}
+
 		permissions := computeConclusionJobPermissions(data)
 		level, ok := permissions.Get(PermissionIdToken)
 		require.True(t, ok)
@@ -94,8 +95,87 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 				},
 			},
 		}
+
 		level, ok = computeConclusionJobPermissions(data).Get(PermissionIdToken)
 		require.True(t, ok)
 		require.Equal(t, PermissionWrite, level)
+	}
+}
+
+func TestConclusionIssueReportingDiagnosticPermissions(t *testing.T) {
+	disabled := false
+	for _, tt := range []struct {
+		name        string
+		on          string
+		wantPRReads bool
+	}{
+		{"dispatch", "on: workflow_dispatch", false},
+		{"pull request", "on: pull_request", true},
+		{"pull request target", "on:\n  pull_request_target:", true},
+		{"reusable workflow", "on: workflow_call", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{On: tt.on, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
+			perms := computeConclusionJobPermissions(data)
+			checks, ok := perms.Get(PermissionChecks)
+			require.True(t, ok)
+			require.Equal(t, PermissionRead, checks)
+			for _, scope := range []PermissionScope{PermissionIssues, PermissionPullRequests} {
+				level, ok := perms.Get(scope)
+				require.Equal(t, tt.wantPRReads, ok)
+				if ok {
+					require.Equal(t, PermissionRead, level)
+				}
+			}
+			appPerms := conclusionSafeOutputAppPermissions(data)
+			require.Equal(t, perms.RenderToYAML(), appPerms.RenderToYAML())
+		})
+	}
+}
+
+func TestLimitConclusionIssuePermissionsPreservesOtherScopes(t *testing.T) {
+	disabled := false
+	data := &WorkflowData{On: "on: workflow_dispatch", SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
+	perms := NewPermissions()
+	perms.Set(PermissionIssues, PermissionWrite)
+	perms.Set(PermissionChecks, PermissionWrite)
+	limitConclusionIssuePermissions(data, perms)
+	issues, ok := perms.Get(PermissionIssues)
+	require.True(t, ok)
+	require.Equal(t, PermissionRead, issues)
+	checks, ok := perms.Get(PermissionChecks)
+	require.True(t, ok)
+	require.Equal(t, PermissionWrite, checks)
+	_, ok = perms.Get(PermissionPullRequests)
+	require.False(t, ok)
+}
+
+func TestConclusionIssueReportingCompatibility(t *testing.T) {
+	disabled := false
+	enabled := true
+	tests := []struct {
+		name string
+		data WorkflowData
+		want string
+	}{
+		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
+		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}}}, "work queue"},
+		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}, ""},
+		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", StatusComment: &enabled}, "status comments"},
+		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", AIReaction: "eyes", ReactionRemoveOnComplete: true}, "reaction cleanup"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.data.SafeOutputs.ReportIssues = &disabled
+			err := validateConclusionIssueReporting(&tt.data)
+			if tt.want == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.want)
+				require.ErrorContains(t, err, "report-issues: false")
+			}
+			tt.data.SafeOutputs.ReportIssues = &enabled
+			require.NoError(t, validateConclusionIssueReporting(&tt.data))
+		})
 	}
 }
