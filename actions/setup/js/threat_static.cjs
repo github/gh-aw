@@ -69,8 +69,9 @@ function computeEligibility(arts, analysis) {
   const degraded = field => arts.warnings.some(w => w.field === field);
   const patch = arts.patches.files.length > 0 || degraded("patch");
   const memory = arts.memory.files.length > 0 || degraded("comment_memory");
+  const deferred = (arts.deferred?.values.some(value => value.content.trim()) ?? false) || degraded("deferred_prompt_values");
   return {
-    prompt_injection: !analysis || analysis.indeterminate || analysis.inputs.length > 0 || arts.activation !== null || memory,
+    prompt_injection: !analysis || analysis.indeterminate || analysis.inputs.length > 0 || arts.activation !== null || memory || deferred,
     secret_leak: arts.outputUnreadable || arts.outputSize > 0 || patch || memory,
     malicious_patch: patch,
   };

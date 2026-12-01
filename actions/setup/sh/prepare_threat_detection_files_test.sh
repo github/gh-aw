@@ -29,15 +29,17 @@ assert_file_content() {
 test_stages_detection_inputs() {
   local sandbox
   sandbox="$(mktemp -d)"
+  local activation_dir="${sandbox}/activation"
   local source_dir="${sandbox}/gh-aw"
   local detection_dir="${source_dir}/threat-detection"
   local input_dir="${source_dir}/threat-detection-inputs"
 
-  mkdir -p "${source_dir}/aw-prompts" "${source_dir}/comment-memory" "${detection_dir}"
-  printf 'prompt\n' >"${source_dir}/aw-prompts/prompt.txt"
-  printf 'template\n' >"${source_dir}/aw-prompts/prompt-template.txt"
-  printf '{"imports":[]}\n' >"${source_dir}/aw-prompts/prompt-import-tree.json"
-  printf '{"engine":"copilot"}\n' >"${source_dir}/aw_info.json"
+  mkdir -p "${activation_dir}/aw-prompts" "${source_dir}/aw-prompts" "${source_dir}/comment-memory" "${detection_dir}"
+  printf 'prompt\n' >"${activation_dir}/aw-prompts/prompt.txt"
+  printf 'template\n' >"${activation_dir}/aw-prompts/prompt-template.txt"
+  printf '{"imports":[]}\n' >"${activation_dir}/aw-prompts/prompt-import-tree.json"
+  printf '{"engine":"copilot"}\n' >"${activation_dir}/aw_info.json"
+  printf 'diagnostic prompt\n' >"${source_dir}/aw-prompts/prompt.txt"
   printf '{"output":"done"}\n' >"${source_dir}/agent_output.json"
   printf 'memory\n' >"${source_dir}/comment-memory/context.md"
   printf 'ignored\n' >"${source_dir}/comment-memory/context.txt"
@@ -49,7 +51,7 @@ test_stages_detection_inputs() {
   printf 'firewall log\n' >"${detection_dir}/sandbox/firewall/access.log"
 
   local output
-  if ! output="$(bash "${PREPARE_SCRIPT}" "${source_dir}" "${detection_dir}" 2>&1)"; then
+  if ! output="$(bash "${PREPARE_SCRIPT}" "${activation_dir}" "${source_dir}" 2>&1)"; then
     fail "stages detection inputs" "script failed: ${output}"
     rm -rf "${sandbox}"
     return
@@ -84,21 +86,43 @@ test_stages_detection_inputs() {
   rm -rf "${sandbox}"
 }
 
-test_warns_for_missing_prompt() {
+test_fails_without_activation_prompt() {
   local sandbox
   sandbox="$(mktemp -d)"
   local source_dir="${sandbox}/gh-aw"
-  local detection_dir="${source_dir}/threat-detection"
-  mkdir -p "${source_dir}"
+  mkdir -p "${source_dir}/aw-prompts"
+  printf 'diagnostic prompt\n' >"${source_dir}/aw-prompts/prompt.txt"
 
   local output
-  if ! output="$(bash "${PREPARE_SCRIPT}" "${source_dir}" "${detection_dir}" 2>&1)"; then
-    fail "accepts absent optional inputs" "script failed: ${output}"
-  elif [[ "${output}" != *"ERR_VALIDATION: Missing or empty detection context prompt"* ]]; then
-    fail "warns for missing prompt" "warning was not emitted: ${output}"
+  if output="$(bash "${PREPARE_SCRIPT}" "${sandbox}/activation" "${source_dir}" 2>&1)"; then
+    fail "requires activation prompt" "script succeeded with only the agent prompt"
+  elif [[ "${output}" != *"Missing or invalid workflow prompt in the activation artifact"* ]]; then
+    fail "requires activation prompt" "expected an explicit error: ${output}"
   else
-    pass "accepts absent optional inputs"
-    pass "warns for missing prompt"
+    pass "requires activation prompt"
+  fi
+
+  rm -rf "${sandbox}"
+}
+
+test_no_activation_never_uses_agent_prompt() {
+  local sandbox
+  sandbox="$(mktemp -d)"
+  local source_dir="${sandbox}/gh-aw"
+  mkdir -p "${source_dir}/aw-prompts" "${source_dir}/threat-detection/aw-prompts"
+  printf 'diagnostic prompt\n' >"${source_dir}/aw-prompts/prompt.txt"
+  printf 'stale prompt\n' >"${source_dir}/threat-detection/aw-prompts/prompt.txt"
+  printf '{"items":[]}\n' >"${source_dir}/agent_output.json"
+
+  if ! bash "${PREPARE_SCRIPT}" --no-activation "${source_dir}" >/dev/null 2>&1; then
+    fail "no-activation mode" "script failed"
+  elif [ -e "${source_dir}/threat-detection/aw-prompts/prompt.txt" ] ||
+       [ -e "${source_dir}/threat-detection-inputs/aw-prompts/prompt.txt" ]; then
+    fail "no-activation mode" "a prompt was staged without an activation artifact"
+  elif [ ! -f "${source_dir}/threat-detection-inputs/agent_output.json" ]; then
+    fail "no-activation mode" "agent output was not staged"
+  else
+    pass "no-activation mode stages agent outputs without a prompt"
   fi
 
   rm -rf "${sandbox}"
@@ -108,7 +132,8 @@ echo "Running prepare_threat_detection_files.sh tests..."
 echo
 
 test_stages_detection_inputs
-test_warns_for_missing_prompt
+test_fails_without_activation_prompt
+test_no_activation_never_uses_agent_prompt
 
 echo
 echo "==============================="

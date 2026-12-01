@@ -52,8 +52,8 @@ const workRecord = (work_id, overrides = {}) => ({ work_id, graph_id: "g", node_
 
 /**
  * Run the worker's trusted pre-agent step for `claim` against replayed `records`; returns the
- * expectation it writes for the agent, post-step and verifier. Records are rebuilt in the
- * script's realm so strict deep equality compares like with like.
+ * expectation it writes for the agent, post-step and verifier. Ledger objects have
+ * null prototypes, while the agent-facing snapshot is parsed from JSON.
  */
 function runWorkerPreAgent(claim, records) {
   const files = {
@@ -72,8 +72,12 @@ function runWorkerPreAgent(claim, records) {
     process: { env: { GH_AW_WORK_QUEUE_ROLE: "worker", GITHUB_EVENT_PATH: "/event", RUNNER_TEMP: "/tmp" } },
     console: { log() {} },
   });
-  const realmJSON = runInContext("JSON", sandbox);
-  const works = new Map(records.map(record => [record.work_id, realmJSON.parse(JSON.stringify(record))]));
+  const parseLedger = runInContext(
+    `text => JSON.parse(text, (_key, value) =>
+    value && typeof value === "object" && !Array.isArray(value) ? Object.setPrototypeOf(value, null) : value)`,
+    sandbox
+  );
+  const works = new Map(records.map(record => [record.work_id, parseLedger(JSON.stringify(record))]));
   runInContext(workerStepScript("pre-agent-steps"), sandbox);
   return JSON.parse(written["/tmp/gh-aw/agent/smoke-work-queue-claim.json"]);
 }
@@ -278,6 +282,7 @@ describe("native work queue smoke verification", () => {
 
     it("expects a plain root to complete with a message naming its Work", () => {
       expect(runWorkerPreAgent(root("W"), [workRecord("W")])).toEqual({ work_id: "W", attempts: 0, outcome: "completed", message: smokeMessage("W") });
+      expect(() => runWorkerPreAgent(root("W"), [workRecord("W", { payload: { ...SMOKE_PAYLOAD, extra: true } })])).toThrow(assert.AssertionError);
     });
 
     it("fails the first attempt of fail-once Work and completes its retry", () => {

@@ -8,7 +8,7 @@ sidebar:
 
 # Bash Command Parser Specification
 
-**Version**: 1.1.0  
+**Version**: 1.2.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [bash-command-parser-specification](/gh-aw/specs/bash-command-parser-specification/)  
 **Editors**: GitHub Agentic Workflows Team
@@ -17,7 +17,7 @@ sidebar:
 
 ## Abstract
 
-This specification defines the behavior of the bash command parser used by the Copilot SDK permission integration. It formalizes segment splitting, command-name extraction, deduplicated pipeline extraction, and conformance testing. It also defines a language-agnostic method for generating and verifying parser test suites.
+This specification defines the behavior of the Bash command parser used by the Copilot SDK permission integration. It formalizes default segment splitting, an opt-in restricted splitting mode for permission decisions, command-name extraction, deduplicated pipeline extraction, and conformance testing. Restricted mode fails closed for shell constructs whose expansion or quoting semantics cannot be safely represented by the permission parser while preserving ordinary pipelines and inert syntax.
 
 ## Status of This Document
 
@@ -164,14 +164,38 @@ letter         = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J"
 
 ## 4. Parser Semantics
 
-### 4.1 `splitOnPipelineOperators(commandText)`
+### 4.1 `splitOnPipelineOperators(commandText, restricted)`
 
-1. Non-string or empty/falsy input MUST return `[]`.
-2. The implementation MUST split at top-level operators `&&`, `||`, `|`, `;`, and line breaks (`\n`, `\r\n`, `\r`), except escaped line continuations (`\\` immediately before the line break).
-3. Operators inside single quotes, double quotes, or `$(` `)` regions MUST NOT split.
-4. Output segments MUST be trimmed.
-5. Empty segments MUST be removed.
-6. The function SHOULD be non-throwing for malformed input.
+The `restricted` argument is OPTIONAL and defaults to `false`.
+
+#### 4.1.1 Default mode
+
+When `restricted` is `false`, the implementation:
+
+1. MUST return `[]` for non-string or empty/falsy input.
+2. MUST split at top-level operators `&&`, `||`, `|`, `|&`, `&`, `;`, and line breaks, except escaped line continuations.
+3. MUST NOT split operators inside single quotes, double quotes, or supported shell expansion regions.
+4. MUST trim output segments and remove empty segments.
+5. SHOULD remain non-throwing for malformed input.
+
+Existing unrestricted callers MUST retain these semantics.
+
+#### 4.1.2 Restricted mode
+
+When `restricted` is `true`, the implementation:
+
+1. MUST apply the applicable default-mode splitting and shielding rules.
+2. MUST return `[]` for active command substitutions, including `$()` and backtick substitutions.
+3. MUST return `[]` for arithmetic expansions, including `$((...))` and arithmetic forms nested in otherwise valid text.
+4. MUST return `[]` for process substitution, including `<(...)` and `>(...)`.
+5. MUST return `[]` for malformed or unbalanced quoting, expansion, grouping, or substitution constructs.
+6. MUST return `[]` for here-documents, including forms whose delimiter operator is separated by escaped line continuations.
+7. MUST preserve ordinary top-level pipelines and command separators.
+8. MUST preserve operators appearing in quoted or escaped literals, comments, and supported parameter expansions.
+9. MUST preserve here-strings (`<<<`) and validate their operand as part of the surrounding segment.
+10. MUST return `[]` rather than producing a partial parse whenever a restricted construct is encountered.
+
+Restricted mode is an opt-in permission-analysis mode; it MUST NOT change default-mode behavior.
 
 ### 4.2 `extractCommandName(segment)`
 
@@ -197,10 +221,15 @@ letter         = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J"
 
 The parser output is consumed by fallback shell-permission logic:
 
-1. If multiple names are extracted (`length > 1`), **all** names MUST satisfy shell identifier rules.
-2. If one name is extracted (`length === 1`), normal single-command matching applies, including exact full-command matching for literal shell rules that contain spaces (for example `ls /tmp`).
-3. If no names are extracted (`length === 0`), only exact full-command matching for shell rules that contain spaces is attempted; otherwise deny.
-4. This preserves default-deny behavior when parsing cannot confidently identify commands.
+1. Unrestricted shell authorization MUST remain governed by the caller's unrestricted-shell grant and MUST NOT be subject to restricted parsing.
+2. For scoped shell authorization, the consumer MUST obtain the complete request command text.
+3. A scoped shell request MUST be denied when complete command text is missing, is not a string, is empty after trimming, or produces no segments when parsed with §4.1.2 restricted mode.
+4. The consumer MUST parse the complete command text in restricted mode before applying exact full-command, wildcard/prefix, or command-name matching.
+5. SDK-provided command identifiers MUST NOT substitute for missing or invalid complete command text.
+6. If multiple restricted-mode segments are produced, all executable segments MUST satisfy the applicable shell rules.
+7. If one segment is produced, exact full-command matching for literal shell rules containing spaces and command-name/prefix matching MAY be applied according to the shell-rule contract.
+8. Any active substitution, process substitution, here-document, malformed construct, or otherwise unparseable restricted input MUST result in denial.
+9. Ordinary pipelines, quoted or escaped literals, comments, parameter expansions, and here-strings MUST remain eligible for matching when restricted parsing accepts them.
 
 ---
 
@@ -238,8 +267,17 @@ A minimal suite MUST include all categories below:
 - **R-CORE (2 tests)**:
   1. unbalanced quote input is non-throwing
   2. unbalanced subshell input is non-throwing
+- **S-RESTRICTED (8 tests)**:
+  1. active command substitutions are rejected
+  2. arithmetic expansions are rejected
+  3. process substitutions are rejected
+  4. malformed or unbalanced quoting is rejected
+  5. here-documents are rejected
+  6. ordinary pipelines remain split
+  7. quoted/escaped literals, comments, parameter expansions, and here-strings remain preserved
+  8. default mode remains unchanged for the same inputs
 
-The minimal suite therefore contains **15 required tests**.
+The minimal suite therefore contains **23 required tests**.
 
 ---
 
@@ -360,11 +398,20 @@ These vectors MUST be revalidated whenever either of the following occurs:
 
 1. This specification is incremented to a new version.
 2. The parser behavior changes in `actions/setup/js/bash_command_parser.cjs`, including updates to `splitOnPipelineOperators`, `extractCommandName`, or `extractCommandNamesFromPipeline`.
+3. The restricted permission-analysis behavior of `splitOnPipelineOperators(commandText, true)` changes, including its rejection or preservation rules.
 
 ---
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 1.2.0 (Draft Specification) — 2026-12-01
+
+- Added the opt-in restricted parsing mode for permission analysis.
+- Defined fail-closed handling for command substitutions, arithmetic expansions, process substitutions, malformed quoting, and here-documents.
+- Defined preservation requirements for ordinary pipelines, quoted and escaped literals, comments, parameter expansions, and here-strings.
+- Clarified that default parser mode remains unchanged.
+- Added restricted-mode conformance-test requirements.
 
 ### Version 1.1.0 (2026-07-06 maintenance update)
 

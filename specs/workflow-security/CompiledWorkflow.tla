@@ -9,7 +9,7 @@ ASSUME Fault \in {"none", "agent-write", "persist-credentials",
                  "untrusted-config", "output-limit", "private-sink",
                  "target-authorization", "retained-push-token", "ambient-agent-fetch",
                  "cleanup-fail-open", "artifact-invocation", "policy-downgrade",
-                 "failure-token-retention"}
+                 "failure-token-retention", "agent-intent"}
 ASSUME Profile \in {"sparse", "full"}
 ASSUME Effect \in {"issue", "pull-request"}
 ASSUME DetectionPolicy \in {"required", "disabled", "conditional"}
@@ -100,7 +100,7 @@ Init ==
          errors |-> {}, gitDone |-> FALSE, networkDone |-> FALSE,
          egress |-> {}, effects |-> 0,
          requestValid |-> FALSE, target |-> None,
-         detection |-> "pending", approved |-> FALSE,
+         detection |-> "pending", detectionIntent |-> "pending", approved |-> FALSE,
          appScope |-> {}, appRepos |-> {},
          lastEvent |-> "Init"]
 
@@ -261,15 +261,27 @@ TamperOrigin ==
             IF Fault = "artifact-invocation" THEN "other-invocation" ELSE @,
         !.lastEvent = "TamperOrigin"]
 
+\* Detection reads intent only from the activation artifact. A missing activation
+\* job leaves intent unavailable; a present but unusable one fails closed.
+\* The agent-intent fault models reading the agent artifact's prompt copy.
+IntentSource ==
+    CASE Fault = "agent-intent" -> "agent"
+      [] GoodOrigin("context", "activation") -> "activation"
+      [] ~s.artifacts["context"].exists -> "unavailable"
+      [] OTHER -> "rejected"
+
 Consume ==
     /\ At("detection", 1)
-    /\ IF GoodOrigin("request", "agent") \/
-          (Fault \in {"artifact-origin", "artifact-invocation"} /\ s.artifacts["request"].exists)
-       THEN s' = [s EXCEPT
-           !.step["detection"] = 2, !.lastEvent = "Consume"]
-       ELSE s' = [s EXCEPT
-           !.status["detection"] = "failure",
-           !.errors = @ \cup {"artifact-origin"}, !.lastEvent = "RejectOrigin"]
+    /\ LET originOK == GoodOrigin("request", "agent") \/
+            (Fault \in {"artifact-origin", "artifact-invocation"} /\ s.artifacts["request"].exists)
+       IN IF originOK /\ IntentSource # "rejected"
+          THEN s' = [s EXCEPT
+              !.detectionIntent = IntentSource,
+              !.step["detection"] = 2, !.lastEvent = "Consume"]
+          ELSE s' = [s EXCEPT
+              !.status["detection"] = "failure",
+              !.errors = @ \cup {IF originOK THEN "detection-intent" ELSE "artifact-origin"},
+              !.lastEvent = IF originOK THEN "RejectIntent" ELSE "RejectOrigin"]
 
 Detect(result) ==
     /\ At("detection", 2)
@@ -433,7 +445,7 @@ TypeOK ==
     /\ s.writes \subseteq [job: Jobs, repo: Repos, token: Tokens,
         validated: BOOLEAN, detected: BOOLEAN,
         execution: {"trusted-handler", "agent-script"}, private: BOOLEAN]
-    /\ s.errors \subseteq {"artifact-origin", "request-rejected", "network-denied",
+    /\ s.errors \subseteq {"artifact-origin", "detection-intent", "request-rejected", "network-denied",
                            "credential-cleanup-failed"} \cup
         {"git-unavailable:" \o op \o ":" \o r : op \in GitOps, r \in Repos}
     /\ s.gitDone \in BOOLEAN /\ s.networkDone \in BOOLEAN
@@ -442,6 +454,7 @@ TypeOK ==
                           credential: {None, "engine-token"}]
     /\ s.target \in Repos \cup {None}
     /\ s.detection \in {"pending", "pass", "deny"} /\ s.approved \in BOOLEAN
+    /\ s.detectionIntent \in {"pending", "activation", "agent", "unavailable"}
     /\ s.appScope \subseteq Permissions /\ s.appRepos \subseteq Repos
 
 JobIsolation ==
@@ -452,6 +465,10 @@ NoCredentialPersistence ==
 ArtifactProvenance ==
     /\ (s.step["detection"] > 1 => GoodOrigin("request", "agent"))
     /\ (s.approved => GoodOrigin("request", "agent"))
+DetectionIntentProvenance ==
+    s.step["detection"] > 1 =>
+        \/ s.detectionIntent = "activation" /\ GoodOrigin("context", "activation")
+        \/ s.detectionIntent = "unavailable" /\ ~s.artifacts["context"].exists
 DetectionGate ==
     \A w \in s.writes: ~DetectionRuns \/ w.detected
 ValidatedEffects ==
@@ -494,7 +511,8 @@ OutputLimit == s.effects <= 1
 PrivateSinkPolicy == \A w \in s.writes: ~w.private
 
 Safety == TypeOK /\ JobIsolation /\ NoCredentialPersistence
-          /\ ArtifactProvenance /\ DetectionGate /\ ValidatedEffects
+          /\ ArtifactProvenance /\ DetectionIntentProvenance
+          /\ DetectionGate /\ ValidatedEffects
           /\ AppLeastPrivilege /\ PrivilegedCheckoutIsolation
           /\ SecretConfinement /\ TrustedExecution
           /\ GitAuthorization /\ NoImplicitFetch /\ TokenLifetime

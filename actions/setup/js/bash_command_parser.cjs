@@ -7,12 +7,66 @@ function trimShellWhitespace(value) {
   return value.replace(/^(?:[ \t]|\r?\n)+|(?:[ \t]|\r?\n)+$/g, "");
 }
 
-function findShellExpansionOpener(commandText, dollarIndex) {
-  let openerIndex = dollarIndex + 1;
-  while (commandText[openerIndex] === "\\" && commandText[openerIndex + 1] === "\n") {
-    openerIndex += 2;
+function skipLineContinuations(commandText, index) {
+  while (commandText[index] === "\\" && commandText[index + 1] === "\n") {
+    index += 2;
   }
+  return index;
+}
+
+function findShellExpansionOpener(commandText, dollarIndex) {
+  const openerIndex = skipLineContinuations(commandText, dollarIndex + 1);
   return ["{", "(", "'"].includes(commandText[openerIndex]) ? openerIndex : -1;
+}
+
+function findSafeParameterExpansionEnd(commandText, dollarIndex, depth = 0, insideDoubleQuotes = false) {
+  if (depth >= 256) return -1;
+
+  const openerIndex = skipLineContinuations(commandText, dollarIndex + 1);
+  if (openerIndex !== dollarIndex + 1 || commandText[openerIndex] !== "{") return -1;
+
+  let i = openerIndex + 1;
+  if (!/[A-Za-z_]/.test(commandText[i] || "")) return -1;
+  i++;
+  while (i < commandText.length && /[A-Za-z0-9_]/.test(commandText[i])) i++;
+
+  if (commandText[i] === "}") return i + 1;
+
+  let operatorLength = 0;
+  if (commandText[i] === ":" && ["-", "+"].includes(commandText[i + 1])) {
+    operatorLength = 2;
+  } else if (["-", "+"].includes(commandText[i])) {
+    operatorLength = 1;
+  }
+  if (operatorLength === 0) return -1;
+  i += operatorLength;
+
+  while (i < commandText.length) {
+    const ch = commandText[i];
+    if (ch === "\\") {
+      if (i + 1 >= commandText.length) return -1;
+      i += 2;
+      continue;
+    }
+    if (ch === "}") return i + 1;
+    if (ch === "$") {
+      if (commandText[i + 1] !== "{") return -1;
+      const nestedEnd = findSafeParameterExpansionEnd(commandText, i, depth + 1, insideDoubleQuotes);
+      if (nestedEnd < 0) return -1;
+      i = nestedEnd;
+      continue;
+    }
+    if (ch === "'" && !insideDoubleQuotes) {
+      const end = commandText.indexOf("'", i + 1);
+      if (end < 0) return -1;
+      i = end + 1;
+      continue;
+    }
+    if (ch === "`" || ch === "'" || ch === '"' || ch === "(" || ch === ")") return -1;
+    i++;
+  }
+
+  return -1;
 }
 
 /**
@@ -44,9 +98,10 @@ function findShellExpansionOpener(commandText, dollarIndex) {
  *
  * @param {string} commandText
  * @param {number} start
+ * @param {boolean} [forPermissionCheck=false]
  * @returns {number} Exclusive end offset, or -1 for unsupported/unclosed quoting.
  */
-function findShellQuoteEnd(commandText, start) {
+function findShellQuoteEnd(commandText, start, forPermissionCheck = false) {
   const quote = commandText[start];
   let parameterDepth = 0;
   for (let i = start + 1; i < commandText.length; i++) {
@@ -58,10 +113,18 @@ function findShellQuoteEnd(commandText, start) {
       }
       if (ch === "`") return -1;
       if (ch === "$") {
+        const arithmeticIndex = skipLineContinuations(commandText, i + 1);
+        if (forPermissionCheck && commandText[arithmeticIndex] === "[") return -1;
         const openerIndex = findShellExpansionOpener(commandText, i);
         if (openerIndex > i + 1) return -1;
         if (openerIndex === i + 1 && (commandText[openerIndex] === "(" || commandText[openerIndex] === "'")) return -1;
         if (openerIndex === i + 1 && commandText[openerIndex] === "{") {
+          if (forPermissionCheck) {
+            const end = findSafeParameterExpansionEnd(commandText, i, 0, true);
+            if (end < 0) return -1;
+            i = end - 1;
+            continue;
+          }
           parameterDepth++;
           i = openerIndex;
           continue;
@@ -93,9 +156,10 @@ function findShellQuoteEnd(commandText, start) {
  * constructs fail closed.
  *
  * @param {string} commandText - Raw bash command text that may contain pipeline operators
+ * @param {boolean} [forPermissionCheck=false] - Reject command substitutions and here-documents rather than skipping or misparsing executable content
  * @returns {string[]} Non-empty trimmed segments (operators removed)
  */
-function splitOnPipelineOperators(commandText) {
+function splitOnPipelineOperators(commandText, forPermissionCheck = false) {
   if (!commandText || typeof commandText !== "string") return [];
 
   const segments = [];
@@ -116,14 +180,27 @@ function splitOnPipelineOperators(commandText) {
     if (ch === "`") return [];
 
     if (ch === "$") {
+      const arithmeticIndex = skipLineContinuations(commandText, i + 1);
+      if (forPermissionCheck && commandText[arithmeticIndex] === "[") return [];
       const openerIndex = findShellExpansionOpener(commandText, i);
       if (openerIndex > i + 1) return [];
       if (openerIndex === i + 1 && commandText[openerIndex] === "'") return [];
+      if (forPermissionCheck && openerIndex !== -1 && commandText[openerIndex] === "(") return [];
+      if (forPermissionCheck && openerIndex === i + 1 && commandText[openerIndex] === "{") {
+        const end = findSafeParameterExpansionEnd(commandText, i);
+        if (end < 0) return [];
+        current += commandText.slice(i, end);
+        atWordStart = false;
+        i = end;
+        continue;
+      }
     }
 
     if (ch === "\\" && i + 1 < len) {
       if (commandText[i + 1] === "\n") {
         i += 2;
+        // Bash deletes a line continuation, joining the surrounding text into one word.
+        if (forPermissionCheck) continue;
         while (i < len && SHELL_BLANK_RE.test(commandText[i])) i++;
         if (current && !/[ \t]$/.test(current)) {
           current += " ";
@@ -146,7 +223,7 @@ function splitOnPipelineOperators(commandText) {
     if (ch === "}" && parameterDepth > 0) parameterDepth--;
 
     if (ch === "'" || ch === '"') {
-      const end = findShellQuoteEnd(commandText, i);
+      const end = findShellQuoteEnd(commandText, i, forPermissionCheck);
       if (end < 0) return [];
       atWordStart = false;
       current += commandText.slice(i, end);
@@ -207,6 +284,19 @@ function splitOnPipelineOperators(commandText) {
 
     // Extended globs can contain literal hashes; their parentheses need a full lexer.
     if (ch === "(") return [];
+
+    if (forPermissionCheck && ch === "<" && parameterDepth === 0) {
+      const second = skipLineContinuations(commandText, i + 1);
+      if (commandText[second] === "<") {
+        const third = skipLineContinuations(commandText, second + 1);
+        // Here-documents have different quoting and expansion rules. A here-string is a normal word.
+        if (commandText[third] !== "<") return [];
+        current += "<<<";
+        atWordStart = true;
+        i = third + 1;
+        continue;
+      }
+    }
 
     if (parameterDepth > 0) {
       current += ch;
@@ -353,6 +443,61 @@ const SHELL_KEYWORDS = new Set([...CLAUSE_KEYWORDS, ...STRUCTURE_KEYWORDS]);
 const ENV_ASSIGNMENT_PREFIX_RE = /^[A-Za-z_][A-Za-z0-9_]*=(?:"(?:\\.|[^"\\])*"|'[^']*'|[^ \t\n]*)[ \t]*/;
 
 /**
+ * Find the end of the leading assignment word in a restricted segment using Bash
+ * quoting, escaping and `${...}` rules. Fails closed on syntax that can end or
+ * extend the word differently in Bash, such as redirections.
+ *
+ * @param {string} segment
+ * @returns {number} Exclusive end offset, or -1 when the word cannot be modelled.
+ */
+function findRestrictedAssignmentWordEnd(segment) {
+  let i = 0;
+  while (i < segment.length) {
+    const ch = segment[i];
+    if (ch === " " || ch === "\t" || ch === "\n") return i;
+    if (ch === "\\") {
+      if (i + 1 >= segment.length) return -1;
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const end = findShellQuoteEnd(segment, i, true);
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === "$" && segment[i + 1] === "{") {
+      const end = findSafeParameterExpansionEnd(segment, i);
+      if (end < 0) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === "$" && !/[A-Za-z0-9_]/.test(segment[i + 1] || "")) return -1;
+    if (/[`()<>&|;]/.test(ch)) return -1;
+    i++;
+  }
+  return i;
+}
+
+/**
+ * Skip leading `NAME=value` words in a segment accepted by restricted
+ * `splitOnPipelineOperators`, splitting words as Bash does.
+ *
+ * @param {string} segment
+ * @returns {string | null} Text after the assignments, or null when an assignment cannot be modelled.
+ */
+function skipRestrictedAssignmentWords(segment) {
+  if (typeof segment !== "string") return null;
+  let remaining = trimShellWhitespace(segment);
+  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(remaining)) {
+    const end = findRestrictedAssignmentWordEnd(remaining);
+    if (end < 0) return null;
+    remaining = trimShellWhitespace(remaining.slice(end));
+  }
+  return remaining;
+}
+
+/**
  * Extract the executable command name from a single shell command segment.
  *
  * Skips:
@@ -454,4 +599,5 @@ module.exports = {
   splitOnPipelineOperators,
   extractCommandName,
   extractCommandNamesFromPipeline,
+  skipRestrictedAssignmentWords,
 };

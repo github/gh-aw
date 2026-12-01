@@ -375,7 +375,7 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 	}
 }
 
-func TestDetectionJobDownloadsActivationArtifactBeforeAgentOutput(t *testing.T) {
+func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
@@ -417,8 +417,31 @@ func TestDetectionJobDownloadsActivationArtifactBeforeAgentOutput(t *testing.T) 
 	if !strings.Contains(stepsString, "name: activation") {
 		t.Error("Detection job should download the activation artifact so prompt files are available")
 	}
-	if !strings.Contains(stepsString, "path: /tmp/gh-aw") {
-		t.Error("Activation artifact should download into /tmp/gh-aw for prompt staging")
+	if !strings.Contains(stepsString[activationDownloadIdx:agentDownloadIdx], "path: ${{ runner.temp }}/gh-aw-detection-activation\n") {
+		t.Error("Activation must download outside the agent artifact directory")
+	}
+	if !strings.Contains(stepsString[agentDownloadIdx:prepareIdx], "path: /tmp/gh-aw/\n") {
+		t.Error("Agent outputs must still download to the shared artifact directory")
+	}
+	if !strings.Contains(stepsString[prepareIdx:], `prepare_threat_detection_files.sh" "${RUNNER_TEMP}/gh-aw-detection-activation"`) ||
+		!strings.Contains(stepsString[prepareIdx:], `ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}`) {
+		t.Error("Preparation must use the isolated activation directory and check the download outcome")
+	}
+	restoreIdx := strings.Index(stepsString, "name: Restore activation metadata")
+	if restoreIdx < agentDownloadIdx || restoreIdx > prepareIdx {
+		t.Fatal("Activation metadata must be restored after the agent download and before preparation")
+	}
+	restoreStep := stepsString[restoreIdx:prepareIdx]
+	for _, want := range []string{
+		"if: always()\n",
+		"for metadata_file in aw_info.json models.json; do\n",
+		`source_file="${RUNNER_TEMP}/gh-aw-detection-activation/${metadata_file}"`,
+		`rm -rf "/tmp/gh-aw/${metadata_file}"`,
+		`if [ -f "${source_file}" ] && [ ! -L "${source_file}" ]; then`,
+	} {
+		if !strings.Contains(restoreStep, want) {
+			t.Errorf("Restore activation metadata step missing %q:\n%s", want, restoreStep)
+		}
 	}
 }
 
@@ -632,5 +655,46 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDetectionJobWithoutActivationJob(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{
+		Name:                 "test-workflow",
+		AI:                   "copilot",
+		SafeOutputs:          &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		activationJobOmitted: true,
+	}
+
+	job, err := compiler.buildDetectionJob(data)
+	if err != nil {
+		t.Fatalf("buildDetectionJob() error: %v", err)
+	}
+	if job == nil {
+		t.Fatal("buildDetectionJob() returned nil job")
+	}
+	for _, need := range job.Needs {
+		if need == string(constants.ActivationJobName) {
+			t.Errorf("detection job must not need %q when no activation job is emitted", need)
+		}
+	}
+
+	stepsString := strings.Join(job.Steps, "")
+	for _, unexpected := range []string{
+		"Download activation artifact",
+		"Restore activation metadata",
+		"ACTIVATION_DOWNLOAD_OUTCOME",
+		"needs.activation.",
+	} {
+		if strings.Contains(stepsString, unexpected) {
+			t.Errorf("detection job without activation should not contain %q", unexpected)
+		}
+	}
+	if !strings.Contains(stepsString, "prepare_threat_detection_files.sh\" --no-activation") {
+		t.Error("prepare step should stage inputs in --no-activation mode")
+	}
+	if !strings.Contains(stepsString, "Download agent output artifact") {
+		t.Error("detection job should still download the agent output artifact")
 	}
 }

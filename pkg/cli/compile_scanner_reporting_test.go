@@ -40,6 +40,7 @@ func scannerJSONTestRepo(t *testing.T) string {
 
 func installScannerJSONFakes(t *testing.T, dir string) {
 	t.Helper()
+	t.Setenv(localScannerTrustEnv, "true")
 	bin := filepath.Join(dir, "bin")
 	require.NoError(t, os.MkdirAll(bin, 0o755))
 	for name, script := range map[string]string{

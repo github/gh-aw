@@ -375,13 +375,14 @@ This appendix is generated from the current non-test Go source files in this pac
 | Constants | 10 |
 | Variables | 7 |
 | Functions and methods | 107 |
-| Additional symbols documented in this appendix | 22 |
+| Additional symbols documented in this appendix | 23 |
 
 ### Additional types
 
 | File | Symbol | Declaration | Description |
 |------|--------|-------------|-------------|
 | `mcp.go` | `MCPRootInfo` | `type MCPRootInfo struct { URI string Name string }` | MCPRootInfo contains display metadata inferred from MCP server roots. |
+| `import_processor.go` | `EnginePrerequisites` | `type EnginePrerequisites struct { Runtimes map[string]any PreAgentSteps string }` | Prerequisites declared with an imported engine definition. `Runtimes` holds its runtime configuration and `PreAgentSteps` holds its pre-agent setup steps; `ImportsResult.EnginePrerequisites` maps engine names to these values. |
 
 ### Additional constants and variables
 
