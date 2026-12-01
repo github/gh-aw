@@ -73,17 +73,14 @@ const { loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias
 const { applyCodexSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
 const {
-  resolveAWFModelRoutingSelection,
+  resolveFixedEndpointAWFModelRouting,
   mapAWFRoutingEffort,
   recordAWFModelRoutingOutcome,
-  getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
-  resolveAWFRoutingProvider,
   canUseAWFMainModelSelector,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
-const CODEX_ROUTING_POLICY = getAWFModelRoutingPolicy("codex");
 
 // Pattern to detect OpenAI rate-limit errors.
 // Matches the JSON error type field ("rate_limit_exceeded"), the HTTP status code
@@ -795,12 +792,7 @@ function getCodexRoutingFailureCode(error) {
  * @returns {{selection: any, model: string, args: string[], error: string|null}}
  */
 function resolveCodexModelRouting(reflectData, args, env = process.env) {
-  const routingProvider = resolveAWFRoutingProvider("codex", env.GH_AW_LLM_PROVIDER);
-  const result = routingProvider
-    ? routingProvider === "github"
-      ? resolveAWFModelRoutingSelection(reflectData, true, CODEX_ROUTING_POLICY.endpoints, CODEX_ROUTING_POLICY.allowEndpointOverride)
-      : resolveAWFModelRoutingSelection(reflectData, true, CODEX_ROUTING_POLICY.endpoints, CODEX_ROUTING_POLICY.allowEndpointOverride, routingProvider)
-    : { selection: null, error: `AWF model routing is not supported for Codex on provider ${env.GH_AW_LLM_PROVIDER}` };
+  const result = resolveFixedEndpointAWFModelRouting({ engine: "Codex", reflectData, env, logger: log });
   if (result.error || !result.selection) {
     recordAWFModelRoutingOutcome({
       status: reflectData?.routing?.status === "failed" ? "failed" : "rejected",
