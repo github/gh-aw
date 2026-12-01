@@ -19,6 +19,11 @@ const REFLECT_ARTIFACT_PATH = "/tmp/gh-aw/sandbox/firewall/awf-reflect.json";
 const CONFIG_PATH = "/tmp/gh-aw/awf-config.json";
 const MODELS_PATH = "/tmp/gh-aw/sandbox/firewall/models.json";
 
+function mockMissingReflectFiles(...missingPaths) {
+  const existsSync = fs.existsSync;
+  vi.spyOn(fs, "existsSync").mockImplementation(file => !missingPaths.includes(file) && existsSync(file));
+}
+
 /** Full sample /reflect response from the AWF api-proxy server */
 const SAMPLE_REFLECT = {
   endpoints: [
@@ -125,6 +130,7 @@ describe("awf_reflect_summary.cjs", () => {
 
   describe("readReflectData", () => {
     it("returns null when file does not exist", () => {
+      mockMissingReflectFiles(REFLECT_PATH, LEGACY_REFLECT_PATH);
       expect(module.readReflectData()).toBeNull();
     });
 
@@ -141,6 +147,7 @@ describe("awf_reflect_summary.cjs", () => {
       expect(result.models_fetch_complete).toBe(true);
     });
     it("reads legacy runner-temp data when no sandbox payload exists", () => {
+      mockMissingReflectFiles(REFLECT_PATH);
       fs.writeFileSync(LEGACY_REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
       expect(module.readReflectData()).toEqual(SAMPLE_REFLECT);
     });
@@ -379,6 +386,7 @@ describe("awf_reflect_summary.cjs", () => {
 
   describe("main", () => {
     it("logs and returns early when reflect data file is absent", async () => {
+      mockMissingReflectFiles(REFLECT_PATH, LEGACY_REFLECT_PATH);
       await module.main();
 
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("not available"));
