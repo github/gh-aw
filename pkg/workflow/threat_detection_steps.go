@@ -251,12 +251,14 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
 		"        continue-on-error: true\n",
 		"        run: |\n",
-		fmt.Sprintf("          mkdir -p %s\n", detectionFirewallLogsDir),
-		fmt.Sprintf("          if [ -d %s ]; then mkdir -p %s/logs && cp -r %s/. %s/logs/; fi\n", proxyLogsDir, detectionFirewallLogsDir, proxyLogsDir, detectionFirewallLogsDir),
-		fmt.Sprintf("          if [ -d %s ]; then mkdir -p %s/audit && cp -r %s/. %s/audit/; fi\n", auditDir, detectionFirewallLogsDir, auditDir, detectionFirewallLogsDir),
+		// The detection agent can write under /tmp/gh-aw/threat-detection, and the
+		// ARC/DinD log sources live under the agent-writable /tmp/gh-aw: never
+		// follow symlinks while copying.
+		fmt.Sprintf("          bash %q tree %s %s/logs\n", safeCopyScriptPath, proxyLogsDir, detectionFirewallLogsDir),
+		fmt.Sprintf("          bash %q tree %s %s/audit\n", safeCopyScriptPath, auditDir, detectionFirewallLogsDir),
 	}
 	if isArcDindTopology(data) {
-		steps = append(steps, "          if [ -f \"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json\" ]; then cp \"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json; fi\n")
+		steps = append(steps, fmt.Sprintf("          bash %q file \"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath))
 	}
 	return steps
 }

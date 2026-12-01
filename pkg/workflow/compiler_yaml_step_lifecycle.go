@@ -398,8 +398,8 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
 	yaml.WriteString("        run: |\n")
-	writeFormattedYAML(yaml, "          mkdir -p /tmp/gh-aw\n")
-	writeFormattedYAML(yaml, "          cp \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s 2>/dev/null || true\n", constants.SafeOutputsFilename)
+	// /tmp/gh-aw is agent-writable: copy without following planted symlinks.
+	writeFormattedYAML(yaml, "          bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s || true\n", safeCopyScriptPath, constants.SafeOutputsFilename)
 	if isWorkQueueEnabled(data) {
 		yaml.WriteString("      - name: Copy work queue claim finish intent\n")
 		yaml.WriteString("        if: always()\n")
@@ -407,7 +407,7 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 		yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
 		yaml.WriteString("        run: |\n")
 		yaml.WriteString("          finish_intent_dir=\"$(dirname \"$GH_AW_SAFE_OUTPUTS\")/work-queue\"\n")
-		writeFormattedYAML(yaml, "          if cp \"$finish_intent_dir/work-queue.finish.jsonl\" %s 2>/dev/null; then\n", constants.WorkQueueFinishIntentPath)
+		writeFormattedYAML(yaml, "          if [ -f \"$finish_intent_dir/work-queue.finish.jsonl\" ] && bash %q file \"$finish_intent_dir/work-queue.finish.jsonl\" %s; then\n", safeCopyScriptPath, constants.WorkQueueFinishIntentPath)
 		yaml.WriteString("            echo 'Work queue: copied finish intent into agent artifact'\n")
 		yaml.WriteString("          else\n")
 		yaml.WriteString("            echo 'Work queue: no finish intent to copy (tool not called or file unavailable)'\n")

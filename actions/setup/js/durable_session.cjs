@@ -34,6 +34,57 @@ function preparePrompt({ env = process.env, promptFile = "/tmp/gh-aw/aw-prompts/
   fs.writeFileSync(promptFile, guidance + prompt);
 }
 
+// Post-agent capture runs on the host with write access to trusted action
+// files, while /tmp/gh-aw and HOME are agent-writable. Never follow symlinks
+// below those roots, so a planted link cannot redirect reads, writes or
+// deletions to files outside the agent's sandbox.
+//
+// Diagnostics name entries relative to the copy root, never include file
+// contents or link targets, and replace control characters so agent-chosen
+// names cannot inject workflow commands.
+function displayPath(file, root) {
+  const relative = path.relative(path.resolve(root), path.resolve(file)) || ".";
+  const safe = relative.replace(/[\u0000-\u001f\u007f]/g, "?").replace(/%/g, "%25");
+  return safe.length > 256 ? `${safe.slice(0, 253)}...` : safe;
+}
+
+/** Returns the first symlinked path component between FILE and ROOT, or null. */
+function findSymlinkBelow(file, root) {
+  const resolvedRoot = path.resolve(root);
+  for (let current = path.resolve(file); ; current = path.dirname(current)) {
+    if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) return current;
+    if (current === resolvedRoot || current === path.dirname(current)) return null;
+  }
+}
+
+function refuseSymlinkBelow(file, root, message) {
+  const link = findSymlinkBelow(file, root);
+  if (link) throw new Error(`${message} (symlink at ${displayPath(link, root)})`);
+}
+
+function trustedRoot(file, roots) {
+  const resolved = path.resolve(file);
+  return roots.map(root => path.resolve(root)).find(root => resolved === root || resolved.startsWith(root + path.sep)) || path.dirname(resolved);
+}
+
+function copyRegularTree(source, target, root = source, counts = { copied: 0, skipped: 0 }) {
+  fs.mkdirSync(target, { mode: 0o700 });
+  for (const name of fs.readdirSync(source)) {
+    const from = path.join(source, name);
+    const to = path.join(target, name);
+    const stat = fs.lstatSync(from);
+    if (stat.isDirectory()) copyRegularTree(from, to, root, counts);
+    else if (stat.isFile()) {
+      fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+      counts.copied++;
+    } else {
+      counts.skipped++;
+      logger.diagnostic(`Skipping ${stat.isSymbolicLink() ? "symlinked" : "non-regular"} Copilot session entry: ${displayPath(from, root)}`);
+    }
+  }
+  return counts;
+}
+
 function captureCopilotSessions({ env = process.env, home = os.homedir() } = {}) {
   const destination = env.GH_AW_DURABLE_SESSION_DIR;
   if (!destination || !path.isAbsolute(destination)) throw new Error("Copilot durable capture requires an absolute session directory");
@@ -42,24 +93,35 @@ function captureCopilotSessions({ env = process.env, home = os.homedir() } = {})
     logger.diagnostic("Copilot did not produce native durable session files");
     return;
   }
+  const tmpRoot = env.GH_AW_TMP_DIR || "/tmp/gh-aw";
   const copilotHome = env.COPILOT_HOME || path.join(home, ".copilot");
-  const candidates = [path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "sandbox/agent/session-state", baseline.id), path.join(copilotHome, "session-state", baseline.id)];
-  const source = candidates.find(directory => {
+  const candidates = [
+    { directory: path.join(tmpRoot, "sandbox/agent/session-state", baseline.id), root: tmpRoot },
+    { directory: path.join(copilotHome, "session-state", baseline.id), root: copilotHome },
+  ];
+  const source = candidates.find(({ directory, root }) => {
     try {
-      return fs.statSync(directory).isDirectory();
+      const link = findSymlinkBelow(directory, root);
+      if (link) {
+        logger.diagnostic(`Skipping Copilot session source with a symlink at ${displayPath(link, root)}`);
+        return false;
+      }
+      return fs.lstatSync(directory).isDirectory();
     } catch {
       return false;
     }
-  });
+  })?.directory;
   if (!source) {
     logger.diagnostic("Copilot did not produce native durable session files");
     return;
   }
   const target = path.join(destination, "session-state");
   try {
+    refuseSymlinkBelow(target, trustedRoot(destination, [tmpRoot]), "Copilot durable session directory must not contain symlinks");
     fs.rmSync(target, { recursive: true, force: true });
     fs.mkdirSync(target, { recursive: true, mode: 0o700 });
-    fs.cpSync(source, path.join(target, baseline.id), { recursive: true, dereference: false });
+    const { copied, skipped } = copyRegularTree(source, path.join(target, baseline.id));
+    logger.diagnostic(`Captured ${copied} Copilot session file(s); skipped ${skipped} symlinked or non-regular entr${skipped === 1 ? "y" : "ies"}`);
   } catch (error) {
     throw new Error("Cannot capture Copilot durable session state", { cause: error });
   }
@@ -71,10 +133,21 @@ function trimCopilotLogs({ env = process.env } = {}) {
   const baseline = readCopilotCaptureBaseline(directory);
   if (!isCurrentCopilotCaptureBaseline(baseline, env) || baseline.bytes === 0) return;
   // The full transcript stays in the checkpoint; only the unified-session copy is trimmed.
-  const file = path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "sandbox/agent/logs/copilot-session-state", baseline.id, "events.jsonl");
-  const content = fs.readFileSync(file);
-  if (content.length < baseline.bytes) throw new Error("Restored Copilot transcript was truncated before log capture");
-  fs.writeFileSync(file, content.subarray(baseline.bytes));
+  const tmpRoot = env.GH_AW_TMP_DIR || "/tmp/gh-aw";
+  const file = path.join(tmpRoot, "sandbox/agent/logs/copilot-session-state", baseline.id, "events.jsonl");
+  refuseSymlinkBelow(file, tmpRoot, "Copilot session log must be a regular file without symlinks");
+  if (!fs.lstatSync(file).isFile()) throw new Error(`Copilot session log must be a regular file without symlinks (not a regular file: ${displayPath(file, tmpRoot)})`);
+  const noFollow = fs.constants.O_NOFOLLOW || 0;
+  const descriptor = fs.openSync(file, fs.constants.O_RDWR | noFollow);
+  try {
+    const content = fs.readFileSync(descriptor);
+    if (content.length < baseline.bytes) throw new Error("Restored Copilot transcript was truncated before log capture");
+    const current = content.subarray(baseline.bytes);
+    fs.ftruncateSync(descriptor, 0);
+    fs.writeSync(descriptor, current, 0, current.length, 0);
+  } finally {
+    fs.closeSync(descriptor);
+  }
 }
 
 function isCurrentCopilotCaptureBaseline(baseline, env) {
