@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,8 @@ func execSafeCopyScript(t *testing.T, trustedRoot string, args ...string) (strin
 	cmd := exec.Command("bash", append([]string{scriptPath}, args...)...)
 	cmd.Env = append(os.Environ(), "TMPDIR="+trustedRoot, "HOME="+trustedRoot, "RUNNER_TEMP="+trustedRoot)
 	output, err := cmd.CombinedOutput()
-	if exitErr, ok := err.(*exec.ExitError); ok {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
 		return string(output), exitErr.ExitCode()
 	}
 	require.NoError(t, err, "safe_copy.sh should run: %s", output)
