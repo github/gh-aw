@@ -62,8 +62,8 @@ This specification covers:
 - Routed main-agent selection (`router`, `router/*`, implicit routing, `model-routing: false`, `model-routing.allowed-models`, AWF version gates, and compiled `apiProxy.routing` constraints)
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
 - Role-specific rules for the main agent, threat detection, and sub-agents
-- Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, Pi, and the declarative Goose engine
-- Conformance tests (`T-MAF-060` through `T-MAF-084`, preserving migrated IDs)
+- Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, Pi, Goose, and OpenCode
+- Conformance tests (`T-MAF-060` through `T-MAF-085`, preserving migrated IDs)
 
 This specification does NOT cover:
 
@@ -129,6 +129,7 @@ Each entry under `engines.<id>` declares:
 | `codex` | `/responses` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
 | `pi` | `/v1/messages`, `/responses`, `/chat/completions` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | `max` requires `>= 1.3.0`; `none` maps to `off` |
 | `goose` | `/chat/completions` | `false` | *(none)* | *(none)* | `copilot` | *(none)* |
+| `opencode` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `copilot` | *(none)* |
 
 Future engines opting into automatic selection (such as native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches. Declarative engines MUST declare any provider restriction through `selector_providers`; the Goose entry permits non-routed selection only for the `copilot` provider.
 
@@ -257,6 +258,8 @@ For non-routed built-in main-agent launches (`copilot`, `claude`, `codex`, `pi`)
 
 For a declarative Goose main-agent launch, an unshadowed `copilot/auto` selector MUST invoke `POST /select-model` only when the AWF model catalogue and selector are available. The request MUST use the Goose capability entry (`provider: "copilot"`, `endpoints: ["/chat/completions"]`, and `supported_efforts: []`). The harness MUST validate the selected endpoint and effort using the shared selector helper, fail closed on terminal selector errors, bind the selected wire model, clear inherited effort environment variables, and publish standard `model.resolution` provenance under `role: "main"`. Explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector MUST retain compatibility passthrough.
 
+For an OpenCode launch meeting the Section 5.2 gate, unshadowed `copilot/auto` with or without `?effort=...` MUST use the shared declarative selector with provider `copilot` and endpoint `/chat/completions`. The harness MUST bind the selected wire model and mapped effort to OpenCode's Chat Completions adapter, omit effort from the request when the selector returns `null`, and publish main-agent provenance only after the launch configuration is ready. This opt-in MUST NOT enable task-level routing, change optional roster entries, or change selection for other providers.
+
 When a main-agent harness receives an unlisted concrete pin that it can bind unambiguously to a configured provider and wire API and AWF runtime recovery or `apiProxy.fallbackModels` is active for that provider, it hands the pin off to AWF rather than failing with `model_unavailable` (see [Model Alias Format Specification §8.8 rule 3](/gh-aw/specs/model-alias-specification/#88-runtime-resolution-and-provider-prefixed-aliases)).
 
 ### 8.2 Threat Detection
@@ -331,7 +334,7 @@ Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model c
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-084`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-085`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -379,9 +382,13 @@ The Copilot harness and SDK session regression suites (`actions/setup/js/copilot
 - **T-MAF-082**: Single-wire-API native OpenAI and native Anthropic SDK registrations narrow the selector request to the bound endpoint (for example, `/chat/completions` when `openai` binds `completions`), never send a Responses-only child down a Chat Completions binding, and verify the actual SDK `createSession` configuration (`inference.providers`, `inference.models`, `agents.definitions`).
 - **T-MAF-083**: Selected per-agent effort is applied to `CustomAgentConfig.reasoningEffort` (or omitted for effort-free selections); an omitted-effort answer matching the main model while the main session sets a reasoning effort fails with `no_eligible_candidate`; invalid repository-agent effort warns without aborting; unloadable agent files are skipped before selection; and explicit pins, omitted or `inherited` models, reserved `main`, shadowed `models.auto`, `engine.model-catalog: false`, `unsupported_provider`, and older-AWF or unsandboxed runs preserve existing behavior.
 
-#### 10.1.7 Goose Selection Tests
+#### 10.1.7 OpenCode Selection Tests
 
-- **T-MAF-084**: An eligible Goose `copilot/auto` selection sends `/chat/completions` with `supported_efforts: []`, validates the selected endpoint and effort through the shared helper, binds the selected wire model, clears inherited effort environment variables, publishes standard `model.resolution` provenance, fails closed on terminal selector errors, and preserves compatibility passthrough for explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector.
+- **T-MAF-084**: OpenCode restricts automatic Copilot selection to Chat Completions, binds the selected wire model and mapped or omitted effort in the launch configuration, preserves the optional roster, and records the applied selection in `usage/aw_session.jsonl`. Explicit pins, other providers, shadowed `models.auto`, disabled catalogs, and older AWF proxies retain their existing behavior.
+
+#### 10.1.8 Goose Selection Tests
+
+- **T-MAF-085**: An eligible Goose `copilot/auto` selection sends `/chat/completions` with `supported_efforts: []`, validates the selected endpoint and effort through the shared helper, binds the selected wire model, clears inherited effort environment variables, publishes standard `model.resolution` provenance, fails closed on terminal selector errors, and preserves compatibility passthrough for explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector.
 
 ---
 
@@ -424,7 +431,8 @@ This table maps specification sections to their primary implementation files and
 ### Version 1.2.0 (Draft)
 
 - **Added**: Goose as a declarative non-routed selector engine with Copilot-only selection, `/chat/completions` endpoint constraints, no supported reasoning efforts, shared selector validation, fail-closed terminal errors, selected wire-model binding, inherited-effort environment clearing, and standard `model.resolution` provenance.
-- **Added**: Goose conformance requirement `T-MAF-084` and compatibility-path coverage for explicit pins, shadowed aliases, non-Copilot providers, disabled catalogues, and missing selectors.
+- **Added**: Goose conformance requirement `T-MAF-085` and compatibility-path coverage for explicit pins, shadowed aliases, non-Copilot providers, disabled catalogues, and missing selectors.
+- **Added**: Sections 4.2 and 8.1 specify OpenCode's non-routed Copilot selector opt-in, with conformance coverage in `T-MAF-084`.
 
 ### Version 1.1.0 (Draft)
 
