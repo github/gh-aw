@@ -3169,6 +3169,38 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
     }
   });
 
+  it.each([
+    { source: "workflow model", args: ["exec"], aliases: ["copilot/gpt-5.3-codex"], model: "gpt-5.3-codex", selectorCalls: 0 },
+    { source: "CLI model override", args: ["exec", "-m", "copilot/auto"], aliases: ["copilot/gpt-5.3-codex"], model: "gpt-5.3-codex", selectorCalls: 0 },
+    { source: "restated built-in alias", args: ["exec"], aliases: ["copilot/auto", "large"], model: "gpt-5.6-luna", selectorCalls: 1 },
+  ])("launches Codex with the effective auto from $source", async ({ args, aliases, model, selectorCalls }) => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-auto-alias-"));
+    try {
+      const reflectData = { ...selectorReflect, endpoints: [{ ...selectorReflect.endpoints[0], provider: "copilot", models: ["gpt-5.6-luna", "gpt-5.3-codex"] }] };
+      const fetchImpl = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null, tier: "standard", selection_source: "tier_fallback" }));
+      const result = await resolveCodexNonRoutedModelSelection({
+        args,
+        env: {
+          AWF_REFLECT_ENABLED: "1",
+          GH_AW_PHASE: "agent",
+          GH_AW_LLM_PROVIDER: "github",
+          GH_AW_MODEL_AGENT_CODEX: args.length > 1 ? "gpt-5.6-luna" : "auto",
+          GH_AW_MODEL_ALIASES: JSON.stringify({ auto: aliases }),
+          GH_AW_TMP_DIR: tmpDir,
+        },
+        reflectData,
+        codexHome: tmpDir,
+        fetchImpl,
+        logger: () => {},
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(selectorCalls);
+      expect(result.resolvedModel).toBe(model);
+      expect(result.args).toEqual(["exec", args[1] || "--model", model]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("preserves concrete Codex TOML model pin and forwards TOML model_reasoning_effort when automatic", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-toml-pin-"));
     try {

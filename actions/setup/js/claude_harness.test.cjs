@@ -2616,6 +2616,24 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     }
   });
 
+  it.each([
+    ["auto", ["copilot/claude-haiku-4.5"], "claude-haiku-4.5", 0],
+    ["github-copilot/auto", ["copilot/claude-haiku-4.5"], "claude-haiku-4.5", 0],
+    ["auto", ["copilot/auto", "large"], "claude-sonnet-5", 1],
+  ])("launches Claude with %s and models.auto=%j as %s", async (model, aliases, expectedModel, selectorCalls) => {
+    const tmpDir = makeHarnessTempDir("claude-auto-alias-");
+    try {
+      const reflectData = { ...selectorReflect, endpoints: [{ ...selectorReflect.endpoints[0], models: ["claude-sonnet-5", "claude-haiku-4.5"] }] };
+      const fetchImpl = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard", selection_source: "tier_fallback" }));
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "agent", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: model, GH_AW_MODEL_ALIASES: JSON.stringify({ auto: aliases }), GH_AW_TMP_DIR: tmpDir };
+      const childEnv = await buildClaudeChildEnv(reflectData, env, () => {}, { fetchImpl });
+      expect(fetchImpl).toHaveBeenCalledTimes(selectorCalls);
+      expect(childEnv.ANTHROPIC_MODEL).toBe(expectedModel);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("skips POST /select-model and resolveClaudeAutoModel when engine.model-catalog is false", async () => {
     const tmpDir = makeHarnessTempDir("claude-catalog-false-");
     try {
