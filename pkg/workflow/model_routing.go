@@ -264,13 +264,19 @@ func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
 	candidate = strings.TrimPrefix(candidate, "copilot/")
 	engineName = strings.ToLower(engineName)
 	switch engineName {
-	case "copilot", "pi", "aider", "crush":
+	case "copilot", "pi":
 		return true
 	case "claude", "codex":
 		return strings.HasPrefix(strings.ToLower(candidate), modelRoutingEngineFamilyPrefixes[engineName])
 	default:
-		return false
+		return declarativeTaskRoutingEngines[engineName] != ""
 	}
+}
+
+var declarativeTaskRoutingEngines = map[string]string{
+	"aider":            "Aider",
+	"crush":            "Crush",
+	"deepseek-harness": "DeepSeek Harness",
 }
 
 // modelRoutingEngineFamilyPrefixes holds the model families that engines with a
@@ -378,16 +384,18 @@ func modelRoutingNamespace(data *WorkflowData, engineName string) string {
 }
 
 func modelRoutingProvider(engineName string, data *WorkflowData) LLMProvider {
-	switch strings.ToLower(engineName) {
-	case "copilot":
+	engineName = strings.ToLower(engineName)
+	switch engineName {
+	case "copilot", "pi":
 		return resolveEngineLLMProvider(data, LLMProviderGitHub)
 	case "claude":
 		return resolveEngineLLMProvider(data, LLMProviderAnthropic)
 	case "codex":
 		return resolveEngineLLMProvider(data, LLMProviderOpenAI)
-	case "pi", "aider", "crush":
-		return resolveEngineLLMProvider(data, LLMProviderGitHub)
 	default:
+		if declarativeTaskRoutingEngines[engineName] != "" {
+			return resolveEngineLLMProvider(data, LLMProviderGitHub)
+		}
 		return LLMProviderGitHub
 	}
 }
@@ -432,33 +440,22 @@ func matchesModelPolicy(model, qualifiedModel string, rules []string) bool {
 	return false
 }
 
-func declarativeTaskRoutingEngineName(engineID string) string {
-	switch engineID {
-	case "aider":
-		return "Aider"
-	case "crush":
-		return "Crush"
-	default:
-		return ""
-	}
-}
-
 func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}
 	routing := workflowData.EngineConfig.ModelRouting
 	engineName = strings.ToLower(engineName)
-	declarativeEngine := declarativeTaskRoutingEngineName(engineName)
+	declarativeName := declarativeTaskRoutingEngines[engineName]
 	switch engineName {
 	case "copilot", "claude", "codex", "pi":
 	default:
-		if declarativeEngine == "" {
-			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider and Crush definitions", "Choose a supported engine, or remove model routing.")
+		if declarativeName == "" {
+			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, Crush, and DeepSeek Harness definitions", "Choose a supported engine, or remove model routing.")
 		}
 		def := workflowData.engineDefinition
 		if routing.requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
-			return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeEngine, declarativeEngine),
+			return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeName, declarativeName),
 				fmt.Sprintf("Import an updated shared/%s.md definition and use model: router, or choose a non-routed model such as copilot/auto.", engineName))
 		}
 	}
@@ -472,8 +469,8 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	if err := validateModelRoutingProviderTarget(workflowData, engineName); err != nil {
 		return err
 	}
-	if declarativeEngine != "" && !apiProxySupportsRoutingEfforts(workflowData) {
-		return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeEngine, constants.AWFRoutingSupportedEffortsMinVersion),
+	if declarativeName != "" && !apiProxySupportsRoutingEfforts(workflowData) {
+		return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeName, constants.AWFRoutingSupportedEffortsMinVersion),
 			"Use matching AWF and apiProxy pins that support both routing endpoints and reasoning efforts, or choose a non-routed model.")
 	}
 	if routing.requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModels(workflowData) {

@@ -68,8 +68,8 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}
-	engine := declarativeTaskRoutingEngineName(data.EngineConfig.ID)
-	if engine == "" {
+	engineName := declarativeTaskRoutingEngines[data.EngineConfig.ID]
+	if engineName == "" {
 		return nil
 	}
 	const providerEnv = "GH_AW_LLM_PROVIDER"
@@ -89,8 +89,8 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 		return "", false
 	}
 	if override, present := effectiveEnv(providerEnv); present && override != string(LLMProviderGitHub) {
-		return NewValidationError(providerEnv, override, engine+" task-level routing requires GitHub Copilot inference",
-			"Remove the provider environment override or choose a non-routed "+engine+" model.")
+		return NewValidationError(providerEnv, override, engineName+" task-level routing requires GitHub Copilot inference",
+			"Remove the provider environment override or choose a non-routed "+engineName+" model.")
 	}
 	target, _ := effectiveEnv("COPILOT_API_TARGET")
 	providerURL, _ := effectiveEnv(constants.CopilotProviderBaseURL)
@@ -99,10 +99,11 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 		flag, _, _ := strings.Cut(arg, "=")
 		return flag == "--copilot-api-target"
 	})
-	if isCopilotCustomConfig(data) || hasTargetArg || strings.TrimSpace(target) != "" ||
-		strings.TrimSpace(providerURL) != "" || strings.TrimSpace(basePath) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
-		return NewValidationError("model", data.EngineConfig.ModelRouting.requested, engine+" task-level routing does not support custom Copilot inference targets",
-			"Remove the custom target or choose a non-routed "+engine+" model.")
+	hasCustomRoute := (data.EngineConfig.ID == "aider" || data.EngineConfig.ID == "crush") && (hasTargetArg || strings.TrimSpace(basePath) != "")
+	if isCopilotCustomConfig(data) || hasCustomRoute || strings.TrimSpace(target) != "" ||
+		strings.TrimSpace(providerURL) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
+		return NewValidationError("model", data.EngineConfig.ModelRouting.requested, engineName+" task-level routing does not support custom Copilot inference targets",
+			"Remove the custom target or choose a non-routed "+engineName+" model.")
 	}
 	return nil
 }
