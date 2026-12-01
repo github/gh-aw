@@ -303,24 +303,30 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 		Config map[string]any `json:"config"`
 	}
 	require.NoError(t, json.Unmarshal(capturedBytes, &captured))
-	leadModel := "awf-proxy/" + tc.wireModel
-	assert.Equal(t, leadModel, captured.Config["model"])
+	leadModel := captured.Config["model"].(string)
+	leadProvider, leadWireModel, ok := strings.Cut(leadModel, "/")
+	require.True(t, ok)
+	assert.Equal(t, tc.wireModel, leadWireModel)
 	assert.Equal(t, []string{"run", "--standalone", "--model", leadModel}, captured.Args)
 	providers := captured.Config["providers"].(map[string]any)
 	awfProxy := providers["awf-proxy"].(map[string]any)
-	assert.Equal(t, "@opencode/ai/providers/openai-compatible", awfProxy["package"])
-	assert.Equal(t, map[string]any{
-		tc.wireModel: map[string]any{
-			"name":     tc.wireModel,
-			"modelID":  tc.wireModel,
-			"package":  "@opencode/ai/providers/openai-compatible",
-			"settings": map[string]any{"reasoningEffort": tc.effort},
-		},
+	leadConfig := providers[leadProvider].(map[string]any)
+	assert.Equal(t, "@opencode/ai/providers/openai-compatible", leadConfig["package"])
+	leadBinding := map[string]any{
+		"name":     tc.wireModel,
+		"modelID":  tc.wireModel,
+		"package":  "@opencode/ai/providers/openai-compatible",
+		"settings": map[string]any{"reasoningEffort": tc.effort},
+	}
+	roster := map[string]any{
 		"fast":   map[string]any{"name": "fast"},
 		"helper": map[string]any{"name": "helper"},
-	}, awfProxy["models"])
+	}
 
 	if routed {
+		assert.NotEqual(t, "awf-proxy", leadProvider, "the route must not inherit repository overrides for awf-proxy")
+		assert.Equal(t, map[string]any{tc.wireModel: leadBinding}, leadConfig["models"])
+		assert.Equal(t, roster, awfProxy["models"])
 		outcomes := collectUnifiedSessionEventData(t, dir, "opencode", "model_routing.outcome")
 		require.Len(t, outcomes, 1)
 		assert.Equal(t, "selected", outcomes[0]["status"])
@@ -329,6 +335,9 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 		assert.Equal(t, tc.effort, outcomes[0]["appliedEffort"])
 		return
 	}
+	assert.Equal(t, "awf-proxy", leadProvider)
+	roster[tc.wireModel] = leadBinding
+	assert.Equal(t, roster, awfProxy["models"])
 	require.Equal(t, int32(1), callCount.Load())
 	assert.Equal(t, "copilot", receivedReq["provider"])
 	assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])

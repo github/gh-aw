@@ -85,14 +85,14 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 		return "", false
 	}
 	if override, present := effectiveEnv(providerEnv); present && override != string(LLMProviderGitHub) {
-		return NewValidationError(providerEnv, override, fmt.Sprintf("%s task-level routing requires GitHub Copilot inference", engineName),
-			fmt.Sprintf("Remove the provider environment override or choose a non-routed %s model.", engineName))
+		return NewValidationError(providerEnv, override, engineName+" task-level routing requires GitHub Copilot inference",
+			"Remove the provider environment override or choose a non-routed "+engineName+" model.")
 	}
 	target, _ := effectiveEnv("COPILOT_API_TARGET")
 	providerURL, _ := effectiveEnv(constants.CopilotProviderBaseURL)
 	if isCopilotCustomConfig(data) || strings.TrimSpace(target) != "" || strings.TrimSpace(providerURL) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
-		return NewValidationError("model", data.EngineConfig.ModelRouting.requested, fmt.Sprintf("%s task-level routing does not support custom Copilot inference targets", engineName),
-			fmt.Sprintf("Remove the custom target or choose a non-routed %s model.", engineName))
+		return NewValidationError("model", data.EngineConfig.ModelRouting.requested, engineName+" task-level routing does not support custom Copilot inference targets",
+			"Remove the custom target or choose a non-routed "+engineName+" model.")
 	}
 	return nil
 }

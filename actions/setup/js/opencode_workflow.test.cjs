@@ -69,6 +69,7 @@ async function harness({
     require: name => {
       if (name === "fs") return { readFileSync, existsSync: vi.fn(() => safeOutputsExists) };
       if (name === "child_process") return { execFile };
+      if (name === "crypto") return req("crypto");
       if (name === "./process_runner.cjs") return { runProcess };
       if (name === "./parse_opencode_log.cjs") return opencodeParser;
       if (name === "./awf_model_routing.cjs")

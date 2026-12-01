@@ -100,6 +100,7 @@ engine:
     harness-script: |
       const { readFileSync, existsSync } = require("fs");
       const { execFile } = require("child_process");
+      const { randomUUID } = require("crypto");
       const { runProcess } = require("./process_runner.cjs");
       const { isOpenCodeEvent, getOpenCodeMCPFailures, getOpenCodeSessionSteps } = require("./parse_opencode_log.cjs");
       const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
@@ -181,16 +182,36 @@ engine:
           apiKey = isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY || process.env.CODEX_API_KEY;
           if (!apiKey) throw new Error("OpenCode provider API key is required without AWF");
         }
-        if (!roster.includes(model)) roster.unshift(model);
+        if (!routingRequired && !roster.includes(model)) roster.unshift(model);
         const providerPackage = isAnthropic ? "@opencode/ai/providers/anthropic" : provider === "openai" ? "@opencode/ai/providers/openai-compatible/responses" : "@opencode/ai/providers/openai-compatible";
+        const providerConfig = { name: "GitHub Agentic Workflows", package: providerPackage, settings: { baseURL, apiKey } };
+        const selectedBinding = selection && { name: model, modelID: model, package: providerPackage, settings: { reasoningEffort: selection.mappedEffort } };
+        const providers = {
+          "awf-proxy": {
+            ...providerConfig,
+            models: Object.fromEntries(
+              roster.filter(entry => !routingRequired || entry !== model).map(entry => [
+                entry,
+                entry === model && selectedBinding ? selectedBinding : { name: entry },
+              ])
+            ),
+          },
+        };
+        let leadProvider = "awf-proxy";
+        if (routingRequired) {
+          // OpenCode merges repository request bodies by provider ID after binding model and effort.
+          leadProvider = `awf-router-${randomUUID()}`;
+          providers[leadProvider] = { ...providerConfig, models: { [model]: selectedBinding } };
+        }
+        const leadModel = `${leadProvider}/${model}`;
         const config = {
-          model: `awf-proxy/${model}`,
+          model: leadModel,
           update: "disable",
           share: "disabled",
           experimental: {
             policies: [
               { action: "provider.use", resource: "*", effect: "deny" },
-              { action: "provider.use", resource: "awf-proxy", effect: "allow" },
+              ...Object.keys(providers).map(resource => ({ action: "provider.use", resource, effect: "allow" })),
             ],
           },
           permissions: [{ action: "*", resource: "*", effect: "allow" }],
@@ -202,21 +223,7 @@ engine:
               ...(toolTimeout !== undefined ? { execution: toolTimeout } : {}),
             },
           },
-          providers: {
-            "awf-proxy": {
-              name: "GitHub Agentic Workflows",
-              package: providerPackage,
-              settings: { baseURL, apiKey },
-              models: Object.fromEntries(
-                roster.map(entry => [
-                  entry,
-                  entry === model && selection
-                    ? { name: entry, modelID: entry, package: providerPackage, settings: { reasoningEffort: selection.mappedEffort } }
-                    : { name: entry },
-                ])
-              ),
-            },
-          },
+          providers,
         };
         const mcpPath = process.env.GH_AW_MCP_CONFIG;
         if (mcpPath) {
@@ -314,7 +321,7 @@ engine:
         selection?.publish();
         let result = await runProcess({
           ...runOptions,
-          args: [...commandArgs, "--model", `awf-proxy/${model}`],
+          args: [...commandArgs, "--model", leadModel],
           logArgs: [...commandArgs, "--model", "(configured model)"],
           attempt: 0,
           stdin: prompt,
@@ -424,8 +431,10 @@ the selected reasoning effort (or `null` when omitted, overriding repository
 `reasoningEffort` settings) via `OPENCODE_CONFIG_CONTENT`, and provenance is
 recorded in `usage/aw_session.jsonl`. With `model: router` and matching AWF and
 API proxy v0.29.22 or newer, the launcher instead applies the task-routed model
-and effort to the same adapter. It stops before launch if the routed result
-is missing or incompatible and does not call `/select-model`.
+and effort to the same adapter. The routed lead uses a separate per-run provider
+ID so repository request-body overrides cannot change the routed model or effort.
+Optional roster models still use `awf-proxy`. The launcher stops if the routed
+result is missing or incompatible and does not call `/select-model`.
 
 Concrete pins, optional roster entries,
 shadowed `models.auto` aliases, non-Copilot providers, `engine.model-catalog:
