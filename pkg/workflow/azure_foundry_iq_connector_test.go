@@ -126,6 +126,8 @@ func TestAzureFoundryIQHostedMCP(t *testing.T) {
 		{"tool-error", 100, 200, true, false, `argument "query_variants" is required and must be a JSON array`},
 		{"private-tool-error", 100, 200, true, false, "upstream tool error; provider details withheld"},
 		{"interactive", 100, 200, false, false, "requires unsupported interactive input"},
+		{"interactive-state", 100, 200, false, false, "requires unsupported interactive input"},
+		{"interactive-load-shedding", 100, 200, false, false, "requires unsupported interactive input"},
 		{"authorization-denial", 100, 403, false, false, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -141,7 +143,15 @@ func TestAzureFoundryIQHostedMCP(t *testing.T) {
 				}
 				assert.Equal(t, map[string]any{"query_variants": []any{foundryIQQuestion}}, args)
 				if test.name == "interactive" {
-					return &mcp.CallToolResult{RequestState: "fixture-input-required"}, nil
+					return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{
+						"confirm": &mcp.ElicitParams{Message: "Continue?"},
+					}}, nil
+				}
+				if test.name == "interactive-state" {
+					return &mcp.CallToolResult{RequestState: "fixture-state"}, nil
+				}
+				if test.name == "interactive-load-shedding" {
+					return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{}}, nil
 				}
 				text := strings.Repeat("x", test.size)
 				if test.name == "tool-error" {
