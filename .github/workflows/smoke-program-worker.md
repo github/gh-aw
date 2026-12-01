@@ -4,7 +4,8 @@ emoji: "🎲"
 name: Smoke Program Worker
 description: Program-engine queue worker that squares or cubes one smoke task value through the WorkQueue SDK and finishes its Claim
 intent: Return the result of the assigned program smoke task without changing repository resources, allowing framework queue tracking mutations.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 engine:

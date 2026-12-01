@@ -210,10 +210,16 @@ describe("compiled program smoke workflows", () => {
     verifierRunsMatch(lock, "smoke-program", "verify_smoke_dispatch");
   });
 
-  it("always runs the worker verifier, without threat detection", () => {
+  it("always runs the worker verifier, without threat detection or a role check on its bot-dispatched runs", () => {
     const lock = readWorkflowFile("smoke-program-worker", true);
     expect(lock.jobs.verify_smoke_completion.if).toBe("always()");
     expect(lock.jobs.detection).toBeUndefined();
+    // Workers are dispatched as github-actions[bot], which holds no repository role.
+    expect(
+      Object.values(lock.jobs)
+        .flatMap(job => job.steps ?? [])
+        .some(step => step.id === "check_membership")
+    ).toBe(false);
     verifierRunsMatch(lock, "smoke-program-worker", "verify_smoke_completion");
   });
 });
