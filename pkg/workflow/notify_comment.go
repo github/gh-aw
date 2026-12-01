@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,6 +37,7 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 		return nil, err
 	}
 	data = c.dryRunConclusionData(data)
+	conditionData := data
 	data = withoutConclusionIssueReporting(data)
 	steps, err := c.buildConclusionJobSteps(data, mainJobName, safeOutputJobNames)
 	if err != nil {
@@ -61,7 +63,7 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 	}
 	return &Job{
 		Name:        "conclusion",
-		If:          RenderCondition(c.buildConclusionJobCondition(data, mainJobName, safeOutputJobNames)),
+		If:          RenderCondition(c.buildConclusionJobCondition(conditionData, mainJobName, safeOutputJobNames)),
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
 		Permissions: conclusionPerms.RenderToYAML(),
@@ -82,16 +84,16 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 		return nil
 	}
 	if isSteeringIssueEnabled(data) {
-		return fmt.Errorf("safe-outputs.report-issues: false is incompatible with safe-outputs.steer; disable steering or enable issue reporting")
+		return errors.New("safe-outputs.report-issues: false is incompatible with safe-outputs.steer; disable steering or enable issue reporting")
 	}
 	if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
-		return fmt.Errorf("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
+		return errors.New("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
 	}
 	if reactionCleanupEnabled(data) {
 		perms := NewPermissions()
 		addReactionCleanupPermissions(data, perms)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
-			return fmt.Errorf("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
+			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
 		}
 	}
 	if data.StatusComment != nil && *data.StatusComment {
@@ -100,7 +102,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 		perms := NewPermissions()
 		addActivationAppInteractionPermissions(perms, ctx)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
-			return fmt.Errorf("safe-outputs.report-issues: false is incompatible with status comments requiring issues: write; disable status comments or enable issue reporting")
+			return errors.New("safe-outputs.report-issues: false is incompatible with status comments requiring issues: write; disable status comments or enable issue reporting")
 		}
 	}
 	return nil
@@ -272,9 +274,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
 		addReactionCleanupJobPermissions(data, conclusionPerms)
-		if conclusionIssueReportingDisabled(data) {
-			delete(conclusionPerms.permissions, PermissionIssues)
-		}
+		limitConclusionIssuePermissions(data, conclusionPerms)
 		return conclusionPerms
 	}
 	conclusionPerms.Set(PermissionIdToken, PermissionWrite)
@@ -304,12 +304,27 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 	}
-	if conclusionIssueReportingDisabled(data) {
-		if level, ok := conclusionPerms.Get(PermissionIssues); ok && level == PermissionWrite {
-			delete(conclusionPerms.permissions, PermissionIssues)
+	limitConclusionIssuePermissions(data, conclusionPerms)
+	return conclusionPerms
+}
+
+func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permissions) {
+	if !conclusionIssueReportingDisabled(data) {
+		return
+	}
+	if isWorkQueueParticipant(data) {
+		if level, ok := permissions.Get(PermissionIssues); ok && level == PermissionWrite {
+			delete(permissions.permissions, PermissionIssues)
+		}
+		return
+	}
+	// Failure diagnostics inspect check annotations and PR lifecycle events even
+	// when creating a failure issue is disabled.
+	for _, scope := range []PermissionScope{PermissionIssues, PermissionPullRequests, PermissionChecks} {
+		if level, ok := permissions.Get(scope); !ok || level == PermissionNone || (scope == PermissionIssues && level == PermissionWrite) {
+			permissions.Set(scope, PermissionRead)
 		}
 	}
-	return conclusionPerms
 }
 
 func addAgentFailureChecksPermission(data *WorkflowData, permissions *Permissions) {

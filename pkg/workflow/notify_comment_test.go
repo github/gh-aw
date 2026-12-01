@@ -393,6 +393,23 @@ func TestConclusionCustomPrerequisitesPreserveReportingGates(t *testing.T) {
 	}
 }
 
+func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
+	compiler := NewCompiler()
+	disabled := false
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled},
+		Jobs:        map[string]any{"snapshot": map[string]any{}},
+	}
+	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", Needs: []string{"activation", "snapshot"}}))
+	job, err := compiler.buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
+	require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
+	require.Contains(t, job.Permissions, "checks: read")
+	require.Contains(t, job.Permissions, "pull-requests: read")
+	require.Contains(t, job.Permissions, "issues: read")
+}
+
 func TestStatusCommentUpdateAfterAgentFailure(t *testing.T) {
 	lock := compileWorkflowAndReadLock(t, `---
 on:
