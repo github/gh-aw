@@ -3247,6 +3247,11 @@ post-steps:
 post-steps: [{"name":"Verify Post-Steps Execution","run":"echo \"✅ Post-steps are executing correctly\"\necho \"This step runs after the AI agent completes\"\n"},{"name":"Upload Test Results","if":"always()","uses":"actions/upload-artifact@v4","with":{"name":"post-steps-test-results","path":"/tmp/gh-aw/","retention-days":1,"if-no-files-found":"ignore"}}]
   # Array items: undefined
 
+# TypeScript or JavaScript file, relative to the workflow directory, executed by
+# an engine with the program capability (experimental, see reference/programs).
+# (optional)
+program: "example-value"
+
 # AI engine configuration that specifies which AI processor interprets and
 # executes the markdown content of the workflow. Defaults to 'copilot'.
 # (optional)
@@ -4066,6 +4071,11 @@ engine:
 
       # (optional)
       bash-command-allowlist: true
+
+      # Engine runs the workflow's program: file inside the sandbox instead of prompting
+      # a model.
+      # (optional)
+      program: true
 
     # (optional)
     manifest:
@@ -11225,6 +11235,12 @@ safe-outputs:
     # runtime. Use in reusable workflow_call workflows to parameterize the transport
     # format per caller.
     patch-format: "example-value"
+
+    # API used for the initial signed commit on a new pull request branch. "graphql"
+    # (default) creates the branch before committing with GraphQL. "rest" creates the
+    # commit with REST before creating the branch ref.
+    # (optional)
+    initial-commit: "graphql"
 
     # When true (default), signed commits are required and pushes use GitHub's
     # createCommitOnBranch GraphQL mutation so GitHub signs them. Set to false to use
@@ -23491,6 +23507,11 @@ safe-outputs:
 
           # (optional)
           bash-command-allowlist: true
+
+          # Engine runs the workflow's program: file inside the sandbox instead of prompting
+          # a model.
+          # (optional)
+          program: true
 
         # (optional)
         manifest:
