@@ -77,8 +77,8 @@ const { countPermissionDeniedIssues, hasNumerousPermissionDeniedIssues, extractD
 const { createOutputPatternMatcher, emitSoftTimeoutSignal, isAuthenticationFailedError, isHTMLResponseError } = require("./harness_retry_guard.cjs");
 const { isCrashSignalExitCode, crashSignalNameForExitCode } = require("./harness_crash_signals.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN: INVALID_MODEL_ERROR_PATTERN } = require("./detect_agent_errors.cjs");
-const { applyModelFallback, normalizeClaudeModel } = require("./model_fallback.cjs");
-const { buildCatalogFromReflect, isModelCatalogDisabled, loadModelAliasMap, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { applyModelFallback, normalizeClaudeModel, resolveModelWithFallback } = require("./model_fallback.cjs");
+const { buildCatalogFromReflect, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const {
   resolveFixedEndpointAWFModelRouting,
@@ -89,6 +89,7 @@ const {
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
+const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
 // Matches "overloaded_error" from the Anthropic error type field, and the
@@ -555,6 +556,20 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
   return applySettings(Object.keys(modelOverrides).length ? JSON.stringify({ modelOverrides }) : "");
 }
 
+/** @param {NodeJS.ProcessEnv} env */
+function shouldRefreshClaudeModelDiscovery(env) {
+  const phase = (env.GH_AW_PHASE || "").trim().toLowerCase();
+  return (
+    (!phase || phase === "agent") &&
+    env.GH_AW_MODEL_ROUTING !== "1" &&
+    env.AWF_REFLECT_ENABLED === "1" &&
+    !isModelCatalogDisabled(env) &&
+    canonicalProviderName(env.GH_AW_LLM_PROVIDER, "anthropic") === "anthropic" &&
+    !resolveModelWithFallback(env, "ANTHROPIC_MODEL") &&
+    !hasAuthoredDefaultAlias(loadModelAliasMap({ env }))
+  );
+}
+
 /**
  * Main entry point: run claude with retry logic for transient API failures.
  */
@@ -591,6 +606,8 @@ async function main() {
   }
   // Auto model selection needs the configured provider's live inventory.
   const reflection = await fetchAWFReflect({ logger: log });
+  const refetchReflectData = async () => (await fetchAWFReflect({ logger: log })).reflectData;
+  let reflectData = reflection.reflectData;
   let childEnv;
   /** @type {string | null} */
   let cliEffort = null;
@@ -613,10 +630,13 @@ async function main() {
         }
       }
     }
-    childEnv = await buildClaudeChildEnv(reflection.reflectData, modelEnv, log, {
-      cliEffort,
-      refetchReflectData: async () => (await fetchAWFReflect({ logger: log })).reflectData || null,
-    });
+    if (!reflection.ok && reflection.reason !== "disabled" && shouldRefreshClaudeModelDiscovery(modelEnv)) {
+      log("awf-reflect: retrying once before native Claude automatic model selection");
+      const { reflectData: refreshedData } = await fetchAWFReflect({ logger: log, timeoutMs: Math.min(AWF_REFLECT_TIMEOUT_MS, CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS) });
+      reflectData = refreshedData;
+      if (!reflectData) log("awf-reflect: native Claude selector discovery failed after one refresh; using compatibility path");
+    }
+    childEnv = await buildClaudeChildEnv(reflectData, modelEnv, log, { cliEffort, refetchReflectData });
     for (let i = 0; i < initialArgs.length; i++) {
       if (initialArgs[i] === "--") break;
       if (initialArgs[i] === "--model" && i + 1 < initialArgs.length) {
@@ -638,8 +658,8 @@ async function main() {
     let subagents;
     try {
       subagents = await applyClaudeSubagentModels({
-        reflectData: reflection.reflectData,
-        refetchReflectData: async () => (await fetchAWFReflect({ logger: log })).reflectData || null,
+        reflectData,
+        refetchReflectData,
         provider: normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "anthropic"),
         pluginDir,
         claudeCommand: command,
@@ -658,7 +678,7 @@ async function main() {
     resolvedSubagentModels.push(...subagents.resolutions.map(resolution => resolution.model));
   }
 
-  initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflection.reflectData, resolvedSubagentModels);
+  initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);
   const freshRetryArgs = stripContinueArgs(initialArgs);
   const continueBaseArgs = freshRetryArgs;
   const safeInitialArgs = initialArgs;
