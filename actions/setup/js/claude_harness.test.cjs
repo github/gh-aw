@@ -2480,8 +2480,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     },
     {
       scenario: "refuses an implicit Claude model when reflection is disabled after deferring the authored default",
-      replies: [],
-      events: [],
+      replies: [null],
+      events: ["/reflect"],
       diagnostic: "Claude cannot resolve the authored default model in this launch",
       extraEnv: { AWF_REFLECT_ENABLED: "", GH_AW_MODEL_AGENT_CLAUDE: "", GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-sonnet-5"] }) },
     },
