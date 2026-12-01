@@ -128,7 +128,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
     const reflectPreload = path.join(dir, "reflect-fixture.cjs");
     fs.writeFileSync(
       reflectPreload,
-      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
+      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
     );
     childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ""} --require=${JSON.stringify(reflectPreload)}`;
   }
@@ -147,7 +147,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
         .map(line => JSON.parse(line))
     : [];
   const telemetryPath = path.join(childEnv.GH_AW_HARNESS_TELEMETRY_DIR, "harness_retry.json");
-  return { result, calls, harnessRetry: fs.existsSync(telemetryPath) ? JSON.parse(fs.readFileSync(telemetryPath, "utf8")) : null };
+  return { result, calls, reflectPath: path.join(dir, "awf-reflect.json"), harnessRetry: fs.existsSync(telemetryPath) ? JSON.parse(fs.readFileSync(telemetryPath, "utf8")) : null };
 }
 
 describe("codex_harness.cjs", () => {
@@ -292,12 +292,13 @@ process.exit(1);`);
     const config = 'model_provider = "openai-proxy"\n[model_providers.openai-proxy]\nbase_url = "http://172.30.0.30:10000"\nwire_api = "responses"\nrequires_openai_auth = false\n';
 
     it("runs without API keys through the configured Entra proxy", () => {
-      const { result, calls } = runHarnessFixture(
+      const { result, calls, reflectPath } = runHarnessFixture(
         'const config=fs.readFileSync(process.env.CODEX_HOME+"/config.toml","utf8");if(process.env.CODEX_API_KEY||process.env.OPENAI_API_KEY||config.includes("env_key")||!config.includes("http://api-proxy:10000"))process.exitCode=1;',
         { env, reflectData: { endpoints: [endpoint] }, config }
       );
       expect(result.status).toBe(0);
       expect(calls).toHaveLength(1);
+      expect(JSON.parse(fs.readFileSync(reflectPath, "utf8"))).toEqual({ endpoints: [endpoint] });
     });
 
     describe("OpenAI WIF", () => {
