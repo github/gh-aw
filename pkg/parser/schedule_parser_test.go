@@ -43,7 +43,7 @@ func TestParseScheduleIntervalDivisibility(t *testing.T) {
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
 				if tt.wantRule != "" {
-					assert.ErrorContains(t, err, tt.wantRule)
+					require.ErrorContains(t, err, tt.wantRule)
 				}
 				assert.Empty(t, cron)
 				return
