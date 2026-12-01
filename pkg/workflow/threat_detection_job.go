@@ -334,14 +334,7 @@ func buildDetectionActivationMetadataRestoreStep() []string {
 		"      - name: Restore activation metadata\n",
 		"        if: always()\n",
 		"        run: |\n",
-		"          mkdir -p /tmp/gh-aw\n",
-		"          for metadata_file in aw_info.json models.json; do\n",
-		"            source_file=\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "/${metadata_file}\"\n",
-		"            rm -rf \"/tmp/gh-aw/${metadata_file}\"\n",
-		"            if [ -f \"${source_file}\" ] && [ ! -L \"${source_file}\" ]; then\n",
-		"              cp \"${source_file}\" \"/tmp/gh-aw/${metadata_file}\"\n",
-		"            fi\n",
-		"          done\n",
+		"          bash \"${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh\" \"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\" \"/tmp/gh-aw\"\n",
 	}
 }
 

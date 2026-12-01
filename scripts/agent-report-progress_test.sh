@@ -58,6 +58,10 @@ cat > "$TMP_ROOT/bin/make" <<'SH'
 #!/bin/bash
 set -euo pipefail
 printf 'make:<%s>\n' "$@" >> "$CALL_LOG"
+if [ -n "${CUSTOM_LINT_DIAGNOSTICS_FILE:-}" ] && [[ "$*" = *golint-custom-ci* ]]; then
+    cat "$CUSTOM_LINT_DIAGNOSTICS_FILE"
+    exit 2
+fi
 if [ "${FAIL_SCHEMA:-0}" = 1 ] && [[ "$*" = *check-stale-schema-binary* ]]; then
     echo "fixture schema failure" >&2
     exit 1
@@ -137,7 +141,7 @@ run_gate
 grep -Fq "Validating 1 changed file(s)" "$OUTPUT"
 grep -Fq "Intermediate validation passed" "$OUTPUT"
 grep -Fxq "make:<check-agent-local-settings>" "$CALL_LOG"
-if grep -Eq '^(lint|gofmt|compile):|make:<(build|check-stale-schema-binary|check-workflow-drift|golint-custom|test-unit)>' "$CALL_LOG"; then
+if grep -Eq '^(lint|gofmt|compile):|make:<(build|check-stale-schema-binary|check-workflow-drift|golint-custom-ci|test-unit)>' "$CALL_LOG"; then
     echo "Unexpected expensive validation for a non-Go change" >&2
     exit 1
 fi
@@ -160,7 +164,7 @@ grep -Fxq "compile:<-run>" "$CALL_LOG"
 grep -Fxq 'compile:<^$>' "$CALL_LOG"
 grep -Fxq "compile:<./pkg/space name>" "$CALL_LOG"
 grep -Fq "Deferring full workflow recompilation" "$OUTPUT"
-if grep -Eq '^lint:|make:<(build|golint-custom|check-workflow-drift|test-unit)>' "$CALL_LOG"; then
+if grep -Eq '^lint:|make:<(build|golint-custom-ci|check-workflow-drift|test-unit)>' "$CALL_LOG"; then
     echo "Intermediate Go gate ran a final-only check" >&2
     exit 1
 fi
@@ -197,7 +201,11 @@ grep -Fq "Validating 3 changed file(s)" "$OUTPUT"
 grep -Fxq "gofmt:<pkg/space name/one.go>" "$CALL_LOG"
 grep -Fxq "make:<test-unit>" "$CALL_LOG"
 grep -Fxq "make:<build>" "$CALL_LOG"
-grep -Fxq "make:<golint-custom>" "$CALL_LOG"
+grep -Fxq "make:<golint-custom-ci>" "$CALL_LOG"
+if grep -Fxq "make:<golint-custom>" "$CALL_LOG"; then
+    echo "Final gate ran cleanup-only custom linters" >&2
+    exit 1
+fi
 grep -Fxq "make:<check-stale-schema-binary>" "$CALL_LOG"
 grep -Fxq "make:<check-workflow-drift>" "$CALL_LOG"
 grep '^lint:' "$CALL_LOG" > "$TMP_ROOT/actual-lint.txt"
@@ -206,7 +214,7 @@ cmp "$TMP_ROOT/expected-lint.txt" "$TMP_ROOT/actual-lint.txt"
 grep -Fq "impacted tests pass" "$OUTPUT"
 echo "PASS: changed files and Go packages are sorted, deduplicated, and preserve spaces"
 
-for target in build golint-custom test-unit check-workflow-drift; do
+for target in build golint-custom-ci test-unit check-workflow-drift; do
     export FAIL_TARGET="$target"
     if run_gate --with-tests; then
         echo "Final gate ignored a failure in $target" >&2
@@ -216,6 +224,26 @@ for target in build golint-custom test-unit check-workflow-drift; do
 done
 unset FAIL_TARGET
 echo "PASS: final build, lint, test, and workflow drift failures propagate"
+
+export CUSTOM_LINT_DIAGNOSTICS_FILE="$TMP_ROOT/custom-lint.txt"
+cat > "$CUSTOM_LINT_DIAGNOSTICS_FILE" <<'LOG'
+pkg/another/unchanged.go:1:1: fixture custom diagnostic
+source line
+^
+make[1]: *** [Makefile:1016: golint-custom] Error 3
+make: *** [Makefile:1031: golint-custom-ci] Error 2
+LOG
+run_gate --with-tests
+grep -Fq "Custom Go linter diagnostics were limited to unchanged files" "$OUTPUT"
+sed 's|pkg/another/unchanged.go|pkg/another/example.go|' "$CUSTOM_LINT_DIAGNOSTICS_FILE" > "$TMP_ROOT/custom-lint-changed.txt"
+export CUSTOM_LINT_DIAGNOSTICS_FILE="$TMP_ROOT/custom-lint-changed.txt"
+if run_gate --with-tests; then
+    echo "Final gate ignored a CI-enforced custom linter diagnostic in a changed file" >&2
+    exit 1
+fi
+grep -Fq "pkg/another/example.go:1:1: fixture custom diagnostic" "$OUTPUT"
+unset CUSTOM_LINT_DIAGNOSTICS_FILE
+echo "PASS: CI-enforced custom lint remains change-scoped and blocks changed-file violations"
 
 mkdir -p "$TMP_ROOT/actions/setup/js/node_modules/.bin" "$TMP_ROOT/pkg/parser/schemas"
 touch "$TMP_ROOT/pkg/parser/schemas/example.json"

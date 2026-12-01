@@ -79,7 +79,11 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 						return -1, nil
 					}
 					reset, resetStep := find("Reset threat detection staging")
-					prepare, _ := find("Prepare threat detection files")
+					prepare, preparation := find("Prepare threat detection files")
+					_, metadataRestore := find("Restore activation metadata")
+					require.Contains(t, preparation["run"], `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`)
+					require.Contains(t, metadataRestore["run"], `restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`)
+					require.Equal(t, "always()", metadataRestore["if"])
 					install, _ := find("Install threat-detect binary")
 					require.Equal(t, -1, install)
 					execute, execution := find("Execute threat detection with AWF")

@@ -326,11 +326,22 @@ Pre-activation runs gating checks sequentially before any AI execution. Any fail
 > [!NOTE]
 > `--actions-repo` overrides the default `github/gh-aw-actions` repository when `--action-mode action` is set. Pair it with `--action-tag` to compile against a branch or fork.
 
-The optional `--actionlint`, `--zizmor`, and `--poutine` scanners prefer local
-binaries on `PATH` when their versions meet the pinned Docker image versions
-(actionlint ≥ 1.7.12, zizmor ≥ 1.33.1, poutine ≥ 1.1.6). Missing, older, or
-unrecognized versions fall back to Docker. Local actionlint uses shellcheck and
-pyflakes from `PATH` when those integrations are enabled; it does not install them.
+The optional `--actionlint`, `--zizmor`, `--poutine`, `--syft`, `--grype`, and
+`--grant` scanners use their pinned Docker images by default. To explicitly trust
+compatible local scanner binaries resolved from `PATH`, set
+`GH_AW_TRUST_LOCAL_SCANNERS=true` in the environment running `gh aw compile`.
+Local binaries must meet the pinned Docker image versions (actionlint ≥ 1.7.12,
+zizmor ≥ 1.33.1, poutine ≥ 1.1.6, syft ≥ 1.57.2, grype ≥ 0.122.1, grant ≥
+0.8.0); missing, older, or unrecognized versions fall back to Docker. On Windows,
+executable `.exe` binaries on `PATH` are supported when local scanners are enabled.
+Local container scanners pull images directly from their registries and apply the
+same repository policies. Local actionlint uses shellcheck and pyflakes from `PATH`
+when those integrations are enabled; it does not install them.
+
+Local Grype uses a temporary configuration containing only `.grype.yaml` ignore
+rules. Other configuration fields are rejected, including report output paths and
+database settings. An explicit configuration also disables automatic discovery
+of other Grype configuration files.
 
 Compilation and `gh aw lint` ignore actionlint's unsupported-key diagnostic only for workflow- and job-level `cache-mode`.
 

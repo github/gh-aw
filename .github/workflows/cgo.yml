@@ -616,6 +616,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
     concurrency:
       group: ci-${{ github.ref }}-impacted-go-tests

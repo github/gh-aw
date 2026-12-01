@@ -344,6 +344,15 @@ func disableAvailableNativeScanners(ctx context.Context, opts DockerImagesOption
 	if opts.Actionlint && localScannerPath(ctxutil.OrBackground(ctx), "actionlint") != "" {
 		opts.Actionlint = false
 	}
+	if opts.Syft && localScannerPath(ctxutil.OrBackground(ctx), "syft") != "" {
+		opts.Syft = false
+	}
+	if opts.Grype && localScannerPath(ctxutil.OrBackground(ctx), "grype") != "" {
+		opts.Grype = false
+	}
+	if opts.Grant && localScannerPath(ctxutil.OrBackground(ctx), "grant") != "" {
+		opts.Grant = false
+	}
 	return opts
 }
 

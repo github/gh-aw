@@ -423,7 +423,7 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	if !strings.Contains(stepsString[agentDownloadIdx:prepareIdx], "path: /tmp/gh-aw/\n") {
 		t.Error("Agent outputs must still download to the shared artifact directory")
 	}
-	if !strings.Contains(stepsString[prepareIdx:], `prepare_threat_detection_files.sh" "${RUNNER_TEMP}/gh-aw-detection-activation"`) ||
+	if !strings.Contains(stepsString[prepareIdx:], `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`) ||
 		!strings.Contains(stepsString[prepareIdx:], `ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}`) {
 		t.Error("Preparation must use the isolated activation directory and check the download outcome")
 	}
@@ -434,13 +434,13 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	restoreStep := stepsString[restoreIdx:prepareIdx]
 	for _, want := range []string{
 		"if: always()\n",
-		"for metadata_file in aw_info.json models.json; do\n",
-		`source_file="${RUNNER_TEMP}/gh-aw-detection-activation/${metadata_file}"`,
-		`rm -rf "/tmp/gh-aw/${metadata_file}"`,
-		`if [ -f "${source_file}" ] && [ ! -L "${source_file}" ]; then`,
+		`bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"`,
 	} {
 		if !strings.Contains(restoreStep, want) {
 			t.Errorf("Restore activation metadata step missing %q:\n%s", want, restoreStep)
+		}
+		if strings.Contains(restoreStep, "for metadata_file") {
+			t.Error("Activation metadata restoration must not inline runtime logic")
 		}
 	}
 }
@@ -691,7 +691,7 @@ func TestDetectionJobWithoutActivationJob(t *testing.T) {
 			t.Errorf("detection job without activation should not contain %q", unexpected)
 		}
 	}
-	if !strings.Contains(stepsString, "prepare_threat_detection_files.sh\" --no-activation") {
+	if !strings.Contains(stepsString, "prepare_detection_inputs.sh\" --no-activation") {
 		t.Error("prepare step should stage inputs in --no-activation mode")
 	}
 	if !strings.Contains(stepsString, "Download agent output artifact") {

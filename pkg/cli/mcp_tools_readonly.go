@@ -233,9 +233,15 @@ instead of exposing subprocess diagnostics.`,
 						args.Actionlint = false
 					}
 					args.RunnerGuard = false
-					args.Syft = false
-					args.Grype = false
-					args.Grant = false
+					if localScannerPath(ctx, "syft") == "" {
+						args.Syft = false
+					}
+					if localScannerPath(ctx, "grype") == "" {
+						args.Grype = false
+					}
+					if localScannerPath(ctx, "grant") == "" {
+						args.Grant = false
+					}
 					args.Yamllint = false
 				} else {
 					// Images are still downloading — ask the caller to retry.

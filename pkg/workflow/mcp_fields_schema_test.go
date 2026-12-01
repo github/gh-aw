@@ -3,8 +3,10 @@
 package workflow_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,6 +80,77 @@ This workflow imports an MCP server with headers and url fields.
 	// Verify that the compiled workflow contains the MCP server
 	if !strings.Contains(workflowData, "test-server") {
 		t.Error("Expected compiled workflow to contain test-server MCP configuration")
+	}
+}
+
+func TestGrafanaSharedReadOnlyToolContract(t *testing.T) {
+	tempDir := testutil.TempDir(t, "test-*")
+	shared, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "shared", "mcp", "grafana.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tempDir, "grafana.md"), shared, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	workflowPath := filepath.Join(tempDir, "workflow.md")
+	source := `---
+on: push
+engine: copilot
+permissions:
+  contents: read
+imports:
+  - grafana.md
+---
+Inspect Grafana telemetry.
+`
+	if err := os.WriteFile(workflowPath, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := workflow.NewCompiler().CompileWorkflow(workflowPath); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const grafanaKey = `"grafana": `
+	lockText := string(lock)
+	start := strings.Index(lockText, grafanaKey)
+	if start < 0 {
+		t.Fatal("compiled workflow has no Grafana MCP configuration")
+	}
+	// The JSON is embedded in an unquoted shell heredoc, which escapes dollar signs.
+	configJSON := strings.ReplaceAll(lockText[start+len(grafanaKey):], `\${`, `${`)
+	var config struct {
+		EntrypointArgs []string `json:"entrypointArgs"`
+		Tools          []string `json:"tools"`
+	}
+	if err := json.NewDecoder(strings.NewReader(configJSON)).Decode(&config); err != nil {
+		t.Fatalf("decode compiled Grafana MCP configuration: %v", err)
+	}
+	for _, arg := range []string{"--disable-write", "--usage-stats=disabled"} {
+		if !slices.Contains(config.EntrypointArgs, arg) {
+			t.Errorf("compiled Grafana MCP arguments missing %q: %v", arg, config.EntrypointArgs)
+		}
+	}
+	transport := slices.Index(config.EntrypointArgs, "-t")
+	if transport < 0 || transport+1 >= len(config.EntrypointArgs) || config.EntrypointArgs[transport+1] != "stdio" {
+		t.Errorf("compiled Grafana MCP arguments must select stdio: %v", config.EntrypointArgs)
+	}
+	expectedTools := []string{
+		"get_datasource",
+		"get_tempo_trace",
+		"get_tempo_traceql_docs",
+		"list_datasources",
+		"list_tempo_attribute_names",
+		"list_tempo_attribute_values",
+		"search_tempo_traces",
+	}
+	slices.Sort(config.Tools)
+	if !slices.Equal(config.Tools, expectedTools) {
+		t.Errorf("compiled Grafana MCP tools = %v, want %v", config.Tools, expectedTools)
 	}
 }
 

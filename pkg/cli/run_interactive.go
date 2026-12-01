@@ -242,7 +242,7 @@ func showWorkflowInfo(wf *WorkflowOption) {
 			if input.Default != "" {
 				defaultVal = fmt.Sprintf(" [default: %s]", input.Default)
 			}
-			fmt.Fprintf(os.Stderr, "  • %s%s%s%s\n", name, required, desc, defaultVal)
+			fmt.Fprintln(os.Stderr, console.FormatListItem(name+required+desc+defaultVal))
 		}
 	}
 	fmt.Fprintln(os.Stderr, "")

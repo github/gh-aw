@@ -204,7 +204,7 @@ is_linter_summary_line() {
         [[ "$line" =~ ^\*[[:space:]][^:]+:[[:space:]][0-9]+$ ]] ||
         [[ "$line" = "Building custom linters..." ]] ||
         [[ "$line" =~ ^Running\ custom\ linters\ \((tier=[^,]+,\ )?largefunc\ max-lines=[0-9]+\)\.\.\.$ ]] ||
-        [[ "$line" =~ ^make\[[0-9]+\]:[[:space:]]\*\*\*[[:space:]]\[Makefile:[0-9]+:[[:space:]]golint-custom\][[:space:]]Error[[:space:]][0-9]+$ ]]
+        [[ "$line" =~ ^make(\[[0-9]+\])?:[[:space:]]\*\*\*[[:space:]]\[Makefile:[0-9]+:[[:space:]]golint-custom(-ci)?\][[:space:]]Error[[:space:]][0-9]+$ ]]
 }
 
 run_change_scoped_go_linter() {
@@ -275,7 +275,7 @@ lint_go_packages() {
 }
 
 lint_custom_go_packages() {
-    run_change_scoped_go_linter "Custom Go linter" make --no-print-directory golint-custom LINTER_PACKAGES="${go_packages[*]}"
+    run_change_scoped_go_linter "Custom Go linter" make --no-print-directory golint-custom-ci LINTER_PACKAGES="${go_packages[*]}"
 }
 
 lint_javascript() {

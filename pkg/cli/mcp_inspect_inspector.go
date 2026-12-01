@@ -149,7 +149,7 @@ func spawnMCPInspector(ctx context.Context, workflowFile string, serverFilter st
 		if len(mcpConfigs) > 0 {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Found %d MCP server(s) in workflow:", len(mcpConfigs))))
 			for _, config := range mcpConfigs {
-				fmt.Fprintf(os.Stderr, "  • %s (%s)\n", config.Name, config.Type)
+				fmt.Fprintln(os.Stderr, console.FormatListItem(fmt.Sprintf("%s (%s)", config.Name, config.Type)))
 			}
 			fmt.Fprintln(os.Stderr)
 

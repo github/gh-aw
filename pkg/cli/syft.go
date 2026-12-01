@@ -120,32 +120,26 @@ func runSyftOnImage(ctx context.Context, imageRef, sbomDir string, verbose bool)
 		return nil, err
 	}
 
-	dockerPath, err := fileutil.ResolveExecutablePath("docker")
-	if err != nil {
-		return nil, fmt.Errorf("docker command not found: %w", err)
-	}
-
 	syftImageRef, err := validateDockerImageRef(SyftImage)
 	if err != nil {
 		return nil, fmt.Errorf("invalid syft scanner image reference %q: %w", SyftImage, err)
 	}
 
-	// #nosec G204 -- dockerPath is resolved from the fixed executable name "docker" and
-	// validatedImageRef is allow-list validated above. exec.CommandContext passes args
-	// directly to the OS without shell interpretation, preventing command injection.
-	cmd := exec.CommandContext(
-		ctx,
-		dockerPath,
-		"run",
-		"--rm",
-		syftImageRef,
-		validatedImageRef,
-		"-o", "syft-json",
-	)
+	var cmd *exec.Cmd
+	if localPath := localScannerPath(ctx, "syft"); localPath != "" {
+		// #nosec G204 -- the executable is resolved from PATH and the image is validated above.
+		cmd = exec.CommandContext(ctx, localPath, "registry:"+validatedImageRef, "-o", "syft-json")
+	} else {
+		dockerPath, err := fileutil.ResolveExecutablePath("docker")
+		if err != nil {
+			return nil, fmt.Errorf("no compatible local syft (>= %s) and docker command not found: %w", minSyftVersion, err)
+		}
+		// #nosec G204 -- the executable and image arguments are validated above.
+		cmd = exec.CommandContext(ctx, dockerPath, "run", "--rm", syftImageRef, validatedImageRef, "-o", "syft-json")
+	}
 
 	if verbose {
-		dockerCmd := shellJoinArgs([]string{"docker", "run", "--rm", syftImageRef, validatedImageRef, "-o", "syft-json"})
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Run syft directly: "+dockerCmd))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Run syft directly: "+shellJoinArgs(cmd.Args)))
 	}
 
 	var stdout, stderr bytes.Buffer

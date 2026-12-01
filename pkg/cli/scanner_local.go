@@ -1,27 +1,43 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/fileutil"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 )
 
+var scannerLocalLog = logger.New("cli:scanner_local")
+
 const (
+	localScannerTrustEnv = "GH_AW_TRUST_LOCAL_SCANNERS"
+
 	minZizmorVersion     = "1.33.1"
 	minPoutineVersion    = "1.1.6"
 	minActionlintVersion = "1.7.12"
+	minSyftVersion       = "1.57.2"
+	minGrypeVersion      = "0.122.1"
+	minGrantVersion      = "0.8.0"
 )
 
 var scannerVersionPattern = regexp.MustCompile(`(?i)\bv?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9a-z.-]+)?\b`)
+var anchoreVersionPattern = regexp.MustCompile(`(?im)^[ \t]*version:[ \t]*v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9a-z.-]+)?[ \t\r]*$`)
 
-// localScannerPath returns a compatible local scanner, or empty when Docker
-// should be used instead. An unrecognized version is not assumed compatible.
+// localScannerPath returns a compatible local scanner only when the host
+// explicitly trusts local scanners, or empty when Docker should be used instead.
+// An unrecognized version is not assumed compatible.
 func localScannerPath(ctx context.Context, name string) string {
+	if os.Getenv(localScannerTrustEnv) != "true" { //nolint:osgetenvlibrary // This host-only opt-in controls execution of local binaries.
+		return ""
+	}
+
 	var minimum string
 	switch name {
 	case "zizmor":
@@ -30,6 +46,12 @@ func localScannerPath(ctx context.Context, name string) string {
 		minimum = minPoutineVersion
 	case "actionlint":
 		minimum = minActionlintVersion
+	case "syft":
+		minimum = minSyftVersion
+	case "grype":
+		minimum = minGrypeVersion
+	case "grant":
+		minimum = minGrantVersion
 	default:
 		return ""
 	}
@@ -41,16 +63,42 @@ func localScannerPath(ctx context.Context, name string) string {
 	versionCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	versionArgs := []string{"--version"}
-	if name == "poutine" {
+	switch name {
+	case "poutine":
 		versionArgs = []string{"version", "--disable-version-check"}
+	case "syft", "grype", "grant":
+		versionArgs = []string{"version"}
 	}
-	output, err := exec.CommandContext(versionCtx, path, versionArgs...).CombinedOutput()
+	output, err := exec.CommandContext(versionCtx, path, versionArgs...).CombinedOutput() //nolint:execcommandoutputerrdiscard // Output is parsed below when the command succeeds.
 	if err != nil {
+		scannerLocalLog.Printf("Local %s version check failed: %v", name, err)
 		return ""
 	}
-	version := scannerVersionPattern.FindString(strings.TrimSpace(string(output)))
+	versionOutput := string(bytes.TrimSpace(output))
+	if name == "syft" || name == "grype" || name == "grant" {
+		versionOutput = anchoreVersionPattern.FindString(versionOutput)
+	}
+	version := scannerVersionPattern.FindString(versionOutput)
 	if !semverutil.IsValid(version) || semverutil.Compare(version, minimum) < 0 {
 		return ""
 	}
 	return path
+}
+
+func validateLocalScannerPolicyFile(filename string) (string, error) {
+	path, err := fileutil.ValidateAbsolutePath(filename)
+	if err != nil {
+		return "", err
+	}
+	if err := validateExecArgument(path); err != nil {
+		return "", err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("failed to stat %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("not a regular file: %s", path)
+	}
+	return path, nil
 }

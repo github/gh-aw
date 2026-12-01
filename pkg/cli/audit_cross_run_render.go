@@ -300,7 +300,7 @@ func renderPrettyModelRouting(routing *ModelRoutingLogsSummary) {
 	if routing == nil {
 		return
 	}
-	writeModelRoutingReportLine(os.Stderr, "%s\n", console.FormatInfoMessage("Model Routing"))
+	writeModelRoutingReportLine(os.Stderr, "%s\n", console.FormatSectionHeader("Model Routing"))
 	writeModelRoutingReportLine(os.Stderr, "  classifier_aic=%.3f deviated_requests=%d/%d (%.1f%%)\n",
 		routing.ClassifierAIC, routing.DeviatedRequests, routing.TotalRequests, routing.DeviatedTrafficShare*100)
 	for _, route := range routing.Routes {
@@ -380,7 +380,7 @@ func renderPrettyMCPHealth(report *CrossRunAuditReport) {
 	if len(report.MCPHealth) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("MCP Server Health (%d runs)", report.RunsAnalyzed)))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader(fmt.Sprintf("MCP Server Health (%d runs)", report.RunsAnalyzed)))
 	for _, h := range report.MCPHealth {
 		statusIcon := "✅"
 		if h.Unreliable {
@@ -413,7 +413,7 @@ func renderPrettyDomainInventory(report *CrossRunAuditReport) {
 	if len(report.DomainInventory) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Domain Inventory (%d domains)", len(report.DomainInventory))))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader(fmt.Sprintf("Domain Inventory (%d domains)", len(report.DomainInventory))))
 	for _, entry := range report.DomainInventory {
 		fmt.Fprintf(os.Stderr, "  %s %-45s  %s  seen=%d/%d  allowed=%d  blocked=%d\n",
 			firewallStatusEmoji(entry.OverallStatus), entry.Domain, entry.OverallStatus,
@@ -426,7 +426,7 @@ func renderPrettyDrain3Insights(insights []ObservabilityInsight) {
 	if len(insights) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Agent Event Pattern Analysis (%d insights)", len(insights))))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader(fmt.Sprintf("Agent Event Pattern Analysis (%d insights)", len(insights))))
 	for _, insight := range insights {
 		fmt.Fprintf(os.Stderr, "  %s [%s/%s] %s\n", renderSeverityIcon(insight.Severity), insight.Category, insight.Severity, insight.Title)
 		fmt.Fprintf(os.Stderr, "     %s\n", insight.Summary)
@@ -454,7 +454,7 @@ func renderPrettyPerRunBreakdown(runs []PerRunFirewallBreakdown) {
 	if len(runs) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Per-Run Breakdown"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Per-Run Breakdown"))
 	for _, run := range runs {
 		fmt.Fprintln(os.Stderr, prettyPerRunLine(run))
 	}

@@ -168,7 +168,7 @@ func validateServerSecrets(config parser.RegistryMCPServerConfig, verbose bool, 
 		mcpValidationLog.Printf("Found %d missing secrets", len(missingSecrets))
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("%d required secret(s) not found:", len(missingSecrets))))
 		for _, secret := range missingSecrets {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("  ✗ "+secret.Name))
+			fmt.Fprintln(os.Stderr, console.FormatListItem(secret.Name))
 		}
 	}
 

@@ -333,12 +333,15 @@ test-js: build-js test-workflow-tool-contracts
 # Test impacted JavaScript unit tests only (excluding integration tests)
 .PHONY: test-impacted-js
 test-impacted-js: build-js test-workflow-tool-contracts
-	@BASE_COMMIT=$$(bash scripts/resolve-base-commit.sh --base-ref $(BASE_REF)); \
+	@set -e; \
+	BASE_COMMIT=$$(bash scripts/resolve-base-commit.sh --base-ref $(BASE_REF)) || true; \
 	if [ -z "$$BASE_COMMIT" ]; then \
 		echo "Set BASE_REF explicitly, for example: make test-impacted-js BASE_REF=origin/main"; \
 		exit 1; \
 	fi; \
-	CHANGED_JS_FILES=$$({ git diff --name-only --diff-filter=ACMR "$$BASE_COMMIT" -- actions/setup/js eslint-factory; git ls-files --others --exclude-standard -- actions/setup/js eslint-factory; } | sort -u | grep -E '\.(cjs|js|mjs|ts)$$' || true); \
+	TRACKED_JS_FILES=$$(git diff --name-only --no-renames --diff-filter=ACDMRT "$$BASE_COMMIT" -- actions/setup/js eslint-factory); \
+	UNTRACKED_JS_FILES=$$(git ls-files --others --exclude-standard -- actions/setup/js eslint-factory); \
+	CHANGED_JS_FILES=$$(printf '%s\n%s\n' "$$TRACKED_JS_FILES" "$$UNTRACKED_JS_FILES" | sort -u | grep -E '\.(cjs|js|mjs|ts)$$' || true); \
 	if [ -z "$$CHANGED_JS_FILES" ]; then \
 		echo "No changed JavaScript/TypeScript files under actions/setup/js or eslint-factory; skipping impacted JS tests."; \
 		exit 0; \
@@ -347,12 +350,32 @@ test-impacted-js: build-js test-workflow-tool-contracts
 	CHANGED_ESLINT_FACTORY_FILES=$$(printf '%s\n' "$$CHANGED_JS_FILES" | grep '^eslint-factory/' || true); \
 	ROOT=$$(pwd); \
 	if [ -n "$$CHANGED_SETUP_JS_FILES" ]; then \
-		echo "Running impacted JavaScript unit tests in actions/setup/js for changed files: $$CHANGED_SETUP_JS_FILES"; \
-		cd "$$ROOT/actions/setup/js" && printf '%s\n' "$$CHANGED_SETUP_JS_FILES" | sed 's|^actions/setup/js/||' | tr '\n' '\0' | xargs -0 -r npm run test:js -- --no-file-parallelism --passWithNoTests $(JS_IMPACTED_TEST_EXCLUDES); \
+		RUN_ALL_SETUP_TESTS=0; \
+		set --; \
+		OLD_IFS=$$IFS; IFS=$$(printf '\n_'); IFS=$${IFS%_}; set -f; \
+		for file in $$CHANGED_SETUP_JS_FILES; do \
+			case "$$file" in \
+				*.integration.test.cjs|*/frontmatter_hash_github_api.test.cjs|*/git_simulator_memory_helpers.test.cjs) \
+					if [ ! -f "$$file" ]; then RUN_ALL_SETUP_TESTS=1; fi ;; \
+				*.test.js|*.test.cjs) \
+					if [ -f "$$file" ]; then set -- "$$@" "$${file#actions/setup/js/}"; else RUN_ALL_SETUP_TESTS=1; fi ;; \
+				*) RUN_ALL_SETUP_TESTS=1 ;; \
+			esac; \
+		done; \
+		IFS=$$OLD_IFS; set +f; \
+		if [ "$$RUN_ALL_SETUP_TESTS" = 1 ]; then \
+			echo "Running all setup JavaScript unit tests (source changes or deletions)."; \
+			(cd "$$ROOT/actions/setup/js" && npm run test:js -- --no-file-parallelism $(JS_IMPACTED_TEST_EXCLUDES)); \
+		elif [ "$$#" -gt 0 ]; then \
+			echo "Running changed setup JavaScript unit tests."; \
+			(cd "$$ROOT/actions/setup/js" && npm run test:js -- --no-file-parallelism $(JS_IMPACTED_TEST_EXCLUDES) "$$@"); \
+		else \
+			echo "Only excluded setup tests changed; skipping setup unit tests."; \
+		fi; \
 	fi; \
 	if [ -n "$$CHANGED_ESLINT_FACTORY_FILES" ]; then \
 		echo "Running eslint-factory tests for changed files: $$CHANGED_ESLINT_FACTORY_FILES"; \
-		cd "$$ROOT/eslint-factory" && npm test; \
+		(cd "$$ROOT/eslint-factory" && npm test); \
 	fi
 
 # Test impacted Go unit tests only (excluding integration tests)
@@ -599,6 +622,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	python3 -m unittest discover -s scripts -p 'test_check_instruction_prefixes.py'
 	bash scripts/check-safe-outputs-conformance_test.sh
 	bash scripts/resolve-base-commit_test.sh
+	bash scripts/test-impacted-js_test.sh
 	bash scripts/pr-data-prefetch_test.sh
 	bash scripts/design-decision-gate-prefetch_test.sh
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
@@ -1021,6 +1045,12 @@ golint-custom-fast:
 
 golint-custom-slow:
 	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=slow
+
+# Blocking validation uses only analyzers already enforced by cgo.yml.
+# Keep golint-custom unchanged for cleanup runs that need every analyzer.
+.PHONY: golint-custom-ci
+golint-custom-ci:
+	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=all LINTER_FLAGS="-errstringmatch -panicinlibrarycode -manualmutexunlock -osexitinlibrary -regexpcompileinfunction -fprintlnsprintf -strconvparseignorederror -jsonmarshalignoredeerror -fmterrorfnoverbs -httpnoctx -httprespbodyclose -httpstatuscode -timeafterleak -errortypeassertion -execcommandwithoutcontext -sprintfint -stringsindexcontains -stringscountcontains -bytesbufferstring -mapclearloop -mapdeletecheck -sprintfbool -appendoneelement -timenowsub -stringsjoinone -writebytestring -lenstringsplit -stringreplaceminusone -osgetenvlibrary -ossetenvlibrary -stringsindexhasprefix -contextcancelnotdeferred -ctxbackground -wgdonenotdeferred -trimleftright -walkfuncerrshadow -uncheckedflushreturn -bytescomparestring -nilctxpassed -stringbytesroundtrip -fileclosenotdeferred -timesleepnocontext -sprintferrorsnew -globwalkignorederror -appendbytestring -slicemakezerolength -sortslice -deferinloop -regexpdynamicpattern -generatedyamlheredoc -rawloginlib -logfatallibrary -uncheckedtypeassertion -tolowerequalfold -ioutildeprecated -goroutinemissingrecover -consolestderr -test=false"
 
 # Run incremental linter (only changed files since BASE_REF)
 # This provides 50-75% faster linting on PRs by only checking changed files

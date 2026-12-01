@@ -33,6 +33,7 @@ func TestRunLocalActionlint(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+	t.Setenv(localScannerTrustEnv, "true")
 	dir := actionlintTestDir(t)
 	script := `#!/bin/sh
 if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then

@@ -266,8 +266,6 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 // (for example an older pinned revision) fails this step instead of passing silently.
 // Deferred prompt values are staged from job outputs as separate untrusted evidence.
 func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
-	activationPrompt := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "/aw-prompts/prompt.txt\""
-	stagedPrompt := "\"" + constants.ThreatDetectionInputDir + "/aw-prompts/prompt.txt\""
 	steps := []string{
 		"      - name: Prepare threat detection files\n",
 		"        id: detection_prepare\n",
@@ -284,48 +282,17 @@ func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
 	for _, mapping := range data.DeferredPromptExpressions {
 		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
 	}
+	activationDir := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
 	if data.activationJobOmitted {
-		// No activation job means no trusted prompt. Stage agent outputs only, and require
-		// the prompt to be absent so the detector reports the workflow intent as unavailable.
-		steps = append(steps,
-			"        run: |\n",
-			"          rm -rf \""+constants.ThreatDetectionInputDir+"\"\n",
-			"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\" --no-activation\n",
-			"          if [[ -e "+stagedPrompt+" || -L "+stagedPrompt+" || ! -d \""+constants.ThreatDetectionInputDir+"\" ]]; then\n",
-			"            echo '::error::Threat detection inputs were not staged correctly without an activation job. The setup action revision is incompatible with this compiled workflow.'\n",
-			"            exit 1\n",
-			"          fi\n",
-		)
-		return appendDeferredPromptValueStaging(steps, data)
+		activationDir = "--no-activation"
 	}
-	steps = append(steps,
-		"        run: |\n",
-		"          if [[ \"$ACTIVATION_DOWNLOAD_OUTCOME\" != success ]]; then\n",
-		"            echo '::error::Threat detection cannot proceed without the activation artifact.'\n",
-		"            exit 1\n",
-		"          fi\n",
-		"          rm -rf \""+constants.ThreatDetectionInputDir+"\"\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\" "+
-			"\"${RUNNER_TEMP}"+detectionActivationArtifactDir+"\"\n",
-		"          if [[ -L "+stagedPrompt+" || ! -f "+stagedPrompt+" || ! -s "+stagedPrompt+" ]] || ! cmp -s "+activationPrompt+" "+stagedPrompt+"; then\n",
-		"            echo '::error::Threat detection inputs were not staged from the activation artifact. The setup action revision is incompatible with this compiled workflow.'\n",
-		"            exit 1\n",
-		"          fi\n",
-	)
-	return appendDeferredPromptValueStaging(steps, data)
-}
-
-// appendDeferredPromptValueStaging stages deferred prompt values from job outputs as untrusted evidence.
-func appendDeferredPromptValueStaging(steps []string, data *WorkflowData) []string {
-	if len(data.DeferredPromptExpressions) == 0 {
-		return steps
-	}
-	deferredDir := constants.ThreatDetectionInputDir + "/" + detectionDeferredPromptValuesDir
-	steps = append(steps, "          mkdir -p \""+deferredDir+"\"\n")
+	var command strings.Builder
+	command.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh\" " + activationDir + " \"/tmp/gh-aw\"")
 	for _, mapping := range data.DeferredPromptExpressions {
-		steps = append(steps, fmt.Sprintf("          printf '%%s' \"$%s\" > \"%s/%s\"\n", mapping.EnvVar, deferredDir, mapping.EnvVar))
+		command.WriteString(" ")
+		command.WriteString(shellEscapeArg(mapping.EnvVar))
 	}
-	return steps
+	return append(steps, "        run: |\n", command.String()+"\n")
 }
 
 // resolveThreatDetectionContinueOnError determines the continue-on-error mode for

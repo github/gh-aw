@@ -138,7 +138,7 @@ When this permission is present, gh-aw automatically uses the GitHub Actions tok
 ### `COPILOT_GITHUB_TOKEN`
 
 > [!TIP]
-> If your organization has a Copilot subscription, use [`copilot-requests: write`](#copilot-requests-write-permission) instead. It requires no PAT, no secret management, and bills centrally through your org.
+> If your workflow repository is organization-owned, your organization has a Copilot subscription with [centralized billing enabled for Copilot requests](/gh-aw/reference/billing/#github-copilot-default-engine), and the Actions token has Copilot access, use [`copilot-requests: write`](#copilot-requests-write-permission) instead. It requires no PAT or secret management and bills centrally through your org.
 
 Use `COPILOT_GITHUB_TOKEN` when you need to authenticate Copilot inference with a specific user's PAT — for example, in personal repositories or when centralized org billing is not available. When `permissions: copilot-requests: write` is set in your workflow, this secret is ignored for inference.
 

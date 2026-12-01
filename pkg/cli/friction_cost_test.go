@@ -87,7 +87,7 @@ func TestLoadUsageActivitySummaryDecodesFriction(t *testing.T) {
 	aic, ok := f.Uncertainty["aic"]
 	require.True(t, ok, "expected aic uncertainty")
 	require.NotNil(t, aic.RelativeError)
-	assert.Equal(t, 0.3, *aic.RelativeError)
+	assert.InDelta(t, 0.3, *aic.RelativeError, 1e-9)
 	assert.Equal(t, "mean_invocation_apportionment", aic.Method)
 	assert.Equal(t, 2, aic.SampleSize)
 	require.Len(t, f.Drivers, 2)
@@ -106,7 +106,7 @@ func TestApplyUsageActivitySummaryPrefersPrecomputedFriction(t *testing.T) {
 	result := &DownloadResult{}
 	applyUsageActivitySummaryToResult(summary, result, true)
 	require.NotNil(t, result.Friction, "expected friction on download result")
-	assert.Equal(t, 1.25, result.Friction.Cost.AIC)
+	assert.InDelta(t, 1.25, result.Friction.Cost.AIC, 1e-9)
 
 	// A derived fallback must never replace a precomputed section.
 	derived := deriveFrictionFromLogs(&MCPToolUsageData{ToolCalls: []MCPToolCall{{ToolCallID: "c9", Status: "error"}}}, summary.Session)
@@ -173,7 +173,7 @@ func TestDeriveFrictionFromLogsDeduplicatesSessionFailures(t *testing.T) {
 	require.NotNil(t, got, "expected derived friction")
 	assert.True(t, got.Derived, "derived summary must be marked derived")
 	assert.Equal(t, FrictionStateUnavailable, got.MeasurementState, "derived AIC must be unavailable")
-	assert.Equal(t, 0.0, got.Cost.AIC, "derived summary must not invent AIC")
+	assert.InDelta(t, 0.0, got.Cost.AIC, 1e-9, "derived summary must not invent AIC")
 	// 2 gateway failures + 2 integrity filters + 3 session failures reported,
 	// of which only 1 session failure is in excess of the gateway observations.
 	assert.Equal(t, 7, got.TotalOccurrences)
