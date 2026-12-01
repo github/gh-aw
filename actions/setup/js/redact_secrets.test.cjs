@@ -73,6 +73,33 @@ describe("redact_secrets.cjs", () => {
     expect(result).toContain("Authorization: Bearer [REDACTED]");
   });
 
+  it("redacts a mask match that crosses an add-mask command boundary", () => {
+    const { redactArtifactContent } = require("./redact_secrets.cjs");
+    const mask = "leading\n::add-mask::";
+    const result = redactArtifactContent("leading\n::add-mask::runtime-secret", [], [mask], { decodedText: true }).content;
+    expect(result).not.toContain("runtime-secret");
+  });
+
+  it("does not redact across JSON field boundaries and leaves redaction markers unchanged", () => {
+    const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+    const userinfo = ["alice", "private-value"].join(":");
+    const input = JSON.stringify({
+      url: "https://github.com",
+      author: "bob@example.com",
+      credential: `https://${userinfo}@example.com/o/r?next=1#fragment`,
+      urlBoundary: "https://alice?query#fragment@example.com",
+      auth: "Authorization: Basic private-value",
+    });
+    const redacted = redactDiagnosticSecrets(input).content;
+    expect(redacted).toContain('"url":"https://github.com"');
+    expect(redacted).toContain('"author":"bob@example.com"');
+    expect(redacted).not.toContain("private-value");
+    expect(redacted).toContain("/o/r?next=1#fragment");
+    expect(redacted).toContain("https://alice?query#fragment@example.com");
+    expect(redactDiagnosticSecrets(redacted).content).toBe(redacted);
+    expect(redactDiagnosticSecrets("Authorization: Basic [REDACTED]").content).toBe("Authorization: Basic [REDACTED]");
+  });
+
   it("withholds a step summary if credential redaction fails", () => {
     const { redactStepSummaryContent } = require("./redact_secrets.cjs");
     const secretValues = ["private-secret"];

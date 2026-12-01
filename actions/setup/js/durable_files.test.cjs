@@ -274,6 +274,19 @@ describe("engine-declared durable files", () => {
     expect(options.core.setOutput).not.toHaveBeenCalled();
   });
 
+  it.each([["Use a ", "Bearer", " token to authenticate"].join(""), "ghp_xxx", "https://git@github.com/o/r", "Use ::add-mask:: to hide a value"])("allows harmless diagnostic text in durable state: %s", text => {
+    const options = fixture();
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ message: text }));
+    expect(() => stageFiles(options)).not.toThrow();
+  });
+
+  it("refuses a credential inside an add-mask command", () => {
+    const options = fixture();
+    const token = `ghs_${"a".repeat(40)}`;
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ message: `::add-mask::${token}` }));
+    expect(() => stageFiles(options)).toThrow("credential");
+  });
+
   it.each(["", "prefix"])("refuses stateless installation tokens after %j", prefix => {
     const options = fixture();
     const token = "ghs_123456_header.payload_" + "x".repeat(500);

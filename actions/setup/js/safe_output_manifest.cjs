@@ -285,7 +285,7 @@ const NOT_LOGGED_TYPES = new Set(["noop", "report_missing_tool", "report_missing
  */
 function redactManifestValue(value, secretValues, options = {}) {
   if (typeof value === "string") {
-    return redactArtifactContent(value, secretValues, options.maskedValues ?? [], { decodedText: true }).content;
+    return redactArtifactContent(value, secretValues, options.maskedValues ?? [], { decodedText: true, literalText: true }).content;
   }
   if (Array.isArray(value)) {
     return value.map(entry => redactManifestValue(entry, secretValues, options));

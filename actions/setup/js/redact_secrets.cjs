@@ -27,7 +27,7 @@ const { OBJECT_PACK_PREVIEW_HEADER } = require("./object_pack_constants.cjs");
  * @returns {boolean}
  */
 function containsSensitiveContent(text, secretValues = []) {
-  if (redactDiagnosticSecrets(text, secretValues).redactionCount) return true;
+  if (redactDiagnosticSecrets(text, secretValues, { screening: true }).redactionCount) return true;
   if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/.test(text) || /\bASIA[0-9A-Z]{16}\b/.test(text)) return true;
   return [...text.matchAll(/(?:^|[\s{,])["']?([A-Za-z_][A-Za-z0-9_.-]*)["']?\s*[:=]\s*["']?([^\s"',;}\]]+)/g)].some(match => isSensitiveConfigKey(match[1]));
 }
@@ -207,7 +207,17 @@ const BUILT_IN_PATTERNS = [
 ];
 
 const DIAGNOSTIC_TOKEN_PATTERNS = [/ghs_[A-Za-z0-9._-]+/gi, /\b(?:gh[pour]_|github_pat_)[A-Za-z0-9._-]+\b/gi, /\bsk-(?:proj-|ant-api03-)?[A-Za-z0-9_-]{20,}\b/gi];
-const DIAGNOSTIC_CONTEXT_PATTERNS = [/(https?:\/\/)([^/\s@]+)@/gi, /(authorization:\s*(?:bearer|basic)\s+)([^\s,;"'}\]]+)/gi, /(\bBearer\s+)([^\s,;"'}\]]+)/gi];
+const DIAGNOSTIC_CONTEXT_PATTERNS = [/(https?:\/\/)([^/\s@?#"'{}\[\],]+)@/gi, /(authorization:\s*(?:bearer|basic)\s+)([^\s,;"'{}\[\]]+)/gi, /(\bBearer\s+)([^\s,;"'{}\[\]]+)/gi];
+
+const REDACTION_MARKERS = new Set(["***", "***REDACTED***", "[REDACTED]"]);
+
+/**
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isRedactionMarker(value) {
+  return REDACTION_MARKERS.has(value);
+}
 
 /**
  * Collect credential-bearing environment values for diagnostic scrubbing.
@@ -223,24 +233,34 @@ function collectEnvironmentSecretValues(env = process.env) {
  * @param {string} marker
  * @param {Set<string>} maskedValues
  * @param {string} maskMarker
+ * @param {boolean} [screening]
  * @returns {Array<{start: number, end: number, value: string, replacement: string}>}
  */
-function diagnosticCredentialMatches(content, marker, maskedValues, maskMarker) {
+function diagnosticCredentialMatches(content, marker, maskedValues, maskMarker, screening = false) {
   const tokenMatches = DIAGNOSTIC_TOKEN_PATTERNS.flatMap(pattern =>
-    Array.from(content.matchAll(pattern), match => ({
-      start: match.index,
-      end: match.index + match[0].length,
-      value: match[0],
-      replacement: maskedValues.has(match[0]) ? maskMarker : marker,
-    }))
+    Array.from(content.matchAll(pattern))
+      .filter(match => {
+        if (!screening) return true;
+        const prefix = /^(github_pat_|ghs_|gh[pour]_)/i.exec(match[0])?.[0];
+        if (!prefix) return true;
+        return match[0].length - prefix.length >= (prefix.toLowerCase() === "github_pat_" ? 82 : 36);
+      })
+      .map(match => ({
+        start: match.index,
+        end: match.index + match[0].length,
+        value: match[0],
+        replacement: maskedValues.has(match[0]) ? maskMarker : marker,
+      }))
   );
   const contextMatches = DIAGNOSTIC_CONTEXT_PATTERNS.flatMap(pattern =>
-    Array.from(content.matchAll(pattern), match => ({
-      start: match.index + match[1].length,
-      end: match.index + match[1].length + match[2].length,
-      value: match[2],
-      replacement: maskedValues.has(match[2]) ? maskMarker : "[REDACTED]",
-    }))
+    Array.from(content.matchAll(pattern))
+      .filter(match => !isRedactionMarker(match[2]) && (!screening || match[2].length >= 6))
+      .map(match => ({
+        start: match.index + match[1].length,
+        end: match.index + match[1].length + match[2].length,
+        value: match[2],
+        replacement: maskedValues.has(match[2]) ? maskMarker : "[REDACTED]",
+      }))
   );
   return [...tokenMatches, ...contextMatches];
 }
@@ -249,12 +269,18 @@ function diagnosticCredentialMatches(content, marker, maskedValues, maskMarker) 
  * Redact decoded diagnostics using the same overlap-aware matcher as artifacts.
  * @param {string} content
  * @param {string[]} [maskedValues]
- * @param {{replacement?: string, includeBuiltIn?: boolean}} [options]
+ * @param {{replacement?: string, includeBuiltIn?: boolean, screening?: boolean}} [options]
  * @returns {{content: string, redactionCount: number}}
  */
 function redactDiagnosticSecrets(content, maskedValues = [], options = {}) {
-  const values = [...maskedValues, ...collectAddMaskedValues(content)];
-  return redactArtifactContent(content, [], values, { decodedText: true, diagnosticPatterns: true, replacement: options.replacement, includeBuiltIn: options.includeBuiltIn });
+  const values = options.screening ? maskedValues.filter(value => value && value.length >= 6) : [...maskedValues, ...collectAddMaskedValues(content)];
+  return redactArtifactContent(content, [], values, {
+    decodedText: !options.screening,
+    diagnosticPatterns: true,
+    screening: options.screening,
+    replacement: options.replacement,
+    includeBuiltIn: options.includeBuiltIn,
+  });
 }
 
 /**
@@ -424,7 +450,7 @@ function isValidJSONArtifact(content) {
  * @param {string} content
  * @param {string[]} secretValues
  * @param {string[]} maskedValues
- * @param {{decodedText?: boolean, diagnosticPatterns?: boolean, includeBuiltIn?: boolean, preferMaskedValues?: boolean, replacement?: string, patternMatches?: Array<{start: number, end: number, value: string, replacement: string}>}} [options]
+ * @param {{decodedText?: boolean, diagnosticPatterns?: boolean, includeBuiltIn?: boolean, literalText?: boolean, preferMaskedValues?: boolean, replacement?: string, screening?: boolean, patternMatches?: Array<{start: number, end: number, value: string, replacement: string}>}} [options]
  * @returns {{content: string, redactionCount: number}}
  */
 function redactArtifactContent(content, secretValues, maskedValues, options = {}) {
@@ -448,7 +474,27 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
     }
   }
   const values = [...new Set([...configured, ...builtInValues.keys(), ...masks])].sort((a, b) => b.length - a.length);
-  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "***REDACTED***", maskSet, options.replacement ?? "***") : [])];
+  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "***REDACTED***", maskSet, options.replacement ?? "***", options.screening) : [])];
+  let screeningRedactionCount;
+  if (options.screening) {
+    const withoutCommands = content
+      .split("\n")
+      .filter(line => !isAddMaskCommandLine(line))
+      .join("\n");
+    const screeningMatches = diagnosticCredentialMatches(withoutCommands, options.replacement ?? "***REDACTED***", maskSet, options.replacement ?? "***", true);
+    const screeningValues = [...new Set([...configured, ...builtInValues.keys(), ...masks])];
+    const screened = redactArtifactMaskedValues(withoutCommands, screeningValues, undefined, () => "", {
+      textMode: true,
+      patternMatches: screeningMatches,
+    });
+    const credentialInCommand = patternMatches.some(match => {
+      const start = content.lastIndexOf("\n", match.start - 1) + 1;
+      const end = content.indexOf("\n", match.start);
+      return isAddMaskCommandLine(content.slice(start, end < 0 ? undefined : end));
+    });
+    const knownCredentialValue = screeningValues.some(value => content.includes(value));
+    screeningRedactionCount = Number(screened !== withoutCommands || credentialInCommand || knownCredentialValue);
+  }
   let redactionCount = 0;
   const replacement = value => {
     redactionCount++;
@@ -457,13 +503,16 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
   };
   // Protocol callbacks already receive decoded strings, not serialized artifacts.
   const redacted = options.decodedText
-    ? redactDecodedCredentialText(content, values, replacement, patternMatches)
+    ? redactDecodedCredentialText(content, values, replacement, patternMatches, options.literalText)
     : redactArtifactMaskedValues(content, values, undefined, replacement, {
         textMode: !!patternMatches.length || !isValidJSONArtifact(content),
         patternMatches,
         preserveUnexpandedMaskSources: content.startsWith(`${OBJECT_PACK_PREVIEW_HEADER}\n`),
       });
-  return { content: redacted, redactionCount: redacted === content ? 0 : Math.max(1, redactionCount) };
+  return {
+    content: redacted,
+    redactionCount: options.screening ? screeningRedactionCount : redacted === content ? 0 : Math.max(1, redactionCount),
+  };
 }
 
 /**
@@ -473,29 +522,36 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
  * @param {string[]} values
  * @param {(value: string) => string} replacement
  * @param {Array<{start: number, end: number, value: string, replacement: string}>} patternMatches
+ * @param {boolean} [literalText]
  * @returns {string}
  */
-function redactDecodedCredentialText(content, values, replacement, patternMatches) {
+function redactDecodedCredentialText(content, values, replacement, patternMatches, literalText = false) {
   const commands = [];
   let offset = 0;
-  for (const line of content.split("\n")) {
-    if (isAddMaskCommandLine(line)) commands.push({ start: offset, end: offset + line.length });
-    offset += line.length + 1;
+  if (!literalText) {
+    for (const line of content.split("\n")) {
+      if (isAddMaskCommandLine(line)) {
+        let start = offset;
+        let end = offset + line.length;
+        if (content[end] === "\n") end++;
+        else if (start > 0 && content[start - 1] === "\n") start--;
+        commands.push({ start, end });
+      }
+      offset += line.length + 1;
+    }
   }
+  const valueMatches = maskedValueMatches(content, values, undefined, true);
+  const commandMatches = commands.map(command => ({ ...command, value: content.slice(command.start, command.end), replacement: "" }));
+  const matches = [...valueMatches, ...patternMatches, ...commandMatches].sort((a, b) => a.start - b.start || b.end - a.end);
   const parts = [];
   let cursor = 0;
-  let commandIndex = 0;
-  const valueMatches = maskedValueMatches(content, values, undefined, true);
-  const matches = patternMatches.length ? [...valueMatches, ...patternMatches].sort((a, b) => a.start - b.start || b.end - a.end) : valueMatches;
   for (const match of overlappingMatchGroups(matches)) {
-    while (commandIndex < commands.length && commands[commandIndex].end < match.start) commandIndex++;
-    const command = commands[commandIndex];
-    if (command && match.start >= command.start && match.end <= command.end) continue;
     parts.push(content.slice(cursor, match.start), match.replacement ?? replacement(match.value));
     cursor = match.end;
   }
   parts.push(content.slice(cursor));
-  return applyAddMaskRedaction(parts.join(""), []);
+  const redacted = parts.join("");
+  return literalText ? redacted : applyAddMaskRedaction(redacted, []);
 }
 
 /**
