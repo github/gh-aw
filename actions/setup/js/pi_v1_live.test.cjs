@@ -283,7 +283,9 @@ function piLaunchInputs(lock) {
   const gateway = step.match(/export (GH_AW_PI_GATEWAY_SECRET_ENV=\S+ GH_AW_PI_GATEWAY_FALLBACK_PORT=\d+ GH_AW_LLM_PROVIDER=\w+) &&/)?.[1];
   const order = step.match(/\/pi_(?:runtime|models_json)\.cjs\b/g);
   if (!model || !gateway || order?.length !== 2) throw new Error("Lock is missing Pi setup or launch inputs");
-  const env = Object.fromEntries([...step.matchAll(/^ {10}(AWF_REFLECT_ENABLED|GH_AW_PHASE|GH_AW_PI_(?:MODEL|NATIVE_PROVIDER|CONFIG)):\s+(.+)$/gm)].map(([, key, value]) => [key, value.replace(/^'(.*)'$/, "$1")]));
+  const env = Object.fromEntries(
+    [...step.matchAll(/^ {10}(AWF_REFLECT_ENABLED|GH_AW_(?:PHASE|MODEL_CATALOG|MODEL_ROUTING|PI_(?:MODEL|MODEL_FILE|NATIVE_PROVIDER|CONFIG))):\s+(.+)$/gm)].map(([, key, value]) => [key, value.replace(/^(['"])(.*)\1$/, "$2")])
+  );
   for (const assignment of gateway.split(" ")) {
     const [key, value] = assignment.split("=");
     env[key] = value;
@@ -350,6 +352,9 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
       try {
         const { env, model, order } = version ? piLaunchInputs(await compilePiLock(dir, version)) : legacyPiLaunch;
         const fixtureEnv = {
+          GH_AW_MODEL_CATALOG: undefined,
+          GH_AW_MODEL_ROUTING: undefined,
+          GH_AW_PI_MODEL_FILE: undefined,
           ...env,
           PATH: process.env.PATH,
           HOME: dir,
@@ -360,9 +365,15 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
           GH_AW_PI_STAGING_DIR: path.join(dir, ".pi"),
           GH_AW_PI_PACKAGE_ROOT: packageRoot,
           GH_AW_PI_COMMAND: cli,
-          GH_AW_PI_MODEL_FILE: path.join(dir, "pi-model"),
         };
         for (const [key, value] of Object.entries(fixtureEnv)) vi.stubEnv(key, value);
+        // Move the runtime root without making setup and the lock agree on a filename.
+        const runtimeRoot = "/tmp/gh-aw";
+        const rebase = file => (typeof file === "string" && (file === runtimeRoot || file.startsWith(`${runtimeRoot}/`)) ? path.join(dir, file.slice(runtimeRoot.length)) : file);
+        for (const method of ["existsSync", "readFileSync", "mkdirSync", "writeFileSync"]) {
+          const original = fs[method];
+          vi.spyOn(fs, method).mockImplementation((file, ...args) => original(rebase(file), ...args));
+        }
         const selection = { status: "selected", provider: "copilot", wire_model: "gpt-5.4", endpoint: "/responses", effort: "high", tier: "standard", selection_source: "tier_fallback" };
         const reflectData = {
           models_fetch_complete: true,
@@ -375,7 +386,7 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
           else await setupPiModels({ fetchReflect: async () => ({ ok: true, reflectData }), fetchSelectModel });
         }
 
-        const { stdout: launchModel } = await exec("bash", ["-c", `printf '%s' "${model.replace("/tmp/gh-aw/pi-model", "$GH_AW_PI_MODEL_FILE")}"`], { env: fixtureEnv });
+        const { stdout: launchModel } = await exec("bash", ["-c", `printf '%s' "${model.replace(`${runtimeRoot}/`, '"$GH_AW_TMP_DIR"/')}"`], { env: fixtureEnv });
         expect(launchModel).toBe(`aw-gateway/${expectedModel}`);
         const execution = exec(cli, ["--print", "--mode", "json", "--no-session", "--no-approve", "--model", launchModel, "Say hello."], { cwd: dir, env: fixtureEnv, timeout: 12000 });
         execution.child.stdin.end();
@@ -398,6 +409,7 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
           });
         }
       } finally {
+        vi.restoreAllMocks();
         vi.unstubAllEnvs();
         await new Promise(resolve => server.close(resolve));
         fs.rmSync(dir, { recursive: true, force: true });
