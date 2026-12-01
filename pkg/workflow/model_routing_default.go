@@ -241,7 +241,7 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 		return
 	}
 	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
-	if reason := defaultModelRoutingValidationFailure(c, data); reason != "" {
+	if reason := modelRoutingValidationFailure(c, data, nil); reason != "" {
 		data.EngineConfig.ModelRouting = nil
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
@@ -443,22 +443,25 @@ func argsMayChooseModel(args []string) bool {
 	return false
 }
 
-// defaultModelRoutingValidationFailure reuses the explicit-routing validators on
-// the tentatively routed workflow; any failure or routed warning makes the
-// default ineligible.
-func defaultModelRoutingValidationFailure(c *Compiler, data *WorkflowData) string {
+// modelRoutingValidationFailure runs the explicit-routing validators on a
+// tentatively routed workflow; any failure or routed warning makes it
+// ineligible. formatErr formats the first validation error, defaulting to
+// error.Error when nil.
+func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.EngineConfig.ID
-	if err := validateModelRouting(data, engineID); err != nil {
-		return err.Error()
+	validators := []func() error{
+		func() error { return validateModelRouting(data, engineID) },
+		func() error { return validateSandboxAgentImages(data) },
+		func() error { return c.validatePiEngineConfig(data) },
+		func() error { return validateEngineFallbackModels(data) },
 	}
-	if err := validateSandboxAgentImages(data); err != nil {
-		return err.Error()
-	}
-	if err := c.validatePiEngineConfig(data); err != nil {
-		return err.Error()
-	}
-	if err := validateEngineFallbackModels(data); err != nil {
-		return err.Error()
+	for _, validate := range validators {
+		if err := validate(); err != nil {
+			if formatErr != nil {
+				return formatErr(err)
+			}
+			return err.Error()
+		}
 	}
 	if warnings := modelRoutingCompileWarnings(data); len(warnings) > 0 {
 		return strings.Join(warnings, "; ")

@@ -594,3 +594,33 @@ func TestAutoModelRouting_PreservesThreatDetectionCopilotProvider(t *testing.T) 
 		require.NotContains(t, detectionJob, "secrets.ANTHROPIC_API_KEY")
 	})
 }
+
+func TestModelRoutingValidationFailure_SharedValidatorList(t *testing.T) {
+	c := NewCompiler()
+
+	t.Run("validation error uses full error by default and concise reason with formatter", func(t *testing.T) {
+		data := routedPolicyWorkflowData("claude", "", []string{"gpt-5.6-sol"}, nil, nil)
+		full := modelRoutingValidationFailure(c, data, nil)
+		concise := modelRoutingValidationFailure(c, data, conciseValidationReason)
+
+		require.Contains(t, full, "Validation failed for field")
+		require.NotContains(t, concise, "Validation failed for field")
+		require.NotContains(t, concise, "\n")
+		require.Contains(t, concise, "violate model policy")
+	})
+
+	t.Run("compile warning fails both default and concise callers identically", func(t *testing.T) {
+		data := routedPolicyWorkflowData("copilot", "", []string{"gpt-5.6-sol"}, nil, []string{"gpt-5.6-sol", "gpt-5.4-mini"})
+		full := modelRoutingValidationFailure(c, data, nil)
+		concise := modelRoutingValidationFailure(c, data, conciseValidationReason)
+
+		require.Contains(t, full, "excluded by models.allowed or models.blocked")
+		require.Equal(t, full, concise)
+	})
+
+	t.Run("eligible workflow passes", func(t *testing.T) {
+		data := routedPolicyWorkflowData("copilot", "", nil, nil, nil)
+		require.Empty(t, modelRoutingValidationFailure(c, data, nil))
+		require.Empty(t, modelRoutingValidationFailure(c, data, conciseValidationReason))
+	})
+}
