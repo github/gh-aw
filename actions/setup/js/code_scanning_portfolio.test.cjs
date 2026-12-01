@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterKey, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
+import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterId, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
 import { policyAllowsWorker, workerWorkflow } from "./work_queue_policy.cjs";
 import { normalizeSubmitParameters, stagePlanIntents } from "./work_queue_intents.cjs";
 import { replayTransactions } from "./work_queue_replay.cjs";
@@ -15,6 +15,7 @@ import { sanitizeContent } from "./sanitize_content.cjs";
 
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
+const { digest } = require("./work_queue_codec.cjs");
 const repository = "owner/repo";
 const repositoryId = "7";
 const compiledPolicy = h.compiledDispatcherPolicy("code-scanning-dispatcher", repository);
@@ -47,6 +48,24 @@ function clusters(result) {
  */
 function pull(number, { title = "Unrelated PR", body = "", files = [] }) {
   return { number, title, body, files };
+}
+
+/**
+ * Base64 cluster key that Work and fixer pull requests carried before versioned cluster IDs.
+ * @param {any} source
+ */
+function legacyKey(source) {
+  return Buffer.from(JSON.stringify([source.tool.name, source.rule.id, source.most_recent_instance.location.path.split("/").slice(0, -1).join("/")])).toString("base64");
+}
+
+/**
+ * The node the dispatcher staged for this cluster before versioned cluster IDs.
+ * @param {any} node
+ * @param {any} lead
+ */
+function legacyNode(node, lead) {
+  const { cluster_id, ...payload } = node.payload;
+  return { ...node, graph_id: `code-scanning-cluster:${digest(legacyKey(lead))}`, payload: { ...payload, cluster_key: legacyKey(lead) } };
 }
 
 function ledger() {
@@ -120,7 +139,8 @@ describe("code scanning work-queue portfolio", () => {
       expect(node).toMatchObject({ pool: POOL, worker_profile: WORKER, fairness_key: "", depends_on: [] });
       expect(node.graph_id).toMatch(/^code-scanning-cluster:[0-9a-f]{64}$/);
       expect(node.node_key).toMatch(/^[0-9a-f]{64}$/);
-      expect(node.payload).toMatchObject({ cluster_key: clusterKey(lead), tool: lead?.tool.name, rule_id: lead?.rule.id });
+      expect(node.payload).toMatchObject({ cluster_id: clusterId(lead), tool: lead?.tool.name, rule_id: lead?.rule.id });
+      expect(node.payload).not.toHaveProperty("cluster_key");
       expect(node.payload.alerts.length).toBeLessThanOrEqual(CLUSTER_SIZE);
       for (const member of node.payload.alerts) {
         const source = backlog.find(candidate => candidate.number === member.number);
@@ -144,7 +164,10 @@ describe("code scanning work-queue portfolio", () => {
     const otherScanner = alert(62, { tool: "CodeQL", rule: "ai-scan/cwe-79", level: "low", path: "pkg/web/scanner.go" });
     expect(clusters(plan([otherDirectory, sameFileOtherRule, otherScanner, ...ai]))).toEqual([[50, 51, 52, 53, 54], [60], [62]]);
     expect(clusters(plan([sameFileOtherRule]))).toEqual([[61]]);
-    expect(clusterKey(ai[0])).toBe(Buffer.from('["AI Scan","ai-scan/cwe-79","pkg/web"]').toString("base64"));
+    const id = clusterId(ai[0]);
+    expect(id).toBe("code-scanning-cluster-v1-b4841c7f557b44962ecb6f203a75e636ea071a947f3fa2e2efeb345c362c26ba");
+    expect(ai.map(clusterId)).toEqual(ai.map(() => id));
+    expect(new Set([id, ...[otherDirectory, sameFileOtherRule, otherScanner].map(clusterId)]).size).toBe(4);
   });
 
   it("skips every alert an open pull request covers and reports the blocking pull requests", () => {
@@ -165,7 +188,7 @@ describe("code scanning work-queue portfolio", () => {
   });
 
   it("lets a fixer pull request's cluster marker block that cluster only, including unbatched alerts", () => {
-    const marker = `Code scanning cluster: ${clusterKey(ai[0])}`;
+    const marker = `Code scanning cluster: ${clusterId(ai[0])}`;
     const body = sanitizeContent(`# Security Fix\n\n${marker}`);
     expect(body).toContain(marker);
     const fixer = pull(100, { title: "[code-scanning-fix] Escape rendered HTML", body });
@@ -208,7 +231,7 @@ describe("code scanning work-queue portfolio", () => {
     queue.submit(first.nodes);
     const [work] = queue.works();
     const completed = [{ ...work, state: "completed" }];
-    const markerPull = pull(100, { title: "[code-scanning-fix] Fix example", body: `Code scanning cluster: ${clusterKey(target)}` });
+    const markerPull = pull(100, { title: "[code-scanning-fix] Fix example", body: `Code scanning cluster: ${clusterId(target)}` });
     const covered = plan([target], { pulls: [markerPull], works: completed });
     expect(covered).toMatchObject({ admitted: 0, covered: [{ number: 42, pull_numbers: [100] }] });
     expect(covered.nodes).toEqual(first.nodes);
@@ -231,6 +254,64 @@ describe("code scanning work-queue portfolio", () => {
     expect(exhausted.works().map(entry => entry.state)).toEqual(["cancelled", "available"]);
   });
 
+  it("treats legacy cluster keys of queued Work and open pull requests as the same cluster during the transition", () => {
+    const fresh = plan(backlog);
+    const leads = fresh.nodes.map(node => backlog.find(candidate => candidate.number === node.payload.alerts[0].number));
+    const legacy = fresh.nodes.map((node, index) => legacyNode(node, leads[index]));
+    const queue = ledger();
+    queue.submit(legacy);
+    expect(queue.works().map(work => work.payload.cluster_key)).toEqual(leads.map(legacyKey));
+    // Live legacy Work holds its cluster, so unbatched alerts 55 and 56 stay out of new Work.
+    const next = plan(backlog, { works: queue.works() });
+    expect(clusters(next)).toEqual([[4]]);
+    expect(next.nodes[0].payload.cluster_id).toBe(clusterId(backlog[0]));
+    expect(next.nodes[0].payload).not.toHaveProperty("cluster_key");
+    const restaged = plan(
+      backlog.filter(candidate => candidate.number !== 4),
+      { works: queue.works() }
+    );
+    expect(restaged.admitted).toBe(0);
+    expect(restaged.nodes).toEqual(legacy);
+    queue.submit(restaged.nodes);
+    expect(queue.works()).toHaveLength(3);
+
+    const legacyPull = pull(100, { title: "[code-scanning-fix] Escape rendered HTML", body: sanitizeContent(`# Security Fix\n\nCode scanning cluster: ${legacyKey(ai[0])}`) });
+    expect(plan(backlog, { pulls: [legacyPull] }).covered.map(entry => entry.number)).toEqual([50, 51, 52, 53, 54, 55, 56]);
+    expect(hasUncoveredAlert({ alerts: ai, pulls: [legacyPull], repository })).toBe(false);
+    expect(hasUncoveredAlert({ alerts: ai, pulls: [{ ...legacyPull, body: `Code scanning cluster: ${legacyKey(ai[0]).slice(0, -4)}` }], repository })).toBe(true);
+
+    queue.dispatch(fresh.dispatch);
+    const assignment = [...queue.state().dispatches.values()]
+      .map(entry => normalizeAssignment(JSON.parse(JSON.stringify(assignmentForDispatch(queue.state(), entry.dispatch_id)))))
+      .find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
+    expect(assignment.claims[0].work.cluster_key).toBe(legacyKey(ai[0]));
+    expect(selectAssignedCluster({ assignment, pulls: [], repository })).toMatchObject({ cluster_id: clusterId(ai[0]), covered_alerts: [] });
+    expect(selectAssignedCluster({ assignment, pulls: [legacyPull], repository })).toMatchObject({ alerts: [], covered_alerts: [50, 51, 52, 53, 54].map(number => ({ number, pull_numbers: [100] })) });
+  });
+
+  it("keeps retry behavior for legacy Work: re-admits after a closed pull request and suppresses exhausted fingerprints", () => {
+    const target = alert(42, { level: "critical", path: "example.go" });
+    const [first] = plan([target]).nodes;
+    const legacy = legacyNode(first, target);
+    const queue = ledger();
+    queue.submit([legacy]);
+    const [work] = queue.works();
+    const completed = [{ ...work, state: "completed" }];
+    const legacyPull = pull(100, { title: "[code-scanning-fix] Fix example", body: `Code scanning cluster: ${legacyKey(target)}` });
+    expect(plan([target], { pulls: [legacyPull], works: completed })).toMatchObject({ admitted: 0, covered: [{ number: 42, pull_numbers: [100] }], nodes: [legacy] });
+    const reopened = plan([target], { works: completed });
+    expect(reopened.admitted).toBe(1);
+    expect(reopened.nodes[0].payload.cluster_id).toBe(clusterId(target));
+    expect(reopened.nodes[0].node_key).toBe(digest({ alerts: [[42, alertFingerprint(target)]], after: [work.work_id] }));
+    queue.submit(reopened.nodes);
+    expect(queue.works()).toHaveLength(2);
+    const exhausted = ledger();
+    exhausted.submit([legacy]);
+    exhausted.cancel(exhausted.works()[0].work_id);
+    expect(plan([target], { works: exhausted.works() })).toMatchObject({ admitted: 0, nodes: [legacy] });
+    expect(plan([alert(42, { level: "critical", path: "example.go", line: 99 })], { works: exhausted.works() }).admitted).toBe(1);
+  });
+
   it("grants three Claims from the dedicated pool and projects each worker's cluster without covered alerts", () => {
     const queue = ledger();
     expect(queue.policy.pools[POOL]).toMatchObject({ concurrency: 3, max_attempts: 3 });
@@ -243,7 +324,7 @@ describe("code scanning work-queue portfolio", () => {
     const assignments = [...queue.state().dispatches.values()].map(entry => normalizeAssignment(JSON.parse(JSON.stringify(assignmentForDispatch(queue.state(), entry.dispatch_id)))));
     const assignment = assignments.find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
     const selection = selectAssignedCluster({ assignment, pulls: [pull(200, { title: "Refactor", files: ["pkg/web/file-1.go"] })], repository });
-    expect(selection).toMatchObject({ claim_handle: assignment.claims[0].handle, cluster_key: clusterKey(ai[0]), tool: "AI Scan", ai_scan: true, rule_id: "ai-scan/cwe-79" });
+    expect(selection).toMatchObject({ claim_handle: assignment.claims[0].handle, cluster_id: clusterId(ai[0]), tool: "AI Scan", ai_scan: true, rule_id: "ai-scan/cwe-79" });
     expect(selection.alerts.map(member => member.number)).toEqual([50, 52, 53, 54]);
     expect(selection.alerts[0]).toEqual({ number: 50, severity: "low", fingerprint: alertFingerprint(ai[0]) });
     expect(selection.covered_alerts).toEqual([{ number: 51, pull_numbers: [200] }]);
@@ -283,6 +364,10 @@ describe("code scanning work-queue portfolio", () => {
     expect(() => plan([{ ...alert(7), number: "7" }])).toThrow(/malformed/);
     expect(() => plan([alert(7)], { pulls: [{ number: 1, files: "a.go" }] })).toThrow(/pull request entry is malformed/);
     expect(() => plan([alert(7)], { works: [{ pool: POOL, graph_id: "code-scanning-alert:7", payload: {} }] })).toThrow(/Work is malformed/);
+    const truncated = Buffer.from('["AI Scan","ai-scan/cwe-79"]').toString("base64");
+    for (const payload of [{ cluster_id: "code-scanning-cluster-v1-AAAA" }, { cluster_key: "not-a-cluster-key" }, { cluster_key: truncated }, { cluster_key: legacyKey(ai[0]).replace(/=*$/, "") }]) {
+      expect(() => plan([alert(7)], { works: [{ pool: POOL, graph_id: "code-scanning-cluster:x", payload: { ...payload, alerts: [] } }] })).toThrow(/Work is malformed/);
+    }
     expect(() => plan([])).toThrow(/No schedulable/);
     for (const id of ["0", "007", "github-actions[bot]"]) expect(() => buildCodeScanningPlan({ alerts: [alert(7)], pulls: [], works: [], repository, repositoryId: id })).toThrow(/identity/);
     expect(() => buildCodeScanningPlan({ alerts: [alert(7)], pulls: [], works: [], repository: "not-a-repo", repositoryId })).toThrow(/owner\/name/);
