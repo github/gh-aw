@@ -19,11 +19,13 @@ and mixed edits continue to require write-or-higher repository permission.
 ### Breaking changes
 
 Cursor and Kiro vendor API, authentication, and CLI download hosts are no
-longer included in engine defaults. Workflows importing either engine must add
-`network: { allowed: [cursor-vendor] }` or
-`network: { allowed: [kiro-vendor] }` as appropriate and recompile. This
-explicit opt-in is required because the vendor hosts are not available through
-the default network policy.
+longer included in engine defaults. Workflows importing either engine must append
+`cursor-vendor` or `kiro-vendor` to their existing `network.allowed` list,
+preserving `defaults` and all other ecosystems and hosts, then recompile. If no
+list exists, use `network: { allowed: [defaults, cursor-vendor] }` or
+`network: { allowed: [defaults, kiro-vendor] }` as appropriate. This explicit
+opt-in is required because the vendor hosts are not available through the
+default network policy.
 
 Schedule validation now rejects minute intervals that do not divide 60 evenly
 and hour intervals that do not divide 24 evenly. Replace expressions such as
