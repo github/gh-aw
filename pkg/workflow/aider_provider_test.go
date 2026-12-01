@@ -120,18 +120,6 @@ func TestAiderHarnessDirectProviderRouting(t *testing.T) {
 	}
 }
 
-func writeDeclarativeSelectorFixture(t *testing.T, dir, actionsDir string) {
-	t.Helper()
-	routingPath, err := json.Marshal(filepath.Join(actionsDir, "awf_model_routing.cjs"))
-	require.NoError(t, err)
-	source := `const routing = require(` + string(routingPath) + `);
-Object.assign(exports, routing);
-exports.selectDeclarativeModelFromAWF = options => routing.selectDeclarativeModelFromAWF({
-  ...options, reflectUrl: process.env.TEST_AWF_REFLECT_URL,
-});`
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_model_routing.cjs"), []byte(source), 0o600))
-}
-
 func TestAiderHarnessTierSelector(t *testing.T) {
 	newInspectFixture := func(t *testing.T, dir string) string {
 		t.Helper()
