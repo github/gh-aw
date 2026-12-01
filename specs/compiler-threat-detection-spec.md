@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.120
+**Version**: 1.0.121
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.120` | Unreleased |
+| `1.0.60`–`1.0.121` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -63,6 +63,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
 | Compile-time engine release cooldown | `pkg/workflow/engine_release_cooldown.go`, `pkg/workflow/engine_installation_packages.go` | `pkg/workflow/engine_release_cooldown_test.go` | 2026-11-23 |
+| CTR-040 no-follow host copies | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs` | 2026-12-01 |
 
 ## 3. Threat Model Overview
 
@@ -76,6 +77,16 @@ deterministic eligibility checks. Model recommendations are not authorization
 or a replacement for sandbox, credential, retry, budget, or publication
 controls. Section 7.11 specifies this compiler/runtime boundary and its
 residual semantic-evidence risks.
+
+The agent sandbox does not stop an agent from preparing the filesystem for a
+later trusted step. The agent shares host `/tmp` and `HOME` read-write with the
+runner, while `${RUNNER_TEMP}/gh-aw` is read-only to the agent but writable by
+host steps. An agent can therefore plant a symbolic link where a post-agent
+host step will copy its state. A link-following host copy then overwrites a
+file the agent cannot write directly, such as a trusted
+`${RUNNER_TEMP}/gh-aw/actions/*.cjs` module that a later secret-bearing step
+loads. CTR-040 (Section 5.1.5) treats every host write derived from an
+agent-writable tree as untrusted path input.
 
 ### 3.1 Externally Documented Incidents
 
@@ -305,6 +316,8 @@ Each rule has a stable `CTR-*` ID, threat class, trigger, compiler action, diagn
   - **Independent target warning**: The rule MUST report `pull_request_target` as a CTR-008 advisory warning on standalone Actions and AW inputs, including non-strict AW. Literal AW `on.pull_request_target.acknowledge-risk: true` suppresses only that trigger warning. Compilation MUST deduplicate it only when the equivalent validator warning was actually emitted, not merely because strict mode or an AW document is present. The validator's emission marker MUST reset on entry and be set only after a successful warning write; warning-write errors MUST remain explicit.
   - **Non-changes**: Checkout disablement and target-risk acknowledgment MUST NOT suppress an applicable comment warning. Integrity filtering controls GitHub tool inputs, not event admission, raw scripts, or checkout safety; trusted actor admission does not attest unrelated tool-content integrity. Credential availability depends on event and job configuration, so review triggers MUST NOT be described as unconditionally granting fork PRs write tokens or secrets. These diagnostics MUST NOT change generated triggers, permissions, runtime authorization, or independent rejection controls. Field-scoped suppression and lint disablement remain available; neither proves safety nor changes GitHub event policy.
 
+- **CTR-040 Host Copy Link-Following from Agent-Writable Trees**: Compiler-generated host steps that run after the agent MUST NOT copy, move, or create files through directory entries the agent could have planted. Every such copy whose source or destination is in an agent-writable tree MUST use the no-follow copy helper or an equivalent runtime guard. The trees are `/tmp` (including `/tmp/gh-aw`), the runner `HOME`, and `${RUNNER_TEMP}/gh-aw/safeoutputs`. Section 5.1.5 specifies the contract.
+
 CTR-035 through CTR-038 are lint-only guards against accidental misuse by trusted authored steps; they are not a sandbox. Findings MUST be errors under strict mode and warnings otherwise, and MUST NOT include script values.
 
 ### 5.1.1 Creating-Run Marker Contract (CTR-032)
@@ -415,6 +428,61 @@ Compilation MUST reject statically visible mixtures of transported substitutions
 The run-expression source codemod MUST share the sanitizer's proven Bash heredoc and comment boundaries, including hash-prefixed expanding lines and nested quoted bodies. It MUST preserve adjacent identifier suffixes for both new and reused Bash bindings, preserve quoted bodies and comments, and return a guided manual-fix error without partial workflow writes when heredoc boundaries are unproven. Because validation scans those preserved regions, prohibited expressions there require manual migration. Ordinary single-quoted shell strings retain their documented manual quote-review requirement.
 
 Conformance evidence MUST include unsafe expanding bodies, exact/mismatched delimiters, `<<-`, quoted/custom/continued delimiters, nested bodies, full-script comments, conservative parse failure, and value-free parser logging across sanitizer and validator paths. A harmless Bash command-substitution reproduction MUST distinguish the original executable payload from sanitized environment data. MCP tests MUST cover supported engine compilation, full-digest binding names, legacy references, JSON byte preservation, single-pass runtime substitution, and missing bindings. These are concrete regression checks, not a formal proof of Bash parsing or arbitrary runtime-value safety. Existing locks MUST be recompiled and deployed with the matching gateway startup runtime; regeneration does not repair earlier runs or artifacts.
+
+### 5.1.5 Host Copy Link-Following (CTR-040)
+
+**Attack.** The agent exits before any post-agent host step runs, so it can plant links in advance:
+
+- a destination leaf symlink at the exact path a host copy will write;
+- a symlinked directory anywhere along the destination path;
+- a source symlink that makes the host read a file the agent cannot.
+
+A path-based `cp`, `mv`, `mkdir -p`, `fs.copyFileSync`, `fs.cpSync`, or `fs.writeFileSync` in a host step follows those links. A link aimed at `${RUNNER_TEMP}/gh-aw/actions/` overwrites a trusted module or script. The next host step that loads it with `require()` or runs it with `bash` executes attacker code on the runner host, with GitHub and engine tokens in its environment. Detection runs on agent output and cannot undo a completed host load.
+
+The read-only mount restricts only the agent, not a host step that writes through a link. Restricting agent tools is defense in depth, not a countermeasure. For example, the `find` predicates `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprintf`, and `-fls` run commands or write files, so `find` MUST NOT be treated as read-only. Still, any workflow that grants a shell or a file-writing tool can create links.
+
+**Requirements.**
+
+1. **No-follow destinations**:
+   - Trusted roots are `/tmp`, `RUNNER_TEMP`, `HOME`, and `TMPDIR`, each resolved once with `pwd -P`.
+   - Destination parents MUST be created one component at a time below a trusted root.
+   - The copy MUST be refused if any parent component is a symlink or a non-directory.
+   - An existing leaf that is a symlink or not a regular file MUST be refused.
+2. **Regular sources only**: Symlinked and non-regular source entries MUST be skipped. Tree walks MUST NOT follow links (`find -P`).
+3. **Atomic replacement**: Content MUST be written to an exclusively created staging file in the validated destination directory. The staging file is then renamed over the leaf (`mv -f -T`), so the write replaces the directory entry rather than following it.
+4. **Fail closed**:
+   - A refusal MUST leave the destination and every link target unchanged.
+   - It MUST exit with a distinct status: `1` for refused, `2` for usage errors.
+   - A generated step MAY tolerate the failure (`|| true`) for an optional artifact, but MUST NOT fall back to a link-following copy.
+5. **Immutable action code**:
+   - Bulk consolidation into `${RUNNER_TEMP}/gh-aw` MUST exclude `actions` and MUST NOT overwrite existing files (`--no-clobber`).
+   - Agent artifacts MUST NOT be copied into the directory from which host steps load executable code.
+6. **JavaScript runtimes**: Host JavaScript that captures or trims agent state MUST:
+   - `lstat` every path component below the trusted root;
+   - refuse symlinked directories and leaves;
+   - open files with `O_NOFOLLOW`;
+   - copy only regular files.
+7. **Compiler emission**: The compiler MUST emit `safe_copy.sh file` or `safe_copy.sh tree`, never a raw `cp` or `cp -a`, for these sites:
+   - the Copilot session state;
+   - the safe-outputs JSONL;
+   - the work-queue finish intent;
+   - ARC DinD artifact consolidation;
+   - detection firewall logs and audit files;
+   - detection harness retry state;
+   - Gemini client error reports.
+8. **Privacy-preserving diagnostics**: Copy diagnostics MUST let operators see what was refused or skipped without leaking host data:
+   - every refusal MUST be an error annotation with a stable reason code (for example `symlinked-destination` or `symlinked-parent`);
+   - tree copies MUST report counts of copied, skipped, and refused entries;
+   - per-entry decisions MUST be debug-only (`RUNNER_DEBUG=1`);
+   - paths MUST be shown relative to `${RUNNER_TEMP}`, `${TMPDIR}`, `~`, or the copy root;
+   - control characters MUST be replaced so agent-chosen names cannot inject workflow commands;
+   - logs MUST NOT include file contents or symlink targets.
+
+**Residual risks.**
+
+- The rule covers links planted in advance. A source swapped mid-copy matters only for copies that run while the agent is still running. Such a swap could expose host-readable data in the copied artifact, but it cannot overwrite a file.
+- Pre-agent copies are out of scope, as are copies in jobs that do not share the agent's filesystem (such as conclusion). AIC ledger hydration is also out of scope and has not been assessed.
+- Compiled locks pin the setup action. Existing workflows adopt these guards only after upgrading gh-aw and recompiling.
 
 ### 5.2 Compiler Response Requirements
 
@@ -584,6 +652,7 @@ Every active rule MUST map to implementation and test coverage. References are p
 | CTR-037 Safe-Output Credential-Persisting Checkout | `pkg/workflow/lint/safe_output_credentials.go` | `pkg/workflow/lint/safe_output_credentials_test.go`, `pkg/workflow/lint/rule_contract_test.go` |
 | CTR-038 Safe-Output Handler Input Tampering | `pkg/workflow/lint/safe_output_credentials.go` | `pkg/workflow/lint/safe_output_credentials_test.go`, `pkg/workflow/lint/rule_contract_test.go` |
 | CTR-039 Privileged Comment Trigger Exposure | `pkg/workflow/lint/dangerous_triggers.go`, `pkg/workflow/compiler_lint.go` | `pkg/workflow/lint/dangerous_triggers_test.go`, `pkg/workflow/compiler_lint_test.go`, `pkg/workflow/lint/rule_contract_test.go` |
+| CTR-040 Host Copy Link-Following from Agent-Writable Trees | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/sh/copy_copilot_session_state.sh`, `actions/setup/js/durable_session.cjs`; emission in `pkg/workflow/arc_dind_artifact_consolidation.go`, `compiler_yaml_step_lifecycle.go`, `threat_detection_steps.go`, `gemini_engine.go` | `pkg/workflow/safe_copy_script_test.go`, `copilot_session_copy_test.go`, `compiler_artifacts_test.go`, `threat_detection_firewall_test.go`, `gemini_engine_test.go`; `actions/setup/js/durable_session.test.cjs`; mapped in Section 7.19 |
 
 ### 7.2 Mapping Audit History
 
@@ -1018,6 +1087,21 @@ Setting `model-routing.learning` to `observe` adds a post-conclusion `push_routi
 
 This is an existing-behavior mapping. The writer's `contents: write` is a deliberate, job-scoped grant; the history records routing evidence only and does not authorize model selection changes. No new `CTR-*` rule or compliance-test identifier is introduced.
 
+### 7.19 No-Follow Host Copies from Agent-Writable Trees (CTR-040)
+
+| Boundary | Implementation | Regression Evidence |
+|---|---|---|
+| Shared no-follow copy helper | `actions/setup/sh/safe_copy_lib.sh`, CLI `actions/setup/sh/safe_copy.sh` (`file` and `tree`, `--no-clobber`, `--exclude`) | `pkg/workflow/safe_copy_script_test.go`: `TestSafeCopyFileRefusesSymlinkedDestinations` (leaf and parent links, target unchanged), `TestSafeCopyFileCopiesThroughSymlinkedTrustedRoot`, `TestSafeCopyFileSkipsUnsafeOrMissingSources`, `TestSafeCopyTree`, `TestSafeCopyTreeLogsArePrivacyPreserving` (reason codes, placeholders, no injection or contents) |
+| Copilot session state copy | `actions/setup/sh/copy_copilot_session_state.sh` | `pkg/workflow/copilot_session_copy_test.go`: `TestCopilotSessionCopyScriptRejectsDestinationSymlinks`, `TestCopilotSessionCopyScriptReplacesRegularDestinationFile` |
+| ARC DinD consolidation excludes `actions` with no-clobber | `pkg/workflow/arc_dind_artifact_consolidation.go` | `TestAgentOutputFallbackArtifactArcDind` in `pkg/workflow/compiler_artifacts_test.go` |
+| Safe-outputs and work-queue finish copies | `pkg/workflow/compiler_yaml_step_lifecycle.go` | `TestWasmGolden_CompileFixtures` golden lock output |
+| Detection firewall logs, audit, and harness retry | `pkg/workflow/threat_detection_steps.go` | `TestBuildCopyDetectionFirewallLogsStep` in `pkg/workflow/threat_detection_firewall_test.go` |
+| Gemini client error reports | `pkg/workflow/gemini_engine.go` | `TestGeminiEngine` in `pkg/workflow/gemini_engine_test.go` |
+| Durable Copilot session capture and trim | `actions/setup/js/durable_session.cjs`: `findSymlinkBelow`, `trustedRoot`, `copyRegularTree`, `displayPath` | `actions/setup/js/durable_session.test.cjs`: planted leaf/parent links during trim (relative link location in the error), symlinked durable directory, skipped source links (summary without host paths) |
+| Bounded formal model | [`specs/workflow-security/HostArtifactCopy.tla`](workflow-security/HostArtifactCopy.tla): planted leaf, parent, and source links; fail-closed refusal; `actions`-excluding consolidation; trusted module load; diagnostics | `specs/workflow-security/check.py` `check_host_artifact_copy`: exhaustive secure baseline, nine single-guard negative controls that each violate exactly their named invariant, and four reachability witnesses |
+
+These are local filesystem regressions with fake targets and a bounded abstract model. They do not prove AWF mount layout, runner `HOME` sharing, that the implementation refines the model, or the behavior of any particular model.
+
 ## 8. Compliance Testing
 
 Each active rule MUST have at least one deterministic test that covers its primary trigger and stable diagnostic. Rule additions MUST add tests in the same change set; deprecated-rule tests become `[DEPRECATED]`.
@@ -1064,6 +1148,7 @@ Each active rule MUST have at least one deterministic test that covers its prima
 | **T-CTR-052** | CTR-037 Safe-Output Credential-Persisting Checkout | An authored safe-output `actions/checkout` step omits `persist-credentials: false` | Report the checkout step; error under strict mode, warning otherwise | `CTR-037` |
 | **T-CTR-053** | CTR-038 Safe-Output Handler Input Tampering | An authored safe-output `run` script writes, edits, removes, truncates, moves, or copies onto `/tmp/gh-aw` handler inputs | Report the `run` field; error under strict mode, warning otherwise | `CTR-038` |
 | **T-CTR-054** | CTR-039 Privileged Comment Trigger Exposure | Comment/review triggers or inline/centralized AW commands with default, trusted, broadened, imported, dry-run, or malformed roles and weak, absent, strong, disabled, shorthand, imported, malformed, bare-lockdown, or guard-overridden GitHub policy; AW-only, graph-only, and companion inputs | Warn for broadened AW admission plus weak filtering; preserve trusted/default/dry-run roles, approved/merged filtering without lockdown override, explicit tool disablement, unknown-policy abstention, safe triggers, AW-origin suppression, lint opt-out, command coverage without duplicates, independent CTR-008 controls, and emission-based deduplication including bypass, reuse, and warning-write failures | `CTR-039` |
+| **T-CTR-055** | CTR-040 Host Copy Link-Following from Agent-Writable Trees | A post-agent host copy whose agent-writable source or destination contains a planted leaf symlink, parent-directory symlink, or source symlink | Emit `safe_copy.sh` for every mapped copy site, with `actions` excluded from no-clobber consolidation. Refuse leaf and parent links and leave link targets byte-identical; skip symlinked or non-regular sources; replace regular destinations atomically without staging residue. | `CTR-040` |
 
 The core tests exercise their catalog trigger and assert the expected rejection, warning, rewrite, or runtime-safe output.
 

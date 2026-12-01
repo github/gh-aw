@@ -709,6 +709,11 @@ split-suite runner-minutes or a guaranteed fast-suite wall-clock budget.
 Local `test-unit-fast` and `test-unit-slow` retain the full suite's `-short`
 behavior; CI retains its existing non-short behavior.
 
+Scheduled CI runs `make test-race` in four jobs: the four non-workflow
+packages run together, and `pkg/workflow` is split by top-level test name so
+each shard has its own 30-minute Go timeout. Local `make test-race` still runs
+all five packages without sharding.
+
 Download existing artifacts and rank tests without double-counting subtests:
 
 ```bash

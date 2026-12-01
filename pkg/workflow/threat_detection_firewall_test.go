@@ -98,19 +98,16 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 		if !strings.Contains(steps, "continue-on-error: true") {
 			t.Fatalf("expected continue-on-error in copy step, got:\n%s", steps)
 		}
-		if !strings.Contains(steps, "if [ -d "+constants.AWFProxyLogsDir.String()+" ]; then") {
-			t.Fatalf("expected logs copy to be guarded by an explicit directory check, got:\n%s", steps)
-		}
-		if !strings.Contains(steps, "if [ -d "+constants.AWFAuditDir.String()+" ]; then") {
-			t.Fatalf("expected audit copy to be guarded by an explicit directory check, got:\n%s", steps)
-		}
 		if strings.Contains(steps, "|| true") {
 			t.Fatalf("expected copy failures not to be suppressed, got:\n%s", steps)
 		}
-		if !strings.Contains(steps, "cp -r "+constants.AWFProxyLogsDir.String()+"/. "+detectionFirewallLogsDir+"/logs/") {
+		if strings.Contains(steps, "cp ") {
+			t.Fatalf("expected symlink-safe copies instead of cp, got:\n%s", steps)
+		}
+		if !strings.Contains(steps, `bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" tree `+constants.AWFProxyLogsDir.String()+" "+detectionFirewallLogsDir+"/logs") {
 			t.Fatalf("expected logs copy to use source contents and stable destination, got:\n%s", steps)
 		}
-		if !strings.Contains(steps, "cp -r "+constants.AWFAuditDir.String()+"/. "+detectionFirewallLogsDir+"/audit/") {
+		if !strings.Contains(steps, `bash "${RUNNER_TEMP}/gh-aw/actions/safe_copy.sh" tree `+constants.AWFAuditDir.String()+" "+detectionFirewallLogsDir+"/audit") {
 			t.Fatalf("expected audit copy to use source contents and stable destination, got:\n%s", steps)
 		}
 	})
