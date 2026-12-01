@@ -360,6 +360,34 @@ func TestCopilotDetectionNpmRegistryOptIn(t *testing.T) {
 	}
 }
 
+func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			compiler := NewCompiler()
+			data := &WorkflowData{
+				AI:          engine,
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			}
+			allowedDomains := func() []string {
+				t.Helper()
+				command := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+				if !strings.Contains(command, "awf-config.json") {
+					t.Fatal("expected generated AWF configuration")
+				}
+				if !strings.Contains(command, "allowDomains") {
+					return nil
+				}
+				return firewallDomainRules(t, command, "allowDomains")
+			}
+			want := allowedDomains()
+			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			if got := allowedDomains(); !slices.Equal(got, want) {
+				t.Errorf("Node.js version pin changed detector firewall rules: got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 	compiler := NewCompiler()
 	for _, blocked := range []string{"auth.openai.com", "openai.com"} {
