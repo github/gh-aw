@@ -156,3 +156,5 @@
 {"id":"report_created_or_regression_flagged","question":"Was a performance report produced, or was a regression flagged when performance degraded?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-11-29T14:58:15.849Z","runid":"46274953370"}
 {"id":"benchmarks_run","question":"Did the agent run CLI performance benchmarks and track performance trends?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-30T14:56:50.751Z","runid":"46443342639"}
 {"id":"report_created_or_regression_flagged","question":"Was a performance report produced, or was a regression flagged when performance degraded?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-11-30T14:56:50.751Z","runid":"46443342639"}
+{"id":"benchmarks_run","question":"Did the agent run CLI performance benchmarks and track performance trends?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-01T14:59:33.776Z","runid":"46672003016"}
+{"id":"report_created_or_regression_flagged","question":"Was a performance report produced, or was a regression flagged when performance degraded?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-01T14:59:33.776Z","runid":"46672003016"}
