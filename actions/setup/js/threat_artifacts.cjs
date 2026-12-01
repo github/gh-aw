@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const bundleReader = require("./threat_bundle_diff.cjs");
+const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
 const entryLimit = 256;
@@ -200,7 +201,11 @@ function readDeferredValues(dir, warn, budget) {
       }
       const input = inspect(dir, path.join(deferredDir, name), { budget });
       if (input.error) refused.push(`${JSON.stringify(name)} (${input.error})`);
-      else values.push({ placeholder: `__${name}__`, content: input.content });
+      else {
+        // Staged from job outputs, so the agent artifact redaction pass never saw them.
+        const { content, redactionCount } = redactBuiltInPatterns(input.content);
+        values.push({ placeholder: `__${name}__`, content, ...(redactionCount && { redactions: redactionCount }) });
+      }
     }
   } catch (err) {
     warn("deferred_prompt_values", `Unable to read deferred prompt values at ${base}: ${err.message}`);
