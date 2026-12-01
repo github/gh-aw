@@ -6,6 +6,7 @@ import { readDocumentMetadata } from "../../../scripts/markdown_metadata_test_ad
 
 const require = createRequire(import.meta.url);
 const { buildCopilotSDKPermissionHandler } = require("./copilot_sdk_permissions.cjs");
+const { renderPrompt } = require("./create_prompt.cjs");
 const root = resolve(import.meta.dirname, "../../..");
 const readWorkflow = name => {
   const source = readFileSync(resolve(root, `.github/workflows/${name}.md`), "utf8");
@@ -18,25 +19,38 @@ const readWorkflow = name => {
   const handler = config && buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
   const permission = command => handler({ kind: "shell", fullCommandText: command, commands: [{ identifier: command }] }).kind;
   const claudeAllowedTools = lockText.match(/--allowed-tools '\\''([^']*)'/)?.[1].split(",");
-  return { workflow, prompt, config, permission, claudeAllowedTools };
+  return { workflow, prompt, config, permission, claudeAllowedTools, lock };
 };
 
 describe("restricted workflow operation contracts", () => {
-  it("uses the prepared docs server without importing agent startup instructions", () => {
-    const { workflow, prompt, config } = readWorkflow("docs-noob-tester");
-    const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
+  it("starts and stops the docs server inside the sandbox with consistent assembled guidance", () => {
+    const { workflow, prompt, config, lock } = readWorkflow("docs-noob-tester");
+    const promptEnv = Object.values(lock.jobs)
+      .flatMap(job => job.steps || [])
+      .find(step => step.env?.GH_AW_PROMPT_CONFIG).env;
+    const assembled = renderPrompt(JSON.parse(promptEnv.GH_AW_PROMPT_CONFIG), { ...promptEnv, GITHUB_WORKSPACE: root }, resolve(root, "actions/setup/md"));
+    const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }), { network: { allowDomains: [] } });
     const withoutWebFetch = buildCopilotSDKPermissionHandler({ allowedTools: config.permissions.allowedTools.filter(tool => tool !== "web-fetch") }, () => ({ kind: "approve-once" }));
     expect(config.capabilities.webFetch).toBe(false);
     expect(config.permissions.allowedTools).toContain("web-fetch");
     expect(workflow.imports).not.toContain("shared/docs-server-lifecycle.md");
     const setup = workflow["pre-agent-steps"];
-    expect(setup.find(step => step.name === "Start docs server").run).toContain("npm run dev -- --host 127.0.0.1 --port 4321");
-    expect(setup.find(step => step.name === "Wait for server readiness").run).toContain("curl -sf http://localhost:4321/gh-aw/");
-    expect(prompt).toContain("Do not install dependencies or start/restart the documentation server");
-    expect(prompt).toContain("Go directly to the Playwright walkthrough below using the existing server");
-    expect(prompt).toContain("report the actual browser error");
-    expect(prompt).not.toContain("npm run dev");
-    expect(prompt).toContain("kill $(cat /tmp/gh-aw/agent/server.pid) 2>/dev/null || true");
+    expect(setup.find(step => step.name === "Install docs dependencies").run).toContain("npm ci");
+    expect(setup.some(step => /Start docs server|Wait for server readiness|Write server URL/.test(step.name))).toBe(false);
+    for (const text of [prompt, assembled]) {
+      expect(text).toContain("npm run dev -- --host 127.0.0.1 --port 4321");
+      expect(text).toContain("**inside this sandbox**");
+      expect(text).toContain("--retry-max-time 135 http://localhost:4321/gh-aw/");
+      expect(text).toContain("using the process/session handle retained at startup");
+      expect(text).toContain("Never signal a PID read from a runner-created file");
+      expect(text).not.toContain("kill $(cat");
+      expect(text).not.toContain("--host 0.0.0.0");
+      expect(text).not.toContain("Do not install dependencies or start/restart");
+      expect(text).not.toContain("The workflow started the documentation server");
+    }
+    expect(assembled).toContain("<playwright-awf-policy>");
+    expect(assembled).toContain("start its server **inside this");
+    expect(handler({ kind: "url", url: "https://unlisted.example.test/" }).kind).toBe("reject");
     for (const page of ["", "setup/quick-start/", "setup/cli/"]) {
       const url = `http://localhost:4321/gh-aw/${page}`;
       expect(prompt).toContain(url);

@@ -1224,6 +1224,7 @@ describe("copilot_sdk_driver.cjs", () => {
         permissionConfig: {
           allowedTools: ["shell(git:*)", "github(get_file_contents)", "web_fetch", "write"],
         },
+        network: { allowDomains: ["https://example.com"], blockDomains: ["private.example.com"] },
         sdkModule: {
           CopilotClient: FakeCopilotClient,
           RuntimeConnection: { forTcp: vi.fn(() => ({})) },
@@ -1237,6 +1238,9 @@ describe("copilot_sdk_driver.cjs", () => {
       expect(onPermissionRequest({ kind: "shell", commands: [{ identifier: "git" }], fullCommandText: "git status" })).toEqual({ kind: "approve-once" });
       expect(onPermissionRequest({ kind: "mcp", serverName: "github", toolName: "get_file_contents" })).toEqual({ kind: "approve-once" });
       expect(onPermissionRequest({ kind: "url", url: "https://example.com" })).toEqual({ kind: "approve-once" });
+      for (const url of ["https://private.example.com", "https://unlisted.example.test", "http://example.com"]) {
+        expect(onPermissionRequest({ kind: "url", url }).kind).toBe("reject");
+      }
       expect(onPermissionRequest({ kind: "write", fileName: "a.txt", diff: "", intention: "" })).toEqual({ kind: "approve-once" });
       // Reads of paths outside the workspace are denied without an explicit read grant.
       expect(onPermissionRequest({ kind: "read", path: "/etc/passwd", intention: "" })).toEqual({

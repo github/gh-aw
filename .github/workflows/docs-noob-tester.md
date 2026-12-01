@@ -60,63 +60,6 @@ pre-agent-steps:
     run: |
       cd "$EXPR_GITHUB_WORKSPACE/docs" || exit 1
       npm ci
-  - name: Start docs server
-    env:
-      AGENTICS_WORKFLOWS_DIR: ${{ github.workspace }}/.agentics/workflows
-      EXPR_GITHUB_WORKSPACE: ${{ github.workspace }}
-    run: |
-      mkdir -p /tmp/gh-aw/agent
-      cd "$EXPR_GITHUB_WORKSPACE/docs" || exit 1
-      nohup npm run dev -- --host 127.0.0.1 --port 4321 > /tmp/gh-aw/agent/preview.log 2>&1 &
-      PID=$!
-      echo $PID > /tmp/gh-aw/agent/server.pid
-      echo "Server PID: $PID"
-  - name: Wait for server readiness
-    # runner-guard:ignore RGS-012 -- loopback-only port/readiness checks for the docs server started above; no external traffic or secrets are sent.
-    run: |
-      MAX_WAIT=135  # 45 attempts × 3s = 135s max wait
-      WAITED=0
-      # runner-guard:ignore RGS-012 -- loopback-only port probe for the docs server started above; no external traffic is sent.
-      until (echo > /dev/tcp/127.0.0.1/4321) > /dev/null 2>&1; do
-        # Check if the server process has already died
-        if [ -f /tmp/gh-aw/agent/server.pid ] && ! kill -0 "$(cat /tmp/gh-aw/agent/server.pid)" 2>/dev/null; then
-          echo "::error::Documentation server process died before opening port 4321. Server log:"
-          cat /tmp/gh-aw/agent/preview.log
-          exit 1
-        fi
-        WAITED=$((WAITED + 3))
-        if [ $WAITED -ge $MAX_WAIT ]; then
-          echo "::error::Documentation server port 4321 did not open after ${MAX_WAIT}s. Server log:"
-          cat /tmp/gh-aw/agent/preview.log
-          exit 1
-        fi
-        echo "Waiting for docs port... ($WAITED/${MAX_WAIT}s)"
-        sleep 3
-      done
-      WAITED=0
-      # runner-guard:ignore RGS-012 -- loopback-only readiness request to the docs server started above; no secrets are sent.
-      until curl -sf http://localhost:4321/gh-aw/ > /dev/null 2>&1; do
-        # Check if the server process has already died
-        if [ -f /tmp/gh-aw/agent/server.pid ] && ! kill -0 "$(cat /tmp/gh-aw/agent/server.pid)" 2>/dev/null; then
-          echo "::error::Documentation server process died before becoming ready. Server log:"
-          cat /tmp/gh-aw/agent/preview.log
-          exit 1
-        fi
-        WAITED=$((WAITED + 3))
-        if [ $WAITED -ge $MAX_WAIT ]; then
-          echo "::error::Documentation server did not start after ${MAX_WAIT}s. Server log:"
-          cat /tmp/gh-aw/agent/preview.log
-          exit 1
-        fi
-        echo "Waiting for server... ($WAITED/${MAX_WAIT}s)"
-        sleep 3
-      done
-      echo "Server ready at http://localhost:4321/gh-aw/!"
-  - name: Write server URL for agent
-    run: |
-      mkdir -p /tmp/gh-aw/agent
-      echo "http://localhost:4321/gh-aw/" > /tmp/gh-aw/agent/server-url.txt
-      echo "Server URL: http://localhost:4321/gh-aw/"
 features:
   gh-aw-detection: true
 evals:
@@ -142,9 +85,24 @@ You are a brand new user trying to get started with GitHub Agentic Workflows for
 
 Act as a complete beginner who has never used GitHub Agentic Workflows before. Navigate the documentation site, follow tutorials step-by-step, and document any issues you encounter.
 
-> The workflow started the documentation server and verified readiness. It is running at `http://localhost:4321/gh-aw/`.
+## Prepare the Documentation Server Inside the Sandbox
 
-Do not install dependencies or start/restart the documentation server. Go directly to the Playwright walkthrough below using the existing server. If navigation fails, report the actual browser error and inspect `/tmp/gh-aw/agent/preview.log`; do not attempt another server launch.
+Dependencies and `.agentics/workflows` are already prepared by setup. Do not install packages. The runner's loopback and PIDs are not accessible inside the AWF sandbox.
+
+Use the shell `run` tool to start this command in the background **inside this sandbox**, retaining its process/session handle for logs and cleanup:
+
+```bash
+cd "${{ github.workspace }}/docs"
+AGENTICS_WORKFLOWS_DIR="${{ github.workspace }}/.agentics/workflows" npm run dev -- --host 127.0.0.1 --port 4321
+```
+
+Do not detach it with `nohup` or use a runner-created PID file. Before Playwright navigation, poll readiness from a separate sandbox shell call:
+
+```bash
+curl --fail --silent --show-error --connect-timeout 2 --max-time 5 --retry 45 --retry-connrefused --retry-all-errors --retry-delay 3 --retry-max-time 135 http://localhost:4321/gh-aw/
+```
+
+If startup or readiness fails, inspect output using the retained process/session handle, report the actual error, clean up that process, and stop. Do not launch another server or begin navigation after a failed readiness check.
 
 ## Step 1: Navigate Documentation as a Noob
 
@@ -253,12 +211,7 @@ Label the discussion with: `documentation`, `user-experience`, `automated-testin
 
 ## Step 5: Cleanup
 
-Stop only the documentation server started by the workflow:
-
-```bash
-kill $(cat /tmp/gh-aw/agent/server.pid) 2>/dev/null || true
-rm -f /tmp/gh-aw/agent/server.pid /tmp/gh-aw/agent/preview.log
-```
+Close the browser/page. Stop only the sandbox-local documentation server using the process/session handle retained at startup, and verify it has exited (including any child processes). Do this even if testing or navigation fails. Never signal a PID read from a runner-created file.
 
 ## Guidelines
 
