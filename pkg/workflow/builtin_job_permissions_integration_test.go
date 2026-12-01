@@ -78,6 +78,7 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
 		wantIssues           string
 		wantActionsRead      bool
 		wantPullRequestsRead bool
+		wantDetection        bool
 	}{
 		{
 			name: "report-failed-jobs default keeps issues write and actions read",
@@ -117,15 +118,79 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
 `,
 			wantIssues:      "write",
 			wantActionsRead: true,
+			wantDetection:   true,
+		},
+		{
+			name: "diagnostic-only workflow keeps detection without issues write",
+			safeOutputsConfig: `
+  create-issue: false
+  report-failed-jobs: false
+  report-failure-as-issue: false
+  report-missing-tool: false
+  report-missing-data: false
+  report-incomplete:
+    create-issue: false
+  noop:
+    report-as-issue: false
+  threat-detection:
+    report-as-issue: false
+`,
+			wantActionsRead: true,
+			wantDetection:   true,
+		},
+		{
+			name: "report-issues overrides reporting settings",
+			safeOutputsConfig: `
+  report-issues: false
+  report-failed-jobs: true
+  report-failure-as-issue: true
+  report-missing-tool:
+    create-issue: true
+  report-incomplete:
+    create-issue: true
+  noop:
+    report-as-issue: true
+  threat-detection:
+    report-as-issue: true
+`,
+			wantActionsRead: true,
+			wantIssues:      "read",
+			wantDetection:   true,
+		},
+		{
+			name: "report-issues preserves absent issue and pull request permissions",
+			safeOutputsConfig: `
+  create-issue: false
+  report-issues: false
+`,
+			wantActionsRead: true,
+			wantDetection:   true,
+		},
+		{
+			name: "safe output issue writes remain separate",
+			safeOutputsConfig: `
+  report-issues: false
+  github-app:
+    app-id: ${{ vars.APP_ID }}
+    private-key: ${{ secrets.APP_PRIVATE_KEY }}
+  create-issue:
+`,
+			wantActionsRead: true,
+			wantIssues:      "read",
+			wantDetection:   true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			perms := compileConclusionPermissionsFromSafeOutputs(t, tc.safeOutputsConfig)
+			perms := compileConclusionPermissionsFromSafeOutputs(t, tc.safeOutputsConfig, tc.wantDetection)
 
-			assert.Equal(t, tc.wantIssues, perms["issues"])
+			if tc.wantIssues == "" {
+				assert.NotContains(t, perms, "issues")
+			} else {
+				assert.Equal(t, tc.wantIssues, perms["issues"])
+			}
 
 			if tc.wantActionsRead {
 				assert.Equal(t, "read", perms["actions"])
@@ -141,7 +206,38 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
 	}
 }
 
-func compileConclusionPermissionsFromSafeOutputs(t *testing.T, safeOutputsConfig string) map[string]any {
+func TestConclusionIssueReportingRejectsExplicitWrite(t *testing.T) {
+	for _, permission := range []string{"write", "read"} {
+		t.Run(permission, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "workflow.md")
+			content := `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+permissions:
+  contents: read
+safe-outputs:
+  report-issues: false
+jobs:
+  conclusion:
+    permissions:
+      issues: ` + permission + `
+---
+Test.
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			err := NewCompiler().CompileWorkflow(path)
+			if permission == "write" {
+				require.ErrorContains(t, err, "report-issues: false")
+				require.ErrorContains(t, err, "jobs.conclusion.permissions")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func compileConclusionPermissionsFromSafeOutputs(t *testing.T, safeOutputsConfig string, wantDetection bool) map[string]any {
 	t.Helper()
 
 	tmpDir := testutil.TempDir(t, "conclusion-permissions-integration")
@@ -175,6 +271,8 @@ Conclusion permissions integration fixture
 
 	jobs, ok := lock["jobs"].(map[string]any)
 	require.True(t, ok)
+	_, hasDetection := jobs["detection"]
+	assert.Equal(t, wantDetection, hasDetection, "detection job presence")
 
 	conclusion, ok := jobs["conclusion"].(map[string]any)
 	require.True(t, ok, "expected conclusion job in compiled workflow")
@@ -187,5 +285,33 @@ Conclusion permissions integration fixture
 
 	perms, ok := conclusion["permissions"].(map[string]any)
 	require.True(t, ok, "expected conclusion permissions to be a map")
+	parts := strings.SplitN(string(lockBytes), "\n  conclusion:\n", 2)
+	require.Len(t, parts, 2)
+	var conclusionLines []string
+	for line := range strings.SplitSeq(parts[1], "\n") {
+		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") {
+			break
+		}
+		conclusionLines = append(conclusionLines, line)
+	}
+	conclusionYAML := strings.Join(conclusionLines, "\n")
+	if strings.Contains(safeOutputsConfig, "report-failed-jobs: true") {
+		assert.NotContains(t, conclusionYAML, "Log detection run")
+		assert.NotContains(t, conclusionYAML, "Report failed jobs")
+		assert.Contains(t, conclusionYAML, `GH_AW_NOOP_REPORT_AS_ISSUE: "false"`)
+		assert.Contains(t, conclusionYAML, `GH_AW_MISSING_TOOL_CREATE_ISSUE: "false"`)
+		assert.Contains(t, conclusionYAML, `GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE: "false"`)
+		assert.Contains(t, conclusionYAML, `GH_AW_FAILURE_REPORT_AS_ISSUE: "false"`)
+	}
+	if strings.Contains(safeOutputsConfig, "github-app:") {
+		assert.NotContains(t, conclusionYAML, "permission-issues: write")
+		safeOutputs := jobs["safe_outputs"].(map[string]any)
+		assert.Equal(t, "write", safeOutputs["permissions"].(map[string]any)["issues"])
+	}
+	if perms["issues"] == "write" {
+		assert.Contains(t, conclusionYAML, "issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.")
+	} else {
+		assert.NotContains(t, conclusionYAML, "issues: write # Enabled by issue reporting")
+	}
 	return perms
 }

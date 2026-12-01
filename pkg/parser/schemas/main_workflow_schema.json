@@ -13436,6 +13436,11 @@
           "default": false,
           "examples": [false, true]
         },
+        "report-issues": {
+          "type": "boolean",
+          "description": "Set to false to disable issue reporting and issues: write in the conclusion job, overriding other reporting settings. Incompatible conclusion features must be disabled.",
+          "default": true
+        },
         "report-failure-as-issue": {
           "oneOf": [
             {

@@ -677,6 +677,9 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config, explicitSafeOutput
 	if !result.GroupReports && importedConfig.GroupReports {
 		result.GroupReports = true
 	}
+	if result.ReportIssues == nil && importedConfig.ReportIssues != nil {
+		result.ReportIssues = importedConfig.ReportIssues
+	}
 	if result.ReportFailureAsIssue == nil && importedConfig.ReportFailureAsIssue != nil {
 		result.ReportFailureAsIssue = importedConfig.ReportFailureAsIssue
 		result.ReportFailureAsIssueCategories = importedConfig.ReportFailureAsIssueCategories
