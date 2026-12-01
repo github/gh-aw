@@ -26,15 +26,16 @@ const (
 const pullRequestBaseSHAExpression = "(github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment') && github.event.pull_request != null && github.event.pull_request.base.sha"
 
 var activationMetadataTriggerFields = map[string]struct{}{
-	"admission":      {},
-	"reaction":       {},
-	"status-comment": {},
-	"command":        {},
-	"slash_command":  {},
-	"label_command":  {},
-	"stop-after":     {},
-	"github-token":   {},
-	"github-app":     {},
+	"activation-context": {},
+	"admission":          {},
+	"reaction":           {},
+	"status-comment":     {},
+	"command":            {},
+	"slash_command":      {},
+	"label_command":      {},
+	"stop-after":         {},
+	"github-token":       {},
+	"github-app":         {},
 }
 
 // buildActivationJob creates the activation job that handles timestamp checking, reactions, and locking.
@@ -427,7 +428,9 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		cm.SetCrossRepoTargetRef("${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		checkoutRef := cm.GetCrossRepoTargetRef()
 		if data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-			checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
+			if !data.ActivationContextCurrent {
+				checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
+			}
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
 			checkoutRef = prCheckoutRef
 		}
@@ -511,10 +514,10 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 
 // activationCheckoutRef returns the ref expression for activation checkout.
 // It returns an empty string when the workflow has no pull-request event whose payload
-// includes a pull request. fallbackExpression must be a raw GitHub Actions expression
-// without a ${{ }} wrapper.
+// includes a pull request, or when on.activation-context: current opts out of the base
+// SHA pin. fallbackExpression must be a raw GitHub Actions expression without a ${{ }} wrapper.
 func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string {
-	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || data.ActivationContextCurrent || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return ""
 	}
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)

@@ -8,7 +8,7 @@ sidebar:
 
 # Checkout Behavior Specification
 
-**Version**: 1.3.4<br>
+**Version**: 1.3.5<br>
 **Status**: Working Draft  
 **Publication Date**: 2026-10-24<br>
 **Editor**: GitHub Agentic Workflows Team  
@@ -194,6 +194,8 @@ silently turn a single entry into a repository list:
 - **safe_outputs job** MUST reuse the same checkout generators but set keep-credentials mode for push/fetch use and inject a `Configure Git credentials` step.
 
 For activation checkouts, the compiler MUST select `github.event.pull_request.base.sha` when the active event is `pull_request`, `pull_request_review`, or `pull_request_review_comment`, provided the pull-request payload exists. The expression MUST guard access to the pull-request payload by event name and nullability. Trigger detection MUST match exact names: `pull_request_target` alone MUST NOT enable this pin. On other events, including non-PR events in a mixed-trigger workflow, checkout MUST retain its existing ref (`github.sha` for the standard activation checkout or the resolved callee checkout SHA for `workflow_call`). This checkout occurs before runtime imports and skills are loaded; restoring agent configuration after the PR checkout is not a substitute for pinning activation.
+
+When the workflow sets `on.activation-context: current`, the compiler MUST NOT emit this base-SHA pin. The activation checkout MUST then use the run's own ref (`github.sha` for the standard activation checkout, which GitHub sets to the pull-request merge commit, or the resolved callee checkout SHA for `workflow_call`). `on.activation-context` MUST default to `base`, MUST accept only `base` or `current`, and MUST NOT affect other events. With `current`, the pull-request author controls the loaded instructions and the configuration snapshot saved for agent-job restoration, matching the trust GitHub Actions already gives the workflow file on these events.
 
 For cross-repository `workflow_call`, activation MUST retain the same-repository checkout condition whenever its token can resolve to the repository-scoped `GITHUB_TOKEN`, including the `on.github-app.ignore-if-missing` fallback. A missing optional App credential MUST NOT cause a cross-repository checkout attempt with `GITHUB_TOKEN`.
 
@@ -387,7 +389,7 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 - **T-CHK-014**: Checkout-manifest path resolution MUST reject paths that are absolute (e.g., `/etc/passwd`) or escape the workspace root (e.g., `../../sensitive`); rejected paths MUST produce an error and MUST NOT be used for checkout or file lookup
 - **T-CHK-015**: `push_to_pull_request_branch` uses side-repo checkout from `GH_AW_TARGET_REPO_SLUG` only when it differs from `GITHUB_REPOSITORY`; emits debug log and ignores it when they match
 - **T-CHK-016**: Workspace git-scan fallback reads `remote.origin.url` with a per-invocation `safe.directory` override (process environment unchanged), and ignores scanned repositories whose remote host is neither `GITHUB_SERVER_URL`'s host nor `github.com`
-- **T-CHK-017**: Activation sparse checkout pins supported pull-request events to the base SHA, retains non-PR and `workflow_call` fallback refs, excludes `pull_request_target`, and preserves the same-repo guard for optional App token fallback
+- **T-CHK-017**: Activation sparse checkout pins supported pull-request events to the base SHA, retains non-PR and `workflow_call` fallback refs, excludes `pull_request_target`, and preserves the same-repo guard for optional App token fallback, and omits the pin when `on.activation-context: current` is set
 - **T-CHK-018**: Checkout-time and final cleanup fail closed on helper failure or residual credentials, including included config files; successful verified cleanup and the no-checkout case remain usable
 - **T-CHK-019**: Runtime private/internal targets require literal per-entry opt-in and a non-public host; public hosts reject them even with opt-in, merged entries cannot broaden access, and denials reach agent failure issues
 - **T-CHK-020**: Only literal `multi: true` enables lists; omitted/false mode accepts single-repository expressions without multi restrictions, rejects empty/multiple/wildcard resolved slugs before either job's checkout, and remains distinct when imports merge
@@ -458,6 +460,11 @@ The following MUST-level norms govern credential and token safety during checkou
 ---
 
 ## 9. Change Log
+
+### Version 1.3.5 (Working Draft)
+
+- Added the `on.activation-context: base | current` opt-out of activation base-SHA
+  pinning (default `base`); extended T-CHK-017.
 
 ### Version 1.3.4 (Working Draft)
 
