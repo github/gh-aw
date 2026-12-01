@@ -120,39 +120,6 @@ func TestAiderHarnessDirectProviderRouting(t *testing.T) {
 	}
 }
 
-func collectUnifiedSessionModelResolution(t *testing.T, rootDir string) []map[string]any {
-	t.Helper()
-	actionsDir, err := filepath.Abs("../../actions/setup/js")
-	require.NoError(t, err)
-	script := `
-const fs = require("fs");
-const path = require("path");
-const { writeUnifiedSession } = require(process.argv[1]);
-const rootDir = process.argv[2];
-const outFile = path.join(rootDir, "usage", "aw_session.jsonl");
-const result = writeUnifiedSession({ rootDir, engine: "aider", outputPath: outFile });
-if (!Array.isArray(result)) throw new Error("writeUnifiedSession failed: " + JSON.stringify(result));
-process.stdout.write(fs.readFileSync(outFile, "utf8"));
-`
-	cmd := exec.Command("node", "-e", script, filepath.Join(actionsDir, "unified_session.cjs"), rootDir)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, "%s", out)
-	var records []map[string]any
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		if line == "" {
-			continue
-		}
-		var event map[string]any
-		require.NoError(t, json.Unmarshal([]byte(line), &event))
-		if event["type"] == "model.resolution" {
-			data, ok := event["data"].(map[string]any)
-			require.True(t, ok)
-			records = append(records, data)
-		}
-	}
-	return records
-}
-
 func TestAiderHarnessTierSelector(t *testing.T) {
 	newInspectFixture := func(t *testing.T, dir string) string {
 		t.Helper()
@@ -242,7 +209,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
 		}, result.Args)
 
-		records := collectUnifiedSessionModelResolution(t, dir)
+		records := collectUnifiedSessionModelResolution(t, dir, "aider")
 		require.Len(t, records, 1)
 		assert.Equal(t, map[string]any{
 			"engine":           "aider",
@@ -308,7 +275,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 			"--message-file", filepath.Join(dir, "prompt with spaces.md"),
 		}, result.Args)
 
-		records := collectUnifiedSessionModelResolution(t, dir)
+		records := collectUnifiedSessionModelResolution(t, dir, "aider")
 		require.Len(t, records, 1)
 		assert.Equal(t, "gpt-5.4-mini", records[0]["resolved_model"])
 		assert.Nil(t, records[0]["effort"])
@@ -439,7 +406,7 @@ func TestAiderHarnessTierSelector(t *testing.T) {
 				output, err := cmd.CombinedOutput()
 				require.Error(t, err)
 				assert.NotContains(t, string(output), "spawning:")
-				records := collectUnifiedSessionModelResolution(t, dir)
+				records := collectUnifiedSessionModelResolution(t, dir, "aider")
 				require.Len(t, records, 1)
 				assert.Equal(t, "failed", records[0]["status"])
 				assert.Equal(t, tc.wantCause, records[0]["cause"])

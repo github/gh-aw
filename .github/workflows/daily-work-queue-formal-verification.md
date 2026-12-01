@@ -56,10 +56,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Java 21
-        uses: actions/setup-java@v6.2.0
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: "21"
+          problem-matcher: true
       - name: Download pinned TLC
         shell: bash
         run: |

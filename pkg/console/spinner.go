@@ -84,19 +84,27 @@ func (m spinnerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // render manually prints the spinner frame (required when using WithoutRenderer)
 func (m spinnerModel) render() {
 	if m.output != nil {
-		fmt.Fprintf(m.output, "%s%s%s %s", ansiCarriageReturn, ansiClearLine, m.spinner.View(), m.message)
+		writeSpinnerOutput(m.output, "%s%s%s %s", ansiCarriageReturn, ansiClearLine, m.spinner.View(), m.message)
+	}
+}
+
+func writeSpinnerOutput(output io.Writer, format string, args ...any) {
+	if _, err := fmt.Fprintf(output, format, args...); err != nil {
+		spinnerLog.Printf("Failed to write spinner output: %v", err)
 	}
 }
 
 // SpinnerWrapper wraps the spinner functionality with TTY detection and Bubble Tea program
 type SpinnerWrapper struct {
-	program    *tea.Program
-	out        io.Writer
-	enabled    bool
-	running    bool
-	suppressed bool
-	mu         sync.Mutex
-	wg         sync.WaitGroup
+	program     *tea.Program
+	newProgram  func() *tea.Program
+	out         io.Writer
+	enabled     bool
+	running     bool
+	suppressed  bool
+	mu          sync.Mutex
+	lifecycleMu sync.Mutex
+	wg          sync.WaitGroup
 }
 
 // Global spinner coordination.
@@ -158,13 +166,17 @@ func NewSpinner(message string) *SpinnerWrapper {
 		// Ctrl+C is still handled via OS signal delivery (SIGINT), which bubbletea
 		// processes independently of the input reader. This input-disabled path is
 		// officially supported as of bubbletea v2.0.7 (charmbracelet/bubbletea#1680).
-		s.program = tea.NewProgram(model, tea.WithOutput(out), tea.WithoutRenderer(), tea.WithInput(nil))
+		s.newProgram = func() *tea.Program {
+			return tea.NewProgram(model, tea.WithOutput(out), tea.WithoutRenderer(), tea.WithInput(nil))
+		}
 	}
 	return s
 }
 
 func (s *SpinnerWrapper) Start() {
-	if s.enabled && s.program != nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.enabled && s.newProgram != nil {
 		shouldStart := func() bool {
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -180,6 +192,7 @@ func (s *SpinnerWrapper) Start() {
 				return false
 			}
 			s.suppressed = false
+			s.program = s.newProgram()
 			s.running = true
 			s.wg.Add(1)
 			return true
@@ -205,13 +218,17 @@ func (s *SpinnerWrapper) Start() {
 					spinnerLog.Printf("Panic in spinner program (recovered): %v", r)
 				}
 			}()
-			_, _ = s.program.Run()
+			if _, err := s.program.Run(); err != nil {
+				spinnerLog.Printf("Spinner program exited with error: %v", err)
+			}
 		}()
 	}
 }
 
 func (s *SpinnerWrapper) Stop() {
-	if s.enabled && s.program != nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.enabled && s.newProgram != nil {
 		var wasRendering bool
 		wasRunning := func() bool {
 			s.mu.Lock()
@@ -229,9 +246,9 @@ func (s *SpinnerWrapper) Stop() {
 		}
 		if wasRendering {
 			spinnerLog.Print("Stopping spinner")
-			s.program.Quit()
+			s.program.Send(tea.QuitMsg{})
 			s.wg.Wait() // Wait for the goroutine to complete (goroutine releases the slot)
-			fmt.Fprintf(s.out, "%s%s", ansiCarriageReturn, ansiClearLine)
+			writeSpinnerOutput(s.out, "%s%s", ansiCarriageReturn, ansiClearLine)
 		} else {
 			// Suppressed spinner has no goroutine; release the slot directly (no-op).
 			releaseActiveSpinner(s)
@@ -240,7 +257,9 @@ func (s *SpinnerWrapper) Stop() {
 }
 
 func (s *SpinnerWrapper) StopWithMessage(msg string) {
-	if s.enabled && s.program != nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.enabled && s.newProgram != nil {
 		var wasRendering bool
 		wasRunning := func() bool {
 			s.mu.Lock()
@@ -255,27 +274,29 @@ func (s *SpinnerWrapper) StopWithMessage(msg string) {
 		}()
 		if wasRunning {
 			if wasRendering {
-				s.program.Quit()
+				s.program.Send(tea.QuitMsg{})
 				s.wg.Wait() // Wait for the goroutine to complete (goroutine releases the slot)
-				fmt.Fprintf(s.out, "%s%s%s\n", ansiCarriageReturn, ansiClearLine, msg)
+				writeSpinnerOutput(s.out, "%s%s%s\n", ansiCarriageReturn, ansiClearLine, msg)
 			} else {
 				// Suppressed spinner never rendered; release the slot and print the message.
 				// Still emit CR+ClearLine so the message is not appended to any active
 				// spinner frame that may currently occupy the terminal line.
 				releaseActiveSpinner(s)
-				fmt.Fprintf(s.out, "%s%s%s\n", ansiCarriageReturn, ansiClearLine, msg)
+				writeSpinnerOutput(s.out, "%s%s%s\n", ansiCarriageReturn, ansiClearLine, msg)
 			}
 		} else {
 			// Still print the message even if spinner wasn't running
-			fmt.Fprintf(s.out, "%s\n", msg)
+			writeSpinnerOutput(s.out, "%s\n", msg)
 		}
 	} else if msg != "" {
 		// If spinner is disabled, still print the message for user feedback
-		fmt.Fprintf(s.out, "%s\n", msg)
+		writeSpinnerOutput(s.out, "%s\n", msg)
 	}
 }
 
 func (s *SpinnerWrapper) UpdateMessage(message string) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	if s.enabled && s.program != nil {
 		running := func() bool {
 			s.mu.Lock()

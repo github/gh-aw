@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/tty"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -22,6 +22,8 @@ type orgRolloutOptions struct {
 	interactive, dryRun bool
 	replace, worker     bool
 	concurrency         int
+	input               io.Reader
+	output              io.Writer
 }
 
 func orgRolloutFromContext(ctx context.Context) *orgRolloutOptions {
@@ -79,8 +81,8 @@ func configureOrgRollout(cmd *cobra.Command, org, repo string, createPR, createI
 		}
 		return org, nil
 	}
-	if interactive && (!tty.IsStdinTerminal() || !tty.IsStderrTerminal() || isRunningInCIFn()) {
-		return "", errors.New("--interactive requires a terminal on stdin and stderr; use --yes for unattended rollouts")
+	if interactive && (!isAdvisoryTerminal(cmd.InOrStdin()) || !isAdvisoryTerminal(cmd.OutOrStdout()) || isRunningInCIFn()) {
+		return "", errors.New("--interactive requires terminals on the command input and output streams outside CI; use --yes for unattended rollouts")
 	}
 	if replace && (!createPR || createIssue) && !worker {
 		return "", errors.New("--replace-existing requires --create-pull-request")
@@ -91,6 +93,7 @@ func configureOrgRollout(cmd *cobra.Command, org, repo string, createPR, createI
 	opts := &orgRolloutOptions{
 		command: cmd.Name(), enterprise: enterprise, interactive: interactive,
 		dryRun: dryRun, replace: replace, worker: worker, concurrency: concurrency, cacheDir: cacheDir,
+		input: cmd.InOrStdin(), output: cmd.OutOrStdout(),
 	}
 	opts.args = orgRolloutWorkerArgs(cmd)
 	opts.workflows = slices.Clone(cmd.Flags().Args())

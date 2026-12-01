@@ -196,7 +196,7 @@ func runCompiledPythonDetector(t *testing.T, lock []byte, wheels string) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 		require.NoError(t, os.WriteFile(path, []byte(content), 0o700))
 	}
-	for _, glob := range []string{"js/threat_*.cjs", "js/threat_assessment_prompt.json", "js/*threat_detection*.cjs", "js/detect_threats.cjs", "js/actions_secret_masking.cjs", "js/otlp_header_helpers.cjs", "sh/*threat_detection*.sh"} {
+	for _, glob := range []string{"js/*.cjs", "js/*.json", "sh/*.sh"} {
 		files, err := filepath.Glob(filepath.Join("../../actions/setup", glob))
 		require.NoError(t, err)
 		for _, file := range files {
