@@ -233,13 +233,7 @@ func setupGooseHarness(t *testing.T, dir, mcpConfig string, reflectResult map[st
 	require.NoError(t, os.WriteFile(harness, []byte(def.Behaviors.HarnessScript), 0o600))
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	routingPath, err := json.Marshal(filepath.Join(actionsDir, "awf_model_routing.cjs"))
-	require.NoError(t, err)
-	routingSource := `const routing = require(` + string(routingPath) + `);
-exports.selectDeclarativeModelFromAWF = options => routing.selectDeclarativeModelFromAWF({
-  ...options, reflectUrl: process.env.TEST_AWF_REFLECT_URL,
-});`
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_model_routing.cjs"), []byte(routingSource), 0o600))
+	writeDeclarativeSelectorFixture(t, dir, actionsDir)
 	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectJSON, err := json.Marshal(reflectResult)
