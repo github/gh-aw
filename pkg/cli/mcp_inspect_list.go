@@ -61,7 +61,7 @@ func listWorkflowsWithMCP(workflowsDir string, verbose bool) error {
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No workflow specified; showing MCP summary list (same behavior as 'gh aw mcp list')."))
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Workflows with MCP servers:"))
 	for _, workflow := range workflowsWithMCP {
-		fmt.Fprintf(os.Stderr, "  • %s\n", workflow)
+		fmt.Fprintln(os.Stderr, console.FormatListItem(workflow))
 	}
 	fmt.Fprintf(os.Stderr, "\nRun 'gh aw mcp inspect <workflow-name>' to inspect MCP servers in a specific workflow.\n")
 

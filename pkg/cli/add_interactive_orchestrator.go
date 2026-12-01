@@ -350,7 +350,7 @@ func (c *AddInteractiveConfig) determineFilesToAdd() (workflowFiles []string, in
 	addInteractiveLog.Printf("Determined %d workflow file(s) to add", len(workflowFiles))
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow files ready to add:"))
 	for _, f := range workflowFiles {
-		fmt.Fprintf(os.Stderr, "  • .github/workflows/%s\n", f)
+		fmt.Fprintln(os.Stderr, console.FormatListItem(constants.GithubDir+"workflows/"+f))
 	}
 
 	return workflowFiles, initFiles, nil
@@ -418,7 +418,7 @@ func (c *AddInteractiveConfig) confirmChanges(workflowFiles, initFiles []string)
 		fmt.Fprintln(os.Stderr, "")
 		fmt.Fprintln(os.Stderr, "The repository will also be initialized with:")
 		for _, f := range initFiles {
-			fmt.Fprintf(os.Stderr, "  • %s\n", f)
+			fmt.Fprintln(os.Stderr, console.FormatListItem(f))
 		}
 	}
 
