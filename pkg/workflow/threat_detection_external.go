@@ -724,12 +724,13 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// Preserve the concrete API transport hosts required by external detection.
 	// Codex authentication/telemetry is separate and requires codex-vendor opt-in;
 	// detection authenticates through the API proxy, not interactive vendor login.
+	// Primary workflow runtimes affect setup, not the detector's firewall.
 	var allowedDomains string
 	if engineID == string(constants.CodexEngine) {
 		// Codex's allowed domains depend on the resolved LLM provider (e.g. GitHub-hosted
 		// inference adds CopilotDefaultDomains), which GetAllowedDomainsForEngine's static
 		// defaults do not account for. Avoid OpenAI access for GitHub-hosted detection.
-		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(NewCodexEngine().defaultDomains(threatDetectionData), threatDetectionData.NetworkPermissions, data.Tools, data.Runtimes)
+		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(NewCodexEngine().defaultDomains(threatDetectionData), threatDetectionData.NetworkPermissions, data.Tools, nil)
 	} else if importedHarness {
 		// Keep the imported engine's inference hosts, but not package registries,
 		// primary workflow tool hosts, or primary runtimes.
@@ -740,7 +741,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		defaults := importedDetectorProviderDomains(imported.behavior().Network, model)
 		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(defaults, threatDetectionData.NetworkPermissions, nil, nil)
 	} else {
-		allowedDomains = GetAllowedDomainsForEngine(constants.EngineName(engineID), threatDetectionData.NetworkPermissions, data.Tools, data.Runtimes)
+		allowedDomains = GetAllowedDomainsForEngine(constants.EngineName(engineID), threatDetectionData.NetworkPermissions, data.Tools, nil)
 	}
 	// Extend the allowlist with any custom API target domains when engine.api-target
 	// is set (e.g. GHE or a custom OpenAI-compatible endpoint).

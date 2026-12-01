@@ -89,14 +89,15 @@ Work.
   or note, low, then unknown), then alert number.
 - **Clusters:** up to five alerts sharing scanner, rule and parent directory form
   one Work, fixed in one pull request that carries the marker
-  `Code scanning cluster: <cluster_key>`. Clusters staged together never share
+  `Code scanning cluster: <cluster_id>`. Clusters staged together never share
   an alert file.
 - **Duplicate guard:** an alert is skipped while any open pull request, from any
   author, changes its file, links its canonical security URL, cites `#N` next
-  to an alert keyword, or carries its cluster marker (`covered` lists them with
-  the blocking pull requests). It is also skipped while queued or claimed Work
-  holds the alert, its cluster or its file. If any pull request's files cannot
-  be listed completely, the step fails instead of planning.
+  to an alert keyword, or carries its cluster marker in the current or legacy
+  form (`covered` lists them with the blocking pull requests). It is also
+  skipped while queued or claimed Work holds the alert, its cluster or its
+  file. If any pull request's files cannot be listed completely, the step fails
+  instead of planning.
 - **Retries:** completed Work blocks only through its open pull request, so a
   closed pull request leaves the alert eligible again as new Work. The queue
   retries cancelled Claims; once those retries run out, the alert's current
