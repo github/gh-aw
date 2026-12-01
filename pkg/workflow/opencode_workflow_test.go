@@ -173,6 +173,7 @@ func TestOpenCodeTaskRoutingCompiler(t *testing.T) {
 type openCodeSelectionCase struct {
 	name, endpoint, wireModel, wantError string
 	effort                               any
+	rosterIncludesLead                   bool
 }
 
 func TestOpenCodeHarnessModelSelectionUnifiedSession(t *testing.T) {
@@ -181,7 +182,7 @@ func TestOpenCodeHarnessModelSelectionUnifiedSession(t *testing.T) {
 	}
 	for _, tc := range []openCodeSelectionCase{
 		{name: "tier selector", wireModel: "claude-sonnet-5.5", effort: "medium"},
-		{name: "routed effort", endpoint: "/chat/completions", wireModel: "claude-sonnet-5.5", effort: "high"},
+		{name: "routed effort", endpoint: "/chat/completions", wireModel: "claude-sonnet-5.5", effort: "high", rosterIncludesLead: true},
 		{name: "routed omission", endpoint: "/chat/completions", wireModel: "claude-haiku-4.5"},
 		{name: "incompatible route", endpoint: "/responses", wireModel: "gpt-6.2-sol", effort: "medium", wantError: "not supported by this engine"},
 	} {
@@ -267,6 +268,10 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 	reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflectData})
 	require.NoError(t, err)
 
+	rosterModels := "fast, helper"
+	if tc.rosterIncludesLead {
+		rosterModels += ", " + tc.wireModel
+	}
 	cmd := exec.Command("node", harnessPath, fakeCLI, "run", "--standalone")
 	cmd.Env = append(os.Environ(),
 		"AWF_REFLECT_ENABLED=1",
@@ -279,7 +284,7 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 		"GH_AW_OPENCODE_TEST_REFLECT="+string(reflectJSON),
 		"GH_AW_MODEL_ROUTING="+routingFlag,
 		"OPENCODE_MODEL="+configuredModel,
-		"GH_AW_OPENCODE_MODELS=fast, helper",
+		"GH_AW_OPENCODE_MODELS="+rosterModels,
 		"GH_AW_LLM_PROVIDER=github",
 		"GITHUB_WORKSPACE="+dir,
 		"GH_AW_ENGINE_CWD="+dir,
@@ -326,6 +331,9 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 	if routed {
 		assert.NotEqual(t, "awf-proxy", leadProvider, "the route must not inherit repository overrides for awf-proxy")
 		assert.Equal(t, map[string]any{tc.wireModel: leadBinding}, leadConfig["models"])
+		if tc.rosterIncludesLead {
+			roster[tc.wireModel] = map[string]any{"name": tc.wireModel}
+		}
 		assert.Equal(t, roster, awfProxy["models"])
 		outcomes := collectUnifiedSessionEventData(t, dir, "opencode", "model_routing.outcome")
 		require.Len(t, outcomes, 1)

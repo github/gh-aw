@@ -190,9 +190,9 @@ engine:
           "awf-proxy": {
             ...providerConfig,
             models: Object.fromEntries(
-              roster.filter(entry => !routingRequired || entry !== model).map(entry => [
+              roster.map(entry => [
                 entry,
-                entry === model && selectedBinding ? selectedBinding : { name: entry },
+                !routingRequired && entry === model && selectedBinding ? selectedBinding : { name: entry },
               ])
             ),
           },
