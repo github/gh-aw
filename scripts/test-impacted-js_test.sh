@@ -37,60 +37,67 @@ assert_log_contains() {
     grep -Fx -- "$1" "$NPM_LOG" > /dev/null || { echo "Missing npm argument: $1" >&2; exit 1; }
 }
 
-assert_full_setup_suite() {
+assert_budgeted_setup_run() {
     assert_log_contains "cwd=$TMP_ROOT/repo/actions/setup/js"
-    assert_log_contains "test:js"
-    assert_log_contains "--no-file-parallelism"
-    if grep -Fqx -- "work_queue_git_transport.test.cjs" "$NPM_LOG"; then
-        echo "Unexpected filename filter in conservative fallback" >&2
-        exit 1
-    fi
+    assert_log_contains "test:js-impacted"
+    assert_log_contains "--max-seconds"
+    assert_log_contains "120"
+    for file in "$@"; do
+        assert_log_contains "actions/setup/js/$file"
+    done
 }
 
 echo changed >> actions/setup/js/work_queue_git_transport.cjs
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run work_queue_git_transport.cjs
 
 reset_fixture
 echo changed >> actions/setup/js/shared.cjs
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run shared.cjs
 
 reset_fixture
 rm actions/setup/js/shared.cjs
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run shared.cjs
 
 reset_fixture
 rm actions/setup/js/example.test.js
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run example.test.js
 
 reset_fixture
 rm actions/setup/js/example.integration.test.cjs
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run example.integration.test.cjs
 
 reset_fixture
 git mv actions/setup/js/work_queue_git_transport.test.cjs actions/setup/js/renamed.test.cjs
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run renamed.test.cjs
 
 reset_fixture
 echo changed > actions/setup/js/new_shared.cjs
 run_target
-assert_full_setup_suite
+assert_budgeted_setup_run new_shared.cjs
 
 reset_fixture
 echo changed >> actions/setup/js/work_queue_git_transport.test.cjs
 echo changed >> actions/setup/js/example.test.js
 run_target
-assert_log_contains "work_queue_git_transport.test.cjs"
-assert_log_contains "example.test.js"
+assert_budgeted_setup_run work_queue_git_transport.test.cjs example.test.js
 if grep -Fqx -- "--passWithNoTests" "$NPM_LOG"; then
     echo "Direct test changes must not silently pass without tests" >&2
     exit 1
 fi
+
+reset_fixture
+echo changed >> actions/setup/js/shared.cjs
+make -s -f "$ROOT/Makefile" -o build-js -o test-workflow-tool-contracts test-impacted-js BASE_REF=HEAD \
+    JS_IMPACTED_TEST_MAX_SECONDS=45 JS_IMPACTED_TEST_CACHE_DIR="$TMP_ROOT/vitest cache" > "$TMP_ROOT/output"
+assert_log_contains "45"
+assert_log_contains "--cache-dir"
+assert_log_contains "$TMP_ROOT/vitest cache"
 
 reset_fixture
 echo changed >> actions/setup/js/example.integration.test.cjs
@@ -175,11 +182,7 @@ run_case() {
         exit 1
     fi
     if grep -q '^setup:' "$TMP_ROOT/calls"; then
-        grep -q '^setup: run test:js -- --no-file-parallelism ' "$TMP_ROOT/calls"
-        if grep -Eq -- '--passWithNoTests|changed\.cjs' "$TMP_ROOT/calls"; then
-            echo "FAIL: $name: source changes must run the full setup suite"
-            exit 1
-        fi
+        grep -qx 'setup: run test:js-impacted -- --max-seconds 120 --min-probability 0.02 -- actions/setup/js/changed.cjs' "$TMP_ROOT/calls"
     fi
     if grep -q '^eslint:' "$TMP_ROOT/calls"; then
         grep -q '^eslint: test$' "$TMP_ROOT/calls"
