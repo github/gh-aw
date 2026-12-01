@@ -37,6 +37,7 @@ MUTATIONS = {
     "artifact-invocation": "ArtifactProvenance",
     "policy-downgrade": "DetectionGate",
     "failure-token-retention": "TokenLifetime",
+    "agent-intent": "DetectionIntentProvenance",
 }
 MUTATION_EFFECTS = {"retained-push-token": "pull-request"}
 MUTATION_SETTINGS = {
@@ -231,6 +232,7 @@ DELTAS = {
     "artifact-invocation": "Runtime mutation: accept another reusable invocation's artifact under the same run.",
     "policy-downgrade": "Compiler mutation: omit required detection without an authorized policy opt-out.",
     "failure-token-retention": "Runtime mutation: omit app-token revocation in the safe-output action post step after job failure.",
+    "agent-intent": "Compiler mutation: stage the detection prompt from the agent artifact instead of the activation artifact.",
 }
 
 

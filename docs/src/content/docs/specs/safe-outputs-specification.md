@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.37.0<br>
+**Version**: 1.38.0<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-11-30<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -8027,6 +8027,32 @@ This section defines required behavior for unusual or boundary conditions.
 
 *Rationale*: This preserves exact-match authorization semantics for standard roles while still permitting custom organization roles that inherit an authorized standard role.
 
+### 10.7 Threat Detection Input Provenance
+
+Threat detection compares agent output against the workflow's intent. The agent job can write to its own artifact, so a detector that reads intent from that artifact can be steered by the output it is meant to judge. The requirements below keep the intent reference outside agent control.
+
+**Requirement TDP1 (Intent Source)**: The detection job MUST take the workflow prompt, prompt template, prompt import tree, `aw_info.json`, and `models.json` only from the activation job's artifact. It MUST extract that artifact into a directory separate from the agent artifact and MUST NOT read these files from the agent artifact, including as a fallback.
+
+**Requirement TDP2 (Evidence Source)**: Structured agent output, patches, bundles, and comment-memory files MUST come from the agent artifact and MUST be presented to the detector as evidence under analysis, not as workflow intent.
+
+**Requirement TDP3 (Deferred Runtime Values)**: When the activation prompt retains `__GH_AW_DEFERRED_*__` placeholders for outputs of jobs that run between activation and the agent, the detection job MUST depend on those producer jobs, read the same job outputs the agent received, and stage each value as a separately labelled untrusted runtime input. Staging MUST reject symlinks and unexpected names. Deferred values MUST NOT be substituted into the intent reference.
+
+**Requirement TDP4 (Fail-Closed Preparation)**: When an activation job exists, preparation MUST fail the detection job if the activation download did not succeed, or if the staged prompt is missing, empty, not a regular file, a symlink, or not byte-identical to the activation prompt. Preparation MUST clear the detection input directory before staging. This failure MUST block safe outputs even in `warn` mode, and MUST NOT be converted into a pass by `continue-on-error`. The identity check also rejects a setup action revision that does not implement this staging contract.
+
+**Requirement TDP5 (Gated Execution)**: Detector execution, verdict publication, and custom detection steps and post-steps that use the default condition MUST require successful preparation. Custom steps with an explicit `if:` keep their own condition so cleanup can still run.
+
+**Requirement TDP6 (Metadata Restoration)**: After the agent artifact is downloaded, the detection job MUST restore `aw_info.json` and `models.json` into the shared runtime directory from the activation artifact in a step that always runs. Existing copies MUST be removed first, and only regular, non-symlink files MAY be copied.
+
+**Requirement TDP7 (Omitted Activation)**: If a compiled workflow has no activation job, the detection job MUST NOT depend on or download an activation artifact, MUST stage no prompt, and MUST run with workflow intent marked unavailable. It MUST NOT fall back to the agent artifact's prompt copy, and preparation MUST fail if any prompt is staged.
+
+**Conformance Tests**:
+
+- `TestDetectionJobSeparatesActivationAndAgentArtifacts`, `TestDetectionJobWithoutActivationJob` (`pkg/workflow/threat_detection_job_test.go`)
+- `TestPrepareDetectionFilesStep*`, `TestCustomThreatDetectionStepsGuardCondition`, `TestThreatDetectionExecutionRequiresPreparedInputs` (`pkg/workflow/threat_detection_steps_test.go`)
+- `actions/setup/sh/prepare_threat_detection_files_test.sh`
+
+The bounded [`CompiledWorkflow.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/CompiledWorkflow.tla) model checks the `DetectionIntentProvenance` invariant, with an `agent-intent` synthetic negative control in which detection reads intent from the agent artifact. It does not prove refinement of the compiled steps.
+
 ---
 
 ## 11. Cache Memory Integrity
@@ -8651,6 +8677,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 - **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
 
+**Version 1.38.0** (2026-11-30):
+
+- **Added**: §10.7 Threat Detection Input Provenance (TDP1-TDP7): detection intent comes only from the activation artifact, deferred runtime values are staged as untrusted inputs, preparation fails closed on a staging-contract mismatch, custom detection steps are gated on preparation, metadata is restored from activation, and an omitted activation job leaves intent unavailable rather than falling back to the agent's copy.
+
 **Version 1.37.0** (2026-11-30):
 
 - **Specified**: Steering completion summaries use only successfully applied, non-staged manifest items, exclude security advisories, preserve the direct pull-request fallback, deduplicate by canonical URL or stable resource identity, and split oversized summaries without closing the issue after a failed publication.
@@ -9081,6 +9111,7 @@ This section maps normative specification requirements (§3–§11) to implement
 | §8.3 MCE5 Constraint Configuration Consistency | Shared safe-outputs config passed into handler creation for consistent limits | `actions/setup/js/safe_outputs_mcp_server.cjs` (`bootstrapSafeOutputsServer`, `createHandlers(server, appendSafeOutput, safeOutputsConfig)`), `actions/setup/js/safe_outputs_handlers.cjs` (`getSafeOutputsToolConfig`) |
 | §9 Content Integrity Mechanisms | Content sanitization pipeline | `actions/setup/js/safe_output_validator.cjs`, `actions/setup/js/safe_output_type_validator.cjs` |
 | §10 Execution Guarantees | Idempotency, staged mode enforcement | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_output_action_handler.cjs` |
+| §10.7 Threat Detection Input Provenance | TDP1–TDP7 activation-sourced intent, deferred-value staging, fail-closed preparation, gated custom steps, omitted activation | `pkg/workflow/threat_detection_job.go`, `pkg/workflow/threat_detection_steps.go`, `actions/setup/sh/prepare_threat_detection_files.sh`, `actions/setup/js/threat_artifacts.cjs` |
 | §11 Cache Memory Integrity | Cache key format, integrity branches, git-backed branching | `pkg/workflow/compiler_safe_outputs.go`, `actions/setup/js/safe_outputs_bootstrap.cjs` |
 
 Sync procedure:
