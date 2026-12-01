@@ -9,7 +9,7 @@ The `checkout:` frontmatter field controls how `actions/checkout` runs in the ag
 
 By default, the agent checks out the workflow's repository with a shallow fetch (`fetch-depth: 1`). On `pull_request` events it also checks out the PR's selected commit (see [PR Revision Binding](#pr-revision-binding)). On `pull_request_target` events, automatic PR checkout is **disabled by default**, and `pull-request-floating-head` does not enable it. Most workflows need no `checkout:` configuration.
 
-Activation separately checks out workflow configuration to load runtime imports and skills. When a base configuration restore or Copilot SDK agent staging needs a snapshot, it uses a full, shallow checkout so symlink targets anywhere in the repository are available; otherwise it uses a sparse checkout. Sparse checkout includes in-repository symlink targets found at compile time, which may differ from the runtime ref. On `pull_request`, `pull_request_review`, and `pull_request_review_comment` events, this checkout uses the PR **base SHA**. On other events it uses the normal activation ref. `checkout:` options do not override this activation checkout. For reusable `workflow_call` workflows, it uses the resolved callee SHA when no PR event is active, and skips cross-repository checkout if authentication may fall back to the caller's `GITHUB_TOKEN`.
+Activation separately checks out workflow configuration to load runtime imports and skills. When a base configuration restore or Copilot SDK agent staging needs a snapshot, it uses a full, shallow checkout so symlink targets anywhere in the repository are available; otherwise it uses a sparse checkout. Sparse checkout includes in-repository symlink targets found at compile time, which may differ from the runtime ref. On `pull_request`, `pull_request_review`, and `pull_request_review_comment` events, this checkout uses the PR **base SHA**, unless `on.activation-context: current` is set (see [Activation Context](#activation-context)). On other events it uses the normal activation ref. `checkout:` options do not override this activation checkout. For reusable `workflow_call` workflows, it uses the resolved callee SHA when no PR event is active, and skips cross-repository checkout if authentication may fall back to the caller's `GITHUB_TOKEN`.
 
 Use `checkout:` to check out additional branches or repositories, or set `checkout: false` for workflows that access code only through GitHub tools.
 
@@ -49,6 +49,27 @@ steps:
 `data-only` is an author acknowledgement. It does not enforce isolation, prove the ref is trusted, or change checkout behavior, credentials, permissions, or other diagnostics. The compiler does not infer data-only use from `working-directory`, because commands can run code outside that directory. Host tooling must not execute scripts, hooks, plugins, or configuration from the data checkout, including through validators or package managers. Use non-overlapping checkout paths.
 
 The option defaults to `false` and accepts only literal booleans. If imports or repeated entries target the same checkout, every merged request must set `data-only: true`.
+
+## Activation Context
+
+`on.activation-context` selects the commit the activation checkout uses on `pull_request`, `pull_request_review`, and `pull_request_review_comment` events. Other events are unaffected.
+
+| Value | Activation checkout |
+|---|---|
+| `base` (default) | The PR base SHA. The PR author cannot change the prompt, runtime imports, skills, or agent configuration used to process their own PR. |
+| `current` | The run's own commit, which is the PR merge commit, the same commit GitHub Actions loads the workflow file from. |
+
+Use `current` when the PR introduces the workflow or its configuration, for example a workflow added in a stacked PR whose base branch does not contain it yet. With `base`, activation fails with `ENOENT` because the workflow file is missing at the base SHA.
+
+```yaml wrap
+on:
+  pull_request:
+    types: [opened, synchronize]
+  activation-context: current
+```
+
+> [!WARNING]
+> With `current`, the PR author controls the agent's instructions: the workflow prompt, runtime imports, skills, and agent files. The configuration snapshot saved for the agent job's restore also comes from the PR, so it no longer replaces PR changes to agent configuration. Only use `current` when everyone who can open PRs that trigger the workflow is trusted to control those instructions.
 
 ## PR Revision Binding
 
