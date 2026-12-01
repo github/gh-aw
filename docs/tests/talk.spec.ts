@@ -772,7 +772,9 @@ test("keeps the recorded voice track in sync with slides.md and voice.json", () 
   const voice = scope.CracktroVoice!;
   // stale entries mean captions or voice.json changed: node .github/skills/cracktro-voice/voice.mjs build
   const config = JSON.parse(readFileSync(new URL("../../.github/skills/cracktro-voice/voice.json", import.meta.url), "utf8"));
-  expect(voice.config).toBe(createHash("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 12));
+  // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
+  const refs = config.personas.map((p: { ref: string }) => createHash("sha256").update(readFileSync(new URL(`../../.github/skills/cracktro-voice/${p.ref}`, import.meta.url))).digest("hex"));
+  expect(voice.config).toBe(createHash("sha256").update(JSON.stringify([config, refs])).digest("hex").slice(0, 12));
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
   expect(files).toEqual(["index.js", ...SLIDES.map(slide => `${slide.id}.webm`)].sort());
