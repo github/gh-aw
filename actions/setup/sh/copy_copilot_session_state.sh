@@ -82,14 +82,19 @@ if [ -n "$SESSION_ID" ]; then
 else
   files_dir="$SOURCE_DIR"
 fi
+not_redactable=0
 while IFS= read -r -d '' file; do
   if ! is_redactable_file "$file"; then
+    not_redactable=$((not_redactable + 1))
+    safe_copy_debug "skipped non-redactable file" "$file"
     continue
   fi
   relative_path="${file#"$SOURCE_DIR"/}"
   if ! safe_copy_file "$file" "$LOGS_DIR/$relative_path"; then
+    safe_copy_summary "Copilot session state"
     echo "::error::Aborting Copilot session state copy"
     exit 1
   fi
 done < <(find -P "$files_dir" -type f -print0)
+safe_copy_summary "Copilot session state ($not_redactable non-redactable file(s) not copied)"
 echo "Session state directory copied successfully"

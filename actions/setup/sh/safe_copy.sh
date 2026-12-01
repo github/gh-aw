@@ -9,7 +9,9 @@ set -euo pipefail
 #   safe_copy.sh tree [--no-clobber] [--exclude RELATIVE_PATH]... SOURCE_DIR DESTINATION_DIR
 #
 # Exits 0 when the copy succeeded or there was nothing safe to copy, and 1
-# when a destination was refused. See safe_copy_lib.sh for the rules.
+# when a destination was refused. Tree copies print a one-line summary of
+# copied, skipped and refused entries. See safe_copy_lib.sh for the rules and
+# the privacy-preserving log format.
 
 SCRIPT_DIR="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=actions/setup/sh/safe_copy_lib.sh
@@ -40,8 +42,13 @@ while [ "$#" -gt 0 ]; do
 done
 [ "$#" -eq 2 ] || usage
 
+status=0
 case "$mode" in
-  file) safe_copy_file "$1" "$2" "$no_clobber" ;;
-  tree) safe_copy_tree "$1" "$2" "$no_clobber" ;;
+  file) safe_copy_file "$1" "$2" "$no_clobber" || status=$? ;;
+  tree)
+    safe_copy_tree "$1" "$2" "$no_clobber" || status=$?
+    safe_copy_summary "safe_copy tree $(safe_copy_display "${1%/}") -> $(safe_copy_display "${2%/}")"
+    ;;
   *) usage ;;
 esac
+exit "$status"

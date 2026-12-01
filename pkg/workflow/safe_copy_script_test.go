@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -61,7 +62,8 @@ func TestSafeCopyFileRefusesSymlinkedDestinations(t *testing.T) {
 
 		output, code := execSafeCopyScript(t, root, "file", source, filepath.Join(logs, "payload.json"))
 		assert.Equal(t, 1, code, "should refuse a symlinked destination: %s", output)
-		assert.Contains(t, output, "Refusing to replace a symlinked or non-regular destination")
+		assert.Contains(t, output, "Refusing to replace a symlinked or non-regular destination [symlinked-destination]: ${RUNNER_TEMP}/logs/payload.json")
+		assert.NotContains(t, output, root, "logs should not reveal host paths")
 		assertCanaryUnchanged(t, canary)
 	})
 
@@ -71,7 +73,7 @@ func TestSafeCopyFileRefusesSymlinkedDestinations(t *testing.T) {
 
 		output, code := execSafeCopyScript(t, root, "file", source, filepath.Join(root, "logs", "redact_secrets.cjs"))
 		assert.Equal(t, 1, code, "should refuse a symlinked parent: %s", output)
-		assert.Contains(t, output, "Refusing to use a path with a symlinked component")
+		assert.Contains(t, output, "Refusing to use a path with a symlinked component [symlinked-parent]: ${RUNNER_TEMP}/logs")
 		assertCanaryUnchanged(t, canary)
 	})
 }
@@ -133,4 +135,28 @@ func TestSafeCopyTree(t *testing.T) {
 	assertSessionStateFile(t, destination, "existing.txt", "host copy")
 	_, err := os.Lstat(filepath.Join(destination, "nested", "link.cjs"))
 	assert.True(t, os.IsNotExist(err), "source symlinks should not be copied")
+}
+
+func TestSafeCopyTreeLogsArePrivacyPreserving(t *testing.T) {
+	root, _, _ := newSafeCopyFixture(t)
+	source := filepath.Join(root, "agent")
+	writeSessionStateFile(t, source, "evil\n::error::injected%0A.json", "secret contents")
+	require.NoError(t, os.Symlink(filepath.Join(root, "actions"), filepath.Join(source, "link")))
+	t.Setenv("RUNNER_DEBUG", "1")
+
+	output, code := execSafeCopyScript(t, root, "tree", source, filepath.Join(root, "dest"))
+	require.Equal(t, 0, code, "tree copy should succeed: %s", output)
+	assert.Contains(t, output, "safe_copy tree ${RUNNER_TEMP}/agent -> ${RUNNER_TEMP}/dest: copied 2 file(s); skipped 1 symlink(s), 0 special file(s), 0 existing, 0 excluded; refused 0")
+	assert.Contains(t, output, "::debug::safe_copy copied: ${RUNNER_TEMP}/dest/evil?::error::injected%250A.json")
+	assert.Contains(t, output, "::debug::safe_copy skipped symlink: ${RUNNER_TEMP}/agent/link")
+	assert.NotContains(t, output, "secret contents", "logs must not include file contents")
+	assert.NotContains(t, output, root, "logs should not reveal host paths")
+	for line := range strings.SplitSeq(output, "\n") {
+		assert.False(t, strings.HasPrefix(line, "::error::"), "file names must not inject workflow commands: %q", line)
+	}
+
+	t.Setenv("RUNNER_DEBUG", "")
+	output, code = execSafeCopyScript(t, root, "tree", source, filepath.Join(root, "dest2"))
+	require.Equal(t, 0, code, "tree copy should succeed: %s", output)
+	assert.NotContains(t, output, "::debug::", "per-entry diagnostics should require RUNNER_DEBUG")
 }

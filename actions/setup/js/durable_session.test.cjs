@@ -188,7 +188,10 @@ describe("Copilot native session collection", () => {
     fs.mkdirSync(state, { recursive: true });
     fs.writeFileSync(path.join(state, "capture-offset.json"), JSON.stringify({ id, bytes: 5, runId: "100", runAttempt: "1" }));
 
-    expect(() => trimCopilotLogs({ env: { GH_AW_TMP_DIR: directory, GH_AW_DURABLE_SESSION_DIR: state, GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1" } })).toThrow(/symlinks/);
+    const trim = () => trimCopilotLogs({ env: { GH_AW_TMP_DIR: directory, GH_AW_DURABLE_SESSION_DIR: state, GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1" } });
+    const link = `sandbox/agent/logs/copilot-session-state/${id}${kind === "leaf" ? "/events.jsonl" : ""}`;
+    expect(trim).toThrow(`(symlink at ${link})`);
+    expect(trim).not.toThrow(directory);
     expect(fs.readFileSync(trustedFile, "utf8")).toBe("module.exports = { main() {} };\n");
   });
 
@@ -213,7 +216,12 @@ describe("Copilot native session collection", () => {
     const state = path.join(directory, "state");
     fs.mkdirSync(state);
     fs.copyFileSync(path.join(outside, "capture-offset.json"), path.join(state, "capture-offset.json"));
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     captureCopilotSessions({ env: { ...env, GH_AW_DURABLE_SESSION_DIR: state }, home: path.join(directory, "home") });
+    const logged = write.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expect(logged).toContain("Skipping symlinked Copilot session entry: linked.jsonl");
+    expect(logged).toContain("Captured 1 Copilot session file(s); skipped 1 symlinked or non-regular entry");
+    expect(logged).not.toContain(directory);
     expect(fs.readFileSync(path.join(state, "session-state", id, "events.jsonl"), "utf8")).toBe("current events");
     expect(fs.existsSync(path.join(state, "session-state", id, "linked.jsonl"))).toBe(false);
     expect(fs.lstatSync(path.join(state, "session-state", id, "linked.jsonl"), { throwIfNoEntry: false })).toBeUndefined();

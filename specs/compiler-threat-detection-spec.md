@@ -461,6 +461,13 @@ The read-only mount restricts only the agent, not a host step that writes throug
    - detection firewall logs and audit files;
    - detection harness retry state;
    - Gemini client error reports.
+8. **Privacy-preserving diagnostics**: Copy diagnostics MUST let operators see what was refused or skipped without leaking host data:
+   - every refusal MUST be an error annotation with a stable reason code (for example `symlinked-destination` or `symlinked-parent`);
+   - tree copies MUST report counts of copied, skipped, and refused entries;
+   - per-entry decisions MUST be debug-only (`RUNNER_DEBUG=1`);
+   - paths MUST be shown relative to `${RUNNER_TEMP}`, `${TMPDIR}`, `~`, or the copy root;
+   - control characters MUST be replaced so agent-chosen names cannot inject workflow commands;
+   - logs MUST NOT include file contents or symlink targets.
 
 **Residual risks.**
 
@@ -1056,15 +1063,16 @@ This is an existing-behavior mapping. The writer's `contents: write` is a delibe
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
-| Shared no-follow copy helper | `actions/setup/sh/safe_copy_lib.sh`, CLI `actions/setup/sh/safe_copy.sh` (`file` and `tree`, `--no-clobber`, `--exclude`) | `pkg/workflow/safe_copy_script_test.go`: `TestSafeCopyFileRefusesSymlinkedDestinations` (leaf and parent links, target unchanged), `TestSafeCopyFileCopiesThroughSymlinkedTrustedRoot`, `TestSafeCopyFileSkipsUnsafeOrMissingSources`, `TestSafeCopyTree` |
+| Shared no-follow copy helper | `actions/setup/sh/safe_copy_lib.sh`, CLI `actions/setup/sh/safe_copy.sh` (`file` and `tree`, `--no-clobber`, `--exclude`) | `pkg/workflow/safe_copy_script_test.go`: `TestSafeCopyFileRefusesSymlinkedDestinations` (leaf and parent links, target unchanged), `TestSafeCopyFileCopiesThroughSymlinkedTrustedRoot`, `TestSafeCopyFileSkipsUnsafeOrMissingSources`, `TestSafeCopyTree`, `TestSafeCopyTreeLogsArePrivacyPreserving` (reason codes, placeholders, no injection or contents) |
 | Copilot session state copy | `actions/setup/sh/copy_copilot_session_state.sh` | `pkg/workflow/copilot_session_copy_test.go`: `TestCopilotSessionCopyScriptRejectsDestinationSymlinks`, `TestCopilotSessionCopyScriptReplacesRegularDestinationFile` |
 | ARC DinD consolidation excludes `actions` with no-clobber | `pkg/workflow/arc_dind_artifact_consolidation.go` | `TestAgentOutputFallbackArtifactArcDind` in `pkg/workflow/compiler_artifacts_test.go` |
 | Safe-outputs and work-queue finish copies | `pkg/workflow/compiler_yaml_step_lifecycle.go` | `TestWasmGolden_CompileFixtures` golden lock output |
 | Detection firewall logs, audit, and harness retry | `pkg/workflow/threat_detection_steps.go` | `TestBuildCopyDetectionFirewallLogsStep` in `pkg/workflow/threat_detection_firewall_test.go` |
 | Gemini client error reports | `pkg/workflow/gemini_engine.go` | `TestGeminiEngine` in `pkg/workflow/gemini_engine_test.go` |
-| Durable Copilot session capture and trim | `actions/setup/js/durable_session.cjs`: `hasSymlinkBelow`, `trustedRoot`, `copyRegularTree` | `actions/setup/js/durable_session.test.cjs`: planted leaf/parent links during trim, symlinked durable directory, skipped source links |
+| Durable Copilot session capture and trim | `actions/setup/js/durable_session.cjs`: `findSymlinkBelow`, `trustedRoot`, `copyRegularTree`, `displayPath` | `actions/setup/js/durable_session.test.cjs`: planted leaf/parent links during trim (relative link location in the error), symlinked durable directory, skipped source links (summary without host paths) |
+| Bounded formal model | [`specs/workflow-security/HostArtifactCopy.tla`](workflow-security/HostArtifactCopy.tla): planted leaf, parent, and source links; fail-closed refusal; `actions`-excluding consolidation; trusted module load; diagnostics | `specs/workflow-security/check.py` `check_host_artifact_copy`: exhaustive secure baseline, nine single-guard negative controls that each violate exactly their named invariant, and four reachability witnesses |
 
-These are local filesystem regressions with fake targets. They do not prove AWF mount layout, runner `HOME` sharing, or the behavior of any particular model.
+These are local filesystem regressions with fake targets and a bounded abstract model. They do not prove AWF mount layout, runner `HOME` sharing, that the implementation refines the model, or the behavior of any particular model.
 
 ## 8. Compliance Testing
 

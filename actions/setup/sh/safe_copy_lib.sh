@@ -16,20 +16,82 @@
 #   * Sources must be regular files; symlinked sources are skipped.
 #   * Destinations must be absent or regular files. Data is written to a new
 #     staging file created with O_EXCL and then renamed over the destination.
+#
+# Diagnostics never include file contents or symlink targets. Paths are shown
+# relative to ${RUNNER_TEMP}, ${TMPDIR} or ~ so host layouts stay out of logs,
+# and agent-chosen names are stripped of control characters so they cannot
+# inject workflow commands. Refusals are errors with a reason code, per-entry
+# decisions are ::debug:: lines (only when RUNNER_DEBUG=1), and callers report
+# the counters below with safe_copy_summary.
+
+SAFE_COPY_COPIED=0
+SAFE_COPY_SKIPPED_LINKS=0
+SAFE_COPY_SKIPPED_SPECIAL=0
+SAFE_COPY_SKIPPED_EXISTING=0
+SAFE_COPY_SKIPPED_EXCLUDED=0
+SAFE_COPY_REFUSED=0
+
+# Prints PATH in a form that is safe and privacy preserving to log.
+safe_copy_display() {
+  local value="$1" root best_root="" best_label="" index
+  local -a roots=("${RUNNER_TEMP:-}" "${TMPDIR:-}" "${HOME:-}")
+  local -a labels=("\${RUNNER_TEMP}" "\${TMPDIR}" "~")
+
+  case "$value" in
+    *[!A-Za-z0-9._/~+@=,:\ -]*)
+      value="$(printf '%s' "$value" | LC_ALL=C tr '\000-\037\177' '?' | sed 's/%/%25/g')"
+      ;;
+  esac
+  for index in 0 1 2; do
+    root="${roots[$index]%/}"
+    [ -n "$root" ] || continue
+    case "$value/" in
+      "$root"/*)
+        if [ "${#root}" -gt "${#best_root}" ]; then
+          best_root="$root"
+          best_label="${labels[$index]}"
+        fi
+        ;;
+    esac
+  done
+  if [ -n "$best_root" ]; then
+    value="$best_label${value#"$best_root"}"
+  fi
+  if [ "${#value}" -gt 256 ]; then
+    value="${value:0:253}..."
+  fi
+  printf '%s' "$value"
+}
+
+safe_copy_debug() {
+  [ "${RUNNER_DEBUG:-}" = "1" ] || return 0
+  echo "::debug::safe_copy $1: $(safe_copy_display "$2")"
+}
+
+# Reports a refused path. REASON is a stable code for log searches.
+safe_copy_refuse() {
+  SAFE_COPY_REFUSED=$((SAFE_COPY_REFUSED + 1))
+  echo "::error::$2 [$1]: $(safe_copy_display "$3")"
+}
+
+safe_copy_summary() {
+  echo "$1: copied $SAFE_COPY_COPIED file(s); skipped $SAFE_COPY_SKIPPED_LINKS symlink(s), $SAFE_COPY_SKIPPED_SPECIAL special file(s), $SAFE_COPY_SKIPPED_EXISTING existing, $SAFE_COPY_SKIPPED_EXCLUDED excluded; refused $SAFE_COPY_REFUSED"
+}
 
 safe_copy_trusted_roots() {
   printf '%s\n' /tmp "${RUNNER_TEMP:-}" "${HOME:-}" "${TMPDIR:-}"
 }
 
-# Sets SAFE_COPY_BASE to the resolved trusted root of an absolute path and
-# SAFE_COPY_REST to the remainder that must be checked component by component.
+# Sets SAFE_COPY_BASE to the resolved trusted root of an absolute path,
+# SAFE_COPY_ROOT to that root as configured (for display) and SAFE_COPY_REST
+# to the remainder that must be checked component by component.
 safe_copy_split() {
   local path="$1" root best=""
 
   case "$path" in
     /*) ;;
     *)
-      echo "::error::Refusing to use a relative path: $path"
+      safe_copy_refuse relative-path "Refusing to use a relative path" "$path"
       return 1
       ;;
   esac
@@ -48,13 +110,14 @@ safe_copy_split() {
     esac
   done < <(safe_copy_trusted_roots)
 
+  SAFE_COPY_ROOT="$best"
   if [ -z "$best" ]; then
     SAFE_COPY_BASE=""
     SAFE_COPY_REST="${path#/}"
     return 0
   fi
   if ! SAFE_COPY_BASE="$(cd -P -- "$best" 2>/dev/null && pwd -P)"; then
-    echo "::error::Trusted root is not a directory: $best"
+    safe_copy_refuse invalid-root "Trusted root is not a directory" "$best"
     return 1
   fi
   SAFE_COPY_BASE="${SAFE_COPY_BASE%/}"
@@ -98,24 +161,26 @@ safe_copy_has_no_symlinks() {
 # Creates DIRECTORY one component at a time, failing closed on any symlinked
 # or non-directory component.
 safe_copy_ensure_directory() {
-  local path="$1" current component
+  local path="$1" current shown component
   safe_copy_split "$path" || return 1
   if ! safe_copy_components; then
-    echo "::error::Refusing to use a path with a parent directory component: $path"
+    safe_copy_refuse parent-reference "Refusing to use a path with a parent directory component" "$path"
     return 1
   fi
   current="$SAFE_COPY_BASE"
+  shown="$SAFE_COPY_ROOT"
   for component in ${SAFE_COPY_COMPONENTS[@]+"${SAFE_COPY_COMPONENTS[@]}"}; do
     current="$current/$component"
+    shown="$shown/$component"
     if [ ! -e "$current" ] && [ ! -L "$current" ]; then
       mkdir -- "$current" 2>/dev/null || true
     fi
     if [ -L "$current" ]; then
-      echo "::error::Refusing to use a path with a symlinked component: $current"
+      safe_copy_refuse symlinked-parent "Refusing to use a path with a symlinked component" "$shown"
       return 1
     fi
     if [ ! -d "$current" ]; then
-      echo "::error::Path component is not a directory: $current"
+      safe_copy_refuse non-directory-parent "Path component is not a directory" "$shown"
       return 1
     fi
   done
@@ -131,7 +196,6 @@ safe_copy_create_staging() {
       return 0
     fi
   done
-  echo "::error::Failed to create a staging file in $directory" >&2
   return 1
 }
 
@@ -140,12 +204,20 @@ safe_copy_create_staging() {
 # existing destination entry is left untouched.
 safe_copy_file() {
   local source="$1" destination="$2" no_clobber="${3:-}" directory name staging
+  local -a mv_flags
 
   if [ ! -e "$source" ] && [ ! -L "$source" ]; then
+    safe_copy_debug "missing source" "$source"
     return 0
   fi
-  if ! safe_copy_has_no_symlinks "$source" || [ ! -f "$source" ]; then
-    echo "::warning::Skipping symlinked or non-regular source file: $source"
+  if ! safe_copy_has_no_symlinks "$source"; then
+    SAFE_COPY_SKIPPED_LINKS=$((SAFE_COPY_SKIPPED_LINKS + 1))
+    echo "::warning::Skipping symlinked source file [symlinked-source]: $(safe_copy_display "$source")"
+    return 0
+  fi
+  if [ ! -f "$source" ]; then
+    SAFE_COPY_SKIPPED_SPECIAL=$((SAFE_COPY_SKIPPED_SPECIAL + 1))
+    echo "::warning::Skipping non-regular source file [non-regular-source]: $(safe_copy_display "$source")"
     return 0
   fi
 
@@ -153,7 +225,7 @@ safe_copy_file() {
   name="${destination##*/}"
   case "$name" in
     "" | . | ..)
-      echo "::error::Refusing to copy to an invalid destination: $destination"
+      safe_copy_refuse invalid-destination "Refusing to copy to an invalid destination" "$destination"
       return 1
       ;;
   esac
@@ -163,35 +235,41 @@ safe_copy_file() {
   safe_copy_ensure_directory "$directory" || return 1
 
   if [ -n "$no_clobber" ] && { [ -e "$destination" ] || [ -L "$destination" ]; }; then
+    SAFE_COPY_SKIPPED_EXISTING=$((SAFE_COPY_SKIPPED_EXISTING + 1))
+    safe_copy_debug "kept existing" "$destination"
     return 0
   fi
   if [ -L "$destination" ] || { [ -e "$destination" ] && [ ! -f "$destination" ]; }; then
-    echo "::error::Refusing to replace a symlinked or non-regular destination: $destination"
+    safe_copy_refuse symlinked-destination "Refusing to replace a symlinked or non-regular destination" "$destination"
     return 1
   fi
 
-  staging="$(safe_copy_create_staging "$directory")" || return 1
+  if ! staging="$(safe_copy_create_staging "$directory")"; then
+    safe_copy_refuse staging-failed "Failed to create a staging file for" "$destination"
+    return 1
+  fi
   if ! cat -- "$source" >>"$staging"; then
     rm -f -- "$staging"
-    echo "::error::Failed to copy $source"
+    safe_copy_refuse read-failed "Failed to read source file" "$source"
     return 1
   fi
   if [ -L "$destination" ] || { [ -e "$destination" ] && [ ! -f "$destination" ]; }; then
     rm -f -- "$staging"
-    echo "::error::Refusing to replace a symlinked or non-regular destination: $destination"
+    safe_copy_refuse symlinked-destination "Refusing to replace a symlinked or non-regular destination" "$destination"
     return 1
   fi
+  # GNU mv -T never moves into a directory that appeared at the destination.
+  mv_flags=(-f)
   if mv --version >/dev/null 2>&1; then
-    mv -f -T -- "$staging" "$destination" || {
-      rm -f -- "$staging"
-      return 1
-    }
-  else
-    mv -f -- "$staging" "$destination" || {
-      rm -f -- "$staging"
-      return 1
-    }
+    mv_flags+=(-T)
   fi
+  if ! mv "${mv_flags[@]}" -- "$staging" "$destination"; then
+    rm -f -- "$staging"
+    safe_copy_refuse rename-failed "Failed to move the staged copy into place" "$destination"
+    return 1
+  fi
+  SAFE_COPY_COPIED=$((SAFE_COPY_COPIED + 1))
+  safe_copy_debug copied "$destination"
 }
 
 # Relative paths (and their subtrees) that safe_copy_tree never copies.
@@ -217,7 +295,7 @@ safe_copy_tree() {
     return 0
   fi
   if ! safe_copy_has_no_symlinks "$source" || [ ! -d "$source" ]; then
-    echo "::warning::Skipping symlinked or non-directory source: $source"
+    echo "::warning::Skipping symlinked or non-directory source [unsafe-source]: $(safe_copy_display "$source")"
     return 0
   fi
   safe_copy_ensure_directory "$destination" || return 1
@@ -225,18 +303,23 @@ safe_copy_tree() {
   while IFS= read -r -d '' entry; do
     relative="${entry#"$source"/}"
     if safe_copy_is_excluded "$relative"; then
-      continue
+      SAFE_COPY_SKIPPED_EXCLUDED=$((SAFE_COPY_SKIPPED_EXCLUDED + 1))
+      safe_copy_debug excluded "$entry"
     elif [ -L "$entry" ]; then
-      echo "Skipping symlink: $entry"
+      SAFE_COPY_SKIPPED_LINKS=$((SAFE_COPY_SKIPPED_LINKS + 1))
+      safe_copy_debug "skipped symlink" "$entry"
     elif [ -d "$entry" ]; then
       if [ -n "$no_clobber" ] && [ -e "$destination/$relative" ] && [ ! -L "$destination/$relative" ] && [ ! -d "$destination/$relative" ]; then
+        SAFE_COPY_SKIPPED_EXISTING=$((SAFE_COPY_SKIPPED_EXISTING + 1))
+        safe_copy_debug "kept existing" "$destination/$relative"
         continue
       fi
       safe_copy_ensure_directory "$destination/$relative" || status=1
     elif [ -f "$entry" ]; then
       safe_copy_file "$entry" "$destination/$relative" "$no_clobber" || status=1
     else
-      echo "Skipping non-regular file: $entry"
+      SAFE_COPY_SKIPPED_SPECIAL=$((SAFE_COPY_SKIPPED_SPECIAL + 1))
+      safe_copy_debug "skipped special file" "$entry"
     fi
   done < <(find -P "$source" -mindepth 1 -print0)
   return "$status"
