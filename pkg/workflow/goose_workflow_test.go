@@ -233,7 +233,13 @@ func setupGooseHarness(t *testing.T, dir, mcpConfig string, reflectResult map[st
 	require.NoError(t, os.WriteFile(harness, []byte(def.Behaviors.HarnessScript), 0o600))
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	require.NoError(t, os.Symlink(filepath.Join(actionsDir, "awf_model_routing.cjs"), filepath.Join(dir, "awf_model_routing.cjs")))
+	routingPath, err := json.Marshal(filepath.Join(actionsDir, "awf_model_routing.cjs"))
+	require.NoError(t, err)
+	routingSource := `const routing = require(` + string(routingPath) + `);
+exports.selectDeclarativeModelFromAWF = options => routing.selectDeclarativeModelFromAWF({
+  ...options, reflectUrl: process.env.TEST_AWF_REFLECT_URL,
+});`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_model_routing.cjs"), []byte(routingSource), 0o600))
 	reflectPath, err := json.Marshal(filepath.Join(actionsDir, "awf_reflect.cjs"))
 	require.NoError(t, err)
 	reflectJSON, err := json.Marshal(reflectResult)
@@ -461,13 +467,14 @@ func TestGooseHarnessTierSelector(t *testing.T) {
 		run, _, outputPath := setupGooseHarness(t, dir, `{"mcpServers":{}}`, map[string]any{
 			"ok": true,
 			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 				"endpoints": []any{
 					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://test-proxy:10002/models"},
 				},
 			},
 		})
 		output, err := run(
+			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 			"GOOSE_MODEL=copilot/auto",
 			"GOOSE_THINKING_EFFORT=high",
 			"CLAUDE_THINKING_TYPE=adaptive",
@@ -576,13 +583,13 @@ func TestGooseHarnessTierSelector(t *testing.T) {
 				run, _, outputPath := setupGooseHarness(t, dir, `{"mcpServers":{}}`, map[string]any{
 					"ok": true,
 					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"},
+						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
 						"endpoints": []any{
 							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://test-proxy:10002/models"},
 						},
 					},
 				})
-				output, err := run("GOOSE_MODEL=" + tc.model)
+				output, err := run("GOOSE_MODEL="+tc.model, "TEST_AWF_REFLECT_URL="+srv.URL+"/reflect")
 				require.Error(t, err, "expected failure for %s", tc.name)
 				assert.NotEmpty(t, string(output))
 				_, statErr := os.Stat(outputPath)
@@ -651,13 +658,13 @@ func TestGooseHarnessTierSelector(t *testing.T) {
 					},
 				}
 				if tc.hasSelector {
-					reflectData["model_selector"] = map[string]any{"endpoint": srv.URL + "/select-model", "method": "POST"}
+					reflectData["model_selector"] = map[string]any{"endpoint": "/select-model", "method": "POST"}
 				}
 				run, _, outputPath := setupGooseHarness(t, dir, `{"mcpServers":{}}`, map[string]any{
 					"ok":          true,
 					"reflectData": reflectData,
 				})
-				output, err := run(append([]string{"GH_AW_LLM_PROVIDER=" + tc.provider, "GOOSE_MODEL=" + tc.model}, tc.extraEnv...)...)
+				output, err := run(append([]string{"GH_AW_LLM_PROVIDER=" + tc.provider, "GOOSE_MODEL=" + tc.model, "TEST_AWF_REFLECT_URL=" + srv.URL + "/reflect"}, tc.extraEnv...)...)
 				require.NoError(t, err, "%s", output)
 				content, err := os.ReadFile(outputPath)
 				require.NoError(t, err)
