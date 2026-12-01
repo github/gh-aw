@@ -497,15 +497,18 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 	}
 
 	t.Run("binds selected /chat/completions endpoint even for Responses-capable model ID and records aw_session.jsonl", func(t *testing.T) {
-		var receivedReq map[string]any
-		var receivedMethod, receivedPath string
-		var decodeErr error
+		type selectorRequest struct {
+			method, path string
+			body         map[string]any
+			decodeErr    error
+		}
+		var received atomic.Pointer[selectorRequest]
 		var callCount atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			callCount.Add(1)
-			receivedMethod = r.Method
-			receivedPath = r.URL.Path
-			decodeErr = json.NewDecoder(r.Body).Decode(&receivedReq)
+			request := selectorRequest{method: r.Method, path: r.URL.Path}
+			request.decodeErr = json.NewDecoder(r.Body).Decode(&request.body)
+			received.Store(&request)
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status":           "selected",
@@ -540,13 +543,15 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
 		require.Equal(t, int32(1), callCount.Load())
-		require.Equal(t, http.MethodPost, receivedMethod)
-		require.Equal(t, "/select-model", receivedPath)
-		require.NoError(t, decodeErr)
-		assert.Equal(t, "copilot", receivedReq["provider"])
-		assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
-		assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, receivedReq["supported_efforts"])
-		assert.Equal(t, "high", receivedReq["effort_override"])
+		request := received.Load()
+		require.NotNil(t, request)
+		require.Equal(t, http.MethodPost, request.method)
+		require.Equal(t, "/select-model", request.path)
+		require.NoError(t, request.decodeErr)
+		assert.Equal(t, "copilot", request.body["provider"])
+		assert.Equal(t, []any{"/chat/completions"}, request.body["endpoints"])
+		assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, request.body["supported_efforts"])
+		assert.Equal(t, "high", request.body["effort_override"])
 
 		captured := readCaptured(t, dir)
 		providerCfg := captured.Config.Providers["awf-proxy"]
