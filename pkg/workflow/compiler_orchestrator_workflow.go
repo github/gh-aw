@@ -102,6 +102,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
+	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.requested == "" {
+		if err := c.validateUniversalLLMConsumerModel(ctx.frontmatter.Frontmatter, engineSetup.agenticEngine); err != nil {
+			return c.formatToolsProcessingError(ctx.cleanPath, err)
+		}
+	}
 	if _, local := ctx.frontmatter.Frontmatter["runs-on"]; !local && engineSetup.importsResult.MergedRunsOn != nil {
 		runsOn := engineSetup.importsResult.MergedRunsOn
 		if err := validateRunsOnValue(runsOn); err != nil {
