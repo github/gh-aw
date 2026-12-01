@@ -170,6 +170,21 @@ func TestArtifactDownloadFallbackUsesNameWithDownloadArtifactV3(t *testing.T) {
 	assert.NotContains(t, steps, "merge-multiple:", "download-artifact v3 should not receive unsupported merge-multiple input")
 }
 
+func TestArtifactDownloadSetupEnvironmentUsesDownloadedFile(t *testing.T) {
+	steps := strings.Join(buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		ArtifactName:     "agent-output",
+		ArtifactFilename: "agent_output.json",
+		DownloadPath:     "/tmp/gh-aw/safeoutputs/",
+		SetupEnvStep:     true,
+		EnvVarName:       "GH_AW_AGENT_OUTPUT",
+		StepID:           "download-agent-output",
+	}, getActionPin), "")
+
+	assert.Contains(t, steps, "if: steps.download-agent-output.outcome == 'success'\n")
+	assert.Contains(t, steps, "if [ -f \"/tmp/gh-aw/safeoutputs/agent_output.json\" ]; then\n")
+	assert.Contains(t, steps, "echo \"GH_AW_AGENT_OUTPUT=/tmp/gh-aw/safeoutputs/agent_output.json\" >> \"$GITHUB_OUTPUT\"\n")
+}
+
 func TestDownloadArtifactInputLinesUsePatternOnlyWhenSupported(t *testing.T) {
 	v4Lines := strings.Join(downloadArtifactInputLines("evals", "actions/download-artifact@abc123 # v4.3.0"), "")
 	assert.Contains(t, v4Lines, "pattern: evals")
