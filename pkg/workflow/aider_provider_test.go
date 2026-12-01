@@ -221,7 +221,7 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 
 			// Project both the AWF proxy log and the harness's applied tuple into the usage artifact.
 			record := map[string]any{
-				"_schema": "model-routing/v0.29.21", "stage": "selection", "provider": "copilot",
+				"_schema": "model-routing/v0.29.21", "event": "model_routing", "stage": "selection", "provider": "copilot",
 				"selected_model": "github-copilot/" + tc.model, "wire_model": tc.model,
 				"selected_effort": effort, "endpoint": tc.endpoint, "selection_source": tc.source,
 			}
