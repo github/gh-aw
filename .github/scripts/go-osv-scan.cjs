@@ -7,33 +7,21 @@ const path = require("node:path");
 const OSV_QUERY_BATCH = "https://api.osv.dev/v1/querybatch";
 
 function parseModules(output) {
-  const modules = [];
-  let start = -1;
-  let depth = 0;
-  let quoted = false;
-  let escaped = false;
-
-  for (let index = 0; index < output.length; index++) {
-    const character = output[index];
-    if (depth === 0) {
-      if (/\s/.test(character)) continue;
-      if (character !== "{") throw new Error("Invalid Go module JSON stream");
-      start = index;
-      depth = 1;
-    } else if (quoted) {
-      if (escaped) escaped = false;
-      else if (character === "\\") escaped = true;
-      else if (character === '"') quoted = false;
-    } else if (character === '"') {
-      quoted = true;
-    } else if (character === "{") {
-      depth++;
-    } else if (character === "}" && --depth === 0) {
-      modules.push(JSON.parse(output.slice(start, index + 1)));
-    }
+  let modules;
+  try {
+    modules = JSON.parse(
+      execFileSync("jq", ["-s", "."], {
+        input: output,
+        encoding: "utf8",
+        maxBuffer: 8 * 1024 * 1024,
+        stdio: ["pipe", "pipe", "pipe"],
+      })
+    );
+  } catch (error) {
+    if (typeof error?.status !== "number") throw error;
+    throw new Error("Invalid Go module JSON stream");
   }
-
-  if (depth !== 0 || modules.length === 0) throw new Error("Incomplete Go module JSON stream");
+  if (modules.length === 0) throw new Error("Incomplete Go module JSON stream");
   return modules;
 }
 

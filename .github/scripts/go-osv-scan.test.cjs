@@ -21,7 +21,8 @@ test("scans all selected modules, including transitives and effective replacemen
     { path: "example.com/transitive", version: "v3.0.0", effective_path: "example.com/transitive", effective_version: "v3.0.0", replaced: false },
   ]);
   assert.throws(() => selectedDependencies([modules[0], { Path: "example.com/direct", Version: "v1.0.0", Replace: { Path: "../local" } }]), /local replacement/);
-  assert.throws(() => parseModules(`${stream.slice(0, -1)}`), /Incomplete Go module JSON stream/);
+  assert.throws(() => parseModules(`${stream.slice(0, -1)}`), /Invalid Go module JSON stream/);
+  assert.throws(() => parseModules(" \n "), /Incomplete Go module JSON stream/);
 });
 
 test("follows per-package OSV page tokens without losing or misattributing findings", async () => {
