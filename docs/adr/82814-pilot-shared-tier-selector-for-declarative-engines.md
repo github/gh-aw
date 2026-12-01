@@ -1,7 +1,7 @@
 # ADR-82814: Pilot the Shared Tier Selector for Declarative Engines with Aider
 
 **Date:** 2026-12-01
-**Status:** Draft
+**Status:** Accepted
 **Deciders:** rabeckett (PR author)
 **Pull Request:** [#82814](https://github.com/github/gh-aw/pull/82814)
 **Related Issue:** [#82765](https://github.com/github/gh-aw/issues/82765)
@@ -21,17 +21,15 @@ Forces:
 - The opt-in should be reusable by later engines without an Aider-specific ranking rule.
 - Router classification, threat detection, and the default behaviour of all declarative engines are out of scope.
 
-Not stated in PR evidence: the production rollout timeline, whether AWF v0.29.22 is the minimum supported version outside this pilot, and whether any other declarative engine is planned to opt in.
-
 ## Decision
 
 Let an AWF-backed declarative engine opt in to the existing `POST /select-model` tier selector by declaring `selector_providers` in the shared engine table. Pilot this on Aider's GitHub Copilot path only.
 
 1. **Opt-in data.** `pkg/workflow/data/model_routing_engines.json`, synced to `actions/setup/js/model_routing_engines.json`, gets an `aider` entry. It has `endpoints: ["/chat/completions"]`, `allow_endpoint_override: false`, the full list of Aider-supported efforts, and `selector_providers: ["copilot"]`.
 2. **Shared helper.** `selectDeclarativeModelFromAWF` in `actions/setup/js/awf_model_routing.cjs` is the entry point for declarative engines. It returns `skipped` unless the engine, provider, and phase all opt in. It also skips when the model is a concrete pin, when `models.auto` is shadowed, when `GH_AW_MODEL_CATALOG=false`, or when the AWF proxy has no `/select-model`. For skipped cases it makes no selector call and invents no fallback.
-3. **Launcher.** The Aider harness in `.github/workflows/shared/aider.md` calls the helper only inside the AWF branch. When a tuple is selected, it launches with `--model openai/<wire_model>`. It adds `--reasoning-effort <mapped> --no-check-model-accepts-settings` when an effort is selected. When no effort is selected, it sets `GH_AW_AIDER_OMIT_REASONING_EFFORT=1`, and the harness strips `reasoning_effort` from outgoing requests.
+3. **Launcher.** The Aider harness in `.github/workflows/shared/aider.md` calls the helper only inside the AWF branch. When a tuple is selected, it launches with `--model openai/<wire_model>`. It adds `--reasoning-effort <mapped> --no-check-model-accepts-settings` when an effort is selected. When no effort is selected, it sets `GH_AW_AIDER_OMIT_REASONING_EFFORT=1`, and the entrypoint validates the pinned Aider `Model` interface and strips `reasoning_effort` from outgoing requests.
 4. **Provenance.** The selection is published to `usage/aw_session.jsonl` as a `model.resolution` record with `configured_model`, `resolved_model`, `provider`, `effort`, `tier`, and `selection_source`. The record is written only after the launcher has applied the tuple. Failed or out-of-constraint answers write a `failed` record and throw `ModelAliasResolutionError`.
-5. **Scope.** Four Aider lock files are regenerated. Concrete pins, non-Copilot Aider providers, and all other engines are unchanged. Threat detection is unchanged.
+5. **Scope.** Aider workflow lock files are regenerated. Concrete pins, non-Copilot Aider providers, and all other engines are unchanged. Threat detection is unchanged.
 
 ## Alternatives Considered
 
@@ -51,5 +49,9 @@ Let an AWF-backed declarative engine opt in to the existing `POST /select-model`
 **Negative**
 
 - The selector path depends on AWF v0.29.22+ with `/select-model`. Runs that expect a selection fail closed when the eligible pool is empty or the answer is out of constraint. The PR does not add a fallback, so these runs fail rather than degrade.
-- The harness monkey-patches Aider internals (`Model.set_reasoning_effort` and `Model.send_completion`) to omit reasoning effort. This couples the launcher to Aider 0.86.2 internals and must be re-checked on any Aider upgrade.
-- Four Aider lock files change, and the committed copy `actions/setup/js/model_routing_engines.json` must be kept in sync with the compiler copy. Tests catch drift, but the copy can be stale until they run.
+- The entrypoint guards and hooks Aider internals (`Model.set_reasoning_effort` and `Model.send_completion`) to omit reasoning effort. This couples the launcher to Aider 0.86.2 internals and must be re-checked on any Aider upgrade; an incompatible interface now fails loudly with an explicit compatibility error.
+- Aider workflow lock files change, and the committed copy `actions/setup/js/model_routing_engines.json` must be kept in sync with the compiler copy. Tests catch drift, but the copy can be stale until they run.
+
+---
+
+*This ADR was reviewed by the PR author.*

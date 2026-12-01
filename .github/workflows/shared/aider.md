@@ -629,8 +629,11 @@ engine:
           base_coder.Coder.get_chat_files_messages = workflow_get_chat_files_messages
           if os.environ.get("GH_AW_AIDER_OMIT_REASONING_EFFORT") == "1":
               from aider import models as aider_models
-              aider_models.Model.set_reasoning_effort = lambda self, effort: None
-              original_send_completion = aider_models.Model.send_completion
+              model_cls = getattr(aider_models, "Model", None)
+              if model_cls is None or not callable(getattr(model_cls, "set_reasoning_effort", None)) or not callable(getattr(model_cls, "send_completion", None)):
+                  raise RuntimeError("Incompatible Aider Model API: expected callable set_reasoning_effort and send_completion to suppress reasoning_effort")
+              model_cls.set_reasoning_effort = lambda self, effort: None
+              original_send_completion = model_cls.send_completion
               def workflow_send_completion(self, *args, **kwargs):
                   if isinstance(self.extra_params, dict):
                       extra_body = self.extra_params.get("extra_body")
@@ -640,7 +643,7 @@ engine:
                               self.extra_params.pop("extra_body", None)
                       self.extra_params.pop("reasoning_effort", None)
                   return original_send_completion(self, *args, **kwargs)
-              aider_models.Model.send_completion = workflow_send_completion
+              model_cls.send_completion = workflow_send_completion
           emit("session.init", {"model": os.environ.get("AIDER_MODEL"), "cwd": os.getcwd()})
           emit("user.message", {
               "content": Path(os.environ["GH_AW_PROMPT"]).read_text(encoding="utf-8"),

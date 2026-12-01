@@ -570,4 +570,22 @@ assert sent[-1]["extra_body"] == {"keep": True} and "reasoning_effort" not in se
 	cmd.Dir = dir
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "%s", output)
+
+	// Incompatible Aider Model interface fails with an explicit compatibility error.
+	badScript := `import os, sys, types
+class IncompatibleModel:
+    pass
+aider_pkg = types.ModuleType("aider")
+aider_models_mod = types.ModuleType("aider.models")
+aider_models_mod.Model = IncompatibleModel
+aider_pkg.models = aider_models_mod
+sys.modules["aider"] = aider_pkg
+sys.modules["aider.models"] = aider_models_mod
+os.environ["GH_AW_AIDER_OMIT_REASONING_EFFORT"] = "1"
+` + source[start:end]
+	badCmd := exec.Command("python3", "-c", badScript)
+	badCmd.Dir = dir
+	badOut, badErr := badCmd.CombinedOutput()
+	require.Error(t, badErr)
+	assert.Contains(t, string(badOut), "Incompatible Aider Model API")
 }
