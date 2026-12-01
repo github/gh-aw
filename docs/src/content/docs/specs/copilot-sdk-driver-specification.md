@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 1.0.3<br />
+**Version**: 1.1.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -302,19 +302,23 @@ When scoped rules are active, the implementation MUST evaluate requests as follo
 - `mcp`: MUST be approved when either:
   - `allowedTools` contains `<serverName>`, or
   - `allowedTools` contains `<serverName>(<toolName>)`.
-- `shell`: MUST be approved when at least one condition is true:
-  - `allowedTools` contains `shell`.
-  - A `shell(<rule>)` entry matches the request command identifier.
-  - A `shell(<full command text>)` entry exactly matches full command text.
+- `shell`: In unrestricted mode, MUST be approved according to the unrestricted shell grant. In scoped mode, MUST be approved only after the request's complete `fullCommandText` has been validated as a string, parsed in restricted mode, and matched against the applicable shell rules. SDK command identifiers MUST NOT substitute for missing or invalid `fullCommandText`.
 - Unknown kinds MUST be rejected.
 
 ### 5.4 Shell Rule Semantics
 
-For `shell(<rule>)` entries:
+For scoped `shell(<rule>)` entries:
 
-- Rules ending with `:*` MUST perform prefix matching against command identifiers.
-- Rules without spaces SHOULD be treated as identifier matches.
+- The implementation MUST require `request.fullCommandText` to be a string.
+- Missing, empty, or unparseable command text MUST be denied.
+- The implementation MUST parse `fullCommandText` with the restricted parser before applying any exact, wildcard/prefix, or command-name match.
+- Rules ending with `:*` MUST perform prefix matching against the parsed command or applicable segment.
+- Rules without spaces SHOULD be treated as command-name matches.
 - Rules containing spaces MUST be treated as exact full-command matches.
+- All parsed executable segments in a pipeline MUST satisfy the applicable rule set.
+- Active command substitutions, arithmetic expansions, process substitutions, malformed quoting, and here-documents MUST be denied.
+- Ordinary pipelines, quoted or escaped literals, comments, parameter expansions, and here-strings MUST remain matchable when restricted parsing accepts them.
+- Explicit unrestricted shell grants MUST retain unrestricted behavior and MUST NOT apply these scoped-parser restrictions.
 
 ### 5.5 Rejection Contract
 
@@ -483,6 +487,11 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-109**: Scoped allowlist enforces shell matching for `shell`, `shell(<rule>)`, and exact full-command entries.
 - **T-CSD-110**: Unknown request kinds are rejected.
 - **T-CSD-111**: Rejected requests include policy feedback and denial logs.
+- **T-CSD-112**: Scoped shell requests require string-valued, non-empty `fullCommandText`; missing, empty, and unparseable text are rejected.
+- **T-CSD-113**: Scoped shell matching parses complete command text in restricted mode before exact, wildcard/prefix, or command-name matching.
+- **T-CSD-114**: Restricted shell parsing rejects command substitutions, arithmetic expansions, process substitutions, malformed quoting, and here-documents.
+- **T-CSD-115**: Restricted shell parsing preserves ordinary pipelines, quoted/escaped literals, comments, parameter expansions, and here-strings.
+- **T-CSD-116**: Scoped shell matching does not fall back to SDK command identifiers, while unrestricted shell grants remain unchanged.
 
 #### 8.1.3 Logging Tests
 
@@ -513,6 +522,9 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Scoped `read` default-deny and explicit allow | T-CSD-103..104       | 2     | Required    |
 | Scoped write/url/custom-tool enforcement      | T-CSD-105..107       | 2     | Required    |
 | Scoped MCP/shell enforcement                  | T-CSD-108..109       | 2     | Required    |
+| Scoped shell complete-text validation          | T-CSD-112..113       | 2     | Required    |
+| Restricted shell construct handling            | T-CSD-114..115       | 2     | Required    |
+| No identifier fallback and unrestricted mode  | T-CSD-116            | 2     | Required    |
 | Unknown-kind rejection                        | T-CSD-110            | 2     | Required    |
 | Permission denial diagnostics                 | T-CSD-111, T-CSD-202 | 2     | Required    |
 | Main-session content-filter evidence          | T-CSD-301..303       | 1     | Required    |
@@ -592,11 +604,21 @@ This specification MUST be revalidated whenever any of the following occurs:
 1. The standalone environment-variable contract changes.
 2. The permission-request handling or tool-denial guardrail semantics change.
 3. Harness token propagation or secret-isolation behavior changes.
+4. Restricted shell permission parsing or the requirement to authorize from complete `fullCommandText` changes.
 
 ---
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 1.1.0 (Draft Specification) — 2026-12-01
+
+- Updated scoped shell permission semantics to require string-valued complete `fullCommandText`.
+- Required restricted parsing before exact, wildcard/prefix, and command-name matching.
+- Denied missing, empty, malformed, or restricted-construct command text.
+- Removed reliance on SDK command identifiers for scoped authorization.
+- Preserved unrestricted shell behavior.
+- Added conformance tests for restricted shell parsing and complete-text authorization.
 
 ### Version 1.0.3 (Draft Specification) — 2026-11-13
 
