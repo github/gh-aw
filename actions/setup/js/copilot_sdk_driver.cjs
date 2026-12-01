@@ -15,6 +15,7 @@
  *   GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON   — JSON-encoded multi-provider config (required).
  *                                             Shape: { model, providers: NamedProviderConfig[], models: ProviderModelConfig[] }
  *   GH_AW_COPILOT_SDK_SUBAGENT_MODELS       — JSON map of custom agent name → model resolved by the harness (optional)
+ *   GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS      — JSON map of custom agent name → reasoning effort selected by the harness (optional)
  *   GH_AW_COPILOT_CONFIGURED_MODEL          — requested model (`auto` when routed) recorded with main-session model observation (set by the harness)
  *   GH_AW_COPILOT_SDK_SERVER_ARGS           — JSON-encoded allow-tool sidecar args (set by the engine)
  *

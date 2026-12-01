@@ -5696,39 +5696,81 @@ describe("Copilot sub-agent model resolution (recorded /reflect from run 3930457
     expect(run.resolutions).toEqual([{ name: "haiku-small", configuredModel: "small", resolvedModel: "claude-haiku-5.5", model: expected }]);
 
     // The harness hands the resolved models to the SDK driver, which passes them to the session.
-    const { runWithCopilotSDK } = require("../../../scripts/markdown_metadata_test_adapter.cjs").withCompilerFixtures(require("./copilot_sdk_session.cjs"));
     const base = tempDir("copilot-subagent-sdk-session-");
     fs.mkdirSync(path.join(base, ".github/agents"), { recursive: true });
     fs.writeFileSync(path.join(base, ".github/agents/haiku-small.agent.md"), "---\nmodel: small\n---\nWho are you?");
     fs.writeFileSync(path.join(base, ".github/agents/helper.agent.md"), "---\ndescription: helper\nmodel: inherited\n---\nHelp.");
-    vi.stubEnv("GH_AW_SESSION_STATE_BASE_DIR", base);
-    vi.stubEnv("COPILOT_MODEL", "");
-    vi.stubEnv("GH_AW_MODEL_FALLBACK", "");
-    vi.stubEnv("GH_AW_MODEL_ROUTING", "");
-    vi.stubEnv("GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON", JSON.stringify(providerConfig));
-    vi.stubEnv("GH_AW_COPILOT_SDK_SUBAGENT_MODELS", JSON.stringify(Object.fromEntries(run.resolutions.map(resolution => [resolution.name, resolution.model]))));
-    const createSession = vi.fn().mockResolvedValue({ sessionId: "subagent-models", on: () => {}, sendAndWait: async () => ({ data: { content: "done" } }), disconnect: async () => {} });
-    class FakeCopilotClient {
-      start = async () => {};
-      stop = async () => {};
-      createSession = createSession;
-    }
-    const result = await runWithCopilotSDK({
-      sdkUri: "http://127.0.0.1:3002",
-      prompt: "test",
-      logger: () => {},
+    const session = await captureSDKSessionConfig({
+      sessionId: "subagent-models",
       workingDirectory: base,
       agentsBaseDir: base,
+      sessionStateBaseDir: base,
       bare: true,
-      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+      env: {
+        GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON: JSON.stringify(providerConfig),
+        GH_AW_COPILOT_SDK_SUBAGENT_MODELS: JSON.stringify(Object.fromEntries(run.resolutions.map(resolution => [resolution.name, resolution.model]))),
+      },
     });
-    expect(result.exitCode).toBe(0);
-    const session = createSession.mock.calls[0][0];
     expect(session.model).toBe(providerConfig.model);
     expect(session.agents.definitions.find(agent => agent.name === "haiku-small").model).toBe(expected);
     expect(session.agents.definitions.find(agent => agent.name === "haiku-small").model).not.toBe(session.model);
     expect(session.agents.definitions.find(agent => agent.name === "helper").model).toBe(session.model);
   });
+
+  /**
+   * Run `runWithCopilotSDK` with the supplied environment payload and return the
+   * `createSession` call options so regressions inspect the real SDK configuration.
+   */
+  async function captureSDKSessionConfig({ sessionId = "sdk-subagent-test", workingDirectory, agentsBaseDir, sessionStateBaseDir, bare, logger = () => {}, env = {} }) {
+    const { runWithCopilotSDK } = require("../../../scripts/markdown_metadata_test_adapter.cjs").withCompilerFixtures(require("./copilot_sdk_session.cjs"));
+    const createSession = vi.fn().mockResolvedValue({ sessionId, on: () => {}, sendAndWait: async () => ({ data: { content: "done" } }), disconnect: async () => {} });
+    class FakeCopilotClient {
+      start = async () => {};
+      stop = async () => {};
+      createSession = createSession;
+    }
+    const baseEnv = {
+      COPILOT_MODEL: "",
+      GH_AW_MODEL_FALLBACK: "",
+      GH_AW_MODEL_ROUTING: "",
+      GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON: "",
+      GH_AW_COPILOT_SDK_SUBAGENT_MODELS: "",
+      GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS: "",
+      ...env,
+    };
+    for (const [key, value] of Object.entries(baseEnv)) vi.stubEnv(key, value);
+    try {
+      const outcome = await runWithCopilotSDK({
+        sdkUri: "http://127.0.0.1:3002",
+        prompt: "test",
+        logger,
+        workingDirectory,
+        agentsBaseDir,
+        sessionStateBaseDir,
+        ...(bare !== undefined ? { bare } : {}),
+        sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+      });
+      expect(outcome.exitCode).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(createSession).toHaveBeenCalledTimes(1);
+    return createSession.mock.calls[0][0];
+  }
+
+  const captureHarnessSDKSession = run =>
+    captureSDKSessionConfig({
+      workingDirectory: run.workspace,
+      agentsBaseDir: path.join(run.ostmp, "gh-aw"),
+      sessionStateBaseDir: path.join(run.rootDir, "sdk-session-state"),
+      env: {
+        GH_AW_TMP_DIR: run.rootDir,
+        COPILOT_MODEL: run.started.copilotModel || "",
+        GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON: run.started.multiProvider || "",
+        GH_AW_COPILOT_SDK_SUBAGENT_MODELS: run.started.subagentModels || "",
+        GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS: run.started.subagentEfforts || "",
+      },
+    });
 
   const vscodePinnedAgent = "---\nname: planner\ndescription: Plans work\nmodel: GPT-5.4 (copilot)\n---\nPlan the work.\n";
 
@@ -5766,7 +5808,6 @@ describe("Copilot sub-agent model resolution (recorded /reflect from run 3930457
     expect(run.records).toContainEqual({ engine: "copilot", role: "planner", configured_model: "GPT-5.4 (copilot)", resolved_model: null, provider: "copilot", status: "failed", cause: "model_unavailable" });
     expect(run.resolutions.map(resolution => resolution.name)).toEqual(["haiku-small"]);
 
-    const { runWithCopilotSDK } = require("../../../scripts/markdown_metadata_test_adapter.cjs").withCompilerFixtures(require("./copilot_sdk_session.cjs"));
     const base = tempDir("copilot-subagent-sdk-repository-");
     const activation = path.join(base, "activation");
     const stagedAgents = path.join(activation, "base/copilot-agents");
@@ -5776,30 +5817,19 @@ describe("Copilot sub-agent model resolution (recorded /reflect from run 3930457
     fs.mkdirSync(path.join(base, ".github/agents"), { recursive: true });
     fs.writeFileSync(path.join(base, ".github/agents/planner.agent.md"), "Checkout version.");
     fs.writeFileSync(path.join(base, ".github/agents/checkout-only.agent.md"), "Checkout only.");
-    vi.stubEnv("GH_AW_SESSION_STATE_BASE_DIR", base);
-    vi.stubEnv("COPILOT_MODEL", "");
-    vi.stubEnv("GH_AW_MODEL_FALLBACK", "");
-    vi.stubEnv("GH_AW_MODEL_ROUTING", "");
-    vi.stubEnv("GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON", JSON.stringify(providerConfig));
-    vi.stubEnv("GH_AW_COPILOT_SDK_SUBAGENT_MODELS", JSON.stringify(Object.fromEntries(run.resolutions.map(resolution => [resolution.name, resolution.model]))));
-    const createSession = vi.fn().mockResolvedValue({ sessionId: "repository-agent-models", on: () => {}, sendAndWait: async () => ({ data: { content: "done" } }), disconnect: async () => {} });
-    class FakeCopilotClient {
-      start = async () => {};
-      stop = async () => {};
-      createSession = createSession;
-    }
     const logs = [];
-    const result = await runWithCopilotSDK({
-      sdkUri: "http://127.0.0.1:3002",
-      prompt: "test",
-      logger: message => logs.push(message),
+    const session = await captureSDKSessionConfig({
+      sessionId: "repository-agent-models",
       workingDirectory: base,
       agentsBaseDir: activation,
+      sessionStateBaseDir: base,
       bare: true,
-      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+      logger: message => logs.push(message),
+      env: {
+        GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON: JSON.stringify(providerConfig),
+        GH_AW_COPILOT_SDK_SUBAGENT_MODELS: JSON.stringify(Object.fromEntries(run.resolutions.map(resolution => [resolution.name, resolution.model]))),
+      },
     });
-    expect(result.exitCode).toBe(0);
-    const session = createSession.mock.calls[0][0];
     expect(session.agents.definitions.map(agent => agent.name)).toEqual(["haiku-small", "planner"]);
     expect(session.agents.definitions.find(agent => agent.name === "planner").prompt).toBe("Plan the work.");
     expect(session.agents.definitions.find(agent => agent.name === "planner").model).toBe(session.model);
@@ -5984,7 +6014,19 @@ const agentsDir = path.join(process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_W
 const readAgents = dir => (fs.existsSync(dir) ? Object.fromEntries(fs.readdirSync(dir).filter(name => name.endsWith(".agent.md")).map(name => [name, fs.readFileSync(path.join(dir, name), "utf8")])) : {});
 const agentFiles = readAgents(agentsDir);
 const personalAgents = readAgents(path.join(process.env.COPILOT_HOME, "agents"));
-fs.writeFileSync(${JSON.stringify(startedPath)}, JSON.stringify({ args, agentFiles, personalAgents, wireApi: process.env.COPILOT_PROVIDER_WIRE_API, subagentModels: process.env.GH_AW_COPILOT_SDK_SUBAGENT_MODELS || null }));
+fs.writeFileSync(
+  ${JSON.stringify(startedPath)},
+  JSON.stringify({
+    args,
+    agentFiles,
+    personalAgents,
+    wireApi: process.env.COPILOT_PROVIDER_WIRE_API,
+    copilotModel: process.env.COPILOT_MODEL || null,
+    multiProvider: process.env.GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON || null,
+    subagentModels: process.env.GH_AW_COPILOT_SDK_SUBAGENT_MODELS || null,
+    subagentEfforts: process.env.GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS || null,
+  })
+);
 if (args.includes("--session-id")) {
   const model = args.includes("--model") ? args[args.lastIndexOf("--model") + 1] : process.env.COPILOT_MODEL;
   const sessionDir = path.join(process.env.COPILOT_HOME, "session-state", args[args.indexOf("--session-id") + 1]);
@@ -6025,6 +6067,11 @@ process.stdout.write("done\\n");`
       "GH_AW_SUB_AGENT_DIR",
       "GH_AW_SUB_AGENT_EXT",
       "GH_AW_COPILOT_SDK_SUBAGENT_MODELS",
+      "GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS",
+      "GH_AW_COPILOT_ROUTING_EFFORT",
+      "GH_AW_COPILOT_TIER_EFFORT",
+      "GH_AW_LLM_PROVIDER",
+      "GH_AW_MODEL_CATALOG",
     ])
       delete env[key];
     if (noop) env.GH_AW_SAFE_OUTPUTS = safeOutputsPath;
@@ -6038,6 +6085,7 @@ process.stdout.write("done\\n");`
     return {
       result,
       rootDir: dir,
+      ostmp,
       workspace,
       engineCwd,
       started: fs.existsSync(startedPath) ? JSON.parse(fs.readFileSync(startedPath, "utf8")) : null,
@@ -6220,6 +6268,258 @@ process.stdout.write("done\\n");`
     expect(declared.result.stderr).toContain("sub-agent name 'main' is reserved");
     expect(declared.started).toBeNull();
     expect(declared.selectorRequests).toEqual([]);
+  });
+
+  it("SDK mode selects mixed-family automatic children, binds provider/endpoint/effort in SDK config, and publishes provenance", async () => {
+    const run = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      inlineAgents: {
+        "reviewer.agent.md": autoAgent,
+        "fast.agent.md": "---\nname: fast\nmodel: auto?effort=auto\n---\nFast check.\n",
+        "pinned.agent.md": "---\nname: pinned\nmodel: claude-haiku-4.5\n---\nPinned check.\n",
+        "inherit.agent.md": "---\nname: inherit\nmodel: inherited\n---\nInherit model.\n",
+        "no-model.agent.md": "---\nname: no-model\n---\nDefault model.\n",
+      },
+      selectorResponses: [
+        // Alphabetical order: fast runs before reviewer.
+        selected("claude-haiku-4.5", null, "/chat/completions"),
+        selected("gpt-5.6-luna", "high", "/responses"),
+      ],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.selectorRequests).toEqual([
+      { provider: "copilot", endpoints: ["/responses", "/chat/completions"], supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"] },
+      { provider: "copilot", endpoints: ["/responses", "/chat/completions"], supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"] },
+    ]);
+    const session = await captureHarnessSDKSession(run);
+    expect(session.model).toBe("copilot-completions/claude-sonnet-5.5");
+    expect(session.inference.providers).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "copilot-responses", type: "openai", wireApi: "responses" }), expect.objectContaining({ name: "copilot-completions", type: "openai", wireApi: "completions" })])
+    );
+    expect(session.inference.models).toEqual(
+      expect.arrayContaining([
+        { id: "gpt-5.6-luna", provider: "copilot-responses" },
+        { id: "claude-haiku-4.5", provider: "copilot-completions" },
+      ])
+    );
+    const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
+    expect(byName.reviewer).toMatchObject({ model: "copilot-responses/gpt-5.6-luna", reasoningEffort: "high" });
+    expect(byName.fast).toMatchObject({ model: "copilot-completions/claude-haiku-4.5" });
+    expect(byName.fast).not.toHaveProperty("reasoningEffort");
+    expect(byName.pinned).toMatchObject({ model: "copilot-completions/claude-haiku-4.5" });
+    expect(byName.pinned).not.toHaveProperty("reasoningEffort");
+    expect(byName.inherit).toMatchObject({ model: "copilot-completions/claude-sonnet-5.5" });
+    expect(byName["no-model"]).toMatchObject({ model: "copilot-completions/claude-sonnet-5.5" });
+
+    const { writeUnifiedSession } = require("./unified_session.cjs");
+    writeUnifiedSession({ rootDir: run.rootDir });
+    const events = fs
+      .readFileSync(path.join(run.rootDir, "usage", "aw_session.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(events.filter(event => event.type === "model.resolution").map(event => event.data)).toEqual([
+      expect.objectContaining({ role: "main", resolved_model: "claude-sonnet-5.5" }),
+      { engine: "copilot", role: "pinned", configured_model: "claude-haiku-4.5", resolved_model: "claude-haiku-4.5", provider: "copilot", status: "exact", cause: null },
+      { engine: "copilot", role: "fast", configured_model: "auto?effort=auto", resolved_model: "claude-haiku-4.5", provider: "copilot", status: "resolved", cause: null, effort: null, tier: "standard", selection_source: "tier_fallback" },
+      { engine: "copilot", role: "reviewer", configured_model: "auto", resolved_model: "gpt-5.6-luna", provider: "copilot", status: "resolved", cause: null, effort: "high", tier: "standard", selection_source: "tier_fallback" },
+    ]);
+  });
+
+  it("SDK mode narrows native OpenAI child selection to the bound wire API and rejects an incompatible endpoint", async () => {
+    const openaiReflect = () => ({
+      models_fetch_complete: true,
+      endpoints: [
+        {
+          provider: "openai",
+          configured: true,
+          models: ["gpt-4o", "gpt-4o-mini", "gpt-5.3-codex"],
+        },
+      ],
+      model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot", "openai", "anthropic"] },
+    });
+    const okRun = await runHarness({
+      sdk: true,
+      reflect: openaiReflect(),
+      env: { COPILOT_MODEL: "gpt-4o", GH_AW_LLM_PROVIDER: "openai" },
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [selected("gpt-4o-mini", null, "/chat/completions", "openai")],
+    });
+    expect(okRun.result.status, okRun.result.stderr).toBe(0);
+    expect(okRun.selectorRequests).toEqual([{ provider: "openai", endpoints: ["/chat/completions"], supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"] }]);
+    const session = await captureHarnessSDKSession(okRun);
+    expect(session.model).toBe("openai/gpt-4o");
+    expect(session.inference.providers).toEqual([expect.objectContaining({ name: "openai", type: "openai", wireApi: "completions" })]);
+    expect(session.inference.models).toContainEqual({ id: "gpt-4o-mini", provider: "openai" });
+    expect(session.agents.definitions).toEqual([expect.objectContaining({ name: "reviewer", model: "openai/gpt-4o-mini" })]);
+    expect(session.agents.definitions[0]).not.toHaveProperty("reasoningEffort");
+
+    // If AWF returns a Responses-only pick against the Chat Completions OpenAI binding,
+    // shared selector validation rejects it with unsupported_endpoint and fails closed.
+    const mismatchRun = await runHarness({
+      sdk: true,
+      reflect: openaiReflect(),
+      env: { COPILOT_MODEL: "gpt-4o", GH_AW_LLM_PROVIDER: "openai" },
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [selected("gpt-5.3-codex", "medium", "/responses", "openai")],
+    });
+    expect(mismatchRun.result.status, mismatchRun.result.stderr).toBe(1);
+    expect(mismatchRun.started).toBeNull();
+    expect(mismatchRun.records).toContainEqual(expect.objectContaining({ role: "reviewer", provider: "openai", status: "failed", cause: "unsupported_endpoint", selection_source: "tier_fallback" }));
+  });
+
+  it("SDK mode binds a dual-endpoint automatic child without making a sibling bare pin ambiguous", async () => {
+    const run = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "claude-sonnet-5.5" },
+      inlineAgents: {
+        // Alphabetical order: auto-child runs before z-pinned, so deferred model-entry binding is exercised.
+        "auto-child.agent.md": "---\nname: auto-child\nmodel: auto?effort=low\n---\nAuto.\n",
+        "z-pinned.agent.md": "---\nname: z-pinned\nmodel: gpt-5.3-codex\n---\nPinned.\n",
+      },
+      selectorResponses: [selected("gpt-5.3-codex", "low", "/chat/completions")],
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    expect(run.selectorRequests).toEqual([
+      { provider: "copilot", endpoints: ["/responses", "/chat/completions"], supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], effort_override: "low", allow_no_effort: false },
+    ]);
+    const session = await captureHarnessSDKSession(run);
+    expect(session.inference.models).toEqual(
+      expect.arrayContaining([
+        { id: "gpt-5.3-codex", provider: "copilot-responses" },
+        { id: "gpt-5.3-codex", provider: "copilot-completions" },
+      ])
+    );
+    const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
+    expect(byName["auto-child"]).toMatchObject({ model: "copilot-completions/gpt-5.3-codex", reasoningEffort: "low" });
+    expect(byName["z-pinned"]).toMatchObject({ model: "copilot-responses/gpt-5.3-codex" });
+    expect(byName["z-pinned"]).not.toHaveProperty("reasoningEffort");
+  });
+
+  it("SDK mode rejects an omitted-effort child that lands on the main model when the main session sets reasoning effort", async () => {
+    const options = {
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { COPILOT_MODEL: "auto" },
+      selectorResponses: [selected("gpt-5.6-luna", "high", "/responses"), selected("gpt-5.6-luna", null, "/responses")],
+    };
+    const declared = await runHarness({ ...options, inlineAgents: { "reviewer.agent.md": autoAgent } });
+    expect(declared.result.status, declared.result.stderr).toBe(1);
+    expect(declared.started).toBeNull();
+    expect(declared.records).toContainEqual(expect.objectContaining({ role: "reviewer", status: "failed", cause: "no_eligible_candidate", selection_source: "tier_fallback" }));
+
+    const repo = await runHarness({ ...options, agents: { "reviewer.agent.md": autoAgent } });
+    expect(repo.result.status, repo.result.stderr).toBe(0);
+    expect(repo.result.stderr).toContain("warning: repository agent 'reviewer'");
+    expect(JSON.parse(repo.started.subagentModels)).toEqual({});
+    expect(repo.records).toContainEqual(expect.objectContaining({ role: "reviewer", status: "failed", cause: "no_eligible_candidate", selection_source: "tier_fallback" }));
+  });
+
+  it("SDK mode supports multi-provider <provider>/auto and preserves shadowed auto, catalog opt-out, older AWF, and unsupported_provider", async () => {
+    const multiReflect = () => {
+      const r = selectorReflect();
+      r.endpoints.push({ provider: "anthropic", configured: true, models: ["claude-sonnet-5"] });
+      r.model_selector.supported_providers.push("anthropic");
+      return r;
+    };
+    const multiRun = await runHarness({
+      sdk: true,
+      reflect: multiReflect(),
+      inlineAgents: { "anth.agent.md": "---\nname: anth\nmodel: anthropic/auto?effort=medium\n---\nAnthropic child.\n" },
+      selectorResponses: [selected("claude-sonnet-5", "medium", "/v1/messages", "anthropic")],
+    });
+    expect(multiRun.result.status, multiRun.result.stderr).toBe(0);
+    expect(multiRun.selectorRequests).toEqual([{ provider: "anthropic", endpoints: ["/v1/messages"], supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], effort_override: "medium", allow_no_effort: false }]);
+    const multiSession = await captureHarnessSDKSession(multiRun);
+    expect(multiSession.inference.providers).toContainEqual(expect.objectContaining({ name: "anthropic", type: "anthropic" }));
+    expect(multiSession.agents.definitions).toContainEqual(expect.objectContaining({ name: "anth", model: "anthropic/claude-sonnet-5", reasoningEffort: "medium" }));
+
+    // Mismatched provider prefix when anthropic is not configured fails closed with zero selector requests.
+    const mismatched = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      inlineAgents: { "anth.agent.md": "---\nname: anth\nmodel: anthropic/auto\n---\nAnthropic child.\n" },
+    });
+    expect(mismatched.result.status, mismatched.result.stderr).toBe(1);
+    expect(mismatched.selectorRequests).toEqual([]);
+    expect(mismatched.records).toContainEqual(expect.objectContaining({ role: "anth", provider: "anthropic", status: "failed", cause: "model_unavailable" }));
+
+    // Workflow-defined models.auto shadows built-in auto and makes zero selector calls.
+    const shadowedAwfConfig = JSON.parse(fs.readFileSync(awfConfigFixturePath, "utf8"));
+    shadowedAwfConfig.apiProxy.models = { ...shadowedAwfConfig.apiProxy.models, auto: ["claude-haiku-4.5"] };
+    const shadowedAwfConfigPath = path.join(tempDir("copilot-shadowed-auto-"), "awf-config.json");
+    fs.writeFileSync(shadowedAwfConfigPath, JSON.stringify(shadowedAwfConfig));
+    const shadowed = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { GH_AW_AWF_CONFIG_PATH: shadowedAwfConfigPath, GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["claude-haiku-4.5"] }) },
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+    });
+    expect(shadowed.result.status, shadowed.result.stderr).toBe(0);
+    expect(shadowed.selectorRequests).toEqual([]);
+    expect(JSON.parse(shadowed.started.subagentModels)).toEqual({ reviewer: "copilot-completions/claude-haiku-4.5" });
+
+    // engine.model-catalog: false makes zero selector calls.
+    const catalogOff = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      env: { GH_AW_MODEL_CATALOG: "false" },
+      inlineAgents: { "reviewer.agent.md": "---\nname: reviewer\nmodel: claude-haiku-4.5\n---\nReview.\n" },
+    });
+    expect(catalogOff.result.status, catalogOff.result.stderr).toBe(0);
+    expect(catalogOff.selectorRequests).toEqual([]);
+
+    // Older AWF without model_selector falls back to legacy alias resolution with zero selector calls.
+    const olderAwf = await runHarness({
+      sdk: true,
+      reflect: recordedReflect(),
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+    });
+    expect(olderAwf.result.status, olderAwf.result.stderr).toBe(0);
+    expect(olderAwf.selectorRequests).toEqual([]);
+    expect(JSON.parse(olderAwf.started.subagentModels)).toEqual({ reviewer: "copilot-completions/claude-sonnet-5.5" });
+
+    // unsupported_provider falls back to compatibility resolution without selection_source.
+    const unsupported = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      inlineAgents: { "reviewer.agent.md": autoAgent },
+      selectorResponses: [{ status: "unsupported_provider", provider: "copilot" }],
+    });
+    expect(unsupported.result.status, unsupported.result.stderr).toBe(0);
+    expect(unsupported.selectorRequests).toHaveLength(1);
+    expect(JSON.parse(unsupported.started.subagentModels)).toEqual({ reviewer: "copilot-completions/claude-sonnet-5.5" });
+    const record = unsupported.records.find(entry => entry.role === "reviewer");
+    expect(record).toMatchObject({ status: "resolved", resolved_model: "claude-sonnet-5.5" });
+    expect(record).not.toHaveProperty("selection_source");
+  });
+
+  it("SDK mode warns without aborting on an invalid effort in an optional repository agent and skips unloadable agent files before selection", async () => {
+    const invalidEffortRepo = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      agents: { "reviewer.agent.md": "---\nname: reviewer\nmodel: auto?effort=bogus\n---\nReview.\n" },
+    });
+    expect(invalidEffortRepo.result.status, invalidEffortRepo.result.stderr).toBe(0);
+    expect(invalidEffortRepo.selectorRequests).toEqual([]);
+    expect(invalidEffortRepo.result.stderr).toContain("warning: repository agent 'reviewer'");
+    expect(JSON.parse(invalidEffortRepo.started.subagentModels)).toEqual({});
+    expect(invalidEffortRepo.records).toContainEqual(expect.objectContaining({ role: "reviewer", status: "failed", cause: "no_eligible_candidate", selection_source: "tier_fallback" }));
+
+    const badToolsAgent = "---\nname: broken\ntools:\n  - 123\nmodel: auto\n---\nBroken tools.\n";
+    const badToolsRun = await runHarness({
+      sdk: true,
+      reflect: selectorReflect(),
+      agents: { "broken.agent.md": badToolsAgent },
+      selectorResponses: [selected("gpt-5.6-luna", "high", "/responses")],
+    });
+    expect(badToolsRun.result.status, badToolsRun.result.stderr).toBe(0);
+    expect(badToolsRun.selectorRequests).toEqual([]);
+    expect(badToolsRun.result.stderr).toContain("agent tools must be a list of names or a comma-separated string");
+    expect(badToolsRun.records.filter(entry => entry.role === "broken")).toEqual([]);
   });
 
   it.each([false, true])("case 3 end to end: a dead declared sub-agent model stops the harness before Copilot starts (sdk=%s)", async sdk => {
