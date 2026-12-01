@@ -129,6 +129,9 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
+	if ctx.workflowData.Program, err = c.resolveProgram(ctx.frontmatter.Frontmatter, engineSetup.agenticEngine, ctx.cleanPath); err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
 	if err := c.validateCopilotWebToolsSupport(engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}

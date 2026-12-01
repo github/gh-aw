@@ -230,6 +230,13 @@ func applyEngineAndAgentEnv(env map[string]string, workflowData *WorkflowData, l
 	}
 }
 
+// applyProgramEnv forwards the resolved program: path to engines with the Program capability.
+func applyProgramEnv(env map[string]string, workflowData *WorkflowData) {
+	if workflowData != nil && workflowData.Program != "" {
+		env["GH_AW_PROGRAM"] = workflowData.Program
+	}
+}
+
 func applyPlaywrightBrowserEnv(env map[string]string, workflowData *WorkflowData) {
 	if isPlaywrightCLIMode(workflowData.Tools) {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = playwrightBrowsersPath

@@ -67,6 +67,8 @@ tools:
 
 Dispatchers also declare the worker workflows in `safe-outputs.dispatch-workflow.workflows` and bound launches per run with `max`. The [deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) combines these declarations. Standalone `tools.repo-memory` persistence is unsupported in native queue workers; memory-backed queues are separate [alternative patterns](/gh-aw/patterns/workqueue-ops/).
 
+A dispatcher or producer that needs no model can be a deterministic [program](/gh-aw/reference/programs/) on the experimental `program` engine. It calls the same tools through the `work-queue` CLI, and the `safe_outputs` job commits its intents exactly as for an agent.
+
 | Role | Agent tools |
 | --- | --- |
 | Observer | `work_queue_read` only. |

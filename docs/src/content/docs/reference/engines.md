@@ -20,7 +20,7 @@ An engine runs a workflow's Markdown instructions with its configured tools, san
 | Pi | `engine: pi` | [Pi setup](/gh-aw/engines/pi/) | [Pi reference](/gh-aw/reference/engines/pi/) |
 | Agy (experimental) | `engine: agy` | [Agy setup](/gh-aw/engines/agy/) | [Agy reference](/gh-aw/reference/engines/agy/) |
 
-For imported engine definitions and third-party samples, see [Custom AI engines](/gh-aw/reference/third-party-agent/). Switching engines may require different credentials, models, tools, and network rules.
+For imported engine definitions and third-party samples, see [Custom AI engines](/gh-aw/reference/third-party-agent/). Switching engines may require different credentials, models, tools, and network rules. The experimental `program` engine runs a deterministic [program](/gh-aw/reference/programs/) in the agent sandbox instead of a model.
 
 ## Data handling before setup
 

@@ -273,6 +273,18 @@ engine:
 
 See [Harness Retry and Post-result Watchdog Policy](/gh-aw/reference/engines/#harness-retry-and-post-result-watchdog-policy) for defaults, units, and the equivalent `GH_AW_HARNESS_*` environment variables.
 
+### Program (`program:`)
+
+With the experimental `program` engine, names the TypeScript or JavaScript file, relative to the workflow's directory, that runs in the agent sandbox instead of a model. See [Programs](/gh-aw/reference/programs/).
+
+```yaml wrap
+engine:
+  id: program
+imports:
+  - shared/program.md
+program: programs/dispatcher.mts
+```
+
 <span id="model-routing-model-router-enginemodel-routing"></span>
 
 ### Model Routing

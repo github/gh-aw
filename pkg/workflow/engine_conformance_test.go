@@ -572,6 +572,16 @@ func TestEngineConformanceCatalogCoverage(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(content, &catalog))
 	for _, entry := range catalog.Engines {
+		if local, ok := strings.CutPrefix(entry.Import, "github/gh-aw/"); ok {
+			var source struct {
+				Engine EngineDefinition `yaml:"engine"`
+			}
+			readConformanceFrontmatter(t, "../../"+local, &source)
+			if source.Engine.Behaviors != nil && source.Engine.Behaviors.Capabilities.Program {
+				// Program engines prompt no model; smoke-program and the program tests cover them.
+				continue
+			}
+		}
 		ids = append(ids, entry.ID)
 	}
 	files, err := filepath.Glob("../../.github/workflows/engine-conformance-*.md")

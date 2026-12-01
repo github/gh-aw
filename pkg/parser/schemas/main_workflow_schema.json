@@ -4890,6 +4890,13 @@
         }
       ]
     },
+    "program": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\\.(?:ts|mts|cts|js|mjs|cjs)$",
+      "description": "TypeScript or JavaScript file, relative to the workflow directory, executed by an engine with the program capability (experimental, see reference/programs).",
+      "examples": ["programs/dispatcher.ts"]
+    },
     "engine": {
       "description": "AI engine configuration that specifies which AI processor interprets and executes the markdown content of the workflow. Defaults to 'copilot'.",
       "default": "copilot",
@@ -16644,6 +16651,10 @@
                     },
                     "bash-command-allowlist": {
                       "type": "boolean"
+                    },
+                    "program": {
+                      "type": "boolean",
+                      "description": "Engine runs the workflow's program: file inside the sandbox instead of prompting a model."
                     }
                   },
                   "additionalProperties": false

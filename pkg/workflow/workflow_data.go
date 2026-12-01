@@ -123,6 +123,7 @@ type WorkflowData struct {
 	AI                             string        // "claude" or "codex" (for backwards compatibility)
 	Model                          string        // Top-level LLM model override (from frontmatter model: field or imports)
 	EngineConfig                   *EngineConfig // Extended engine configuration
+	Program                        string        // repository-relative path of the program: file run by engines with the Program capability; "" otherwise
 	durableExecutionPlan           *DurableExecutionPlan
 	engineDefinition               *EngineDefinition // Per-workflow metadata, retained across batch compiler registry resets
 	webFetchFallback               bool              // Resolved engine preference for MCP detection and manifest generation

@@ -48,6 +48,7 @@ These definitions are examples for integration authors, **not supported gh-aw en
 | [Kiro](https://kiro.dev/) | [kiro.md](https://github.com/github/gh-aw/blob/main/.github/workflows/shared/kiro.md) |
 | [LangGraph](https://docs.langchain.com/oss/python/langgraph/quickstart) | [langgraph.md](https://github.com/github/gh-aw/blob/main/.github/workflows/shared/langgraph.md) |
 | [mini-SWE-agent](https://github.com/SWE-agent/mini-swe-agent) | [mini-swe-agent.md](https://github.com/github/gh-aw/blob/main/.github/workflows/shared/mini-swe-agent.md) |
+| [Program](/gh-aw/reference/programs/) (no model) | [program.md](https://github.com/github/gh-aw/blob/main/.github/workflows/shared/program.md) |
 | [Pydantic AI](https://ai.pydantic.dev/) | [Publisher definition](https://github.com/pydantic/pydantic-ai/blob/main/src/pydantic_ai_harness/gh-aw/pydantic.md) |
 
 ### Sample-specific constraints
@@ -131,6 +132,14 @@ excluded from native MCP configuration. GitHub in `gh-proxy` mode remains separa
 configured GitHub, work-queue and custom MCP servers, including when infrastructure
 tools activate the mount without `tools.cli-proxy`. Neither capability changes
 server credentials or permissions.
+
+### Program capability
+
+`engine.behaviors.capabilities.program: true` marks an engine that runs the
+workflow's top-level `program:` file instead of prompting a model. The compiler
+requires `program:` for such engines, rejects it for all others, and passes the
+repository-relative path to the harness as `GH_AW_PROGRAM`. Nothing else about
+the agent job changes. See [Programs](/gh-aw/reference/programs/).
 
 ### Secret environment overrides
 

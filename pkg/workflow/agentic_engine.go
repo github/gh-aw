@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -172,6 +171,10 @@ type EngineCapabilities struct {
 
 	// DynamicWorkflows reports whether the engine supports loading saved dynamic workflows.
 	DynamicWorkflows bool
+
+	// Program marks engines that run the workflow's program: file instead of prompting a model;
+	// the compiler forwards the repository-relative path as GH_AW_PROGRAM.
+	Program bool
 }
 
 // PluginInstallationProvider generates installation steps for Agent Plugins.
@@ -716,7 +719,7 @@ func (r *EngineRegistry) EnginesWithCapability(predicate func(EngineCapabilities
 			ids = append(ids, id)
 		}
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
 }
 
@@ -778,7 +781,7 @@ func (r *EngineRegistry) computeAllAgentManifestFolders() []string {
 	if !setutil.Contains(seen, ".agents") {
 		result = append(result, ".agents")
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	return result
 }
 
@@ -801,7 +804,7 @@ func (r *EngineRegistry) computeAllAgentManifestFiles() []string {
 			}
 		}
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	return result
 }
 

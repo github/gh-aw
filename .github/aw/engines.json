@@ -37,6 +37,10 @@
       "import": "github/gh-aw/.github/workflows/shared/mini-swe-agent.md"
     },
     {
+      "id": "program",
+      "import": "github/gh-aw/.github/workflows/shared/program.md"
+    },
+    {
       "id": "pydantic-ai",
       "import": "pydantic/pydantic-ai/src/pydantic_ai_harness/gh-aw/pydantic.md"
     },
