@@ -29,7 +29,6 @@ const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
 const {
-  CLAUDE_SUPPORTED_EFFORTS,
   RESERVED_SUBAGENT_NAME,
   canonicalSelectorProvider,
   canUseAWFMainModelSelector,
@@ -40,6 +39,7 @@ const {
   routingEndpointPaths,
   selectSubagentModelFromAWF,
 } = require("./awf_model_routing.cjs");
+const CLAUDE_SUPPORTED_EFFORTS = getAWFModelRoutingPolicy("claude").supportedEfforts;
 const { claudeSupportsSubagentEffort } = require("./claude_runtime.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN } = require("./detect_agent_errors.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
