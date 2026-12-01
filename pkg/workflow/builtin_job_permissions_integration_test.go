@@ -78,6 +78,7 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
 		wantIssues           string
 		wantActionsRead      bool
 		wantPullRequestsRead bool
+		wantDetection        bool
 	}{
 		{
 			name: "report-failed-jobs default keeps issues write and actions read",
@@ -117,15 +118,38 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
 `,
 			wantIssues:      "write",
 			wantActionsRead: true,
+			wantDetection:   true,
+		},
+		{
+			name: "diagnostic-only workflow keeps detection without issues write",
+			safeOutputsConfig: `
+  create-issue: false
+  report-failed-jobs: false
+  report-failure-as-issue: false
+  report-missing-tool: false
+  report-missing-data: false
+  report-incomplete:
+    create-issue: false
+  noop:
+    report-as-issue: false
+  threat-detection:
+    report-as-issue: false
+`,
+			wantActionsRead: true,
+			wantDetection:   true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			perms := compileConclusionPermissionsFromSafeOutputs(t, tc.safeOutputsConfig)
+			perms := compileConclusionPermissionsFromSafeOutputs(t, tc.safeOutputsConfig, tc.wantDetection)
 
-			assert.Equal(t, tc.wantIssues, perms["issues"])
+			if tc.wantIssues == "" {
+				assert.NotContains(t, perms, "issues")
+			} else {
+				assert.Equal(t, tc.wantIssues, perms["issues"])
+			}
 
 			if tc.wantActionsRead {
 				assert.Equal(t, "read", perms["actions"])
@@ -141,7 +165,7 @@ func TestConclusionJobPermissionsDerivedFromSafeOutputsIntegration(t *testing.T)
 	}
 }
 
-func compileConclusionPermissionsFromSafeOutputs(t *testing.T, safeOutputsConfig string) map[string]any {
+func compileConclusionPermissionsFromSafeOutputs(t *testing.T, safeOutputsConfig string, wantDetection bool) map[string]any {
 	t.Helper()
 
 	tmpDir := testutil.TempDir(t, "conclusion-permissions-integration")
@@ -175,6 +199,8 @@ Conclusion permissions integration fixture
 
 	jobs, ok := lock["jobs"].(map[string]any)
 	require.True(t, ok)
+	_, hasDetection := jobs["detection"]
+	assert.Equal(t, wantDetection, hasDetection, "detection job presence")
 
 	conclusion, ok := jobs["conclusion"].(map[string]any)
 	require.True(t, ok, "expected conclusion job in compiled workflow")
