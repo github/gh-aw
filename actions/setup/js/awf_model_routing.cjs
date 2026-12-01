@@ -3,16 +3,46 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, normalizeReflectProviderName } = require("./awf_reflect.cjs");
-const { canonicalModelProvider, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { canonicalModelProvider, globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
 
-const ROUTING_REASONING_EFFORTS = Object.freeze(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
-const CLAUDE_SUPPORTED_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
-const CLAUDE_SUPPORTED_EFFORT_SET = new Set(CLAUDE_SUPPORTED_EFFORTS);
-const ROUTING_REASONING_EFFORT_SET = new Set(ROUTING_REASONING_EFFORTS);
-const PI_PRE_1_3_SUPPORTED_EFFORTS = Object.freeze(["none", "minimal", "low", "medium", "high", "xhigh"]);
-const ROUTING_ENDPOINTS = Object.freeze(["/v1/messages", "/responses", "/chat/completions"]);
+/** The `model.resolution` role of the engine's main model; no sub-agent may use it. */
+const RESERVED_SUBAGENT_NAME = "main";
+
+/**
+ * @typedef {{
+ *   endpoints: string[],
+ *   allow_endpoint_override?: boolean,
+ *   candidate_models?: string[],
+ *   supported_efforts: string[],
+ *   effort_min_versions?: Record<string, string>,
+ *   effort_map?: Record<string, string>,
+ * }} RawModelRoutingEngineEntry
+ *
+ * @typedef {{
+ *   version: string,
+ *   description: string,
+ *   reasoning_efforts: string[],
+ *   endpoints: string[],
+ *   engines: Record<string, RawModelRoutingEngineEntry>,
+ * }} ModelRoutingEnginesTable
+ *
+ * @typedef {{
+ *   endpoints: readonly string[],
+ *   allowEndpointOverride: boolean,
+ *   candidateModels: readonly string[] | null,
+ *   supportedEfforts: readonly string[],
+ *   effortMinVersions: Readonly<Record<string, string>>,
+ *   effortMap: Readonly<Record<string, string>>,
+ * }} AWFModelRoutingPolicy
+ */
+
+/** @type {ModelRoutingEnginesTable} */
+const MODEL_ROUTING_ENGINES_TABLE = /** @type {any} */ require("./model_routing_engines.json");
+
+const ROUTING_REASONING_EFFORTS = Object.freeze([...MODEL_ROUTING_ENGINES_TABLE.reasoning_efforts]);
+const ROUTING_ENDPOINTS = Object.freeze([...MODEL_ROUTING_ENGINES_TABLE.endpoints]);
 const PI_ROUTING_ENDPOINT_APIS = Object.freeze({
   "/v1/messages": "anthropic-messages",
   "/responses": "openai-responses",
@@ -20,13 +50,35 @@ const PI_ROUTING_ENDPOINT_APIS = Object.freeze({
 });
 const PI_API_ROUTING_ENDPOINTS = Object.freeze(Object.fromEntries(Object.entries(PI_ROUTING_ENDPOINT_APIS).map(([endpoint, api]) => [api, endpoint])));
 const AWF_MODEL_SELECTOR_TIMEOUT_MS = 15000;
-const AWF_MODEL_ROUTING_POLICIES = Object.freeze({
-  copilot: Object.freeze({ endpoints: Object.freeze(["/responses", "/chat/completions"]), allowEndpointOverride: false }),
-  claude: Object.freeze({ endpoints: Object.freeze(["/v1/messages"]), allowEndpointOverride: true }),
-  codex: Object.freeze({ endpoints: Object.freeze(["/responses"]), allowEndpointOverride: true }),
-  pi: Object.freeze({ endpoints: ROUTING_ENDPOINTS, allowEndpointOverride: true }),
+
+/** @type {Readonly<Record<string, AWFModelRoutingPolicy>>} */
+const MODEL_ROUTING_ENGINES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(MODEL_ROUTING_ENGINES_TABLE.engines).map(([engine, entry]) => [
+      engine.toLowerCase(),
+      Object.freeze({
+        endpoints: Object.freeze([...entry.endpoints]),
+        allowEndpointOverride: Boolean(entry.allow_endpoint_override),
+        candidateModels: Array.isArray(entry.candidate_models) && entry.candidate_models.length > 0 ? Object.freeze([...entry.candidate_models]) : null,
+        supportedEfforts: Object.freeze([...entry.supported_efforts]),
+        effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
+        effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
+      }),
+    ])
+  )
+);
+
+/** @type {AWFModelRoutingPolicy} */
+const EMPTY_MODEL_ROUTING_POLICY = Object.freeze({
+  endpoints: Object.freeze([]),
+  allowEndpointOverride: false,
+  candidateModels: null,
+  supportedEfforts: Object.freeze([]),
+  effortMinVersions: Object.freeze({}),
+  effortMap: Object.freeze({}),
 });
-const EMPTY_MODEL_ROUTING_POLICY = Object.freeze({ endpoints: Object.freeze([]), allowEndpointOverride: false });
+
+const MAPPED_ROUTING_EFFORT_SET = new Set(Object.values(MODEL_ROUTING_ENGINES).flatMap(policy => Object.values(policy.effortMap)));
 // Engines that can route on their own provider's API (AWF apiProxy.routing.provider).
 // AWF native routing never crosses providers; Copilot and pi route only on GitHub Copilot.
 const AWF_NATIVE_ROUTING_PROVIDERS = Object.freeze({ claude: "anthropic", codex: "openai" });
@@ -73,10 +125,11 @@ function routingEndpointPaths(supportedEndpoints) {
 
 /**
  * @param {string} engine
- * @returns {{endpoints: string[], allowEndpointOverride: boolean}}
+ * @returns {AWFModelRoutingPolicy}
  */
 function getAWFModelRoutingPolicy(engine) {
-  return AWF_MODEL_ROUTING_POLICIES[String(engine || "").toLowerCase()] || EMPTY_MODEL_ROUTING_POLICY;
+  const key = String(engine || "").toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MODEL_ROUTING_ENGINES, key) ? MODEL_ROUTING_ENGINES[key] : EMPTY_MODEL_ROUTING_POLICY;
 }
 
 /**
@@ -94,26 +147,11 @@ function isRoutingReasoningEffort(effort) {
  */
 function mapAWFRoutingEffort(engine, effort) {
   if (effort === null) return { effort: null, error: null };
-  if (!isRoutingReasoningEffort(effort)) {
+  const policy = getAWFModelRoutingPolicy(engine);
+  if (!isRoutingReasoningEffort(effort) || !policy.supportedEfforts.includes(effort)) {
     return { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
   }
-  if (engine === "copilot") return { effort, error: null };
-  const supported = {
-    claude: CLAUDE_SUPPORTED_EFFORT_SET,
-    // Reviewed for the pinned Codex 0.171.0 (DefaultCodexVersion): its ReasoningEffort preserves all
-    // seven AWF routing-contract values unchanged (openai/codex rust-v0.171.0
-    // codex-rs/protocol/src/openai_models.rs). Although Codex also parses ultra, persistent, and
-    // arbitrary non-empty values, they remain outside this routing contract.
-    // Per-model eligibility is AWF's candidate catalogue, not this client-capability list.
-    // Re-review on every Codex pin bump (see awf_model_routing.test.cjs).
-    codex: ROUTING_REASONING_EFFORT_SET,
-    pi: ROUTING_REASONING_EFFORT_SET,
-  }[engine];
-  if (engine === "pi" && effort === "none") return { effort: "off", error: null };
-  if (!supported || !supported.has(effort)) {
-    return { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
-  }
-  return { effort, error: null };
+  return { effort: policy.effortMap[effort] ?? effort, error: null };
 }
 
 /**
@@ -132,7 +170,7 @@ function getAWFModelRoutingFailureCode(error) {
  * endpoint; it never falls back to another provider that lists the same model.
  * @param {any} reflectData
  * @param {boolean} routingRequired
- * @param {string[]|null} [allowedEndpoints]
+ * @param {readonly string[]|null} [allowedEndpoints]
  * @param {boolean} [allowEndpointOverride]
  * @param {string} [expectedProvider]
  * @returns {{selection: {provider: string, model: string, wire_model: string, effort: string|null, endpoint: string, selected_endpoint: string}|null, error: string|null}}
@@ -217,7 +255,7 @@ function resolveAWFModelRoutingSelection(reflectData, routingRequired = false, a
  * @param {any} reflectData
  * @param {any} selection
  * @param {string} expectedProvider
- * @param {string[]|null} allowedEndpoints
+ * @param {readonly string[]|null} allowedEndpoints
  * @param {boolean} allowEndpointOverride
  * @returns {{selection: {provider: string, model: string, wire_model: string, effort: string|null, endpoint: string, selected_endpoint: string}|null, error: string|null}}
  */
@@ -339,7 +377,7 @@ function recordAWFModelRoutingOutcome(outcome, env = process.env, filePath = pat
   const selectedEndpoint = ROUTING_ENDPOINTS.includes(outcome.selected_endpoint) ? outcome.selected_endpoint : "";
   const effort = outcome.effort == null ? null : isRoutingReasoningEffort(outcome.effort) ? outcome.effort : null;
   if (outcome.effort != null && effort === null) return false;
-  const appliedEffort = outcome.applied_effort == null ? null : outcome.applied_effort === "off" || isRoutingReasoningEffort(outcome.applied_effort) ? outcome.applied_effort : null;
+  const appliedEffort = outcome.applied_effort == null ? null : MAPPED_ROUTING_EFFORT_SET.has(outcome.applied_effort) || isRoutingReasoningEffort(outcome.applied_effort) ? outcome.applied_effort : null;
   if (outcome.applied_effort != null && appliedEffort === null) return false;
   const record = {
     status: outcome.status,
@@ -464,15 +502,6 @@ function hasAWFModelRecovery(reflectData, provider, awfConfig = null) {
 }
 
 /**
- * Whether the alias map contains a non-empty authored default ("") alias.
- * @param {Record<string, string[]>|null|undefined} aliasMap
- * @returns {boolean}
- */
-function hasAuthoredDefaultAlias(aliasMap) {
-  return Boolean(aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, "") && Array.isArray(aliasMap[""]) && aliasMap[""].length > 0);
-}
-
-/**
  * Whether `aliasMap.auto` was overridden by a workflow-defined or imported `models.auto`
  * alias (differing from the built-in `["copilot/auto", "large"]` definition).
  * @param {Record<string, string[]>|null|undefined} aliasMap
@@ -526,9 +555,10 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
 }
 
 /**
- * Shared static + runtime launch-constraint builder for built-in engines
- * (`copilot`, `claude`, `codex`, `pi`), matching Go's `modelRoutingEngineEndpointsForWorkflow`
- * and `modelRoutingEngineSupportedEffortsForWorkflow`.
+ * Shared static + runtime launch-constraint builder for built-in engines,
+ * reading static defaults from `model_routing_engines.json` and narrowing with
+ * runtime inputs (matching Go's `modelRoutingEngineEndpointsForWorkflow` and
+ * `modelRoutingEngineSupportedEffortsForWorkflow`).
  * @param {{
  *   engine: string,
  *   driver?: "cli" | "sdk" | string,
@@ -543,27 +573,26 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  */
 function getAWFSelectorConstraints(options) {
   const engine = String(options.engine || "").toLowerCase();
-  const provider = canonicalSelectorProvider(options.provider, engine === "claude" ? "anthropic" : engine === "codex" ? "openai" : "copilot");
+  const known = Object.prototype.hasOwnProperty.call(MODEL_ROUTING_ENGINES, engine);
+  const policy = known ? MODEL_ROUTING_ENGINES[engine] : EMPTY_MODEL_ROUTING_POLICY;
+  const provider = canonicalSelectorProvider(options.provider, AWF_NATIVE_ROUTING_PROVIDERS[engine] || "copilot");
   const wireApi = String(options.wireApi || "")
     .trim()
     .toLowerCase();
-  const baseEndpoints = getAWFModelRoutingPolicy(engine).endpoints;
   /** @type {string[]} */
-  let endpoints = [...(baseEndpoints.length > 0 ? baseEndpoints : AWF_MODEL_ROUTING_POLICIES.copilot.endpoints)];
-  /** @type {string[] | null} */
-  let candidateModels = null;
+  let endpoints = [...(known ? policy.endpoints : MODEL_ROUTING_ENGINES.copilot.endpoints)];
+  const candidateModels = known ? policy.candidateModels : null;
   /** @type {readonly string[]} */
-  let supportedEfforts = ROUTING_REASONING_EFFORTS;
+  let supportedEfforts = known ? policy.supportedEfforts : ROUTING_REASONING_EFFORTS;
 
-  if (engine === "claude") {
-    candidateModels = ["claude-*"];
-    supportedEfforts = CLAUDE_SUPPORTED_EFFORTS;
-  } else if (engine === "pi") {
+  if (engine === "pi") {
     const mappedPiEndpoint = options.piModelApi ? PI_API_ROUTING_ENDPOINTS[String(options.piModelApi).trim()] : "";
     if (mappedPiEndpoint) endpoints = [mappedPiEndpoint];
-    supportedEfforts = options.piSupportsMax === false ? PI_PRE_1_3_SUPPORTED_EFFORTS : ROUTING_REASONING_EFFORTS;
-  } else if (engine !== "codex") {
-    // Copilot (CLI or SDK)
+    if (options.piSupportsMax === false) {
+      supportedEfforts = supportedEfforts.filter(effort => !policy.effortMinVersions[effort]);
+    }
+  } else if (engine === "copilot" || !known) {
+    // Copilot (CLI or SDK) and unknown engines narrowed by wire API
     if ((options.driver === "sdk" && provider === "anthropic") || (options.driver === "cli" && wireApi === "messages")) {
       endpoints = ["/v1/messages"];
     } else if (wireApi === "responses") {
@@ -576,7 +605,7 @@ function getAWFSelectorConstraints(options) {
   return {
     provider,
     endpoints,
-    candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels,
+    candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels ? [...candidateModels] : null,
     supported_efforts: [...(options.supportedEfforts ?? supportedEfforts)],
   };
 }
@@ -626,8 +655,9 @@ async function selectModelFromAWF(options) {
   const role = options.role ?? (phase === "detection" ? "detection" : "main");
   const configuredModel = String(options.configuredModel || "").trim();
   const constraints = getAWFSelectorConstraints(options);
+  const policy = getAWFModelRoutingPolicy(options.engine);
   const rawEffortOverride = typeof options.effortOverride === "string" ? options.effortOverride.trim().toLowerCase() : "";
-  const effortOverride = rawEffortOverride && rawEffortOverride !== "auto" ? (options.engine === "pi" && rawEffortOverride === "off" ? "none" : rawEffortOverride) : null;
+  const effortOverride = rawEffortOverride && rawEffortOverride !== "auto" ? Object.entries(policy.effortMap).find(([, spelled]) => spelled === rawEffortOverride)?.[0] || rawEffortOverride : null;
   if (effortOverride !== null && !isRoutingReasoningEffort(effortOverride)) {
     throw new Error(`Unsupported reasoning effort "${effortOverride}" for ${options.engine}; expected one of: ${ROUTING_REASONING_EFFORTS.join(", ")}`);
   }
@@ -641,7 +671,8 @@ async function selectModelFromAWF(options) {
   if (constraints.candidate_models && constraints.candidate_models.length > 0) {
     requestBody.candidate_models = constraints.candidate_models;
   }
-  if (options.allowNoEffort === false) {
+  const allowNoEffort = options.allowNoEffort !== false;
+  if (!allowNoEffort) {
     requestBody.allow_no_effort = false;
   }
   if (effortOverride !== null) {
@@ -656,6 +687,24 @@ async function selectModelFromAWF(options) {
     const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields };
     if (typeof options.record === "function") options.record(record);
     else recordModelResolution(record, env);
+  };
+
+  /**
+   * @param {"catalog_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} cause
+   * @param {string} detail
+   * @returns {never}
+   */
+  const rejectSelection = (cause, detail) => {
+    logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
+    recordOutcome({
+      resolved_model: null,
+      provider: canonicalModelProvider(constraints.provider) || null,
+      status: "failed",
+      cause,
+    });
+    const error = new ModelAliasResolutionError(configuredModel || "auto", cause, { provider: constraints.provider, rejectedSelection: true });
+    error.message = `${error.message} ${detail}`;
+    throw error;
   };
 
   const url = getAWFModelSelectorURL(options.reflectData, options.reflectUrl || AWF_API_PROXY_REFLECT_URL);
@@ -712,27 +761,44 @@ async function selectModelFromAWF(options) {
 
   const wireModel = typeof payload.wire_model === "string" ? payload.wire_model.trim() : "";
   const endpoint = typeof payload.endpoint === "string" ? payload.endpoint.trim() : "";
-  const selectedProvider = canonicalSelectorProvider(payload.provider, constraints.provider);
-  const effort = typeof payload.effort === "string" && payload.effort.trim() ? payload.effort.trim().toLowerCase() : null;
-  const tier = typeof payload.tier === "string" && payload.tier.trim() ? payload.tier.trim().toLowerCase() : null;
-  if (!wireModel || !ROUTING_ENDPOINTS.includes(endpoint)) {
-    logger(`model selector: incomplete selected response from POST ${url} (wire_model=${JSON.stringify(wireModel)}, endpoint=${JSON.stringify(endpoint)})`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "catalog_unavailable" });
-    throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: selectedProvider });
+  const rawProvider = typeof payload.provider === "string" ? payload.provider.trim() : "";
+  const selectedProvider = rawProvider ? canonicalSelectorProvider(rawProvider) : "";
+  if (!isValidAWFWireModel(wireModel)) {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid wire model ID ${JSON.stringify(payload.wire_model)} for ${options.engine}.`);
+  }
+  if (!ROUTING_ENDPOINTS.includes(endpoint)) {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid endpoint ${JSON.stringify(payload.endpoint)} for ${options.engine}.`);
+  }
+  if (!selectedProvider || selectedProvider !== constraints.provider) {
+    rejectSelection("catalog_unavailable", `AWF selected provider "${rawProvider || "(none)"}" instead of "${constraints.provider}".`);
+  }
+  if (!constraints.endpoints.includes(endpoint)) {
+    rejectSelection("unsupported_endpoint", `AWF selected endpoint "${endpoint}", outside requested endpoints [${constraints.endpoints.join(", ")}] for ${options.engine}.`);
+  }
+  if (constraints.candidate_models && constraints.candidate_models.length > 0 && !constraints.candidate_models.some(pattern => globMatch(pattern, wireModel))) {
+    rejectSelection("no_eligible_candidate", `AWF selected wire model "${wireModel}", outside candidate_models [${constraints.candidate_models.join(", ")}] for ${options.engine}.`);
+  }
+  if (payload.effort !== null && payload.effort !== undefined && (typeof payload.effort !== "string" || !payload.effort.trim())) {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid reasoning effort value for ${options.engine}.`);
+  }
+  const effort = typeof payload.effort === "string" ? payload.effort.trim().toLowerCase() : null;
+  if (effort !== null && !isRoutingReasoningEffort(effort)) {
+    rejectSelection("catalog_unavailable", `AWF model selector returned unsupported reasoning effort "${effort}" for ${options.engine}.`);
+  }
+  if (effortOverride !== null && effort !== effortOverride) {
+    rejectSelection("no_eligible_candidate", `AWF selected reasoning effort "${effort ?? "(unset)"}" instead of the requested reasoning effort "${effortOverride}".`);
+  }
+  if (effort === null && !allowNoEffort) {
+    rejectSelection("no_eligible_candidate", `AWF did not select an explicit reasoning effort for ${options.engine}.`);
   }
   if (effort !== null && !constraints.supported_efforts.includes(effort)) {
-    const detail = `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}`;
-    if (!options.supportedEfforts) throw new Error(detail);
-    logger(`model selector: engine=${options.engine} role=${role}: ${detail}`);
-    recordOutcome({ resolved_model: null, provider: canonicalModelProvider(selectedProvider) || null, status: "failed", cause: "no_eligible_candidate" });
-    const error = new ModelAliasResolutionError(configuredModel || "auto", "no_eligible_candidate", { provider: selectedProvider });
-    error.message = `${error.message} ${detail}`;
-    throw error;
+    rejectSelection("no_eligible_candidate", `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}.`);
   }
   const mapped = mapAWFRoutingEffort(options.engine, effort);
   if (mapped.error) {
-    throw new Error(mapped.error);
+    rejectSelection("no_eligible_candidate", mapped.error);
   }
+  const tier = typeof payload.tier === "string" && payload.tier.trim() ? payload.tier.trim().toLowerCase() : null;
   recordOutcome({
     resolved_model: wireModel,
     provider: canonicalModelProvider(selectedProvider) || null,
@@ -756,14 +822,203 @@ async function selectModelFromAWF(options) {
   };
 }
 
+/**
+ * Shared automatic sub-agent selection flow across engines.
+ *
+ * Enforces the reserved `main` role name, checks the selector gate, parses unshadowed
+ * automatic model selectors (`auto`, `<provider>/auto`, `auto?effort=...`), rejects a
+ * mismatched provider prefix before calling AWF, calls `selectModelFromAWF` (which
+ * validates the answer against its own request constraints), and defers recording a
+ * `resolved` record until the caller publishes provenance after applying the child
+ * definition. Failed selections and rejected answers record a `failed` provenance entry
+ * with their cause.
+ *
+ * @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, { status: "selected" }>} SelectedAWFModel
+ * @typedef {NonNullable<ReturnType<typeof parseAutomaticModelSelector>>} AutomaticModelSelectorMatch
+ * @typedef {{
+ *   status: "selected",
+ *   selection: SelectedAWFModel["selection"],
+ *   mappedEffort: string | null,
+ *   auto: AutomaticModelSelectorMatch,
+ *   request: Parameters<typeof selectModelFromAWF>[0],
+ *   select: (overrides?: Partial<Parameters<typeof selectModelFromAWF>[0]>) => ReturnType<typeof selectModelFromAWF>,
+ *   publish: (status: "resolved" | "failed") => boolean,
+ *   recordFailure: (cause: "catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate", detail?: string) => InstanceType<typeof ModelAliasResolutionError>,
+ * }} SubagentAWFSelectionHandle
+ *
+ * @param {{
+ *   engine: string,
+ *   role: string,
+ *   configuredModel: string | null | undefined,
+ *   provider: string,
+ *   aliasMap?: Record<string, string[]> | null,
+ *   reflectData: any,
+ *   enabled?: boolean,
+ *   allowNoEffort?: boolean,
+ *   buildRequest?: (auto: AutomaticModelSelectorMatch) => Partial<Parameters<typeof selectModelFromAWF>[0]> | void,
+ *   env?: NodeJS.ProcessEnv,
+ *   logger?: (msg: string) => void,
+ *   fetchImpl?: typeof fetch,
+ * }} options
+ * @returns {Promise<{ status: "skipped" } | { status: "unsupported_provider", provider: string } | SubagentAWFSelectionHandle>}
+ */
+async function selectSubagentModelFromAWF(options) {
+  const env = options.env || process.env;
+  const logger = options.logger ?? (() => {});
+  if (options.role === RESERVED_SUBAGENT_NAME) {
+    throw new Error(`Sub-agent name '${RESERVED_SUBAGENT_NAME}' is reserved for the main agent's model resolution record`);
+  }
+  if (options.enabled === false || !canUseAWFMainModelSelector(options.reflectData, env)) {
+    return { status: "skipped" };
+  }
+  const engineProvider = canonicalSelectorProvider(options.provider);
+  const rawConfigured = String(options.configuredModel || "").trim();
+  const auto = parseAutomaticModelSelector(rawConfigured, {
+    aliasMap: options.aliasMap,
+    engineProvider,
+    allowEmpty: false,
+  });
+  let mismatchedProvider = auto && auto.providerPrefix && auto.providerPrefix !== engineProvider ? auto.providerPrefix : "";
+  if (!auto && rawConfigured && !isAutoAliasShadowed(options.aliasMap)) {
+    const { base } = splitModelIdentifier(rawConfigured);
+    const slash = base.indexOf("/");
+    const prefix = slash > 0 ? base.slice(0, slash).trim().toLowerCase() : "";
+    const id = (slash > 0 ? base.slice(slash + 1) : base).trim().toLowerCase();
+    const parsedProvider = prefix ? canonicalSelectorProvider(prefix) : "";
+    if (id === "auto" && ["copilot", "openai", "anthropic"].includes(parsedProvider) && parsedProvider !== engineProvider) {
+      mismatchedProvider = parsedProvider;
+    }
+  }
+  if (mismatchedProvider) {
+    recordModelResolution(
+      {
+        engine: options.engine,
+        role: options.role,
+        configured_model: rawConfigured,
+        resolved_model: null,
+        provider: canonicalModelProvider(mismatchedProvider) || null,
+        status: "failed",
+        cause: "model_unavailable",
+      },
+      env
+    );
+    const failure = new ModelAliasResolutionError(rawConfigured, "model_unavailable", { provider: mismatchedProvider });
+    failure.message = `${failure.message} Sub-agent model '${rawConfigured}' names provider '${mismatchedProvider}', but ${options.engine} is provisioned for '${engineProvider}'.`;
+    throw failure;
+  }
+  if (!auto) {
+    return { status: "skipped" };
+  }
+
+  /** @type {Partial<Parameters<typeof selectModelFromAWF>[0]>} */
+  let extraRequest = {};
+  if (options.buildRequest) {
+    try {
+      extraRequest = options.buildRequest(auto) || {};
+    } catch (error) {
+      if (error instanceof ModelAliasResolutionError) {
+        recordModelResolution(
+          {
+            engine: options.engine,
+            role: options.role,
+            configured_model: auto.configuredModel,
+            resolved_model: null,
+            provider: error.provider || canonicalModelProvider(engineProvider) || null,
+            status: "failed",
+            cause: error.reason,
+            selection_source: "tier_fallback",
+          },
+          env
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** @type {Parameters<typeof selectModelFromAWF>[0]} */
+  const baseRequest = {
+    engine: options.engine,
+    role: options.role,
+    provider: engineProvider,
+    effortOverride: auto.effortOverride,
+    allowNoEffort: options.allowNoEffort,
+    configuredModel: auto.configuredModel,
+    reflectData: options.reflectData,
+    env,
+    logger,
+    fetchImpl: options.fetchImpl,
+    ...extraRequest,
+  };
+
+  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
+  let pendingRecord;
+  const publish = (/** @type {"resolved" | "failed"} */ status) => {
+    if (pendingRecord?.status !== status) return false;
+    const record = pendingRecord;
+    pendingRecord = undefined;
+    recordModelResolution(record, env);
+    return true;
+  };
+  /**
+   * @param {"catalog_unavailable" | "model_unavailable" | "unsupported_endpoint" | "no_eligible_candidate"} cause
+   * @param {string} [detail]
+   */
+  const recordFailure = (cause, detail = "") => {
+    pendingRecord = {
+      engine: options.engine,
+      role: options.role,
+      configured_model: auto.configuredModel,
+      resolved_model: null,
+      provider: canonicalModelProvider(baseRequest.provider) || null,
+      status: "failed",
+      cause,
+      selection_source: "tier_fallback",
+    };
+    publish("failed");
+    const error = new ModelAliasResolutionError(auto.configuredModel, cause, { provider: baseRequest.provider });
+    if (detail) error.message = `${error.message} ${detail}`;
+    return error;
+  };
+  /** @param {Partial<Parameters<typeof selectModelFromAWF>[0]>} [overrides] */
+  const runSelect = (overrides = {}) => {
+    pendingRecord = undefined;
+    return selectModelFromAWF({
+      ...baseRequest,
+      ...overrides,
+      record: record => {
+        pendingRecord = record;
+      },
+    });
+  };
+
+  let result;
+  try {
+    result = await runSelect();
+  } catch (error) {
+    publish("failed");
+    throw error;
+  }
+  if (result.status === "unsupported_provider") {
+    return result;
+  }
+  return {
+    status: "selected",
+    selection: result.selection,
+    mappedEffort: result.mappedEffort,
+    auto,
+    request: baseRequest,
+    select: runSelect,
+    publish,
+    recordFailure,
+  };
+}
+
 module.exports = {
+  RESERVED_SUBAGENT_NAME,
   ROUTING_REASONING_EFFORTS,
-  CLAUDE_SUPPORTED_EFFORTS,
-  PI_PRE_1_3_SUPPORTED_EFFORTS,
   ROUTING_ENDPOINTS,
   PI_ROUTING_ENDPOINT_APIS,
   PI_API_ROUTING_ENDPOINTS,
-  AWF_MODEL_ROUTING_POLICIES,
   AWF_NATIVE_ROUTING_PROVIDERS,
   canonicalSelectorProvider,
   hasAWFModelSelector,
@@ -775,6 +1030,7 @@ module.exports = {
   parseAutomaticModelSelector,
   getAWFSelectorConstraints,
   selectModelFromAWF,
+  selectSubagentModelFromAWF,
   getAWFModelRoutingPolicy,
   resolveAWFRoutingProvider,
   routingEndpointPaths,

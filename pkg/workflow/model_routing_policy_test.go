@@ -1,11 +1,17 @@
 package workflow
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -408,4 +414,118 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 
 	require.Nil(t, modelRoutingEngineSupportedEffortsForWorkflow("custom", nil))
 	require.False(t, apiProxySupportsRoutingEfforts(nil))
+}
+
+// TestBundledModelRoutingEnginesMatchSetupAction verifies that the setup action ships an
+// identical copy of the built-in engine capability table (run 'make sync-model-routing-engines').
+func TestBundledModelRoutingEnginesMatchSetupAction(t *testing.T) {
+	bundled, err := os.ReadFile(filepath.Join("..", "..", "actions", "setup", "js", "model_routing_engines.json"))
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(builtinModelRoutingEnginesJSON, bundled),
+		"actions/setup/js/model_routing_engines.json must match pkg/workflow/data/model_routing_engines.json; run 'make sync-model-routing-engines'")
+}
+
+// TestModelRoutingEnginesTable validates the schema invariants of model_routing_engines.json
+// and checks that the compiler helpers reflect every table entry.
+func TestModelRoutingEnginesTable(t *testing.T) {
+	table, err := loadModelRoutingEngines()
+	require.NoError(t, err)
+	require.NotEmpty(t, table.ReasoningEfforts)
+	require.NotEmpty(t, table.Endpoints)
+	require.NotEmpty(t, table.Engines)
+
+	for engine, cap := range table.Engines {
+		t.Run(engine, func(t *testing.T) {
+			require.NotEmpty(t, cap.Endpoints)
+			for _, ep := range cap.Endpoints {
+				require.Contains(t, table.Endpoints, ep, "endpoint must be in top-level endpoints list")
+			}
+			seenEfforts := make(map[string]bool, len(cap.SupportedEfforts))
+			for _, effort := range cap.SupportedEfforts {
+				require.Contains(t, table.ReasoningEfforts, effort, "supported effort must be in top-level reasoning_efforts list")
+				require.False(t, seenEfforts[effort], "duplicate supported effort %q", effort)
+				seenEfforts[effort] = true
+			}
+			for effort, minVer := range cap.EffortMinVersions {
+				require.True(t, seenEfforts[effort], "effort_min_versions key %q must be in supported_efforts", effort)
+				require.NotEmpty(t, minVer)
+				require.True(t, semverutil.IsValid(minVer), "effort_min_versions value %q must be a valid semver", minVer)
+			}
+			for effort, mapped := range cap.EffortMap {
+				require.True(t, seenEfforts[effort], "effort_map key %q must be in supported_efforts", effort)
+				require.NotEmpty(t, mapped)
+			}
+			require.Equal(t, cap.Endpoints, modelRoutingEngineEndpointsForWorkflow(engine, nil))
+			require.Equal(t, cap.SupportedEfforts, modelRoutingEngineSupportedEffortsForWorkflow(engine, nil))
+
+			// Verify returned slices are isolated copies that cannot mutate the embedded table.
+			if got := modelRoutingEngineEndpointsForWorkflow(engine, nil); len(got) > 0 {
+				got[0] = "/mutated"
+				require.Equal(t, cap.Endpoints, modelRoutingEngineEndpointsForWorkflow(engine, nil))
+			}
+			if got := modelRoutingEngineSupportedEffortsForWorkflow(engine, nil); len(got) > 0 {
+				got[0] = "mutated"
+				require.Equal(t, cap.SupportedEfforts, modelRoutingEngineSupportedEffortsForWorkflow(engine, nil))
+			}
+			if len(cap.EffortMinVersions) > 0 {
+				data := routedPolicyWorkflowData(engine, "", nil, nil, nil)
+				data.EngineConfig.Version = "0.0.1"
+				got := modelRoutingEngineSupportedEffortsForWorkflow(engine, data)
+				for effort := range cap.EffortMinVersions {
+					require.False(t, slices.Contains(got, effort), "version 0.0.1 must exclude version-gated effort %q", effort)
+				}
+			}
+		})
+	}
+
+	require.Nil(t, modelRoutingEngineEndpointsForWorkflow("custom", nil))
+}
+
+func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
+	nonRouted := func(version, imageTag string) *WorkflowData {
+		data := &WorkflowData{
+			EngineConfig:       &EngineConfig{ID: "copilot"},
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}},
+		}
+		if imageTag != "" {
+			setRoutingCandidateModelsProxyImage(data, imageTag)
+		}
+		return data
+	}
+
+	digestOnly := nonRouted("v0.29.22", "0.29.22")
+	digestOnly.SandboxConfig.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	routed02922 := routedPolicyWorkflowData("copilot", "v0.29.22", nil, nil, nil)
+	setRoutingCandidateModelsProxyImage(routed02922, "0.29.22")
+
+	routedLatestFirewall := routedPolicyWorkflowData("copilot", "latest", nil, nil, nil)
+	setRoutingCandidateModelsProxyImage(routedLatestFirewall, "0.29.22")
+
+	routedMissingPin := &WorkflowData{
+		EngineConfig:       &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}},
+	}
+
+	for _, tc := range []struct {
+		name                                                   string
+		data                                                   *WorkflowData
+		wantFallback, wantSelector, wantEndpoints, wantEfforts bool
+	}{
+		{name: "nil workflow", data: nil, wantFallback: true, wantSelector: true},
+		{name: "non-routed default AWF without custom image", data: nonRouted("", ""), wantFallback: true, wantSelector: true},
+		{name: "non-routed v0.29.22 with 0.29.21 custom proxy", data: nonRouted("v0.29.22", "0.29.21"), wantFallback: true},
+		{name: "non-routed v0.29.22 with latest custom proxy", data: nonRouted("v0.29.22", "latest")},
+		{name: "non-routed v0.29.22 with digest-only custom proxy", data: digestOnly},
+		{name: "routed v0.29.22 with 0.29.22 proxy", data: routed02922, wantFallback: true, wantSelector: true, wantEndpoints: true, wantEfforts: true},
+		{name: "routed unpinned version without resolved proxy pin", data: routedMissingPin, wantFallback: true, wantSelector: true},
+		{name: "routed latest firewall with 0.29.22 proxy", data: routedLatestFirewall},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.wantFallback, apiProxySupportsRoutingFallback(tc.data), "fallback")
+			require.Equal(t, tc.wantSelector, apiProxySupportsModelSelector(tc.data), "selector")
+			require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpoints(tc.data), "endpoints")
+			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEfforts(tc.data), "efforts")
+		})
+	}
 }

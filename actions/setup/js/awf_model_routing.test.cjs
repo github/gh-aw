@@ -208,29 +208,52 @@ describe("awf_model_routing.cjs", () => {
     // Reviewed pair: Codex 0.171.0 preserves all seven AWF routing-contract efforts unchanged
     // (openai/codex rust-v0.171.0 codex-rs/protocol/src/openai_models.rs). Its additional parser
     // values remain outside this contract. Both values are hard-coded on purpose; a pin bump must
-    // re-review the Codex entry in mapAWFRoutingEffort.
+    // re-review the Codex entry in pkg/workflow/data/model_routing_engines.json.
     const reviewedCodexVersion = "0.171.0";
     const reviewedCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
     const versionConstants = fs.readFileSync(new URL("../../../pkg/constants/version_constants.go", import.meta.url), "utf8");
     const pinned = versionConstants.match(/^const DefaultCodexVersion Version = "([^"]+)"/m)?.[1];
     expect(
       pinned,
-      `Review required: DefaultCodexVersion is ${pinned}, but the Codex routing effort list in mapAWFRoutingEffort was reviewed for ${reviewedCodexVersion}. Check the Codex ReasoningEffort parser, then update the list and this test together.`
+      `Review required: DefaultCodexVersion is ${pinned}, but the Codex routing effort list in model_routing_engines.json was reviewed for ${reviewedCodexVersion}. Check the Codex ReasoningEffort parser, then update the list and this test together.`
     ).toBe(reviewedCodexVersion);
     expect(reviewedCodexEfforts.filter(effort => mapAWFRoutingEffort("codex", effort).error === null)).toEqual(reviewedCodexEfforts);
     for (const effort of reviewedCodexEfforts) expect(mapAWFRoutingEffort("codex", effort)).toEqual({ effort, error: null });
     for (const effort of ["ultra", "persistent", "off", "custom"]) expect(mapAWFRoutingEffort("codex", effort).error).toContain(`"${effort}"`);
   });
 
-  it("non_codex_routing_effort_mappings_are_unchanged", () => {
-    const contract = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-    const claude = ["low", "medium", "high", "xhigh", "max"];
-    for (const effort of contract) {
-      expect(mapAWFRoutingEffort("claude", effort)).toEqual(claude.includes(effort) ? { effort, error: null } : { effort: null, error: `AWF model routing effort "${effort}" is not supported by the claude engine` });
-      expect(mapAWFRoutingEffort("pi", effort)).toEqual({ effort: effort === "none" ? "off" : effort, error: null });
-      expect(mapAWFRoutingEffort("copilot", effort)).toEqual({ effort, error: null });
+  it("ships a model_routing_engines.json copy identical to pkg/workflow/data/model_routing_engines.json", () => {
+    expect(fs.readFileSync(path.join(__dirname, "model_routing_engines.json"), "utf8")).toBe(fs.readFileSync(path.join(__dirname, "../../../pkg/workflow/data/model_routing_engines.json"), "utf8"));
+  });
+
+  it("engine_capability_table_drives_policies_efforts_and_selector_constraints", () => {
+    const table = JSON.parse(fs.readFileSync(path.join(__dirname, "model_routing_engines.json"), "utf8"));
+    const { getAWFModelRoutingPolicy, getAWFSelectorConstraints } = require("./awf_model_routing.cjs");
+    expect(ROUTING_REASONING_EFFORTS).toEqual(table.reasoning_efforts);
+    for (const [engine, entry] of Object.entries(table.engines)) {
+      const policy = getAWFModelRoutingPolicy(engine);
+      expect(Object.isFrozen(policy)).toBe(true);
+      expect(Object.isFrozen(policy.endpoints)).toBe(true);
+      expect(Object.isFrozen(policy.supportedEfforts)).toBe(true);
+      expect(Object.isFrozen(policy.effortMap)).toBe(true);
+      expect(policy.endpoints).toEqual(entry.endpoints);
+      expect(policy.allowEndpointOverride).toBe(Boolean(entry.allow_endpoint_override));
+      expect(policy.supportedEfforts).toEqual(entry.supported_efforts);
+      expect(policy.candidateModels).toEqual(entry.candidate_models || null);
+      for (const effort of table.reasoning_efforts) {
+        const expected = entry.supported_efforts.includes(effort) ? { effort: entry.effort_map?.[effort] ?? effort, error: null } : { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
+        expect(mapAWFRoutingEffort(engine, effort)).toEqual(expected);
+      }
+      expect(mapAWFRoutingEffort(engine, null)).toEqual({ effort: null, error: null });
+      expect(getAWFSelectorConstraints({ engine, provider: "github" })).toEqual({
+        provider: "copilot",
+        endpoints: entry.endpoints,
+        candidate_models: entry.candidate_models || null,
+        supported_efforts: entry.supported_efforts,
+      });
     }
-    for (const engine of ["claude", "codex", "pi", "copilot"]) expect(mapAWFRoutingEffort(engine, null)).toEqual({ effort: null, error: null });
+    expect(getAWFModelRoutingPolicy("unknown")).toMatchObject({ endpoints: [], allowEndpointOverride: false, supportedEfforts: [], candidateModels: null });
+    expect(mapAWFRoutingEffort("unknown", "high").error).toBe('AWF model routing effort "high" is not supported by the unknown engine');
     expect(resolveAWFModelRoutingSelection(reflectFixtures.withRoutingSelection("gpt-5.6-luna", null), true, ["/responses"], true).selection?.effort).toBeNull();
     expect(resolveAWFModelRoutingSelection(reflectFixtures.withRoutingSelection("gpt-5.6-luna", "ultra"), true, ["/responses"], true).error).toBe("AWF /reflect returned unsupported reasoning effort ultra");
     expect(getAWFModelRoutingFailureCode("AWF /reflect returned unsupported reasoning effort ultra")).toBe("invalid_selection");
@@ -486,6 +509,142 @@ describe("AWF POST /select-model tier selector core", () => {
           fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "catalog_unavailable", provider: "openai", discovery_state: "failed" }) }),
         })
       ).rejects.toBeInstanceOf(ModelAliasResolutionError);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["invalid wire model", {}, { wire_model: "bad model" }, "catalog_unavailable", /invalid wire model ID/],
+    ["invalid endpoint", {}, { endpoint: "/unknown" }, "catalog_unavailable", /invalid endpoint/],
+    ["missing provider", {}, { provider: undefined }, "catalog_unavailable", /provider "\(none\)" instead of "copilot"/],
+    ["wrong provider", {}, { provider: "openai" }, "catalog_unavailable", /provider "openai" instead of "copilot"/],
+    ["blank effort string", {}, { effort: "   " }, "catalog_unavailable", /invalid reasoning effort/],
+    ["endpoint outside request", { wireApi: "responses" }, { endpoint: "/chat/completions" }, "unsupported_endpoint", /outside requested endpoints/],
+    ["wire model outside candidate_models", { candidateModels: ["claude-*"] }, { wire_model: "gpt-5.6-luna" }, "no_eligible_candidate", /outside candidate_models/],
+    ["effort ignoring effort_override", { effortOverride: "medium" }, { effort: "high" }, "no_eligible_candidate", /requested reasoning effort "medium"/],
+    ["omitted effort when allow_no_effort is false", { allowNoEffort: false }, { effort: null }, "no_eligible_candidate", /explicit reasoning effort/],
+    ["effort outside supported_efforts", { supportedEfforts: ["low", "medium"] }, { effort: "high" }, "no_eligible_candidate", /outside supported_efforts/],
+  ])("selectModelFromAWF rejects %s and emits a failed record", async (_label, reqOverrides, respOverrides, cause, pattern) => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-validate-"));
+    try {
+      const selectorReflect = { model_selector: { endpoint: "/select-model", method: "POST" } };
+      const response = {
+        status: "selected",
+        provider: "copilot",
+        wire_model: "claude-sonnet-5",
+        endpoint: "/responses",
+        effort: "medium",
+        tier: "standard",
+        selection_source: "tier_fallback",
+        ...respOverrides,
+      };
+      await expect(
+        selectModelFromAWF({
+          engine: "copilot",
+          role: "reviewer",
+          provider: "copilot",
+          configuredModel: "auto",
+          reflectData: selectorReflect,
+          env: { GH_AW_TMP_DIR: tmpDir },
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => response }),
+          ...reqOverrides,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: cause, rejectedSelection: true, message: expect.stringMatching(pattern) });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toEqual([
+        {
+          engine: "copilot",
+          role: "reviewer",
+          configured_model: "auto",
+          resolved_model: null,
+          provider: "copilot",
+          status: "failed",
+          cause,
+          selection_source: "tier_fallback",
+        },
+      ]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("selectSubagentModelFromAWF enforces reserved main, shadowing, provider prefix, and deferred provenance", async () => {
+    const { selectSubagentModelFromAWF, RESERVED_SUBAGENT_NAME } = require("./awf_model_routing.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-select-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir };
+      const reflectData = { model_selector: { endpoint: "/select-model", method: "POST" } };
+      const recordPath = path.join(tmpDir, "agent/model-resolution.json");
+
+      await expect(selectSubagentModelFromAWF({ engine: "codex", role: RESERVED_SUBAGENT_NAME, configuredModel: "auto", provider: "openai", reflectData, env })).rejects.toThrow(/reserved/);
+
+      const shadowed = await selectSubagentModelFromAWF({
+        engine: "codex",
+        role: "reviewer",
+        configuredModel: "auto",
+        provider: "openai",
+        aliasMap: { auto: ["gpt-5.3-codex"] },
+        reflectData,
+        env,
+      });
+      expect(shadowed).toEqual({ status: "skipped" });
+
+      for (const [configuredModel, provider, expectedProvider] of [
+        ["copilot/auto", "openai", "copilot"],
+        ["openai/auto", "copilot", "openai"],
+        ["anthropic/auto", "openai", "anthropic"],
+      ]) {
+        await expect(
+          selectSubagentModelFromAWF({
+            engine: "codex",
+            role: "reviewer",
+            configuredModel,
+            provider,
+            reflectData,
+            env,
+          })
+        ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
+        expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+          { engine: "codex", role: "reviewer", configured_model: configuredModel, resolved_model: null, provider: expectedProvider, status: "failed", cause: "model_unavailable" },
+        ]);
+        fs.unlinkSync(recordPath);
+      }
+
+      const handle = await selectSubagentModelFromAWF({
+        engine: "codex",
+        role: "reviewer",
+        configuredModel: "auto",
+        provider: "openai",
+        allowNoEffort: false,
+        reflectData,
+        env,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-5.3-codex", endpoint: "/responses", effort: "medium", tier: "standard" }),
+        }),
+      });
+      expect(handle.status).toBe("selected");
+      // Resolved record is deferred until the caller applies the child definition and publishes.
+      expect(fs.existsSync(recordPath)).toBe(false);
+      if (handle.status === "selected") {
+        expect(handle.publish("resolved")).toBe(true);
+        expect(handle.publish("resolved")).toBe(false);
+      }
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        {
+          engine: "codex",
+          role: "reviewer",
+          configured_model: "auto",
+          resolved_model: "gpt-5.3-codex",
+          provider: "openai",
+          status: "resolved",
+          cause: null,
+          effort: "medium",
+          tier: "standard",
+          selection_source: "tier_fallback",
+        },
+      ]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
