@@ -1,6 +1,12 @@
 // @ts-check
 
-const { getWorkflowMetadata, buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
+const { getWorkflowMetadata, buildWorkflowRunUrl, EVENT_TYPE_DESCRIPTIONS } = require("./workflow_metadata_helpers.cjs");
+
+describe("EVENT_TYPE_DESCRIPTIONS", () => {
+  it("describes scheduled runs", () => {
+    expect(EVENT_TYPE_DESCRIPTIONS.schedule).toBe("scheduled run");
+  });
+});
 
 describe("getWorkflowMetadata", () => {
   let originalEnv;
