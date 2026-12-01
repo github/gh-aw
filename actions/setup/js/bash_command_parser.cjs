@@ -479,6 +479,20 @@ function findRestrictedAssignmentWordEnd(segment) {
   return i;
 }
 
+/** @param {string} segment @returns {{names: string[], remaining: string} | null} */
+function parseRestrictedAssignmentWords(segment) {
+  if (typeof segment !== "string") return null;
+  let remaining = trimShellWhitespace(segment);
+  const names = [];
+  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(remaining)) {
+    const end = findRestrictedAssignmentWordEnd(remaining);
+    if (end < 0) return null;
+    names.push(remaining.slice(0, remaining.indexOf("=")));
+    remaining = trimShellWhitespace(remaining.slice(end));
+  }
+  return { names, remaining };
+}
+
 /**
  * Skip leading `NAME=value` words in a segment accepted by restricted
  * `splitOnPipelineOperators`, splitting words as Bash does.
@@ -487,14 +501,18 @@ function findRestrictedAssignmentWordEnd(segment) {
  * @returns {string | null} Text after the assignments, or null when an assignment cannot be modelled.
  */
 function skipRestrictedAssignmentWords(segment) {
-  if (typeof segment !== "string") return null;
-  let remaining = trimShellWhitespace(segment);
-  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(remaining)) {
-    const end = findRestrictedAssignmentWordEnd(remaining);
-    if (end < 0) return null;
-    remaining = trimShellWhitespace(remaining.slice(end));
-  }
-  return remaining;
+  return parseRestrictedAssignmentWords(segment)?.remaining ?? null;
+}
+
+/**
+ * Extract names of leading assignments accepted by restricted
+ * `splitOnPipelineOperators`.
+ *
+ * @param {string} segment
+ * @returns {string[] | null} Assignment names, or null when an assignment cannot be modelled.
+ */
+function getRestrictedAssignmentNames(segment) {
+  return parseRestrictedAssignmentWords(segment)?.names ?? null;
 }
 
 /**
@@ -600,4 +618,5 @@ module.exports = {
   extractCommandName,
   extractCommandNamesFromPipeline,
   skipRestrictedAssignmentWords,
+  getRestrictedAssignmentNames,
 };
