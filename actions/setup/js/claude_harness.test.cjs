@@ -2619,7 +2619,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     const tmpDir = makeHarnessTempDir("claude-select-effort-");
     try {
       let body = null;
-      const childEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", CLAUDE_CODE_EFFORT_LEVEL: "unset", GH_AW_TMP_DIR: tmpDir };
+      const childEnv = await buildClaudeChildEnv(selectorReflect, env, () => {}, {
         cliEffort: "high",
         fetchImpl: async (_url, init) => {
           body = JSON.parse(String(init?.body || "{}"));
@@ -2630,9 +2631,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
           };
         },
       });
-      expect(body.effort_override).toBe("high");
-      expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
-      expect(childEnv.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+      expect(body).toMatchObject({ effort_override: "high", supported_efforts: expect.arrayContaining(["high"]) });
+      expect(childEnv).toMatchObject({ ANTHROPIC_MODEL: "claude-sonnet-5", CLAUDE_CODE_EFFORT_LEVEL: "unset" });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
