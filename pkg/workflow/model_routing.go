@@ -264,7 +264,7 @@ func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
 	candidate = strings.TrimPrefix(candidate, "copilot/")
 	engineName = strings.ToLower(engineName)
 	switch engineName {
-	case "copilot", "pi", "aider":
+	case "copilot", "pi", "aider", "crush":
 		return true
 	case "claude", "codex":
 		return strings.HasPrefix(strings.ToLower(candidate), modelRoutingEngineFamilyPrefixes[engineName])

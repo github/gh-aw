@@ -507,13 +507,52 @@ type capturedCrushLaunch struct {
 	} `json:"config"`
 }
 
-func readCapturedCrushLaunch(t *testing.T, directory string) capturedCrushLaunch {
+type crushLaunchSelection struct {
+	baseURL, model, effort string
+}
+
+func assertCrushSelectedLaunch(t *testing.T, directory string, want crushLaunchSelection) {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(directory, "captured.json"))
 	require.NoError(t, err)
 	var captured capturedCrushLaunch
 	require.NoError(t, json.Unmarshal(content, &captured))
-	return captured
+	provider := captured.Config.Providers["awf-proxy"]
+	assert.Equal(t, "openai-compat", provider.Type)
+	assert.Equal(t, want.baseURL, provider.URL)
+	assert.Equal(t, "$OPENAI_API_KEY", provider.APIKey)
+	require.Len(t, provider.Models, 1)
+	model := provider.Models[0]
+	assert.Equal(t, want.model, model.ID)
+	assert.Equal(t, want.effort != "", model.CanReason)
+	assert.Equal(t, want.effort, model.DefaultReasoningEffort)
+	args := []string{"run", "--quiet", "--verbose", "--model", "awf-proxy/" + want.model}
+	large := map[string]any{"provider": "awf-proxy", "model": want.model}
+	if want.effort == "" {
+		assert.Empty(t, model.ReasoningLevels)
+	} else {
+		assert.Equal(t, []string{want.effort}, model.ReasoningLevels)
+		large["reasoning_effort"] = want.effort
+		args = append(args, "--reasoning-effort", want.effort)
+	}
+	assert.Equal(t, large, captured.Config.Models["large"])
+	assert.Equal(t, args, captured.Args)
+}
+
+func crushSelectionReflect(t *testing.T, modelsURL, routedModel string, routing map[string]any) string {
+	t.Helper()
+	endpoint := map[string]any{"provider": "copilot", "configured": true, "models_url": modelsURL}
+	reflect := map[string]any{
+		"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
+		"endpoints":      []any{endpoint},
+	}
+	if routing != nil {
+		endpoint["models"] = []string{routedModel}
+		reflect["routing"] = routing
+	}
+	result, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflect})
+	require.NoError(t, err)
+	return "CRUSH_TEST_REFLECT=" + string(result)
 }
 
 func TestCrushHarnessTierSelector(t *testing.T) {
@@ -544,22 +583,12 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		defer srv.Close()
 
 		dir := t.TempDir()
-		reflectJSON, err := json.Marshal(map[string]any{
-			"ok": true,
-			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-				"endpoints": []any{
-					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
-				},
-			},
-		})
-		require.NoError(t, err)
 		cmd := crushHarnessCommand(t, dir,
 			"CRUSH_MODEL=copilot/auto?effort=high",
 			"GH_AW_LLM_PROVIDER=github",
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
-			"CRUSH_TEST_REFLECT="+string(reflectJSON),
+			crushSelectionReflect(t, "http://localhost:43123/models", "", nil),
 			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 		)
 		output, err := cmd.CombinedOutput()
@@ -575,23 +604,8 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, request.body["supported_efforts"])
 		assert.Equal(t, "high", request.body["effort_override"])
 
-		captured := readCapturedCrushLaunch(t, dir)
-		providerCfg := captured.Config.Providers["awf-proxy"]
 		// gpt-6.1-sol also exists on /responses, but the selected /chat/completions endpoint must win over model-name heuristics.
-		assert.Equal(t, "openai-compat", providerCfg.Type)
-		assert.Equal(t, "http://localhost:43123", providerCfg.URL)
-		assert.Equal(t, "$OPENAI_API_KEY", providerCfg.APIKey)
-		require.Len(t, providerCfg.Models, 1)
-		assert.Equal(t, "gpt-6.1-sol", providerCfg.Models[0].ID)
-		assert.True(t, providerCfg.Models[0].CanReason)
-		assert.Equal(t, []string{"high"}, providerCfg.Models[0].ReasoningLevels)
-		assert.Equal(t, "high", providerCfg.Models[0].DefaultReasoningEffort)
-		assert.Equal(t, map[string]any{
-			"provider":         "awf-proxy",
-			"model":            "gpt-6.1-sol",
-			"reasoning_effort": "high",
-		}, captured.Config.Models["large"])
-		assert.Equal(t, []string{"run", "--quiet", "--verbose", "--model", "awf-proxy/gpt-6.1-sol", "--reasoning-effort", "high"}, captured.Args)
+		assertCrushSelectedLaunch(t, dir, crushLaunchSelection{baseURL: "http://localhost:43123", model: "gpt-6.1-sol", effort: "high"})
 
 		records := collectUnifiedSessionModelResolution(t, dir, "crush")
 		require.Len(t, records, 1)
@@ -625,22 +639,12 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		defer srv.Close()
 
 		dir := t.TempDir()
-		reflectJSON, err := json.Marshal(map[string]any{
-			"ok": true,
-			"reflectData": map[string]any{
-				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-				"endpoints": []any{
-					map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
-				},
-			},
-		})
-		require.NoError(t, err)
 		cmd := crushHarnessCommand(t, dir,
 			"CRUSH_MODEL=copilot/auto",
 			"GH_AW_LLM_PROVIDER=github",
 			"AWF_REFLECT_ENABLED=1",
 			"GH_AW_TMP_DIR="+dir,
-			"CRUSH_TEST_REFLECT="+string(reflectJSON),
+			crushSelectionReflect(t, "http://localhost:43123/models", "", nil),
 			"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 		)
 		// Seed a stale reasoning_effort in .crush.json to verify the harness replaces models.large cleanly.
@@ -648,16 +652,7 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
 
-		captured := readCapturedCrushLaunch(t, dir)
-		providerCfg := captured.Config.Providers["awf-proxy"]
-		assert.Equal(t, "openai-compat", providerCfg.Type)
-		require.Len(t, providerCfg.Models, 1)
-		assert.Equal(t, "gpt-5.4-mini", providerCfg.Models[0].ID)
-		assert.False(t, providerCfg.Models[0].CanReason)
-		assert.Empty(t, providerCfg.Models[0].ReasoningLevels)
-		assert.Empty(t, providerCfg.Models[0].DefaultReasoningEffort)
-		assert.Equal(t, map[string]any{"provider": "awf-proxy", "model": "gpt-5.4-mini"}, captured.Config.Models["large"])
-		assert.Equal(t, []string{"run", "--quiet", "--verbose", "--model", "awf-proxy/gpt-5.4-mini"}, captured.Args)
+		assertCrushSelectedLaunch(t, dir, crushLaunchSelection{baseURL: "http://localhost:43123", model: "gpt-5.4-mini"})
 
 		records := collectUnifiedSessionModelResolution(t, dir, "crush")
 		require.Len(t, records, 1)
@@ -701,22 +696,12 @@ func TestCrushHarnessTierSelector(t *testing.T) {
 				defer srv.Close()
 
 				dir := t.TempDir()
-				reflectJSON, err := json.Marshal(map[string]any{
-					"ok": true,
-					"reflectData": map[string]any{
-						"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-						"endpoints": []any{
-							map[string]any{"provider": "copilot", "configured": true, "models_url": "http://localhost:43123/models"},
-						},
-					},
-				})
-				require.NoError(t, err)
 				cmd := crushHarnessCommand(t, dir,
 					"CRUSH_MODEL=copilot/auto",
 					"GH_AW_LLM_PROVIDER=github",
 					"AWF_REFLECT_ENABLED=1",
 					"GH_AW_TMP_DIR="+dir,
-					"CRUSH_TEST_REFLECT="+string(reflectJSON),
+					crushSelectionReflect(t, "http://localhost:43123/models", "", nil),
 					"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",
 				)
 				output, err := cmd.CombinedOutput()
@@ -768,6 +753,8 @@ imports: [shared/crush.md]
 engine:
   id: crush
 model: router
+model-routing:
+  allowed-models: [copilot/gpt-6.1-sol]
 `
 	compile := func(t *testing.T, source, extra string) defaultRoutingCompilation {
 		t.Helper()
@@ -782,6 +769,7 @@ model: router
 	routing := proxy["routing"].(map[string]any)
 	assert.Equal(t, []any{"/chat/completions"}, routing["endpoints"])
 	assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, routing["supportedEfforts"])
+	assert.Equal(t, []any{"github-copilot/gpt-6.1-sol"}, routing["candidateModels"])
 	env := agentExecutionEnv(t, compiled.lock)
 	assert.Equal(t, "1", env["GH_AW_MODEL_ROUTING"])
 	assert.NotContains(t, env, "CRUSH_MODEL")
@@ -791,11 +779,12 @@ model: router
 		require.ErrorContains(t, compile(t, legacy, "").err, "routing-capable Crush definition")
 		require.ErrorContains(t, compile(t, string(definition), "env:\n  GH_AW_LLM_PROVIDER: openai\n").err, "requires GitHub Copilot inference")
 		require.ErrorContains(t, compile(t, string(definition), "sandbox:\n  agent:\n    id: awf\n    version: v0.29.21\n").err, "AWF and an apiProxy image at v0.29.22 or newer")
+		require.ErrorContains(t, compile(t, string(definition), "env:\n  COPILOT_API_BASE_PATH: /custom\n").err, "does not support custom Copilot inference targets")
+		require.ErrorContains(t, compile(t, string(definition), "strict: false\nsandbox:\n  agent:\n    args: [--copilot-api-target=custom.example.com]\n").err, "does not support custom Copilot inference targets")
 	})
 
 	for _, tc := range []struct {
-		name, endpoint, wantError string
-		effort                    any
+		name, endpoint, effort, wantError string
 	}{
 		{name: "binds Chat rather than Responses for a GPT model", endpoint: "/chat/completions", effort: "high"},
 		{name: "omits effort when AWF leaves it unset", endpoint: "/chat/completions"},
@@ -809,26 +798,20 @@ model: router
 			}))
 			defer server.Close()
 			const model = "gpt-6.1-sol"
-			reflected, err := json.Marshal(map[string]any{
-				"ok": true, "reflectData": map[string]any{
-					"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-					"endpoints": []any{map[string]any{
-						"provider": "copilot", "configured": true, "models_url": server.URL + "/v1/models",
-						"models": []string{model},
-					}},
-					"routing": map[string]any{"status": "selected", "selection": map[string]any{
-						"provider": "copilot", "model": "github-copilot/" + model,
-						"wire_model": model, "effort": tc.effort, "endpoint": tc.endpoint,
-					}},
-				},
-			})
-			require.NoError(t, err)
+			var effort any
+			if tc.effort != "" {
+				effort = tc.effort
+			}
+			route := map[string]any{"status": "selected", "selection": map[string]any{
+				"provider": "copilot", "model": "github-copilot/" + model,
+				"wire_model": model, "effort": effort, "endpoint": tc.endpoint,
+			}}
 			dir := t.TempDir()
 			cmd := crushHarnessCommand(t, dir,
 				"GH_AW_MODEL_ROUTING="+env["GH_AW_MODEL_ROUTING"],
 				"GH_AW_LLM_PROVIDER="+env["GH_AW_LLM_PROVIDER"],
 				"AWF_REFLECT_ENABLED="+env["AWF_REFLECT_ENABLED"],
-				"GH_AW_TMP_DIR="+dir, "CRUSH_TEST_REFLECT="+string(reflected),
+				"GH_AW_TMP_DIR="+dir, crushSelectionReflect(t, server.URL+"/v1/models", model, route),
 				"TEST_AWF_REFLECT_URL="+server.URL+"/reflect",
 			)
 			output, err := cmd.CombinedOutput()
@@ -841,29 +824,14 @@ model: router
 			}
 			require.NoError(t, err, "%s", output)
 
-			launch := readCapturedCrushLaunch(t, dir)
-			provider := launch.Config.Providers["awf-proxy"]
-			assert.Equal(t, "openai-compat", provider.Type)
-			assert.Equal(t, server.URL+"/v1", provider.URL)
-			require.Len(t, provider.Models, 1)
-			assert.Equal(t, model, provider.Models[0].ID)
-			assert.Equal(t, tc.effort != nil, provider.Models[0].CanReason)
-			wantArgs := []string{"run", "--quiet", "--verbose", "--model", "awf-proxy/" + model}
-			wantLarge := map[string]any{"provider": "awf-proxy", "model": model}
-			if effort, ok := tc.effort.(string); ok {
-				wantArgs = append(wantArgs, "--reasoning-effort", effort)
-				wantLarge["reasoning_effort"] = effort
-				assert.Equal(t, []string{effort}, provider.Models[0].ReasoningLevels)
-			}
-			assert.Equal(t, wantArgs, launch.Args)
-			assert.Equal(t, wantLarge, launch.Config.Models["large"])
+			assertCrushSelectedLaunch(t, dir, crushLaunchSelection{baseURL: server.URL + "/v1", model: model, effort: tc.effort})
 
 			outcomes := collectUnifiedSessionEventData(t, dir, "crush", "model_routing.outcome")
 			require.Len(t, outcomes, 1)
 			assert.Equal(t, "selected", outcomes[0]["status"])
 			assert.Equal(t, model, outcomes[0]["wireModel"])
 			assert.Equal(t, tc.endpoint, outcomes[0]["effectiveEndpoint"])
-			assert.Equal(t, tc.effort, outcomes[0]["appliedEffort"])
+			assert.Equal(t, effort, outcomes[0]["appliedEffort"])
 		})
 	}
 }
