@@ -523,6 +523,20 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)
 }
 
+// warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
+// disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
+func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
+	if data == nil || !data.ActivationContextCurrent || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+		return
+	}
+	compilerActivationJobLog.Print("on.activation-context: current disables the pull request base SHA activation pin")
+	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
+		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
+		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
+	fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", msg))
+	c.IncrementWarningCount()
+}
+
 // onSectionHasAnyTrigger reports whether a rendered on: YAML section contains a trigger.
 // Structured parsing provides exact key matching for security-sensitive triggers,
 // unlike the legacy substring check used by hasWorkflowCallTrigger.

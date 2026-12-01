@@ -331,6 +331,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 	workflowLog.Printf("Validating cross-repo checkout paths")
 	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.CheckoutConfigs, markdownPath)
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
+	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
 	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.CheckoutConfigs)
 	c.warnNestedPublicationAlerts(workflowData.SafeOutputs, markdownPath)

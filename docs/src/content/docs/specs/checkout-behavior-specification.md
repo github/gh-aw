@@ -195,7 +195,7 @@ silently turn a single entry into a repository list:
 
 For activation checkouts, the compiler MUST select `github.event.pull_request.base.sha` when the active event is `pull_request`, `pull_request_review`, or `pull_request_review_comment`, provided the pull-request payload exists. The expression MUST guard access to the pull-request payload by event name and nullability. Trigger detection MUST match exact names: `pull_request_target` alone MUST NOT enable this pin. On other events, including non-PR events in a mixed-trigger workflow, checkout MUST retain its existing ref (`github.sha` for the standard activation checkout or the resolved callee checkout SHA for `workflow_call`). This checkout occurs before runtime imports and skills are loaded; restoring agent configuration after the PR checkout is not a substitute for pinning activation.
 
-When the workflow sets `on.activation-context: current`, the compiler MUST NOT emit this base-SHA pin. The activation checkout MUST then use the run's own ref (`github.sha` for the standard activation checkout, which GitHub sets to the pull-request merge commit, or the resolved callee checkout SHA for `workflow_call`). `on.activation-context` MUST default to `base`, MUST accept only `base` or `current`, and MUST NOT affect other events. With `current`, the pull-request author controls the loaded instructions and the configuration snapshot saved for agent-job restoration, matching the trust GitHub Actions already gives the workflow file on these events.
+When the workflow sets `on.activation-context: current`, the compiler MUST NOT emit this base-SHA pin. The activation checkout MUST then use the run's own ref: the resolved callee checkout SHA when `workflow_call` requires a callee repository checkout (inlined imports disabled, or the Copilot SDK engine), and otherwise the standard activation checkout of the run's repository at `github.sha`, which GitHub sets to the pull-request merge commit. A non-SDK workflow that declares `workflow_call` with inlined imports uses the standard checkout, so with `current` both the loaded configuration and the saved configuration snapshot come from the caller's repository and commit, not the callee's. `on.activation-context` MUST default to `base`, MUST accept only `base` or `current`, and MUST NOT affect other events. With `current`, the pull-request author controls the loaded instructions and the configuration snapshot saved for agent-job restoration, matching the trust GitHub Actions already gives the workflow file on these events.
 
 For cross-repository `workflow_call`, activation MUST retain the same-repository checkout condition whenever its token can resolve to the repository-scoped `GITHUB_TOKEN`, including the `on.github-app.ignore-if-missing` fallback. A missing optional App credential MUST NOT cause a cross-repository checkout attempt with `GITHUB_TOKEN`.
 
@@ -464,7 +464,8 @@ The following MUST-level norms govern credential and token safety during checkou
 ### Version 1.3.5 (Working Draft)
 
 - Added the `on.activation-context: base | current` opt-out of activation base-SHA
-  pinning (default `base`); extended T-CHK-017.
+  pinning (default `base`), including its `workflow_call` behavior with and without
+  a callee repository checkout; extended T-CHK-017.
 
 ### Version 1.3.4 (Working Draft)
 

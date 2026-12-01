@@ -68,3 +68,37 @@ func TestActivationContextRejectsUnknownValue(t *testing.T) {
 	require.Error(t, err, "unknown activation-context value should fail schema validation")
 	assert.Contains(t, err.Error(), "activation-context", "error should name the invalid field")
 }
+
+func TestActivationContextCurrentPullRequestWarning(t *testing.T) {
+	tests := []struct {
+		name        string
+		on          string
+		wantWarning bool
+	}{
+		{name: "current with pull_request warns", on: "  pull_request:\n    types: [opened]\n  activation-context: current\n", wantWarning: true},
+		{name: "current with pull_request_review warns", on: "  pull_request_review:\n    types: [submitted]\n  activation-context: current\n", wantWarning: true},
+		{name: "default with pull_request does not warn", on: "  pull_request:\n    types: [opened]\n"},
+		{name: "base with pull_request does not warn", on: "  pull_request:\n    types: [opened]\n  activation-context: base\n"},
+		{name: "current with workflow_dispatch does not warn", on: "  workflow_dispatch:\n  activation-context: current\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			workflowMD := "---\nengine: copilot\non:\n" + tt.on + "---\nReview the pull request.\n"
+			tmpDir := testutil.TempDir(t, "activation-context-warning-test")
+			testFile := filepath.Join(tmpDir, "test-workflow.md")
+			require.NoError(t, os.WriteFile(testFile, []byte(workflowMD), 0644), "Should write workflow file")
+
+			compiler := NewCompiler()
+			var compileErr error
+			stderr := testutil.CaptureStderr(t, func() { compileErr = compiler.CompileWorkflow(testFile) })
+			require.NoError(t, compileErr, "Workflow should compile without errors")
+
+			if tt.wantWarning {
+				assert.Contains(t, stderr, "on.activation-context: current loads the activation prompt", "should warn that PR authors control activation context")
+			} else {
+				assert.NotContains(t, stderr, "on.activation-context: current", "should not emit the activation-context warning")
+			}
+		})
+	}
+}
