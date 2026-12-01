@@ -47,6 +47,44 @@ describe("URL domain allowlist input validation", () => {
   });
 });
 
+describe("email autolink filtering", () => {
+  it.each([{}, { allowedAliases: ["synthetic"] }, { deferMentions: true }])("neutralizes bare emails regardless of domain or mention mode: %j", options => {
+    const output = sanitizeContent("Contact user+tag@outside.invalid or synthetic&#64;github.com.", options);
+    expect(output).toBe("Contact user+tag(at)outside.invalid or synthetic(at)github.com.");
+    expect(sanitizeContent(output, options)).toBe(output);
+  });
+
+  it.each(["<user@outside.invalid>", "user@outside.invalid"])("publishes an inert address for %s", input => {
+    const output = sanitizeContent(`Contact ${input}`);
+    const publication = renderReport({ type: "report", title: "Synthetic email regression", agentTainted: true, children: parseReportMarkdown(output, { agentTainted: true }) }).body;
+    const renderer = new HtmlRenderer();
+    const parser = new Parser();
+    expect(renderer.render(parser.parse(`<user@outside.invalid>`))).toContain('href="mailto:');
+    for (const markdown of [output, publication]) {
+      const html = renderer.render(parser.parse(markdown));
+      expect(html).toContain("user(at)outside.invalid");
+      expect(html).not.toContain("<a ");
+    }
+  });
+
+  it("preserves allowed HTTPS URLs containing addresses in their destinations", () => {
+    const input = "[link](https://github.com/path?contact=user@outside.invalid) https://github.com/user@outside.invalid";
+    expect(sanitizeContent(input)).toBe(input);
+  });
+
+  it("does not turn a www. email domain into a separate link", () => {
+    const output = sanitizeContent("user@www.github.com");
+    expect(output).toBe("user(at)www[.]github.com");
+    expect(sanitizeContent(output)).toBe(output);
+  });
+
+  it("preserves email examples in an exempt code region but filters surrounding prose", () => {
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", "allowed-or-code-region");
+    const code = "`user@outside.invalid`\n\n```suggestion\nuser@outside.invalid\n```";
+    expect(sanitizeContent(`user@outside.invalid\n\n${code}`)).toBe(`user(at)outside.invalid\n\n${code}`);
+  });
+});
+
 describe("scheme-less www URL filtering", () => {
   it.each([{}, { allowedAliases: ["synthetic"] }, { deferMentions: true }])("redacts the full URL through each sanitization path: %j", options => {
     const input = "See www.outside.invalid/leak?sample=synthetic#fragment";

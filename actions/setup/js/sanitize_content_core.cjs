@@ -840,10 +840,11 @@ function sanitizeUrlDomains(s, allowed) {
     return prefix + (sanitized ? `(${sanitized}/redacted)` : "(redacted)") + suffix;
   }
 
-  // Scan URLs and www. candidates once from left to right. Explicit HTTPS URLs
+  // Scan URL and email autolink candidates once from left to right. Explicit HTTPS URLs
   // are skipped only to a Markdown boundary, or through their enclosing link
   // destination, so emphasis and adjacent links cannot hide another autolink.
-  const urlOrWwwRegex = /https:\/\/|(^|[^a-z0-9])(www\.)/gi;
+  const autolinkRegex = /https:\/\/|\/(?=\/)|(?<=[a-z0-9.!#$%&'*+/=?^_`{|}~-])@(?=[a-z0-9_-]+(?:\.+[a-z0-9_-]|>))(www\.)?|(^|[^a-z0-9])(www\.)/gi;
+  const boundDestination = createMarkdownDestinationBounder(s);
   const parts = [];
   const authorityUserinfoAt = new Uint8Array(s.length + 1);
   const htmlTagAt = new Uint8Array(s.length);
@@ -890,8 +891,23 @@ function sanitizeUrlDomains(s, allowed) {
     authorityUserinfoAt[i] = hasAuthorityUserinfo ? 1 : 0;
   }
   let position = 0;
+  let relativeDestinationEnd = 0;
   let match;
-  while ((match = urlOrWwwRegex.exec(s))) {
+  while ((match = autolinkRegex.exec(s))) {
+    if (match[0] === "/") {
+      // Protect email-like text inside a Markdown destination, not in bare
+      // protocol-relative text where GFM can autolink the address separately.
+      if (match.index >= relativeDestinationEnd) relativeDestinationEnd = match.index + boundDestination("", match.index, true).length;
+      continue;
+    }
+    if (match[0][0] === "@") {
+      if (match.index < relativeDestinationEnd || htmlTagAt[match.index]) continue;
+      parts.push(s.slice(position, match.index), "(at)");
+      // A www. domain must not become a separate autolink after replacing @.
+      if (match[1]) parts.push(match[1].slice(0, -1), "[.]");
+      position = autolinkRegex.lastIndex;
+      continue;
+    }
     parts.push(s.slice(position, match.index));
     if (match[0].toLowerCase() === "https://") {
       const destinationPrefix = /\]\(\s*$/.test(s.slice(position, match.index));
@@ -917,10 +933,10 @@ function sanitizeUrlDomains(s, allowed) {
       }
       parts.push(s.slice(match.index, end));
       position = end;
-      urlOrWwwRegex.lastIndex = end;
+      autolinkRegex.lastIndex = end;
     } else {
-      const prefix = match[1];
-      const candidateStart = match.index + match[0].length - match[2].length;
+      const prefix = match[2];
+      const candidateStart = match.index + match[0].length - match[3].length;
       const hasAuthorityUserinfo = authorityUserinfoAt[candidateStart] === 1;
       const isHtmlTagCandidate = htmlTagAt[candidateStart] === 1;
       let end = candidateStart;
@@ -955,7 +971,7 @@ function sanitizeUrlDomains(s, allowed) {
       const candidate = s.slice(candidateStart, end);
       parts.push(prefix + filterWwwUrl("", candidate));
       position = end;
-      urlOrWwwRegex.lastIndex = end;
+      autolinkRegex.lastIndex = end;
     }
   }
 
