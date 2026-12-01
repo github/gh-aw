@@ -1,8 +1,8 @@
 # ADR-83087: Enable Task Routing for DeepSeek Harness on GitHub Copilot
 
 **Date:** 2026-12-01\
-**Status:** Draft\
-**Deciders:** rabeckett (PR author; to be confirmed)\
+**Status:** Accepted\
+**Deciders:** rabeckett (PR author)\
 **Pull Request:** [#83087](https://github.com/github/gh-aw/pull/83087)\
 **Related Issue:** [#83078](https://github.com/github/gh-aw/issues/83078)\
 **Related ADRs:** [ADR-82980](82980-use-shared-tier-selector-for-deepseek-harness.md), [ADR-83051](83051-let-aider-opt-into-task-routing-on-copilot.md)
@@ -16,8 +16,6 @@ The forces are:
 - The launcher must apply AWF's task-ranked choice once and must not select again, so that routing decisions stay in AWF.
 - Definitions that predate routing support must not silently receive routed choices.
 - The pinned `dsh` v0.2.0-rc.2 cannot send explicit `reasoning_effort: "none"`, so an explicit `none` cannot be honored.
-
-The PR body reports local launcher fixture validation on `4db3b3c115c0`. This gate did not re-run that validation.
 
 ## Decision
 
@@ -54,4 +52,4 @@ Engine ID alone does not enable routing. Implicit routing, `copilot/auto` normal
 
 ---
 
-*This ADR is a draft generated from PR evidence and is pending author review.*
+*This ADR was reviewed by the PR author.*

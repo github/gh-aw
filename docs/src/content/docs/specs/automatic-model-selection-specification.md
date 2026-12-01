@@ -431,6 +431,7 @@ This table maps specification sections to their primary implementation files and
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
 | §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
 | §8.1, §9.6 Goose | Declarative non-routed selection, shared selector validation, wire-model binding, effort-environment clearing, and provenance | `.github/workflows/shared/goose.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/goose_workflow_test.go`, `pkg/workflow/goose_runtime_test.go` |
+| §6.2, §10.1.11 DeepSeek Harness (T-MAF-092) | Explicit Copilot task routing, `/reflect` binding for all supported protocols, effort omission and explicit `none` rejection, and applied-choice provenance without a second selection | `.github/workflows/shared/deepseek-harness.md`, `pkg/workflow/deepseek_workflow_test.go` |
 
 ---
 
