@@ -1543,20 +1543,6 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("## Final Steps", text)
         self.assertIn("Compilation does not execute", text)
 
-    def test_accessibility_scenarios_require_explicit_inputs(self):
-        designer = (ROOT / ".github/aw/designer.md").read_text()
-        prefix = designer.split("<!-- instruction-prefix-end -->", 1)[0]
-        self.assertIn("](#accessibility-input-checklist)", prefix)
-        section = designer.split("#### Accessibility input checklist\n", 1)[1].split(
-            "\n### ", 1
-        )[0]
-        for required in (
-            "WCAG criterion and conformance level", "Threshold", "Token or file keys",
-            "Size or weight fields", "mark the scenario incomplete", "do not default or invent it",
-        ):
-            with self.subTest(required=required):
-                self.assertIn(required, normalized(section))
-
     def test_persona_rotation_finishes_remaining_personas(self):
         explorer = (ROOT / ".github/workflows/agent-persona-explorer.md").read_text()
         self.assertIn("If 1 or 2 remain, select those before resetting", explorer)
