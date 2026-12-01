@@ -96,7 +96,7 @@ For non-routed Pi on GitHub Copilot, the [offline launch fixture](https://github
 
 | Pi lock inputs | AWF and `apiProxy` fixture | Launch result |
 |---|---|---|
-| [Smoke lock from before the selector integration](https://github.com/github/gh-aw/blob/9f97b00e2a7cf95f9328233b8a19ce387e936ccf/.github/workflows/smoke-pi.lock.yml) | v0.29.22, selector advertised | `aw-gateway/auto`, no selector call |
+| Launch-step excerpt from the [smoke lock before the selector integration](https://github.com/github/gh-aw/blob/9f97b00e2a7cf95f9328233b8a19ce387e936ccf/.github/workflows/smoke-pi.lock.yml) | v0.29.22, selector advertised | `aw-gateway/auto`, no selector call |
 | Fresh compile with `model-routing: false` and `copilot/auto` | v0.29.21, selector not advertised | `aw-gateway/auto`, no selector call |
 | Same workflow, freshly compiled | v0.29.22, selector advertised | One selector call; Pi uses the returned model, API and effort. The unified session records the selected model and effort. |
 

@@ -293,21 +293,20 @@ function piLaunchInputs(lock) {
   return { env, model, order };
 }
 
-// Launch inputs from smoke-pi.lock.yml at 9f97b00e2a7cf95f9328233b8a19ce387e936ccf.
-const legacyPiLaunch = {
-  env: {
-    AWF_REFLECT_ENABLED: "1",
-    GH_AW_PHASE: "agent",
-    GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}',
-    GH_AW_PI_MODEL: "copilot/auto",
-    GH_AW_PI_NATIVE_PROVIDER: "github-copilot",
-    GH_AW_PI_GATEWAY_SECRET_ENV: "COPILOT_GITHUB_TOKEN",
-    GH_AW_PI_GATEWAY_FALLBACK_PORT: "10002",
-    GH_AW_LLM_PROVIDER: "github",
-  },
-  model: "aw-gateway/${GH_AW_PI_MODEL#*/}",
-  order: ["/pi_runtime.cjs", "/pi_models_json.cjs"],
-};
+// Abridged Execute Pi CLI step from smoke-pi.lock.yml at 9f97b00e2a7cf95f9328233b8a19ce387e936ccf.
+const legacyPiLock = `      - name: Execute Pi CLI
+        run: |
+          "$GH_AW_NODE_EXEC" "\${RUNNER_TEMP}/gh-aw/actions/pi_runtime.cjs" &&
+          export GH_AW_PI_GATEWAY_SECRET_ENV=COPILOT_GITHUB_TOKEN GH_AW_PI_GATEWAY_FALLBACK_PORT=10002 GH_AW_LLM_PROVIDER=github &&
+          ( "$GH_AW_NODE_EXEC" "\${RUNNER_TEMP}/gh-aw/actions/pi_models_json.cjs" ) &&
+          pi --print --mode json --no-session --no-approve --model "aw-gateway/\${GH_AW_PI_MODEL#*/}"
+        env:
+          AWF_REFLECT_ENABLED: 1
+          GH_AW_PHASE: agent
+          GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}'
+          GH_AW_PI_MODEL: copilot/auto
+          GH_AW_PI_NATIVE_PROVIDER: github-copilot
+      - name: End of fixture`;
 
 async function compilePiLock(dir, version) {
   const workflows = path.join(dir, ".github/workflows");
@@ -340,17 +339,18 @@ Say hello.
 }
 
 describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
+  const selectorAWF = "v0.29.22";
   it.each([
-    ["legacy lock with selector-capable AWF", null, true, "auto", "/chat/completions"],
+    ["legacy lock with selector-capable AWF", selectorAWF, true, "auto", "/chat/completions"],
     ["fresh lock with an older AWF pin", "v0.29.21", false, "auto", "/chat/completions"],
-    ["fresh lock with the current AWF pin", "v0.29.22", true, "gpt-5.4", "/responses"],
+    ["fresh lock with the selector-capable AWF pin", selectorAWF, false, "gpt-5.4", "/responses"],
   ])(
     "%s",
-    async (_name, version, selector, expectedModel, endpoint) => {
+    async (_name, awfVersion, legacy, expectedModel, endpoint) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-lock-launch-"));
       const { server, baseUrl, requests, requestPaths } = await startPiFixtureServer(endpoint === "/responses" ? "openai-responses" : "openai-completions");
       try {
-        const { env, model, order } = version ? piLaunchInputs(await compilePiLock(dir, version)) : legacyPiLaunch;
+        const { env, model, order } = piLaunchInputs(legacy ? legacyPiLock : await compilePiLock(dir, awfVersion));
         const fixtureEnv = {
           GH_AW_MODEL_CATALOG: undefined,
           GH_AW_MODEL_ROUTING: undefined,
@@ -378,7 +378,7 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
         const reflectData = {
           models_fetch_complete: true,
           endpoints: [{ provider: "copilot", configured: true, models_url: `${baseUrl}/models`, models: [selection.wire_model] }],
-          ...(selector ? { model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] } } : {}),
+          ...(awfVersion === selectorAWF ? { model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] } } : {}),
         };
         const fetchSelectModel = vi.fn(async () => new Response(JSON.stringify(selection)));
         for (const script of order) {
