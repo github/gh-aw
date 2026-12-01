@@ -252,6 +252,20 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 			continue
 		}
 
+		// The work-queue server is built in. A declared worker may stage its one
+		// Claim outcome natively unless cli-proxy removes the native server; the
+		// grant authorizes neither an assignment nor publication.
+		if toolName == "work-queue" {
+			data := workflowData
+			if data == nil || data.Tools == nil || data.ParsedTools == nil {
+				data = buildCLIWorkflowDataForMounts(workflowData, tools, safeOutputs, mcpScripts)
+			}
+			if isWorkQueueWorker(data) && !slices.Contains(getMCPCLIExcludeFromAgentConfig(data), toolName) {
+				args = append(args, "--allow-tool", "work-queue(work_queue_claim_finish)")
+			}
+			continue
+		}
+
 		// Check if this is an MCP server configuration
 		if toolConfigMap, ok := toolConfig.(map[string]any); ok {
 			if hasMcp, _ := hasMCPConfig(toolConfigMap); hasMcp {
