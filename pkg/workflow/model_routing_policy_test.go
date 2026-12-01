@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -448,7 +449,7 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 			for effort, minVer := range cap.EffortMinVersions {
 				require.True(t, seenEfforts[effort], "effort_min_versions key %q must be in supported_efforts", effort)
 				require.NotEmpty(t, minVer)
-				require.True(t, versionAtLeast(minVer, "", minVer), "effort_min_versions value %q must be a valid semver", minVer)
+				require.True(t, semverutil.IsValid(minVer), "effort_min_versions value %q must be a valid semver", minVer)
 			}
 			for effort, mapped := range cap.EffortMap {
 				require.True(t, seenEfforts[effort], "effort_map key %q must be in supported_efforts", effort)
