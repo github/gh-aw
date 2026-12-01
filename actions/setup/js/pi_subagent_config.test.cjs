@@ -141,6 +141,18 @@ describe("Pi sub-agent model resolution", () => {
     await expect(prepare()).rejects.toThrow("different provider");
   });
 
+  it.each([
+    ["google", "gemini/gemini-3.1-pro"],
+    ["gemini", "google/gemini-3.1-pro"],
+  ])("treats google and gemini as the same canonical provider (%s parent, %s child)", async (provider, model) => {
+    frontmatter.model = model;
+    const [agent] = await prepare({ provider, parentModel: `${provider}/gemini-3.1-pro`, catalog: ["google/gemini-3.1-pro"] });
+    expect(agent).toMatchObject({ modelId: "gemini-3.1-pro", model: "aw-gateway/gemini-3.1-pro" });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "agent/model-resolution.json"), "utf8"))).toEqual([
+      { engine: "pi", role: "reader", configured_model: model, resolved_model: "gemini-3.1-pro", provider: "gemini", status: "exact", cause: null },
+    ]);
+  });
+
   it("rejects a sub-agent named main before selector calls or writing subagents.json", async () => {
     fs.unlinkSync(path.join(dir, "agents/reader.md"));
     const content = `---\n${JSON.stringify({ description: "Reserved", model: "auto" })}\n---\nDo work.`;
@@ -344,6 +356,25 @@ describe("Pi sub-agent model resolution", () => {
           status: "failed",
           cause: "no_eligible_candidate",
           selection_source: "tier_fallback",
+        },
+      ]);
+
+      frontmatter.model = "anthropic/auto";
+      const mismatchFetch = vi.fn();
+      await expect(prepare({ catalog: undefined, reflectData: selectorReflect, fetchSelectModel: mismatchFetch })).rejects.toMatchObject({
+        name: "ModelAliasResolutionError",
+        reason: "model_unavailable",
+      });
+      expect(mismatchFetch).not.toHaveBeenCalled();
+      expect(JSON.parse(fs.readFileSync(path.join(dir, "agent/model-resolution.json"), "utf8"))).toEqual([
+        {
+          engine: "pi",
+          role: "reader",
+          configured_model: "anthropic/auto",
+          resolved_model: null,
+          provider: "anthropic",
+          status: "failed",
+          cause: "model_unavailable",
         },
       ]);
     });

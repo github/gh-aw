@@ -251,13 +251,19 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// even when no custom host is configured.
 	for _, provider := range []string{"openai", "anthropic"} {
 		authHeader := extractAPITargetAuthHeader(config.WorkflowData, provider)
-		if authHeader == "" {
+		target := extractAPITargetConfig(config.WorkflowData, provider)
+		authScheme := ""
+		if target != nil {
+			authScheme = target.AuthScheme
+		}
+		if authHeader == "" && authScheme == "" {
 			continue
 		}
 		if existing, ok := targets[provider]; ok {
 			existing.AuthHeader = authHeader
+			existing.AuthScheme = authScheme
 		} else {
-			targets[provider] = &AWFAPITargetConfig{AuthHeader: authHeader}
+			targets[provider] = &AWFAPITargetConfig{AuthHeader: authHeader, AuthScheme: authScheme}
 		}
 		awfConfigLog.Printf("API proxy: custom %s authHeader=%s", provider, authHeader)
 	}

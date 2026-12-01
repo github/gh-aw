@@ -138,6 +138,7 @@ type AgentAPIProxyTargetConfig struct {
 	// provider default ("Authorization" for OpenAI, "x-api-key" for Anthropic).
 	// Example: "api-key" for Azure OpenAI gateways.
 	AuthHeader string `yaml:"auth-header,omitempty"`
+	AuthScheme string `yaml:"auth-scheme,omitempty"`
 
 	// ExtraHeaders holds additional non-sensitive headers to include on Copilot BYOK
 	// upstream requests. Applies only to the "copilot" provider target.

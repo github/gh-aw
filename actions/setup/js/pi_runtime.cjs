@@ -5,10 +5,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { execFileSync } = require("node:child_process");
+const { canonicalProviderName } = require("./provider_names.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
+const PI_MAX_EFFORT_MIN_VERSION = require("./model_routing_engines.json").engines.pi.effort_min_versions.max;
 
 const DEFAULT_AGENT_DIR = "/tmp/gh-aw/pi-agent-dir";
 const DEFAULT_SESSION_DIR = "/tmp/gh-aw/agent/pi-sessions";
@@ -67,14 +69,14 @@ function verifyPiVersion(command = process.env.GH_AW_PI_COMMAND || "pi", execute
   const minimum = minimumVersion.split(".").map(Number);
   const comparison = match ? [1, 2, 3].map((index, i) => Number(match[index]) - minimum[i]).find(value => value !== 0) || 0 : -1;
   if (!match || comparison < 0 || (comparison === 0 && match[4])) {
-    throw new Error(`Pi v${minimumVersion} or newer is required${minimumVersion === "1.3.0" ? " for effort=max" : ""}; installed version is ${version}`);
+    throw new Error(`Pi v${minimumVersion} or newer is required${minimumVersion === PI_MAX_EFFORT_MIN_VERSION ? " for effort=max" : ""}; installed version is ${version}`);
   }
   return executable;
 }
 
 /** @param {string|null|undefined} effort */
 function verifyPiThinkingEffort(effort) {
-  if (effort === "max") verifyPiVersion(undefined, undefined, "1.3.0");
+  if (effort === "max") verifyPiVersion(undefined, undefined, PI_MAX_EFFORT_MIN_VERSION);
 }
 
 /**
@@ -86,7 +88,7 @@ function verifyPiThinkingEffort(effort) {
  */
 function piSupportsMaxThinkingLevel(command = process.env.GH_AW_PI_COMMAND || "pi", execute = execFileSync) {
   try {
-    verifyPiVersion(command, execute, "1.3.0");
+    verifyPiVersion(command, execute, PI_MAX_EFFORT_MIN_VERSION);
     return true;
   } catch (error) {
     return !/for effort=max/.test(getErrorMessage(error));
@@ -173,7 +175,9 @@ async function loadPiSDK() {
 
 /** @param {string} provider @returns {string} */
 function nativePiProvider(provider) {
-  return { copilot: "github-copilot", github: "github-copilot", codex: "openai", gemini: "google" }[provider] || provider || "github-copilot";
+  const canonical = canonicalProviderName(provider);
+  if (!canonical) return "github-copilot";
+  return { copilot: "github-copilot", gemini: "google" }[canonical] || canonical;
 }
 
 /** @param {Record<string, any>} config */

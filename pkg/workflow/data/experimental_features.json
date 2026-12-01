@@ -37,6 +37,12 @@
       "cracktro": [{ "slide": "OIDC token broker", "badge": "deployment-owned broker" }]
     },
     {
+      "id": "databricks-oidc",
+      "name": "Databricks OIDC authentication",
+      "compiler_warning": "Databricks OIDC",
+      "docs": ["/reference/auth/"]
+    },
+    {
       "id": "token-broker-enterprise-configuration",
       "name": "Token broker enterprise configuration",
       "docs": ["/reference/enterprise-configuration/"]

@@ -88,7 +88,9 @@ const {
   inferProviderTypeForModel,
   inferWireApiForModel,
   resolveMultiProviderFromReflect,
+  canonicalProviderName,
   normalizeReflectProviderName,
+  reflectProviderAliases,
   REFLECT_PROVIDER_ALIASES,
 } = require("./awf_reflect.cjs");
 const { runSafeOutputsCLI, buildMissingToolAlternatives, emitMissingToolPermissionIssue, emitInfrastructureIncomplete, hasExpectedSafeOutputs, hasTerminalSafeOutput, hasNoopInSafeOutputs } = require("./safeoutputs_cli.cjs");
@@ -110,17 +112,18 @@ const { parseMultiProviderJson, qualifyModelForMultiProvider, isCopilotProviderN
 const { copilotSessionContext, getCopilotMessageRefusal } = require("./copilot_session.cjs");
 const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const {
+  RESERVED_SUBAGENT_NAME,
   resolveAWFModelRoutingSelection,
   isModelAvailableInReflectData,
   getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
   recordAWFModelRoutingOutcome,
-  canonicalSelectorProvider,
   canUseAWFMainModelSelector,
   getAWFSelectorConstraints,
   hasAWFModelRecovery,
   parseAutomaticModelSelector,
   selectModelFromAWF,
+  selectSubagentModelFromAWF,
 } = require("./awf_model_routing.cjs");
 const COPILOT_ROUTING_POLICY = getAWFModelRoutingPolicy("copilot");
 const { loadModelsJson } = require("./model_costs.cjs");
@@ -621,10 +624,9 @@ async function applyCopilotModelAliasResolution(options) {
 function reflectProvidersForModelPrefix(prefix) {
   const normalized = normalizeReflectProviderName(prefix);
   if (!normalized) return null;
-  if (isCopilotProviderName(normalized) || REFLECT_PROVIDER_ALIASES.github.has(normalized)) return REFLECT_PROVIDER_ALIASES.github;
+  if (isCopilotProviderName(normalized)) return REFLECT_PROVIDER_ALIASES.github;
   const unsuffixed = normalized.replace(/-\d+$/, "");
-  const known = [normalized, unsuffixed].find(name => Object.prototype.hasOwnProperty.call(REFLECT_PROVIDER_ALIASES, name));
-  return known ? REFLECT_PROVIDER_ALIASES[known] : new Set([normalized, unsuffixed]);
+  return reflectProviderAliases(normalized) || reflectProviderAliases(unsuffixed) || new Set([normalized, unsuffixed]);
 }
 
 /**
@@ -678,11 +680,11 @@ function classifyUnlistedReflectModel(model, reflectData) {
  */
 function resolveCopilotSelectorProvider({ copilotSDKMode, reflectData, env = process.env }) {
   if (!copilotSDKMode) return "copilot";
-  const explicitProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER || "");
+  const explicitProvider = canonicalProviderName(env.GH_AW_LLM_PROVIDER || "");
   if (explicitProvider) return explicitProvider;
   const configured = (Array.isArray(reflectData?.endpoints) ? reflectData.endpoints : []).filter(ep => ep?.configured === true);
-  if (configured.some(ep => REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(ep.provider)))) return "copilot";
-  if (configured.length === 1) return canonicalSelectorProvider(configured[0].provider, "copilot");
+  if (configured.some(ep => canonicalProviderName(ep.provider) === "copilot")) return "copilot";
+  if (configured.length === 1) return canonicalProviderName(configured[0].provider, "copilot");
   return "copilot";
 }
 
@@ -807,13 +809,13 @@ function bindUnlistedCopilotSDKPin(options) {
   if (prefix) {
     targetProvider = baseProviders.find(p => p.name.toLowerCase() === prefix.toLowerCase());
     if (targetProvider) {
-      targetReflectProvider = isCopilotProviderName(targetProvider.name) ? "copilot" : canonicalSelectorProvider(targetProvider.name);
+      targetReflectProvider = isCopilotProviderName(targetProvider.name) ? "copilot" : canonicalProviderName(targetProvider.name);
     } else if (scopedProviders === REFLECT_PROVIDER_ALIASES.github) {
       targetProvider = resolveCopilotProvider();
       targetReflectProvider = "copilot";
     } else if (scopedProviders) {
       targetProvider = baseProviders.find(p => scopedProviders.has(normalizeReflectProviderName(p.name)));
-      targetReflectProvider = canonicalSelectorProvider(prefix);
+      targetReflectProvider = canonicalProviderName(prefix);
     }
   } else {
     if (configuredEndpoints.length > 1) {
@@ -824,13 +826,13 @@ function bindUnlistedCopilotSDKPin(options) {
       };
     }
     if (configuredEndpoints.length === 1) {
-      const singleProvider = normalizeReflectProviderName(configuredEndpoints[0].provider);
-      if (REFLECT_PROVIDER_ALIASES.github.has(singleProvider)) {
+      const singleProvider = canonicalProviderName(configuredEndpoints[0].provider);
+      if (singleProvider === "copilot") {
         targetProvider = resolveCopilotProvider();
         targetReflectProvider = "copilot";
       } else {
-        targetProvider = baseProviders.find(p => canonicalSelectorProvider(p.name) === canonicalSelectorProvider(singleProvider)) || baseProviders[0];
-        targetReflectProvider = canonicalSelectorProvider(singleProvider);
+        targetProvider = baseProviders.find(p => canonicalProviderName(p.name) === singleProvider) || baseProviders[0];
+        targetReflectProvider = singleProvider;
       }
     }
   }
@@ -1094,8 +1096,8 @@ function copilotCLIModelFamily(model) {
 }
 
 /**
- * @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, {status: "selected"}>["selection"]} CopilotSubagentSelection
- * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, selection?: CopilotSubagentSelection }} CopilotSubagentResolution
+ * @typedef {import("./awf_model_routing.cjs").SelectedAWFModel["selection"]} CopilotSubagentSelection
+ * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, selection?: CopilotSubagentSelection, publishSelection?: () => void }} CopilotSubagentResolution
  * @typedef {{ args: string[], wireApi: string }} CopilotCLISubagentSession
  */
 
@@ -1134,10 +1136,10 @@ async function resolveCopilotSubagentModels(options) {
   const logger = options.logger || log;
   const env = options.env || process.env;
   const declared = options.agents.filter(agent => {
-    if (agent.name === "main") {
-      const reason = "sub-agent name 'main' is reserved for the main agent's model resolution record";
+    if (agent.name === RESERVED_SUBAGENT_NAME) {
+      const reason = `sub-agent name '${RESERVED_SUBAGENT_NAME}' is reserved for the main agent's model resolution record`;
       if (agent.declared !== false) throw new Error(`Copilot ${reason}`);
-      logger(`warning: repository agent 'main' (${agent.path || "unknown file"}): ${reason}; skipping model resolution.`);
+      logger(`warning: repository agent '${RESERVED_SUBAGENT_NAME}' (${agent.path || "unknown file"}): ${reason}; skipping model resolution.`);
       return false;
     }
     return typeof agent.model === "string" && agent.model.trim() && agent.model.trim().toLowerCase() !== "inherited";
@@ -1166,7 +1168,7 @@ async function resolveCopilotSubagentModels(options) {
   // engine.model-catalog: false passes sub-agent models through verbatim, without a catalogue check.
   const liveCheck = !isModelCatalogDisabled(env) && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
   const cliSession = !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env) ? options.cliSession : undefined;
-  const cliProvider = canonicalSelectorProvider(env.GH_AW_LLM_PROVIDER, "copilot");
+  const cliProvider = canonicalProviderName(env.GH_AW_LLM_PROVIDER, "copilot");
   const cliFamily = cliSession ? copilotCLIModelFamily(env.COPILOT_MODEL || "") : "";
   const cliEffort = cliSession ? extractCopilotCLIEffortFlag(cliSession.args) : null;
   /** @type {InstanceType<typeof ModelAliasResolutionError>[]} */
@@ -1179,11 +1181,18 @@ async function resolveCopilotSubagentModels(options) {
     // unsupported-model failure, so its resolver failure is reported by the warning below.
     const agentLogger = repositoryAgent ? (/** @type {string} */ message) => (MODEL_NOT_SUPPORTED_PATTERN.test(message) ? undefined : logger(message)) : logger;
     const scope = scopeModelToReflectProviders(configuredModel);
-    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail, /** @type {"tier_fallback" | undefined} */ selectionSource = undefined) => {
-      recordModelResolution(
-        { engine: "copilot", role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource },
-        env
-      );
+    const fail = (
+      /** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure,
+      /** @type {string} */ detail,
+      /** @type {"tier_fallback" | undefined} */ selectionSource = undefined,
+      /** @type {{ record?: boolean }} */ failOptions = {}
+    ) => {
+      if (failOptions.record !== false) {
+        recordModelResolution(
+          { engine: "copilot", role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource },
+          env
+        );
+      }
       if (repositoryAgent) {
         logger(
           `warning: repository agent '${agent.name}' (${agent.path || "unknown file"}) declares model '${configuredModel}', which could not be resolved (cause: ${failure.reason}); ${options.repositoryFallback || "the agent is left unchanged"}.${selectionSource && detail ? ` ${detail}` : ""}`
@@ -1193,67 +1202,61 @@ async function resolveCopilotSubagentModels(options) {
       logger(`copilot sub-agent '${agent.name}': ${failure.message}${detail ? ` ${detail}` : ""} Refusing to start Copilot with a different sub-agent model.`);
       failures.push(failure);
     };
-    const autoMatch = cliSession && parseAutomaticModelSelector(configuredModel, { aliasMap, engineProvider: cliProvider, allowEmpty: false });
-    if (cliSession && autoMatch) {
-      // Copilot CLI 1.0.103 sends medium by default for reasoning-capable models
-      // on both wire APIs and omits effort for models without reasoning.
-      const effectiveEffort = cliEffort || "medium";
-      const failSelection = (/** @type {string} */ detail) => fail(new ModelAliasResolutionError(configuredModel, "no_eligible_candidate", { provider: cliProvider }), detail, "tier_fallback");
-      if (autoMatch.providerPrefix && autoMatch.providerPrefix !== cliProvider) {
-        failSelection(`The child must use the CLI session's '${cliProvider}' provider.`);
-        continue;
-      }
-      if (!isRoutingReasoningEffort(effectiveEffort)) {
-        failSelection(`Unsupported Copilot CLI --reasoning-effort value '${effectiveEffort}'. Omit the flag to use the CLI default.`);
-        continue;
-      }
-      if (autoMatch.effortOverride && autoMatch.effortOverride !== effectiveEffort) {
-        failSelection(`The child cannot set its own reasoning effort. The CLI session uses '${effectiveEffort}'.`);
-        continue;
-      }
-      const selectorOptions = {
-        engine: "copilot",
-        driver: "cli",
-        provider: cliProvider,
-        wireApi: cliSession.wireApi,
-        candidateModels: cliFamily.startsWith("o") ? [cliFamily, `${cliFamily}-*`] : cliFamily ? [`${cliFamily}-*`] : null,
-        supportedEfforts: [effectiveEffort],
-      };
-      const { endpoints } = getAWFSelectorConstraints(selectorOptions);
-      if (endpoints.length !== 1) {
-        failSelection(`Cannot determine the CLI session endpoint from wire API '${cliSession.wireApi}'.`);
-        continue;
-      }
-      const effortOverride = cliEffort || autoMatch.effortOverride;
+    if (cliSession) {
       let selected;
       try {
-        selected = await selectModelFromAWF({
-          ...selectorOptions,
+        selected = await selectSubagentModelFromAWF({
+          engine: "copilot",
           role: agent.name,
-          effortOverride,
-          allowNoEffort: !effortOverride,
           configuredModel,
+          provider: cliProvider,
+          aliasMap,
           reflectData,
           env,
-          record: false,
           logger,
+          buildRequest: auto => {
+            // Copilot CLI 1.0.103 sends medium by default for reasoning-capable models
+            // on both wire APIs and omits effort for models without reasoning.
+            const effectiveEffort = cliEffort || "medium";
+            const failConstraint = (/** @type {string} */ detail) => {
+              const error = new ModelAliasResolutionError(configuredModel, "no_eligible_candidate", { provider: cliProvider });
+              error.message = `${error.message} ${detail}`;
+              return error;
+            };
+            if (!isRoutingReasoningEffort(effectiveEffort)) {
+              throw failConstraint(`Unsupported Copilot CLI --reasoning-effort value '${effectiveEffort}'. Omit the flag to use the CLI default.`);
+            }
+            if (auto.effortOverride && auto.effortOverride !== effectiveEffort) {
+              throw failConstraint(`The child cannot set its own reasoning effort. The CLI session uses '${effectiveEffort}'.`);
+            }
+            const selectorOptions = {
+              driver: "cli",
+              wireApi: cliSession.wireApi,
+              candidateModels: cliFamily.startsWith("o") ? [cliFamily, `${cliFamily}-*`] : cliFamily ? [`${cliFamily}-*`] : null,
+              supportedEfforts: [effectiveEffort],
+            };
+            const { endpoints } = getAWFSelectorConstraints({ engine: "copilot", provider: cliProvider, ...selectorOptions });
+            if (endpoints.length !== 1) {
+              throw failConstraint(`Cannot determine the CLI session endpoint from wire API '${cliSession.wireApi}'.`);
+            }
+            const effortOverride = cliEffort || auto.effortOverride;
+            return { ...selectorOptions, effortOverride, allowNoEffort: !effortOverride };
+          },
         });
       } catch (failure) {
         if (!(failure instanceof ModelAliasResolutionError)) throw failure;
-        fail(failure, "", "tier_fallback");
+        fail(failure, "", "tier_fallback", { record: false });
         continue;
       }
       if (selected.status === "selected") {
-        const { selection } = selected;
-        if (effortOverride !== null && selection.effort !== effortOverride) {
-          failSelection(`AWF did not select the CLI session's required '${effortOverride}' reasoning effort.`);
-          continue;
-        }
-        if (selection.provider !== cliProvider || selection.endpoint !== endpoints[0] || (cliFamily && copilotCLIModelFamily(selection.wire_model) !== cliFamily)) {
-          failSelection(`AWF selected '${selection.wire_model}' on ${selection.provider} ${selection.endpoint}, outside the CLI session's provider, endpoint, or model family.`);
-          continue;
-        }
-        resolutions.push({ name: agent.name, configuredModel, resolvedModel: selection.wire_model, model: selection.wire_model, selection });
+        resolutions.push({
+          name: agent.name,
+          configuredModel,
+          resolvedModel: selected.selection.wire_model,
+          model: selected.selection.wire_model,
+          selection: selected.selection,
+          publishSelection: () => selected.publish("resolved"),
+        });
         continue;
       }
     }
@@ -1381,10 +1384,7 @@ async function applyCopilotCLISubagentModels(options) {
       process.exit(1);
       return []; // unreachable, keeps TypeScript control-flow analysis happy
     }
-    if (resolution.selection) {
-      const { provider, effort, tier, selection_source } = resolution.selection;
-      recordModelResolution({ engine: "copilot", role: resolution.name, configured_model: resolution.configuredModel, resolved_model: resolution.model, provider, status: "resolved", cause: null, effort, tier, selection_source }, env);
-    }
+    resolution.publishSelection?.();
   }
   return resolutions;
 }
