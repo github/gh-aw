@@ -495,6 +495,15 @@ safe-outputs:
 
 Detection still runs, `continue-on-error` behavior is unchanged, and results remain available in GitHub Actions diagnostics and logs.
 
+For a diagnostic-only conclusion job, disable all issue reporting at once:
+
+```aw wrap
+safe-outputs:
+  report-issues: false
+```
+
+This overrides the individual conclusion reporting settings without disabling detection. Issue-backed work queue workers, steering, issue-writing status comments or reaction cleanup, and explicit `jobs.conclusion.permissions` requesting `issues: write` are incompatible and cause compilation errors. Other safe-output jobs retain their own permissions. The conclusion job still uses `actions: read` to collect job timing data.
+
 ## Supply Chain Protection (Protected Files)
 
 Beyond AI-powered threat detection, GitHub Agentic Workflows includes a static, rule-based protection layer that guards against **supply chain attacks** — cases where an AI agent could (intentionally or accidentally) modify files that control how software is built, tested, or deployed.

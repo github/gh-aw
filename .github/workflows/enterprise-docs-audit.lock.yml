@@ -1409,7 +1409,7 @@ jobs:
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
       id-token: write # Request an OIDC token for authenticated services.
-      issues: write # Create or update issues and comments.
+      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.
     concurrency:
       group: "gh-aw-conclusion-enterprise-docs-audit"
       cancel-in-progress: false

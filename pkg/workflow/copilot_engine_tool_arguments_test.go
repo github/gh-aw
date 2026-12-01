@@ -631,6 +631,31 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			// Both normalize to shell(jq); deduplication yields exactly one entry.
 			expected: []string{"--allow-tool", "shell(jq)"},
 		},
+		{
+			name: "work-queue worker gets only native claim finish",
+			tools: map[string]any{
+				"bash":       false,
+				"work-queue": map[string]any{"worker": true},
+			},
+			expected: []string{"--allow-tool", "work-queue(work_queue_claim_finish)"},
+		},
+		{
+			name: "work-queue observer gets no native queue grant",
+			tools: map[string]any{
+				"work-queue": true,
+			},
+			expected: []string{},
+		},
+		{
+			name: "work-queue dispatcher keeps safeoutputs without native queue grant",
+			tools: map[string]any{
+				"work-queue": true,
+			},
+			safeOutputs: &SafeOutputsConfig{
+				DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
+			},
+			expected: []string{"--allow-tool", "safeoutputs"},
+		},
 	}
 
 	for _, tt := range tests {

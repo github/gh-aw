@@ -129,6 +129,47 @@ Test metrics.
 	assert.Less(t, emit, upload)
 }
 
+func TestOTLPMetricsArcDindAgentArtifactUsesSingleRoot(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	path := filepath.Join(dir, "metrics.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+runner:
+  topology: arc-dind
+observability:
+  otlp:
+    endpoint: https://otel.example.com
+safe-outputs:
+  create-pull-request:
+---
+Test ARC/DinD metrics and patch upload.
+`), 0600))
+	require.NoError(t, NewCompiler().CompileWorkflow(path))
+	content, err := os.ReadFile(filepath.Join(dir, "metrics.lock.yml"))
+	require.NoError(t, err)
+	compiled := string(content)
+
+	upload := extractWorkflowStepByName(t, compiled, "Upload agent artifacts")
+	assert.NotContains(t, upload, "/tmp/gh-aw/")
+	assert.Contains(t, upload, "${{ env.GH_AW_OTEL_METRICS == 'true' && format('{0}/gh-aw/otel-metrics.jsonl', runner.temp) || '' }}")
+	assert.Contains(t, upload, "${{ runner.temp }}/gh-aw/aw-*.patch")
+	assert.Contains(t, upload, "${{ runner.temp }}/gh-aw/aw-*.bundle")
+
+	emit := strings.Index(compiled, "Emit OTLP job conclusion before artifacts")
+	consolidate := strings.Index(compiled, "Consolidate artifacts for ARC/DinD")
+	validate := strings.Index(compiled, "id: validate_final_recovery_envelopes")
+	uploadStart := strings.Index(compiled, "Upload agent artifacts")
+	require.GreaterOrEqual(t, emit, 0)
+	require.Greater(t, consolidate, emit)
+	require.Greater(t, validate, consolidate)
+	require.Greater(t, uploadStart, validate)
+	assert.NotContains(t, compiled[validate:uploadStart], "otel-metrics.jsonl")
+}
+
 func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "pi"} {
 		for _, routed := range []bool{false, true} {

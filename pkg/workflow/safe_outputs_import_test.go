@@ -14,6 +14,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestReportIssuesImports(t *testing.T) {
+	for _, tt := range []struct {
+		name, main, imported string
+		want                 bool
+	}{
+		{"imported false", "", "false", false},
+		{"main false wins", "false", "true", false},
+		{"main true wins", "true", "false", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nsafe-outputs:\n  report-issues: "+tt.imported+"\n---\nShared.\n"), 0o600))
+			main := ""
+			if tt.main != "" {
+				main = "  report-issues: " + tt.main + "\n"
+			}
+			path := filepath.Join(dir, "main.md")
+			require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\nimports:\n  - ./shared.md\nsafe-outputs:\n"+main+"  add-comment:\n---\nMain.\n"), 0o600))
+			data, err := NewCompiler().ParseWorkflowFile(path)
+			require.NoError(t, err)
+			require.NotNil(t, data.SafeOutputs.ReportIssues)
+			require.Equal(t, tt.want, *data.SafeOutputs.ReportIssues)
+		})
+	}
+}
+
 func TestSafeOutputsRequireAgentSuccessImports(t *testing.T) {
 	for _, main := range []string{"", "false", "true"} {
 		for _, first := range []string{"false", "true"} {
