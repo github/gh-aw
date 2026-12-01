@@ -22,6 +22,7 @@ func TestNormalizeSDKModelIdentity(t *testing.T) {
 		{"copilot-completions-2/claude-haiku-4-5-20251001:copilot-completions-2", "claude-haiku-4.5"},
 	} {
 		t.Run(test.model, func(t *testing.T) {
+			t.Parallel()
 			require.Equal(t, test.want, normalizeModelIdentity(test.model))
 			require.Equal(t, test.want, newModelIdentityResolver("").resolve(test.model, "", nil))
 		})
@@ -49,6 +50,7 @@ func TestModelIdentityMatchesSDKProviders(t *testing.T) {
 		{"copilot/claude-*", "copilot-completions-1-extra/claude-haiku-4.5", "", false},
 	} {
 		t.Run(test.pattern+"_"+test.observed+"_"+test.provider, func(t *testing.T) {
+			t.Parallel()
 			require.Equal(t, test.want, resolver.matches(test.pattern, test.observed, test.provider))
 		})
 	}

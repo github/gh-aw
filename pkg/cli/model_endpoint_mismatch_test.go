@@ -94,6 +94,7 @@ func TestModelEndpointMismatchDoesNotInferCauseFromRawArtifacts(t *testing.T) {
 }
 
 func TestModelEndpointMismatchSessionValidation(t *testing.T) {
+	t.Parallel()
 	for _, data := range []string{
 		`{"category":"other","phase":"startup"}`,
 		`{"category":"model_endpoint_mismatch","phase":"other"}`,

@@ -659,6 +659,7 @@ func TestModelRoutingGoldenActivationAwInfoFallback(t *testing.T) {
 }
 
 func TestModelRoutingGoldenProjectionPrecision(t *testing.T) {
+	t.Parallel()
 	got := roundedModelRoutingCredit(1.23456789)
 	if got != 1.234568 {
 		t.Fatalf("credits should round to six decimal places: got %v", got)
