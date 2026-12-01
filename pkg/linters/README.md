@@ -76,6 +76,7 @@ The method names mentioned in analyzer descriptions (such as `Err`, `Flush`, `Re
 - `reflect-deepequal-usage` (Go package `reflectdeepequalusage`) — reports `reflect.DeepEqual()` calls, including calls through local function-value aliases, that should use typed equality operators or type-specific comparison functions. Alias resolution is conservative: aliases must have a declaration initializer and no reassignment or address escape; package-level aliases are not resolved.
 - `regexpcompileinfunction` — reports `regexp.Compile` / `regexp.MustCompile` and their POSIX variants called inside functions that should be package-level.
 - `regexpdynamicpattern` — reports regexp compile calls whose pattern is not a compile-time constant string.
+- `regexpmatchstringinfunction` — reports `regexp.MatchString` and `regexp.Match` calls with constant patterns inside functions. Compile valid patterns once at package level and use the compiled regexp's `MatchString` or `Match` method; check error-handling semantics before replacing `Match` calls with `MustCompile`. Dot imports are not detected. The `-regexpmatchstringinfunction.hot-threshold` flag controls coverage gating (default 1; 0 disables it).
 - `seenmapbool` — reports `map[string]bool` used as a set (values always `true`) that should use `map[string]struct{}` instead.
 - `slicemakezerolength` — reports zero-length slice allocations before known-size range loops that append exactly one element per iteration, where the range length provides a capacity hint.
 - `sortbasicslices` — reports `sort.Strings`, `sort.Ints`, and `sort.Float64s` calls that can be replaced with `slices.Sort`.
@@ -294,6 +295,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `reflect-deepequal-usage` (`reflectdeepequalusage`) | Custom `go/analysis` analyzer that flags `reflect.DeepEqual()` calls that should use typed equality operators or type-specific comparison functions |
 | `regexpcompileinfunction` | Custom `go/analysis` analyzer that flags regexp compilation inside function bodies |
 | `regexpdynamicpattern` | Custom `go/analysis` analyzer that flags regexp compile calls with non-constant patterns |
+| `regexpmatchstringinfunction` | Custom `go/analysis` analyzer that flags regexp match calls with constant patterns inside functions |
 | `seenmapbool` | Custom `go/analysis` analyzer that flags `map[string]bool` used as a set that should use `map[string]struct{}` |
 | `slicemakezerolength` | Custom `go/analysis` analyzer that flags zero-length slice allocations before known-size range loops that append one element per iteration |
 | `sortbasicslices` | Custom `go/analysis` analyzer that flags `sort.Strings`, `sort.Ints`, and `sort.Float64s` calls that can be replaced with `slices.Sort` |
@@ -379,6 +381,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/rawloginlib"
 	"github.com/github/gh-aw/pkg/linters/regexpcompileinfunction"
 	"github.com/github/gh-aw/pkg/linters/regexpdynamicpattern"
+	"github.com/github/gh-aw/pkg/linters/regexpmatchstringinfunction"
 	"github.com/github/gh-aw/pkg/linters/sortbasicslices"
 	"github.com/github/gh-aw/pkg/linters/sortslice"
 	"github.com/github/gh-aw/pkg/linters/sprintfbool"
@@ -417,6 +420,7 @@ _ = prefercutprefix.Analyzer
 _ = rawloginlib.Analyzer
 _ = regexpcompileinfunction.Analyzer
 _ = regexpdynamicpattern.Analyzer
+_ = regexpmatchstringinfunction.Analyzer
 _ = sortbasicslices.Analyzer
 _ = sortslice.Analyzer
 _ = sprintfbool.Analyzer
@@ -485,6 +489,7 @@ _ = typeassertionnil.Analyzer
 - `github.com/github/gh-aw/pkg/linters/readerstringconv` — reader-string-conversion analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/regexpcompileinfunction` — regexp-compile-in-function analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/regexpdynamicpattern` — regexp-dynamic-pattern analyzer subpackage
+- `github.com/github/gh-aw/pkg/linters/regexpmatchstringinfunction` — regexp-match-in-function analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/seenmapbool` — seen-map-bool analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/sortbasicslices` — sort-basic-slices analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/sortslice` — sort-slice analyzer subpackage
