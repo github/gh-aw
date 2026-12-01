@@ -2479,6 +2479,13 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       extraEnv: { GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-opus-5"] }) },
     },
     {
+      scenario: "refuses an implicit Claude model when reflection is disabled after deferring the authored default",
+      replies: [],
+      events: [],
+      diagnostic: "Claude cannot resolve the authored default model in this launch",
+      extraEnv: { AWF_REFLECT_ENABLED: "", GH_AW_MODEL_AGENT_CLAUDE: "", GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-sonnet-5"] }) },
+    },
+    {
       scenario: "does not retry discovery for threat detection",
       replies: [null],
       events: ["/reflect", "launch", "/reflect"],
@@ -2498,6 +2505,13 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       events: ["/reflect", "/reflect", "launch", "/reflect"],
       launch: { model: "claude-haiku-4.5" },
       extraEnv: copilotAliasEnv,
+    },
+    {
+      scenario: "normalizes the resolved Copilot default against the refreshed catalogue",
+      replies: [null, { ...copilotReflect, endpoints: [{ ...copilotReflect.endpoints[0], models: ["auto", "claude-sonnet-5"] }] }],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-sonnet-5" },
+      extraEnv: { ...copilotAliasEnv, GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/auto"] }) },
     },
     {
       scenario: "shares the catalogue refreshed by the authored default with sub-agents",

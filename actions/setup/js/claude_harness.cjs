@@ -424,7 +424,12 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
     const canSelect = canUseAWFMainModelSelector(reflectData, env);
     // An authored default needs the catalogue, not the selector. The resolver can refresh a failed read.
     const canResolveDefault = !effectiveModel && canResolveOmittedClaudeModel(env);
-    const aliasMap = canSelect || canResolveDefault ? loadModelAliasMap({ reflectData, env }) : undefined;
+    const deferredDefault = !effectiveModel && env.GH_AW_MODEL_AGENT_CLAUDE === "";
+    const aliasMap = canSelect || canResolveDefault || deferredDefault ? loadModelAliasMap({ reflectData, env }) : undefined;
+    const hasDefault = hasAuthoredDefaultAlias(aliasMap);
+    if (deferredDefault && hasDefault && !canResolveDefault) {
+      throw new Error("Claude cannot resolve the authored default model in this launch; enable AWF reflection and the model catalogue for the main agent, or set an explicit model");
+    }
     if (canSelect) {
       const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
       if (autoMatch) {
@@ -455,7 +460,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         }
       }
     }
-    if (!selectedViaTierSelector && (effectiveModel || (canResolveDefault && hasAuthoredDefaultAlias(aliasMap)))) {
+    if (!selectedViaTierSelector && (effectiveModel || (canResolveDefault && hasDefault))) {
       const resolution = await resolveEngineModel({
         engine: "claude",
         role: "main",
@@ -465,7 +470,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         reflectData,
         refetchReflectData: options.refetchReflectData,
         preserveAuto: true,
-        normalize: catalogDisabled ? result => result.resolvedModel : result => normalizeClaudeModel(result.resolvedModel, provider, childEnv, { reflectData, logger }),
+        normalize: catalogDisabled ? result => result.resolvedModel : result => normalizeClaudeModel(result.resolvedModel, provider, childEnv, { reflectData: result.reflectData, logger }),
         logger,
         env,
       });
