@@ -312,7 +312,7 @@ describe("resolve_model_alias", () => {
     expect(resolved).toBe("copilot/claude-opus-4.5?effort=high");
   });
 
-  it("buildCatalogFromReflect canonicalizes Copilot aliases and preserves reflected non-Copilot spellings", () => {
+  it("buildCatalogFromReflect canonicalizes Copilot aliases and preserves reflected provider spellings", () => {
     const built = buildCatalogFromReflect({
       endpoints: [
         { configured: true, provider: "github", models: ["gpt-4.1"] },
@@ -321,7 +321,22 @@ describe("resolve_model_alias", () => {
         { configured: true, provider: "gemini", models: ["gemini-3-pro"] },
       ],
     });
-    expect(built).toEqual(expect.arrayContaining(["copilot/gpt-4.1", "gpt-4.1", "copilot/claude-haiku-4.5", "google/imagen-4.0-generate-001", "gemini/gemini-3-pro"]));
+    expect(built).toEqual(expect.arrayContaining(["copilot/gpt-4.1", "github/gpt-4.1", "gpt-4.1", "copilot/claude-haiku-4.5", "github_models/claude-haiku-4.5", "google/imagen-4.0-generate-001", "gemini/gemini-3-pro"]));
+  });
+
+  it.each(["github", "github_models"])("resolves unscoped and provider-scoped aliases using %s prefixes", providerPrefix => {
+    const reflectData = { endpoints: [{ configured: true, provider: providerPrefix, models: ["gpt-5.4"] }] };
+    const aliasMap = { fast: [`${providerPrefix}/gpt-*`] };
+    expect(resolveConfiguredModel({ configuredModel: "fast", aliasMap, reflectData })).toMatchObject({
+      resolvedModel: `${providerPrefix}/gpt-5.4`,
+      provider: "copilot",
+      status: "resolved",
+    });
+    expect(resolveConfiguredModel({ configuredModel: `${providerPrefix}/fast`, aliasMap, reflectData })).toMatchObject({
+      resolvedModel: `${providerPrefix}/gpt-5.4`,
+      provider: "copilot",
+      status: "resolved",
+    });
   });
 
   it("resolves google/ and gemini/ aliases without letting upstream model namespaces hijack another provider", () => {

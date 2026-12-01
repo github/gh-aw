@@ -196,10 +196,8 @@ function buildCatalogFromReflect(reflectData) {
     if (!endpoint || endpoint.configured !== true || !Array.isArray(endpoint.models)) {
       continue;
     }
-    const canonical = canonicalProviderName(endpoint.provider);
-    // Keep non-Copilot provider spellings from /reflect so SDK multi-provider binding matches
-    // the reflected provider slot (for example "google").
-    const provider = canonical === "copilot" ? "copilot" : normalizeReflectProviderName(endpoint.provider);
+    const reflected = normalizeReflectProviderName(endpoint.provider);
+    const canonical = canonicalProviderName(reflected);
     for (const model of endpoint.models) {
       const modelId = String(model || "").trim();
       if (!modelId) {
@@ -209,8 +207,13 @@ function buildCatalogFromReflect(reflectData) {
         catalog.add(modelId);
         continue;
       }
-      if (provider) {
-        catalog.add(`${provider}/${modelId}`);
+      // Emit canonical copilot/ for every GitHub Copilot spelling and keep the reflected
+      // provider spelling (except github-copilot) so existing unscoped aliases and SDK slots match.
+      if (canonical === "copilot") {
+        catalog.add(`copilot/${modelId}`);
+      }
+      if (reflected && reflected !== "github-copilot") {
+        catalog.add(`${reflected}/${modelId}`);
       }
       catalog.add(modelId);
     }
@@ -390,7 +393,7 @@ function buildProviderCatalog(options) {
     const endpoints = Array.isArray(options.reflectData?.endpoints) ? options.reflectData.endpoints : [];
     source = buildCatalogFromReflect({ endpoints: endpoints.filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === scope) });
   }
-  const prefixes = [...(reflectProviderAliases(scope) || (scope ? [scope] : []))].filter(prefix => prefix !== "github" && prefix !== "github_models");
+  const prefixes = [...(reflectProviderAliases(scope) || (scope ? [scope] : []))];
   /** @type {Set<string>} */
   const catalog = new Set();
   for (const entry of source) {
