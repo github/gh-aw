@@ -638,6 +638,7 @@ func assertModelRoutingGoldenCase(t *testing.T, testCase modelRoutingGoldenCase,
 }
 
 func TestModelRoutingGoldenActivationAwInfoFallback(t *testing.T) {
+	t.Parallel()
 	runDir := filepath.Join(t.TempDir(), "legacy-no-session-routing")
 	copyModelRoutingGoldenFixture(t, filepath.Join("testdata", "model_routing_golden", "legacy-no-session-routing"), runDir)
 	if err := os.Remove(filepath.Join(runDir, "aw_info.json")); err != nil {
