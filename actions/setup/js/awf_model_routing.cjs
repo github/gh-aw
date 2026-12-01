@@ -455,10 +455,11 @@ function canUseAWFMainModelSelector(reflectData, env = process.env) {
 function getAWFModelSelectorURL(reflectData, reflectUrl = AWF_API_PROXY_REFLECT_URL) {
   const endpoint = String(reflectData?.model_selector?.endpoint || "/select-model").trim();
   const url = new URL(endpoint, reflectUrl);
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.origin !== new URL(reflectUrl).origin || url.username || url.password) {
-    throw new Error("AWF model selector URL must use the /reflect management origin without credentials.");
+  const expected = new URL("/select-model", reflectUrl);
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.href !== expected.href || url.username || url.password) {
+    throw new Error("AWF model selector URL must use /select-model on the /reflect management origin without credentials, query, or fragment.");
   }
-  return url.toString();
+  return expected.href;
 }
 
 /**

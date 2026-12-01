@@ -204,7 +204,7 @@ Non-routed automatic selection uses AWF's read-only `POST /select-model` endpoin
 
 ### 7.1 Request Contract
 
-When the compatibility gate in Section 5.2 is satisfied, the selector helper builds constraints from Section 4 (`getAWFSelectorConstraints`) and sends a JSON `POST` request to the URL advertised by `/reflect` `model_selector`. The URL must use the same HTTP(S) origin as the `/reflect` management URL, and the request does not follow redirects:
+When the compatibility gate in Section 5.2 is satisfied, the selector helper builds constraints from Section 4 (`getAWFSelectorConstraints`) and sends a JSON `POST` request to `/select-model` on the `/reflect` management origin. The advertised URL must resolve to that HTTP(S) endpoint without credentials, query, or fragment. The request does not follow redirects:
 
 | Field | Required | Semantics |
 |---|---|---|
