@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,8 +62,7 @@ type grantLicenseDetail struct {
 }
 
 // runGrantOnLockFiles extracts container image references from the gh-aw-manifest
-// headers in the provided lock files, deduplicates them, and runs the grant
-// license scanner on each unique image via Docker.
+// headers in the provided lock files, deduplicates them, and scans each unique image.
 func runGrantOnLockFiles(lockFiles []string, verbose bool, strict bool) error {
 	if len(lockFiles) == 0 {
 		return nil
@@ -236,59 +236,44 @@ func grantIsImageIgnored(patterns []string, imageRefs ...string) bool {
 }
 
 func grantRunOnImage(imageRef, policyFile string, verbose bool) (*grantOutput, error) {
-	containerPolicyPath := grantContainerPolicyPath
-
 	var err error
 	imageRef, err = validateDockerImageRef(imageRef)
 	if err != nil {
 		return nil, err
 	}
-	containerPolicyPath, err = validateContainerMountPath(containerPolicyPath)
-	if err != nil {
-		return nil, fmt.Errorf("invalid grant container policy path %q: %w", grantContainerPolicyPath, err)
-	}
-	grantImageRef, err := validateDockerImageRef(GrantImage)
-	if err != nil {
-		return nil, fmt.Errorf("invalid grant scanner image reference %q: %w", GrantImage, err)
-	}
 
-	dockerPath, err := fileutil.ResolveExecutablePath("docker")
-	if err != nil {
-		return nil, fmt.Errorf("docker command not found: %w", err)
+	var cmd *exec.Cmd
+	if localPath := localScannerPath(context.Background(), "grant"); localPath != "" {
+		policyPath, err := validateLocalScannerPolicyFile(policyFile)
+		if err != nil {
+			return nil, fmt.Errorf("invalid grant policy: %w", err)
+		}
+		// #nosec G204 -- the executable, image reference, and policy path are validated.
+		cmd = exec.Command(localPath, "--config", policyPath, "--output", "json", "check", "registry:"+imageRef)
+	} else {
+		containerPolicyPath, err := validateContainerMountPath(grantContainerPolicyPath)
+		if err != nil {
+			return nil, fmt.Errorf("invalid grant container policy path %q: %w", grantContainerPolicyPath, err)
+		}
+		grantImageRef, err := validateDockerImageRef(GrantImage)
+		if err != nil {
+			return nil, fmt.Errorf("invalid grant scanner image reference %q: %w", GrantImage, err)
+		}
+		volumeMount, err := buildDockerReadonlyFileMount(policyFile, containerPolicyPath)
+		if err != nil {
+			return nil, fmt.Errorf("invalid grant policy mount: %w", err)
+		}
+		dockerPath, err := fileutil.ResolveExecutablePath("docker")
+		if err != nil {
+			return nil, fmt.Errorf("no compatible local grant (>= %s) and docker command not found: %w", minGrantVersion, err)
+		}
+		// #nosec G204 -- the executable, image reference, and policy mount are validated.
+		cmd = exec.Command(dockerPath, "run", "--rm", "-v", volumeMount, grantImageRef,
+			"--config", containerPolicyPath, "--output", "json", "check", imageRef)
 	}
-
-	volumeMount, err := buildDockerReadonlyFileMount(policyFile, containerPolicyPath)
-	if err != nil {
-		return nil, fmt.Errorf("invalid grant policy mount: %w", err)
-	}
-
-	// #nosec G204 -- imageRef and policyFile are derived from compiled lock files and the
-	// current repository checkout. exec.Command passes arguments directly without a shell.
-	cmd := exec.Command(
-		dockerPath,
-		"run",
-		"--rm",
-		"-v", volumeMount,
-		grantImageRef,
-		"--config", containerPolicyPath,
-		"--output", "json",
-		"check",
-		imageRef,
-	)
 
 	if verbose {
-		dockerCmd := shellJoinArgs([]string{
-			"docker",
-			"run",
-			"--rm",
-			"-v", volumeMount,
-			grantImageRef,
-			"--config", containerPolicyPath,
-			"--output", "json",
-			"check",
-			imageRef,
-		})
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Run grant directly: "+dockerCmd))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Run grant directly: "+shellJoinArgs(cmd.Args)))
 	}
 
 	var stdout, stderr bytes.Buffer

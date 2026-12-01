@@ -348,11 +348,11 @@ test-impacted-js: build-js test-workflow-tool-contracts
 	ROOT=$$(pwd); \
 	if [ -n "$$CHANGED_SETUP_JS_FILES" ]; then \
 		echo "Running impacted JavaScript unit tests in actions/setup/js for changed files: $$CHANGED_SETUP_JS_FILES"; \
-		cd "$$ROOT/actions/setup/js" && printf '%s\n' "$$CHANGED_SETUP_JS_FILES" | sed 's|^actions/setup/js/||' | tr '\n' '\0' | xargs -0 -r npm run test:js -- --no-file-parallelism --passWithNoTests $(JS_IMPACTED_TEST_EXCLUDES); \
+		cd "$$ROOT/actions/setup/js" && printf '%s\n' "$$CHANGED_SETUP_JS_FILES" | sed 's|^actions/setup/js/||' | tr '\n' '\0' | xargs -0 -r npm run test:js -- --no-file-parallelism --passWithNoTests $(JS_IMPACTED_TEST_EXCLUDES) || exit $$?; \
 	fi; \
 	if [ -n "$$CHANGED_ESLINT_FACTORY_FILES" ]; then \
 		echo "Running eslint-factory tests for changed files: $$CHANGED_ESLINT_FACTORY_FILES"; \
-		cd "$$ROOT/eslint-factory" && npm test; \
+		cd "$$ROOT/eslint-factory" && npm test || exit $$?; \
 	fi
 
 # Test impacted Go unit tests only (excluding integration tests)
@@ -599,6 +599,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	python3 -m unittest discover -s scripts -p 'test_check_instruction_prefixes.py'
 	bash scripts/check-safe-outputs-conformance_test.sh
 	bash scripts/resolve-base-commit_test.sh
+	bash scripts/test-impacted-js_test.sh
 	bash scripts/pr-data-prefetch_test.sh
 	bash scripts/design-decision-gate-prefetch_test.sh
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
