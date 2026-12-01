@@ -268,7 +268,14 @@ func runOrgRolloutTUI(ctx context.Context, rows []orgRolloutRow, opts orgRollout
 	workCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	model := orgRolloutTUI{ctx: workCtx, cancel: cancel, rows: rows, opts: opts, width: 100, height: 30}
-	final, err := tea.NewProgram(model, tea.WithInput(os.Stdin), tea.WithOutput(os.Stderr)).Run()
+	input, output := opts.input, opts.output
+	if input == nil {
+		input = os.Stdin
+	}
+	if output == nil {
+		output = os.Stdout
+	}
+	final, err := tea.NewProgram(model, tea.WithInput(input), tea.WithOutput(output)).Run()
 	if err != nil {
 		cancel()
 		// If rendering fails after execution started, drain all worker events.

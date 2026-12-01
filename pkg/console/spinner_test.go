@@ -248,6 +248,41 @@ func TestSpinnerStartRecoversFromProgramPanic(t *testing.T) {
 	waitForSpinnerStopped(t, spinner)
 }
 
+func TestSpinnerCanRestartAfterStop(t *testing.T) {
+	spinner := &SpinnerWrapper{
+		enabled: true,
+		out:     io.Discard,
+		program: newNoopSpinnerProgram(),
+	}
+
+	for range 2 {
+		spinner.Start()
+		time.Sleep(10 * time.Millisecond)
+		spinner.Stop()
+	}
+}
+
+func TestSpinnerStopImmediatelyAfterStart(t *testing.T) {
+	spinner := &SpinnerWrapper{
+		enabled: true,
+		out:     io.Discard,
+		program: newNoopSpinnerProgram(),
+	}
+	stopped := make(chan struct{})
+	go func() {
+		spinner.Start()
+		spinner.Stop()
+		close(stopped)
+	}()
+
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		spinner.program.Kill()
+		t.Fatal("spinner did not stop when Stop raced with program startup")
+	}
+}
+
 func waitForSpinnerStopped(t *testing.T, spinner *SpinnerWrapper) {
 	t.Helper()
 

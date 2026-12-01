@@ -205,7 +205,9 @@ func (s *SpinnerWrapper) Start() {
 					spinnerLog.Printf("Panic in spinner program (recovered): %v", r)
 				}
 			}()
-			_, _ = s.program.Run()
+			if _, err := s.program.Run(); err != nil {
+				spinnerLog.Printf("Spinner program exited with error: %v", err)
+			}
 		}()
 	}
 }
@@ -229,7 +231,7 @@ func (s *SpinnerWrapper) Stop() {
 		}
 		if wasRendering {
 			spinnerLog.Print("Stopping spinner")
-			s.program.Quit()
+			s.program.Send(tea.QuitMsg{})
 			s.wg.Wait() // Wait for the goroutine to complete (goroutine releases the slot)
 			fmt.Fprintf(s.out, "%s%s", ansiCarriageReturn, ansiClearLine)
 		} else {

@@ -89,6 +89,23 @@ func TestOrgRolloutWorkerArguments(t *testing.T) {
 	assert.Contains(t, args, "--skip-extension-upgrade")
 }
 
+func TestOrgRolloutUsesCommandStreams(t *testing.T) {
+	input := strings.NewReader("")
+	output := &strings.Builder{}
+	cmd := NewUpdateCommand(func(string) error { return nil })
+	cmd.SetIn(input)
+	cmd.SetOut(output)
+	require.NoError(t, cmd.ParseFlags([]string{"--org=acme"}))
+	cmd.SetContext(context.Background())
+
+	_, err := configureOrgRollout(cmd, "acme", "", false, false)
+	require.NoError(t, err)
+	opts := orgRolloutFromContext(cmd.Context())
+	require.NotNil(t, opts)
+	assert.Same(t, input, opts.input)
+	assert.Same(t, output, opts.output)
+}
+
 func stubRolloutBudget(t *testing.T, check func(context.Context, string, bool) error) {
 	t.Helper()
 	original := waitForOrgRateLimitFn
