@@ -1283,10 +1283,12 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
 
     it("should use pushed commit SHA returned by pushSignedCommits for activation comment commit link", async () => {
       const patchPath = createPatchFile("should-use-pushed-commit-sha-returned-by-pushsignedcommits-f");
+      delete process.env.GH_AW_CI_TRIGGER_TOKEN;
       const updateActivationCommentModule = require("./update_activation_comment.cjs");
       const updateCommitSpy = vi.spyOn(updateActivationCommentModule, "updateActivationCommentWithCommit").mockResolvedValue(undefined);
       const pushSignedCommitsModule = require("./push_signed_commits.cjs");
-      const pushSignedSpy = vi.spyOn(pushSignedCommitsModule, "pushSignedCommits").mockResolvedValue("remote-head-after");
+      const publishedCommit = "a".repeat(40);
+      const pushSignedSpy = vi.spyOn(pushSignedCommitsModule, "pushSignedCommits").mockResolvedValue(publishedCommit);
 
       try {
         mockExec.getExecOutput
@@ -1302,9 +1304,11 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
         const result = await handler({ branch: "should-use-pushed-commit-sha-returned-by-pushsignedcommits-f" }, {});
 
         expect(result.success).toBe(true);
-        expect(result.commit_sha).toBe("remote-head-after");
-        expect(result.commit_url).toContain("/commit/remote-head-after");
-        expect(updateCommitSpy).toHaveBeenCalledWith(mockGithub, mockContext, mockCore, "remote-head-after", "https://github.com/test-owner/test-repo/commit/remote-head-after", {
+        expect(result.commit_sha).toBe(publishedCommit);
+        expect(result.head_sha).toBe(publishedCommit);
+        expect(result.revision_status).toBe("confirmed");
+        expect(result.commit_url).toContain(`/commit/${publishedCommit}`);
+        expect(updateCommitSpy).toHaveBeenCalledWith(mockGithub, mockContext, mockCore, publishedCommit, `https://github.com/test-owner/test-repo/commit/${publishedCommit}`, {
           activationCommentLinks: [],
           targetIssueNumber: 123,
           targetRepo: "test-owner/test-repo",

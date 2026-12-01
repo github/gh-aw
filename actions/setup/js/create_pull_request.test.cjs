@@ -485,6 +485,25 @@ describe("create_pull_request - auto-merge configuration", () => {
     });
   });
 
+  it("records the PR code commit and confirmed final head in the handler result", async () => {
+    const commitSha = "a".repeat(40);
+    delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true });
+    const result = await handler({ title: "Test PR", body: "Test body" }, {});
+
+    expect(result).toMatchObject({
+      success: true,
+      commit_sha: commitSha,
+      head_sha: commitSha,
+      revision_status: "confirmed",
+    });
+  });
+
   it("defaults to SQUASH when auto-merge is boolean true", async () => {
     const { main } = require("./create_pull_request.cjs");
     const handler = await main({ auto_merge: true, allow_empty: true });

@@ -306,6 +306,30 @@ describe("Unified conclusion session", () => {
     expect(events.filter(event => event.type === "workflow.job_result").map(event => event.data.jobId)).toEqual(["agent", "publish"]);
   });
 
+  it("persists published commit attribution in the unified agentic session file", () => {
+    const commitSha = "a".repeat(40);
+    const headSha = "b".repeat(40);
+    write("safe-output-items.jsonl", [
+      { type: "push_to_pull_request_branch", status: "success", repo: "owner/repo", commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" },
+      { type: "create_pull_request", status: "success", repo: "owner/repo", commit_sha: commitSha, revision_status: "unavailable" },
+    ]);
+
+    const outputPath = path.join(root, "usage/aw_session.jsonl");
+    writeUnifiedSession({ rootDir: root, outputPath });
+    const events = fs
+      .readFileSync(outputPath, "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    const results = events.filter(event => event.type === "safe_output.result").map(event => event.data);
+
+    expect(results).toEqual([
+      { type: "push_to_pull_request_branch", repo: "owner/repo", status: "success", commitSha, headSha, revisionStatus: "confirmed" },
+      { type: "create_pull_request", repo: "owner/repo", status: "success", commitSha, revisionStatus: "unavailable" },
+    ]);
+    expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
+  });
+
   it.each(["invalid PRIVATE", "[]", "null"])("warns without leaking malformed projected safe job results %s", safeJobResults => {
     const warn = vi.fn();
     const { events } = collectUnifiedSession({ rootDir: root, safeJobNames: '["publish"]', safeJobResults, jobResults: '{"publish":{"result":"success"}}', warn });

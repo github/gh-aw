@@ -157,6 +157,27 @@ describe("extra_empty_commit.cjs", () => {
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Extra empty commit pushed"));
     });
 
+    it("returns the confirmed commit OID created through the GitHub API", async () => {
+      const expectedHead = "a".repeat(40);
+      const commitSha = "b".repeat(40);
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args?.[0] === "config") return { exitCode: 5, stdout: "", stderr: "" };
+        if (args?.[0] === "rev-parse") return { exitCode: 0, stdout: `${expectedHead}\n`, stderr: "" };
+        return { exitCode: 1, stdout: "", stderr: "" };
+      });
+      global.getOctokit = vi.fn(() => ({
+        graphql: vi.fn().mockResolvedValue({ createCommitOnBranch: { commit: { oid: commitSha } } }),
+      }));
+
+      const result = await pushExtraEmptyCommit({
+        branchName: "feature-branch",
+        repoOwner: "test-owner",
+        repoName: "test-repo",
+      });
+
+      expect(result).toEqual({ success: true, commit_sha: commitSha });
+    });
+
     it("leases the existing PR branch for a CI-trigger push", async () => {
       mockExec.getExecOutput.mockResolvedValue({ exitCode: 0, stdout: `${"a".repeat(40)}\n`, stderr: "" });
       const result = await pushExtraEmptyCommit({ branchName: "feature-branch", repoOwner: "test-owner", repoName: "test-repo", requireExistingBranch: true });
@@ -454,7 +475,7 @@ describe("extra_empty_commit.cjs", () => {
         repoName: "test-repo",
       });
 
-      expect(result).toEqual({ success: true });
+      expect(result).toMatchObject({ success: true, commit_sha: TEST_NEW_OID });
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Verified empty commit created via GitHub API"));
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining(TEST_NEW_OID));
     });
@@ -536,7 +557,7 @@ describe("extra_empty_commit.cjs", () => {
         repoName: "test-repo",
       });
 
-      expect(result).toEqual({ success: true });
+      expect(result).toMatchObject({ success: true, commit_sha: TEST_HEAD_OID });
       const commitCall = mockExec.exec.mock.calls.find(c => c[0] === "git" && c[1] && c[1][0] === "commit");
       expect(commitCall).toBeDefined();
       const pushCall = mockExec.exec.mock.calls.find(c => c[0] === "git" && c[1] && c[1][0] === "push");
@@ -555,7 +576,7 @@ describe("extra_empty_commit.cjs", () => {
         repoName: "test-repo",
       });
 
-      expect(result).toEqual({ success: true });
+      expect(result).toMatchObject({ success: true, commit_sha: TEST_HEAD_OID });
       const commitCall = mockExec.exec.mock.calls.find(c => c[0] === "git" && c[1] && c[1][0] === "commit");
       expect(commitCall).toBeDefined();
     });

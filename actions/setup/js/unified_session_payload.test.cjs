@@ -956,6 +956,12 @@ describe("essential unified session payloads", () => {
       { jobResult: "success", conclusion: "warning", reason: "threat_detected", secretLeak: false, promptInjection: false, maliciousPatch: true },
     ],
     ["safe_output.request", { type: "create_issue", repo: "example/repo", body: "omit", title: "omit" }, { type: "create_issue", repo: "example/repo" }],
+    [
+      "safe_output.result",
+      { type: "push_to_pull_request_branch", repo: "owner/repo", commit_sha: "a".repeat(40), head_sha: "b".repeat(40), revision_status: "confirmed", metadata: { secret: "omit" } },
+      { type: "push_to_pull_request_branch", repo: "owner/repo", commitSha: "a".repeat(40), headSha: "b".repeat(40), revisionStatus: "confirmed" },
+    ],
+    ["safe_output.request", { type: "push_to_pull_request_branch", commit_sha: "a".repeat(40), head_sha: "b".repeat(40), revision_status: "confirmed" }, { type: "push_to_pull_request_branch" }],
     ["safe_output.result", { type: "create_issue", number: 0, identifier: null, body: "omit" }, { type: "create_issue", number: 0, identifier: null }],
     ["eval.result", { id: "quality", answer: false, question: "omit", model: "fixture" }, { id: "quality", answer: false, model: "fixture" }],
     ["experiment.assignment", { experiment: "B" }, { assignments: { experiment: "B" } }],

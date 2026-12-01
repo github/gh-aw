@@ -104,9 +104,10 @@ function canonicalSafeOutputUrl(value) {
 /**
  * Project safe-output execution evidence through one allowlist.
  * @param {any} source
+ * @param {boolean} [includeRevision]
  * @returns {Record<string, any>}
  */
-function projectSafeOutputData(source) {
+function projectSafeOutputData(source, includeRevision = false) {
   const data = {};
   if (!source || typeof source !== "object" || Array.isArray(source)) return data;
   for (const key of ["type", "repo", "provider", "identifier", "errorCode"]) {
@@ -122,6 +123,17 @@ function projectSafeOutputData(source) {
   if (typeof source.staged === "boolean") data.staged = source.staged;
   if (typeof source.execution_trace === "string" && source.execution_trace.length <= 1024 && /^[A-Za-z]{4}(?:_[A-Za-z]{4})*$/.test(source.execution_trace)) data.execution_trace = source.execution_trace;
   if (source.operation_outcome === "indeterminate") data.operation_outcome = "indeterminate";
+  if (includeRevision) {
+    const normalizeFullCommitSHA = value => (typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value) ? value : undefined);
+    const commitSha = normalizeFullCommitSHA(source.commit_sha ?? source.commitSha);
+    const headSha = normalizeFullCommitSHA(source.head_sha ?? source.headSha);
+    const rawRevisionStatus = source.revision_status ?? source.revisionStatus;
+    const hasRevisionEvidence = rawRevisionStatus !== undefined || source.head_sha !== undefined || source.headSha !== undefined;
+    const revisionStatus = rawRevisionStatus === "unavailable" ? "unavailable" : headSha && (rawRevisionStatus === undefined || rawRevisionStatus === "confirmed") ? "confirmed" : hasRevisionEvidence ? "unavailable" : undefined;
+    if (revisionStatus && commitSha) data.commitSha = commitSha;
+    if (revisionStatus === "confirmed") data.headSha = headSha;
+    if (revisionStatus) data.revisionStatus = revisionStatus;
+  }
   const authorization = projectAuthorization(source.authorization);
   if (authorization) data.authorization = authorization;
   const url = canonicalSafeOutputUrl(source.url);

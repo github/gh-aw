@@ -552,6 +552,12 @@ export interface SafeOutputData {
   output_id?: string;
   messageIndex?: number;
   staged?: boolean;
+  /** Confirmed code commit produced by this safe output, when available. */
+  commitSha?: string;
+  /** Final remote branch head after all safe-output pushes, when confirmed. */
+  headSha?: string;
+  /** Whether the final remote branch head was confirmed for this result. */
+  revisionStatus?: "confirmed" | "unavailable";
   /** The operation may have applied even though processing failed to confirm it. */
   operation_outcome?: "indeterminate";
   /**

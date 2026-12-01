@@ -505,7 +505,46 @@ describe("safe_output_manifest", () => {
   describe("ensureManifestExists", () => {
     it("preserves executed milestone and pushed commit identities", () => {
       expect(extractCreatedItemFromResult("assign_milestone", { success: true, issue_number: 1, milestone_number: 2 })?.metadata).toEqual({ milestone_number: 2 });
-      expect(extractCreatedItemFromResult("push_to_pull_request_branch", { success: true, number: 1, commit_sha: "abcdef123", metadata: { note: "kept" } })?.metadata).toEqual({ commit_sha: "abcdef123", note: "kept" });
+      const commitSha = "a".repeat(40);
+      const headSha = "b".repeat(40);
+      const result = extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        number: 1,
+        commit_sha: commitSha,
+        head_sha: headSha,
+        revision_status: "confirmed",
+        metadata: { note: "kept" },
+      });
+      expect(result?.metadata).toEqual({ commit_sha: commitSha, note: "kept" });
+      expect(result).toMatchObject({ commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" });
+
+      const log = createManifestLogger(testManifestFile);
+      log(result);
+      expect(JSON.parse(fs.readFileSync(testManifestFile, "utf8"))).toMatchObject({
+        commit_sha: commitSha,
+        head_sha: headSha,
+        revision_status: "confirmed",
+      });
+    });
+
+    it("marks an unconfirmed final branch head unavailable without discarding the code commit", () => {
+      const commitSha = "a".repeat(40);
+      expect(
+        extractCreatedItemFromResult("create_pull_request", {
+          success: true,
+          commit_sha: commitSha,
+          revision_status: "unavailable",
+        })
+      ).toMatchObject({ commit_sha: commitSha, revision_status: "unavailable" });
+      expect(
+        extractCreatedItemFromResult("create_pull_request", {
+          success: true,
+          commit_sha: commitSha,
+          head_sha: "not-a-full-sha",
+          revision_status: "confirmed",
+        })
+      ).toMatchObject({ commit_sha: commitSha, revision_status: "unavailable" });
+      expect(extractCreatedItemFromResult("push_to_pull_request_branch", { success: true, commit_sha: commitSha })).not.toHaveProperty("commit_sha");
     });
 
     it("should create an empty file if the manifest does not exist", () => {

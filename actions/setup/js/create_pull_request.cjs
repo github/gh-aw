@@ -3016,6 +3016,15 @@ async function main(config = {}) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
         }
 
+        const commitSha = typeof pullRequest.head?.sha === "string" ? pullRequest.head.sha : "";
+        let headSha = commitSha;
+        if (ciTriggerResult.success && !ciTriggerResult.skipped) {
+          headSha = typeof ciTriggerResult.commit_sha === "string" ? ciTriggerResult.commit_sha : "";
+        } else if (!ciTriggerResult.success) {
+          headSha = "";
+        }
+        const revisionStatus = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ? "confirmed" : "unavailable";
+
         // Return success with PR details
         trace("capt");
         return {
@@ -3029,6 +3038,9 @@ async function main(config = {}) {
           temporaryId: temporaryId,
           repo: itemRepo,
           head_repo: pushRepo,
+          ...(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha) ? { commit_sha: commitSha } : {}),
+          ...(revisionStatus === "confirmed" ? { head_sha: headSha } : {}),
+          revision_status: revisionStatus,
         };
       } catch (prError) {
         trace("pber");
