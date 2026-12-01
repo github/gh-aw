@@ -8049,7 +8049,7 @@ Threat detection compares agent output against the workflow's intent. The agent 
 
 - `TestDetectionJobSeparatesActivationAndAgentArtifacts`, `TestDetectionJobWithoutActivationJob` (`pkg/workflow/threat_detection_job_test.go`)
 - `TestPrepareDetectionFilesStep*`, `TestCustomThreatDetectionStepsGuardCondition`, `TestThreatDetectionExecutionRequiresPreparedInputs` (`pkg/workflow/threat_detection_steps_test.go`)
-- `actions/setup/sh/prepare_threat_detection_files_test.sh`
+- `actions/setup/sh/prepare_threat_detection_files_test.sh` (covers `prepare_detection_inputs.sh` and `restore_detection_activation_metadata.sh`)
 
 The bounded [`CompiledWorkflow.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/CompiledWorkflow.tla) model checks the `DetectionIntentProvenance` invariant, with an `agent-intent` synthetic negative control in which detection reads intent from the agent artifact. It does not prove refinement of the compiled steps.
 
@@ -9111,7 +9111,7 @@ This section maps normative specification requirements (§3–§11) to implement
 | §8.3 MCE5 Constraint Configuration Consistency | Shared safe-outputs config passed into handler creation for consistent limits | `actions/setup/js/safe_outputs_mcp_server.cjs` (`bootstrapSafeOutputsServer`, `createHandlers(server, appendSafeOutput, safeOutputsConfig)`), `actions/setup/js/safe_outputs_handlers.cjs` (`getSafeOutputsToolConfig`) |
 | §9 Content Integrity Mechanisms | Content sanitization pipeline | `actions/setup/js/safe_output_validator.cjs`, `actions/setup/js/safe_output_type_validator.cjs` |
 | §10 Execution Guarantees | Idempotency, staged mode enforcement | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_output_action_handler.cjs` |
-| §10.7 Threat Detection Input Provenance | TDP1–TDP7 activation-sourced intent, deferred-value staging, fail-closed preparation, gated custom steps, omitted activation | `pkg/workflow/threat_detection_job.go`, `pkg/workflow/threat_detection_steps.go`, `actions/setup/sh/prepare_threat_detection_files.sh`, `actions/setup/js/threat_artifacts.cjs` |
+| §10.7 Threat Detection Input Provenance | TDP1–TDP7 activation-sourced intent, deferred-value staging, fail-closed preparation, gated custom steps, metadata restoration, omitted activation | `pkg/workflow/threat_detection_job.go`, `pkg/workflow/threat_detection_steps.go`, `actions/setup/sh/prepare_detection_inputs.sh`, `actions/setup/sh/restore_detection_activation_metadata.sh`, `actions/setup/sh/prepare_threat_detection_files.sh` |
 | §11 Cache Memory Integrity | Cache key format, integrity branches, git-backed branching | `pkg/workflow/compiler_safe_outputs.go`, `actions/setup/js/safe_outputs_bootstrap.cjs` |
 
 Sync procedure:
