@@ -56,9 +56,9 @@ func TestConnectorJiraMCPV2SearchOnly(t *testing.T) {
 		{"service-account", "JIRA_MCP_SERVICE_ACCOUNT_KEY"},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
-			imports, found := strings.Cut(jiraEmbeddedImport, "      issues: [APP-1]\n")
+			imports, rest, found := strings.Cut(jiraEmbeddedImport, "      issues: [APP-1]\n")
 			require.True(t, found, "Jira fixture must include the issues resource grant")
-			compiler, _, path, err := parseJiraMigrationWorkflow(t, imports+"tools:\n  jira:\n    "+profile.name+": [searchJiraIssuesUsingJql]\n")
+			compiler, _, path, err := parseJiraMigrationWorkflow(t, imports+rest+"tools:\n  jira:\n    "+profile.name+": [searchJiraIssuesUsingJql]\n")
 			require.NoError(t, err)
 			compiler.SetSkipValidation(false)
 			data, err := compiler.ParseWorkflowFile(path)
