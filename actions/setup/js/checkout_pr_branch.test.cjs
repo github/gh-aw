@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-const { ERR_API } = require("./error_codes.cjs");
+const { ERR_API, ERR_PERMISSION } = require("./error_codes.cjs");
 describe("checkout_pr_branch.cjs", () => {
   let mockCore;
   let mockExec;
@@ -1243,9 +1243,12 @@ If the pull request is still open, verify that:
         { name: "mismatched author", login: "other[bot]" },
         { name: "human author", type: "User" },
         { name: "comment on another PR", targetNumber: 124 },
+        { name: "review comment on another PR", eventType: "pull_request_review_comment", targetNumber: 124 },
+        { name: "review on another PR", eventType: "pull_request_review", targetNumber: 124 },
         { name: "fork PR", headRepoId: 43 },
         { name: "missing comment ID", commentId: "", skipLookup: true },
         { name: "unverifiable comment", unavailable: true },
+        { name: "unverifiable comment with write access", unavailable: true, permission: "write", collaboratorTrusted: true },
         { name: "unrelated event", eventType: "pull_request", skipLookup: true },
         { name: "third-party dispatcher", dispatcher: "other[bot]", skipLookup: true },
       ])("verifies centralized checkout for $name", async testCase => {
@@ -1271,7 +1274,7 @@ If the pull request is still open, verify that:
           },
         };
         process.env.GH_AW_ALLOWED_BOTS = allowList;
-        mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "none" } });
+        mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: testCase.permission || "none" } });
         mockGithub.rest.pulls.get.mockResolvedValue({
           data: {
             number: 123,
@@ -1287,7 +1290,7 @@ If the pull request is still open, verify that:
           data: { user: { login, type }, ...(eventType === "issue_comment" ? { issue_url: `${repoUrl}/issues/${targetNumber}` } : { pull_request_url: `${repoUrl}/pulls/${targetNumber}` }) },
         });
         if (testCase.unavailable) {
-          getComment.mockRejectedValue(new Error("Not Found"));
+          getComment.mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
         }
         mockGithub.rest.issues = { getComment: eventType === "issue_comment" ? getComment : vi.fn() };
         mockGithub.rest.pulls.getReviewComment = eventType === "pull_request_review_comment" ? getComment : vi.fn();
@@ -1304,6 +1307,10 @@ If the pull request is still open, verify that:
           expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalled();
           expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());
           expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
+        } else if (testCase.collaboratorTrusted) {
+          expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith(expect.objectContaining({ username: "my-app" }));
+          expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());
+          expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
         } else {
           if (testCase.skipLookup) {
             expect(getComment).not.toHaveBeenCalled();
@@ -1312,6 +1319,12 @@ If the pull request is still open, verify that:
           expect(mockExec.getExecOutput).not.toHaveBeenCalledWith("git", expect.arrayContaining(["fetch"]), expect.anything());
           expect(mockCore.setFailed).toHaveBeenCalled();
           expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "false");
+        }
+        if (testCase.unavailable) {
+          expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("centralized bot 'my-app' for issue_comment ID 456 (API status: 404)"));
+          if (!testCase.collaboratorTrusted) {
+            expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining(ERR_PERMISSION));
+          }
         }
       });
 

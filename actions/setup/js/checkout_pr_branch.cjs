@@ -340,7 +340,7 @@ function logCheckoutStrategy(eventName, strategy, reason) {
  * Parse a canonical positive decimal GitHub ID or PR number without coercing
  * booleans, exponent notation, hexadecimal, whitespace, or fractional values.
  * @param {unknown} value
- * @returns {number | null}
+ * @returns {number | null} The parsed integer, or null if invalid.
  */
 function parsePositiveInteger(value) {
   if (typeof value === "number") {
@@ -439,9 +439,18 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
       repositoryId > 0
     ) {
       const details = await fetchPRDetails(pullRequest.number);
-      if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId && (await isCentralizedBotAuthor(eventType, commentId, details.pullRequest, actor))) {
-        core.info(`Runtime safety check passed for same-repository centralized command bot '${actor}'`);
-        return details;
+      if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId) {
+        let verified = false;
+        try {
+          verified = await isCentralizedBotAuthor(eventType, commentId, details.pullRequest, actor);
+        } catch (error) {
+          const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : "unknown";
+          core.warning(`Unable to verify centralized bot '${actor}' for ${eventType} ID ${commentId} (API status: ${status}); checking collaborator permission`);
+        }
+        if (verified) {
+          core.info(`Runtime safety check passed for same-repository centralized command bot '${actor}'`);
+          return details;
+        }
       }
     }
   }
