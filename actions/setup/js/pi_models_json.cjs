@@ -47,6 +47,8 @@ const {
   ROUTING_REASONING_EFFORTS,
   PI_ROUTING_ENDPOINT_APIS,
   PI_API_ROUTING_ENDPOINTS,
+  loadAWFRuntimeConfig,
+  loadAWFRoutingEndpoints,
   resolveAWFModelRoutingSelection,
   getAWFRoutingModel,
   getAWFRoutingModelAmbiguityError,
@@ -195,26 +197,6 @@ function resolvePiApiForProvider(provider) {
   return canonical === "anthropic" ? "anthropic-messages" : "openai-completions";
 }
 
-/**
- * Load the optional runtime copy of the AWF config.
- * @param {NodeJS.ProcessEnv} [env]
- * @param {(msg: string) => void} [routingLogger] - Enables routed startup diagnostics and rejects unreadable configs.
- * @returns {any}
- */
-function loadPiAwfConfig(env = process.env, routingLogger) {
-  const configPath = env.GH_AW_AWF_CONFIG_PATH || path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "awf-config.json");
-  try {
-    return JSON.parse(fs.readFileSync(configPath, "utf8"));
-  } catch (error) {
-    if (!routingLogger) return null;
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      routingLogger(`warning: AWF config not found at ${configPath}; using the Pi catalog to resolve the routed API`);
-      return null;
-    }
-    throw new Error(`Cannot read AWF config for Pi model routing at ${configPath}`, { cause: error });
-  }
-}
-
 const PI_THINKING_SUFFIX_RE = /^(.*):(off|none|minimal|low|medium|high|xhigh|max)$/i;
 
 /**
@@ -330,7 +312,7 @@ function validatePiModelAvailability(options) {
     return;
   }
   if (options.allowRecoveryHandoff) {
-    const awfConfig = options.awfConfig !== undefined ? options.awfConfig : loadPiAwfConfig(env);
+    const awfConfig = options.awfConfig !== undefined ? options.awfConfig : loadAWFRuntimeConfig(env);
     if (hasAWFModelRecovery(reflectData, endpoint.provider, awfConfig)) {
       if (options.hasApiMetadata) {
         logger(`awf-reflect: model "${modelId}" is absent from ${endpoint.provider} inventory, but AWF recovery/fallback is active and wire API is bound; handing off to AWF`);
@@ -599,9 +581,7 @@ async function main(options = {}) {
 
   const piConfig = parsePiConfig();
   const overrides = piConfig.model || {};
-  // The compiler only emits endpoint constraints for AWF releases and proxy images that honor them.
-  const configuredEndpoints = routingRequired ? loadPiAwfConfig(process.env, logger)?.apiProxy?.routing?.endpoints : undefined;
-  const routingEndpoints = Array.isArray(configuredEndpoints) && configuredEndpoints.length > 0 ? configuredEndpoints : null;
+  const routingEndpoints = routingRequired ? loadAWFRoutingEndpoints(process.env, { engine: "Pi", logger, legacyBehavior: "using the Pi catalog to resolve the routed API" }) : null;
   /** @type {any} */
   let routingSelection = null;
   if (routingRequired) {

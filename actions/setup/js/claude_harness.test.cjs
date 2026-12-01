@@ -49,7 +49,7 @@ function makeHarnessTempDir(name) {
   return fs.mkdtempSync(path.join(agentTempDir, name));
 }
 
-function runHarnessWithStub({ stubScript, prompt = "fix the bug", extraArgs = [], extraEnv = {}, reflectData }) {
+function runHarnessWithStub({ stubScript, prompt = "fix the bug", extraArgs = [], extraEnv = {}, reflectData, awfConfig }) {
   const tempDir = makeHarnessTempDir("claude-harness-");
   const stubPath = path.join(tempDir, "stub.cjs");
   const promptPath = path.join(tempDir, "prompt.txt");
@@ -57,8 +57,10 @@ function runHarnessWithStub({ stubScript, prompt = "fix the bug", extraArgs = []
   fs.writeFileSync(stubPath, stubScript, "utf8");
   fs.writeFileSync(promptPath, prompt, "utf8");
 
-  const env = { ...harnessChildEnv, GH_AW_TMP_DIR: tempDir, GH_AW_AWF_CONFIG_PATH: path.join(tempDir, "missing-awf-config.json"), ...extraEnv, CLAUDE_HARNESS_STUB_CALLS: callsPath };
+  const awfConfigPath = path.join(tempDir, "awf-config.json");
+  const env = { ...harnessChildEnv, GH_AW_TMP_DIR: tempDir, GH_AW_AWF_CONFIG_PATH: awfConfigPath, ...extraEnv, CLAUDE_HARNESS_STUB_CALLS: callsPath };
   try {
+    if (awfConfig) fs.writeFileSync(awfConfigPath, JSON.stringify(awfConfig));
     const { currentMarkdownMetadata, metadataManifestFields } = require("./markdown_metadata.cjs");
     fs.mkdirSync(env.GH_AW_TMP_DIR, { recursive: true });
     fs.writeFileSync(path.join(env.GH_AW_TMP_DIR, "aw_info.json"), JSON.stringify(metadataManifestFields(currentMarkdownMetadata())));
@@ -617,6 +619,11 @@ process.exit(1);`,
         selection: { provider: "github", model: "github-copilot/claude-opus-5", wire_model: "claude-opus-5", effort: "xhigh", endpoint: "/v1/messages" },
       },
     };
+    const routedReflectWithResponses = {
+      ...routedReflect,
+      endpoints: [{ ...routedReflect.endpoints[0], routing_models: [{ model_id: "claude-opus-5", candidate_metadata_complete: true, supported_endpoints: ["/responses", "/v1/messages"] }] }],
+      routing: { ...routedReflect.routing, selection: { ...routedReflect.routing.selection, effort: "max", endpoint: "/responses" } },
+    };
 
     it("applies the routed model and effort and removes fixed overrides", async () => {
       const messages = [];
@@ -630,32 +637,28 @@ process.exit(1);`,
       const child = await buildClaudeChildEnv(routedReflect, env, message => messages.push(message));
       expect(child).toMatchObject({ ANTHROPIC_MODEL: "claude-opus-5", CLAUDE_CODE_EFFORT_LEVEL: "xhigh" });
       expect(child.GH_AW_MODEL_FALLBACK).toBeUndefined();
-      expect(messages[0]).toContain("inference routing: mode=awf-routed model=claude-opus-5 effort=xhigh");
+      expect(messages).toContain("inference routing: mode=awf-routed model=claude-opus-5 effort=xhigh endpoint=/v1/messages");
       expect(removeClaudeRoutingOverrides(["--model", "fixed", "--effort=low", "--print"])).toEqual(["--print"]);
     });
 
-    it("uses the Messages endpoint for a routed model selected on Chat Completions", async () => {
-      const reflect = {
-        ...routedReflect,
-        endpoints: [{ ...routedReflect.endpoints[0], routing_models: [{ model_id: "claude-opus-5", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions", "/v1/messages"] }] }],
-        routing: { ...routedReflect.routing, selection: { ...routedReflect.routing.selection, effort: "max", endpoint: "/chat/completions" } },
-      };
+    it("reconciles Responses to Messages for a legacy lock without endpoint constraints", async () => {
       const messages = [];
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-routing-outcome-"));
       try {
-        const child = await buildClaudeChildEnv(reflect, { GH_AW_MODEL_ROUTING: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: tmpDir }, message => messages.push(message));
+        fs.writeFileSync(path.join(tmpDir, "awf-config.json"), JSON.stringify({ apiProxy: { routing: {} } }));
+        const child = await buildClaudeChildEnv(routedReflectWithResponses, { GH_AW_MODEL_ROUTING: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: tmpDir }, message => messages.push(message));
         expect(child).toMatchObject({ ANTHROPIC_MODEL: "claude-opus-5", CLAUDE_CODE_EFFORT_LEVEL: "max" });
-        expect(messages[0]).toContain("endpoint=/v1/messages selected_endpoint=/chat/completions");
+        expect(messages[0]).toContain("endpoint=/v1/messages selected_endpoint=/responses");
         expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
           endpoint: "/v1/messages",
-          selected_endpoint: "/chat/completions",
+          selected_endpoint: "/responses",
         });
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
     });
 
-    it("starts the harness with the routed model and refuses an endpoint mismatch", () => {
+    it("starts on constrained Messages but refuses Responses even when the model also supports Messages", () => {
       const stubScript = `
         const fs = require("fs");
         fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({
@@ -663,9 +666,11 @@ process.exit(1);`,
         }) + "\\n");
         process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done" }) + "\\n");
       `;
+      const awfConfig = { apiProxy: { routing: { endpoints: ["/v1/messages"] } } };
       const success = runHarnessWithStub({
         stubScript,
         reflectData: routedReflect,
+        awfConfig,
         extraArgs: ["--model", "fixed-model", "--effort", "low"],
         extraEnv: { GH_AW_MODEL_ROUTING: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "fixed-model", GH_AW_SAFE_OUTPUTS: "", GH_AW_HARNESS_MAX_RETRIES: "0" },
       });
@@ -673,18 +678,17 @@ process.exit(1);`,
       expect(success.calls[0]).toMatchObject({ model: "claude-opus-5", effort: "xhigh" });
       expect(success.calls[0].args).not.toContain("fixed-model");
       expect(success.calls[0].args).not.toContain("--effort");
+      expect(success.result.stderr).toContain("endpoint=/v1/messages");
+      expect(success.result.stderr).not.toContain("selected_endpoint=");
 
       const mismatch = runHarnessWithStub({
         stubScript,
-        reflectData: {
-          ...routedReflect,
-          endpoints: [{ ...routedReflect.endpoints[0], routing_models: [{ model_id: "claude-opus-5", candidate_metadata_complete: true, supported_endpoints: ["/responses"] }] }],
-          routing: { ...routedReflect.routing, selection: { ...routedReflect.routing.selection, endpoint: "/responses" } },
-        },
+        reflectData: routedReflectWithResponses,
+        awfConfig,
         extraEnv: { GH_AW_MODEL_ROUTING: "1", GH_AW_LLM_PROVIDER: "github", GH_AW_SAFE_OUTPUTS: "" },
       });
       expect(mismatch.result.status).not.toBe(0);
-      expect(mismatch.result.stderr).toContain("advertises endpoints [/responses]");
+      expect(mismatch.result.stderr).toContain("selected endpoint /responses, which is not supported by this engine; refusing to start Claude");
       expect(mismatch.calls).toHaveLength(0);
     });
 
@@ -741,7 +745,7 @@ process.exit(1);`,
             const env = { ...providerEnv, GH_AW_MODEL_ROUTING: "1", GH_AW_TMP_DIR: tmpDir, ANTHROPIC_MODEL: "fixed-model", CLAUDE_CODE_EFFORT_LEVEL: "low" };
             const child = await buildClaudeChildEnv(nativeReflect(), env, message => messages.push(message));
             expect(child).toMatchObject({ ANTHROPIC_MODEL: "claude-sonnet-5-5", CLAUDE_CODE_EFFORT_LEVEL: "high", ANTHROPIC_BASE_URL: "http://api-proxy:10001" });
-            expect(messages[0]).toBe("inference routing: mode=awf-routed model=claude-sonnet-5-5 effort=high endpoint=/v1/messages");
+            expect(messages).toContain("inference routing: mode=awf-routed model=claude-sonnet-5-5 effort=high endpoint=/v1/messages");
             expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "awf-routing-outcome.json"), "utf8"))).toMatchObject({
               status: "selected",
               wire_model: "claude-sonnet-5-5",

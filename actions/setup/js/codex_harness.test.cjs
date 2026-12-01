@@ -500,6 +500,37 @@ process.exit(1);`);
       expect(result.selection).toMatchObject({ endpoint: "/responses", selected_endpoint: "/chat/completions" });
     });
 
+    it.each([
+      ["/responses", "/responses", null],
+      ["/responses", "/chat/completions", "not supported by this engine"],
+      ["/chat/completions", "/responses", "not configured in apiProxy.routing.endpoints"],
+    ])("binds routed Codex to the selected endpoint only when compatible (configured %s, selected %s)", (configuredEndpoint, endpoint, error) => {
+      const dir = makeHarnessTempDir("constrained-routing-");
+      const awfConfigPath = path.join(dir, "effective-awf.json");
+      fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { endpoints: [configuredEndpoint] } } }));
+      const reflect = {
+        ...reflectData,
+        endpoints: [{ ...reflectData.endpoints[0], routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions", "/responses"] }] }],
+        routing: { ...reflectData.routing, selection: { ...reflectData.routing.selection, endpoint } },
+      };
+      const { result, calls } = runHarnessFixture("process.exit(0);", {
+        env: { ...COPILOT_ROUTING_ENV, GH_AW_MODEL_ROUTING: "1", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
+        reflectData: reflect,
+      });
+      const outcome = JSON.parse(fs.readFileSync(path.join(dir, "agent", "awf-routing-outcome.json"), "utf8"));
+      if (error) {
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`selected endpoint ${endpoint}, which is ${error}; refusing to start Codex`);
+        expect(calls).toHaveLength(0);
+        expect(outcome).toMatchObject({ status: "rejected", failure_code: "unsupported_endpoint" });
+      } else {
+        expect(result.status, result.stderr).toBe(0);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].args).toContain("gpt-5.6-sol");
+        expect(outcome).toMatchObject({ status: "selected", endpoint, selected_endpoint: endpoint });
+      }
+    });
+
     it("drops fixed model and reasoning-effort configuration", () => {
       const args = removeCodexRoutingOverrides(["exec", "-m", "fixed", "-c", 'model_reasoning_effort="low"', "--json"]);
       expect(args).toEqual(["exec", "--json"]);
