@@ -321,9 +321,20 @@ process.exit(1);`);
         expect(hasCodexOIDCProxy({ endpoints: [endpoint] }, { ...env, GH_AW_CODEX_OIDC_AUTH: "" }, "openai")).toBe(false);
         expect(hasCodexOIDCProxy({ endpoints: [endpoint] }, env, "azure")).toBe(false);
       });
+
+      it.each([undefined, "static-key", "github-oidc/azure"])("refuses to spawn without verified OpenAI WIF authentication (%s)", authType => {
+        const reflectedEndpoint = { ...endpoint };
+        if (authType === undefined) delete reflectedEndpoint.auth_type;
+        else reflectedEndpoint.auth_type = authType;
+        const { result, calls } = runHarnessFixture("", { env, reflectData: { endpoints: [reflectedEndpoint] }, config });
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain("OpenAI WIF requires a configured OpenAI AWF proxy");
+        expect(calls).toHaveLength(0);
+      });
     });
 
     it.each([
+      ["missing auth metadata", { provider: "openai", configured: true, port: 10000, models_url: "http://api-proxy:10000/v1/models", models: ["gpt-5.4"] }],
       ["unconfigured", { ...endpoint, configured: false }],
       ["static key", { ...endpoint, auth_type: "static-key" }],
       ["other OIDC provider", { ...endpoint, auth_type: "github-oidc/gcp" }],

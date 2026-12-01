@@ -3,14 +3,76 @@
 package workflow
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
+	for _, provider := range []string{"openai", "anthropic"} {
+		for _, tc := range []struct {
+			name       string
+			version    string
+			schemeLine string
+			wantScheme string
+			wantError  bool
+		}{
+			{name: "supported", version: "v0.29.21", schemeLine: "auth-scheme: Bearer", wantScheme: "Bearer"},
+			{name: "older version rejected", version: "v0.29.20", schemeLine: "auth-scheme: Bearer", wantScheme: "Bearer", wantError: true},
+			{name: "omitted", version: "v0.29.20"},
+		} {
+			t.Run(provider+"/"+tc.name, func(t *testing.T) {
+				frontmatterYAML := fmt.Sprintf(`sandbox:
+  agent:
+    version: %s
+    targets:
+      %s:
+        auth-header: Authorization
+        %s
+`, tc.version, provider, tc.schemeLine)
+				var frontmatter map[string]any
+				require.NoError(t, yaml.Unmarshal([]byte(frontmatterYAML), &frontmatter))
+				data := &WorkflowData{SandboxConfig: NewCompiler().extractSandboxConfig(frontmatter)}
+				require.NotNil(t, data.SandboxConfig)
+				require.NotNil(t, data.SandboxConfig.Agent)
+				require.Contains(t, data.SandboxConfig.Agent.Targets, provider)
+				assert.Equal(t, tc.wantScheme, data.SandboxConfig.Agent.Targets[provider].AuthScheme)
+
+				err := validateTargetAuthSchemes(data)
+				if tc.wantError {
+					require.ErrorContains(t, err, "sandbox.agent.targets."+provider+".auth-scheme")
+					require.ErrorContains(t, err, "v0.29.21")
+					return
+				}
+				require.NoError(t, err)
+
+				configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data})
+				require.NoError(t, err)
+				var config struct {
+					APIProxy struct {
+						Targets map[string]map[string]any `json:"targets"`
+					} `json:"apiProxy"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
+				require.Contains(t, config.APIProxy.Targets, provider)
+				target := config.APIProxy.Targets[provider]
+				assert.Equal(t, "Authorization", target["authHeader"])
+				if tc.wantScheme == "" {
+					assert.NotContains(t, target, "authScheme")
+				} else {
+					assert.Equal(t, tc.wantScheme, target["authScheme"])
+				}
+			})
+		}
+	}
+}
 
 func TestExtractAgentSandboxConfigVersion(t *testing.T) {
 	compiler := &Compiler{}

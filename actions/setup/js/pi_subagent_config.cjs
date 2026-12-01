@@ -3,36 +3,22 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
-const {
-  canonicalModelProvider,
-  filterAutomaticallySelectable,
-  isModelCatalogDisabled,
-  loadBuiltinModelAliases,
-  ModelAliasResolutionError,
-  recordModelResolution,
-  resolveConfiguredModel,
-  splitModelIdentifier,
-} = require("./resolve_model_alias.cjs");
+const { canonicalProviderName } = require("./awf_reflect.cjs");
+const { RESERVED_SUBAGENT_NAME, ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+const { filterAutomaticallySelectable, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { piSupportsMaxThinkingLevel, verifyPiThinkingEffort } = require("./pi_runtime.cjs");
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 
-const RESERVED_SUBAGENT_NAME = "main";
 const MAX_SELECTOR_CANDIDATES = 64;
 
-/** @typedef {Parameters<typeof selectModelFromAWF>[0]} PiSelectorRequest */
-/** @typedef {Extract<Awaited<ReturnType<typeof selectModelFromAWF>>, {status: "selected"}>} PiSelectorResult */
+/** @typedef {import("./awf_model_routing.cjs").SelectedAWFModel} PiSelectorResult */
+/** @typedef {import("./awf_model_routing.cjs").SubagentAWFSelectionHandle} PiSubagentSelector */
 /** @typedef {ReturnType<typeof readPiSubagents>[number] & {requested: string}} RequestedPiSubagent */
 /** @typedef {ReturnType<typeof applyPiSubagentSelection>} AutomaticPiSubagent */
 /** @typedef {RequestedPiSubagent & {modelId: string, model: string, thinking?: string, selectedEndpoint?: undefined}} FixedPiSubagent */
-
-/** @param {string} provider */
-function aliasProvider(provider) {
-  return { github: "copilot", "github-copilot": "copilot", codex: "openai", gemini: "google" }[provider] || provider;
-}
 
 /** @param {string} agentDir */
 function readPiSubagents(agentDir) {
@@ -70,33 +56,9 @@ function applyPiSubagentSelection(agent, result) {
   return { ...agent, modelId, model: `aw-gateway/${modelId}`, selectedEndpoint: endpoint, selectedEffort: effort, thinking: result.mappedEffort || "off" };
 }
 
-/** @param {PiSelectorRequest} request */
-function deferPiSelectorRecord(request) {
-  /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
-  let outcome;
-  return {
-    request,
-    /** @param {string[]} [candidateModels] */
-    select(candidateModels) {
-      outcome = undefined;
-      return selectModelFromAWF({
-        ...request,
-        candidateModels,
-        record: record => {
-          outcome = record;
-        },
-      });
-    },
-    /** @param {"resolved"|"failed"} status */
-    publish(status) {
-      if (outcome?.status === status) recordModelResolution(outcome, request.env);
-    },
-  };
-}
-
 /**
  * @param {AutomaticPiSubagent} initial
- * @param {ReturnType<typeof deferPiSelectorRecord>} selector
+ * @param {PiSubagentSelector} selector
  * @param {(agent: AutomaticPiSubagent) => string|null} accept
  * @param {() => Promise<any>} retryCatalogue
  */
@@ -105,14 +67,22 @@ async function reselectConflictingPiSubagent(initial, selector, accept, retryCat
   if (!firstConflict) return initial;
 
   const { request } = selector;
-  const { provider, endpoints } = getAWFSelectorConstraints(request);
-  const reflect = filterAutomaticallySelectable(await retryCatalogue());
-  const providerKey = canonicalModelProvider(provider);
+  const { provider } = getAWFSelectorConstraints(request);
+  let refreshed;
+  try {
+    refreshed = await retryCatalogue();
+  } catch (error) {
+    throw new Error(`${firstConflict}; AWF catalogue refresh failed: ${getErrorMessage(error)}`, {
+      cause: new ModelAliasResolutionError(request.configuredModel || "auto", "catalog_unavailable", { provider }),
+    });
+  }
+  const reflect = filterAutomaticallySelectable(refreshed);
+  const providerKey = canonicalProviderName(provider);
   const rejectedId = initial.modelId.toLowerCase();
   /** @type {Map<string, string>} */
   const candidates = new Map();
   for (const endpoint of Array.isArray(reflect?.endpoints) ? reflect.endpoints : []) {
-    if (endpoint?.configured !== true || canonicalModelProvider(endpoint.provider) !== providerKey || !Array.isArray(endpoint.models)) continue;
+    if (endpoint?.configured !== true || canonicalProviderName(endpoint.provider) !== providerKey || !Array.isArray(endpoint.models)) continue;
     for (const model of endpoint.models) {
       if (typeof model !== "string") continue;
       const id = model.trim();
@@ -130,22 +100,18 @@ async function reselectConflictingPiSubagent(initial, selector, accept, retryCat
     request.logger?.(`${conflict}; trying another model through AWF`);
     let result;
     try {
-      result = await selector.select(candidateModels);
+      result = await selector.select({ candidateModels });
     } catch (error) {
-      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "no_eligible_candidate") {
+      if (!(error instanceof ModelAliasResolutionError) || error.reason !== "no_eligible_candidate" || error.rejectedSelection) {
         throw new Error(`${firstConflict}; AWF reselection failed: ${getErrorMessage(error)}`, { cause: error });
       }
       remaining = remaining.slice(candidateModels.length);
       continue;
     }
-    if (
-      result.status !== "selected" ||
-      result.selection.provider !== provider ||
-      !candidateModels.some(id => id.toLowerCase() === result.selection.wire_model.toLowerCase()) ||
-      !endpoints.includes(result.selection.endpoint) ||
-      (request.effortOverride && result.selection.effort !== request.effortOverride)
-    ) {
-      throw new Error(`${firstConflict}; AWF reselection returned a result outside the child selector constraints`);
+    if (result.status !== "selected") {
+      throw new Error(`${firstConflict}; AWF reselection returned ${result.status}`, {
+        cause: new ModelAliasResolutionError(request.configuredModel || "auto", "catalog_unavailable", { provider }),
+      });
     }
     const agent = applyPiSubagentSelection(initial, result);
     const retryConflict = accept(agent);
@@ -199,46 +165,44 @@ async function preparePiSubagents(options) {
   // With engine.model-catalog: false, models are used verbatim: no alias or catalogue lookup.
   const catalogDisabled = isModelCatalogDisabled(env);
   aliases = catalogDisabled ? null : { ...loadBuiltinModelAliases(), ...aliases };
-  const scopedProvider = aliasProvider(provider);
+  const scopedProvider = canonicalProviderName(provider);
   const canSelectFromAWF = Boolean(gateway && !noCatalog && canUseAWFMainModelSelector(reflectData, env));
   let piSupportsMax = options.piSupportsMax;
   /** @type {(AutomaticPiSubagent|FixedPiSubagent)[]} */
   const agents = [];
-  /** @type {{index: number, agent: AutomaticPiSubagent, selector: ReturnType<typeof deferPiSelectorRecord>}[]} */
+  /** @type {{index: number, agent: AutomaticPiSubagent, selector: PiSubagentSelector}[]} */
   const automatic = [];
   for (const agent of readPiSubagents(agentDir)) {
     const requested = agent.declaredModel || parentModel;
     const { base, params } = splitModelIdentifier(requested);
     if (!base || /[\s*$[\]]/.test(base)) throw new Error(`Pi sub-agent "${agent.name}" model must be a literal model or alias`);
-    const slash = base.indexOf("/");
-    // Restrict resolution to the parent's provisioned provider, never another credential route.
-    if (slash >= 0 && aliasProvider(base.slice(0, slash)) !== scopedProvider) throw new Error(`Pi sub-agent "${agent.name}" model "${requested}" uses a different provider than ${provider}`);
-
-    const autoMatch = agent.declaredModel && !catalogDisabled ? parseAutomaticModelSelector(requested, { aliasMap: aliases, engineProvider: scopedProvider }) : null;
-    if (autoMatch && canSelectFromAWF) {
-      if ([...params.keys()].some(key => key !== "effort")) throw new Error(`Pi sub-agent "${agent.name}" supports only the effort model parameter`);
-      const declaredEffort = params.get("effort");
-      if (declaredEffort && !ROUTING_REASONING_EFFORTS.includes(declaredEffort)) throw new Error(`Pi sub-agent "${agent.name}" has unsupported thinking effort "${declaredEffort}"`);
-      verifyPiThinkingEffort(declaredEffort);
-      piSupportsMax ??= piSupportsMaxThinkingLevel(env.GH_AW_PI_COMMAND || "pi");
-      const selector = deferPiSelectorRecord({
-        engine: "pi",
-        role: agent.name,
-        provider: autoMatch.providerPrefix || scopedProvider,
-        piModelApi: options.piModelApi,
-        piSupportsMax,
-        effortOverride: autoMatch.effortOverride,
-        configuredModel: requested,
-        reflectData,
-        env,
-        logger,
-        fetchImpl: options.fetchSelectModel,
-      });
+    if (agent.declaredModel && !catalogDisabled) {
       let selected;
       try {
-        selected = await selector.select();
+        selected = await selectSubagentModelFromAWF({
+          engine: "pi",
+          role: agent.name,
+          configuredModel: requested,
+          provider: scopedProvider,
+          aliasMap: aliases,
+          reflectData,
+          enabled: canSelectFromAWF,
+          env,
+          logger,
+          fetchImpl: options.fetchSelectModel,
+          buildRequest: () => {
+            if ([...params.keys()].some(key => key !== "effort")) throw new Error(`Pi sub-agent "${agent.name}" supports only the effort model parameter`);
+            const declaredEffort = params.get("effort");
+            if (declaredEffort && !ROUTING_REASONING_EFFORTS.includes(declaredEffort)) throw new Error(`Pi sub-agent "${agent.name}" has unsupported thinking effort "${declaredEffort}"`);
+            verifyPiThinkingEffort(declaredEffort);
+            piSupportsMax ??= piSupportsMaxThinkingLevel(env.GH_AW_PI_COMMAND || "pi");
+            return {
+              piModelApi: options.piModelApi,
+              piSupportsMax,
+            };
+          },
+        });
       } catch (error) {
-        selector.publish("failed");
         if (error instanceof ModelAliasResolutionError) {
           error.message = `Pi sub-agent "${agent.name}" model "${requested}" did not resolve on ${provider}: ${error.message}`;
         }
@@ -246,11 +210,15 @@ async function preparePiSubagents(options) {
       }
       if (selected.status === "selected") {
         const prepared = applyPiSubagentSelection({ ...agent, requested }, selected);
-        automatic.push({ index: agents.length, agent: prepared, selector });
+        automatic.push({ index: agents.length, agent: prepared, selector: selected });
         agents.push(prepared);
         continue;
       }
     }
+
+    const slash = base.indexOf("/");
+    // Restrict resolution to the parent's provisioned provider, never another credential route.
+    if (slash >= 0 && canonicalProviderName(base.slice(0, slash)) !== scopedProvider) throw new Error(`Pi sub-agent "${agent.name}" model "${requested}" uses a different provider than ${provider}`);
 
     let resolution;
     try {
@@ -290,7 +258,10 @@ async function preparePiSubagents(options) {
     try {
       selected = accept ? await reselectConflictingPiSubagent(agent, selector, candidate => accept(candidate, fixed), retryCatalogue) : agent;
     } catch (error) {
-      selector.publish("failed");
+      if (!selector.publish("failed")) {
+        const cause = error instanceof ModelAliasResolutionError ? error.reason : error instanceof Error && error.cause instanceof ModelAliasResolutionError ? error.cause.reason : "no_eligible_candidate";
+        selector.recordFailure(cause);
+      }
       throw error;
     }
     agents[index] = selected;
@@ -301,4 +272,4 @@ async function preparePiSubagents(options) {
   return agents;
 }
 
-module.exports = { readPiSubagents, preparePiSubagents, aliasProvider };
+module.exports = { readPiSubagents, preparePiSubagents };

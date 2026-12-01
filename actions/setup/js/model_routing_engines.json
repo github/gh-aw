@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "description": "Built-in engine capabilities for automatic model selection and model routing. Shared between the compiler (pkg/workflow/data/model_routing_engines.json) and setup scripts (actions/setup/js/model_routing_engines.json).",
+  "reasoning_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+  "endpoints": ["/v1/messages", "/responses", "/chat/completions"],
+  "engines": {
+    "copilot": {
+      "endpoints": ["/responses", "/chat/completions"],
+      "allow_endpoint_override": false,
+      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+    },
+    "claude": {
+      "endpoints": ["/v1/messages"],
+      "allow_endpoint_override": true,
+      "candidate_models": ["claude-*"],
+      "supported_efforts": ["low", "medium", "high", "xhigh", "max"]
+    },
+    "codex": {
+      "endpoints": ["/responses"],
+      "allow_endpoint_override": true,
+      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+    },
+    "pi": {
+      "endpoints": ["/v1/messages", "/responses", "/chat/completions"],
+      "allow_endpoint_override": true,
+      "supported_efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      "effort_min_versions": {
+        "max": "1.3.0"
+      },
+      "effort_map": {
+        "none": "off"
+      }
+    }
+  }
+}
