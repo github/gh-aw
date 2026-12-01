@@ -263,23 +263,33 @@ func TestSpinnerCanRestartAfterStop(t *testing.T) {
 }
 
 func TestSpinnerStopImmediatelyAfterStart(t *testing.T) {
-	spinner := &SpinnerWrapper{
-		enabled: true,
-		out:     io.Discard,
-		program: newNoopSpinnerProgram(),
-	}
-	stopped := make(chan struct{})
-	go func() {
-		spinner.Start()
-		spinner.Stop()
-		close(stopped)
-	}()
+	for _, test := range []struct {
+		name string
+		stop func(*SpinnerWrapper)
+	}{
+		{name: "Stop", stop: (*SpinnerWrapper).Stop},
+		{name: "StopWithMessage", stop: func(spinner *SpinnerWrapper) { spinner.StopWithMessage("Done") }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spinner := &SpinnerWrapper{
+				enabled: true,
+				out:     io.Discard,
+				program: newNoopSpinnerProgram(),
+			}
+			stopped := make(chan struct{})
+			go func() {
+				spinner.Start()
+				test.stop(spinner)
+				close(stopped)
+			}()
 
-	select {
-	case <-stopped:
-	case <-time.After(time.Second):
-		spinner.program.Kill()
-		t.Fatal("spinner did not stop when Stop raced with program startup")
+			select {
+			case <-stopped:
+			case <-time.After(time.Second):
+				spinner.program.Kill()
+				t.Fatal("spinner did not stop when Stop raced with program startup")
+			}
+		})
 	}
 }
 
