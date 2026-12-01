@@ -1023,6 +1023,12 @@ describe("add_workflow_run_comment", () => {
       expect(body).toContain("https://github.com/testowner/testrepo/actions/runs/99");
     });
 
+    it("should describe scheduled runs in the started status line", async () => {
+      const { buildCommentBody } = await importAddWorkflowRunComment();
+      const body = buildCommentBody("schedule", "https://github.com/testowner/testrepo/actions/runs/99");
+      expect(body).toContain("has started processing this scheduled run");
+    });
+
     it("should use workflow emoji from environment in the started status line", async () => {
       process.env.GH_AW_WORKFLOW_EMOJI = "🤖";
       const { buildCommentBody } = await importAddWorkflowRunComment();

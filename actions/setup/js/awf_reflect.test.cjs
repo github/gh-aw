@@ -744,7 +744,36 @@ describe("awf_reflect.cjs", () => {
       expect(logs).toContain("awf-reflect: disabled by GH_AW_SKIP_REFLECT");
     });
 
-    it("saves enriched reflect data when api-proxy returns null models for configured provider", async () => {
+    it("saves reflect metadata without fetching models when the model catalog is disabled", async () => {
+      vi.stubEnv("GH_AW_MODEL_CATALOG", "false");
+      const reflectPayload = {
+        endpoints: [{ provider: "copilot", port: 10002, configured: true, models: null, models_url: "http://api-proxy:10002/models" }],
+        models_fetch_complete: false,
+      };
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => reflectPayload });
+      vi.stubGlobal("fetch", fetchMock);
+      const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-reflect-test-"));
+      const outputPath = path.join(outputDir, "awf-reflect.json");
+
+      try {
+        const result = await fetchAWFReflect({
+          outputPath,
+          logger: () => {},
+        });
+
+        expect(result.ok).toBe(true);
+        expect(result.reflectData).toEqual(reflectPayload);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledWith(AWF_API_PROXY_REFLECT_URL, { signal: expect.any(AbortSignal) });
+        expect(JSON.parse(fs.readFileSync(outputPath, "utf8"))).toEqual(reflectPayload);
+        expect(result.reflectData.endpoints[0].models).toBeNull();
+      } finally {
+        fs.rmSync(outputDir, { recursive: true, force: true });
+      }
+    });
+
+    it.each([undefined, "", "true"])("saves enriched reflect data when the model catalog setting is %j", async catalogSetting => {
+      vi.stubEnv("GH_AW_MODEL_CATALOG", catalogSetting);
       const modelData = { data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }] };
       const reflectPayload = {
         endpoints: [{ provider: "openai", port: 10000, configured: true, models: null, models_url: "http://api-proxy:10000/v1/models" }],

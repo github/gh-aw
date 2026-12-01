@@ -26,6 +26,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { AWF_REFLECT_OUTPUT_PATH } = require("./awf_reflect_paths.cjs");
 const { qualifyModelForMultiProvider, isCopilotProviderName } = require("./copilot_sdk_multi_provider.cjs");
 const { REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./provider_names.cjs");
+const { isModelCatalogDisabled } = require("./resolve_model_alias.cjs");
 
 function parseReflectTimeoutMs(value) {
   const rawValue = String(value || "").trim();
@@ -342,7 +343,8 @@ async function enrichReflectModels(reflectData, timeoutMs, logger) {
  *
  * When the api-proxy's startup model-fetch produced null models for a configured provider
  * (e.g. due to a transient upstream error), the function makes a best-effort fallback fetch
- * directly to each endpoint's models_url. The api-proxy injects the correct auth headers
+ * directly to each endpoint's models_url unless model-catalog is disabled.
+ * The api-proxy injects the correct auth headers
  * when forwarding these requests, giving us a second chance at getting model data.
  *
  * The function is best-effort: any network or parse error is logged but does not abort
@@ -408,7 +410,9 @@ async function fetchAWFReflect(options) {
     // Attempt to fill in null models for configured providers by fetching directly
     // from each endpoint's models_url. The api-proxy injects auth headers when
     // forwarding these requests, so this succeeds without needing the raw API keys.
-    await enrichReflectModels(reflectData, modelsTimeoutMs, logger);
+    if (!isModelCatalogDisabled(process.env)) {
+      await enrichReflectModels(reflectData, modelsTimeoutMs, logger);
+    }
     const enrichedBody = JSON.stringify(reflectData);
     let bytesWritten;
     try {
