@@ -1235,6 +1235,86 @@ If the pull request is still open, verify that:
         expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
       });
 
+      it.each([
+        { name: "issue comment", eventType: "issue_comment", trusted: true },
+        { name: "review comment", eventType: "pull_request_review_comment", trusted: true },
+        { name: "review", eventType: "pull_request_review", trusted: true },
+        { name: "unlisted bot", allowList: "another-app", skipLookup: true },
+        { name: "mismatched author", login: "other[bot]" },
+        { name: "human author", type: "User" },
+        { name: "comment on another PR", targetNumber: 124 },
+        { name: "fork PR", headRepoId: 43 },
+        { name: "missing comment ID", commentId: "", skipLookup: true },
+        { name: "unverifiable comment", unavailable: true },
+        { name: "unrelated event", eventType: "pull_request", skipLookup: true },
+        { name: "third-party dispatcher", dispatcher: "other[bot]", skipLookup: true },
+      ])("verifies centralized checkout for $name", async testCase => {
+        const { eventType = "issue_comment", allowList = "my-app", login = "my-app[bot]", type = "Bot", targetNumber = 123, headRepoId = 42, commentId = "456", dispatcher = "github-actions[bot]" } = testCase;
+        const repoUrl = "https://github.example.com/api/v3/repos/test-owner/test-repo";
+        const headSha = "1111111111111111111111111111111111111111";
+        mockContext.eventName = "workflow_dispatch";
+        mockContext.actor = dispatcher;
+        mockContext.payload = {
+          repository: { fork: false, id: 42 },
+          sender: { login: dispatcher, type: "Bot" },
+          inputs: {
+            aw_context: JSON.stringify({
+              command_name: "triage",
+              event_type: eventType,
+              pr_head_sha: headSha,
+              actor: "my-app",
+              item_type: "pull_request",
+              item_number: "123",
+              comment_id: commentId,
+              comment_updated_at: "2026-10-27T12:00:00Z",
+            }),
+          },
+        };
+        process.env.GH_AW_ALLOWED_BOTS = allowList;
+        mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "none" } });
+        mockGithub.rest.pulls.get.mockResolvedValue({
+          data: {
+            number: 123,
+            commits: 1,
+            updated_at: "2026-10-27T12:00:00Z",
+            issue_url: `${repoUrl}/issues/123`,
+            url: `${repoUrl}/pulls/123`,
+            head: { sha: headSha, ref: "feature-branch", repo: { id: headRepoId, full_name: "test-owner/test-repo" } },
+            base: { repo: { id: 42, full_name: "test-owner/test-repo" } },
+          },
+        });
+        const getComment = vi.fn().mockResolvedValue({
+          data: { user: { login, type }, ...(eventType === "issue_comment" ? { issue_url: `${repoUrl}/issues/${targetNumber}` } : { pull_request_url: `${repoUrl}/pulls/${targetNumber}` }) },
+        });
+        if (testCase.unavailable) {
+          getComment.mockRejectedValue(new Error("Not Found"));
+        }
+        mockGithub.rest.issues = { getComment: eventType === "issue_comment" ? getComment : vi.fn() };
+        mockGithub.rest.pulls.getReviewComment = eventType === "pull_request_review_comment" ? getComment : vi.fn();
+        mockGithub.rest.pulls.getReview = eventType === "pull_request_review" ? getComment : vi.fn();
+
+        await runScript();
+
+        if (testCase.trusted) {
+          expect(getComment).toHaveBeenCalledWith({
+            owner: "test-owner",
+            repo: "test-repo",
+            ...(eventType === "pull_request_review" ? { pull_number: 123, review_id: 456 } : { comment_id: 456 }),
+          });
+          expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalled();
+          expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());
+          expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
+        } else {
+          if (testCase.skipLookup) {
+            expect(getComment).not.toHaveBeenCalled();
+            expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("requires write or higher"));
+          }
+          expect(mockExec.getExecOutput).not.toHaveBeenCalledWith("git", expect.arrayContaining(["fetch"]), expect.anything());
+          expect(mockCore.setFailed).toHaveBeenCalled();
+          expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "false");
+        }
+      });
+
       it("should reject centralized workflow_dispatch without an originating aw_context actor", async () => {
         mockContext.eventName = "workflow_dispatch";
         mockContext.actor = "github-actions[bot]";

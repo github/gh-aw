@@ -337,12 +337,12 @@ function logCheckoutStrategy(eventName, strategy, reason) {
 }
 
 /**
- * Parse a canonical positive decimal pull request number without coercing
+ * Parse a canonical positive decimal GitHub ID or PR number without coercing
  * booleans, exponent notation, hexadecimal, whitespace, or fractional values.
  * @param {unknown} value
  * @returns {number | null}
  */
-function parsePullRequestNumber(value) {
+function parsePositiveInteger(value) {
   if (typeof value === "number") {
     return Number.isSafeInteger(value) && value > 0 ? value : null;
   }
@@ -351,6 +351,27 @@ function parsePullRequestNumber(value) {
   }
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/**
+ * Verify the routed comment or review belongs to this PR and to the bot.
+ * The repository-scoped comment endpoints do not bind the ID to a PR.
+ * @param {string} eventType
+ * @param {number} commentId
+ * @param {Awaited<ReturnType<typeof fetchPRDetails>>["pullRequest"]} pullRequest
+ * @param {string} actor
+ */
+async function isCentralizedBotAuthor(eventType, commentId, pullRequest, actor) {
+  const repo = context.repo;
+  const isIssueComment = eventType === "issue_comment";
+  const { data } = isIssueComment
+    ? await github.rest.issues.getComment({ ...repo, comment_id: commentId })
+    : eventType === "pull_request_review_comment"
+      ? await github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId })
+      : await github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId });
+  const parentUrl = isIssueComment ? pullRequest.issue_url : pullRequest.url;
+  const sourceParentUrl = "issue_url" in data ? data.issue_url : data.pull_request_url;
+  return Boolean(parentUrl) && parentUrl === sourceParentUrl && data.user?.type === "Bot" && canonicalizeBotIdentifier(data.user.login) === canonicalizeBotIdentifier(actor);
 }
 
 /**
@@ -404,6 +425,25 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     }
     actor = propagatedActor;
     core.info(`Validating centralized workflow_dispatch against originating actor '${actor}'`);
+    const repositoryId = context.payload.repository?.id;
+    const eventType = awContext?.event_type;
+    const commentId = parsePositiveInteger(awContext?.comment_id);
+    if (
+      context.actor === CENTRALIZED_ROUTER_ACTOR &&
+      context.payload.sender?.login === CENTRALIZED_ROUTER_ACTOR &&
+      commandName &&
+      (eventType === "issue_comment" || eventType === "pull_request_review_comment" || eventType === "pull_request_review") &&
+      commentId !== null &&
+      isAllowedBot(actor, parseAllowedBots()) &&
+      Number.isSafeInteger(repositoryId) &&
+      repositoryId > 0
+    ) {
+      const details = await fetchPRDetails(pullRequest.number);
+      if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId && (await isCentralizedBotAuthor(eventType, commentId, details.pullRequest, actor))) {
+        core.info(`Runtime safety check passed for same-repository centralized command bot '${actor}'`);
+        return details;
+      }
+    }
   }
   if (!actor) {
     throw new Error(`${ERR_PERMISSION}: ` + "Refusing PR checkout: unable to determine triggering actor");
@@ -528,7 +568,7 @@ async function main() {
           throw new Error(`${ERR_PERMISSION}: aw_context must be an object, for example {"item_type":"pull_request","item_number":123}`);
         }
         workflowDispatchAwContext = awContext;
-        const prNumber = parsePullRequestNumber(awContext.item_number);
+        const prNumber = parsePositiveInteger(awContext.item_number);
         if (awContext.item_type === "pull_request") {
           if (prNumber === null) {
             throw new Error(`${ERR_PERMISSION}: aw_context must identify a canonical positive PR number, for example {"item_type":"pull_request","item_number":123}`);
@@ -563,13 +603,13 @@ async function main() {
       const checkoutRepo = (process.env.GH_AW_DIRECT_PR_CHECKOUT_REPO || currentRepo).toLowerCase();
       const target = (process.env.GH_AW_DIRECT_PR_TARGET || "").replace(/^#/, "");
       if (target && targetRepo === currentRepo && checkoutRepo === currentRepo && process.env.GH_AW_DIRECT_PR_MULTIPLE_REPOS !== "true") {
-        const prNumber = parsePullRequestNumber(context.payload.inputs.pull_request_number);
+        const prNumber = parsePositiveInteger(context.payload.inputs.pull_request_number);
         if (prNumber === null) {
           core.setOutput("checkout_pr_success", "false");
           core.setFailed(`${ERR_PERMISSION}: Refusing PR checkout: pull_request_number must identify a canonical positive PR number`);
           return;
         }
-        if (parsePullRequestNumber(target) === prNumber) {
+        if (parsePositiveInteger(target) === prNumber) {
           pullRequest = { number: prNumber, state: "open" };
           core.info(`Detected workflow_dispatch event for PR #${prNumber} via pull_request_number, will fetch PR ref`);
         } else {
