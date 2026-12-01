@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-11-30",
+  "last_updated": "2026-12-01",
   "pending_tasks": [
     {
       "file": "pkg/workflow/strict_mode_env_validation.go",
@@ -293,7 +293,7 @@
       "file": "actions/setup/js/workflow_metadata_helpers.cjs",
       "created": "2026-11-30",
       "status": "pending",
-      "issue": "Task 2 in the 2026-11-30 discussion. EVENT_TYPE_DESCRIPTIONS (lines 55-64) lacks schedule, workflow_dispatch and workflow_run, so add_workflow_run_comment.cjs:362 renders upon this event for scheduled runs (daily-fact run-started). Add schedule as scheduled run, workflow_dispatch as manual run, workflow_run as workflow run. No test pins the map or the fallback wording. Also closes the dev-hawk workflow_run nit"
+      "issue": "Task 2 in the 2026-11-30 discussion. Corrected 2026-12-01: schedule is now mapped (line 64, 'scheduled run'), so the scheduled-run part is stale. EVENT_TYPE_DESCRIPTIONS (lines 55-65) still lacks workflow_dispatch and workflow_run, which fall back to 'event' at add_workflow_run_comment.cjs:362. Add workflow_dispatch as manual run and workflow_run as workflow run. No test pins the map or the fallback wording. Also closes the dev-hawk workflow_run nit"
     },
     {
       "file": "docs/src/content/docs/blog/2026-09-23-agent-of-the-day.md",
@@ -306,6 +306,24 @@
       "created": "2026-11-30",
       "status": "pending",
       "issue": "Compile help line 266 and the top help sentence hardcode .github/workflows, but the --dir default (line 880) honors GH_AW_WORKFLOWS_DIR. Action-mode rules are repeated in the long text and in the --action-mode and --gh-aw-ref flag rows. Low priority"
+    },
+    {
+      "file": "docs/src/content/docs/gallery/ai-release-notes.md",
+      "created": "2026-12-01",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-01 report. Line 6 promises branch-push and scheduled triggers that the example (release published only) does not configure. close-older-issues (line 25) is unexplained on the page; reference/safe-outputs.md:305 says it closes previous issues from the same workflow. Install line 8 (githubnext/agentics/release-notes): GitHub contents API returned 404 for workflows/release-notes.md and release-notes.md; add-wizard resolver not checked. Docs-only change"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "created": "2026-12-01",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-01 report. --schedule-seed help (line 926; compile help line 99) uses undefined jargon 'fuzzy schedule scattering'; reference/schedule-syntax.md:14 defines the concept. No test asserts this flag text. --models help (line 923, 'active model inventory') is a candidate for the same batch"
+    },
+    {
+      "file": "pkg/cli/compile_validation.go",
+      "created": "2026-12-01",
+      "status": "pending",
+      "issue": "Lines 213 and 217 --dependabot errors give no remedy. compile_dependabot_validation_test.go:25 and :34 assert exact strings, so a wording change needs a second file; not a single-file task. Test ok-case rows (lines 37-50) assert nothing"
     }
   ]
 }

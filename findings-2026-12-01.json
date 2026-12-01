@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-01",
+  "run_id": "46670808280",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/gallery/ai-release-notes.md",
+      "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-interactive-chatops.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/smoke-deepseek-harness.md",
+      ".github/workflows/daily-fact.md"
+    ],
+    "validation": [
+      "pkg/cli/compile_dependabot_validation_test.go",
+      "pkg/cli/compile_validation.go (grep only, lines 213 and 217)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "gh aw root help: Common Tasks block comes first and every command is grouped by purpose",
+    "gh aw run help: --repeat states the total run count (4 for --repeat 3); --ref says what does not register new workflows",
+    "gh aw compile help: --strict states its default (strict unless frontmatter sets strict: false)",
+    "interactive-chatops blog: Using These Workflows pairs each workflow with its own install command"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/gallery/ai-release-notes.md",
+      "priority": "high",
+      "issue": "Line 6 promises branch-push and scheduled triggers that the example (lines 12-14, release published only) does not configure. close-older-issues (line 25) is not explained anywhere on the page; reference/safe-outputs.md:305 says it closes previous issues from the same workflow. Install line 8 (githubnext/agentics/release-notes): GitHub contents API returned 404 for workflows/release-notes.md and release-notes.md; add-wizard resolver not checked, so unverified"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "priority": "medium",
+      "issue": "--schedule-seed help (line 926; compile help line 99) uses undefined jargon 'fuzzy schedule scattering'. reference/schedule-syntax.md:14 defines the concept. No test asserts this flag text (grep). Same file also has --models help (line 923) with 'active model inventory' (compile help line 89)"
+    }
+  ],
+  "corrections": [
+    {
+      "file": "actions/setup/js/workflow_metadata_helpers.cjs",
+      "correction": "The 2026-11-30 pending entry says EVENT_TYPE_DESCRIPTIONS lacks schedule. That is stale: line 64 now maps schedule to 'scheduled run'. workflow_dispatch and workflow_run still fall back to 'event' (add_workflow_run_comment.cjs:362, add_reaction_and_edit_comment.cjs:248), so manual runs of smoke-deepseek-harness still read 'this event'."
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": "pkg/cli/compile_validation.go",
+      "note": "--dependabot errors (lines 213, 217) give no remedy. compile_dependabot_validation_test.go:25 and :34 assert exact strings, so a wording change needs a second file. Test ok-case rows (lines 37-50) assert nothing."
+    },
+    {
+      "file": ".github/workflows/daily-fact.md",
+      "note": "Prompt examples include a literal '@contributor' mention, which a model may copy and ping an unrelated account. Also run-success fires on the noop path (same root cause as pending entries)."
+    },
+    {
+      "file": ".github/workflows/smoke-deepseek-harness.md",
+      "note": "run-success 'DeepSeek Harness delivered.' has the same noop-path root cause as pending notify_comment_error.cjs entries."
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/gallery/ai-release-notes.md",
+    "cmd/gh-aw/main.go"
+  ],
+  "caveats": "No repository files were edited, no tests were run, and no workflows were compiled or dispatched. One Bash call was denied in don't-ask mode and was not retried. Upstream 404 checks were run with gh api and not repeated."
+}
