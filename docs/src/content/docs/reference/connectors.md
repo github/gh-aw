@@ -804,11 +804,12 @@ Hosted MCP supports two non-interactive credential profiles:
 | `personal` | `JIRA_MCP_PERSONAL_BASIC_AUTH` contains `base64(email:api_token)` for a scoped personal API token | Basic |
 | `service-account` | `JIRA_MCP_SERVICE_ACCOUNT_KEY` contains the raw scoped service-account API key | `Bearer` |
 
-Grant `read:jira:agent-interface` and `search:jira:agent-interface` for issue reads and JQL search.
-For a service-account key, also grant `read:me` and `read:account` so Atlassian can resolve the account
-and its sites. The connector does not grant these scopes. An organization administrator must
-[enable API-token authentication](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/);
-the connector does not support interactive OAuth or fall back to another credential.
+Both credential profiles declare only `read:jira:agent-interface` and
+`search:jira:agent-interface` for issue reads and JQL search. An organization administrator must
+[enable API-token authentication](https://support.atlassian.com/atlassian-ai-gateway/docs/configure-authentication-via-api-token/)
+and allow the `read_jira` and `search_jira` permission groups. Jira account and site permissions
+still apply; the connector grants none of these scopes or permissions. It does not support
+interactive OAuth or fall back to another credential.
 
 A scoped personal API token can use Atlassian's `searchJiraIssuesUsingJql` when the account has access
 to the target Jira site and issues. To expose only JQL search, select
