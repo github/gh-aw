@@ -29,6 +29,17 @@ func ParseStaleCheckMode(frontmatter map[string]any) (disabled, full bool) {
 	}
 }
 
+// ParseActivationContextCurrent reports whether on.activation-context is "current".
+// Any other value, including the default "base", keeps the pull request base SHA pin.
+func ParseActivationContextCurrent(frontmatter map[string]any) bool {
+	on, ok := frontmatter["on"].(map[string]any)
+	if !ok {
+		return false
+	}
+	activationContext, ok := on["activation-context"].(string)
+	return ok && activationContext == "current"
+}
+
 // buildInitialWorkflowData creates the initial WorkflowData struct with basic fields populated.
 //
 //nolint:largefunc // Keep the existing workflow-data assembly together when adding metadata inputs.
@@ -248,6 +259,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			}
 		}
 	}
+	workflowData.ActivationContextCurrent = ParseActivationContextCurrent(result.Frontmatter)
 
 	// Populate model mappings: builtin, then imported, then main-workflow aliases (main wins).
 	workflowData.ModelMappings = MergeImportedModelAliases(importsResult.MergedModels, extractMainModelAliases(result.Frontmatter))

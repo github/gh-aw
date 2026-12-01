@@ -1009,6 +1009,44 @@ async function selectSubagentModelFromAWF(options) {
 }
 
 /**
+ * Validate a required Copilot route against a declarative engine's launch constraints.
+ * @param {string} engine
+ * @param {any} reflectData
+ */
+function resolveDeclarativeModelRouting(engine, reflectData) {
+  const policy = getAWFModelRoutingPolicy(engine);
+  const { selection, error } = resolveAWFModelRoutingSelection(reflectData, true, policy.endpoints, policy.allowEndpointOverride);
+  if (!selection || !isValidAWFWireModel(selection.wire_model)) {
+    const detail = error || "AWF /reflect returned an invalid wire model";
+    recordAWFModelRoutingOutcome({
+      status: reflectData?.routing?.status === "failed" ? "failed" : "rejected",
+      failure_code: reflectData?.routing?.failure_code || getAWFModelRoutingFailureCode(detail),
+      detail,
+    });
+    throw new Error(detail);
+  }
+  const mapped = mapAWFRoutingEffort(engine, selection.effort);
+  if (mapped.error) {
+    recordAWFModelRoutingOutcome({ status: "rejected", failure_code: "unsupported_effort", detail: mapped.error });
+    throw new Error(mapped.error);
+  }
+  return {
+    status: "selected",
+    selection,
+    mappedEffort: mapped.effort,
+    publish: () =>
+      recordAWFModelRoutingOutcome({
+        status: "selected",
+        wire_model: selection.wire_model,
+        endpoint: selection.endpoint,
+        selected_endpoint: selection.selected_endpoint,
+        effort: selection.effort,
+        applied_effort: mapped.effort,
+      }),
+  };
+}
+
+/**
  * Shared non-routed automatic model selection for AWF-backed declarative engines
  * that explicitly opt in via `selector_providers` in `model_routing_engines.json`.
  *
@@ -1135,6 +1173,7 @@ module.exports = {
   selectModelFromAWF,
   selectSubagentModelFromAWF,
   selectDeclarativeModelFromAWF,
+  resolveDeclarativeModelRouting,
   getAWFModelRoutingPolicy,
   resolveAWFRoutingProvider,
   routingEndpointPaths,
