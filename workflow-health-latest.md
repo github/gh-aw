@@ -1,5 +1,21 @@
-# Workflow Health Manager — 2026-11-30 (metrics snapshot 2026-11-30T03:18Z)
+# Workflow Health Manager — 2026-12-01 (metrics snapshot 2026-12-01T03:05:25Z)
 
+- Window: 2026-11-30T03:05:25Z–2026-12-01T03:05:25Z. `collection_status: partial`; logs, safe outputs, cost, tokens and engagement unavailable.
+- Inventory: 372 executable workflows, 372 locks (no missing). 69 command/mention workflows excluded from tiers ("command gating (expected)"). Compile status unavailable (`compile-validate.txt` reports installation only). `daily-go-osv-scan` absent from snapshot (unavailable, not inactive).
+- Measured non-command cohort: 302. Healthy 3, Warning 2, Critical 3, Low-sample 24, Inactive 270 (sum 302). Non-comparable to 2026-11-30 (different window and cohort).
+- Critical: smoke-work-queue-worker 0/3 (live: 3 consecutive workflow_dispatch failures to 12-01 01:05Z; tracker #82697 open). visual-regression-checker 0/2 (live pull_request failures 00:53Z and 01:25Z; tracker #82671 open). ai-moderator 1/4 (snapshot). Live 100-run sample (11-30 21:46Z–12-01 04:36Z): 25 success, 5 failure, 70 skipped; failures on pull_request events; failed job names unavailable; no tracker. Snapshot and live disagree; re-check next run.
+- Warning: auditor 3/5 (live 10 failure, 16 success since 11-30 03:05Z; trackers #81203 and #82710 overlap). auto-triage-issues 7/10 (live 6 failure, 32 success; trackers #82595, #82554).
+- Healthy: code-scanning-fixer-worker 2/2, daily-go-test-parallelizer 2/2, issue-monster 16/16.
+- code-scanning-dispatcher: tracker #82082 closed 11-30 04:48Z; live 7 successes since window start.
+- Trends: 7-day and 30-day unavailable (daily snapshots 11-25 to 12-01 partial).
+- Dashboard: published via `create_issue` (so_mB4am0vcQhCN), "Workflow Health Dashboard - 2026-12-01". Supersedes #82377.
+- API limits: GitHub API rate limited during collection. `gh run list --limit` above 100 returned HTTP 403.
+
+## Prior run (2026-11-30T03:18Z), superseded
+
+- Snapshot 2026-11-30T03:18Z; window 2026-11-29T03:18Z–2026-11-30T03:18Z. Measured 302: Healthy 11, Warning 2, Critical 2, Low-sample 95, Inactive 192.
+- ai-moderator 2/14 was treated as a snapshot artifact on 11-30. Withdrawn 12-01: live shows 5 pull_request failures since 11-30 21:46Z.
+- Detail from the 11-30 run:
 - Window: 2026-11-29T03:18Z–2026-11-30T03:18Z. `collection_status: partial`; run counts from GitHub API fallback; logs, safe outputs, cost and tokens unavailable.
 - Inventory: 371 executable workflows, 371 locks (no missing). 69 command/mention-triggered (labelled "command gating (expected)", excluded from tiers). Compile status unavailable (`compile-validate.txt` only reports installation).
 - Measured non-command cohort: 302. Healthy 11, Warning 2, Critical 2, Low-sample 95, Inactive 192 (sum 302). Non-comparable to the 2026-11-29 cohort (302 with different tiers, no matched window).
