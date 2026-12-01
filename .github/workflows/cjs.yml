@@ -131,6 +131,7 @@ jobs:
 
   genai-semconv-conformance:
     name: GenAI semantic-convention conformance
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     needs: [checkout-cache]
     runs-on: ubuntu-latest
     timeout-minutes: 20

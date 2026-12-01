@@ -162,7 +162,7 @@ func (p *ScheduleParser) parseShortDurationInterval(hasWeekdaysSuffix bool) (str
 	if err := p.validateIntervalTimeClause(2, hasWeekdaysSuffix); err != nil {
 		return "", true, err
 	}
-	if err := validateMinimumInterval(interval, unit); err != nil {
+	if err := validateScheduleInterval(interval, unit); err != nil {
 		return "", true, err
 	}
 
@@ -215,7 +215,7 @@ func (p *ScheduleParser) parseLongInterval(hasWeekdaysSuffix bool) (string, erro
 	if err := p.validateIntervalTimeClause(3, hasWeekdaysSuffix); err != nil {
 		return "", err
 	}
-	if err := validateMinimumInterval(interval, unit); err != nil {
+	if err := validateScheduleInterval(interval, unit); err != nil {
 		return "", err
 	}
 	return formatLongIntervalCron(interval, unit, hasWeekdaysSuffix)
@@ -264,13 +264,24 @@ func (p *ScheduleParser) validateIntervalTimeClause(startPos int, hasWeekdaysSuf
 	return nil
 }
 
-func validateMinimumInterval(interval int, unit string) error {
+func validateScheduleInterval(interval int, unit string) error {
 	totalMinutes, err := intervalToMinutes(interval, unit)
 	if err != nil {
 		return err
 	}
 	if totalMinutes < 5 {
 		return fmt.Errorf("minimum schedule interval is 5 minutes, got %d minute(s)", totalMinutes)
+	}
+	// Cron steps reset at the hour or day boundary.
+	switch unit {
+	case "m", "minutes":
+		if 60%interval != 0 {
+			return fmt.Errorf("minute interval %d is not supported: it must divide 60 evenly (5, 6, 10, 12, 15, 20, 30, 60). Use a different interval or an external scheduler", interval)
+		}
+	case "h", "hours":
+		if 24%interval != 0 {
+			return fmt.Errorf("hour interval %d is not supported: it must divide 24 evenly (1, 2, 3, 4, 6, 8, 12, 24). Use a different interval or an external scheduler", interval)
+		}
 	}
 	return nil
 }
