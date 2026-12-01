@@ -3,7 +3,11 @@ private: true
 emoji: "🧪"
 name: Smoke Program
 description: Smoke test workflow that validates the experimental program engine
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+    names: ["smoke-program"]
 permissions:
   contents: read
   copilot-requests: write # threat-detection job (detection-engine: copilot)
