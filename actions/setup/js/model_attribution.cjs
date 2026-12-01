@@ -535,6 +535,8 @@ function resolveEffectiveModel(infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp/
   const model = observedModel ?? (fallbackModel || (routing ? (routing.status === "selected" ? routedModel || primaryModel || configuredModel : "") : configuredModel));
   return {
     model,
+    observedModel: observedModel || "",
+    hasModelEvidence: Boolean(model && model.toLowerCase() !== "auto") || Boolean(fallbackModel || observedModel || routing?.status === "selected"),
     fallbackModel,
     routing,
     selection,
@@ -543,13 +545,28 @@ function resolveEffectiveModel(infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp/
   };
 }
 
-function getEffectiveModelLabel(infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp/gh-aw"}/aw_info.json`, phase = process.env.GH_AW_PHASE || "agent", env = process.env) {
+/**
+ * @param {string} [infoPath]
+ * @param {string} [phase]
+ * @param {Record<string, string|undefined>} [env]
+ * @param {{ format?: "short"|"full" }} [options]
+ */
+function getEffectiveModelLabel(infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp/gh-aw"}/aw_info.json`, phase = process.env.GH_AW_PHASE || "agent", env = process.env, { format = "short" } = {}) {
   const attribution = resolveEffectiveModel(infoPath, phase, env);
   const { reduceModelNameToIdentifier } = require("./model_aliases.cjs");
-  const shortModel = reduceModelNameToIdentifier(attribution.model);
+  const isFull = format === "full";
+  const modelLabel = isFull ? modelIdentifierForDisplay(attribution.model) : reduceModelNameToIdentifier(attribution.model);
   if (!attribution.routing) {
     const requested = attribution.requestedModel || requestedModelIdentifier(env.GH_AW_INFO_MODEL || env.GH_AW_ENGINE_MODEL);
-    if (requested.toLowerCase() !== "auto") return shortModel;
+    if (requested.toLowerCase() !== "auto") {
+      if (isFull && attribution.fallbackModel && modelLabel) {
+        return `requested: ${modelIdentifierForDisplay(requested)} · fallback: ${modelLabel}`;
+      }
+      if (isFull && attribution.observedModel && !sameModelIdentifier(requested, attribution.observedModel)) {
+        return `requested: ${modelIdentifierForDisplay(requested)} · observed: ${modelIdentifierForDisplay(attribution.observedModel)}`;
+      }
+      return modelLabel;
+    }
     const models = new Set();
     if (phase === "agent") {
       // Footers render in safe_outputs and before the conclusion job builds aw_session.jsonl,
@@ -577,18 +594,54 @@ function getEffectiveModelLabel(infoPath = `${process.env.GH_AW_TMP_DIR || "/tmp
       }
     }
     if (!models.size && !attribution.fallbackModel && attribution.model && attribution.model.toLowerCase() !== "auto") models.add(attribution.model);
-    const names = [...new Set([...models].map(formatAttributionModelName).filter(Boolean))];
+    const names = isFull ? uniqueFullModelIdentifiers(models) : [...new Set([...models].map(formatAttributionModelName).filter(Boolean))];
     if (names.length) return `auto (${names.join(", ")})`;
-    return attribution.fallbackModel && shortModel ? shortModel : "auto";
+    if (attribution.fallbackModel && modelLabel) {
+      return isFull ? `requested: auto · fallback: ${modelLabel}` : modelLabel;
+    }
+    return "auto";
   }
   if (attribution.routing.status === "selected") {
-    const routedModel = reduceModelNameToIdentifier(attribution.routing.wire_model);
+    const routedModel = isFull ? modelIdentifierForDisplay(attribution.routing.wire_model) : reduceModelNameToIdentifier(attribution.routing.wire_model);
     const routed = `routed: ${routedModel}${attribution.effort ? ` ${attribution.effort}` : ""}`;
-    if (!attribution.fallbackModel && shortModel !== routedModel) return `observed: ${shortModel} (${routed})`;
-    return attribution.fallbackModel ? `fallback: ${shortModel} (${routed})` : routed;
+    if (isFull) {
+      const requestedModel = modelIdentifierForDisplay(attribution.requestedModel);
+      const observedModel = modelIdentifierForDisplay(attribution.observedModel);
+      const parts = [];
+      if (requestedModel) parts.push(`requested: ${requestedModel}`);
+      if (routedModel) parts.push(routed);
+      if (attribution.fallbackModel && modelLabel) {
+        parts.push(`fallback: ${modelLabel}`);
+      } else if (observedModel && !sameModelIdentifier(observedModel, routedModel)) {
+        parts.push(`observed: ${observedModel}`);
+      }
+      return parts.join(" · ");
+    }
+    if (!attribution.fallbackModel && !sameModelIdentifier(attribution.model, attribution.routing.wire_model)) return `observed: ${modelLabel} (${routed})`;
+    return attribution.fallbackModel ? `fallback: ${modelLabel} (${routed})` : routed;
   }
   const failureCode = validateModelIdentifier(attribution.routing.failure_code);
   return `routing ${attribution.routing.status}${failureCode ? ` (${failureCode})` : ""}`;
+}
+
+function modelIdentifierForDisplay(model) {
+  const identifier = validateModelIdentifier(model);
+  return identifier.slice(identifier.lastIndexOf("/") + 1);
+}
+
+function uniqueFullModelIdentifiers(models) {
+  const identifiers = new Map();
+  for (const model of models) {
+    const identifier = modelIdentifierForDisplay(model);
+    if (identifier && !identifiers.has(identifier.toLowerCase())) identifiers.set(identifier.toLowerCase(), identifier);
+  }
+  return [...identifiers.values()];
+}
+
+function sameModelIdentifier(left, right) {
+  const leftIdentifier = modelIdentifierForDisplay(left);
+  const rightIdentifier = modelIdentifierForDisplay(right);
+  return leftIdentifier !== "" && leftIdentifier.toLowerCase() === rightIdentifier.toLowerCase();
 }
 
 // Keep the full model version and tier readable rather than compressing them into an alias.

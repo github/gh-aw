@@ -1043,7 +1043,7 @@ safe-outputs:
     await main();
 
     const commentCall = mockGithub.rest.issues.createComment.mock.calls[0][0];
-    expect(commentCall.body).toContain("sonnet46 · \\~1 AIC · ⌖ \\~1 AIC");
+    expect(commentCall.body).toContain("claude-sonnet-4.6 · \\~1 AIC · ⌖ \\~1 AIC");
   });
 
   it("should include evals AIC in the footer breakdown when GH_AW_EVALS_AIC is set", async () => {
@@ -1067,7 +1067,7 @@ safe-outputs:
     await main();
 
     const commentCall = mockGithub.rest.issues.createComment.mock.calls[0][0];
-    expect(commentCall.body).toContain("sonnet46 · \\~1 AIC · ◇ \\~1 AIC");
+    expect(commentCall.body).toContain("claude-sonnet-4.6 · \\~1 AIC · ◇ \\~1 AIC");
   });
 
   it("should place evals AIC after detection AIC in the footer breakdown", async () => {
@@ -1092,7 +1092,7 @@ safe-outputs:
     await main();
 
     const commentCall = mockGithub.rest.issues.createComment.mock.calls[0][0];
-    expect(commentCall.body).toContain("sonnet46 · \\~1 AIC · ⌖ \\~1 AIC · ◇ \\~1 AIC");
+    expect(commentCall.body).toContain("claude-sonnet-4.6 · \\~1 AIC · ⌖ \\~1 AIC · ◇ \\~1 AIC");
   });
 
   it("should not include AIC suffix in comment footer when GH_AW_AIC is not set", async () => {
@@ -1115,6 +1115,26 @@ safe-outputs:
     await main();
 
     const commentCall = mockGithub.rest.issues.createComment.mock.calls[0][0];
+    expect(commentCall.body).not.toContain(" AIC");
+  });
+
+  it("shows a full Copilot model identifier in no-op comments without AI Credits", async () => {
+    process.env.GH_AW_ENGINE_ID = "copilot";
+    process.env.GH_AW_ENGINE_MODEL = "gemini-3.8-flash-lite";
+    process.env.GH_AW_AGENT_CONCLUSION = "success";
+    const outputFile = path.join(tempDir, "agent_output.json");
+    fs.writeFileSync(outputFile, JSON.stringify({ items: [{ type: "noop", message: "No action needed" }] }));
+    process.env.GH_AW_AGENT_OUTPUT = outputFile;
+    mockGithub.rest.search.issuesAndPullRequests.mockResolvedValue({
+      data: { total_count: 1, items: [{ number: 1, node_id: "ID", html_url: "url" }] },
+    });
+    mockGithub.rest.issues.createComment.mockResolvedValue({ data: {} });
+
+    const { main } = await import("./handle_noop_message.cjs?t=" + Date.now());
+    await main();
+
+    const commentCall = mockGithub.rest.issues.createComment.mock.calls[0][0];
+    expect(commentCall.body).toContain("copilot · gemini-3.8-flash-lite");
     expect(commentCall.body).not.toContain(" AIC");
   });
 
