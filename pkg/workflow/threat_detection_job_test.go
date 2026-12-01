@@ -375,7 +375,7 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 	}
 }
 
-func TestDetectionJobDownloadsActivationArtifactBeforeAgentOutput(t *testing.T) {
+func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
@@ -417,8 +417,15 @@ func TestDetectionJobDownloadsActivationArtifactBeforeAgentOutput(t *testing.T) 
 	if !strings.Contains(stepsString, "name: activation") {
 		t.Error("Detection job should download the activation artifact so prompt files are available")
 	}
-	if !strings.Contains(stepsString, "path: /tmp/gh-aw") {
-		t.Error("Activation artifact should download into /tmp/gh-aw for prompt staging")
+	if !strings.Contains(stepsString[activationDownloadIdx:agentDownloadIdx], "path: ${{ runner.temp }}/gh-aw-detection-activation\n") {
+		t.Error("Activation must download outside the agent artifact directory")
+	}
+	if !strings.Contains(stepsString[agentDownloadIdx:prepareIdx], "path: /tmp/gh-aw/\n") {
+		t.Error("Agent outputs must still download to the shared artifact directory")
+	}
+	if !strings.Contains(stepsString[prepareIdx:], `prepare_threat_detection_files.sh" "${RUNNER_TEMP}/gh-aw-detection-activation"`) ||
+		!strings.Contains(stepsString[prepareIdx:], `ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}`) {
+		t.Error("Preparation must use the isolated activation directory and check the download outcome")
 	}
 }
 

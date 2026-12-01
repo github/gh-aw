@@ -129,7 +129,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 }
 
 const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run_detection == 'false'"
-const detectionLogsRedactedCondition = detectionStepCondition + " && steps.redact_detection_logs.outcome == 'success'"
+const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.redact_detection_logs.outcome == 'success'"
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
 
@@ -261,16 +261,21 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 	return steps
 }
 
-// buildPrepareDetectionFilesStep creates a step that stages agent output files
-// for the threat-detect binary. In the separate detection job, files are
-// available after downloading the agent artifact.
+// buildPrepareDetectionFilesStep stages the activation prompt and agent outputs separately.
 func (c *Compiler) buildPrepareDetectionFilesStep() []string {
 	return []string{
 		"      - name: Prepare threat detection files\n",
 		"        id: detection_prepare\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
+		"        env:\n",
+		"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps." + detectionActivationDownloadID + ".outcome }}\n",
 		"        run: |\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\"\n",
+		"          if [[ \"$ACTIVATION_DOWNLOAD_OUTCOME\" != success ]]; then\n",
+		"            echo '::error::Threat detection cannot proceed without the activation artifact.'\n",
+		"            exit 1\n",
+		"          fi\n",
+		"          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_threat_detection_files.sh\" " +
+			"\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\"\n",
 	}
 }
 
@@ -379,7 +384,7 @@ func (c *Compiler) buildThreatDetectionAnalysisStep(data *WorkflowData) []string
 	steps = append(steps, []string{
 		"      - name: Setup threat detection\n",
 		"        id: detection_setup\n",
-		fmt.Sprintf("        if: %s\n", detectionStepCondition),
+		fmt.Sprintf("        if: %s\n", detectionPreparedCondition),
 		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 	}...)

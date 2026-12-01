@@ -834,7 +834,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		continueOnErrorExpr = data.SafeOutputs.ThreatDetection.ContinueOnErrorExpr
 	}
 
-	executionCondition := detectionStepCondition + " && steps.detection_staging_reset.outcome == 'success' && steps.detection_prepare.outcome == 'success'"
+	executionCondition := detectionPreparedCondition + " && steps.detection_staging_reset.outcome == 'success'"
 	if c.hasExternalDetectorAWFInstallStep(data) {
 		// Never run a missing or unverified AWF binary after a failed installation.
 		executionCondition += " && steps." + detectionAWFInstallStepID + ".outcome == 'success'"

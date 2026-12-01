@@ -70,17 +70,13 @@ async function main() {
   } catch (err) {
     throw new Error(`${ERR_SYSTEM}: Failed to read file ${templatePath}: ${getErrorMessage(err)}`, { cause: err });
   }
-  // Check if prompt file exists (soft check; detection can continue with fallback context)
-  // The agent artifact is downloaded to /tmp/gh-aw/threat-detection/
-  // GitHub Actions preserves the directory structure from the uploaded artifact
-  // (stripping the common /tmp/gh-aw/ prefix from the uploaded paths)
-  // So /tmp/gh-aw/aw-prompts/prompt.txt becomes /tmp/gh-aw/threat-detection/aw-prompts/prompt.txt
+  // The prepare step stages the activation prompt separately from agent outputs.
   const threatDetectionDir = "/tmp/gh-aw/threat-detection";
   const promptPath = path.join(threatDetectionDir, "aw-prompts/prompt.txt");
   let promptFileInfo;
   if (!fs.existsSync(promptPath)) {
     promptFileInfo = `${promptPath} (unavailable)`;
-    core.warning(`${ERR_VALIDATION}: Missing workflow prompt context at ${promptPath}. ` + "Ensure the agent artifact includes /tmp/gh-aw/aw-prompts/prompt.txt. " + "Threat detection will continue with fallback workflow context.");
+    core.warning(`${ERR_VALIDATION}: Missing workflow prompt context at ${promptPath}. ` + "Threat detection will continue with fallback workflow context.");
   } else {
     let promptStats;
     try {

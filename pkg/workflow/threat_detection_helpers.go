@@ -34,6 +34,7 @@ const defaultThreatDetectionMaxTurns = 50
 // detectionStepCondition is the if condition applied to inline detection steps.
 // Detection steps only run when the detection guard determines there's output to analyze.
 const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true'"
+const detectionPreparedCondition = detectionStepCondition + " && steps.detection_prepare.outcome == 'success'"
 
 // A successful setup step can still return early in warn mode without preparing a detector prompt.
 const detectionExecutionCondition = detectionStepCondition + " && steps.detection_setup.outcome == 'success' && steps.detection_setup.outputs.ready == 'true'"

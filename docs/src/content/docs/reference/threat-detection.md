@@ -12,6 +12,12 @@ GitHub Agentic Workflows includes automatic threat detection to analyze agent ou
 
 Threat detection provides an additional security layer by analyzing agent output for malicious content, scanning code changes for suspicious patterns, using workflow context to distinguish legitimate actions from threats, and running automatically after the main job completes but before safe outputs are applied.
 
+Detection takes workflow intent from the activation job's prompt, not the agent
+artifact. Context added later in the agent job is not part of that reference.
+If the activation prompt is unavailable, the detection job fails and safe
+outputs are blocked even in warn mode. Recompile and redeploy existing workflow
+locks with the updated compiler to use this behavior.
+
 Detection sanitizes its files after firewall-log collection and custom post-steps,
 before accounting reads or renders them. A second redaction pass covers newly
 generated usage files before log rendering, result publication, and artifact

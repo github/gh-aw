@@ -73,9 +73,12 @@ execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-l
 						require.NoError(t, os.MkdirAll(filepath.Dir(file), 0755))
 						writeConclusionInput(t, file, content)
 					}
-					write("aw-prompts/prompt.txt", "static")
-					write("aw-prompts/prompt-template.txt", "static")
-					write("aw-prompts/prompt-import-tree.json", "{}")
+					activation := filepath.Join(root, "activation")
+					prompts := filepath.Join(activation, "aw-prompts")
+					require.NoError(t, os.MkdirAll(prompts, 0755))
+					writeConclusionInput(t, filepath.Join(prompts, "prompt.txt"), "static")
+					writeConclusionInput(t, filepath.Join(prompts, "prompt-template.txt"), "static")
+					writeConclusionInput(t, filepath.Join(prompts, "prompt-import-tree.json"), "{}")
 					write("agent_output.json", "")
 					if scenario == "empty-items" {
 						write("agent_output.json", `{"items":[]}`)
@@ -106,7 +109,7 @@ execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-l
 						require.Equal(t, "skipped", got.outputs["conclusion"])
 						return
 					}
-					out, code = run(nil, "bash", filepath.Join(setup, "sh/prepare_threat_detection_files.sh"), host)
+					out, code = run(nil, "bash", filepath.Join(setup, "sh/prepare_threat_detection_files.sh"), activation, host)
 					require.Zero(t, code, out)
 					if topology == "arc" {
 						out, code = run(nil, "bash", stageScript, "stage", resultDir)

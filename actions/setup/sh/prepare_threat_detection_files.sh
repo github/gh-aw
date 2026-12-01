@@ -3,9 +3,10 @@ set +o histexpand
 
 set -euo pipefail
 
-SOURCE_DIR="${1:-/tmp/gh-aw}"
-DETECTION_DIR="${2:-${SOURCE_DIR}/threat-detection}"
-PROMPT_SOURCE_DIR="${SOURCE_DIR}/aw-prompts"
+ACTIVATION_DIR="${1:?Expected an isolated activation artifact directory}"
+SOURCE_DIR="${2:-/tmp/gh-aw}"
+DETECTION_DIR="${3:-${SOURCE_DIR}/threat-detection}"
+PROMPT_SOURCE_DIR="${ACTIVATION_DIR}/aw-prompts"
 PROMPT_DETECTION_DIR="${DETECTION_DIR}/aw-prompts"
 INPUT_DIR="${SOURCE_DIR}/threat-detection-inputs"
 
@@ -28,16 +29,19 @@ copy_detection_input() {
   fi
 }
 
-mkdir -p "${PROMPT_DETECTION_DIR}"
-
-copy_optional_file "${PROMPT_SOURCE_DIR}/prompt.txt" "${PROMPT_DETECTION_DIR}/prompt.txt"
-if [ ! -s "${PROMPT_DETECTION_DIR}/prompt.txt" ]; then
-  echo "::warning::ERR_VALIDATION: Missing or empty detection context prompt at ${PROMPT_DETECTION_DIR}/prompt.txt. Ensure the agent artifact includes ${PROMPT_SOURCE_DIR}/prompt.txt. Detection will continue with fallback workflow context."
+if [[ -L "${PROMPT_SOURCE_DIR}" || ! -f "${PROMPT_SOURCE_DIR}/prompt.txt" ||
+      -L "${PROMPT_SOURCE_DIR}/prompt.txt" || ! -s "${PROMPT_SOURCE_DIR}/prompt.txt" ]]; then
+  echo "::error::ERR_VALIDATION: Missing or invalid workflow prompt in the activation artifact."
+  exit 1
 fi
 
-copy_optional_file "${PROMPT_SOURCE_DIR}/prompt-template.txt" "${PROMPT_DETECTION_DIR}/prompt-template.txt"
-copy_optional_file "${PROMPT_SOURCE_DIR}/prompt-import-tree.json" "${PROMPT_DETECTION_DIR}/prompt-import-tree.json"
-copy_optional_file "${SOURCE_DIR}/aw_info.json" "${DETECTION_DIR}/aw_info.json"
+mkdir -p "${PROMPT_DETECTION_DIR}"
+
+for prompt_file in prompt.txt prompt-template.txt prompt-import-tree.json; do
+  rm -f "${PROMPT_DETECTION_DIR}/${prompt_file}"
+  copy_optional_file "${PROMPT_SOURCE_DIR}/${prompt_file}" "${PROMPT_DETECTION_DIR}/${prompt_file}"
+done
+copy_optional_file "${ACTIVATION_DIR}/aw_info.json" "${DETECTION_DIR}/aw_info.json"
 copy_optional_file "${SOURCE_DIR}/agent_output.json" "${DETECTION_DIR}/agent_output.json"
 
 if [ -d "${SOURCE_DIR}/comment-memory" ] && [ ! -L "${SOURCE_DIR}/comment-memory" ]; then

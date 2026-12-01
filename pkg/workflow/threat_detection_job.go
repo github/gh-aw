@@ -88,9 +88,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		steps = append(steps, c.generateSetupStepForJob("detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")...)
 	}
 
-	// Download the activation artifact first because it is the durable source of the
-	// generated prompt files. The larger agent artifact also contains prompt files,
-	// but that upload is best-effort and may be unavailable when detection runs.
+	// Keep activation's prompt separate from the agent's diagnostic copy.
 	steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
@@ -304,11 +302,15 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	return job, nil
 }
 
+const detectionActivationArtifactDir = "/gh-aw-detection-activation"
+const detectionActivationDownloadID = "download-detection-activation"
+
 func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []string {
 	return buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
-		DownloadPath: constants.TmpGhAwDir,
+		DownloadPath: "${{ runner.temp }}" + detectionActivationArtifactDir,
 		StepName:     "Download activation artifact",
+		StepID:       detectionActivationDownloadID,
 	}, pinAction)
 }
 
