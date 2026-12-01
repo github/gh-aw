@@ -387,19 +387,18 @@ function getApiErrorStatus(error) {
 async function isCentralizedBotAuthor(eventType, commentId, pullRequest, actor) {
   const repo = context.repo;
   const isIssueComment = eventType === "issue_comment";
-  const { data } = await withRetry(
-    () =>
-      isIssueComment
-        ? github.rest.issues.getComment({ ...repo, comment_id: commentId })
-        : eventType === "pull_request_review_comment"
-          ? github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId })
-          : github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId }),
-    RATE_LIMIT_RETRY_CONFIG,
-    `verify centralized bot author for ${eventType} ID ${commentId}`
-  );
+  /** @type {{ user?: { type?: string | null; login?: string | null } | null; issue_url?: string; pull_request_url?: string }} */
+  let data;
+  if (isIssueComment) {
+    ({ data } = await withRetry(() => github.rest.issues.getComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType} ID ${commentId}`));
+  } else if (eventType === "pull_request_review_comment") {
+    ({ data } = await withRetry(() => github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType} ID ${commentId}`));
+  } else {
+    ({ data } = await withRetry(() => github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType} ID ${commentId}`));
+  }
   const parentUrl = isIssueComment ? pullRequest.issue_url : pullRequest.url;
   const sourceParentUrl = "issue_url" in data ? data.issue_url : data.pull_request_url;
-  return Boolean(parentUrl) && parentUrl === sourceParentUrl && data.user?.type === "Bot" && canonicalizeBotIdentifier(data.user.login) === canonicalizeBotIdentifier(actor);
+  return Boolean(parentUrl) && parentUrl === sourceParentUrl && data.user?.type === "Bot" && typeof data.user.login === "string" && canonicalizeBotIdentifier(data.user.login) === canonicalizeBotIdentifier(actor);
 }
 
 /**
