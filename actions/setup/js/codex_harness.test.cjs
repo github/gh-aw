@@ -128,7 +128,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
     const reflectPreload = path.join(dir, "reflect-fixture.cjs");
     fs.writeFileSync(
       reflectPreload,
-      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
+      `const fs=require("fs");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};reflect.fetchAWFReflect=async()=>{fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
     );
     childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ""} --require=${JSON.stringify(reflectPreload)}`;
   }
