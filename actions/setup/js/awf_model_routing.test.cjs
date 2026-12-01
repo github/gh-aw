@@ -664,6 +664,11 @@ describe("AWF POST /select-model tier selector core", () => {
         allowEndpointOverride: false,
         selectorProviders: ["copilot"],
       });
+      expect(getAWFModelRoutingPolicy("crush")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        selectorProviders: ["copilot"],
+      });
 
       const unusedFetch = vi.fn();
       for (const [label, opts] of [
