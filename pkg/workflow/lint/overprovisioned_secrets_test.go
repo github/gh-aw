@@ -131,6 +131,9 @@ func TestOverprovisionedSecretsNonStrictDowngrade(t *testing.T) {
 
 func TestOverprovisionedSecretsAuthored(t *testing.T) {
 	t.Parallel()
+	// The uppercase toJSON(SECRETS) expression is intentional: it checks that the
+	// linter rejects whole-context serialization regardless of case. The workflow
+	// is only parsed, never run, so no secret values are read.
 	document, err := aw.Parse("---\non: issues\njobs:\n  remote:\n    uses: octo/shared/.github/workflows/a.yml@main\n    secrets: inherit\n" +
 		"  local:\n    uses: ./.github/workflows/b.yml\n    secrets: inherit\n" +
 		"  named:\n    uses: octo/shared/.github/workflows/c.yml@main\n    secrets: {token: '${{ secrets.TOKEN }}'}\n" +

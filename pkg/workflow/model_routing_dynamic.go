@@ -71,7 +71,7 @@ func (c *Compiler) applyDynamicModelRouting(ctx *workflowBuildContext) {
 		return
 	}
 	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, selector: data.Model}
-	if reason := defaultModelRoutingValidationFailure(c, data); reason != "" {
+	if reason := modelRoutingValidationFailure(c, data, nil); reason != "" {
 		data.EngineConfig.ModelRouting = nil
 		modelRoutingDefaultLog.Printf("Dynamic model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
