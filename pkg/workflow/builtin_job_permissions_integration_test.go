@@ -213,5 +213,20 @@ Conclusion permissions integration fixture
 
 	perms, ok := conclusion["permissions"].(map[string]any)
 	require.True(t, ok, "expected conclusion permissions to be a map")
+	parts := strings.SplitN(string(lockBytes), "\n  conclusion:\n", 2)
+	require.Len(t, parts, 2)
+	var conclusionLines []string
+	for line := range strings.SplitSeq(parts[1], "\n") {
+		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") {
+			break
+		}
+		conclusionLines = append(conclusionLines, line)
+	}
+	conclusionYAML := strings.Join(conclusionLines, "\n")
+	if perms["issues"] == "write" {
+		assert.Contains(t, conclusionYAML, "issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.")
+	} else {
+		assert.NotContains(t, conclusionYAML, "issues: write # Enabled by issue reporting")
+	}
 	return perms
 }
