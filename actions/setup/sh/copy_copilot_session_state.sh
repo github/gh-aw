@@ -11,6 +11,11 @@ set +o histexpand
 #   <session-state-dir>/<session-uuid>/plan.md
 #   <session-state-dir>/<session-uuid>/checkpoints/
 #   <session-state-dir>/<session-uuid>/files/
+#
+# Both the source and destination trees are writable by the agent, while this
+# script runs on the host with write access to trusted action files. Never
+# follow symlinks: reject symlinked path components and destination entries,
+# and publish each copy by renaming a freshly created staging file.
 
 set -euo pipefail
 
@@ -31,8 +36,109 @@ has_redactable_files() {
     if is_redactable_file "$file"; then
       return 0
     fi
-  done < <(find "$1" -type f -print0)
+  done < <(find -P "$1" -type f -print0)
   return 1
+}
+
+path_has_symlink_component() {
+  local path="$1"
+  case "$path" in
+    /*) ;;
+    *) path="$PWD/$path" ;;
+  esac
+  while [ "$path" != "/" ] && [[ "$path" == */ ]]; do
+    path="${path%/}"
+  done
+  while [ "$path" != "/" ]; do
+    if [ -L "$path" ]; then return 0; fi
+    path="$(dirname "$path")"
+  done
+  return 1
+}
+
+# Creates each missing component with plain mkdir so that a symlinked or
+# non-directory component fails closed instead of redirecting the copy.
+ensure_directory_path_without_symlinks() {
+  local path="$1"
+  local current_path
+  local component
+  local -a components
+
+  if [[ "$path" = /* ]]; then
+    current_path="/"
+  else
+    current_path="$(pwd -P)"
+  fi
+
+  IFS='/' read -r -d '' -a components < <(printf '%s\0' "$path")
+  for component in "${components[@]}"; do
+    case "$component" in
+      ""|.) continue ;;
+      ..)
+        echo "::error::Refusing to use a path with a parent directory component: $path"
+        return 1
+        ;;
+    esac
+
+    if [[ "$current_path" = "/" ]]; then
+      current_path="/$component"
+    else
+      current_path="$current_path/$component"
+    fi
+    if [[ -L "$current_path" ]]; then
+      echo "::error::Refusing to use a path with a symlinked component: $current_path"
+      return 1
+    fi
+    if [[ -e "$current_path" ]]; then
+      if [[ ! -d "$current_path" ]]; then
+        echo "::error::Session state path component is not a directory: $current_path"
+        return 1
+      fi
+    else
+      if ! mkdir -- "$current_path"; then
+        echo "::error::Failed to create session state path component: $current_path"
+        return 1
+      fi
+      if [[ -L "$current_path" || ! -d "$current_path" ]]; then
+        echo "::error::Session state path component is not a real directory: $current_path"
+        return 1
+      fi
+    fi
+  done
+}
+
+STAGED_FILE=""
+cleanup_staged_file() {
+  if [ -n "$STAGED_FILE" ]; then
+    rm -f -- "$STAGED_FILE"
+  fi
+}
+trap cleanup_staged_file EXIT
+
+copy_session_file() {
+  local source_file="$1"
+  local destination_dir="$2"
+  local destination_file="$destination_dir/${source_file##*/}"
+
+  if [ -L "$source_file" ] || [ ! -f "$source_file" ]; then
+    echo "::warning::Skipping non-regular session state file: $source_file"
+    return 0
+  fi
+  if ! ensure_directory_path_without_symlinks "$destination_dir"; then
+    return 1
+  fi
+  if [ -L "$destination_file" ] || { [ -e "$destination_file" ] && [ ! -f "$destination_file" ]; }; then
+    echo "::error::Refusing to replace a symlinked or non-regular session state destination: $destination_file"
+    return 1
+  fi
+  STAGED_FILE="$(mktemp "$destination_dir/.gh-aw-session-state.XXXXXX")"
+  cp -- "$source_file" "$STAGED_FILE"
+  if [ -L "$destination_file" ] || [ -d "$destination_file" ]; then
+    echo "::error::Refusing to replace a symlinked or non-regular session state destination: $destination_file"
+    return 1
+  fi
+  mv -f -- "$STAGED_FILE" "$destination_file"
+  STAGED_FILE=""
 }
 
 SESSION_ID=""
@@ -44,11 +150,17 @@ SOURCE_DIR=""
 if [ -n "$SESSION_ID" ]; then
   COPILOT_HOME="${COPILOT_HOME:-$HOME/.copilot}"
   for candidate in "$SESSION_STATE_DIR" "$COPILOT_HOME/session-state"; do
+    if path_has_symlink_component "$candidate/$SESSION_ID"; then
+      echo "::warning::Skipping symlinked Copilot session state path: $candidate/$SESSION_ID"
+      continue
+    fi
     if [ -d "$candidate/$SESSION_ID" ] && has_redactable_files "$candidate/$SESSION_ID"; then
       SOURCE_DIR="$candidate"
       break
     fi
   done
+elif path_has_symlink_component "$SESSION_STATE_DIR"; then
+  echo "::warning::Skipping symlinked Copilot session state path: $SESSION_STATE_DIR"
 elif [ -d "$SESSION_STATE_DIR" ] && has_redactable_files "$SESSION_STATE_DIR"; then
   SOURCE_DIR="$SESSION_STATE_DIR"
 fi
@@ -59,7 +171,10 @@ if [ -z "$SOURCE_DIR" ]; then
 fi
 
 echo "Copying Copilot session state from $SOURCE_DIR to $LOGS_DIR"
-mkdir -p "$LOGS_DIR"
+if ! ensure_directory_path_without_symlinks "$LOGS_DIR"; then
+  echo "::error::Copilot session state logs directory is not a real directory: $LOGS_DIR"
+  exit 1
+fi
 if [ -n "$SESSION_ID" ]; then
   files_dir="$SOURCE_DIR/$SESSION_ID"
 else
@@ -70,8 +185,14 @@ while IFS= read -r -d '' file; do
     continue
   fi
   relative_path="${file#"$SOURCE_DIR"/}"
-  destination_dir="$LOGS_DIR/$(dirname "$relative_path")"
-  mkdir -p "$destination_dir"
-  cp -- "$file" "$destination_dir/"
-done < <(find "$files_dir" -type f -print0)
+  if [[ "$relative_path" == */* ]]; then
+    destination_dir="$LOGS_DIR/${relative_path%/*}"
+  else
+    destination_dir="$LOGS_DIR"
+  fi
+  if ! copy_session_file "$file" "$destination_dir"; then
+    echo "::error::Aborting Copilot session state copy"
+    exit 1
+  fi
+done < <(find -P "$files_dir" -type f -print0)
 echo "Session state directory copied successfully"
