@@ -19,7 +19,7 @@ sidebar:
 
 ## Abstract
 
-This specification defines automatic model selection in GitHub Agentic Workflows (`gh-aw`), covering both routed selection (`model: router`, `router/*`, `engine.model-routing`, and implicit default routing) and non-routed tier-fallback selection (`POST /select-model`) across main agents, threat detection, and sub-agents. It is organized around the shared built-in engine capability table (`pkg/workflow/data/model_routing_engines.json`, synced to `actions/setup/js/model_routing_engines.json` at build time), with concise engine-specific rules where runtime harnesses differ.
+This specification defines automatic model selection in GitHub Agentic Workflows (`gh-aw`), covering both routed selection (`model: router`, `router/*`, `engine.model-routing`, and implicit default routing) and non-routed tier-fallback selection (`POST /select-model`) across main agents, threat detection, and sub-agents. Engine definitions declare the static capabilities shared by the compiler and setup action. Engine-specific rules apply where runtime harnesses differ.
 
 Model identifier grammar, URL-style parameter encoding, alias map format, merge precedence, and explicit alias resolution remain in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/). Unified session projection of `model.resolution`, `model.config`, and `firewall.model_routing` events is defined in the [Unified Agent Session Specification](/gh-aw/specs/unified-agent-session-specification/).
 
@@ -57,7 +57,7 @@ When a workflow omits a concrete model or selects `router` or `auto`, `gh-aw` an
 
 This specification covers:
 
-- The shared built-in engine capability table (`model_routing_engines.json`) and workflow/runtime narrowing rules
+- Static engine capabilities declared in frontmatter and workflow/runtime narrowing rules
 - Precedence between concrete pins, authored `models[""]`, shadowed `models.auto`, routed selection, and non-routed `POST /select-model` selection
 - Routed main-agent selection (`router`, `router/*`, implicit routing, `model-routing: false`, `model-routing.allowed-models`, AWF version gates, and compiled `apiProxy.routing` constraints)
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
@@ -89,7 +89,7 @@ A conforming `gh-aw` implementation MUST satisfy all normative requirements in S
 
 **Non-Routed Tier-Fallback Selection**: Read-only selection via AWF's `POST /select-model` endpoint (AWF v0.29.22+) that applies the same admission, endpoint, and effort constraints as router fallback without invoking the router classifier.
 
-**Engine Capability Table**: The single JSON data file (`pkg/workflow/data/model_routing_engines.json`, copied to `actions/setup/js/model_routing_engines.json` at build time) declaring static automatic-selection capabilities per built-in engine.
+**Engine Capability Table**: The JSON generated from bundled and repository-maintained engine definitions and packaged with both the compiler and the setup action.
 
 **Selector Effort Vocabulary**: The seven AWF reasoning effort values (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), distinct from the compile-time alias `?effort=` validation values (`low`, `medium`, `high`) defined in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/#61-effort).
 
@@ -103,43 +103,35 @@ A conforming `gh-aw` implementation MUST satisfy all normative requirements in S
 
 ## 4. Built-In Engine Capability Table
 
-Static per-engine automatic-selection capabilities MUST be maintained in one shared data file, `pkg/workflow/data/model_routing_engines.json`, and synced byte-identically to `actions/setup/js/model_routing_engines.json` at build time (`make sync-model-routing-engines` / `make build`). Both the compiler (`pkg/workflow/model_routing_endpoints.go`) and runtime harnesses (`actions/setup/js/awf_model_routing.cjs`) MUST read static defaults from this table rather than maintaining separate copies.
+Static per-engine automatic-selection capabilities MUST be maintained in `engine.options.model-selection` in the YAML frontmatter of the engine's bundled definition (`pkg/workflow/data/engines/`) or repository-maintained shared definition (`.github/workflows/shared/`). The existing `engine.options` map keeps imports compatible with older compilers. `make sync-model-routing-engines` reads the definitions listed in `scripts/generate_model_routing_engines/`, generates `pkg/workflow/data/model_routing_engines.json`, and copies it byte-identically to `actions/setup/js/model_routing_engines.json`. Do not edit the generated copies. Release packaging checks that both copies match the definitions before it builds the release binaries.
+
+The compiler and runtime harnesses MUST use the packaged capabilities keyed by engine ID. Workflow frontmatter cannot override those capabilities, and existing locks and imports do not need the metadata to keep their previous behavior.
 
 ### 4.1 Top-Level Vocabularies
 
 - `reasoning_efforts`: `["none", "minimal", "low", "medium", "high", "xhigh", "max"]`
 - `endpoints`: `["/v1/messages", "/responses", "/chat/completions"]`
 
-### 4.2 Per-Engine Fields and Built-In Entries
+### 4.2 Per-Engine Frontmatter
 
-Each entry under `engines.<id>` declares:
+The generator rejects unknown or duplicate values in `endpoints` and `supported-efforts`, and requires canonical effort names as keys in `effort-min-versions` and `effort-map`. Each `engine.options.model-selection` block declares:
 
 - `endpoints`: Ordered wire API paths the engine can drive.
-- `allow_endpoint_override`: Whether a **routed** runtime harness may reconcile AWF's reported endpoint with a verified engine-compatible endpoint advertised in `/reflect` `routing_models` (when `candidate_metadata_complete: true`). This flag does not relax non-routed `POST /select-model` validation, which always requires the returned endpoint to be in the requested `endpoints`.
-- `candidate_models` (optional): Model-family glob patterns restricting eligible models.
-- `supported_efforts`: Subset of `reasoning_efforts` accepted by the engine.
-- `effort_min_versions` (optional): Map of effort name to minimum engine version required to accept that effort.
-- `effort_map` (optional): Map of canonical selector effort names to engine-native spellings.
-- `selector_providers` (optional): Providers for which the engine may use the non-routed selector.
+- `allow-endpoint-override`: Whether a **routed** runtime harness may reconcile AWF's reported endpoint with a verified engine-compatible endpoint advertised in `/reflect` `routing_models` (when `candidate_metadata_complete: true`). This flag does not relax non-routed `POST /select-model` validation, which always requires the returned endpoint to be in the requested `endpoints`.
+- `candidate-models` (optional): Model-family glob patterns restricting eligible models.
+- `supported-efforts`: Subset of `reasoning_efforts` accepted by the engine. An empty list, as in Goose, allows only selections with no explicit effort.
+- `effort-min-versions` (optional): Map of effort name to minimum engine version required to accept that effort.
+- `effort-map` (optional): Map of canonical selector effort names to engine-native spellings.
+- `selector-providers` (optional): Providers for which the engine may use the non-routed selector. Selection MUST be restricted to the listed providers for declarative engines using this opt-in.
 
-| Engine | Endpoints | Allow Endpoint Override | Candidate Models | Supported Efforts | Selector Providers | Version Gates / Effort Map |
-|---|---|---|---|---|---|---|
-| `copilot` | `/responses`, `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
-| `claude` | `/v1/messages` | `true` | `claude-*` | `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
-| `codex` | `/responses` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | *(none)* |
-| `pi` | `/v1/messages`, `/responses`, `/chat/completions` | `true` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | *(none)* | `max` requires `>= 1.3.0`; `none` maps to `off` |
-| `crush` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `copilot` | *(none)* |
-| `goose` | `/chat/completions` | `false` | *(none)* | *(none)* | `copilot` | *(none)* |
-| `opencode` | `/chat/completions` | `false` | *(none)* | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `copilot` | *(none)* |
-
-Future engines opting into automatic selection (such as native Gemini launches) SHOULD add their static defaults to this table rather than introducing parallel engine switches. An engine's `selector_providers` declaration MUST restrict non-routed `POST /select-model` selection to the listed providers.
+The generated JSON uses underscores for multiword field names. Engines opting into automatic selection SHOULD declare static capabilities in their definitions rather than introducing parallel engine switches.
 
 ### 4.3 Workflow and Runtime Narrowing
 
 Inputs that depend on workflow configuration or launch state stay in code and MUST narrow (never widen beyond what the engine supports) the defaults from `model_routing_engines.json`:
 
 - **Copilot**: Copilot SDK on native `anthropic` narrows `endpoints` to `["/v1/messages"]`. A configured Copilot CLI wire API narrows `endpoints` to its single path (`messages` -> `/v1/messages`, `responses` -> `/responses`, `completions` -> `/chat/completions`).
-- **Pi**: A static `engine.config.model.api` narrows `endpoints` to its matching path (`anthropic-messages` -> `/v1/messages`, `openai-responses` -> `/responses`, `openai-completions` -> `/chat/completions`). When a workflow pins a Pi version below `effort_min_versions.max` (`1.3.0`) or uses an expression-valued version, `max` MUST be excluded from `supported_efforts`. Canonical `none` maps to `off` when applying to Pi, and `off` maps back to `none` in selector requests.
+- **Pi**: A static `engine.config.model.api` narrows `endpoints` to its matching path (`anthropic-messages` -> `/v1/messages`, `openai-responses` -> `/responses`, `openai-completions` -> `/chat/completions`). When a workflow pins a Pi version below `effort-min-versions.max` (`1.3.0`) or uses an expression-valued version, `max` MUST be excluded from `supported_efforts`. Canonical `none` maps to `off` when applying to Pi, and `off` maps back to `none` in selector requests.
 - **Claude and Codex**: Static table entries apply directly unless narrowed by a sub-agent or session effort rule in Section 9.
 
 ---
@@ -429,7 +421,7 @@ This table maps specification sections to their primary implementation files and
 
 | Spec Section | Description | Implementation File(s) |
 |---|---|---|
-| §4 Engine Capability Table | Static engine capabilities and build-time sync | `pkg/workflow/data/model_routing_engines.json`, `actions/setup/js/model_routing_engines.json` |
+| §4 Engine Capability Table | Static engine capabilities and build-time generation | `pkg/workflow/data/engines/`, `.github/workflows/shared/`, `scripts/generate_model_routing_engines/` |
 | §4.3, §6.2 Compiler Routing Constraints | Workflow narrowing, `apiProxy.routing.endpoints`, `supportedEfforts`, and AWF version gates | `pkg/workflow/model_routing_endpoints.go`, `pkg/workflow/model_routing.go` |
 | §6.1, §6.2 Aider | Explicit Copilot routing eligibility, Chat Completions binding, and fail-closed route validation | `pkg/workflow/model_routing.go`, `pkg/workflow/model_routing_targets.go`, `.github/workflows/shared/aider.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/aider_workflow_test.go`, `pkg/workflow/aider_provider_test.go` |
 | §5, §7, §8 Shared Selector Path | `parseAutomaticModelSelector`, `getAWFSelectorConstraints`, `selectModelFromAWF`, `selectSubagentModelFromAWF`, and answer validation | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/awf_model_routing.test.cjs` |
