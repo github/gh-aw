@@ -9,6 +9,51 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestParseScheduleIntervalDivisibility(t *testing.T) {
+	tests := []struct {
+		input    string
+		wantErr  string
+		wantRule string
+	}{
+		{input: "every 90 minutes", wantErr: "minute interval 90 is not supported", wantRule: "divide 60 evenly (5, 10, 15, 20, 30, 60)"},
+		{input: "every 45m", wantErr: "minute interval 45 is not supported"},
+		{input: "every 120m", wantErr: "minute interval 120 is not supported"},
+		{input: "every 36 hours", wantErr: "hour interval 36 is not supported", wantRule: "divide 24 evenly (1, 2, 3, 4, 6, 8, 12, 24)"},
+		{input: "every 5 hours", wantErr: "hour interval 5 is not supported"},
+		{input: "every 7h on weekdays", wantErr: "hour interval 7 is not supported"},
+		{input: "every 5 minutes"},
+		{input: "every 10m"},
+		{input: "every 15m"},
+		{input: "every 20m"},
+		{input: "every 30m"},
+		{input: "every 60m"},
+		{input: "every 1h"},
+		{input: "every 2h"},
+		{input: "every 3h"},
+		{input: "every 4h"},
+		{input: "every 6h"},
+		{input: "every 8h"},
+		{input: "every 12h"},
+		{input: "every 24h"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			cron, _, err := ParseSchedule(tt.input)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				if tt.wantRule != "" {
+					assert.ErrorContains(t, err, tt.wantRule)
+				}
+				assert.Empty(t, cron)
+				return
+			}
+			require.NoError(t, err)
+			assert.NotEmpty(t, cron)
+		})
+	}
+}
+
 func TestParseSchedule(t *testing.T) {
 	tests := []struct {
 		name           string
