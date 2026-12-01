@@ -49,6 +49,32 @@ func TestCompileMCPServerNames(t *testing.T) {
 	}
 }
 
+func TestCompileMCPServerNamesFromBodyIncludes(t *testing.T) {
+	for _, directive := range []string{"@include", "@import"} {
+		for _, section := range []string{"mcp-servers", "tools"} {
+			for _, name := range []string{"__proto__", "prototype-tools"} {
+				t.Run(directive+"/"+section+"/"+name, func(t *testing.T) {
+					dir := t.TempDir()
+					shared := "---\n" + section + ":\n  " + name + ":\n    url: https://example.com/mcp\n---\n"
+					require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(shared), 0644))
+					workflowPath := filepath.Join(dir, "workflow.md")
+					content := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\n" + directive + " shared.md\n"
+					require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0644))
+
+					err := NewCompiler(WithNoEmit(true)).CompileWorkflow(workflowPath)
+					if name != "__proto__" {
+						require.NoError(t, err)
+						return
+					}
+					require.ErrorContains(t, err, "mcp-servers."+name)
+					require.ErrorContains(t, err, "reserved JavaScript property name")
+					require.ErrorContains(t, err, "Rename the MCP server")
+				})
+			}
+		}
+	}
+}
+
 func TestMCPDebugLoggingOnDemand(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {

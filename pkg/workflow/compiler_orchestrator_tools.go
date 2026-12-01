@@ -236,14 +236,14 @@ func (c *Compiler) resolveToolsConfiguration(
 	if err != nil {
 		return nil, err
 	}
-	if err := validateMCPServerNames(resolvedMCPServers); err != nil {
-		return nil, err
-	}
 	orchestratorToolsLog.Printf("Merging tools and MCP servers")
 	tools, err := c.mergeToolsAndMCPServers(topTools, resolvedMCPServers, allIncludedTools)
 	if err != nil {
 		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge tools: %w", err)
+	}
+	if err := validateMCPServerNames(tools); err != nil {
+		return nil, err
 	}
 	githubToolExplicit := hasExplicitGitHubTool(tools, topTools)
 	toolsTimeout, toolsStartupTimeout, err := c.extractToolTimeouts(tools)
