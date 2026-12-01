@@ -107,12 +107,16 @@ function clusterId(alert) {
 
 /**
  * Cluster ID of stored Work: new Work carries `cluster_id`; legacy Work carries the Base64 JSON
- * group as `cluster_key`. Returns "" when neither is well formed.
+ * group as `cluster_key`. Returns "" unless exactly one well-formed identifier is present.
  * @param {any} payload
  */
 function storedClusterId(payload) {
-  if (typeof payload?.cluster_id === "string") return CLUSTER_ID_PATTERN.test(payload.cluster_id) ? payload.cluster_id : "";
-  if (typeof payload?.cluster_key !== "string") return "";
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "";
+  const hasClusterId = Object.prototype.hasOwnProperty.call(payload, "cluster_id");
+  const hasClusterKey = Object.prototype.hasOwnProperty.call(payload, "cluster_key");
+  if (hasClusterId === hasClusterKey) return "";
+  if (hasClusterId) return typeof payload.cluster_id === "string" && CLUSTER_ID_PATTERN.test(payload.cluster_id) ? payload.cluster_id : "";
+  if (typeof payload.cluster_key !== "string") return "";
   /** @type {unknown} */
   let group;
   try {
