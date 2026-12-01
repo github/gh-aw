@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.3.0\
+**Version**: 1.4.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -447,6 +447,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.4.0 (Draft)
+
+- **Added**: Explicit task routing for the main declarative Crush agent on GitHub Copilot. The launcher binds the Chat Completions model and selected or omitted effort from `/reflect`, records routing provenance, and fails closed on an invalid route without calling the tier selector (§6.1, §6.2, §9.5). The existing non-routed selector requirements (`T-MAF-085` through `T-MAF-088`) are unchanged.
 
 ### Version 1.3.0 (Draft)
 
