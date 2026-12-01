@@ -43,8 +43,10 @@ func modelRoutingSubagentCostTotals(costs []ModelRoutingAgentCost) (int, float64
 }
 
 func TestModelRoutingSubagentCostsBuiltinDefinitions(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "downloaded", true: "legacy"}[legacy], func(t *testing.T) {
+			t.Parallel()
 			routing := analyzeModelRouting(modelRoutingGoldenVariantDir(t, "copilot-cli-builtin-subagents", legacy))
 			require.NotNil(t, routing)
 			rows := modelRoutingSubagentCostsByName(t, routing.SubagentCosts)
@@ -82,8 +84,10 @@ func TestModelRoutingSubagentCostsBuiltinDefinitions(t *testing.T) {
 }
 
 func TestModelRoutingSubagentCostsSDKServedModels(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "downloaded", true: "legacy"}[legacy], func(t *testing.T) {
+			t.Parallel()
 			routing := analyzeModelRouting(modelRoutingGoldenVariantDir(t, "copilot-sdk-claude-subagent-completions", legacy))
 			require.NotNil(t, routing)
 			rows := modelRoutingSubagentCostsByName(t, routing.SubagentCosts)
@@ -117,11 +121,13 @@ func assertLegacyNoSessionExploreRow(t *testing.T, row ModelRoutingAgentCost) {
 }
 
 func TestModelRoutingSubagentCostsGroupByDefinition(t *testing.T) {
+	t.Parallel()
 	// The downloaded variant's unified lifecycle events lack a top-level agentId;
 	// the native agent-session.jsonl toolCallId bridge reconciles each instance,
 	// so both variants count every sub-agent once and recover its effort.
 	for _, legacy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "downloaded", true: "legacy"}[legacy], func(t *testing.T) {
+			t.Parallel()
 			routing := analyzeModelRouting(modelRoutingGoldenVariantDir(t, "legacy-no-session-routing", legacy))
 			require.NotNil(t, routing)
 			rows := modelRoutingSubagentCostsByName(t, routing.SubagentCosts)
@@ -139,6 +145,7 @@ func TestModelRoutingSubagentCostsGroupByDefinition(t *testing.T) {
 }
 
 func TestModelRoutingLogsSubagentCostsGroupByDefinition(t *testing.T) {
+	t.Parallel()
 	runs := make([]ProcessedRun, 0, 2)
 	for _, caseName := range []string{"legacy-no-session-routing", "copilot-cli-builtin-subagents"} {
 		runDir := modelRoutingGoldenVariantDir(t, caseName, false)
@@ -165,6 +172,7 @@ func TestModelRoutingLogsSubagentCostsGroupByDefinition(t *testing.T) {
 }
 
 func TestModelRoutingSubagentCostsWithoutSessionSubagentEvents(t *testing.T) {
+	t.Parallel()
 	t.Run("fixtures without subagent events are unchanged", func(t *testing.T) {
 		for _, caseName := range []string{
 			"claude-awf-selected-messages", "claude-awf-steering-notices",
@@ -258,6 +266,7 @@ func modelIdentityResolverForDeclarations(t *testing.T, declarations string) *mo
 }
 
 func TestModelIdentityResolverConcreteDeclarations(t *testing.T) {
+	t.Parallel()
 	const staticHaiku = `{"name":"file-summarizer","model":"claude-haiku-4.5","patterns":["github-copilot/claude-haiku-4.5"]}`
 	// An experiment declaration records the selected variant as its model and
 	// the patterns of every variant.
@@ -328,6 +337,7 @@ func subagentRequestRowsByName(t *testing.T, rows []SubagentModelRequest) map[st
 }
 
 func TestSubagentRequestRowsKeepDatedServedModels(t *testing.T) {
+	t.Parallel()
 	// No AWF token usage: the dated id recorded with requests is the only
 	// served evidence, and the zero-request dated key is not promoted.
 	content := subagentSessionHeader +
@@ -345,6 +355,7 @@ func TestSubagentRequestRowsKeepDatedServedModels(t *testing.T) {
 }
 
 func TestSubagentAttributionResolvesInstancesBeforeMergingDefinitions(t *testing.T) {
+	t.Parallel()
 	t.Run("failed and served instances", func(t *testing.T) {
 		content := subagentSessionHeader +
 			subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"copilot","sessionId":"usage"}}`) +
