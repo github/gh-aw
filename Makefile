@@ -334,7 +334,7 @@ test-js: build-js test-workflow-tool-contracts
 .PHONY: test-impacted-js
 test-impacted-js: build-js test-workflow-tool-contracts
 	@set -e; \
-	BASE_COMMIT=$$(bash scripts/resolve-base-commit.sh --base-ref $(BASE_REF)); \
+	BASE_COMMIT=$$(bash scripts/resolve-base-commit.sh --base-ref $(BASE_REF)) || true; \
 	if [ -z "$$BASE_COMMIT" ]; then \
 		echo "Set BASE_REF explicitly, for example: make test-impacted-js BASE_REF=origin/main"; \
 		exit 1; \

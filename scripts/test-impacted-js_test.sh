@@ -107,6 +107,13 @@ test ! -s "$NPM_LOG"
 grep -Fq "skipping impacted JS tests" "$TMP_ROOT/output"
 
 reset_fixture
+if make -s -f "$ROOT/Makefile" -o build-js -o test-workflow-tool-contracts test-impacted-js BASE_REF=missing > "$TMP_ROOT/output" 2> "$TMP_ROOT/error"; then
+    echo "An unresolved base must fail the target" >&2
+    exit 1
+fi
+grep -Fq "Set BASE_REF explicitly" "$TMP_ROOT/output"
+
+reset_fixture
 rm eslint-factory/example.js
 run_target
 assert_log_contains "cwd=$TMP_ROOT/repo/eslint-factory"
