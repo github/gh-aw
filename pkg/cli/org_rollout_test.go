@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/creack/pty"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,6 +89,71 @@ func TestOrgRolloutWorkerArguments(t *testing.T) {
 	args := orgRolloutWorkerArgs(upgrade)
 	assert.Contains(t, args, "--disable-codemod=one,two")
 	assert.Contains(t, args, "--skip-extension-upgrade")
+}
+
+func TestOrgRolloutUsesCommandStreams(t *testing.T) {
+	input := strings.NewReader("")
+	output := &strings.Builder{}
+	cmd := NewUpdateCommand(func(string) error { return nil })
+	cmd.SetIn(input)
+	cmd.SetOut(output)
+	require.NoError(t, cmd.ParseFlags([]string{"--org=acme"}))
+	cmd.SetContext(context.Background())
+
+	_, err := configureOrgRollout(cmd, "acme", "", false, false)
+	require.NoError(t, err)
+	opts := orgRolloutFromContext(cmd.Context())
+	require.NotNil(t, opts)
+	assert.Same(t, input, opts.input)
+	assert.Same(t, output, opts.output)
+}
+
+func TestOrgRolloutInteractiveCommandStreams(t *testing.T) {
+	master, terminal, err := pty.Open()
+	if err != nil {
+		t.Skipf("PTY unavailable: %v", err)
+	}
+	defer master.Close()
+	defer terminal.Close()
+	originalCI := isRunningInCIFn
+	t.Cleanup(func() { isRunningInCIFn = originalCI })
+
+	for _, newCommand := range []func(func(string) error) *cobra.Command{NewUpdateCommand, NewUpgradeCommand} {
+		for _, test := range []struct {
+			name      string
+			input     io.Reader
+			output    io.Writer
+			ci        bool
+			wantError bool
+		}{
+			{name: "terminal streams", input: terminal, output: terminal},
+			{name: "redirected input", input: strings.NewReader(""), output: terminal, wantError: true},
+			{name: "redirected output", input: terminal, output: io.Discard, wantError: true},
+			{name: "CI", input: terminal, output: terminal, ci: true, wantError: true},
+		} {
+			cmd := newCommand(func(string) error { return nil })
+			t.Run(cmd.Name()+"/"+test.name, func(t *testing.T) {
+				isRunningInCIFn = func() bool { return test.ci }
+				root := &cobra.Command{Use: "gh-aw"}
+				root.SetIn(test.input)
+				root.SetOut(test.output)
+				root.AddCommand(cmd)
+				cmd.SetContext(context.Background())
+				require.NoError(t, cmd.ParseFlags([]string{"--org=acme", "--interactive"}))
+
+				_, err := configureOrgRollout(cmd, "acme", "", false, false)
+				if test.wantError {
+					require.ErrorContains(t, err, "command input and output streams")
+					return
+				}
+				require.NoError(t, err)
+				opts := orgRolloutFromContext(cmd.Context())
+				require.NotNil(t, opts)
+				assert.Same(t, test.input, opts.input)
+				assert.Same(t, test.output, opts.output)
+			})
+		}
+	}
 }
 
 func stubRolloutBudget(t *testing.T, check func(context.Context, string, bool) error) {

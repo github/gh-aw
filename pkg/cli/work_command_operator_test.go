@@ -60,7 +60,7 @@ func TestWorkOperatorForestDetailsAndRedaction(t *testing.T) {
 		if row.Kind == "claim" {
 			require.Contains(t, inspection.Details, row.ID)
 			require.Contains(t, inspection.Details, "DISPATCH "+workQueueText(row.DispatchID))
-			require.Contains(t, inspection.Details, "State: reserved")
+			require.Contains(t, inspection.Details, "State: "+workQueueText("reserved"))
 			require.Contains(t, inspection.Details, "Run: none")
 		}
 	}
@@ -124,6 +124,26 @@ func TestWorkOperatorForestOrdersCurrentClaimBeforeHistory(t *testing.T) {
 	require.Equal(t, "operator", rows[3].CancellationReason)
 	require.Equal(t, "closed", rows[3].DispatchState)
 	require.Contains(t, rows[3].Text, "[cancelled history]")
+}
+
+func TestWorkOperatorDetailsEscapeStateValues(t *testing.T) {
+	log, ids := workOperatorFixture(t, true)
+	state := log.state()
+	work := state.Works[ids[0]]
+	claim := state.Claims[work.ClaimID]
+	dispatch := state.Dispatches[claim.DispatchID]
+	work.State = "\x1b[31mwork\nstate"
+	claim.State = "\x1b[32mclaim\nstate"
+	dispatch.State = "\x1b[33mdispatch\nstate"
+
+	inspection, err := workQueueInspect(state, "work-queue", workQueueRow{Kind: "work", ID: work.WorkID, WorkID: work.WorkID})
+	require.NoError(t, err)
+	require.NotContains(t, inspection.Details, "\x1b")
+	require.Contains(t, inspection.Details, workQueueText(work.State))
+	require.Contains(t, inspection.Details, workQueueText(inspection.Work.Reason))
+	require.Contains(t, inspection.Details, workQueueText(claim.State))
+	require.Contains(t, inspection.Details, workQueueText(dispatch.State))
+	require.Contains(t, inspection.Details, workQueueText(inspection.Dispatch.Claims[0].State))
 }
 
 func TestWorkOperatorStateBoundsEmptyAndPagination(t *testing.T) {

@@ -664,10 +664,15 @@ describe("AWF POST /select-model tier selector core", () => {
         allowEndpointOverride: false,
         selectorProviders: ["copilot"],
       });
+      expect(getAWFModelRoutingPolicy("opencode")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        selectorProviders: ["copilot"],
+      });
 
       const unusedFetch = vi.fn();
       for (const [label, opts] of [
-        ["non-opted-in engine", { engine: "opencode", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
+        ["non-opted-in engine", { engine: "goose", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
         ["unknown engine", { engine: "custom-engine", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
         ["non-opted-in provider openai", { engine: "aider", configuredModel: "openai/auto", provider: "openai", reflectData, env }],
         ["non-opted-in provider anthropic", { engine: "aider", configuredModel: "anthropic/auto", provider: "anthropic", reflectData, env }],
@@ -839,6 +844,14 @@ describe("AWF POST /select-model tier selector core", () => {
       });
       expect(unsupported).toEqual({ status: "unsupported_provider", provider: "copilot" });
       expect(fs.existsSync(recordPath)).toBe(false);
+
+      // DeepSeek Harness opts into Copilot with all three llm-pi-ai endpoints and excludes "none" effort.
+      expect(getAWFModelRoutingPolicy("deepseek-harness")).toMatchObject({
+        endpoints: ["/v1/messages", "/responses", "/chat/completions"],
+        allowEndpointOverride: false,
+        supportedEfforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
+        selectorProviders: ["copilot"],
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

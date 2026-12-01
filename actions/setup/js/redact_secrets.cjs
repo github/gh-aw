@@ -424,7 +424,7 @@ function isValidJSONArtifact(content) {
  * @param {string} content
  * @param {string[]} secretValues
  * @param {string[]} maskedValues
- * @param {{decodedText?: boolean, diagnosticPatterns?: boolean, includeBuiltIn?: boolean, replacement?: string, patternMatches?: Array<{start: number, end: number, value: string, replacement: string}>}} [options]
+ * @param {{decodedText?: boolean, diagnosticPatterns?: boolean, includeBuiltIn?: boolean, preferMaskedValues?: boolean, replacement?: string, patternMatches?: Array<{start: number, end: number, value: string, replacement: string}>}} [options]
  * @returns {{content: string, redactionCount: number}}
  */
 function redactArtifactContent(content, secretValues, maskedValues, options = {}) {
@@ -433,6 +433,7 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
     for (const value of [...configured]) configured.add(JSON.stringify(value).slice(1, -1));
   }
   const masks = options.decodedText ? [...maskedValues, ...maskedValues.map(value => JSON.stringify(value).slice(1, -1))] : maskedValues;
+  const maskSet = new Set(masks);
   /** @type {Map<string, string>} */
   const builtInValues = new Map();
   // Discovery only: include escaped built-in credentials without rewriting the
@@ -447,12 +448,12 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
     }
   }
   const values = [...new Set([...configured, ...builtInValues.keys(), ...masks])].sort((a, b) => b.length - a.length);
-  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "***REDACTED***", new Set(masks), options.replacement ?? "***") : [])];
+  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "***REDACTED***", maskSet, options.replacement ?? "***") : [])];
   let redactionCount = 0;
   const replacement = value => {
     redactionCount++;
     const name = builtInValues.get(value);
-    return options.replacement ?? (name || configured.has(value) ? "***REDACTED***" : "***");
+    return options.replacement ?? (!(options.preferMaskedValues && maskSet.has(value)) && (name || configured.has(value)) ? "***REDACTED***" : "***");
   };
   // Protocol callbacks already receive decoded strings, not serialized artifacts.
   const redacted = options.decodedText
@@ -561,7 +562,7 @@ function stageAWFResolvedConfig(sourcePath, secretValues, maskedValues) {
     const safeConfig = redactSensitiveConfig(parsed);
     const serialized = JSON.stringify(safeConfig, null, 2);
     const redactionValues = [...new Set([...maskedValues, ...secretValues])];
-    const redacted = redactArtifactContent(serialized, redactionValues, redactionValues).content;
+    const redacted = redactArtifactContent(serialized, [], redactionValues, { preferMaskedValues: true }).content;
     const temporary = fs.mkdtempSync("/tmp/gh-aw/.awf-resolved-config-");
     try {
       const temporaryFile = path.join(temporary, "awf-resolved-config.json");

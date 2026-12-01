@@ -2168,6 +2168,8 @@ Custom secret: my-secret-123456789012`;
             const root = { isDirectory: () => true, uid: 0, mode: 0o40711 };
             const directory = { isDirectory: () => true, uid: process.getuid(), mode: 0o40700 };
             const secret = 'quoted"slash\\line\nnext';
+            const knownToken = `ghs_${"a".repeat(36)}`;
+            const unknownToken = `ghs_${"b".repeat(36)}`;
             const lstat = vi.spyOn(fs, "lstatSync").mockImplementation(file => {
               if (file === "/run/awf-config-audit") return root;
               if (file === path.dirname(sourcePath)) return directory;
@@ -2176,7 +2178,7 @@ Custom secret: my-secret-123456789012`;
             });
             const open = vi.spyOn(fs, "openSync").mockReturnValue(9);
             const fstat = vi.spyOn(fs, "fstatSync").mockReturnValue(source);
-            const read = vi.spyOn(fs, "readFileSync").mockReturnValue(JSON.stringify({ command: secret }));
+            const read = vi.spyOn(fs, "readFileSync").mockReturnValue(JSON.stringify({ command: secret, known: knownToken, unknown: unknownToken }));
             const close = vi.spyOn(fs, "closeSync").mockImplementation(() => {});
             const mkdtemp = vi.spyOn(fs, "mkdtempSync").mockReturnValue("/tmp/gh-aw/.awf-resolved-config-test");
             let stagedContent;
@@ -2186,9 +2188,8 @@ Custom secret: my-secret-123456789012`;
             const rename = vi.spyOn(fs, "renameSync").mockImplementation(() => {});
             const remove = vi.spyOn(fs, "rmSync").mockImplementation(() => {});
             try {
-              expect(stageAWFResolvedConfig(sourcePath, [secret], [])).toBe(true);
-              expect(JSON.parse(stagedContent).command).not.toContain(secret);
-              expect(JSON.parse(stagedContent).command).toBe("***");
+              expect(stageAWFResolvedConfig(sourcePath, [secret, knownToken], [])).toBe(true);
+              expect(JSON.parse(stagedContent)).toEqual({ command: "***", known: "***", unknown: "***REDACTED***" });
             } finally {
               for (const spy of [lstat, open, fstat, read, close, mkdtemp, write, rename, remove]) spy.mockRestore();
             }
