@@ -121,9 +121,6 @@ func TestRunSyftOnImage_SBOMPersistence(t *testing.T) {
 }
 
 func TestRunSyftOnImage_SafeFilename(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Fake Docker executable uses a POSIX shell")
-	}
 	prependFakeDockerToPath(t, `{"artifacts":[]}`)
 	sbomDir := t.TempDir()
 	imageRef := "gcr.io/distroless/static:latest@sha256:" + strings.Repeat("a", 64)
@@ -137,7 +134,7 @@ func TestRunSyftOnImage_SafeFilename(t *testing.T) {
 
 func TestRunSyftOnLockFiles_CollidingImageNames(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Fake Docker executable uses a POSIX shell")
+		t.Skip("os.TempDir does not use TMPDIR on Windows")
 	}
 	for _, strict := range []bool{true, false} {
 		t.Run(fmt.Sprintf("strict-%t", strict), func(t *testing.T) {
@@ -267,7 +264,7 @@ func TestRunSyftOnImage_AcceptsValidImageRef(t *testing.T) {
 
 func TestRunSyftOnLockFiles_PrivateOutputs(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Fake Docker executable uses a POSIX shell")
+		t.Skip("POSIX permissions and symlink behavior are not portable to Windows")
 	}
 	for _, precreation := range []string{"directory", "symlink"} {
 		t.Run(precreation, func(t *testing.T) {
@@ -316,7 +313,7 @@ func TestRunSyftOnLockFiles_PrivateOutputs(t *testing.T) {
 
 func TestRunSyftOnImage_RefusesPreexistingOutput(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Fake Docker executable uses a POSIX shell")
+		t.Skip("creating symlinks requires additional Windows privileges")
 	}
 	prependFakeDockerToPath(t, `{"artifacts":[]}`)
 	for _, precreation := range []string{"file", "symlink"} {
@@ -340,12 +337,12 @@ func TestRunSyftOnImage_RefusesPreexistingOutput(t *testing.T) {
 
 func TestRunSyftOnLockFiles_CleansFailedScanDirectory(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Fake Docker executable uses a POSIX shell")
+		t.Skip("os.TempDir does not use TMPDIR on Windows")
 	}
 	tmpDir := t.TempDir()
 	t.Setenv("TMPDIR", tmpDir)
 	prependFakeDockerToPath(t, `{"artifacts":[]}`)
-	t.Setenv("TEST_DOCKER_EXIT_CODE", "1")
+	t.Setenv("GH_AW_TEST_SCANNER_DOCKER_EXIT", "1")
 	lockFile := filepath.Join(t.TempDir(), "test.lock.yml")
 	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
 	for _, strict := range []bool{true, false} {
