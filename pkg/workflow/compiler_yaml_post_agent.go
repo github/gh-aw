@@ -7,7 +7,18 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-const conditionalOTLPMetricsArtifactPath = "${{ env.GH_AW_OTEL_METRICS == 'true' && '/tmp/gh-aw/otel-metrics.jsonl' || '' }}"
+var (
+	conditionalOTLPMetricsArtifactPath        = buildConditionalOTLPMetricsArtifactPath(false)
+	conditionalArcDindOTLPMetricsArtifactPath = buildConditionalOTLPMetricsArtifactPath(true)
+)
+
+func buildConditionalOTLPMetricsArtifactPath(arcDind bool) string {
+	metricsPath := "'" + constants.TmpGhAwDirSlash + constants.OtelMetricsJsonlFilename.String() + "'"
+	if arcDind {
+		metricsPath = fmt.Sprintf("format('{0}/gh-aw/%s', runner.temp)", constants.OtelMetricsJsonlFilename)
+	}
+	return "${{ env.GH_AW_OTEL_METRICS == 'true' && " + metricsPath + " || '' }}"
+}
 
 // collectArtifactPaths gathers all paths for the unified artifact upload.
 // It starts from the initial paths already accumulated by generateAgentRunSteps and appends

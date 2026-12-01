@@ -10,8 +10,6 @@ import (
 
 var arcDindLog = logger.New("workflow:arc_dind_artifacts")
 
-const conditionalArcDindOTLPMetricsArtifactPath = "${{ env.GH_AW_OTEL_METRICS == 'true' && format('{0}/gh-aw/otel-metrics.jsonl', runner.temp) || '' }}"
-
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to
 // use ${{ runner.temp }}/gh-aw/ instead, so all paths share a single root for the
 // artifact upload. This prevents upload-artifact from computing "/" as the common
