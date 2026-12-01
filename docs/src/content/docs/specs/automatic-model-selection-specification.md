@@ -153,6 +153,8 @@ Precedence is evaluated per role against that role's effective model (for exampl
 
 ### 5.2 Non-Routed Selector Compatibility Gate
 
+On a non-routed Claude main launch with selector-capable AWF and the model catalogue enabled, an omitted model MUST resolve an authored `models[""]` before using any built-in default, without calling `POST /select-model`. An actual override, such as a concrete `--model`, still wins. For example, with `engine.model-provider: github`, `models: { "": [copilot/claude-haiku-4.5] }` launches Claude with `claude-haiku-4.5` if no model is configured. This does not change the detector or eval defaults.
+
 Non-routed `POST /select-model` selection applies only when all required runtime capabilities are present. Implementations MUST keep the engine's compatibility path when any of the following holds:
 
 - AWF sandboxing is disabled (`sandbox.agent: false` or `AWF_REFLECT_ENABLED` is not `1`);

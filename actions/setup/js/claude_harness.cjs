@@ -421,9 +421,11 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   if (env.GH_AW_MODEL_ROUTING !== "1") {
     const catalogDisabled = isModelCatalogDisabled(env);
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
+    const allowEmpty = !isDetectionPhase(env.GH_AW_PHASE);
+    let aliasMap;
     if (canUseAWFMainModelSelector(reflectData, env)) {
-      const aliasMap = loadModelAliasMap({ reflectData, env });
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
+      aliasMap = loadModelAliasMap({ reflectData, env });
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty });
       if (autoMatch) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
@@ -452,11 +454,12 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         }
       }
     }
-    if (!selectedViaTierSelector && childEnv.ANTHROPIC_MODEL) {
+    if (!selectedViaTierSelector && (effectiveModel || (allowEmpty && hasAuthoredDefaultAlias(aliasMap)))) {
       const resolution = await resolveEngineModel({
         engine: "claude",
         role: "main",
-        configuredModel: childEnv.ANTHROPIC_MODEL,
+        configuredModel: effectiveModel,
+        aliasMap,
         provider,
         reflectData,
         refetchReflectData: options.refetchReflectData,

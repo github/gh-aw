@@ -2425,6 +2425,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
   const nativeReflect = { ...legacyNativeReflect, model_selector: selectorReflect.model_selector };
   const nativeSelection = { status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "high", tier: "standard" };
   const workerDefinition = "---\nname: worker\nmodel: worker-model\n---\nWork on a task.\n";
+  const copilotAliasEnv = { GH_AW_LLM_PROVIDER: "github", GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/claude-haiku-4.5"] }) };
+  const copilotReflect = { ...selectorReflect, endpoints: [{ ...selectorReflect.endpoints[0], models: ["claude-sonnet-5", "claude-haiku-4.5"] }] };
 
   it.each([
     {
@@ -2482,9 +2484,25 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       launch: { model: "", effort: "", baseUrl: "" },
       extraEnv: { GH_AW_PHASE: "detection" },
     },
-  ])("native launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, stagedAgent, extraEnv }) => {
+    {
+      scenario: "uses the authored Copilot default without a selector call",
+      replies: [copilotReflect],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-4.5" },
+      extraEnv: copilotAliasEnv,
+    },
+    {
+      scenario: "keeps a concrete CLI model above the authored Copilot default",
+      replies: [copilotReflect],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "claude-sonnet-5", modelArg: "--model=claude-sonnet-5" },
+      extraEnv: copilotAliasEnv,
+      extraArgs: ["--model=claude-sonnet-5"],
+    },
+  ])("launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, stagedAgent, extraEnv, extraArgs }) => {
     if (stagedAgent) prepareMarkdownFixtures(workerDefinition);
     const { result, calls } = runHarnessWithStub({
+      extraArgs,
       extraEnv: {
         AWF_REFLECT_ENABLED: "1",
         GH_AW_SKIP_REFLECT: "false",
@@ -2530,7 +2548,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
         const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
         const workerPath = path.join(process.env.GITHUB_WORKSPACE, ".claude", "agents", "worker.md");
         const workerModel = fs.existsSync(workerPath) ? JSON.parse(fs.readFileSync(workerPath, "utf8").split("\\n", 3)[1]).model : undefined;
-        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel }) + "\\n");
+        const modelArg = process.argv.find(arg => arg.startsWith("--model="));
+        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel, modelArg }) + "\\n");
       `,
     });
     expect(result.status, result.stderr).toBe(launch ? 0 : 1);
