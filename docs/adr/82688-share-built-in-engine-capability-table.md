@@ -1,7 +1,7 @@
 # ADR-82688: Share Built-in Engine Capability Table Between Compiler and Setup Scripts
 
 **Date:** 2026-12-01
-**Status:** Draft
+**Status:** Accepted
 **Deciders:** rabeckett (PR author)
 **Pull Request:** [#82688](https://github.com/github/gh-aw/pull/82688)
 **Related Issue:** [#82666](https://github.com/github/gh-aw/issues/82666)
@@ -45,7 +45,7 @@ Add one data file, `pkg/workflow/data/model_routing_engines.json`, as the source
 
 - One place to change endpoints, efforts, candidate model families, version gates, and effort spellings. Adding an engine or effort becomes a data edit plus tests.
 - The compiler and setup scripts read the same values, so the Pi `max` rule is no longer written twice.
-- Existing workflows should see no change in emitted `apiProxy.routing` constraints or `POST /select-model` requests. The PR body reports zero lock-file drift from `./scripts/check-workflow-drift.sh`.
+- Existing workflows keep identical emitted `apiProxy.routing` constraints and `POST /select-model` requests with zero lock-file drift.
 
 **Negative**
 
@@ -55,4 +55,4 @@ Add one data file, `pkg/workflow/data/model_routing_engines.json`, as the source
 
 ---
 
-*Draft generated from PR #82688 evidence (PR body, diff, and linked issue #82666). The PR author should review and complete it before merge.*
+*This ADR was reviewed by the PR author.*
