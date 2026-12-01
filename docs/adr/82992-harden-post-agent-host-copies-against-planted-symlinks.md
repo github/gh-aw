@@ -37,7 +37,7 @@ Route every post-agent host copy with an agent-writable source or destination th
    - threat-detection firewall log and retry-file copies (`threat_detection_steps.go`);
    - Gemini client error files (`gemini_engine.go`), which are moved only when they are regular files.
 4. **Durable session.** `actions/setup/js/durable_session.cjs` refuses symlinked path components during capture and trim, and skips symlinked or non-regular session entries.
-5. **Specification.** Compiler threat spec rule CTR-040 (`specs/compiler-threat-detection-spec.md`, Section 5.1.5 and Section 7.19, test T-CTR-055) requires the helper or an equivalent runtime guard. The TLA+ model `specs/workflow-security/HostArtifactCopy.tla` checks trusted-module integrity, refusal status, diagnosed refusals, privacy-preserving logs and absence of log injection.
+5. **Specification.** Compiler threat spec rule CTR-040 (`docs/src/content/docs/specs/compiler-threat-detection-spec.md`, Section 5.1.5 and Section 7.19, test T-CTR-055) requires the helper or an equivalent runtime guard. The TLA+ model `specs/workflow-security/HostArtifactCopy.tla` checks trusted-module integrity, refusal status, diagnosed refusals, privacy-preserving logs and absence of log injection.
 
 ## Alternatives Considered
 

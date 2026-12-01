@@ -676,6 +676,7 @@
               "propertyNames": {
                 "enum": [
                   "gateway-dispatch",
+                  "activation-context",
                   "admission",
                   "allow-bot-authored-trigger-comment",
                   "bots",
@@ -2767,6 +2768,13 @@
               "default": true,
               "description": "Controls whether the activation job creates or updates a notification issue when the workflow is compiled with a blocked compile-agentic version. Set to false to suppress only that notification issue while keeping the blocked-version check itself (and its hard failure) active. This is independent of 'check-for-updates' (which disables the whole check) and 'safe-outputs.report-failure-as-issue' (which also gates the notification).",
               "examples": [true, false]
+            },
+            "activation-context": {
+              "type": "string",
+              "enum": ["base", "current"],
+              "default": "base",
+              "description": "Selects the commit the activation job checks out to load the workflow prompt, runtime imports, skills, and agent configuration on pull_request, pull_request_review, and pull_request_review_comment events. 'base' (default) pins the checkout to the pull request base SHA so pull request authors cannot change the instructions used to process their own pull request. 'current' uses the run's own commit (the pull request merge commit), matching where GitHub Actions loads the workflow file; use it when the workflow or its configuration is introduced by the pull request, such as in stacked pull requests. 'current' lets pull request authors supply the agent's instructions and the base configuration restored in the agent job. Other events are unaffected.",
+              "examples": ["base", "current"]
             }
           },
           "additionalProperties": false,
@@ -16612,6 +16620,10 @@
                 "capabilities": {
                   "type": "object",
                   "properties": {
+                    "task-model-routing": {
+                      "type": "boolean",
+                      "description": "The Aider harness can bind AWF's routed main-agent model, endpoint, and effort on GitHub Copilot."
+                    },
                     "tools-allowlist": {
                       "type": "boolean"
                     },

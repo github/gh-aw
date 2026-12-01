@@ -189,6 +189,9 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 		steps = append(steps, "          GH_AW_CONTINUATION_EVIDENCE: "+continuationEvidenceExpression()+"\n")
 	}
 	if workQueueRequiresAssignment(data) {
+		// Claim authorization reads the finish intent the finish step commits; without it
+		// every completed Claim's outputs are suppressed as failed.
+		steps = append(steps, "          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n")
 		steps = append(steps, "          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n")
 		// Effect authorization resolves the Claim's effect_scope from the compiled policy.
 		if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
