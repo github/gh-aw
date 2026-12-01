@@ -8,7 +8,7 @@ description: Consumer reference for OpenTelemetry signals, attributes, export, a
 
 This guide describes telemetry available to downstream collectors and dashboards. Telemetry is optional and conditional on workflow configuration and available run data. An absent span or attribute means unknown or unavailable, not zero.
 
-For normative requirements, see the [OpenTelemetry observability specification](../../docs/src/content/docs/specs/otel-observability-spec.md).
+For normative requirements, see the [published OpenTelemetry observability specification](https://github.github.com/gh-aw/specs/otel-observability-spec/).
 
 ## Signals and span placement
 
