@@ -2593,6 +2593,28 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     }
   });
 
+  it("selects only omitted effort when Claude's main launch sets CLAUDE_CODE_EFFORT_LEVEL=unset", async () => {
+    const tmpDir = makeHarnessTempDir("claude-select-unset-");
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "agent", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto?effort=high", CLAUDE_CODE_EFFORT_LEVEL: "unset", GH_AW_TMP_DIR: tmpDir };
+      const requests = [];
+      const childEnv = await buildClaudeChildEnv(selectorReflect, env, () => {}, {
+        fetchImpl: async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body)));
+          return Response.json({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard" });
+        },
+      });
+
+      expect(requests).toEqual([{ provider: "copilot", endpoints: ["/v1/messages"], candidate_models: ["claude-*"], supported_efforts: [] }]);
+      expect(childEnv).toMatchObject({ ANTHROPIC_MODEL: "claude-sonnet-5", CLAUDE_CODE_EFFORT_LEVEL: "unset" });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "model-resolution.json"), "utf8"))).toMatchObject([
+        { engine: "claude", role: "main", status: "resolved", resolved_model: "claude-sonnet-5", effort: null, selection_source: "tier_fallback" },
+      ]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("forwards runtime CLI --effort override as effort_override without overwriting CLAUDE_CODE_EFFORT_LEVEL", async () => {
     const tmpDir = makeHarnessTempDir("claude-select-effort-");
     try {
