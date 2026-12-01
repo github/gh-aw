@@ -1110,7 +1110,7 @@ tier-fallback selections when present and are omitted on legacy records; on
 engine calls (for example `/responses` for Codex sub-agents), or the alias
 resolves only to such models. `no_eligible_candidate` means the provider's model
 catalogue is ready, but no available model satisfies the engine, policy,
-endpoint, effort, and preflight constraints. Unknown source fields are
+endpoint, effort, and preflight constraints (see [Automatic Model Selection Specification](/gh-aw/specs/automatic-model-selection-specification/)). Unknown source fields are
 excluded; an absent record does not imply that a model was or was not resolved.
 
 #### Routing analytics
@@ -2663,6 +2663,8 @@ These links identify inspected implementation surfaces. They are not external en
 - **[Bootstrap]** [`actions/setup/js/log_parser_bootstrap.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/log_parser_bootstrap.cjs).
 - **[Merger]** [`actions/setup/js/unified_session.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/unified_session.cjs), [`session_artifact.cjs`](https://github.com/github/gh-aw/blob/main/actions/setup/js/session_artifact.cjs), and [`collect_usage_artifact_files.sh`](https://github.com/github/gh-aw/blob/main/actions/setup/sh/collect_usage_artifact_files.sh).
 - **[Driver]** [Copilot SDK Driver Specification](/gh-aw/specs/copilot-sdk-driver-specification/), related runtime logging context.
+- **[Automatic Model Selection]** [Automatic Model Selection Specification](/gh-aw/specs/automatic-model-selection-specification/), normative contract for routed and non-routed automatic selection (`model.resolution`, `model.config`, and `firewall.model_routing` producers).
+- **[Model Alias Format]** [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/), model identifier syntax and explicit alias resolution.
 - **[SemVer]** [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), document-version change classification.
 - **[Tests]** Colocated `log_parser_shared.test.cjs`, `log_parser_bootstrap.test.cjs`, and the six `parse_*_log.test.cjs` files provide existing fixture/test integration points.
 
