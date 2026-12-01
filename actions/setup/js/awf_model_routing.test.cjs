@@ -650,4 +650,197 @@ describe("AWF POST /select-model tier selector core", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("selectDeclarativeModelFromAWF gates opt-in engines/providers, validates answers, and defers resolved provenance", async () => {
+    const { selectDeclarativeModelFromAWF, getAWFModelRoutingPolicy } = require("./awf_model_routing.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-declarative-select-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir };
+      const reflectData = { model_selector: { endpoint: "/select-model", method: "POST" } };
+      const recordPath = path.join(tmpDir, "agent/model-resolution.json");
+
+      expect(getAWFModelRoutingPolicy("aider")).toMatchObject({
+        endpoints: ["/chat/completions"],
+        allowEndpointOverride: false,
+        selectorProviders: ["copilot"],
+      });
+
+      const unusedFetch = vi.fn();
+      for (const [label, opts] of [
+        ["non-opted-in engine", { engine: "opencode", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
+        ["unknown engine", { engine: "custom-engine", configuredModel: "copilot/auto", provider: "github", reflectData, env }],
+        ["non-opted-in provider openai", { engine: "aider", configuredModel: "openai/auto", provider: "openai", reflectData, env }],
+        ["non-opted-in provider anthropic", { engine: "aider", configuredModel: "anthropic/auto", provider: "anthropic", reflectData, env }],
+        ["concrete pin", { engine: "aider", configuredModel: "copilot/claude-haiku-5.5", provider: "github", reflectData, env }],
+        ["shadowed models.auto", { engine: "aider", configuredModel: "copilot/auto", provider: "github", aliasMap: { auto: ["copilot/claude-haiku-5.5"] }, reflectData, env }],
+        ["older AWF without model_selector", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData: { endpoints: [] }, env }],
+        ["disabled model catalog", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_MODEL_CATALOG: "false" } }],
+        ["detection phase", { engine: "aider", configuredModel: "copilot/auto", provider: "github", reflectData, env: { ...env, GH_AW_PHASE: "detection" } }],
+      ]) {
+        const skipped = await selectDeclarativeModelFromAWF({ ...opts, fetchImpl: unusedFetch });
+        expect(skipped, label).toEqual({ status: "skipped" });
+      }
+      expect(unusedFetch).not.toHaveBeenCalled();
+
+      let capturedBody = null;
+      const selected = await selectDeclarativeModelFromAWF({
+        engine: "aider",
+        configuredModel: "copilot/auto?effort=high",
+        provider: "github",
+        reflectData,
+        env,
+        fetchImpl: async (_url, init) => {
+          capturedBody = JSON.parse(String(init?.body || "{}"));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "copilot",
+              wire_model: "claude-sonnet-5.5",
+              endpoint: "/chat/completions",
+              effort: "high",
+              tier: "standard",
+              selection_source: "tier_fallback",
+            }),
+          };
+        },
+      });
+      expect(capturedBody).toEqual({
+        provider: "copilot",
+        endpoints: ["/chat/completions"],
+        supported_efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        effort_override: "high",
+      });
+      expect(selected.status).toBe("selected");
+      expect(fs.existsSync(recordPath)).toBe(false);
+      if (selected.status === "selected") {
+        expect(selected.mappedEffort).toBe("high");
+        expect(selected.publish()).toBe(true);
+        expect(selected.publish()).toBe(false);
+      }
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        {
+          engine: "aider",
+          role: "main",
+          configured_model: "copilot/auto?effort=high",
+          resolved_model: "claude-sonnet-5.5",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: "high",
+          tier: "standard",
+          selection_source: "tier_fallback",
+        },
+      ]);
+
+      // Effort omission is allowed by default.
+      const omitted = await selectDeclarativeModelFromAWF({
+        engine: "aider",
+        configuredModel: "copilot/auto",
+        provider: "github",
+        reflectData,
+        env,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            status: "selected",
+            provider: "copilot",
+            wire_model: "gpt-5.4-mini",
+            endpoint: "/chat/completions",
+            effort: null,
+            tier: "lightweight",
+            selection_source: "tier_fallback",
+          }),
+        }),
+      });
+      expect(omitted).toMatchObject({ status: "selected", mappedEffort: null, selection: { wire_model: "gpt-5.4-mini", effort: null } });
+
+      // Out-of-constraint endpoint answer is rejected and writes a failed record immediately.
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectDeclarativeModelFromAWF({
+          engine: "aider",
+          configuredModel: "copilot/auto",
+          provider: "github",
+          reflectData,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "copilot",
+              wire_model: "gpt-6.2-sol",
+              endpoint: "/responses",
+              effort: "medium",
+              tier: "standard",
+              selection_source: "tier_fallback",
+            }),
+          }),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint", rejectedSelection: true });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        {
+          engine: "aider",
+          role: "main",
+          configured_model: "copilot/auto",
+          resolved_model: null,
+          provider: "copilot",
+          status: "failed",
+          cause: "unsupported_endpoint",
+          selection_source: "tier_fallback",
+        },
+      ]);
+
+      // Empty eligible pool fails closed without inventing a fallback picker.
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectDeclarativeModelFromAWF({
+          engine: "aider",
+          configuredModel: "copilot/auto",
+          provider: "github",
+          reflectData,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({
+            ok: true,
+            status: 200,
+            json: async () => ({ status: "no_eligible_candidate", provider: "copilot" }),
+          }),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "no_eligible_candidate" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        {
+          engine: "aider",
+          role: "main",
+          configured_model: "copilot/auto",
+          resolved_model: null,
+          provider: "copilot",
+          status: "failed",
+          cause: "no_eligible_candidate",
+          selection_source: "tier_fallback",
+        },
+      ]);
+
+      // unsupported_provider falls back to compatibility path without writing a failure.
+      fs.unlinkSync(recordPath);
+      const unsupported = await selectDeclarativeModelFromAWF({
+        engine: "aider",
+        configuredModel: "copilot/auto",
+        provider: "github",
+        reflectData,
+        env,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "unsupported_provider", provider: "copilot" }),
+        }),
+      });
+      expect(unsupported).toEqual({ status: "unsupported_provider", provider: "copilot" });
+      expect(fs.existsSync(recordPath)).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

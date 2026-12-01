@@ -1040,7 +1040,7 @@ describe("Cross-engine automatic sub-agent out-of-constraint consistency", () =>
     ["a different provider", { status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "medium", tier: "standard" }, "catalog_unavailable"],
     ["an endpoint outside the request", { status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/chat/completions", effort: "medium", tier: "standard" }, "unsupported_endpoint"],
     ["an effort ignoring effort_override", { status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/responses", effort: "low", tier: "standard" }, "no_eligible_candidate"],
-  ])("records matching failed model.resolution events across Claude, Codex, Copilot CLI, and Pi for %s", async (scenario, basePayload, expectedCause) => {
+  ])("records matching failed model.resolution events across Claude, Codex, Copilot CLI, Copilot SDK, and Pi for %s", async (scenario, basePayload, expectedCause) => {
     const selectorReflect = {
       models_fetch_complete: true,
       endpoints: [{ provider: "copilot", configured: true, models: ["claude-sonnet-5", "gpt-5.3-codex"] }],
@@ -1112,6 +1112,25 @@ describe("Cross-engine automatic sub-agent out-of-constraint consistency", () =>
       globalThis.fetch = originalFetch;
     }
     expect(readSessionResolutions(copilotEnv.GH_AW_TMP_DIR, "copilot")).toEqual([expectedRecord("copilot")]);
+
+    // Copilot SDK (requests /responses on copilot when the SDK registration binds only /responses)
+    const copilotSdkRun = layout();
+    const copilotSdkEnv = { ...copilotSdkRun.env, GH_AW_LLM_PROVIDER: "github" };
+    await expect(
+      resolveCopilotSubagentModels({
+        agents: [{ name: "reviewer", model: configuredModel, declared: true }],
+        reflectData: selectorReflect,
+        providerConfig: {
+          model: "copilot-responses/gpt-5.3-codex",
+          providers: [{ name: "copilot-responses", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "responses" }],
+          models: [{ id: "gpt-5.3-codex", provider: "copilot-responses" }],
+        },
+        fetchSelectModel: vi.fn(async () => Response.json(basePayload)),
+        env: copilotSdkEnv,
+        logger: copilotSdkRun.logger,
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: expectedCause });
+    expect(readSessionResolutions(copilotSdkEnv.GH_AW_TMP_DIR, "copilot")).toEqual([expectedRecord("copilot")]);
 
     // Pi (first pick requests /responses on copilot when piModelApi is openai-responses)
     const piRun = layout();

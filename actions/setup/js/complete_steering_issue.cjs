@@ -2,6 +2,7 @@
 /// <reference types="@actions/github-script" />
 
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { ERR_API, ERR_VALIDATION } = require("./error_codes.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { getClosedSteeringIssueTitle } = require("./steering_issue_title.cjs");
@@ -147,7 +148,7 @@ async function main() {
       async () => {
         let { data: issue } = await github.rest.issues.get(issueParams);
         if (issue.state !== "open" || issue.pull_request) {
-          throw new Error("Target is not an open issue");
+          throw new Error(`${ERR_VALIDATION}: Target is not an open issue`);
         }
         if (!commented) {
           commented = true;
@@ -168,14 +169,14 @@ async function main() {
             }
           } catch (error) {
             commentFailed = true;
-            const message = `Failed to publish completion comments on steering issue #${issueNumber}; leaving it open: ${getErrorMessage(error)}`;
+            const message = `${ERR_API}: Failed to publish completion comments on steering issue #${issueNumber}; leaving it open: ${getErrorMessage(error)}`;
             core.warning(message);
             core.setFailed(message);
             return;
           }
           ({ data: issue } = await github.rest.issues.get(issueParams));
           if (issue.state !== "open" || issue.pull_request) {
-            throw new Error("Target is not an open issue");
+            throw new Error(`${ERR_VALIDATION}: Target is not an open issue`);
           }
         }
         const title = getClosedSteeringIssueTitle(issue.title, "completed");
@@ -192,7 +193,7 @@ async function main() {
     if (commentFailed) return;
     core.info(`Closed steering issue #${issueNumber}`);
   } catch (error) {
-    core.setFailed(`Failed to close steering issue #${issueNumber}: ${getErrorMessage(error)}`);
+    core.setFailed(`${ERR_API}: Failed to close steering issue #${issueNumber}: ${getErrorMessage(error)}`);
   }
 }
 

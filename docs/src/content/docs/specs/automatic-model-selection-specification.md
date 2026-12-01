@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.0.0\
+**Version**: 1.1.0\
 **Status**: Draft\
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team\
@@ -63,7 +63,7 @@ This specification covers:
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
 - Role-specific rules for the main agent, threat detection, and sub-agents
 - Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, and Pi
-- Conformance tests (`T-MAF-060` through `T-MAF-080`, preserving their original IDs)
+- Conformance tests (`T-MAF-060` through `T-MAF-083`, preserving migrated IDs)
 
 This specification does NOT cover:
 
@@ -265,7 +265,7 @@ Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. During the 
 
 ### 8.3 Sub-Agents
 
-Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. Automatic sub-agent selection across built-in engines (`claude`, `codex`, `copilot` CLI, and `pi`) MUST use one shared selection path (`selectSubagentModelFromAWF` over `selectModelFromAWF`). That shared path enforces:
+Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. Automatic sub-agent selection across built-in engines (`claude`, `codex`, `copilot` CLI and SDK, and `pi`) MUST use one shared selection path (`selectSubagentModelFromAWF` over `selectModelFromAWF`). That shared path enforces:
 
 - **Reserved name `main`**: Workflow-declared sub-agents named `main` MUST be rejected, including when they declare no model.
 - **Parent inheritance**: A sub-agent with no model declaration (or Claude/Codex explicit `inherit`) inherits the resolved parent model and MUST make zero `POST /select-model` calls.
@@ -283,7 +283,9 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
 - **Main-first scoping (CLI)**: The harness MUST resolve the main launch before selecting Copilot CLI sub-agents. A CLI sub-agent declaring explicit unshadowed `auto` restricts selection to the session's configured provider, active wire endpoint (including when inferred or using the CLI default), and the main model's family when identifiable. An unknown main-model family omits only the family constraint and MUST NOT relax provider or endpoint constraints.
 - **Session effort constraint (CLI)**: Copilot CLI cannot set a separate effort in a generated sub-agent definition. When a session effort is configured, the selector MUST require that effort and exclude omission. When no session effort is configured, selection MUST allow only the CLI's actual default (`medium` for reasoning-capable models on the pinned CLI) or omission for an effort-free model; the harness MUST NOT select an effort and discard it. A child explicitly requesting a different effort from the session fails resolution. `auto?effort=auto` requests no override; the native CLI flag `--reasoning-effort auto` is invalid and prevents child selection.
 - **Definition rewrites and repository children (CLI)**: Only automatic children receive rewritten definitions. A terminal selector error stops startup for a workflow-declared child, while a repository child is warned and left unchanged.
-- **Reserved `main` in both drivers**: Both Copilot CLI and Copilot SDK drivers MUST reject a workflow-declared sub-agent named `main` (even without a model) and warn and skip model resolution (recording no child provenance) for a repository child named `main`. Copilot SDK child selection otherwise remains unchanged.
+- **Reserved `main` in both drivers**: Both Copilot CLI and Copilot SDK drivers MUST reject a workflow-declared sub-agent named `main` (even without a model) and warn and skip model resolution (recording no child provenance) for a repository child named `main`.
+- **Mixed families and provider-registration endpoint binding (SDK)**: A Copilot SDK sub-agent declaring explicit unshadowed `auto` (including a configured `<provider>/auto` prefix and optional `?effort=...`) uses the shared selection path without restricting `candidate_models` to the main model's family. The selector request MUST constrain `endpoints` to the routing endpoints backed by the SDK's registered `NamedProviderConfig` entries for that provider (for example, `/responses` and `/chat/completions` when `copilot-responses` and `copilot-completions` are registered; only `/chat/completions` or only `/responses` for a single-wire-API native OpenAI registration; only `/v1/messages` for native Anthropic). A child MUST NOT be qualified onto an SDK provider whose bound wire API does not match the selected endpoint.
+- **SDK model registration, per-agent effort, and provenance (SDK)**: After sibling pins are qualified and any catalog refresh completes, the harness MUST bind each selected wire model to a matching SDK provider registration, ensure its `{ id, provider }` entry is present in `inference.models` without making sibling bare pins ambiguous, forward any non-null selected effort to the custom agent's `reasoningEffort` field in `agents.definitions`, and omit `reasoningEffort` when AWF returns `effort: null`. If AWF returns `effort: null` for the exact same qualified model as the main session while the main session sets a non-null `reasoningEffort`, the harness MUST reject the selection with `no_eligible_candidate` rather than silently inheriting the session effort. Unloadable agent files (such as malformed `tools`) MUST be skipped before selection. The harness MUST publish `resolved` provenance under the child's role in `usage/aw_session.jsonl` only after the SDK provider and sub-agent environment contracts are bound and validated. A terminal selector error stops startup for a workflow-declared child and warns while falling back to the session model for a repository child.
 
 ### 9.2 Claude
 
@@ -317,11 +319,11 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-080`) are **Required** for conforming implementations. They originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-083`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
-- **T-MAF-080**: Out-of-constraint selector answers (provider, endpoint, candidate model, effort override, disallowed omission, or unsupported effort) are rejected by the shared selector helper and produce matching failed `model.resolution` events in `usage/aw_session.jsonl` across Claude, Codex, Copilot CLI, and Pi.
+- **T-MAF-080**: Out-of-constraint selector answers (provider, endpoint, candidate model, effort override, disallowed omission, or unsupported effort) are rejected by the shared selector helper and produce matching failed `model.resolution` events in `usage/aw_session.jsonl` across Claude, Codex, Copilot CLI, Copilot SDK, and Pi.
 
 #### 10.1.2 Pi Selection Tests
 
@@ -357,6 +359,14 @@ The Copilot harness regression suite (`actions/setup/js/copilot_harness.test.cjs
 - **T-MAF-078**: Without an override, Claude Code 2.1.257+ receives selected effort in the generated workspace and bare-mode copies, or has no effort field when AWF selects omission. Older versions request only omitted effort. When a child without its own effort lands on the main model under a CLI `--effort` default, Claude Code 2.1.257+ fails directly with a failed `model.resolution` record without a second request, while older versions confirm the exact model and effort with AWF. The unified session records the resulting effort under the child role, and an incompatible explicit effort fails before launch.
 - **T-MAF-079**: A tracked Claude repository agent with built-in `auto` is left unchanged, warns, and makes no selector call or resolved-model record.
 
+#### 10.1.6 Copilot SDK Sub-Agent Tests
+
+The Copilot harness and SDK session regression suites (`actions/setup/js/copilot_harness.test.cjs`, `actions/setup/js/copilot_sdk_session.test.cjs`, `actions/setup/js/engine_subagent_models.test.cjs`) exercise these runtime cases:
+
+- **T-MAF-081**: Mixed model families and endpoints on GitHub Copilot SDK (`copilot-responses` and `copilot-completions`) bind the selected wire model to the matching SDK provider registration, populate `inference.models` without making sibling bare pins ambiguous, populate `agents.definitions`, and publish `model.resolution` under the child role in `usage/aw_session.jsonl` only after binding succeeds.
+- **T-MAF-082**: Single-wire-API native OpenAI and native Anthropic SDK registrations narrow the selector request to the bound endpoint (for example, `/chat/completions` when `openai` binds `completions`), never send a Responses-only child down a Chat Completions binding, and verify the actual SDK `createSession` configuration (`inference.providers`, `inference.models`, `agents.definitions`).
+- **T-MAF-083**: Selected per-agent effort is applied to `CustomAgentConfig.reasoningEffort` (or omitted for effort-free selections); an omitted-effort answer matching the main model while the main session sets a reasoning effort fails with `no_eligible_candidate`; invalid repository-agent effort warns without aborting; unloadable agent files are skipped before selection; and explicit pins, omitted or `inherited` models, reserved `main`, shadowed `models.auto`, `engine.model-catalog: false`, `unsupported_provider`, and older-AWF or unsandboxed runs preserve existing behavior.
+
 ---
 
 ## 11. Sync Notes
@@ -370,7 +380,7 @@ This table maps specification sections to their primary implementation files and
 | §4 Engine Capability Table | Static engine capabilities and build-time sync | `pkg/workflow/data/model_routing_engines.json`, `actions/setup/js/model_routing_engines.json` |
 | §4.3, §6.2 Compiler Routing Constraints | Workflow narrowing, `apiProxy.routing.endpoints`, `supportedEfforts`, and AWF version gates | `pkg/workflow/model_routing_endpoints.go`, `pkg/workflow/model_routing.go` |
 | §5, §7, §8 Shared Selector Path | `parseAutomaticModelSelector`, `getAWFSelectorConstraints`, `selectModelFromAWF`, `selectSubagentModelFromAWF`, and answer validation | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/awf_model_routing.test.cjs` |
-| §9.1 Copilot CLI & SDK | Main-first selection, session effort, child definition rewrite, reserved `main` | `actions/setup/js/copilot_harness.cjs`, `actions/setup/js/copilot_harness.test.cjs` |
+| §9.1 Copilot CLI & SDK | Main-first selection, session effort, SDK provider/endpoint/effort binding, reserved `main` | `actions/setup/js/copilot_harness.cjs`, `actions/setup/js/copilot_sdk_session.cjs`, `actions/setup/js/copilot_harness.test.cjs`, `actions/setup/js/copilot_sdk_session.test.cjs` |
 | §9.2 Claude | Inline sub-agent selection, `CLAUDE_CODE_EFFORT_LEVEL`, CLI `--effort`, version gating | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.3 Codex | Provider matching, required explicit effort, TOML role staging | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
@@ -393,6 +403,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.1.0 (Draft)
+
+- **Added**: §8.3, §9.1, and §10.1.6 (`T-MAF-081` through `T-MAF-083`) extend the shared automatic sub-agent selection path (`selectSubagentModelFromAWF`) to Copilot SDK sub-agents with mixed-family support, SDK provider-registration endpoint narrowing and model binding, per-agent `CustomAgentConfig.reasoningEffort` application, and post-binding `usage/aw_session.jsonl` provenance.
 
 ### Version 1.0.0 (Draft)
 

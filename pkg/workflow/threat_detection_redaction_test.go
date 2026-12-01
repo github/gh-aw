@@ -53,6 +53,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					"steps.redact_detection_logs.outcome":         "success",
 					"steps.redact_detection_artifacts.outcome":    "success",
 					"steps.detection_guard.outputs.run_detection": "true",
+					"steps.detection_prepare.outcome":             "success",
 				}
 				if external {
 					outcomes["steps.detection_staging_reset.outcome"] = "success"

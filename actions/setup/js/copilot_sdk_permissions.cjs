@@ -14,7 +14,7 @@
 "use strict";
 
 const path = require("path");
-const { extractCommandNamesFromPipeline, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
+const { extractCommandNamesFromPipeline, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
 
 /** @const {number} Default maximum number of permission denials before the session is stopped. */
 const MAX_TOOL_DENIALS_DEFAULT = 5;
@@ -269,7 +269,7 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
    */
   function isNonExecutableShellSegment(segmentText) {
     if (/[$][(]|[`]|[<>][(]/.test(segmentText)) return false;
-    if (/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S*)\s*)+$/.test(segmentText)) return true;
+    if (skipRestrictedAssignmentWords(segmentText) === "") return true;
     if (/^(?:for|select)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s+in(?:\s+.*)?)?$/.test(segmentText)) return true;
     if (/^case\s+.+\s+in$/.test(segmentText)) return true;
     return /^(?:then|else|do|fi|done|esac|\{|\})$/.test(segmentText);
@@ -296,7 +296,11 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
   function isSegmentAllowedByShellRules(segmentText) {
     const trimmedSegment = String(segmentText || "").trim();
     if (!trimmedSegment) return false;
-    const name = extractCommandNamesFromPipeline(trimmedSegment)[0];
+    // Skip assignments with Bash word splitting so a quoted, escaped or expanded
+    // assignment value cannot make a later argument look like the command name.
+    const commandText = skipRestrictedAssignmentWords(trimmedSegment);
+    if (commandText === null) return false;
+    const name = extractCommandNamesFromPipeline(commandText)[0];
     if (!name) {
       const keywordMatch = trimmedSegment.match(/^(if|while|until|time|coproc)\b\s*(.*)$/s);
       if (keywordMatch) {
@@ -329,46 +333,13 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
     switch (request.kind) {
       case "shell": {
         if (allowedToolEntries.has("shell")) return true;
-        const fullCommand = String(request.fullCommandText || "").trim();
-
-        if (shellRules.some(rule => rule.includes(" ") && !rule.endsWith(":*") && fullCommand === rule)) {
-          return true;
-        }
-
-        // Primary path: split the full command text into pipeline segments and
-        // verify that every segment is individually allowed. This is preferred
-        // over the SDK-provided `commands[].identifier` values because those
-        // identifiers are unreliable for matching multiword `:*` prefixes
-        // (for example `"git checkout:*"`): the SDK may report only the
-        // executable name (`"git"`), the entire segment text, or no identifier
-        // at all — none of which reliably exposes the subcommand word
-        // (`"checkout"`) needed to test the prefix. Parsing fullCommandText
-        // ourselves keeps command-chain matching (all stages must be
-        // individually allowed) and multiword-prefix matching consistent.
-        if (fullCommand) {
-          const segments = splitOnPipelineOperators(fullCommand);
-          if (segments.length > 0) {
-            return segments.every(segment => isSegmentAllowedByShellRules(segment));
-          }
-          // Could not split into segments (e.g. complex subshell-only command).
-          // Last resort: try an exact full-command match against rules with spaces.
-          return shellRules.some(rule => rule.includes(" ") && !rule.endsWith(":*") && fullCommand === rule);
-        }
-
-        // Fallback path: no fullCommandText was provided at all. Fall back to
-        // whatever identifiers the SDK did supply, matching each against the
-        // single-word/`:*` rule forms (multiword prefixes cannot be tested
-        // without the full command text).
-        const commandIdentifiers = Array.isArray(request.commands) ? request.commands.map(cmd => cmd?.identifier).filter(Boolean) : [];
-        const normalizedCommandIdentifiers = [...new Set(commandIdentifiers.map(identifier => String(identifier || "").trim()).filter(Boolean))];
-        if (normalizedCommandIdentifiers.length > 0) {
-          return normalizedCommandIdentifiers.every(identifier => {
-            const segments = splitOnPipelineOperators(identifier);
-            return (segments.length > 0 ? segments : [identifier]).every(segment => isSegmentAllowedByShellRules(segment));
-          });
-        }
-
-        return false;
+        // SDK identifiers can omit arguments and other syntax. Inspect the complete
+        // request before matching even an exact rule, and deny if it cannot be parsed.
+        if (typeof request.fullCommandText !== "string") return false;
+        const segments = splitOnPipelineOperators(request.fullCommandText, true);
+        if (segments.length === 0) return false;
+        const fullCommand = request.fullCommandText.trim();
+        return shellRules.some(rule => rule.includes(" ") && !rule.endsWith(":*") && fullCommand === rule) || segments.every(segment => isSegmentAllowedByShellRules(segment));
       }
       case "write":
         return allowedToolEntries.has("write");

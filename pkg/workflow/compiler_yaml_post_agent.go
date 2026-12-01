@@ -76,9 +76,10 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 			constants.TmpGhAwDirSlash+"agent/model-endpoint-mismatch.json",
 		)
 	}
-	if engineRunsSharedModelResolution(engine.GetID()) {
+	if engineRunsSharedModelResolution(engine.GetID()) || engineUsesDeclarativeTierSelector(engine.GetID()) {
 		// Configured and resolved model recorded by the shared "resolve configured model"
-		// step in resolve_model_alias.cjs; unified_session.cjs projects it into aw_session.jsonl.
+		// step in resolve_model_alias.cjs (or declarative tier selection in awf_model_routing.cjs);
+		// unified_session.cjs projects it into aw_session.jsonl.
 		paths = append(paths, constants.TmpGhAwDirSlash+modelResolutionRecordPath)
 	}
 

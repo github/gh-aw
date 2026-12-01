@@ -90,7 +90,7 @@ pre-agent-steps:
       const record = works.get(claim.work_id);
       assert.ok(record, "Assigned Work must be in the replayed snapshot");
       assert.equal(record.state, "claimed");
-      assert.deepEqual(record.payload, work);
+      assert.deepEqual(JSON.parse(JSON.stringify(record.payload)), work);
       const message = parent => `Smoke continuation of ${parent}: run the synthetic smoke task once more.`;
       if (claim.continuation === undefined) {
         assert.match(record.node_key, /^smoke-[1-3]$/, "A root smoke Claim is a dispatcher-staged node");
@@ -104,10 +104,10 @@ pre-agent-steps:
         assert.equal(parent.state, "completed");
         assert.equal(claim.result_refs[0].result_commit_id, parent.completion_id);
         assert.equal(record.node_key, `continuation:${parentId}`);
-        assert.deepEqual(record.depends_on, [{ kind: "work", work_id: parentId }]);
+        assert.deepEqual(JSON.parse(JSON.stringify(record.depends_on)), [{ kind: "work", work_id: parentId }]);
         assert.equal(parent.graph_id, record.graph_id);
         assert.deepEqual(parent.payload, record.payload);
-        assert.deepEqual(record.continuation, claim.continuation);
+        assert.deepEqual(JSON.parse(JSON.stringify(record.continuation)), claim.continuation);
         assert.deepEqual(Object.keys(claim.continuation).sort(), ["message", "remaining", "route"]);
         assert.equal(claim.continuation.route, "workqueue", "Smoke successors are queue-routed");
         assert.equal(claim.continuation.message, message(parentId), "The successor carries its parent's message");

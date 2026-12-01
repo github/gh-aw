@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -79,6 +80,34 @@ func configuredModelAliasKey(model string, aliases map[string][]string) string {
 	return ""
 }
 
+// engineHandlesDeclarativeAutoSelector reports whether data uses an opted-in
+// declarative engine's unshadowed automatic tier selector on an enabled provider.
+func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) bool {
+	cap, ok := getModelRoutingEngineCapability(engineID)
+	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.EngineConfig == nil || data.EngineConfig.ModelCatalogDisabled {
+		return false
+	}
+	if isFirewallDisabledBySandboxAgent(data) || !apiProxySupportsModelSelector(data) {
+		return false
+	}
+	if overrides := workflowModelAliasOverrides(data.ModelMappings); overrides != nil {
+		if _, shadowed := overrides["auto"]; shadowed {
+			return false
+		}
+	}
+	base, _, _ := strings.Cut(strings.TrimSpace(data.Model), "?")
+	prefix, _, hasPrefix := strings.Cut(base, "/")
+	if !hasPrefix {
+		return false
+	}
+	provider := strings.ToLower(strings.TrimSpace(prefix))
+	switch provider {
+	case "github", "github-copilot":
+		provider = "copilot"
+	}
+	return slices.Contains(cap.SelectorProviders, provider)
+}
+
 // warnEngineCannotResolveModelAlias warns when an engine that does not run the shared
 // "resolve configured model" step (Gemini and declarative engines) is given a gh-aw
 // alias: the alias would reach the engine's CLI unchanged.
@@ -92,6 +121,9 @@ func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdow
 	}
 	alias := configuredModelAliasKey(data.Model, data.ModelMappings)
 	if alias == "" {
+		return
+	}
+	if alias == "auto" && engineHandlesDeclarativeAutoSelector(data, engineID) {
 		return
 	}
 	message := fmt.Sprintf("engine %q does not resolve gh-aw model aliases yet: model %q uses alias %q, which is passed to the engine unchanged. Use an exact model id with this engine", engineID, data.Model, alias)

@@ -110,7 +110,7 @@ const { isCAPIQuotaExceededError, isCAPIServerError } = require("./detect_agent_
 const { applyModelFallback } = require("./model_fallback.cjs");
 const { parseMultiProviderJson, qualifyModelForMultiProvider, isCopilotProviderName } = require("./copilot_sdk_multi_provider.cjs");
 const { copilotSessionContext, getCopilotMessageRefusal } = require("./copilot_session.cjs");
-const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
+const { isRoutingReasoningEffort, resolveRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const {
   RESERVED_SUBAGENT_NAME,
   resolveAWFModelRoutingSelection,
@@ -992,9 +992,10 @@ async function resolveCopilotSDKMultiProvider(options) {
  * `model` is the trimmed frontmatter `model` string, when declared.
  * @param {string} directory
  * @param {(msg: string) => void} [logger]
+ * @param {boolean} [sdk]
  * @returns {Array<{ name: string, model?: string, path: string }>}
  */
-function listCopilotAgentFiles(directory, logger = log) {
+function listCopilotAgentFiles(directory, logger = log, sdk = false) {
   const { readMarkdownMetadata, CompilerMetadataUnavailableError } = require("./markdown_metadata.cjs");
   let entries;
   try {
@@ -1011,6 +1012,16 @@ function listCopilotAgentFiles(directory, logger = log) {
       const frontmatter = readMarkdownMetadata("agent", fs.readFileSync(agentPath, "utf8")).value;
       if (typeof frontmatter !== "object" || Array.isArray(frontmatter)) throw new Error("agent frontmatter must be a mapping");
       const name = typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : entry.name.slice(0, -".agent.md".length);
+      if (
+        sdk &&
+        name !== RESERVED_SUBAGENT_NAME &&
+        frontmatter.tools !== undefined &&
+        frontmatter.tools !== null &&
+        typeof frontmatter.tools !== "string" &&
+        (!Array.isArray(frontmatter.tools) || !frontmatter.tools.every(tool => typeof tool === "string"))
+      ) {
+        throw new Error("agent tools must be a list of names or a comma-separated string");
+      }
       agents.push({ name, path: agentPath, ...(typeof frontmatter.model === "string" ? { model: frontmatter.model.trim() } : {}) });
     } catch (error) {
       if (error instanceof CompilerMetadataUnavailableError) throw error;
@@ -1040,9 +1051,9 @@ function listCopilotSubagents(workingDirectory, agentsBaseDir, logger = log, sdk
       };
   const agents = new Map();
   if (repositoryDir !== declaredDir) {
-    for (const agent of listCopilotAgentFiles(repositoryDir, logger)) agents.set(agent.name, { ...agent, declared: false });
+    for (const agent of listCopilotAgentFiles(repositoryDir, logger, sdk)) agents.set(agent.name, { ...agent, declared: false });
   }
-  for (const agent of listCopilotAgentFiles(declaredDir, logger)) agents.set(agent.name, { ...agent, declared: true });
+  for (const agent of listCopilotAgentFiles(declaredDir, logger, sdk)) agents.set(agent.name, { ...agent, declared: true });
   return [...agents.values()];
 }
 
@@ -1095,22 +1106,124 @@ function copilotCLIModelFamily(model) {
   return /^(claude|gpt|gemini|grok|o[134])(?:-|$)/i.exec(id)?.[1].toLowerCase() || "";
 }
 
+/** @param {string} providerName @returns {string} */
+function sdkProviderCanonicalName(providerName) {
+  if (isCopilotProviderName(providerName)) return "copilot";
+  return canonicalProviderName(String(providerName || "").replace(/-\d+$/, ""));
+}
+
+/** @param {{ type?: string, wireApi?: string }} provider @returns {string} */
+function sdkProviderEndpoint(provider) {
+  if (provider.type === "anthropic") return "/v1/messages";
+  return provider.wireApi === "responses" ? "/responses" : "/chat/completions";
+}
+
+/**
+ * Return the distinct AWF routing endpoints backed by SDK provider registrations for
+ * `canonicalProvider`. OpenAI/Azure providers without an explicit `wireApi` default to
+ * Chat Completions in the SDK runtime.
+ * @param {CopilotSDKProviderConfig | null | undefined} providerConfig
+ * @param {string} canonicalProvider
+ * @returns {string[]}
+ */
+function sdkEndpointsForProvider(providerConfig, canonicalProvider) {
+  if (!providerConfig || !Array.isArray(providerConfig.providers)) return [];
+  /** @type {string[]} */
+  const endpoints = [];
+  for (const provider of providerConfig.providers) {
+    if (sdkProviderCanonicalName(provider.name) !== canonicalProvider) continue;
+    const endpoint = sdkProviderEndpoint(provider);
+    if (!endpoints.includes(endpoint)) endpoints.push(endpoint);
+  }
+  return endpoints;
+}
+
+/**
+ * Resolve the canonical AWF provider for a Copilot SDK automatic sub-agent request.
+ * Multi-provider SDK sessions allow an explicit `<provider>/auto` prefix when that
+ * provider is registered; unrecognized or unconfigured prefixes fall back to the
+ * session default so `selectSubagentModelFromAWF` rejects the mismatch with a failed
+ * provenance record.
+ * @param {string} configuredModel
+ * @param {CopilotSDKProviderConfig} providerConfig
+ * @param {any} reflectData
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string}
+ */
+function resolveSDKSubagentTargetProvider(configuredModel, providerConfig, reflectData, env) {
+  let defaultProvider = resolveCopilotSelectorProvider({ copilotSDKMode: true, reflectData, env });
+  if (sdkEndpointsForProvider(providerConfig, defaultProvider).length === 0) {
+    const configuredCanonical = [...new Set(providerConfig.providers.map(provider => sdkProviderCanonicalName(provider.name)).filter(Boolean))];
+    if (configuredCanonical.length === 1) defaultProvider = configuredCanonical[0];
+  }
+  const { base } = splitModelIdentifier(configuredModel);
+  const slash = base.indexOf("/");
+  if (slash > 0) {
+    const prefix = base.slice(0, slash).trim().toLowerCase();
+    const id = base
+      .slice(slash + 1)
+      .trim()
+      .toLowerCase();
+    const canonicalPrefix = canonicalProviderName(prefix);
+    if (id === "auto" && ["copilot", "openai", "anthropic"].includes(canonicalPrefix) && sdkEndpointsForProvider(providerConfig, canonicalPrefix).length > 0) {
+      return canonicalPrefix;
+    }
+  }
+  return defaultProvider;
+}
+
+/**
+ * Bind an AWF selector pick to an SDK provider registration whose canonical provider
+ * and bound wire API can actually drive the selected endpoint.
+ * @param {CopilotSubagentSelection} selection
+ * @param {CopilotSDKProviderConfig | null | undefined} providerConfig
+ * @returns {{ providerName: string, qualifiedModel: string, modelEntry: { id: string, provider: string } } | null}
+ */
+function bindSDKSubagentSelection(selection, providerConfig) {
+  if (!providerConfig || !Array.isArray(providerConfig.providers)) return null;
+  const matching = providerConfig.providers.filter(provider => sdkProviderCanonicalName(provider.name) === selection.provider && sdkProviderEndpoint(provider) === selection.endpoint);
+  if (matching.length === 0) return null;
+  const existingExact = matching.filter(provider => providerConfig.models.some(entry => entry.provider === provider.name && entry.id === selection.wire_model));
+  if (existingExact.length > 1) return null;
+  let chosen = existingExact[0] || null;
+  if (!chosen) {
+    const modelProviders = providerConfig.providers.filter(
+      provider => sdkProviderCanonicalName(provider.name) === selection.provider && providerConfig.models.some(entry => entry.provider === provider.name && entry.id === selection.wire_model)
+    );
+    const matchingByEndpoint =
+      modelProviders.length > 0
+        ? matching.filter(provider => modelProviders.some(origin => (origin.baseUrl ? origin.baseUrl === provider.baseUrl : origin.name.replace(/-(?:responses|completions)/, "") === provider.name.replace(/-(?:responses|completions)/, ""))))
+        : matching;
+    if (matchingByEndpoint.length !== 1) return null;
+    chosen = matchingByEndpoint[0];
+  }
+  return {
+    providerName: chosen.name,
+    qualifiedModel: `${chosen.name}/${selection.wire_model}`,
+    modelEntry: { id: selection.wire_model, provider: chosen.name },
+  };
+}
+
 /**
  * @typedef {import("./awf_model_routing.cjs").SelectedAWFModel["selection"]} CopilotSubagentSelection
- * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, selection?: CopilotSubagentSelection, publishSelection?: () => void }} CopilotSubagentResolution
+ * @typedef {{ model?: string, providers: Array<{ name: string, type?: string, baseUrl?: string, wireApi?: string }>, models: Array<{ id: string, provider: string }> }} CopilotSDKProviderConfig
+ * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, effort?: string | null, selection?: CopilotSubagentSelection, publishSelection?: () => void }} CopilotSubagentResolution
  * @typedef {{ args: string[], wireApi: string }} CopilotCLISubagentSession
+ * @typedef {{ effort?: string | null }} CopilotSDKSubagentSession
  */
 
 /**
  * Resolve the declared models of Copilot sub-agents before Copilot starts, in CLI and SDK
- * mode and on routed runs. On supported CLI runs, unshadowed automatic models use AWF
- * tier selection constrained by the existing session. Other declared models go through
- * the shared alias resolver and live-catalogue check. With `providerConfig` (SDK mode),
- * the resolved id must also qualify against the SDK provider models. A sub-agent without
- * `model:` inherits the main model and is not recorded.
+ * mode and on routed runs. On supported CLI and SDK runs, unshadowed automatic models use
+ * AWF tier selection constrained by the session (CLI: single provider/endpoint/family/effort;
+ * SDK: mixed families across endpoints that the registered SDK providers can bind, with
+ * per-agent `reasoningEffort`). Other declared models go through the shared alias resolver
+ * and live-catalogue check. With `providerConfig` (SDK mode), the resolved id must also
+ * qualify against the SDK provider models. A sub-agent without `model:` inherits the main
+ * model and is not recorded.
  *
  * Model resolution is recorded per role, so several sub-agents sharing one dead model
- * each get a `failed` record. CLI tier selections are recorded after application. Workflow-declared
+ * each get a `failed` record. Tier selections are recorded after application. Workflow-declared
  * sub-agents (the default) fail closed: when any of them fails, the first failure is thrown
  * as a ModelAliasResolutionError after all records are written; callers must not start
  * Copilot. A repository agent (`declared: false`) that fails gets a warning and a `failed`
@@ -1121,10 +1234,12 @@ function copilotCLIModelFamily(model) {
  *   agents: Array<{ name: string, model?: string, path?: string, declared?: boolean }>,
  *   reflectData: any,
  *   refetchReflectData?: () => Promise<any>,
- *   providerConfig?: { providers: Array<{name: string}>, models: Array<{id: string, provider: string}> } | null,
- *   refreshProviderConfig?: (reflectData: any) => Promise<{ providers: Array<{name: string}>, models: Array<{id: string, provider: string}> } | null>,
+ *   providerConfig?: CopilotSDKProviderConfig | null,
+ *   refreshProviderConfig?: (reflectData: any) => Promise<CopilotSDKProviderConfig | null>,
  *   aliasMap?: Record<string, string[]> | null,
  *   cliSession?: CopilotCLISubagentSession,
+ *   sdkSession?: CopilotSDKSubagentSession,
+ *   fetchSelectModel?: typeof fetch,
  *   repositoryFallback?: string,
  *   env?: NodeJS.ProcessEnv,
  *   logger?: (msg: string) => void,
@@ -1167,13 +1282,19 @@ async function resolveCopilotSubagentModels(options) {
   };
   // engine.model-catalog: false passes sub-agent models through verbatim, without a catalogue check.
   const liveCheck = !isModelCatalogDisabled(env) && (env.AWF_REFLECT_ENABLED === "1" || Boolean(options.reflectData));
-  const cliSession = !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env) ? options.cliSession : undefined;
+  const selectorReady = !env.COPILOT_PROVIDER_WIRE_MODEL?.trim() && canUseAWFMainModelSelector(reflectData, env);
+  const cliSession = selectorReady ? options.cliSession : undefined;
+  const sdkSelector = selectorReady && !cliSession && Boolean(providerConfig);
+  const sdkSessionEffort = options.sdkSession?.effort !== undefined ? options.sdkSession.effort : resolveRoutingReasoningEffort(env) || null;
   const cliProvider = canonicalProviderName(env.GH_AW_LLM_PROVIDER, "copilot");
   const cliFamily = cliSession ? copilotCLIModelFamily(env.COPILOT_MODEL || "") : "";
   const cliEffort = cliSession ? extractCopilotCLIEffortFlag(cliSession.args) : null;
   /** @type {InstanceType<typeof ModelAliasResolutionError>[]} */
   const failures = [];
+  /** @type {CopilotSubagentResolution[]} */
   const resolutions = [];
+  /** @type {Array<{ agentName: string, configuredModel: string, selected: import("./awf_model_routing.cjs").SubagentAWFSelectionHandle, fail: (failure: InstanceType<typeof ModelAliasResolutionError>, detail: string, selectionSource?: "tier_fallback", failOptions?: { record?: boolean }) => void }>} */
+  const pendingSDKSelections = [];
   for (const agent of declared) {
     const configuredModel = String(agent.model).trim();
     const repositoryAgent = agent.declared === false;
@@ -1202,45 +1323,70 @@ async function resolveCopilotSubagentModels(options) {
       logger(`copilot sub-agent '${agent.name}': ${failure.message}${detail ? ` ${detail}` : ""} Refusing to start Copilot with a different sub-agent model.`);
       failures.push(failure);
     };
-    if (cliSession) {
+    const sdkProviderConfig = !cliSession && sdkSelector ? providerConfig : null;
+    if (cliSession || sdkProviderConfig) {
+      const targetProvider = cliSession || !sdkProviderConfig ? cliProvider : resolveSDKSubagentTargetProvider(configuredModel, sdkProviderConfig, reflectData, env);
       let selected;
       try {
         selected = await selectSubagentModelFromAWF({
           engine: "copilot",
           role: agent.name,
           configuredModel,
-          provider: cliProvider,
+          provider: targetProvider,
           aliasMap,
           reflectData,
           env,
           logger,
+          fetchImpl: options.fetchSelectModel,
           buildRequest: auto => {
-            // Copilot CLI 1.0.103 sends medium by default for reasoning-capable models
-            // on both wire APIs and omits effort for models without reasoning.
-            const effectiveEffort = cliEffort || "medium";
-            const failConstraint = (/** @type {string} */ detail) => {
-              const error = new ModelAliasResolutionError(configuredModel, "no_eligible_candidate", { provider: cliProvider });
-              error.message = `${error.message} ${detail}`;
-              return error;
-            };
-            if (!isRoutingReasoningEffort(effectiveEffort)) {
-              throw failConstraint(`Unsupported Copilot CLI --reasoning-effort value '${effectiveEffort}'. Omit the flag to use the CLI default.`);
+            if (cliSession) {
+              // Copilot CLI 1.0.103 sends medium by default for reasoning-capable models
+              // on both wire APIs and omits effort for models without reasoning.
+              const effectiveEffort = cliEffort || "medium";
+              const failConstraint = (/** @type {string} */ detail) => {
+                const error = new ModelAliasResolutionError(configuredModel, "no_eligible_candidate", { provider: cliProvider });
+                error.message = `${error.message} ${detail}`;
+                return error;
+              };
+              if (!isRoutingReasoningEffort(effectiveEffort)) {
+                throw failConstraint(`Unsupported Copilot CLI --reasoning-effort value '${effectiveEffort}'. Omit the flag to use the CLI default.`);
+              }
+              if (auto.effortOverride && auto.effortOverride !== effectiveEffort) {
+                throw failConstraint(`The child cannot set its own reasoning effort. The CLI session uses '${effectiveEffort}'.`);
+              }
+              const selectorOptions = {
+                driver: "cli",
+                wireApi: cliSession.wireApi,
+                candidateModels: cliFamily.startsWith("o") ? [cliFamily, `${cliFamily}-*`] : cliFamily ? [`${cliFamily}-*`] : null,
+                supportedEfforts: [effectiveEffort],
+              };
+              const { endpoints } = getAWFSelectorConstraints({ engine: "copilot", provider: cliProvider, ...selectorOptions });
+              if (endpoints.length !== 1) {
+                throw failConstraint(`Cannot determine the CLI session endpoint from wire API '${cliSession.wireApi}'.`);
+              }
+              const effortOverride = cliEffort || auto.effortOverride;
+              return { ...selectorOptions, effortOverride, allowNoEffort: !effortOverride };
             }
-            if (auto.effortOverride && auto.effortOverride !== effectiveEffort) {
-              throw failConstraint(`The child cannot set its own reasoning effort. The CLI session uses '${effectiveEffort}'.`);
+            if (auto.effortOverride && !isRoutingReasoningEffort(auto.effortOverride)) {
+              const error = new ModelAliasResolutionError(configuredModel, "no_eligible_candidate", { provider: targetProvider });
+              error.message = `${error.message} Unsupported reasoning effort '${auto.effortOverride}' for Copilot SDK sub-agent.`;
+              throw error;
             }
-            const selectorOptions = {
-              driver: "cli",
-              wireApi: cliSession.wireApi,
-              candidateModels: cliFamily.startsWith("o") ? [cliFamily, `${cliFamily}-*`] : cliFamily ? [`${cliFamily}-*`] : null,
-              supportedEfforts: [effectiveEffort],
-            };
-            const { endpoints } = getAWFSelectorConstraints({ engine: "copilot", provider: cliProvider, ...selectorOptions });
-            if (endpoints.length !== 1) {
-              throw failConstraint(`Cannot determine the CLI session endpoint from wire API '${cliSession.wireApi}'.`);
+            const sdkEndpoints = sdkEndpointsForProvider(providerConfig, targetProvider);
+            if (sdkEndpoints.length === 0) {
+              const error = new ModelAliasResolutionError(configuredModel, "model_unavailable", { provider: targetProvider });
+              error.message = `${error.message} No Copilot SDK provider registration is configured for '${targetProvider}'.`;
+              throw error;
             }
-            const effortOverride = cliEffort || auto.effortOverride;
-            return { ...selectorOptions, effortOverride, allowNoEffort: !effortOverride };
+            const wireApi = sdkEndpoints.length === 1 ? (sdkEndpoints[0] === "/responses" ? "responses" : sdkEndpoints[0] === "/chat/completions" ? "completions" : undefined) : undefined;
+            const selectorOptions = { driver: "sdk", wireApi };
+            const { endpoints } = getAWFSelectorConstraints({ engine: "copilot", provider: targetProvider, ...selectorOptions });
+            if (endpoints.length === 0 || !endpoints.every(endpoint => sdkEndpoints.includes(endpoint))) {
+              const error = new ModelAliasResolutionError(configuredModel, "unsupported_endpoint", { provider: targetProvider });
+              error.message = `${error.message} Copilot SDK provider '${targetProvider}' only binds [${sdkEndpoints.join(", ")}], which cannot drive [${endpoints.join(", ")}].`;
+              throw error;
+            }
+            return { ...selectorOptions, effortOverride: auto.effortOverride, allowNoEffort: !auto.effortOverride };
           },
         });
       } catch (failure) {
@@ -1249,14 +1395,18 @@ async function resolveCopilotSubagentModels(options) {
         continue;
       }
       if (selected.status === "selected") {
-        resolutions.push({
-          name: agent.name,
-          configuredModel,
-          resolvedModel: selected.selection.wire_model,
-          model: selected.selection.wire_model,
-          selection: selected.selection,
-          publishSelection: () => selected.publish("resolved"),
-        });
+        if (cliSession) {
+          resolutions.push({
+            name: agent.name,
+            configuredModel,
+            resolvedModel: selected.selection.wire_model,
+            model: selected.selection.wire_model,
+            selection: selected.selection,
+            publishSelection: () => selected.publish("resolved"),
+          });
+        } else {
+          pendingSDKSelections.push({ agentName: agent.name, configuredModel, selected, fail });
+        }
         continue;
       }
     }
@@ -1318,7 +1468,45 @@ async function resolveCopilotSubagentModels(options) {
     logger(`copilot sub-agent '${agent.name}': model '${configuredModel}' -> '${model}'`);
     resolutions.push({ name: agent.name, configuredModel, resolvedModel, model });
   }
+  // Bind automatic SDK picks once against the final providerConfig (after all sibling pins
+  // are qualified and any catalog refresh has completed) so dual-endpoint models never create
+  // false ambiguity for sibling pins and every failure record is written before throwing.
+  /** @type {Array<{ id: string, provider: string }>} */
+  const newSDKModelEntries = [];
+  if (providerConfig && pendingSDKSelections.length > 0) {
+    for (const { agentName, configuredModel, selected, fail } of pendingSDKSelections) {
+      const bound = bindSDKSubagentSelection(selected.selection, providerConfig);
+      if (!bound) {
+        fail(selected.recordFailure("unsupported_endpoint", `No Copilot SDK provider registration binds '${selected.selection.provider}' endpoint '${selected.selection.endpoint}'.`), "", "tier_fallback", { record: false });
+        continue;
+      }
+      if (selected.selection.effort === null && sdkSessionEffort && bound.qualifiedModel === providerConfig.model) {
+        fail(selected.recordFailure("no_eligible_candidate", `Copilot SDK inherits session reasoning effort '${sdkSessionEffort}' when the sub-agent omits effort on the main model '${bound.qualifiedModel}'.`), "", "tier_fallback", {
+          record: false,
+        });
+        continue;
+      }
+      logger(`copilot sub-agent '${agentName}': model '${configuredModel}' -> '${bound.qualifiedModel}'${selected.mappedEffort ? ` (effort=${selected.mappedEffort})` : ""}`);
+      resolutions.push({
+        name: agentName,
+        configuredModel,
+        resolvedModel: selected.selection.wire_model,
+        model: bound.qualifiedModel,
+        effort: selected.mappedEffort,
+        selection: selected.selection,
+        publishSelection: () => selected.publish("resolved"),
+      });
+      newSDKModelEntries.push(bound.modelEntry);
+    }
+  }
   if (failures.length > 0) throw failures[0];
+  if (providerConfig) {
+    for (const entry of newSDKModelEntries) {
+      if (!providerConfig.models.some(existing => existing.provider === entry.provider && existing.id === entry.id)) {
+        providerConfig.models.push(entry);
+      }
+    }
+  }
   return resolutions;
 }
 
@@ -1840,10 +2028,12 @@ function detectCopilotErrors(output) {
  *   routingEffort?: string|null,
  *   multiProviderJson?: string,
  *   subagentModelsJson?: string,
- * }} options `subagentModelsJson` maps custom agent names to their resolved, qualified models.
+ *   subagentEffortsJson?: string,
+ * }} options `subagentModelsJson` maps custom agent names to their resolved, qualified models;
+ *   `subagentEffortsJson` maps custom agent names to their selected reasoning efforts.
  * @returns {NodeJS.ProcessEnv}
  */
-function buildCopilotSDKChildEnv({ sdkEnv, copilotSDKMode, copilotConnectionToken, providerBaseUrl, providerType, providerWireApi, resolvedModel, routingEffort, multiProviderJson, subagentModelsJson }) {
+function buildCopilotSDKChildEnv({ sdkEnv, copilotSDKMode, copilotConnectionToken, providerBaseUrl, providerType, providerWireApi, resolvedModel, routingEffort, multiProviderJson, subagentModelsJson, subagentEffortsJson }) {
   if (!copilotSDKMode) {
     return sdkEnv;
   }
@@ -1857,6 +2047,7 @@ function buildCopilotSDKChildEnv({ sdkEnv, copilotSDKMode, copilotConnectionToke
     COPILOT_CONNECTION_TOKEN: copilotConnectionToken,
     ...(multiProviderJson ? { GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON: multiProviderJson } : {}),
     ...(subagentModelsJson ? { GH_AW_COPILOT_SDK_SUBAGENT_MODELS: subagentModelsJson } : {}),
+    ...(subagentEffortsJson ? { GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS: subagentEffortsJson } : {}),
     COPILOT_MODEL: qualifiedModel || resolvedModel,
     ...(routingEffort ? { COPILOT_REASONING_EFFORT: routingEffort } : {}),
     // Native Copilot CLI BYOK env vars — consumed by the headless sidecar for all sessions.
@@ -2288,7 +2479,10 @@ async function main() {
   let resolvedModel = "";
   let multiProviderJson = "";
   let subagentModelsJson = "";
+  let subagentEffortsJson = "";
   let primaryProviderName = "";
+  /** @type {CopilotSubagentResolution[]} */
+  let sdkSubagentResolutions = [];
   if (copilotSDKMode) {
     const configuredModel = modelRoutingSelection?.wire_model || tierSelectorResult.sdkQualifiedModel || process.env.COPILOT_MODEL || "";
     const modelsJson = loadModelsJson();
@@ -2336,12 +2530,13 @@ async function main() {
     const sdkWorkingDirectory = path.resolve(process.env.GITHUB_WORKSPACE || process.cwd(), process.env.GH_AW_ENGINE_CWD || ".");
     const agents = resolveSubagentModels ? listCopilotSubagents(sdkWorkingDirectory, defaultCopilotSDKAgentsBaseDir(), log, true) : [];
     try {
-      const resolutions = await resolveCopilotSubagentModels({
+      sdkSubagentResolutions = await resolveCopilotSubagentModels({
         agents,
         repositoryFallback: "the SDK session gives it the session model",
         reflectData: awfReflectData,
         refetchReflectData,
         providerConfig: multiProvider,
+        sdkSession: { effort: resolveRoutingReasoningEffort(process.env) || null },
         refreshProviderConfig: async reflectData => {
           const previous = multiProvider || { model: "", providers: [], models: [] };
           const rebuilt = resolveMultiProviderFromReflect({
@@ -2377,7 +2572,8 @@ async function main() {
         },
         logger: log,
       });
-      subagentModelsJson = JSON.stringify(Object.fromEntries(resolutions.map(resolution => [resolution.name, resolution.model])));
+      subagentModelsJson = JSON.stringify(Object.fromEntries(sdkSubagentResolutions.map(resolution => [resolution.name, resolution.model])));
+      subagentEffortsJson = JSON.stringify(Object.fromEntries(sdkSubagentResolutions.filter(resolution => resolution.effort).map(resolution => [resolution.name, resolution.effort])));
     } catch (failure) {
       if (!(failure instanceof ModelAliasResolutionError)) throw failure;
       process.exit(1);
@@ -2442,7 +2638,13 @@ async function main() {
     routingEffort: modelRoutingSelection?.effort ?? null,
     multiProviderJson,
     subagentModelsJson,
+    subagentEffortsJson,
   });
+  // Publish bound SDK sub-agent tier selections only after multiProviderJson, subagent env
+  // contracts, and provider listener readiness have all succeeded.
+  if (copilotSDKMode) {
+    for (const resolution of sdkSubagentResolutions) resolution.publishSelection?.();
+  }
   // The SDK driver records model-selection evidence against the requested model (`auto` when routed).
   if (copilotSDKMode) sdkChildEnv.GH_AW_COPILOT_CONFIGURED_MODEL = selectionConfiguredModel;
   const childEnv = Object.keys(sdkChildEnv).length > 0 ? buildCopilotEngineChildEnv(process.env, sdkChildEnv) : undefined;

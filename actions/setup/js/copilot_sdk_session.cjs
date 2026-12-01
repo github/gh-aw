@@ -38,6 +38,7 @@ const { COPILOT_WORKFLOW_EVENT_TYPES } = require("./copilot_workflow_events.cjs"
 const { copilotSessionContext, getCopilotMessageRefusal } = require("./copilot_session.cjs");
 const { defaultCopilotSDKAgentsBaseDir, loadCopilotSDKCustomAgents } = require("./extract_inline_sub_agents.cjs");
 const { qualifyModelForMultiProvider, parseMultiProviderJson } = require("./copilot_sdk_multi_provider.cjs");
+const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const { COPILOT_MODEL_VERIFICATION_EXIT_CODE, createCopilotSDKModelObserver, copilotSessionStateDirectories } = require("./copilot_model_selection.cjs");
 const { WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE } = require("./permission_denied_helpers.cjs");
 
@@ -124,6 +125,25 @@ function parseSubagentModelsJson(value) {
   const parsed = JSON.parse(value);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Object.values(parsed).every(model => typeof model === "string")) {
     throw new Error("GH_AW_COPILOT_SDK_SUBAGENT_MODELS must map custom agent names to models");
+  }
+  return parsed;
+}
+
+/**
+ * Parse GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS: custom agent name → reasoning effort selected by the harness.
+ * @param {string | undefined} value
+ * @returns {Record<string, string>}
+ */
+function parseSubagentEffortsJson(value) {
+  if (!value) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch (error) {
+    throw new Error(`GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS must be valid JSON: ${getErrorMessage(error)}`, { cause: error });
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Object.values(parsed).every(effort => typeof effort === "string" && isRoutingReasoningEffort(effort))) {
+    throw new Error("GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS must map custom agent names to valid reasoning efforts");
   }
   return parsed;
 }
@@ -417,6 +437,7 @@ async function runCopilotSDKSession({
     // stops the run when a workflow-declared sub-agent fails. A repository agent whose model
     // the harness could not resolve is absent from the map and inherits the session model.
     const resolvedSubagentModels = parseSubagentModelsJson(process.env.GH_AW_COPILOT_SDK_SUBAGENT_MODELS);
+    const resolvedSubagentEfforts = parseSubagentEffortsJson(process.env.GH_AW_COPILOT_SDK_SUBAGENT_EFFORTS);
     const unavailableModels = [];
     const customAgents = (mcpOnly ? [] : loadCopilotSDKCustomAgents(agentsBaseDir, log)).map(agent => {
       if (!agent.model || agent.model.trim().toLowerCase() === "inherited") return { ...agent, model: sessionModel || undefined };
@@ -424,9 +445,16 @@ async function runCopilotSDKSession({
         const resolved = resolvedSubagentModels[agent.name];
         const qualified = providerConfig ? qualifyModelForMultiProvider(resolved, providerConfig) : resolved;
         if (!qualified) throw new Error(`Cannot qualify custom agent "${agent.name}" model "${resolved}" against the configured provider models`);
-        return { ...agent, model: qualified };
+        const effort = Object.prototype.hasOwnProperty.call(resolvedSubagentEfforts, agent.name) ? resolvedSubagentEfforts[agent.name] : undefined;
+        return { ...agent, model: qualified, ...(effort ? { reasoningEffort: effort } : {}) };
       }
-      const qualified = providerConfig ? qualifyModelForMultiProvider(agent.model, providerConfig) : agent.model;
+      /** @type {string | null} */
+      let qualified = null;
+      try {
+        qualified = providerConfig ? qualifyModelForMultiProvider(agent.model, providerConfig) : agent.model;
+      } catch {
+        qualified = null;
+      }
       if (qualified) return { ...agent, model: qualified };
       log(`warning: custom agent "${agent.name}" model "${agent.model}" is not in the configured provider models; using session model "${sessionModel || "(none)"}"`);
       unavailableModels.push({ agentName: agent.name, declaredModel: agent.model, model: sessionModel || undefined });
