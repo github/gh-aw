@@ -385,6 +385,7 @@ describe.runIf(cli && compiler)("Pi lock launch compatibility", () => {
         expect(requests[0].model).toBe(expectedModel);
         expect(fetchSelectModel).toHaveBeenCalledTimes(expectedModel === "auto" ? 0 : 1);
         if (expectedModel !== "auto") {
+          expect(fetchSelectModel).toHaveBeenCalledWith(expect.stringMatching(/\/select-model$/), expect.objectContaining({ method: "POST" }));
           expect(requests[0].reasoning.effort).toBe(selection.effort);
           writeUnifiedSession({ rootDir: dir, engine: "pi" });
           const events = fs.readFileSync(path.join(dir, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
