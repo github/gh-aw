@@ -3,6 +3,6 @@
   "private": true,
   "license": "MIT",
   "dependencies": {
-    "agentdb": "3.0.0-alpha.20"
+    "agentdb": "3.0.0"
   }
 }
