@@ -23,6 +23,7 @@ For engine and inference selection, use the [decision guide](agentic-engine.md).
 
 Follow the [interview](#interview-framework), [decision mappings](#decision-heuristics),
 and [confirmation](#confirmation-format) before the [generation template](#generation-template).
+For accessibility scenarios, apply the [input checklist](#accessibility-input-checklist).
 Apply the [validation checklist](#validation-checklist) and the
 [creator's safety and compilation rules](create-agentic-workflow.md) before
 final output. Load the matching detailed sections below, not every reference.
@@ -41,6 +42,17 @@ Capture:
 - Workflow name (kebab-case candidate)
 - Brief description
 - Optional emoji
+
+#### Accessibility input checklist
+
+For accessibility scenarios, identify the applicable:
+- WCAG criterion and conformance level
+- Threshold
+- Token or file keys
+- Size or weight fields
+
+If any required input is missing, mark the scenario incomplete and ask for it;
+do not default or invent it, even in ad hoc recommendations.
 
 ### Phase 1a: Intent
 
