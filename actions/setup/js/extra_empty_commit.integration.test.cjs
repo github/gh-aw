@@ -89,7 +89,7 @@ describe("extra_empty_commit git integration", () => {
           throw new Error(`unexpected git subcommand: ${gitSubcommand}`);
         }
 
-        if (gitSubcommand === "log") {
+        if (gitSubcommand === "log" || gitSubcommand === "commit") {
           const result = execGit(args, repoDir);
           if (options.listeners && options.listeners.stdout) {
             options.listeners.stdout(Buffer.from(result.stdout));
@@ -154,6 +154,7 @@ describe("extra_empty_commit git integration", () => {
 
   it("uses real git log output and does not count merge commits as empty commits", async () => {
     const { pushExtraEmptyCommit } = require("./extra_empty_commit.cjs");
+    const originalHead = execGit(["rev-parse", "HEAD"], repoDir).stdout.trim();
     const rawLog = execGit(["log", "--max-count=60", "--format=%H %P", "HEAD"], repoDir).stdout;
     const rawMergeCount = rawLog
       .split("\n")
@@ -167,7 +168,9 @@ describe("extra_empty_commit git integration", () => {
       repoName: "test-repo",
     });
 
-    expect(result).toEqual({ success: true });
+    const newHead = execGit(["rev-parse", "HEAD"], repoDir).stdout.trim();
+    expect(newHead).not.toBe(originalHead);
+    expect(result).toEqual({ success: true, commit_sha: newHead });
     expect(commandLog.some(command => command.includes("--format=COMMIT:%H %P"))).toBe(true);
     expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("Cycle prevention"));
 

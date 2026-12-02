@@ -127,6 +127,19 @@ func TestUniversalLLMConsumerEngine_BackendResolution(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestUniversalLLMConsumerEngine_CrushRoutingBackend(t *testing.T) {
+	engine := &UniversalLLMConsumerEngine{}
+	workflow := &WorkflowData{
+		Model: "openai/gpt-5",
+		EngineConfig: &EngineConfig{
+			ID: "crush",
+		},
+	}
+	assert.Equal(t, UniversalLLMBackendCodex, engine.resolveBackend(workflow))
+	workflow.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{}
+	assert.Equal(t, UniversalLLMBackendCopilot, engine.resolveBackend(workflow))
+}
+
 func TestUniversalLLMConsumerEngine_ProviderURLsFollowNetworkTopology(t *testing.T) {
 	engine := &UniversalLLMConsumerEngine{}
 	for _, tc := range []struct {

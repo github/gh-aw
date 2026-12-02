@@ -10,7 +10,7 @@ read of that slide's `slides.md` Captions. `voice/index.js` (`window.CracktroVoi
 `[caption hash, duration s]`. The runtime plays a file only when its hash matches the slide's current captions.
 Any other slide falls back to browser `speechSynthesis`, so a stale file never speaks the wrong words.
 
-- Voices, timing, encoding and pronunciations (`lexicon`) are in `voice.json`. Editing it changes the config fingerprint and rebuilds every slide.
+- Engine, voices, timing, encoding and pronunciations (`lexicon`) are in `voice.json`. Each persona's voice is generated from its text `description` into a reference clip, `voices/<persona>.flac`, which every slide clones. `voices/index.json` records which design inputs produced each clip. Editing `voice.json` changes the config fingerprint and rebuilds every slide.
 - Anchor identities and caption-writing rules are in `personas.md`. Read it before writing captions.
 - Encoding choices and model licences are in `../speech-audio-encoding/SKILL.md`.
 
@@ -20,7 +20,7 @@ Run these from the repository root, then commit `voice/index.js` together with t
 
 ```bash
 node .github/skills/cracktro-voice/voice.mjs check           # dependency-free; exit 1 lists stale/missing/orphan slides
-node .github/skills/cracktro-voice/voice.mjs build --deps "$TMPDIR/voicegen" --jobs 6
+HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs build --jobs 3
 node .github/skills/cracktro-voice/voice.mjs check           # must print "voice track in sync"
 ```
 
@@ -31,25 +31,45 @@ changed slides through the fallback.
 ## Setup (once per machine)
 
 ```bash
-npm install --prefix "$TMPDIR/voicegen" kokoro-js@1.2.1 ffmpeg-static@5.3.0
+python3.12 -m venv "$TMPDIR/qwen-tts-venv"       # or: uv venv -p 3.12 "$TMPDIR/qwen-tts-venv"
+"$TMPDIR/qwen-tts-venv/bin/pip" install qwen-tts==0.1.1 soundfile
+npm install --prefix "$TMPDIR/voicegen" ffmpeg-static@5.3.0
 ```
 
-The first build downloads Kokoro-82M (Apache-2.0, about 330 MB) into the Hugging Face cache.
+The first build downloads Qwen3-TTS 1.7B Base (Apache-2.0, about 4.2 GB) into the Hugging Face cache. VoiceDesign, another 4.2 GB, downloads only the first time a voice is redesigned. Set
+`HF_HOME="$TMPDIR/hf"` to keep it in scratch.
+
+`voice.py` refuses to run unless the installed `qwen-tts` matches `engine.runtime`, and loads each model from the commit in
+`engine.revisions`. To adopt new weights, set the new commit sha there, then rerun `voices` (for VoiceDesign) and `build`:
+both are part of the fingerprint, so `check` reports the affected clips stale.
 
 ## Build options
 
 - `build` rebuilds only stale slides. Add `--slides a,b` to limit it to specific ids, or `--force` to rebuild everything.
-- `--jobs N` sets the number of parallel synth workers; `--threads N` sets ONNX threads per worker. On an Apple M-series laptop, 6 jobs take about 2.5 min for a full rebuild.
-- `--cache DIR` (default `$TMPDIR/cracktro-voice-cache`) caches clips by engine, voice, speed and text. Changing only timing or encoding re-encodes without resynthesizing.
-- `--ffmpeg PATH` overrides ffmpeg-static.
-- onnxruntime may abort when the process exits after a successful build. Trust `check`, not the exit code.
+- `--jobs N` sets the number of `voice.py` workers (each loads the model, about 8 GB RAM); `--threads N` sets torch threads per worker.
+  On CPU, an 18-core Apple M-series laptop takes about 45 min with 3 jobs for a full rebuild; a single slide takes under a minute.
+- `--device mps` (Apple GPU) or `--device cuda` is much faster where the GPU is reachable; the command sandbox blocks Metal, so the default is `cpu`.
+- `--python PATH` (default `$TMPDIR/qwen-tts-venv/bin/python`) selects the venv; `--deps DIR` (default `$TMPDIR/voicegen`) holds ffmpeg-static, or pass `--ffmpeg PATH`.
+- `--cache DIR` (default `$TMPDIR/cracktro-voice-cache`) caches one clip per caption turn by engine, persona, reference clip and text.
+  Changing only timing or encoding still changes the fingerprint, but re-encodes from the cache without resynthesizing.
+  A clip whose takes all miss the `engine.secondsPerWord` pace is not cached and fails the build; rerun to retry only those clips, or raise `engine.attempts` or reword the caption.
 
-## Auditioning a voice change
+## Changing a voice
 
-Render the same caption with the candidate voices or speeds into a scratch folder, either under `$TMPDIR` or a
-temporary, uncommitted directory under `docs/public/cracktro/`. Play them in the browser canvas and let the
-author pick. Then update `voice.json` and `personas.md` together and run a full `build`. Keep the 32 kbps
-`application audio` encode: `voip` and lower bitrates sound robotic.
+A voice is defined by its persona's `description` in `voice.json`, together with `refText` (the sentence the reference clip speaks) and `designSeed`. Never edit `voices/*.flac` by hand. To change a voice:
+
+1. Edit the persona's `description` and update `personas.md` to match.
+2. Optionally audition seeds. This renders one candidate per seed to `$TMPDIR/cracktro-voice-design/<persona>-<seed>.wav` and prints each take's median pitch. It leaves `voices/` untouched:
+
+   ```bash
+   HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs voices --personas host --seeds 1,2,3,4
+   ```
+
+   Play the candidates in the browser canvas, let the author pick one, and set it as `designSeed`.
+3. Run `build`. It regenerates every reference clip whose inputs changed, updates `voices/index.json`, then rebuilds all slides. To regenerate only the clips and listen before a full build, run `voices` without `--seeds`. Add `--force --personas a,b` to regenerate clips even when their inputs are unchanged.
+4. Commit `voice.json`, `personas.md`, `voices/` and the rebuilt track together.
+
+`check` reports a reference clip as stale when its inputs changed or when the file no longer matches `voices/index.json`. Generation is deterministic: the same inputs reproduce a clip to within ±1 LSB. Clips are kept untrimmed, because trimming the tail makes clones stumble. Keep the 32 kbps `application audio` encode: `voip` and lower bitrates sound robotic. Never clone a recording of a real person.
 
 ## Runtime wiring
 
@@ -63,4 +83,4 @@ author pick. Then update `voice.json` and `personas.md` together and run a full 
 
 - Files live only in `docs/public/cracktro/voice/`; never under `assets/` (avatars only).
 - Never add URLs to `runtime.js` or `deck.js`; clips load relative to the deck.
-- Never commit audition samples.
+- Never commit audition samples. Commit only the generated `voices/<persona>.flac` reference clips and `voices/index.json`.

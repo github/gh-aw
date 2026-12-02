@@ -488,52 +488,26 @@ func matchesDomain(domain, pattern string) bool {
 	return false
 }
 
-// extractHTTPMCPDomains extracts domain names from HTTP MCP server URLs in tools configuration
-// Returns a slice of domain names (e.g., ["mcp.tavily.com", "api.example.com"])
+// extractHTTPMCPDomains extracts gateway hostnames for link sanitization, not agent egress.
 func extractHTTPMCPDomains(tools map[string]any) []string {
-	if tools == nil {
-		return []string{}
-	}
-
-	domains := []string{}
-
-	// Iterate through tools to find HTTP MCP servers
-	for toolName, toolConfig := range tools {
-		configMap, ok := toolConfig.(map[string]any)
+	var domains []string
+	for name, tool := range tools {
+		config, ok := tool.(map[string]any)
 		if !ok {
-			// Tool has no explicit config (e.g., github: null means local mode)
 			continue
 		}
-
-		// Special handling for GitHub MCP in remote mode
-		// When mode: remote is set, the URL is implicitly the hosted GitHub Copilot MCP server
-		if toolName == "github" {
-			if modeField, hasMode := configMap["mode"]; hasMode {
-				if modeStr, ok := modeField.(string); ok && modeStr == "remote" {
-					domainsLog.Printf("Detected GitHub MCP remote mode, adding %s to domains", constants.GitHubCopilotMCPDomain)
-					domains = append(domains, constants.GitHubCopilotMCPDomain)
-					continue
-				}
-			}
+		if name == "github" && getGitHubType(config) == GitHubMCPModeRemote {
+			domains = append(domains, constants.GitHubCopilotMCPDomain)
+			continue
 		}
-
-		// Check if this is an HTTP MCP server
-		mcpType, hasType := configMap["type"].(string)
-		url, hasURL := configMap["url"].(string)
-
-		// HTTP MCP servers have either type: http or just a url field
-		isHTTPMCP := (hasType && mcpType == "http") || (!hasType && hasURL)
-
-		if isHTTPMCP && hasURL {
-			// Extract domain from URL (e.g., "https://mcp.tavily.com/mcp/" -> "mcp.tavily.com")
-			domain := stringutil.ExtractDomainFromURL(url)
-			if domain != "" {
-				domainsLog.Printf("Extracted HTTP MCP domain '%s' from tool '%s'", domain, toolName)
+		mcpType, hasType := config["type"].(string)
+		mcpURL, hasURL := config["url"].(string)
+		if hasURL && (!hasType || mcpType == "http") {
+			if domain := stringutil.ExtractDomainFromURL(mcpURL); domain != "" {
 				domains = append(domains, domain)
 			}
 		}
 	}
-
 	return domains
 }
 
@@ -555,7 +529,8 @@ func extractPlaywrightDomains(tools map[string]any) []string {
 	return []string{}
 }
 
-// mergeDomainsWithNetworkToolsAndRuntimes combines explicit base domains with NetworkPermissions, HTTP MCP server domains, and runtime ecosystem domains
+// mergeDomainsWithNetworkToolsAndRuntimes combines explicit base domains with NetworkPermissions, Playwright domains, and runtime ecosystem domains.
+// HTTP MCP servers are reached by the gateway, outside the agent firewall.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag
 func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
 	domainMap := make(map[string]struct{})
@@ -570,14 +545,6 @@ func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *Netw
 		// Expand ecosystem identifiers and add individual domains
 		expandedDomains := GetAllowedDomains(network)
 		for _, domain := range expandedDomains {
-			domainMap[domain] = struct{}{}
-		}
-	}
-
-	// Add HTTP MCP server domains (if tools are specified)
-	if tools != nil {
-		mcpDomains := extractHTTPMCPDomains(tools)
-		for _, domain := range mcpDomains {
 			domainMap[domain] = struct{}{}
 		}
 	}
@@ -684,7 +651,7 @@ func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]st
 	return engineDeclaredNetworkDomains(string(engine), model)
 }
 
-// GetAllowedDomainsForEngineWithModel merges NetworkPermissions, HTTP MCP server
+// GetAllowedDomainsForEngineWithModel merges NetworkPermissions, Playwright
 // domains, and runtime ecosystem domains. Agent engine domain sets are not added
 // automatically; workflows must reference them explicitly in network.allowed.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's
@@ -708,7 +675,7 @@ func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model 
 }
 
 // GetAllowedDomainsForEngine merges NetworkPermissions,
-// HTTP MCP server domains, and runtime ecosystem domains.
+// Playwright domains, and runtime ecosystem domains.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag.
 func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
 	result, _ := GetAllowedDomainsForEngineWithModel(engine, "", network, tools, runtimes)
@@ -842,7 +809,7 @@ func mergeAllowedDomainList(domainsStr string, extraDomains ...string) string {
 	return strings.Join(sliceutil.SortedKeys(domainMap), ",")
 }
 
-// computeAllowedDomainsForSanitization also permits proxy upstream links in agent output,
+// computeAllowedDomainsForSanitization also permits gateway and proxy upstream links,
 // without adding those upstreams to the cached agent firewall policy.
 func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (string, error) {
 	base, err := c.computeAllowedDomainsForFirewall(data)
@@ -853,6 +820,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	if err != nil {
 		return "", err
 	}
+	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools)...)
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
