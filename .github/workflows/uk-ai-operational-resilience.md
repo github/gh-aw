@@ -44,7 +44,7 @@ tools:
   edit:
 safe-outputs:
   create-issue:
-    expires: 2d
+    expires: false
     max: 2
     labels: [security, high-priority, ai-generated, cookie, "backlog:security"]
     title-prefix: "[uk-ai-resilience] "

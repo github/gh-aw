@@ -107,4 +107,5 @@ test("workflow requires scan coverage before noop and names the escalation revie
   assert.ok(workflow.includes("Never call `noop` or describe the run as clean"));
   assert.ok(workflow.includes("@dsyme"));
   assert.ok(workflow.includes("24 hours"));
+  assert.match(workflow, /create-issue:\s*\n\s*expires: false/);
 });
