@@ -253,6 +253,32 @@ func TestConnectorDevelopmentTypedBindings(t *testing.T) {
 	require.ErrorContains(t, err, "not found")
 }
 
+func TestConnectorDevelopmentResourceGrantFlags(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeDevelopmentConnector(t, root, developmentConnectorFixture)
+	for _, flag := range []string{"--resource-grant", "--grant"} {
+		t.Run(flag, func(t *testing.T) {
+			output, err := executeDevelopmentCommand("demo", "test", "--root", root,
+				"--phase", "safe-output", "--capability", "add-note",
+				flag, `issues=["ISSUE-1"]`, "--args", `{"issue":"ISSUE-1","text":"Local note"}`)
+			require.NoError(t, err)
+			require.Contains(t, output, "staged")
+			if flag == "--grant" {
+				require.Contains(t, output, "deprecated, use --resource-grant instead")
+			}
+		})
+	}
+	for _, flags := range [][]string{
+		{"--grant", `issues=["ISSUE-1"]`, "--resource-grant", `issues=["ISSUE-2"]`},
+		{"--resource-grant", `issues=["ISSUE-1"]`, "--grant", `issues=["ISSUE-2"]`},
+	} {
+		args := append([]string{"demo", "setup", "--root", root}, flags...)
+		_, err := executeDevelopmentCommand(args...)
+		require.ErrorContains(t, err, `duplicate --resource-grant "issues"`)
+	}
+}
+
 func TestConnectorDevelopmentMissingSecretsAndPhaseIsolation(t *testing.T) {
 	t.Parallel()
 	declaration := loadDevelopmentConnector(t, developmentConnectorFixture, map[string][]string{"issues": {"ISSUE-1"}})
@@ -446,9 +472,10 @@ func TestConnectorDevelopmentHelpAndInvalidOptions(t *testing.T) {
 	t.Parallel()
 	output, err := executeDevelopmentCommand("demo", "test", "--help")
 	require.NoError(t, err)
-	for _, flag := range []string{"--file", "--input", "--grant", "--phase", "--capability", "--args", "--remote-tool", "--node-runtime", "--timeout"} {
+	for _, flag := range []string{"--file", "--input", "--resource-grant", "--phase", "--capability", "--args", "--remote-tool", "--node-runtime", "--timeout"} {
 		require.Contains(t, output, flag)
 	}
+	require.NotContains(t, output, "--grant")
 	for _, args := range [][]string{{}, {"demo"}, {"demo", "unknown"}, {"demo", "setup", "extra"}} {
 		_, err := executeDevelopmentCommand(args...)
 		require.Error(t, err)

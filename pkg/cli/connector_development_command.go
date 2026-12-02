@@ -49,7 +49,7 @@ Endpoint guidance does not widen network access. Setup does not install connecto
 select capabilities/native methods, provision write credentials or activate ingress.
 
 Import bindings use repeated --input name=JSON (quote JSON strings). Exact grants use
-repeated --grant resource=JSON-array; each supplied resource replaces, never appends
+repeated --resource-grant resource=JSON-array; each supplied resource replaces, never appends
 to, its declaration's grants. --args accepts one JSON object. No IDs are inferred.
 Go validates the frozen phase plan and provider response checks. --node-runtime
 additionally validates that same plan with a trusted local shared Node runtime;
@@ -67,7 +67,7 @@ const connectorDevelopmentExamples = `  ` + string(constants.CLIExtensionPrefix)
   ` + string(constants.CLIExtensionPrefix) + ` connector slack setup --repo owner/repo --phase agent
   ` + string(constants.CLIExtensionPrefix) + ` connector jira setup --input 'mcp-personal-secret="JIRA_DEV_BASIC_AUTH"'
   ` + string(constants.CLIExtensionPrefix) + ` connector slack test --phase agent --capability read-thread \
-    --grant 'channels=["C123ABC456"]' --grant 'threads=["1515449522.000016"]' \
+    --resource-grant 'channels=["C123ABC456"]' --resource-grant 'threads=["1515449522.000016"]' \
     --args '{"channel":"C123ABC456","thread":"1515449522.000016"}'
   ` + string(constants.CLIExtensionPrefix) + ` connector slack test --phase safe-output --capability reply-in-thread \
     --args '{"channel":"C123ABC456","thread":"1515449522.000016","text":"Local staged test"}' \
@@ -98,7 +98,9 @@ func NewConnectorCommand() *cobra.Command {
 	cmd.Flags().StringVar(&options.file, "file", "", "Explicit repository-owned AW Markdown declaration or normal-import wrapper within --root")
 	cmd.Flags().StringVarP(&options.repo, "repo", "r", "", repoNoHostUsage+". Check missing setup secret/variable names (read-only; setup only; omit for offline guidance)")
 	cmd.Flags().StringArrayVar(&options.inputs, "input", nil, "Import-schema binding name=JSON, e.g. 'reader-secret=\"DEV_READ_TOKEN\"' (repeatable)")
-	cmd.Flags().StringArrayVar(&options.grants, "grant", nil, "Exact resource allowlist resource=JSON-array, e.g. 'issues=[\"ISSUE-1\"]' (repeatable)")
+	cmd.Flags().StringArrayVar(&options.grants, "resource-grant", nil, "Exact resource allowlist resource=JSON-array, e.g. 'issues=[\"ISSUE-1\"]' (repeatable)")
+	cmd.Flags().Var(cmd.Flags().Lookup("resource-grant").Value, "grant", "Deprecated alias for --resource-grant")
+	_ = cmd.Flags().MarkDeprecated("grant", "use --resource-grant instead")
 	cmd.Flags().StringVar(&options.phase, "phase", "", "Test phase: agent, context, safe-output, or offline trigger (required for test; credential phase for setup)")
 	cmd.Flags().StringVar(&options.nativeEvent, "native-event", "", "Native event discriminator for offline --phase trigger; --args is the native fixture payload")
 	cmd.Flags().StringVar(&options.capability, "capability", "", "Exact declared capability name to test (required for test)")
@@ -202,14 +204,14 @@ func connectorDevelopmentBindings(options *connectorDevelopmentOptions) (map[str
 	for _, binding := range options.grants {
 		name, value, ok := strings.Cut(binding, "=")
 		if !ok || !connectorDevelopmentKey.MatchString(name) || len(value) > 256*1024 {
-			return nil, nil, errors.New("--grant requires resource=JSON-array of exact nonempty strings")
+			return nil, nil, errors.New("--resource-grant requires resource=JSON-array of exact nonempty strings")
 		}
 		if _, duplicate := grants[name]; duplicate {
-			return nil, nil, fmt.Errorf("duplicate --grant %q", name)
+			return nil, nil, fmt.Errorf("duplicate --resource-grant %q", name)
 		}
 		var values []string
 		if err := json.Unmarshal([]byte(value), &values); err != nil || len(values) == 0 {
-			return nil, nil, errors.New("--grant requires a nonempty JSON array of exact strings; wildcards are not grants")
+			return nil, nil, errors.New("--resource-grant requires a nonempty JSON array of exact strings; wildcards are not grants")
 		}
 		grants[name] = values
 	}
