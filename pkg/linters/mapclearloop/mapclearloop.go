@@ -72,7 +72,7 @@ func analyzeRangeStmt(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.
 		return
 	}
 
-	mText := astutil.NodeText(pass.Fset, rangeStmt.X)
+	mText := astutil.NodeText(pass.Fset, astutil.UnwrapParenExpr(rangeStmt.X))
 	if mText == "" {
 		return
 	}
@@ -111,11 +111,11 @@ func matchDeleteBody(pass *analysis.Pass, rangeStmt *ast.RangeStmt, keyObj types
 	if !ok {
 		return false
 	}
-	callExpr, ok := exprStmt.X.(*ast.CallExpr)
+	callExpr, ok := astutil.UnwrapParenExpr(exprStmt.X).(*ast.CallExpr)
 	if !ok {
 		return false
 	}
-	delIdent, ok := callExpr.Fun.(*ast.Ident)
+	delIdent, ok := astutil.UnwrapParenExpr(callExpr.Fun).(*ast.Ident)
 	if !ok || delIdent.Name != "delete" {
 		return false
 	}
@@ -129,7 +129,7 @@ func matchDeleteBody(pass *analysis.Pass, rangeStmt *ast.RangeStmt, keyObj types
 	if !sameObject(pass, callExpr.Args[0], rangeStmt.X) {
 		return false
 	}
-	delKeyIdent, ok := callExpr.Args[1].(*ast.Ident)
+	delKeyIdent, ok := astutil.UnwrapParenExpr(callExpr.Args[1]).(*ast.Ident)
 	if !ok {
 		return false
 	}
@@ -181,7 +181,8 @@ func builtinVisibleAtPos(pkg *types.Package, pos token.Pos, name string) bool {
 // sameObject reports whether expr refers to the same declared object as ref.
 // ref is expected to be an *ast.Ident or *ast.SelectorExpr.
 func sameObject(pass *analysis.Pass, expr, ref ast.Expr) bool {
-	switch r := ref.(type) {
+	expr = astutil.UnwrapParenExpr(expr)
+	switch r := astutil.UnwrapParenExpr(ref).(type) {
 	case *ast.Ident:
 		e, ok := expr.(*ast.Ident)
 		if !ok {
