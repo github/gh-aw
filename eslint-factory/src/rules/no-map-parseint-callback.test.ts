@@ -51,7 +51,15 @@ describe("no-map-parseint-callback", () => {
             },
           ],
         },
-        { code: `a.map(parseInt, thisArg);`, errors: [{ messageId: "noMapParseInt", suggestions: [] }] },
+        {
+          code: `a.map(parseInt, thisArg);`,
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `a.map(value => parseInt(value, 10), thisArg);` }],
+            },
+          ],
+        },
       ],
     });
   });

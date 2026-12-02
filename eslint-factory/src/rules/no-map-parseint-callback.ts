@@ -13,7 +13,7 @@ export const noMapParseIntCallbackRule = createRule({
     schema: [],
     messages: {
       noMapParseInt:
-        'Do not pass parseInt directly to .map(); the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Supply radix 10 in a callback; .map(Number) changes parsing semantics for non-decimal strings.',
+        'Do not pass parseInt directly to .map(); the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Supply radix 10 in a callback; .map(Number) is not equivalent: Number parses the whole string (12px becomes NaN, an empty string becomes 0, 1.5 stays 1.5) while parseInt(value, 10) reads a leading integer.',
       wrapWithExplicitRadix: "Wrap parseInt in a callback that supplies radix 10.",
     },
   },
@@ -53,17 +53,14 @@ export const noMapParseIntCallbackRule = createRule({
           context.report({
             node: arg,
             messageId: "noMapParseInt",
-            suggest:
-              node.arguments.length === 1
-                ? [
-                    {
-                      messageId: "wrapWithExplicitRadix",
-                      fix(fixer) {
-                        return fixer.replaceText(arg, `value => ${sourceCode.getText(arg)}(value, 10)`);
-                      },
-                    },
-                  ]
-                : undefined,
+            suggest: [
+              {
+                messageId: "wrapWithExplicitRadix",
+                fix(fixer) {
+                  return fixer.replaceText(arg, `value => ${sourceCode.getText(arg)}(value, 10)`);
+                },
+              },
+            ],
           });
         }
       },
