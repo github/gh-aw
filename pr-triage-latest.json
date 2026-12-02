@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-01T18:30:32Z",
-  "run_id": "46714278290",
+  "generated_at": "2026-12-02T06:35:28Z",
+  "run_id": "46825441135",
   "source": "pr-triage",
   "repository": "github/gh-aw",
   "open_copilot_prs": 0,
@@ -16,23 +16,9 @@
     "bug": 0,
     "feature": 0
   },
-  "risk_counts": {
-    "low": 0,
-    "medium": 0,
-    "high": 0
-  },
-  "priority_counts": {
-    "low": 0,
-    "medium": 0,
-    "high": 0
-  },
-  "action_counts": {
-    "auto_merge": 0,
-    "fast_track": 0,
-    "batch_review": 0,
-    "defer": 0,
-    "close": 0
-  },
+  "risk_counts": {"low": 0, "medium": 0, "high": 0},
+  "priority_counts": {"low": 0, "medium": 0, "high": 0},
+  "action_counts": {"auto_merge": 0, "fast_track": 0, "batch_review": 0, "defer": 0, "close": 0},
   "selected_candidates": [],
   "batches": [],
   "review_status": "triaged",
@@ -46,35 +32,7 @@
   "triage_status": "no_eligible_prs",
   "author_filter": "app/github-copilot",
   "cooldown_minutes": 60,
-  "raw_authors": [
-    "dependabot[bot]",
-    "elefthei",
-    "pelikhan",
-    "rabeckett"
-  ],
+  "raw_authors": ["gh-aw-bot", "github-actions[bot]", "pelikhan", "elefthei", "dependabot[bot]"],
   "eligible_pr_numbers": [],
-  "_debug": {
-    "scanned_pr_numbers": [
-      82948,
-      82976,
-      82974,
-      80694,
-      82877,
-      82925,
-      82935,
-      82937,
-      82878,
-      82879,
-      82873,
-      82872,
-      80851,
-      80701,
-      80696,
-      80692,
-      80697,
-      80699,
-      80691,
-      80395
-    ]
-  }
+  "_debug": {"scanned_pr_numbers": [83302, 83294, 83286, 83285, 83284, 83283, 83215, 83189, 83187, 83182, 83152, 83129, 83116, 83115, 83113, 83112, 83107, 83077, 83009, 82989, 82925, 82879, 82878, 82877, 82873, 82872, 80701, 80696, 80694, 80692]}
 }
