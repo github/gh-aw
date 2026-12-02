@@ -548,14 +548,19 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - `Number.parseInt(process.env.FOO, 10)` — `Number.parseInt`
 - `Number.parseFloat(process.env.FOO)` — `Number.parseFloat`
 - `Number(process.env.FOO)` — `Number` conversion function
+- `+process.env.FOO` — unary numeric conversion
 
 **Detected env-access patterns in the first argument:**
 - Direct: `process.env.FOO`
 - Logical fallbacks: `process.env.FOO || "default"`, `process.env.FOO ?? "default"`
 - Optional chaining: `process.env.FOO?.trim()`
 - Ternary: `process.env.FOO ? process.env.FOO : "default"`
+- `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
+- TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
-**Considered validated when** the declared variable is passed as the sole argument to `Number.isNaN(...)` or `isNaN(...)` anywhere in the enclosing file scope.
+The rule tracks conversions assigned directly to an identifier in a declaration or an `=` assignment. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
+
+**Considered validated when** the same variable is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, or `isFinite(...)`, or used as a truthiness condition in an `if` or ternary. Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
 
 **Safe pattern:**
 ```js
