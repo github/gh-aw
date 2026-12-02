@@ -117,7 +117,7 @@
   .gha-n { display: block; font: 600 15px/1 var(--mono); letter-spacing: .1em; color: #3fb950; }
   .gha-node h3 { margin: 36px 0 16px; font: 700 34px/1.08 "Mona Sans"; color: #f0f6fc; }
   .gha-node p { margin: 0; font: 500 22px/1.4 "Mona Sans"; color: #c9d1d9; }
-  .gha-node code { color: #79c0ff; font: 500 18px/1.35 var(--mono); overflow-wrap: anywhere; }
+  .gha-node code { color: #79c0ff; font: 500 15px/1.35 var(--mono); overflow-wrap: anywhere; }
   .gha-node .gha-detail { margin-top: 16px; color: #9198a1; font-size: 18px; }
   .gha-foot { position: absolute; left: 110px; right: 110px; top: 794px; min-height: 122px; box-sizing: border-box; display: flex; align-items: center; gap: 28px; padding: 24px 32px; border: 1px solid #2ea04366; border-radius: 16px; background: #0f2a1880; }
   .gha-foot b { flex: 0 0 auto; font: 600 16px/1 var(--mono); letter-spacing: .08em; color: #3fb950; text-transform: uppercase; }
