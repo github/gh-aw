@@ -1,16 +1,37 @@
 {
   "version": 1,
   "engine": {
-    "package": "kokoro-js@1.2.1",
-    "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
-    "dtype": "fp32",
-    "sampleRate": 24000
+    "runtime": "qwen-tts==0.1.1",
+    "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+    "designModel": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "revisions": {
+      "Qwen/Qwen3-TTS-12Hz-1.7B-Base": "fd4b254389122332181a7c3db7f27e918eec64e3",
+      "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign": "5ecdb67327fd37bb2e042aab12ff7391903235d3"
+    },
+    "dtype": "float32",
+    "sampleRate": 24000,
+    "language": "English",
+    "seed": 1,
+    "attempts": 4,
+    "secondsPerWord": [0.2, 0.7]
   },
   "personas": [
-    { "id": "host", "voice": "am_eric", "speed": 1.05 },
-    { "id": "builder", "voice": "af_nova", "speed": 1.1 }
+    {
+      "id": "host",
+      "ref": "voices/host.flac",
+      "refText": "Hi everyone, and welcome back! We have got a huge lineup for you today, so let's get right to the action!",
+      "description": "Male, early thirties, warm baritone, General American English accent. Upbeat broadcast sports presenter: lively, enthusiastic and confident with energetic pacing and expressive emphasis, still friendly, clear and easy to follow.",
+      "designSeed": 2
+    },
+    {
+      "id": "builder",
+      "ref": "voices/builder.flac",
+      "refText": "It works like this. You describe the task in plain language, the compiler locks it down, and the agent does the rest inside a sandbox.",
+      "description": "A female software engineer in her early thirties with a clear, confident mid-range voice and a General American accent. Calm, practical and precise with a hint of dry humour, like a senior engineer giving a conference demo. Natural conversational pace, crisp articulation.",
+      "designSeed": 3
+    }
   ],
-  "timing": { "lead": 0.15, "sentence": 0.15, "turn": 0.35, "tail": 0.4 },
+  "timing": { "lead": 0.15, "turn": 0.35, "tail": 0.4 },
   "encode": { "codec": "libopus", "bitrate": "32k", "application": "audio", "loudness": -16 },
   "lexicon": {
     "gh-aw": "G H A W",
