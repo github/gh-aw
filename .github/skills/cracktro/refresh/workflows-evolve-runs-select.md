@@ -15,7 +15,7 @@ Recompute with `workflows-evolve-runs-select.sh`, then patch `deck.js`. Read-onl
 
 ## 1. Slide
 
-- Heading: **Workflows evolve. Runs select.** (`group: "platform"`, `under: "intent"`, id `workflows-evolve`), after Personas test the guide.
+- Heading: **Workflows evolve. Runs select.** (`group: "platform"`, main line, no `under`; id `workflows-evolve`), after the Turn Intent to Workflows column, before Turn Workflows to Value.
 - Marker: `grep -n "// Workflows evolve. Runs select." docs/public/cracktro/deck.js`, then use `view_range`. Never read deck.js whole.
 - CSS prefix: `gde-` on top of the shared guide `gd-` parts.
 - Data lives in the slide block:

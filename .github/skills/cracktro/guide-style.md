@@ -1,6 +1,6 @@
 # Guide slide style
 
-The secondary house style of the `/agentic-workflows` guide examples hanging under Turn Intent to Workflows: Ask once. The agent picks the guide (`gdr-`), The compiler corrects the agent (`gdl-`), Personas test the guide. Agent fixes it (`gdp-`) and Workflows evolve. Runs select. (`gde-`). Load it to add or restyle a slide that explains **how to use** a gh-aw tool or process. Also follow `brand.md` (colour, type) and `mechanics.md` (columns, `under`).
+The secondary house style of the `/agentic-workflows` guide examples hanging under Turn Intent to Workflows: Ask once. The agent picks the guide (`gdr-`), The compiler corrects the agent (`gdl-`) and Personas test the guide. Agent fixes it (`gdp-`); Workflows evolve. Runs select. (`gde-`) uses the same style on the main line, right after Turn Intent to Workflows (no `under`). Load it to add or restyle a slide that explains **how to use** a gh-aw tool or process. Also follow `brand.md` (colour, type) and `mechanics.md` (columns, `under`).
 
 A guide slide teaches one usage pattern: the band's canvas, a title block (kicker, two-part heading, one plain sentence), one board that loops the process, and a mono caption stating what is illustrative or measured. Compared with `concept-style.md`, guide slides explain a mechanism step by step, may carry measured data, and use blue instead of green.
 
