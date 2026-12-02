@@ -162,7 +162,7 @@ describe("checkout_pr_branch.cjs", () => {
     // Mock require for the script
     const mockRequire = module => {
       if (module === "./error_helpers.cjs") {
-        return { getErrorMessage: error => (error instanceof Error ? error.message : String(error)) };
+        return { ...require("./error_helpers.cjs"), getErrorMessage: error => (error instanceof Error ? error.message : String(error)) };
       }
       if (module === "./messages_core.cjs") {
         return {

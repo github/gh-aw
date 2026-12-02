@@ -32,7 +32,7 @@
  * it only works with the PR from the triggering event.
  */
 
-const { getErrorMessage } = require("./error_helpers.cjs");
+const { getErrorMessage, getApiErrorStatus } = require("./error_helpers.cjs");
 const { redactAndBoundDiagnostics } = require("./diagnostic_sanitization.cjs");
 const { renderTemplateFromFile, getPromptPath } = require("./messages_core.cjs");
 const { detectForkPR } = require("./pr_helpers.cjs");
@@ -352,28 +352,6 @@ function parsePositiveInteger(value) {
   }
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : null;
-}
-
-/**
- * Read the HTTP status from an API error or a withRetry-wrapped API error.
- * @param {unknown} error
- * @returns {number | "unknown"}
- */
-function getApiErrorStatus(error) {
-  let apiError = error;
-  while (apiError && typeof apiError === "object") {
-    if ("status" in apiError && typeof apiError.status === "number") {
-      return apiError.status;
-    }
-    if ("originalError" in apiError) {
-      apiError = apiError.originalError;
-    } else if ("cause" in apiError) {
-      apiError = apiError.cause;
-    } else {
-      break;
-    }
-  }
-  return "unknown";
 }
 
 /**
