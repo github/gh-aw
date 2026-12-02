@@ -246,6 +246,7 @@ or bypass profiles/effect scope.
 | `graph_invalid`, `work_identity_invalid`, `work_invalid`, `resource_invalid`|Graph/node identity, Work fields, resource refs.|Fix submission; keep admitted identity.|
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
+| `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON: pool, parallel, retry, frequency.|Fix the dispatcher config in the workflow and recompile the maintenance workflow.|
 | `work_queue_graph_limit`|Nodes in the submitted graph.|Split the graph into bounded submissions.|
 | `work_queue_intent_invalid`|Staged queue intent shape and tool calls.|Correct the malformed intent; do not replay invalid input.|
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
