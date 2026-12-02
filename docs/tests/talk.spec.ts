@@ -288,6 +288,45 @@ test("moves through the bands like a cursor, up/down keeping the horizontal posi
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
 });
 
+test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
+  const ink = page.locator(".slide.active .ink g");
+  const clear = page.getByRole("button", { name: "Clear drawings", exact: true });
+  const stage = (await page.locator(".stage").boundingBox())!;
+  const at = (fx: number, fy: number) => [stage.x + stage.width * fx, stage.y + stage.height * fy] as const;
+  const drag = async (from: readonly [number, number], to: readonly [number, number]) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 4 });
+    await page.mouse.up();
+  };
+  await expect(clear).toBeHidden();
+  await page.getByRole("button", { name: "Draw arrows", exact: true }).click();
+  await drag(at(0.3, 0.3), at(0.6, 0.6));
+  await expect(ink).toHaveCount(1);
+  // the arrow's head sits where the drag started (ZoomIt): its path starts at the tail and ends at the press point
+  const [tx, ty, hx, hy] = ((await ink.first().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
+  for (const [got, want] of [[tx, 1152], [ty, 648], [hx, 576], [hy, 324]]) expect(Math.abs(got - want)).toBeLessThan(4);
+  await expect(ink.first().locator("path").last()).toHaveAttribute("stroke", "#ffe135");
+  await expect(clear).toBeVisible();
+  // leaving draw mode, a Ctrl+drag draws a box on any slide
+  await page.keyboard.press("Control+2");
+  await page.keyboard.down("Control");
+  await drag(at(0.1, 0.1), at(0.25, 0.2));
+  await page.keyboard.up("Control");
+  await expect(ink).toHaveCount(2);
+  await expect(ink.last().locator("path").last()).toHaveAttribute("d", /Z$/);
+  // drawings belong to their slide and survive navigation
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(ink).toHaveCount(0);
+  await expect(clear).toBeHidden();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(ink).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(ink).toHaveCount(0);
+  await expect(clear).toBeHidden();
+});
+
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   const count = page.locator(CURRENT);
   await page.goto("/gh-aw/cracktro/#3");
