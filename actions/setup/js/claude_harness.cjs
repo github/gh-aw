@@ -77,21 +77,20 @@ const { countPermissionDeniedIssues, hasNumerousPermissionDeniedIssues, extractD
 const { createOutputPatternMatcher, emitSoftTimeoutSignal, isAuthenticationFailedError, isHTMLResponseError } = require("./harness_retry_guard.cjs");
 const { isCrashSignalExitCode, crashSignalNameForExitCode } = require("./harness_crash_signals.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN: INVALID_MODEL_ERROR_PATTERN } = require("./detect_agent_errors.cjs");
-const { applyModelFallback, normalizeClaudeModel } = require("./model_fallback.cjs");
-const { buildCatalogFromReflect, isModelCatalogDisabled, loadModelAliasMap, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { applyModelFallback, normalizeClaudeModel, resolveModelWithFallback } = require("./model_fallback.cjs");
+const { buildCatalogFromReflect, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const {
-  resolveAWFModelRoutingSelection,
+  resolveFixedEndpointAWFModelRouting,
   mapAWFRoutingEffort,
   recordAWFModelRoutingOutcome,
-  getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
-  resolveAWFRoutingProvider,
   canUseAWFMainModelSelector,
+  isAutoAliasShadowed,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
-const CLAUDE_ROUTING_POLICY = getAWFModelRoutingPolicy("claude");
+const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
 // Matches "overloaded_error" from the Anthropic error type field, and the
@@ -352,15 +351,11 @@ function stripContinueArgs(args) {
  * engine's resolved GH_AW_LLM_PROVIDER.
  * @param {any} reflectData
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {(message: string) => void} [logger]
  * @returns {{selection: any, effort: string|null, error: string|null}}
  */
-function resolveClaudeModelRouting(reflectData, env = process.env) {
-  const routingProvider = resolveAWFRoutingProvider("claude", env.GH_AW_LLM_PROVIDER);
-  const result = routingProvider
-    ? routingProvider === "github"
-      ? resolveAWFModelRoutingSelection(reflectData, true, CLAUDE_ROUTING_POLICY.endpoints, CLAUDE_ROUTING_POLICY.allowEndpointOverride)
-      : resolveAWFModelRoutingSelection(reflectData, true, CLAUDE_ROUTING_POLICY.endpoints, CLAUDE_ROUTING_POLICY.allowEndpointOverride, routingProvider)
-    : { selection: null, error: `AWF model routing is not supported for Claude on provider ${env.GH_AW_LLM_PROVIDER}` };
+function resolveClaudeModelRouting(reflectData, env = process.env, logger = log) {
+  const result = resolveFixedEndpointAWFModelRouting({ engine: "Claude", reflectData, env, logger });
   if (result.error || !result.selection) {
     const error = result.error || "AWF model routing selection is missing";
     recordAWFModelRoutingOutcome(
@@ -406,7 +401,7 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   const childEnv = { ...env };
   applyClaudeRuntimeTimeouts(childEnv);
   if (env.GH_AW_MODEL_ROUTING === "1") {
-    const result = resolveClaudeModelRouting(reflectData, env);
+    const result = resolveClaudeModelRouting(reflectData, env, logger);
     if (result.error || !result.selection) throw new Error(`${result.error || "AWF model routing selection is missing"}; refusing to start Claude`);
     childEnv.ANTHROPIC_MODEL = result.selection.wire_model;
     delete childEnv.GH_AW_MODEL_FALLBACK;
@@ -427,20 +422,31 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   if (env.GH_AW_MODEL_ROUTING !== "1") {
     const catalogDisabled = isModelCatalogDisabled(env);
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
-    if (canUseAWFMainModelSelector(reflectData, env)) {
-      const aliasMap = loadModelAliasMap({ reflectData, env });
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
-      if (autoMatch) {
+    const selectorEnabled = canUseAWFMainModelSelector(reflectData, env);
+    const aliasMap = selectorEnabled ? loadModelAliasMap({ reflectData, env }) : undefined;
+    let authoredAuto = false;
+    if (selectorEnabled) {
+      const mainPhase = !isDetectionPhase(env.GH_AW_PHASE);
+      const explicitMainModel = mainPhase && Boolean(effectiveModel);
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: mainPhase });
+      authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
+      if (authoredAuto && autoMatch?.providerPrefix) {
+        // Resolve the authored alias against the configured endpoint, not the selector prefix.
+        childEnv.ANTHROPIC_MODEL = effectiveModel.slice(effectiveModel.indexOf("/") + 1);
+      }
+      if (autoMatch && !authoredAuto) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
         }
         const selectorProvider = copilotProvider ? "copilot" : provider;
         const envEffortOverride = (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
-        const effortOverride = options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
+        const omitEffortOnly = mainPhase && !options.cliEffort && envEffortOverride.toLowerCase() === "unset";
+        const effortOverride = omitEffortOnly ? null : options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
         const selected = await selectModelFromAWF({
           engine: "claude",
           provider: selectorProvider,
           effortOverride,
+          supportedEfforts: omitEffortOnly ? [] : undefined,
           configuredModel: effectiveModel,
           reflectData,
           env,
@@ -464,9 +470,10 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         role: "main",
         configuredModel: childEnv.ANTHROPIC_MODEL,
         provider,
+        aliasMap,
         reflectData,
         refetchReflectData: options.refetchReflectData,
-        preserveAuto: true,
+        preserveAuto: !authoredAuto,
         normalize: catalogDisabled ? result => result.resolvedModel : result => normalizeClaudeModel(result.resolvedModel, provider, childEnv, { reflectData, logger }),
         logger,
         env,
@@ -562,6 +569,20 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
   return applySettings(Object.keys(modelOverrides).length ? JSON.stringify({ modelOverrides }) : "");
 }
 
+/** @param {NodeJS.ProcessEnv} env */
+function shouldRefreshClaudeModelDiscovery(env) {
+  const phase = (env.GH_AW_PHASE || "").trim().toLowerCase();
+  return (
+    (!phase || phase === "agent") &&
+    env.GH_AW_MODEL_ROUTING !== "1" &&
+    env.AWF_REFLECT_ENABLED === "1" &&
+    !isModelCatalogDisabled(env) &&
+    canonicalProviderName(env.GH_AW_LLM_PROVIDER, "anthropic") === "anthropic" &&
+    !resolveModelWithFallback(env, "ANTHROPIC_MODEL") &&
+    !hasAuthoredDefaultAlias(loadModelAliasMap({ env }))
+  );
+}
+
 /**
  * Main entry point: run claude with retry logic for transient API failures.
  */
@@ -598,6 +619,8 @@ async function main() {
   }
   // Auto model selection needs the configured provider's live inventory.
   const reflection = await fetchAWFReflect({ logger: log });
+  const refetchReflectData = async () => (await fetchAWFReflect({ logger: log })).reflectData;
+  let reflectData = reflection.reflectData;
   let childEnv;
   /** @type {string | null} */
   let cliEffort = null;
@@ -620,10 +643,13 @@ async function main() {
         }
       }
     }
-    childEnv = await buildClaudeChildEnv(reflection.reflectData, modelEnv, log, {
-      cliEffort,
-      refetchReflectData: async () => (await fetchAWFReflect({ logger: log })).reflectData || null,
-    });
+    if (!reflection.ok && reflection.reason !== "disabled" && shouldRefreshClaudeModelDiscovery(modelEnv)) {
+      log("awf-reflect: retrying once before native Claude automatic model selection");
+      const { reflectData: refreshedData } = await fetchAWFReflect({ logger: log, timeoutMs: Math.min(AWF_REFLECT_TIMEOUT_MS, CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS) });
+      reflectData = refreshedData;
+      if (!reflectData) log("awf-reflect: native Claude selector discovery failed after one refresh; using compatibility path");
+    }
+    childEnv = await buildClaudeChildEnv(reflectData, modelEnv, log, { cliEffort, refetchReflectData });
     for (let i = 0; i < initialArgs.length; i++) {
       if (initialArgs[i] === "--") break;
       if (initialArgs[i] === "--model" && i + 1 < initialArgs.length) {
@@ -645,8 +671,8 @@ async function main() {
     let subagents;
     try {
       subagents = await applyClaudeSubagentModels({
-        reflectData: reflection.reflectData,
-        refetchReflectData: async () => (await fetchAWFReflect({ logger: log })).reflectData || null,
+        reflectData,
+        refetchReflectData,
         provider: normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "anthropic"),
         pluginDir,
         claudeCommand: command,
@@ -665,7 +691,7 @@ async function main() {
     resolvedSubagentModels.push(...subagents.resolutions.map(resolution => resolution.model));
   }
 
-  initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflection.reflectData, resolvedSubagentModels);
+  initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);
   const freshRetryArgs = stripContinueArgs(initialArgs);
   const continueBaseArgs = freshRetryArgs;
   const safeInitialArgs = initialArgs;

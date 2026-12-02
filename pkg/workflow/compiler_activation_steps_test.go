@@ -246,6 +246,21 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 		assert.Contains(t, steps, `GH_AW_STAGE_COPILOT_SDK_AGENTS: "true"`)
 	})
 
+	t.Run("SDK staging uses the callee ref when activation-context is current", func(t *testing.T) {
+		ctx := newActivationStepsTestContext(&WorkflowData{
+			On:                       "on:\n  pull_request:\n  workflow_call:\n",
+			InlinedImports:           true,
+			EngineConfig:             &EngineConfig{ID: "copilot", CopilotSDK: true},
+			ActivationContextCurrent: true,
+		})
+
+		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
+
+		steps := strings.Join(ctx.steps, "")
+		assert.Contains(t, steps, "ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
+		assert.NotContains(t, steps, pullRequestBaseSHAExpression)
+	})
+
 	t.Run("skips when checkout is disabled by action tag", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Features: map[string]any{

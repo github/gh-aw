@@ -69,21 +69,19 @@ const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { hasAttemptTerminalSafeOutput } = require("./harness_safe_outputs.cjs");
 const { resolveHarnessPromptFileArgs } = require("./harness_prompt_input.cjs");
 const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
-const { loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
+const { hasAuthoredDefaultAlias, loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
 const { applyCodexSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
 const {
-  resolveAWFModelRoutingSelection,
+  resolveFixedEndpointAWFModelRouting,
   mapAWFRoutingEffort,
   recordAWFModelRoutingOutcome,
-  getAWFModelRoutingPolicy,
   getAWFModelRoutingFailureCode,
-  resolveAWFRoutingProvider,
   canUseAWFMainModelSelector,
+  isAutoAliasShadowed,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
-const CODEX_ROUTING_POLICY = getAWFModelRoutingPolicy("codex");
 
 // Pattern to detect OpenAI rate-limit errors.
 // Matches the JSON error type field ("rate_limit_exceeded"), the HTTP status code
@@ -568,30 +566,27 @@ function parseCodexConfigOverride(expression, keyName) {
  * @returns {{ hasCliModel: boolean, cliModel: string, hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string }}
  */
 function extractCodexRuntimeOverrides(args, codexHome = "") {
-  let hasCliModel = false;
-  let cliModel = "";
+  let modelFlag;
+  let modelConfig;
   let hasCliEffort = false;
   let cliEffort = "";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--") break;
     if ((arg === "--model" || arg === "-m") && i + 1 < args.length) {
-      hasCliModel = true;
-      cliModel = String(args[++i] || "").trim();
+      modelFlag = String(args[++i] || "").trim();
       continue;
     }
     const prefix = modelFlagPrefix(arg);
     if (prefix) {
-      hasCliModel = true;
-      cliModel = arg.slice(prefix.length).trim();
+      modelFlag = arg.slice(prefix.length).trim();
       continue;
     }
     const configExpr = (arg === "-c" || arg === "--config") && i + 1 < args.length ? String(args[++i] || "") : arg.startsWith("--config=") ? arg.slice("--config=".length) : arg.startsWith("-c=") ? arg.slice("-c=".length) : "";
     if (!configExpr) continue;
     const configModel = parseCodexConfigOverride(configExpr, "model");
     if (configModel !== null) {
-      hasCliModel = true;
-      cliModel = configModel;
+      modelConfig = configModel;
       continue;
     }
     const configEffort = parseCodexConfigOverride(configExpr, "model_reasoning_effort");
@@ -647,7 +642,9 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
       // Ignore unreadable TOML; downstream validation handles config errors.
     }
   }
-  return { hasCliModel, cliModel, hasCliEffort, cliEffort, tomlModel, tomlEffort };
+  // Codex applies its dedicated model flag after generic -c overrides.
+  const cliModel = modelFlag ?? modelConfig;
+  return { hasCliModel: cliModel !== undefined, cliModel: cliModel ?? "", hasCliEffort, cliEffort, tomlModel, tomlEffort };
 }
 
 /**
@@ -683,8 +680,8 @@ function replaceCodexModelArgInPlace(args, wireModel) {
 
 /**
  * Resolve Codex non-routed model selection: preserve concrete pins (env, CLI -m/--model/-c model=,
- * TOML model, authored default alias), invoke AWF POST /select-model for automatic selection
- * when sandboxed and advertised, and keep legacy alias/preserveAuto behind compatibility branches.
+ * TOML model, authored default alias), resolve authored auto aliases, and use AWF
+ * POST /select-model for unshadowed automatic selection when supported.
  * @param {{
  *   args: string[],
  *   env?: NodeJS.ProcessEnv,
@@ -704,11 +701,16 @@ async function resolveCodexNonRoutedModelSelection(options) {
   const envModel = codexModelEnvVar ? applyModelFallback(env, codexModelEnvVar, logger) : "";
   const overrides = extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
   const effectiveModel = overrides.hasCliModel ? overrides.cliModel : envModel || overrides.tomlModel || "";
+  const isMainLaunch = !isDetectionPhase(env.GH_AW_PHASE);
+  const canUseSelector = canUseAWFMainModelSelector(options.reflectData, env);
+  const aliasMap = canUseSelector ? loadModelAliasMap({ reflectData: options.reflectData, env }) : undefined;
 
-  if (canUseAWFMainModelSelector(options.reflectData, env)) {
-    const aliasMap = loadModelAliasMap({ reflectData: options.reflectData, env });
-    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
-    if (autoMatch) {
+  let authoredAuto = false;
+  if (canUseSelector) {
+    const explicitMainModel = isMainLaunch && Boolean(effectiveModel);
+    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: isMainLaunch });
+    authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
+    if (autoMatch && !authoredAuto) {
       if (effectiveModel) {
         // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
         normalizeCodexModel(effectiveModel, provider, { env, logger });
@@ -735,14 +737,23 @@ async function resolveCodexNonRoutedModelSelection(options) {
     }
   }
 
-  const resolvedModel = await resolveCodexConfiguredModel({
-    model: envModel,
-    provider,
-    reflectData: options.reflectData,
-    refetchReflectData: options.refetchReflectData,
-    env,
-    logger,
-  });
+  const useDefaultAlias = isMainLaunch && !effectiveModel && !overrides.hasCliModel && hasAuthoredDefaultAlias(aliasMap);
+  let resolvedModel = "";
+  if (authoredAuto || envModel || useDefaultAlias) {
+    resolvedModel = await resolveCodexConfiguredModel({
+      model: authoredAuto ? normalizeCodexModel(effectiveModel, provider, { env, logger }) : envModel,
+      provider,
+      aliasMap,
+      preserveAuto: !authoredAuto,
+      reflectData: options.reflectData,
+      refetchReflectData: options.refetchReflectData,
+      env,
+      logger,
+    });
+  }
+  if (authoredAuto && overrides.hasCliModel) {
+    return { resolvedModel, args: replaceCodexModelArgInPlace(options.args, resolvedModel), tierSelected: false };
+  }
   let nextArgs = normalizeCodexModelArgs(options.args, provider, { env, logger });
   nextArgs = injectModelFlagAfterExec(nextArgs, resolvedModel);
   return { resolvedModel, args: nextArgs, tierSelected: false };
@@ -750,22 +761,22 @@ async function resolveCodexNonRoutedModelSelection(options) {
 
 /**
  * Run the shared "resolve configured model" step for the Codex main model, then
- * Codex's provider-prefix check. `auto` keeps its Copilot gateway meaning.
- * @param {{ model: string, provider: string, reflectData?: any, refetchReflectData?: () => Promise<any>, env?: NodeJS.ProcessEnv, logger?: (message: string) => void }} options
+ * Codex's provider-prefix check. Legacy `auto` keeps its Copilot gateway meaning.
+ * @param {Pick<Parameters<typeof resolveEngineModel>[0], "aliasMap" | "preserveAuto" | "reflectData" | "refetchReflectData" | "env" | "logger"> & { model: string, provider: string }} options
  * @returns {Promise<string>}
  */
 async function resolveCodexConfiguredModel(options) {
   const env = options.env || process.env;
   const logger = options.logger || log;
-  if (!options.model) return "";
   const result = await resolveEngineModel({
     engine: "codex",
     role: "main",
     configuredModel: options.model,
     provider: options.provider,
+    aliasMap: options.aliasMap,
     reflectData: options.reflectData,
     refetchReflectData: options.refetchReflectData,
-    preserveAuto: true,
+    preserveAuto: options.preserveAuto ?? true,
     normalize: resolution => normalizeCodexModel(resolution.resolvedModel, options.provider, { env, logger }),
     logger,
     env,
@@ -795,12 +806,7 @@ function getCodexRoutingFailureCode(error) {
  * @returns {{selection: any, model: string, args: string[], error: string|null}}
  */
 function resolveCodexModelRouting(reflectData, args, env = process.env) {
-  const routingProvider = resolveAWFRoutingProvider("codex", env.GH_AW_LLM_PROVIDER);
-  const result = routingProvider
-    ? routingProvider === "github"
-      ? resolveAWFModelRoutingSelection(reflectData, true, CODEX_ROUTING_POLICY.endpoints, CODEX_ROUTING_POLICY.allowEndpointOverride)
-      : resolveAWFModelRoutingSelection(reflectData, true, CODEX_ROUTING_POLICY.endpoints, CODEX_ROUTING_POLICY.allowEndpointOverride, routingProvider)
-    : { selection: null, error: `AWF model routing is not supported for Codex on provider ${env.GH_AW_LLM_PROVIDER}` };
+  const result = resolveFixedEndpointAWFModelRouting({ engine: "Codex", reflectData, env, logger: log });
   if (result.error || !result.selection) {
     recordAWFModelRoutingOutcome({
       status: reflectData?.routing?.status === "failed" ? "failed" : "rejected",

@@ -1240,9 +1240,15 @@ test.describe("slides.md metadata", () => {
 
     const real = injectSlideMetadata(SOURCE_HTML, SLIDES, PAGE_URL);
     expect(injectSlideMetadata(real, SLIDES, PAGE_URL)).toBe(real);
+    // The agent guide comment inlines every slide anchor, in order, between its markers.
+    const index = /@slide-index-begin\n([\s\S]*?)^[ \t]*@slide-index-end/m;
+    expect(index.exec(SOURCE_HTML)?.[1]).toBe("");
+    const lines = index.exec(real)![1].trimEnd().split("\n");
+    expect(lines.map(line => /#([a-z0-9-]+)\s/.exec(line)?.[1])).toEqual(SLIDES.map(slide => slide.id));
+    const indexed = real.replace(index.exec(real)![1], "");
     const [start, end] = [SOURCE_HTML.indexOf('<script type="application/ld+json">'), SOURCE_HTML.indexOf("</script>")];
-    expect(real.slice(0, start)).toBe(SOURCE_HTML.slice(0, start));
-    expect(real.slice(real.length - (SOURCE_HTML.length - end))).toBe(SOURCE_HTML.slice(end));
+    expect(indexed.slice(0, start)).toBe(SOURCE_HTML.slice(0, start));
+    expect(indexed.slice(indexed.length - (SOURCE_HTML.length - end))).toBe(SOURCE_HTML.slice(end));
     const { hasPart, ...rest } = jsonLd(real)[0];
     expect(rest).toEqual(jsonLd(SOURCE_HTML)[0]);
     expect(hasPart).toHaveLength(SLIDES.length);
@@ -1253,6 +1259,7 @@ test.describe("slides.md metadata", () => {
     expect(() => injectSlideMetadata("<head></head>", SLIDES, PAGE_URL)).toThrow(/found 0/);
     const block = SOURCE_HTML.slice(start, end + "</script>".length);
     expect(() => injectSlideMetadata(SOURCE_HTML.replace(block, block + block), SLIDES, PAGE_URL)).toThrow(/found 2/);
+    expect(() => injectSlideMetadata(SOURCE_HTML.replace(/^.*@slide-index-begin.*\n/m, ""), SLIDES, PAGE_URL)).toThrow(/@slide-index-begin.*found 0/);
   });
 });
 

@@ -128,7 +128,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
     const reflectPreload = path.join(dir, "reflect-fixture.cjs");
     fs.writeFileSync(
       reflectPreload,
-      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
+      `const fs=require("fs");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});const data=${JSON.stringify(reflectData)};reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};reflect.fetchAWFReflect=async()=>{fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
     );
     childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ""} --require=${JSON.stringify(reflectPreload)}`;
   }
@@ -500,6 +500,37 @@ process.exit(1);`);
       expect(result.selection).toMatchObject({ endpoint: "/responses", selected_endpoint: "/chat/completions" });
     });
 
+    it.each([
+      ["/responses", "/responses", null],
+      ["/responses", "/chat/completions", "not supported by this engine"],
+      ["/chat/completions", "/responses", "not configured in apiProxy.routing.endpoints"],
+    ])("binds routed Codex to the selected endpoint only when compatible (configured %s, selected %s)", (configuredEndpoint, endpoint, error) => {
+      const dir = makeHarnessTempDir("constrained-routing-");
+      const awfConfigPath = path.join(dir, "effective-awf.json");
+      fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { endpoints: [configuredEndpoint] } } }));
+      const reflect = {
+        ...reflectData,
+        endpoints: [{ ...reflectData.endpoints[0], routing_models: [{ model_id: "gpt-5.6-sol", candidate_metadata_complete: true, supported_endpoints: ["/chat/completions", "/responses"] }] }],
+        routing: { ...reflectData.routing, selection: { ...reflectData.routing.selection, endpoint } },
+      };
+      const { result, calls } = runHarnessFixture("process.exit(0);", {
+        env: { ...COPILOT_ROUTING_ENV, GH_AW_MODEL_ROUTING: "1", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
+        reflectData: reflect,
+      });
+      const outcome = JSON.parse(fs.readFileSync(path.join(dir, "agent", "awf-routing-outcome.json"), "utf8"));
+      if (error) {
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`selected endpoint ${endpoint}, which is ${error}; refusing to start Codex`);
+        expect(calls).toHaveLength(0);
+        expect(outcome).toMatchObject({ status: "rejected", failure_code: "unsupported_endpoint" });
+      } else {
+        expect(result.status, result.stderr).toBe(0);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].args).toContain("gpt-5.6-sol");
+        expect(outcome).toMatchObject({ status: "selected", endpoint, selected_endpoint: endpoint });
+      }
+    });
+
     it("drops fixed model and reasoning-effort configuration", () => {
       const args = removeCodexRoutingOverrides(["exec", "-m", "fixed", "-c", 'model_reasoning_effort="low"', "--json"]);
       expect(args).toEqual(["exec", "--json"]);
@@ -508,12 +539,14 @@ process.exit(1);`);
 
     // Derived fixtures: the recorded /reflect from run 38945917145 (routing: null) with an
     // added selected routing block for gpt-5.6-luna, which advertises none..max there.
-    const runRoutedHarness = effort => {
+    const runRoutedHarness = (effort, awfConfigText, reflectData = reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort)) => {
       const dir = makeHarnessTempDir("routed-effort-");
+      const awfConfigPath = path.join(dir, "awf-config.json");
+      if (awfConfigText !== undefined) fs.writeFileSync(awfConfigPath, awfConfigText);
       const { result, calls } = runHarnessFixture("process.exit(0);", {
         args: ["--model", "fixed-model", "-c", 'model_reasoning_effort="low"'],
-        env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir },
-        reflectData: reflectFixtures.withRoutingSelection("gpt-5.6-luna", effort),
+        env: { GH_AW_MODEL_ROUTING: "1", GH_AW_MODEL_AGENT_CODEX: "fixed-model", GH_AW_LLM_PROVIDER: "github", GH_AW_TMP_DIR: dir, GH_AW_AWF_CONFIG_PATH: awfConfigPath },
+        reflectData,
       });
       const outcomePath = path.join(dir, "agent", "awf-routing-outcome.json");
       const outcome = fs.existsSync(outcomePath) ? JSON.parse(fs.readFileSync(outcomePath, "utf8")) : null;
@@ -557,6 +590,21 @@ process.exit(1);`);
       expect(result.stderr).toContain("unsupported reasoning effort ultra; refusing to start Codex");
       expect(calls).toHaveLength(0);
       expect(outcome).toMatchObject({ status: "rejected", failure_code: "unsupported_effort", detail: "AWF /reflect returned unsupported reasoning effort ultra" });
+    });
+
+    it("records a launch rejection when the effective AWF config is unreadable", () => {
+      const { result, calls, outcome } = runRoutedHarness("high", "{");
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(0);
+      expect(result.stderr).toContain("refusing to start Codex");
+      expect(outcome).toMatchObject({ status: "rejected", failure_code: "invalid_selection", detail: expect.stringContaining("Cannot read AWF config for Codex model routing") });
+    });
+
+    it("reports the AWF routing failure even when the effective config is malformed", () => {
+      const { result, calls, outcome } = runRoutedHarness("high", "{", { routing: { status: "failed", failure_code: "no_route" } });
+      expect(result.status).toBe(1);
+      expect(calls).toHaveLength(0);
+      expect(outcome).toMatchObject({ status: "failed", failure_code: "no_route", detail: "AWF model routing is failed (no_route)" });
     });
 
     describe("native OpenAI routing", () => {
@@ -3089,6 +3137,37 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
     model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["openai", "copilot"] },
   };
 
+  it.each([
+    { source: "the authored default", args: [], config: undefined, modelArgs: ["--model", "gpt-5.3-codex"] },
+    { source: "a CLI pin", args: ["--model", "gpt-5.6-sol"], config: undefined, modelArgs: ["--model", "gpt-5.6-sol"] },
+    { source: "a TOML pin", args: [], config: 'model = "gpt-5.6-sol"\n', modelArgs: [] },
+  ])("launches with $source without calling the selector when a default alias is authored", ({ args, config, modelArgs }) => {
+    const dir = makeHarnessTempDir("codex-default-alias-");
+    const preload = path.join(dir, "no-selector.cjs");
+    fs.writeFileSync(preload, 'globalThis.fetch = async () => { throw new Error("unexpected AWF selector request"); };\n');
+    const { result, calls } = runHarnessFixture("process.exit(0);", {
+      args,
+      config,
+      reflectData: {
+        ...selectorReflect,
+        endpoints: [{ provider: "copilot", configured: true, models: ["gpt-5.3-codex", "gpt-5.6-sol"] }],
+      },
+      env: {
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_PHASE: "agent",
+        GH_AW_LLM_PROVIDER: "github",
+        GH_AW_MODEL_AGENT_CODEX: "",
+        GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/gpt-5.3-codex"] }),
+        GH_AW_TMP_DIR: dir,
+        GH_AW_AWF_CONFIG_PATH: path.join(dir, "missing-awf-config.json"),
+        NODE_OPTIONS: `--require=${JSON.stringify(preload)}`,
+      },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args).toEqual(["exec", "--json", ...modelArgs, "-"]);
+  });
+
   it("calls POST /select-model without a gpt-* filter, replaces -m auto in place, and applies effort", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-select-model-"));
     try {
@@ -3116,6 +3195,67 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
       expect(result.tierSelected).toBe(true);
       expect(result.resolvedModel).toBe("gpt-5.6-luna");
       expect(result.args).toEqual(["exec", "-c", 'model_reasoning_effort="medium"', "-m", "gpt-5.6-luna", "--skip-git-repo-check"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { source: "workflow model", args: ["exec"], aliases: ["copilot/gpt-5.3-codex"], model: "gpt-5.3-codex", selectorCalls: 0 },
+    { source: "CLI model override", args: ["exec", "-m", "copilot/auto"], aliases: ["copilot/gpt-5.3-codex"], model: "gpt-5.3-codex", selectorCalls: 0 },
+    { source: "CLI auto with an explicit provider", args: ["exec", "-m", "copilot/auto"], aliases: ["copilot/gpt-5.3-codex", "openai/gpt-5.6-luna"], model: "gpt-5.6-luna", selectorCalls: 0, provider: "openai" },
+    { source: "restated built-in alias", args: ["exec"], aliases: ["copilot/auto", "large"], model: "gpt-5.6-luna", selectorCalls: 1 },
+  ])("launches Codex with the effective auto from $source", async ({ args, aliases, model, selectorCalls, provider = "github" }) => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-auto-alias-"));
+    try {
+      const reflectData = { ...selectorReflect, endpoints: [...selectorReflect.endpoints, { provider: "copilot", configured: true, models: ["gpt-5.6-luna", "gpt-5.3-codex"] }] };
+      const fetchImpl = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "gpt-5.6-luna", endpoint: "/responses", effort: null, tier: "standard", selection_source: "tier_fallback" }));
+      const result = await resolveCodexNonRoutedModelSelection({
+        args,
+        env: {
+          AWF_REFLECT_ENABLED: "1",
+          GH_AW_PHASE: "agent",
+          GH_AW_LLM_PROVIDER: provider,
+          GH_AW_LLM_PROVIDER_EXPLICIT: "1",
+          GH_AW_MODEL_AGENT_CODEX: args.length > 1 ? "gpt-5.6-luna" : "auto",
+          GH_AW_MODEL_ALIASES: JSON.stringify({ auto: aliases }),
+          GH_AW_TMP_DIR: tmpDir,
+        },
+        reflectData,
+        codexHome: tmpDir,
+        fetchImpl,
+        logger: () => {},
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(selectorCalls);
+      expect(result.resolvedModel).toBe(model);
+      expect(result.args).toEqual(["exec", args[1] || "--model", model]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves a concrete Codex --model when -c also names an authored auto alias", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-auto-alias-pin-"));
+    try {
+      const fetchImpl = vi.fn();
+      const pin = ["--model", "gpt-5.6-sol"];
+      const config = ["-c", 'model="auto"'];
+      for (const flags of [
+        [...pin, ...config],
+        [...config, ...pin],
+      ]) {
+        const args = ["exec", ...flags];
+        const result = await resolveCodexNonRoutedModelSelection({
+          args,
+          env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["openai/gpt-5.6-luna"] }), GH_AW_TMP_DIR: tmpDir },
+          reflectData: selectorReflect,
+          codexHome: tmpDir,
+          fetchImpl,
+          logger: () => {},
+        });
+        expect(result.args).toEqual(args);
+      }
+      expect(fetchImpl).not.toHaveBeenCalled();
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -3269,7 +3409,14 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
       const fetchImpl = vi.fn();
       const result = await resolveCodexNonRoutedModelSelection({
         args: ["exec"],
-        env: { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "openai", GH_AW_MODEL_CATALOG: "false", GH_AW_MODEL_AGENT_CODEX: "auto", GH_AW_TMP_DIR: tmpDir },
+        env: {
+          AWF_REFLECT_ENABLED: "1",
+          GH_AW_LLM_PROVIDER: "openai",
+          GH_AW_MODEL_CATALOG: "false",
+          GH_AW_MODEL_AGENT_CODEX: "auto",
+          GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["openai/gpt-5.6-luna"] }),
+          GH_AW_TMP_DIR: tmpDir,
+        },
         reflectData: selectorReflect,
         codexHome: tmpDir,
         fetchImpl,

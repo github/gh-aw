@@ -112,6 +112,10 @@ The YAML frontmatter supports these fields:
 
   - **`report-blocked-version:`** - Whether the activation job creates/updates a notification issue when compiled with a blocked `gh-aw` version (boolean, default: `true`). Set `false` to suppress just the notification issue while keeping the blocked-version hard failure active; independent of `check-for-updates` (disables the whole check) and `safe-outputs.report-failure-as-issue`.
 
+  - **`activation-context:`** - Commit the activation checkout uses on `pull_request`, `pull_request_review`, and `pull_request_review_comment` events (`base` or `current`, default: `base`)
+    - `base` pins to the PR base SHA so PR authors cannot change the instructions used to process their own PR
+    - `current` uses the run's own commit (the PR merge commit); use it for workflows introduced by the PR, such as in stacked PRs. PR authors then control the prompt, runtime imports, skills, and agent configuration
+
 - **`github-app:`** - Top-level GitHub App credentials, used as a fallback for every nested `github-app` token-minting operation (`on.github-app`, `safe-outputs.github-app`, `checkout.github-app`, `tools.github.github-app`, `dependencies.github-app`) that does not define its own. Same fields as `on.github-app` above (`client-id`/`app-id`, `private-key`, `owner`, `repositories`).
 
 - **`permissions:`** - GitHub token permissions

@@ -36,8 +36,13 @@ func loadDeepSeekSample(t *testing.T) *EngineDefinition {
 
 func deepSeekHarnessCommand(t *testing.T, dir, command string, args ...string) *exec.Cmd {
 	t.Helper()
+	return deepSeekHarnessCommandWithSource(t, dir, loadDeepSeekSample(t).Behaviors.HarnessScript, command, args...)
+}
+
+func deepSeekHarnessCommandWithSource(t *testing.T, dir, source, command string, args ...string) *exec.Cmd {
+	t.Helper()
 	harnessPath := filepath.Join(dir, "deepseek_harness.cjs")
-	require.NoError(t, os.WriteFile(harnessPath, []byte(loadDeepSeekSample(t).Behaviors.HarnessScript), 0o600))
+	require.NoError(t, os.WriteFile(harnessPath, []byte(source), 0o600))
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	writeDeclarativeSelectorFixture(t, dir, actionsDir)
@@ -444,6 +449,116 @@ func TestDeepSeekHarnessPublishedCLI(t *testing.T) {
 			}
 			assert.Contains(t, transcript.String(), "$(not-a-command)")
 			assert.Contains(t, transcript.String(), "native shell verified")
+		})
+	}
+}
+
+func TestDeepSeekTaskRoutingCompileToLaunch(t *testing.T) {
+	definition, err := os.ReadFile("../../.github/workflows/shared/deepseek-harness.md")
+	require.NoError(t, err)
+	const workflow = `---
+on: workflow_dispatch
+permissions:
+  contents: read
+  copilot-requests: write
+imports: [shared/deepseek-harness.md]
+engine:
+  id: deepseek-harness
+model: router
+---
+Fix the failing test.
+`
+	const sharedPath = "shared/deepseek-harness.md"
+	compiled := compileDefaultRoutingFiles(t, map[string]string{"main.md": workflow, sharedPath: string(definition)})
+	require.NoError(t, compiled.err)
+	proxy := agentAWFConfigFromLock(t, []byte(compiled.lock))["apiProxy"].(map[string]any)
+	routing := proxy["routing"].(map[string]any)
+	require.Equal(t, []any{"/v1/messages", "/responses", "/chat/completions"}, routing["endpoints"])
+	require.Equal(t, []any{"minimal", "low", "medium", "high", "xhigh", "max"}, routing["supportedEfforts"])
+	env := agentExecutionEnv(t, compiled.lock)
+	require.Equal(t, "1", env["GH_AW_MODEL_ROUTING"])
+	require.Equal(t, "1", env["AWF_REFLECT_ENABLED"])
+	require.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
+	require.NotContains(t, env, "DSH_MODEL")
+	harness := compiledDeclarativeHarness(t, compiled.lock, "deepseek-harness_harness.cjs")
+
+	for _, tc := range []struct {
+		name, model, endpoint, api, baseURL, effort string
+	}{
+		{name: "messages", model: "claude-sonnet-5.5", endpoint: "/v1/messages", api: "anthropic-messages", baseURL: "http://api-proxy:4000", effort: "high"},
+		{name: "responses", model: "gpt-6.2-sol", endpoint: "/responses", api: "openai-responses", baseURL: "http://api-proxy:4000/v1", effort: "medium"},
+		{name: "chat completions without effort", model: "gpt-5.4-mini", endpoint: "/chat/completions", api: "openai-completions", baseURL: "http://api-proxy:4000/v1"},
+		{name: "explicit none", model: "gpt-5.4-mini", endpoint: "/chat/completions", effort: "none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var selectorCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				selectorCalls.Add(1)
+				http.Error(w, "unexpected selector request", http.StatusBadRequest)
+			}))
+			defer server.Close()
+			var effort any
+			if tc.effort != "" {
+				effort = tc.effort
+			}
+			reflect := map[string]any{
+				"endpoints": []any{map[string]any{
+					"provider": "copilot", "configured": true, "models_url": "http://api-proxy:4000/v1/models", "models": []string{tc.model},
+				}},
+				"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
+				"routing": map[string]any{"status": "selected", "selection": map[string]any{
+					"provider": "copilot", "wire_model": tc.model, "endpoint": tc.endpoint, "effort": effort,
+				}},
+			}
+			dir := t.TempDir()
+			cmd := deepSeekHarnessCommandWithSource(t, dir, harness, "node", deepSeekProbe(t, dir))
+			cmd.Env = append(cmd.Env,
+				"AWF_REFLECT_ENABLED="+env["AWF_REFLECT_ENABLED"],
+				"GH_AW_MODEL_ROUTING="+env["GH_AW_MODEL_ROUTING"],
+				"GH_AW_LLM_PROVIDER="+env["GH_AW_LLM_PROVIDER"],
+				"DSH_MODEL="+env["DSH_MODEL"], "GH_AW_TMP_DIR="+dir,
+				"TEST_AWF_REFLECT_URL="+server.URL+"/reflect",
+				"GH_AW_DEEPSEEK_TEST_REFLECT="+string(mustMarshalDeepSeekJSON(t, map[string]any{"ok": true, "reflectData": reflect})),
+			)
+
+			if tc.effort == "none" {
+				var stderr bytes.Buffer
+				cmd.Stderr = &stderr
+				output, err := cmd.Output()
+				require.Error(t, err)
+				assert.Empty(t, output, "the CLI fixture must not run")
+				assert.Contains(t, stderr.String(), `effort "none" is not supported`)
+			} else {
+				result := runDeepSeekProbe(t, cmd)
+				assert.Equal(t, tc.model, result.Patch[0].Config.Model)
+				provider := result.Patch[1].Config.Providers["awf-proxy"]
+				assert.Equal(t, tc.api, provider.API)
+				assert.Equal(t, tc.baseURL, provider.BaseURL)
+				require.Len(t, provider.Models, 1)
+				assert.Equal(t, tc.model, provider.Models[0].ID)
+				assert.Equal(t, tc.effort, result.Patch[0].Config.ReasoningEffort)
+				if tc.effort == "" {
+					assert.Nil(t, provider.Models[0].ReasoningEfforts)
+				} else {
+					assert.Equal(t, map[string]string{tc.effort: tc.effort}, provider.Models[0].ReasoningEfforts)
+				}
+				if tc.api == "anthropic-messages" {
+					require.NotNil(t, provider.Models[0].Compat)
+					assert.True(t, provider.Models[0].Compat.ForceAdaptiveThinking)
+				}
+			}
+			assert.Zero(t, selectorCalls.Load())
+			outcomes := collectUnifiedSessionEventData(t, dir, "deepseek-harness", "model_routing.outcome")
+			require.Len(t, outcomes, 1)
+			if tc.effort == "none" {
+				assert.Equal(t, "rejected", outcomes[0]["status"])
+				assert.Equal(t, "unsupported_effort", outcomes[0]["failureCode"])
+			} else {
+				assert.Equal(t, "selected", outcomes[0]["status"])
+				assert.Equal(t, tc.model, outcomes[0]["wireModel"])
+				assert.Equal(t, tc.endpoint, outcomes[0]["effectiveEndpoint"])
+				assert.Equal(t, effort, outcomes[0]["appliedEffort"])
+			}
 		})
 	}
 }

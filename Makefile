@@ -61,7 +61,7 @@ check-agent-local-settings:
 test-agent-local-settings: check-agent-local-settings
 	bash scripts/check-agent-local-settings_test.sh
 
-build-all build-linux build-darwin build-windows build-android build-wasm: check-agent-local-settings
+build-all build-linux build-darwin build-windows build-android build-wasm: check-agent-local-settings sync-model-routing-engines
 
 # Build for all platforms
 .PHONY: build-all
@@ -1432,12 +1432,11 @@ sync-model-aliases:
 	@cp pkg/workflow/data/model_aliases.json actions/setup/js/model_aliases.json
 	@echo "✓ Built-in model aliases synced to actions/setup/js/model_aliases.json"
 
-# Sync built-in model-routing engine capabilities from pkg/workflow/data to the setup action,
-# where the runtime selector and routing helpers load them (see awf_model_routing.cjs)
+# Generate the shared model-selection data for the compiler and setup action.
 .PHONY: sync-model-routing-engines
 sync-model-routing-engines:
+	@GOOS="$$(go env GOHOSTOS)" GOARCH="$$(go env GOHOSTARCH)" go run ./scripts/generate_model_routing_engines
 	@cp pkg/workflow/data/model_routing_engines.json actions/setup/js/model_routing_engines.json
-	@echo "✓ Built-in model routing engine capabilities synced to actions/setup/js/model_routing_engines.json"
 
 # Sync action scripts
 .PHONY: sync-action-scripts
@@ -1685,7 +1684,7 @@ help:
 	@echo "  install          - Install binary locally"
 	@echo "  sync-action-pins - Sync actions-lock.json from .github/aw to pkg/actionpins/data and pkg/workflow/data (runs automatically during build)"
 	@echo "  sync-model-aliases - Sync pkg/workflow/data/model_aliases.json to actions/setup/js/model_aliases.json (runs automatically during build)"
-	@echo "  sync-model-routing-engines - Sync pkg/workflow/data/model_routing_engines.json to actions/setup/js/model_routing_engines.json (runs automatically during build)"
+	@echo "  sync-model-routing-engines - Generate compiler and setup model-selection data from engine frontmatter (runs during build)"
 	@echo "  sync-action-scripts - Sync install-gh-aw.sh and install-gh-aw.ps1 to actions/setup-cli/ (runs automatically during build)"
 	@echo "  sync-compat      - Sync max-agent in .github/aw/compat.json latest interval with DefaultCopilotVersion (runs automatically during build)"
 	@echo "  check-stale-compat - Guard: detect when compat.json max-agent is out of sync with DefaultCopilotVersion"
