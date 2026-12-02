@@ -14,10 +14,30 @@ const MAX_SOURCE_SCAN_BYTES = 64 * 1024 * 1024;
 
 /** @type {Record<string, readonly string[]>} */
 const EVENT_FIELDS = {
+  "runtime.container": ["component", "imageId", "runId", "runAttempt"],
   "durable.restore": ["engine", "storage", "runId", "runAttempt", "status", "parentRunId", "artifactId"],
   "durable.session": ["engine", "storage", "runId", "runAttempt", "status", "parentRunId", "sessionId"],
   "session.format": ["version"],
-  "workflow.info": ["engineId", "agentVersion", "cliVersion", "awfVersion", "mcpgVersion", "model", "requestedModel", "triggerType", "dryRun", "workflowId", "workflowCallId", "repository", "runId", "runAttempt", "ref", "sha"],
+  "workflow.info": [
+    "engineId",
+    "agentVersion",
+    "cliVersion",
+    "awfVersion",
+    "mcpgVersion",
+    "model",
+    "requestedModel",
+    "triggerType",
+    "dryRun",
+    "workflowId",
+    "workflowRef",
+    "workflowSha",
+    "workflowCallId",
+    "repository",
+    "runId",
+    "runAttempt",
+    "ref",
+    "sha",
+  ],
   "session.result": ["sourceEngine", "numTurns", "durationMs", "totalCostUsd", "status", "sourceType", "sessionId", "agentId"],
   "usage.report": ["stepIndex", "provider", "model", "purpose", "status", "aic", "totalAic", "premiumRequests", "durationMs", "sessionId", "agentId"],
   "guardrail.admission": ["status", "maxAiCredits", "threatDetectionMaxAiCredits", "evalsMaxAiCredits"],
@@ -119,6 +139,20 @@ function projectEvent(event) {
   if (!isRecord(event) || typeof event.type !== "string" || !Object.hasOwn(EVENT_FIELDS, event.type) || !isRecord(event.data)) return undefined;
   /** @type {Record<string, unknown>} */
   const data = projectScalars(event.data, EVENT_FIELDS[event.type]);
+  if (event.type === "runtime.container") {
+    data.evidenceIntegrity = "unverified";
+    if (Array.isArray(event.data.repoDigests))
+      data.repoDigests = [
+        ...new Set(event.data.repoDigests.filter(value => typeof value === "string" && value.trim() === value && Buffer.byteLength(value) <= MAX_COMPACT_STRING_BYTES && /^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$/.test(value))),
+      ].sort();
+  }
+  if (event.type === "workflow.info" && isRecord(event.data.executionEnvironment)) {
+    const environment = projectScalars(event.data.executionEnvironment, ["os", "architecture", "imageOS", "imageVersion"]);
+    for (const field of Object.keys(environment)) {
+      if (typeof environment[field] !== "string" || !environment[field]) delete environment[field];
+    }
+    if (Object.keys(environment).length) data.executionEnvironment = environment;
+  }
   if (event.type === "harness.decision") {
     const decision = normalizeHarnessDecisionData(event.data);
     if (!decision) return undefined;

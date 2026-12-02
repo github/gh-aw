@@ -4,7 +4,7 @@ import path from "node:path";
 import { collectUnifiedSession, main, mergeSessionSources, normalizeRuntimeEvent, parseEngineSession, sessionTimestamp, writeUnifiedSession } from "./unified_session.cjs";
 import { serializeSessionArtifact, writeSessionArtifact } from "./session_artifact.cjs";
 import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
-import { validateSession } from "./scripts/validate_session.cjs";
+import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
 import { compactUnifiedSession } from "./compact_unified_session.cjs";
 import { sendSessionLogs } from "./send_otlp_session_logs.cjs";
 import { createManifestLogger, extractCreatedItemFromResult } from "./safe_output_manifest.cjs";
@@ -46,6 +46,30 @@ describe("Unified conclusion session", () => {
     fs.writeFileSync(target, typeof entries === "string" ? entries : file.endsWith(".json") ? JSON.stringify(entries) : entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
     return target;
   }
+
+  it("collects only matching runner-reported container telemetry with unverified integrity", () => {
+    const evidence = {
+      component: "mcp-gateway",
+      imageId: `sha256:${"a".repeat(64)}`,
+      repoDigests: [`ghcr.io/github/gateway@sha256:${"b".repeat(64)}`],
+      runId: "123",
+      runAttempt: "2",
+      token: "private-token",
+      evidenceIntegrity: "authenticated",
+    };
+    write("mcp-logs/runtime-container.json", evidence);
+    const observed = collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "runtime.container");
+    expect(observed.data).toEqual({ component: evidence.component, imageId: evidence.imageId, repoDigests: evidence.repoDigests, runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" });
+    expect(observed.provenance).toMatchObject({ component: "runtime", phase: "agent", path: "mcp-logs/runtime-container.json" });
+    const validate = createSessionValidator("unified").event;
+    expect(validate(observed), JSON.stringify(validate.errors)).toBe(true);
+    for (const invalid of [{ runId: "other" }, { runAttempt: "1" }, { imageId: "not-observed" }, { component: "arbitrary" }]) {
+      write("mcp-logs/runtime-container.json", { ...evidence, ...invalid });
+      expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "runtime.container")).toBe(false);
+    }
+    fs.unlinkSync(path.join(root, "mcp-logs/runtime-container.json"));
+    expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "runtime.container")).toBe(false);
+  });
 
   it("collects allowlisted Azure broker events from both phases in chronological order", () => {
     const names = [

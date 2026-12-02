@@ -17,6 +17,30 @@ const event = (type, data) => ({ type, data, timestamp: "2026-10-20T19:00:00Z", 
 const parse = result => (result.session.trim() ? result.session.trim().split("\n").map(JSON.parse) : []);
 
 describe("compact unified session projection", () => {
+  it("retains configuration and registry manifest container digests as unverified telemetry", () => {
+    const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/github/gateway@sha256:${"b".repeat(64)}`], runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" };
+    expect(parse(compactUnifiedSession([event("runtime.container", { ...data, token: "private-token" })]))[0].data).toEqual(data);
+  });
+
+  it("retains executing workflow and allowlisted runtime environment without promoting configured versions", () => {
+    const workflowRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
+    const result = compactUnifiedSession([
+      event("workflow.info", {
+        workflowRef,
+        workflowSha: "a".repeat(40),
+        agentVersion: "configured",
+        executionEnvironment: { os: "Linux", architecture: "X64", imageOS: "ubuntu24", imageVersion: "20261201.1", name: "private-name", token: "private-token" },
+      }),
+    ]);
+    expect(parse(result)[0].data).toEqual({
+      workflowRef,
+      workflowSha: "a".repeat(40),
+      agentVersion: "configured",
+      executionEnvironment: { os: "Linux", architecture: "X64", imageOS: "ubuntu24", imageVersion: "20261201.1" },
+    });
+    expect(result.session).not.toContain("private");
+  });
+
   it("preserves invocation decision evidence without retaining question content", () => {
     const data = {
       proposedAttempt: 1,

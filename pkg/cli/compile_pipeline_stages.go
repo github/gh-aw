@@ -57,6 +57,7 @@ func (stage *compilePipelineStage) compile(ctx context.Context, files []string, 
 			verbose: stage.config.Verbose, jsonOutput: stage.config.JSONOutput,
 			noEmit: stage.config.NoEmit, strict: stage.config.Strict,
 			validate: validate, failOnWarnings: stage.config.DryRun,
+			validateSBOM: validate && (!stage.config.SBOM || stage.config.NoEmit),
 		})
 		stage.recordFile(file, result)
 		if resolve && len(*stage.results) == 0 {
