@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.38.0<br>
+**Version**: 1.39.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-11-30<br>
+**Publication Date**: 2026-12-02<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -2718,6 +2718,7 @@ The following table defines the exact `createHandlers()` function used for each 
 | Safe Output Type | Handler Function in `actions/setup/js/safe_outputs_handlers.cjs` |
 |---|---|
 | `create_issue` | `createIssueHandler` |
+| `create_openvex` | `create_openvex.cjs` (`main`) |
 | `add_comment` | `addCommentHandler` |
 | `create_pull_request` | `createPullRequestHandler` |
 | `noop` | `defaultHandler("noop")` |
@@ -3534,6 +3535,60 @@ denied invocations, and no-op preservation; `unified_session.test.cjs` and
 ### 7.3 Additional Safe Output Types
 
 This section provides complete definitions for all remaining safe output types. Each follows the same format as Section 7.1 with full schemas, operational semantics, and permission requirements.
+
+#### Type: create_openvex
+
+**Purpose**: Create one OpenVEX 0.2.0 statement as a maintainer-reviewed draft pull request in the workflow repository.
+
+**Default Max**: 1<br>
+**Unlimited Max**: `-1`<br>
+**Cross-Repository Support**: No<br>
+**Mandatory**: No
+
+**MCP Tool Schema**:
+
+```json
+{
+  "name": "create_openvex",
+  "inputSchema": {
+    "type": "object",
+    "required": ["vulnerability", "product", "status"],
+    "properties": {
+      "vulnerability": {"type": "string", "minLength": 1, "maxLength": 256},
+      "product": {"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^pkg:[a-z0-9.+-]+/[^\\s?#]+(?:\\?[^\\s#]*)?(?:#[^\\s]*)?$"},
+      "status": {"type": "string", "enum": ["not_affected", "affected", "fixed", "under_investigation"]},
+      "justification": {"type": "string", "enum": ["component_not_present", "vulnerable_code_not_present", "vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary", "inline_mitigations_already_exist"]},
+      "impact_statement": {"type": "string", "minLength": 1, "maxLength": 4096},
+      "action_statement": {"type": "string", "minLength": 1, "maxLength": 4096},
+      "status_notes": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "additionalProperties": false
+  }
+}
+```
+
+**Operational Semantics**:
+
+1. The handler MUST create one OpenVEX 0.2.0 statement per accepted invocation, targeting the workflow repository and its default branch. The agent MUST NOT select the repository, base branch, branch name, or draft status.
+2. The handler MUST create a new branch and a draft pull request, and MUST NOT merge or publish the statement. A successful non-staged result MUST expose the created pull request number and URL through the existing `created_pr_number` and `created_pr_url` outputs.
+3. `not_affected` MUST include an enumerated `justification` and a non-empty `impact_statement` containing supporting evidence. `affected` MUST include a non-empty `action_statement`. `justification` MUST NOT be supplied for other statuses.
+4. Vulnerability and statement text MUST be sanitized and bounded. Selected disclosure markers and credential-like values MUST be rejected. Callers MUST NOT submit embargoed details or other information that must not be disclosed in a public repository.
+5. When `staged: true`, the handler MUST preview the validated document, MUST NOT mint credentials, and MUST NOT perform GitHub API writes. A staged preview MUST NOT be reported as a created pull request.
+
+**Configuration Parameters**:
+
+- `max`: Operation limit, default `1`; `-1` means unlimited and expression-resolved values remain subject to runtime validation.
+- `staged`: Preview mode, default `false`.
+- `github-token`: Optional token for the trusted safe-output job.
+- `github-app`: Optional GitHub App credentials for the trusted safe-output job.
+
+**Required Permissions**:
+
+- `contents: write` to create the branch and commit containing the statement.
+- `pull-requests: write` to create the draft pull request.
+- `metadata: read` where required by the GitHub App installation.
+
+The implementation MUST preserve the security and sanitization requirements in Sections 3, 6, 8, and 9.
 
 #### Type: comment_memory
 
@@ -8672,6 +8727,12 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.39.0** (2026-12-02):
+
+- **Added**: §7.3 `create_openvex` for OpenVEX 0.2.0 statements submitted as maintainer-reviewed draft pull requests.
+- **Specified**: Fixed workflow-repository targeting, draft-only behavior, status-dependent evidence requirements, staged preview behavior, sanitization, disclosure restrictions, max-limit semantics, permissions, and pull-request outcome mappings.
+- **Updated**: §7.0.2 handler cross-reference and publication metadata.
 
 **Version 1.36.0** (2026-11-28):
 
