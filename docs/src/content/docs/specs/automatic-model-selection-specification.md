@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.6.0\
+**Version**: 1.6.1\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -259,6 +259,8 @@ Agent-phase selector outcomes are written to `agent/model-resolution.json` and p
 
 For non-routed native main-agent launches (`copilot`, `claude`, `codex`, `pi`) meeting the Section 5.2 gate, an omitted model (without `models[""]` or a concrete override pin) or an unshadowed `auto` selector MUST invoke `POST /select-model` with the engine's constraints from Section 4, launch with the selected concrete model, endpoint, and effort, and record provenance under `role: "main"` in `agent/model-resolution.json`. Crush uses the explicit opt-in in Section 9.5 instead.
 
+For Claude main-agent selection with no CLI `--effort` override, when `CLAUDE_CODE_EFFORT_LEVEL=unset`, the harness MUST request only omitted effort by sending `supported_efforts: []` and MUST NOT send `effort_override`, even when the automatic model includes an `?effort` parameter. The harness MUST preserve `CLAUDE_CODE_EFFORT_LEVEL=unset` so Claude Code omits effort on the wire and MUST record `effort: null` in `model.resolution`.
+
 For a declarative Goose main-agent launch, an unshadowed `copilot/auto` selector MUST invoke `POST /select-model` only when the AWF model catalogue and selector are available. The request MUST use the Goose capability entry (`provider: "copilot"`, `endpoints: ["/chat/completions"]`, and `supported_efforts: []`). The harness MUST validate the selected endpoint and effort using the shared selector helper, fail closed on terminal selector errors, bind the selected wire model, clear inherited effort environment variables, and publish standard `model.resolution` provenance under `role: "main"`. Explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector MUST retain compatibility passthrough.
 
 For an OpenCode launch meeting the Section 5.2 gate, unshadowed `copilot/auto` with or without `?effort=...` MUST use the shared declarative selector with provider `copilot` and endpoint `/chat/completions`. The harness MUST bind the selected wire model and mapped effort to OpenCode's Chat Completions adapter, omit effort from the request when the selector returns `null`, and publish main-agent provenance only after the launch configuration is ready. This path remains separate from explicit task routing (Sections 6.1 and 6.2) and MUST NOT change optional roster entries or selection for other providers.
@@ -452,7 +454,7 @@ This table maps specification sections to their primary implementation files and
 | §6.1, §6.2 OpenCode | Explicit Copilot routing eligibility, Chat Completions binding, and fail-closed route validation | `.github/workflows/shared/opencode.md`, `pkg/workflow/opencode_workflow_test.go` |
 | §5, §7, §8 Shared Selector Path | `parseAutomaticModelSelector`, `getAWFSelectorConstraints`, `selectModelFromAWF`, `selectSubagentModelFromAWF`, and answer validation | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/awf_model_routing.test.cjs` |
 | §9.1 Copilot CLI & SDK | Main-first selection, session effort, SDK provider/endpoint/effort binding, reserved `main` | `actions/setup/js/copilot_harness.cjs`, `actions/setup/js/copilot_sdk_session.cjs`, `actions/setup/js/copilot_harness.test.cjs`, `actions/setup/js/copilot_sdk_session.test.cjs` |
-| §9.2 Claude | Inline sub-agent selection, `CLAUDE_CODE_EFFORT_LEVEL`, CLI `--effort`, version gating | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
+| §8.1, §9.2 Claude | Main-agent omitted-effort handling for `CLAUDE_CODE_EFFORT_LEVEL=unset`, inline sub-agent selection, CLI `--effort`, and version gating | `actions/setup/js/claude_harness.cjs`, `actions/setup/js/claude_harness.test.cjs`, `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/claude_runtime.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.3 Codex | Provider matching, required explicit effort, TOML role staging | `actions/setup/js/engine_subagent_models.cjs`, `actions/setup/js/engine_subagent_models.test.cjs` |
 | §9.4 Pi | Main-launch capability evidence, `none` to `off`, sub-agent metadata, shared-entry conflict retry | `actions/setup/js/pi_models_json.cjs`, `actions/setup/js/pi_runtime.cjs`, `actions/setup/js/pi_models_json.test.cjs` |
 | §9.5 Crush | Copilot-only non-routed selection, Chat Completions binding, effort handling, provenance, and compatibility paths | `.github/workflows/shared/crush.md`, `pkg/workflow/crush_workflow_test.go`, `actions/setup/js/awf_model_routing.test.cjs` |
@@ -478,6 +480,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.6.1 (Draft)
+
+- **Fixed**: Clarified Claude main-agent automatic selection when no CLI `--effort` override is present and `CLAUDE_CODE_EFFORT_LEVEL=unset`: the selector request permits only omitted effort (`supported_efforts: []` without `effort_override`), preserves `unset` for the Claude launch, and records `effort: null` in `model.resolution` (§8.1; `actions/setup/js/claude_harness.cjs`, `claude_harness.test.cjs`).
 
 ### Version 1.6.0 (Draft)
 

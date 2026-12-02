@@ -440,11 +440,13 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         }
         const selectorProvider = copilotProvider ? "copilot" : provider;
         const envEffortOverride = (childEnv.CLAUDE_CODE_EFFORT_LEVEL || "").trim();
-        const effortOverride = options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
+        const omitEffortOnly = mainPhase && !options.cliEffort && envEffortOverride.toLowerCase() === "unset";
+        const effortOverride = omitEffortOnly ? null : options.cliEffort || envEffortOverride || autoMatch.effortOverride || null;
         const selected = await selectModelFromAWF({
           engine: "claude",
           provider: selectorProvider,
           effortOverride,
+          supportedEfforts: omitEffortOnly ? [] : undefined,
           configuredModel: effectiveModel,
           reflectData,
           env,
