@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
@@ -158,10 +159,11 @@ func writeFileAtomically(path string, content []byte) error {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	tempPath := filepath.Join(dir, "content")
-	file, err := os.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	file, err := os.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, constants.FilePermPublic)
 	if err != nil {
 		return err
 	}
+	defer file.Close()
 	if _, err := file.Write(content); err != nil {
 		_ = file.Close()
 		return err

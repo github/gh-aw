@@ -15,6 +15,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/bom"
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
@@ -77,7 +78,7 @@ func exportAuditBOMWithFetch(ctx context.Context, cfg auditRunConfig, fetch audi
 	if err := bom.Validate(data); err != nil {
 		return fmt.Errorf("validate operational BOM: %w", err)
 	}
-	if err := os.MkdirAll(cfg.outputDir, 0o700); err != nil {
+	if err := os.MkdirAll(cfg.outputDir, constants.DirPermOwnerOnly); err != nil {
 		return err
 	}
 	return writeSessionFileAtomically(filepath.Join(cfg.outputDir, auditOBOMName), data)
