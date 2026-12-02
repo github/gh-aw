@@ -1,4 +1,4 @@
-# ADR-83113: Add `gh aw cisa` Evidence Report for CISA Attestation
+# ADR-83113: Add `gh aw audit --cisa` Evidence Report for CISA Attestation
 
 **Date:** 2026-12-02\
 **Status:** Draft\
@@ -19,7 +19,7 @@ The forces are:
 
 ## Decision
 
-Add a `gh aw cisa <run-id-or-url>` command in the analysis group. `gh aw audit <run> --cisa` is an alias. Both run the existing single-run audit pipeline and render a Markdown evidence report instead of the standard audit output. The report:
+Add a `--cisa` flag to `gh aw audit <run-id-or-url>` rather than a separate top-level command. It runs the existing single-run audit pipeline and render a Markdown evidence report instead of the standard audit output. The report:
 
 - Fills Section I and II from `--product`, `--product-version`, `--producer`, and `--contact`. Defaults are `owner/repo` and the run head SHA. Blank fields render as `_TBD_`.
 - Lists each Section III clause (1a–1f, 2, 3, 4) with its related NIST SSDF tasks. Each clause gets one status for the audited run: `observed`, `not-observed`, or `unknown`, plus the evidence that supports it.
@@ -32,6 +32,7 @@ Add a `gh aw cisa <run-id-or-url>` command in the analysis group. `gh aw audit <
 
 *These alternatives are inferred from PR evidence. The author should confirm or replace them.*
 
+- **Separate top-level `gh aw cisa` command.** This was implemented first and then removed. A flag on `audit` keeps the CLI surface smaller and makes clear that the report is a view of audit data.
 - **Out-of-tree script over `gh aw audit --json`.** Each adopter would map JSON fields to the form. This avoids a CLI change, but every adopter would repeat the clause mapping and the evidence-only wording, and the mapping could drift from the audit data model.
 - **Report clauses as met or not met.** This would give a checklist, but one run cannot establish organizational practices. The PR says the form still needs a CEO or designee signature or a 3PAO assessment, so the implementation uses run-scoped statuses.
 - **Structured JSON section in `audit --json` only.** This would suit tooling, but the PR produces a Markdown document for human review against the form's sections.
