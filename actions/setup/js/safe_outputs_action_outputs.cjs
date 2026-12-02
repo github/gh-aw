@@ -12,6 +12,7 @@
 /**
  * @typedef {Object} ProcessingResultItem
  * @property {boolean} success
+ * @property {boolean} [staged]
  * @property {string} type
  * @property {any} result
  */
@@ -36,7 +37,7 @@
  * @param {ProcessingResult} processingResult - Result from processMessages()
  */
 function emitSafeOutputActionOutputs(processingResult) {
-  const successfulResults = processingResult.results.filter(r => r.success && r.result);
+  const successfulResults = processingResult.results.filter(r => r.success && r.result && r.staged !== true);
 
   // create_issue: created_issue_number, created_issue_url
   const firstIssueResult = successfulResults.find(r => r.type === "create_issue");

@@ -271,7 +271,7 @@ func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]str
 		outputs["created_issue_url"] = "${{ steps.process_safe_outputs.outputs.created_issue_url }}"
 	}
 
-	if data.SafeOutputs.CreatePullRequests != nil {
+	if data.SafeOutputs.CreatePullRequests != nil || data.SafeOutputs.CreateOpenVEX != nil {
 		outputs["created_pr_number"] = "${{ steps.process_safe_outputs.outputs.created_pr_number }}"
 		outputs["created_pr_url"] = "${{ steps.process_safe_outputs.outputs.created_pr_url }}"
 	}

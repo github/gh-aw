@@ -544,6 +544,20 @@ func TestAddHandlerManagerOutputs(t *testing.T) {
 	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.activation_comment_links }}", outputs["activation_comment_links"])
 }
 
+func TestCreateOpenVEXExportsPROutputs(t *testing.T) {
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			CreateOpenVEX: &CreateOpenVEXConfig{},
+		},
+	}
+	outputs := make(map[string]string)
+
+	addNamedSafeOutputHandlerOutputs(data, outputs)
+
+	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.created_pr_number }}", outputs["created_pr_number"])
+	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.created_pr_url }}", outputs["created_pr_url"])
+}
+
 func TestActivationCommentCallersExportLinks(t *testing.T) {
 	// Keep each caller's configuration isolated so another handler cannot mask a missing export.
 	callerConfigs := map[string]*SafeOutputsConfig{

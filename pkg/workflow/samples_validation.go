@@ -382,6 +382,9 @@ func placeholderForType(t string, schema map[string]any) any {
 			if strings.Contains(pattern, "aw_") {
 				return sampleRuntimeExpressionPlaceholder
 			}
+			if strings.HasPrefix(pattern, "^pkg:") {
+				return "pkg:generic/example@1.2.3"
+			}
 		}
 		if format, ok := schema["format"].(string); ok {
 			switch format {

@@ -167,9 +167,10 @@ func (c *Compiler) injectWorkflowCallOutputs(onSection string, safeOutputs *Safe
 // buildWorkflowCallOutputsMap constructs the outputs map for on.workflow_call.outputs
 // based on which safe output types are configured.
 func buildWorkflowCallOutputsMap(safeOutputs *SafeOutputsConfig) map[string]workflowCallOutputEntry {
-	workflowCallLog.Printf("Building workflow_call outputs map: create_issues=%t, create_prs=%t, add_comments=%t, push_to_pr=%t",
+	workflowCallLog.Printf("Building workflow_call outputs map: create_issues=%t, create_prs=%t, create_openvex=%t, add_comments=%t, push_to_pr=%t",
 		safeOutputs.CreateIssues != nil,
 		safeOutputs.CreatePullRequests != nil,
+		safeOutputs.CreateOpenVEX != nil,
 		safeOutputs.AddComments != nil,
 		safeOutputs.PushToPullRequestBranch != nil)
 
@@ -186,7 +187,7 @@ func buildWorkflowCallOutputsMap(safeOutputs *SafeOutputsConfig) map[string]work
 		}
 	}
 
-	if safeOutputs.CreatePullRequests != nil {
+	if safeOutputs.CreatePullRequests != nil || safeOutputs.CreateOpenVEX != nil {
 		outputs["created_pr_number"] = workflowCallOutputEntry{
 			Description: "Number of the first created pull request",
 			Value:       "${{ jobs.safe_outputs.outputs.created_pr_number }}",

@@ -479,6 +479,26 @@ func TestValidateSafeOutputsSamples_RuntimeExpressionInBooleanField(t *testing.T
 	assert.Equal(t, "${{ github.event.inputs.draft }}", cfg.CreatePullRequests.Samples[0]["draft"], "validation must preserve original boolean expression")
 }
 
+func TestValidateSafeOutputsSamples_RuntimeExpressionInOpenVEXProduct(t *testing.T) {
+	const productExpression = "${{ inputs.purl }}"
+	cfg := &SafeOutputsConfig{
+		CreateOpenVEX: &CreateOpenVEXConfig{
+			BaseSafeOutputConfig: BaseSafeOutputConfig{
+				Samples: []map[string]any{
+					{
+						"vulnerability": "CVE-2025-1234",
+						"product":       productExpression,
+						"status":        "under_investigation",
+					},
+				},
+			},
+		},
+	}
+
+	require.NoError(t, validateSafeOutputsSamples(cfg))
+	assert.Equal(t, productExpression, cfg.CreateOpenVEX.Samples[0]["product"])
+}
+
 func TestValidateSafeOutputsSamples_DynamicToolsDeferredToRuntime(t *testing.T) {
 	cfg := &SafeOutputsConfig{
 		DispatchWorkflow: &DispatchWorkflowConfig{

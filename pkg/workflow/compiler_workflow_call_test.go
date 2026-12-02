@@ -82,6 +82,23 @@ func TestInjectWorkflowCallOutputs(t *testing.T) {
 			},
 		},
 		{
+			name: "workflow_call with create-openvex outputs",
+			onSection: `"on":
+  workflow_call:`,
+			safeOutputs: &SafeOutputsConfig{
+				CreateOpenVEX: &CreateOpenVEXConfig{},
+			},
+			expectContains: []string{
+				"created_pr_number:",
+				"created_pr_url:",
+				"jobs.safe_outputs.outputs.created_pr_number",
+				"jobs.safe_outputs.outputs.created_pr_url",
+			},
+			expectAbsent: []string{
+				"created_issue_number:",
+			},
+		},
+		{
 			name: "workflow_call with add-comment outputs",
 			onSection: `"on":
   workflow_call:`,
@@ -213,6 +230,12 @@ func TestBuildWorkflowCallOutputsMap(t *testing.T) {
 		{
 			name:        "create-pull-request adds 2 outputs",
 			safeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
+			expectKeys:  []string{"created_pr_number", "created_pr_url"},
+			absentKeys:  []string{"created_issue_number"},
+		},
+		{
+			name:        "create-openvex adds 2 outputs",
+			safeOutputs: &SafeOutputsConfig{CreateOpenVEX: &CreateOpenVEXConfig{}},
 			expectKeys:  []string{"created_pr_number", "created_pr_url"},
 			absentKeys:  []string{"created_issue_number"},
 		},
