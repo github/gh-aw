@@ -249,7 +249,7 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` or `.map(Number)` instead.
+Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves any `thisArg`.
 
 ### `no-path-startswith-without-separator`
 
@@ -548,14 +548,19 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - `Number.parseInt(process.env.FOO, 10)` — `Number.parseInt`
 - `Number.parseFloat(process.env.FOO)` — `Number.parseFloat`
 - `Number(process.env.FOO)` — `Number` conversion function
+- `+process.env.FOO` — unary numeric conversion
 
 **Detected env-access patterns in the first argument:**
 - Direct: `process.env.FOO`
 - Logical fallbacks: `process.env.FOO || "default"`, `process.env.FOO ?? "default"`
 - Optional chaining: `process.env.FOO?.trim()`
 - Ternary: `process.env.FOO ? process.env.FOO : "default"`
+- `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
+- TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
-**Considered validated when** the declared variable is passed as the sole argument to `Number.isNaN(...)` or `isNaN(...)` anywhere in the enclosing file scope.
+The rule tracks conversions assigned directly to an identifier in a declaration or an `=` assignment. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
+
+**Considered validated when** the same variable is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, or `isFinite(...)`, or used as a truthiness condition in an `if` or ternary. Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
 
 **Safe pattern:**
 ```js
@@ -594,13 +599,16 @@ try {
 
 Require `fs.mkdtempSync` calls to be wrapped in `try/catch`.
 
-Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. An unhandled throw crashes the action without surfacing a useful diagnostic.
+Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
+
+A catch outside a known deferred callback, an async function, or a constructor callback is not considered protection. Other callbacks are assumed synchronous.
 
 **Detected forms:**
 - `fs.mkdtempSync(prefix)` — direct call on a known `require("fs")` result.
 - `fs["mkdtempSync"](prefix)` — computed string-literal property access.
+- `require("fs").mkdtempSync(prefix)` — direct call on the module.
 - `const { mkdtempSync } = require("fs"); mkdtempSync(prefix)` — destructured binding from `require("fs")` or `require("node:fs")`.
-- ESM namespace imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)`.
+- ESM namespace and default imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)` or `import fs from "node:fs"`.
 - ESM named imports: `import { mkdtempSync } from "fs"; mkdtempSync(prefix)`.
 
 **Out of scope:**
@@ -608,7 +616,7 @@ Why: `mkdtempSync` throws synchronously when the parent directory does not exist
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 
-**Known limitation — no autofix for `VariableDeclaration`:** when the flagged `fs.mkdtempSync(...)` appears as the initializer of a variable declaration (`const tmpDir = fs.mkdtempSync(prefix)`), the rule reports the error but emits no autofix suggestion. Wrapping the declaration in `try { ... } catch { ... }` would move subsequent uses of `tmpDir` outside the `try` block, leaving them referencing an undeclared binding. Only `ExpressionStatement` and `ReturnStatement` positions receive an autofix suggestion.
+**Suggestion limitations:** Variable declarations cannot be wrapped without changing the scope of their bindings. Expression-bodied callbacks, missing arguments, and spread arguments also receive no suggestion. Other `ExpressionStatement` and `ReturnStatement` suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
 
 **Safe alternative:**
 ```js
@@ -616,7 +624,7 @@ try {
   const tmpDir = fs.mkdtempSync(prefix);
   // use tmpDir here
 } catch (err) {
-  throw new Error("fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)), { cause: err });
+  throw new Error(`fs.mkdtempSync failed for prefix ${prefix}`, { cause: err });
 }
 ```
 

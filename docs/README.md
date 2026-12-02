@@ -150,8 +150,9 @@ Link previews (Open Graph, Slack, X) use `public/cracktro/og-image.png`, a
 The ordered slide list, with a one-sentence summary per slide, lives in
 [`.github/skills/cracktro/slides.md`](../.github/skills/cracktro/slides.md).
 The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
-entries with `#<id>` links, so crawlers and agents can find a slide without
-running the deck; `src/lib/cracktro/` holds the parser and Astro integration.
+entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
+head's `AGENT GUIDE` comment (which also explains the band/column layout,
+DOM and keys), so crawlers and agents can find a slide without running the deck; `src/lib/cracktro/` holds the parser and Astro integration.
 
 The [daily Cracktro maintainer](../.github/workflows/daily-cracktro-maintainer.md)
 uses `copilot/claude-opus-5.5` to check for missing shipped features and outdated

@@ -1,7 +1,21 @@
 import { describe, it, expect } from "vitest";
-import { getErrorMessage, getErrorStatus, isHtmlContent, isLockedError, isCommentLimitError, isRateLimitError, isConnectTimeoutError } from "./error_helpers.cjs";
+import { getErrorMessage, getErrorStatus, getApiErrorStatus, isHtmlContent, isLockedError, isCommentLimitError, isRateLimitError, isConnectTimeoutError } from "./error_helpers.cjs";
 
 describe("error_helpers", () => {
+  describe("getApiErrorStatus", () => {
+    it.each([
+      [{ status: 403 }, 403],
+      [{ originalError: { status: 404 } }, 404],
+      [{ cause: { originalError: { status: 503 } } }, 503],
+      [{ status: 403, originalError: { status: 404 } }, 403],
+      [{ originalError: { status: 404 }, cause: { status: 503 } }, 404],
+      [{ status: "404" }, "unknown"],
+      [null, "unknown"],
+    ])("extracts the API status from %j", (error, expected) => {
+      expect(getApiErrorStatus(error)).toBe(expected);
+    });
+  });
+
   describe("getErrorStatus", () => {
     it.each([
       [{ status: 500, response: { status: 404 } }, 500],

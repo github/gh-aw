@@ -30,6 +30,7 @@ type CompileConfig struct {
 	RequireSelfHostedRunners  bool     // Require every generated job to select a self-hosted runner
 	Dependabot                bool     // Generate Dependabot manifests for npm dependencies
 	ActionsLock               bool     // Run gh actions-lock --no-narrow after successful compilation
+	SBOM                      bool     // Generate a CycloneDX companion bound to the final lock file
 	ForceOverwrite            bool     // Force overwrite of existing files (dependabot.yml)
 	RefreshStopTime           bool     // Force regeneration of stop-after times instead of preserving existing ones
 	ForceRefreshActionPins    bool     // Force refresh of action pins by clearing cache and resolving from GitHub API
@@ -91,4 +92,9 @@ type ValidationResult struct {
 	Labels               []string                       `json:"labels,omitempty"` // Labels referenced in safe-outputs configurations
 	DryRun               *DryRunCompileReport           `json:"dry_run,omitempty"`
 	WebhookSubscriptions []workflow.WebhookSubscription `json:"webhook_subscriptions,omitempty"`
+	workflowData         *workflow.WorkflowData
+}
+
+func (c CompileConfig) validateSBOM() bool {
+	return c.Validate && (c.NoEmit || c.DryRun || c.ExplicitBoolFlags["validate"])
 }

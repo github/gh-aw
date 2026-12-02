@@ -28,6 +28,26 @@ func bad() {
 		// keep this comment in place by omitting the suggested fix
 		delete(m4, k)
 	}
+
+	m5 := map[string]int{"e": 5}
+	for k := range m5 { // want `range-delete loop over map can be replaced with clear\(m5\)`
+		(delete(m5, k))
+	}
+
+	m6 := map[string]int{"f": 6}
+	for k := range m6 { // want `range-delete loop over map can be replaced with clear\(m6\)`
+		(delete)(m6, k)
+	}
+
+	m7 := map[string]int{"g": 7}
+	for k := range m7 { // want `range-delete loop over map can be replaced with clear\(m7\)`
+		delete(m7, (k))
+	}
+
+	m8 := map[string]int{"h": 8}
+	for k := range m8 { // want `range-delete loop over map can be replaced with clear\(m8\)`
+		delete((m8), k)
+	}
 }
 
 func good() {

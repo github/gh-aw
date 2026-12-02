@@ -2342,6 +2342,8 @@ The text output by AI agents is automatically sanitized to prevent injection of 
 
 The domain allowlist also covers scheme-less `www.` autolinks recognized by GitHub-flavored Markdown. Disallowed URLs are replaced with non-linking redaction markers, including when a hostname starts with `www.`. These URLs follow the configured URL policy: `allowed-only` filters code regions too, while `allowed-or-code-region` preserves fenced and inline code examples.
 
+Email autolinks are neutralized by replacing `@` with `(at)`, even for addresses on allowed domains. The same code-region exception applies.
+
 HTML/XML comments (`<!-- ... -->`) are removed from sanitized body fields.
 
 #### Structured Data (`data:`)
@@ -2526,7 +2528,7 @@ safe-outputs:
 ---
 ```
 
-`safe-outputs.runs-on` overrides `runs-on-slim:` for safe-output jobs specifically. To override the runner for all framework jobs at once, use the top-level [`runs-on-slim:`](/gh-aw/reference/self-hosted-runners/#configuring-the-framework-job-runner) field instead.
+`safe-outputs.runs-on` overrides `runs-on-slim:` for safe-output jobs specifically. Use top-level [`runs-on-slim:`](/gh-aw/reference/self-hosted-runners/#configuring-the-framework-job-runner) to select the runner for other supported framework jobs; some generated jobs use separate or fixed runners.
 
 Custom safe-jobs can select their own runner with `safe-outputs.jobs.<job>.runs-on`. This field supports runner labels, label arrays, and runner-group objects:
 

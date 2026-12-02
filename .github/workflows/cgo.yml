@@ -281,6 +281,25 @@ jobs:
         # go undetected until the fuzz job runs on main.
         go test -run='^$' -exec=true -tags=integration ./...
 
+    - name: Install CycloneDX CLI
+      run: |
+        set -euo pipefail
+        version=0.33.1
+        checksum=bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746
+        install_dir="$RUNNER_TEMP/cyclonedx-cli"
+        binary="$install_dir/cyclonedx"
+        mkdir -p "$install_dir"
+        curl --fail --location --silent --show-error --retry 3 \
+          "https://github.com/CycloneDX/cyclonedx-cli/releases/download/v${version}/cyclonedx-linux-x64" \
+          --output "$binary"
+        echo "$checksum  $binary" | sha256sum --check --status
+        chmod +x "$binary"
+        "$binary" --version
+        echo "$install_dir" >> "$GITHUB_PATH"
+
+    - name: Validate generated SBOM with CycloneDX CLI
+      run: go test -count=1 -tags=integration ./pkg/cli -run '^TestGeneratedSBOMPassesCycloneDXValidation$'
+
   test:
     name: Fast unit tests (${{ matrix.name }})
     if: always() && !cancelled() && needs.checkout-cache.result == 'success' && needs.verify-integration-build.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'test'))

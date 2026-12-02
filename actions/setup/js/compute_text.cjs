@@ -8,7 +8,7 @@
  */
 const { sanitizeIncomingText, writeRedactedDomainsLog } = require("./sanitize_incoming_text.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { parseAllowedBots, isAllowedBot } = require("./check_permissions_utils.cjs");
+const { parseAllowedBots, isAllowedBot, canonicalizeBotIdentifier } = require("./check_permissions_utils.cjs");
 const { parseInboundAwContext } = require("./aw_context.cjs");
 
 /**
@@ -47,8 +47,11 @@ async function main() {
   const dispatchAwContext = context.eventName === "workflow_dispatch" ? parseInboundAwContext(context.payload.inputs?.aw_context) : null;
   let actor = context.actor;
   let canUseDispatchAwContext = true;
+  let verifiedBotComment;
+  let trustedPullRequest;
+  const isCentralizedDispatch = context.eventName === "workflow_dispatch" && actor === "github-actions[bot]";
 
-  if (context.eventName === "workflow_dispatch" && actor === "github-actions[bot]") {
+  if (isCentralizedDispatch) {
     canUseDispatchAwContext = false;
     const commandName = typeof dispatchAwContext?.command_name === "string" ? dispatchAwContext.command_name.trim() : "";
     const triggerLabel = typeof dispatchAwContext?.trigger_label === "string" ? dispatchAwContext.trigger_label.trim() : "";
@@ -65,6 +68,7 @@ async function main() {
             const { data: pullRequest } = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
             const repository = `${owner}/${repo}`;
             trustedDispatch = pullRequest?.head?.repo?.full_name === repository && pullRequest?.base?.repo?.full_name === repository;
+            if (trustedDispatch) trustedPullRequest = pullRequest;
           } catch (error) {
             core.warning(`Failed to verify centralized pull request provenance: ${getErrorMessage(error)}`);
             trustedDispatch = false;
@@ -95,14 +99,62 @@ async function main() {
     core.warning(`Permission check failed for actor '${actor}': ${getErrorMessage(permError)}`);
     // Check if actor is in the allowed bots list (configured via on.bots in frontmatter)
     const allowedBots = parseAllowedBots();
-    if (isAllowedBot(actor, allowedBots)) {
+    if (!isCentralizedDispatch && isAllowedBot(actor, allowedBots)) {
       core.info(`Actor '${actor}' is in the allowed bots list, treating as 'write' access`);
       permission = "write";
-    } else {
-      core.setOutput("text", "");
-      core.setOutput("title", "");
-      core.setOutput("body", "");
-      return;
+    }
+  }
+
+  // A routed command can originate from an installed App with no collaborator role.
+  // Authorize only the API-fetched comment itself, never other dispatch inputs.
+  if (permission !== "admin" && permission !== "maintain" && permission !== "write" && isCentralizedDispatch && canUseDispatchAwContext) {
+    const aw = dispatchAwContext;
+    const itemNumber = positiveId(aw?.item_number);
+    const commentId = positiveId(aw?.comment_id);
+    const repositoryId = context.payload.repository?.id;
+    const eventType = aw?.event_type;
+    if (
+      context.payload.sender?.type === "Bot" &&
+      context.payload.sender?.login === "github-actions[bot]" &&
+      context.payload.repository?.fork === false &&
+      Number.isSafeInteger(repositoryId) &&
+      repositoryId > 0 &&
+      typeof aw?.command_name === "string" &&
+      aw.command_name.trim() &&
+      aw.item_type === "pull_request" &&
+      (!aw.repo || aw.repo === `${owner}/${repo}`) &&
+      !context.payload.inputs?.release_url &&
+      !context.payload.inputs?.release_id &&
+      itemNumber &&
+      commentId &&
+      isAllowedBot(actor, parseAllowedBots()) &&
+      (eventType === "issue_comment" || eventType === "pull_request_review_comment" || eventType === "pull_request_review")
+    ) {
+      try {
+        if (trustedPullRequest?.head?.repo?.id === repositoryId && trustedPullRequest?.base?.repo?.id === repositoryId) {
+          const item =
+            eventType === "issue_comment"
+              ? (await github.rest.issues.getComment({ owner, repo, comment_id: commentId })).data
+              : eventType === "pull_request_review_comment"
+                ? (await github.rest.pulls.getReviewComment({ owner, repo, comment_id: commentId })).data
+                : (await github.rest.pulls.getReview({ owner, repo, pull_number: itemNumber, review_id: commentId })).data;
+          const isIssueComment = eventType === "issue_comment";
+          const parentUrl = isIssueComment ? trustedPullRequest.issue_url : trustedPullRequest.url;
+          if (
+            typeof parentUrl === "string" &&
+            parentUrl !== "" &&
+            item?.[isIssueComment ? "issue_url" : "pull_request_url"] === parentUrl &&
+            item?.user?.type === "Bot" &&
+            typeof item.user.login === "string" &&
+            canonicalizeBotIdentifier(item.user.login) === canonicalizeBotIdentifier(actor)
+          ) {
+            verifiedBotComment = item;
+            permission = "write";
+          }
+        }
+      } catch (error) {
+        core.warning(`Failed to verify centralized command bot comment: ${getErrorMessage(error)}`);
+      }
     }
   }
 
@@ -239,17 +291,17 @@ async function main() {
               switch (awContext.event_type) {
                 case "issue_comment":
                   if (itemNumber && (awContext.item_type === "issue" || awContext.item_type === "pull_request")) {
-                    item = (await github.rest.issues.getComment({ owner, repo, comment_id: commentId })).data;
+                    item = verifiedBotComment || (await github.rest.issues.getComment({ owner, repo, comment_id: commentId })).data;
                   }
                   break;
                 case "pull_request_review_comment":
                   if (itemNumber && awContext.item_type === "pull_request") {
-                    item = (await github.rest.pulls.getReviewComment({ owner, repo, comment_id: commentId })).data;
+                    item = verifiedBotComment || (await github.rest.pulls.getReviewComment({ owner, repo, comment_id: commentId })).data;
                   }
                   break;
                 case "pull_request_review":
                   if (itemNumber && awContext.item_type === "pull_request") {
-                    item = (await github.rest.pulls.getReview({ owner, repo, pull_number: itemNumber, review_id: commentId })).data;
+                    item = verifiedBotComment || (await github.rest.pulls.getReview({ owner, repo, pull_number: itemNumber, review_id: commentId })).data;
                   }
                   break;
                 case "discussion_comment":
@@ -273,11 +325,13 @@ async function main() {
                   break;
               }
               const matchesItem =
-                awContext.event_type === "issue_comment"
-                  ? commentBelongsToItem(item, "issue_url", "issues", owner, repo, itemNumber)
-                  : awContext.event_type === "pull_request_review_comment"
-                    ? commentBelongsToItem(item, "pull_request_url", "pulls", owner, repo, itemNumber)
-                    : true;
+                item === verifiedBotComment && verifiedBotComment !== undefined
+                  ? true
+                  : awContext.event_type === "issue_comment"
+                    ? commentBelongsToItem(item, "issue_url", "issues", owner, repo, itemNumber)
+                    : awContext.event_type === "pull_request_review_comment"
+                      ? commentBelongsToItem(item, "pull_request_url", "pulls", owner, repo, itemNumber)
+                      : true;
               if (item && matchesItem) {
                 body = item.body || "";
                 text = body;

@@ -242,12 +242,15 @@ describe("generate_aw_info.cjs", () => {
     const executingRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
     process.env.GH_AW_INFO_WORKFLOW_ID = executingRef;
     vi.stubEnv("GITHUB_WORKFLOW_REF", callerRef);
+    vi.stubEnv("GITHUB_WORKFLOW_SHA", "b".repeat(40));
     vi.stubEnv("GITHUB_RUN_ATTEMPT", "2");
     const caller = { repo: "github/my-repo", run_id: "12345", run_attempt: "2", workflow_id: callerRef, workflow_call_id: `12345-2:${callerRef}` };
     await main(mockCore, { ...mockContext, payload: { inputs: { aw_context: JSON.stringify(caller) } } }, mockGithub);
     const info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
     expect(info).toMatchObject({
       workflow_id: executingRef,
+      workflow_ref: executingRef,
+      workflow_sha: "a".repeat(40),
       workflow_call_id: `12345-2:${executingRef}`,
       caller_workflow_ref: callerRef,
       run_id: 12345,
@@ -258,6 +261,47 @@ describe("generate_aw_info.cjs", () => {
     expect(String(info.run_id)).toBe(info.context.run_id);
     expect(info.workflow_id).not.toBe(info.context.workflow_id);
     expect(info.workflow_call_id).not.toBe(info.context.workflow_call_id);
+  });
+
+  it.each(["a".repeat(40), "b".repeat(64)])("records the executing workflow SHA %s", async workflowSha => {
+    process.env.GH_AW_INFO_WORKFLOW_SHA = workflowSha;
+    await main(mockCore, mockContext);
+    expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8")).workflow_sha).toBe(workflowSha);
+  });
+
+  it.each([undefined, "", "a".repeat(39), "a".repeat(41), "a".repeat(63), "A".repeat(40), "a".repeat(40) + "\n", "${{ job.workflow_sha }}", "not-a-sha"])(
+    "omits unavailable or invalid executing SHA %s without using the caller",
+    async workflowSha => {
+      vi.stubEnv("GH_AW_INFO_WORKFLOW_SHA", workflowSha);
+      vi.stubEnv("GITHUB_WORKFLOW_SHA", "b".repeat(40));
+      await main(mockCore, mockContext);
+      expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8"))).not.toHaveProperty("workflow_sha");
+    }
+  );
+
+  it("records only allowlisted available runner environment, not declared or secret values", async () => {
+    vi.stubEnv("RUNNER_OS", "Linux");
+    vi.stubEnv("RUNNER_ARCH", "ARM64");
+    vi.stubEnv("ImageOS", "ubuntu24");
+    vi.stubEnv("ImageVersion", "20261201.1");
+    vi.stubEnv("RUNNER_NAME", "private-runner-name");
+    vi.stubEnv("OBOM_TEST_SECRET", "private-environment-token");
+    await main(mockCore, mockContext);
+    const info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info.execution_environment).toEqual({ os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1" });
+    expect(JSON.stringify(info)).not.toContain("private-runner-name");
+    expect(JSON.stringify(info)).not.toContain("private-environment-token");
+    expect(info.agent_version).toBe("0.0.419");
+    expect(info).not.toHaveProperty("observed_agent_version");
+  });
+
+  it("leaves absent environment unknown without inferring the local host", async () => {
+    for (const variable of ["RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion"]) vi.stubEnv(variable, undefined);
+    await main(mockCore, mockContext);
+    expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8"))).not.toHaveProperty("execution_environment");
+    vi.stubEnv("RUNNER_OS", "Linux");
+    await main(mockCore, mockContext);
+    expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8")).execution_environment).toEqual({ os: "Linux" });
   });
 
   it.each(["environment", "file"])("generates run info for a private reusable workflow using embedded compiler metadata via %s", async transport => {

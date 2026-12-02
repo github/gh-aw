@@ -62,6 +62,21 @@ func badWithParens() {
 	if _, ok := (m)[(k)]; ok {
 		delete((m), (k))
 	}
+
+	// want +1 `redundant existence check before delete`
+	if _, ok := m[k]; ok {
+		(delete(m, k))
+	}
+
+	// want +1 `redundant existence check before delete`
+	if _, ok := m[k]; ok {
+		(delete)(m, k)
+	}
+
+	// want +1 `redundant existence check before delete`
+	if _, ok := (m[k]); ok {
+		delete(m, k)
+	}
 }
 
 func good() {

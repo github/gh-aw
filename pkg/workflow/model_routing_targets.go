@@ -8,6 +8,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -93,7 +94,14 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 	}
 	target, _ := effectiveEnv("COPILOT_API_TARGET")
 	providerURL, _ := effectiveEnv(constants.CopilotProviderBaseURL)
-	if isCopilotCustomConfig(data) || strings.TrimSpace(target) != "" || strings.TrimSpace(providerURL) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
+	basePath, _ := effectiveEnv("COPILOT_API_BASE_PATH")
+	hasTargetArg := slices.ContainsFunc(customAWFArgs(data), func(arg string) bool {
+		flag, _, _ := strings.Cut(arg, "=")
+		return flag == "--copilot-api-target"
+	})
+	hasCustomRoute := (data.EngineConfig.ID == "aider" || data.EngineConfig.ID == "crush") && (hasTargetArg || strings.TrimSpace(basePath) != "")
+	if isCopilotCustomConfig(data) || hasCustomRoute || strings.TrimSpace(target) != "" ||
+		strings.TrimSpace(providerURL) != "" || (agent != nil && agent.Targets["copilot"] != nil) {
 		return NewValidationError("model", data.EngineConfig.ModelRouting.requested, engineName+" task-level routing does not support custom Copilot inference targets",
 			"Remove the custom target or choose a non-routed "+engineName+" model.")
 	}

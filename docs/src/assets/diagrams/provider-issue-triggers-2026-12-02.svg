@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" role="img" aria-labelledby="provider-trigger-paths-title provider-trigger-paths-desc">
+  <title id="provider-trigger-paths-title">Provider trigger paths</title>
+  <desc id="provider-trigger-paths-desc">Connector declarations support trigger compilation, while live provider events require an approved receiver that authenticates the provider, enforces grants, and implements the event contract.</desc>
+  <defs>
+    <marker id="provider-trigger-arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#0969da"/></marker>
+    <marker id="provider-trigger-muted-arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#59636e"/></marker>
+  </defs>
+  <rect width="760" height="240" fill="#ffffff"/>
+  <g font-family="Mona Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+    <text x="24" y="28" fill="#59636e" font-size="12" font-weight="600">SUPPORTED NOW</text>
+    <text x="24" y="140" fill="#59636e" font-size="12" font-weight="600">LIVE INGRESS: INACTIVE UNTIL APPROVED</text>
+    <line x1="264" y1="68" x2="336" y2="68" stroke="#0969da" stroke-width="1" marker-end="url(#provider-trigger-arrow)"/>
+    <line x1="264" y1="180" x2="336" y2="180" stroke="#59636e" stroke-width="1" stroke-dasharray="4 4" marker-end="url(#provider-trigger-muted-arrow)"/>
+    <rect x="24" y="44" width="240" height="48" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="336" y="44" width="400" height="48" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="24" y="156" width="240" height="48" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="336" y="156" width="400" height="64" rx="4" fill="#ffffff" stroke="#d0d7de" stroke-dasharray="4 4"/>
+    <g fill="#1f2328" font-size="16" font-weight="600">
+      <text x="40" y="72">Connector declaration</text>
+      <text x="352" y="72">Trigger compilation</text>
+      <text x="40" y="184">Provider event</text>
+      <text x="352" y="180">Approved receiver</text>
+    </g>
+    <text x="352" y="204" fill="#59636e" font-size="12">Authentication · grants · event contract</text>
+  </g>
+</svg>

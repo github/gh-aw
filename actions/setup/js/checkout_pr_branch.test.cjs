@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-const { ERR_API } = require("./error_codes.cjs");
+const { ERR_API, ERR_PERMISSION } = require("./error_codes.cjs");
 describe("checkout_pr_branch.cjs", () => {
   let mockCore;
   let mockExec;
@@ -16,6 +16,7 @@ describe("checkout_pr_branch.cjs", () => {
     mockCore = {
       info: vi.fn(),
       warning: vi.fn(),
+      debug: vi.fn(),
       error: vi.fn(),
       setFailed: vi.fn(),
       setOutput: vi.fn(),
@@ -161,7 +162,7 @@ describe("checkout_pr_branch.cjs", () => {
     // Mock require for the script
     const mockRequire = module => {
       if (module === "./error_helpers.cjs") {
-        return { getErrorMessage: error => (error instanceof Error ? error.message : String(error)) };
+        return { ...require("./error_helpers.cjs"), getErrorMessage: error => (error instanceof Error ? error.message : String(error)) };
       }
       if (module === "./messages_core.cjs") {
         return {
@@ -228,6 +229,19 @@ If the pull request is still open, verify that:
       }
       if (module === "./check_permissions_utils.cjs") {
         return require("./check_permissions_utils.cjs");
+      }
+      if (module === "./error_recovery.cjs") {
+        const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
+        return {
+          withRetry,
+          RATE_LIMIT_RETRY_CONFIG: {
+            ...RATE_LIMIT_RETRY_CONFIG,
+            initialDelayMs: 0,
+            maxDelayMs: 0,
+            jitterMs: 0,
+            sleep: async () => {},
+          },
+        };
       }
       throw new Error(`Module ${module} not mocked in test`);
     };
@@ -672,7 +686,7 @@ If the pull request is still open, verify that:
           username: "Copilot",
         });
         expect(mockGithub.rest.repos.getCollaboratorPermissionLevel.mock.invocationCallOrder[0]).toBeLessThan(mockFetch.mock.invocationCallOrder[0]);
-        expect(mockCore.info).toHaveBeenCalledWith(`Runtime safety check passed for actor 'Copilot' with '${permission}' permission`);
+        expect(mockCore.info).toHaveBeenCalledWith(`Runtime safety check passed for originating actor with '${permission}' permission`);
         expect(mockCore.setFailed).not.toHaveBeenCalled();
         expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["fetch", "origin", "+1111111111111111111111111111111111111111:refs/remotes/origin/pr-head", "--depth=2"], { silent: true, ignoreReturnCode: true });
         expect(mockExec.exec).toHaveBeenCalledWith("git", ["checkout", "-B", "feature-branch", "refs/remotes/origin/pr-head"]);
@@ -898,7 +912,7 @@ If the pull request is still open, verify that:
         expect(mockExec.getExecOutput).not.toHaveBeenCalledWith("git", ["fetch", "origin", "+1111111111111111111111111111111111111111:refs/remotes/origin/pr-head", "--depth=2"], expect.anything());
         expect(mockExec.exec).not.toHaveBeenCalledWith("git", ["checkout", "-B", "feature-branch", "refs/remotes/origin/pr-head"]);
         expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "false");
-        expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("bot/app actor 'Copilot' repository permission could not be verified"));
+        expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("bot/app repository permission could not be verified"));
       });
 
       it("should fail when collaborator API returns 404 for a regular non-collaborator user", async () => {
@@ -1229,10 +1243,123 @@ If the pull request is still open, verify that:
 
         await runScript();
 
-        expect(mockCore.info).toHaveBeenCalledWith("Validating centralized workflow_dispatch against originating actor 'trusted-maintainer'");
+        expect(mockCore.info).toHaveBeenCalledWith("Validating centralized workflow_dispatch against originating actor");
         expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith(expect.objectContaining({ username: "trusted-maintainer" }));
         expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalledWith(expect.objectContaining({ username: "github-actions[bot]" }));
         expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
+      });
+
+      it.each([
+        { name: "issue comment", eventType: "issue_comment", trusted: true },
+        { name: "review comment", eventType: "pull_request_review_comment", trusted: true },
+        { name: "review", eventType: "pull_request_review", trusted: true },
+        { name: "transient PR lookup", trusted: true, retryFailure: "pr" },
+        { name: "transient author lookup", trusted: true, retryFailure: "author" },
+        { name: "unlisted bot", allowList: "another-app", skipLookup: true },
+        { name: "mismatched author", login: "other[bot]" },
+        { name: "human author", type: "User" },
+        { name: "comment on another PR", targetNumber: 124 },
+        { name: "review comment on another PR", eventType: "pull_request_review_comment", targetNumber: 124 },
+        { name: "review on another PR", eventType: "pull_request_review", targetNumber: 124 },
+        { name: "fork PR", headRepoId: 43 },
+        { name: "missing comment ID", commentId: "", skipLookup: true },
+        { name: "unverifiable comment", unavailable: true },
+        { name: "unverifiable comment with write access", unavailable: true, permission: "write", collaboratorTrusted: true },
+        { name: "unrelated event", eventType: "pull_request", skipLookup: true },
+        { name: "third-party dispatcher", dispatcher: "other[bot]", skipLookup: true },
+      ])("verifies centralized checkout for $name", async testCase => {
+        const { eventType = "issue_comment", allowList = "my-app", login = "my-app[bot]", type = "Bot", targetNumber = 123, headRepoId = 42, commentId = "456", dispatcher = "github-actions[bot]" } = testCase;
+        const repoUrl = "https://github.example.com/api/v3/repos/test-owner/test-repo";
+        const headSha = "1111111111111111111111111111111111111111";
+        mockContext.eventName = "workflow_dispatch";
+        mockContext.actor = dispatcher;
+        mockContext.payload = {
+          repository: { fork: false, id: 42 },
+          sender: { login: dispatcher, type: "Bot" },
+          inputs: {
+            aw_context: JSON.stringify({
+              command_name: "triage",
+              event_type: eventType,
+              pr_head_sha: headSha,
+              actor: "my-app",
+              item_type: "pull_request",
+              item_number: "123",
+              comment_id: commentId,
+              comment_updated_at: "2026-10-27T12:00:00Z",
+            }),
+          },
+        };
+        process.env.GH_AW_ALLOWED_BOTS = allowList;
+        mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: testCase.permission || "none" } });
+        mockGithub.rest.pulls.get.mockResolvedValue({
+          data: {
+            number: 123,
+            commits: 1,
+            updated_at: "2026-10-27T12:00:00Z",
+            issue_url: `${repoUrl}/issues/123`,
+            url: `${repoUrl}/pulls/123`,
+            head: { sha: headSha, ref: "feature-branch", repo: { id: headRepoId, full_name: "test-owner/test-repo" } },
+            base: { repo: { id: 42, full_name: "test-owner/test-repo" } },
+          },
+        });
+        if (testCase.retryFailure === "pr") {
+          mockGithub.rest.pulls.get.mockRejectedValueOnce(Object.assign(new Error("Service unavailable"), { status: 503 }));
+        }
+        const getComment = vi.fn().mockResolvedValue({
+          data: { user: { login, type }, ...(eventType === "issue_comment" ? { issue_url: `${repoUrl}/issues/${targetNumber}` } : { pull_request_url: `${repoUrl}/pulls/${targetNumber}` }) },
+        });
+        if (testCase.retryFailure === "author") {
+          getComment.mockRejectedValueOnce(Object.assign(new Error("Service unavailable"), { status: 503 }));
+        }
+        if (testCase.unavailable) {
+          getComment.mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
+        }
+        mockGithub.rest.issues = { getComment: eventType === "issue_comment" ? getComment : vi.fn() };
+        mockGithub.rest.pulls.getReviewComment = eventType === "pull_request_review_comment" ? getComment : vi.fn();
+        mockGithub.rest.pulls.getReview = eventType === "pull_request_review" ? getComment : vi.fn();
+
+        await runScript();
+
+        if (testCase.trusted) {
+          expect(getComment).toHaveBeenCalledWith({
+            owner: "test-owner",
+            repo: "test-repo",
+            ...(eventType === "pull_request_review" ? { pull_number: 123, review_id: 456 } : { comment_id: 456 }),
+          });
+          expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalled();
+          expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());
+          expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
+          if (testCase.retryFailure === "pr") {
+            expect(mockGithub.rest.pulls.get).toHaveBeenCalledTimes(3);
+            expect(mockGithub.rest.pulls.get).toHaveBeenNthCalledWith(1, expect.objectContaining({ pull_number: 123 }));
+            expect(mockGithub.rest.pulls.get).toHaveBeenNthCalledWith(2, expect.objectContaining({ pull_number: 123 }));
+          } else if (testCase.retryFailure === "author") {
+            expect(getComment).toHaveBeenCalledTimes(2);
+          }
+        } else if (testCase.collaboratorTrusted) {
+          expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith(expect.objectContaining({ username: "my-app" }));
+          expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", expect.arrayContaining(["fetch", "origin"]), expect.anything());
+          expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
+        } else {
+          if (testCase.skipLookup) {
+            expect(getComment).not.toHaveBeenCalled();
+            expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("requires write or higher"));
+          }
+          expect(mockExec.getExecOutput).not.toHaveBeenCalledWith("git", expect.arrayContaining(["fetch"]), expect.anything());
+          expect(mockCore.setFailed).toHaveBeenCalled();
+          expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "false");
+        }
+        if (testCase.unavailable) {
+          expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("centralized bot for issue_comment (API status: 404)"));
+          if (!testCase.collaboratorTrusted) {
+            expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining(ERR_PERMISSION));
+          }
+        }
+        if (testCase.trusted || testCase.unavailable) {
+          const logs = [mockCore.info, mockCore.warning, mockCore.debug, mockCore.error].flatMap(logger => logger.mock.calls.map(([message]) => String(message))).join("\n");
+          expect(logs).not.toContain("my-app");
+          expect(logs).not.toContain("456");
+        }
       });
 
       it("should reject centralized workflow_dispatch without an originating aw_context actor", async () => {

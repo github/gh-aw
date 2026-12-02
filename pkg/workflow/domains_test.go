@@ -1140,9 +1140,9 @@ func TestGetCopilotAllowedDomainsWithToolsAndRuntimes(t *testing.T) {
 		if !strings.Contains(result, "custom.example.com") {
 			t.Error("Expected custom.example.com from network permissions in result")
 		}
-		// Should contain HTTP MCP domain
-		if !strings.Contains(result, "mcp.tavily.com") {
-			t.Error("Expected mcp.tavily.com from tools in result")
+		// Gateway-routed HTTP MCP domains do not grant agent egress.
+		if strings.Contains(result, "mcp.tavily.com") {
+			t.Error("Did not expect mcp.tavily.com from tools in result")
 		}
 		// Should contain Node ecosystem domains
 		if !strings.Contains(result, "registry.npmjs.org") {
