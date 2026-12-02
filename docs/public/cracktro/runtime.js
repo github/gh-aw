@@ -385,7 +385,15 @@
   .shr-l { display: flex; flex-wrap: wrap; gap: 8px; }
   .shr-in { flex: 1; min-width: 200px; font-weight: 500; color: #9198a1; }
   .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
-  .shr-tl small { font: 500 11px/1.35 var(--mono); letter-spacing: 0; }
+  .shr [hidden] { display: none; }
+  .shr-seg { display: inline-flex; align-self: flex-start; padding: 3px; gap: 3px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
+  .shr-seg label { position: relative; padding: 7px 16px; border-radius: 6px; font: 600 13px/1 var(--mono); color: #9198a1; cursor: pointer; }
+  .shr-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+  .shr-seg label:has(input:checked) { color: #0d1117; background: #4493f8; }
+  .shr-seg label:has(:focus-visible) { outline: 3px solid #ab7df8; outline-offset: 2px; }
+  .shr-note { flex-wrap: wrap; margin: 0; line-height: 1.4; }
+  .shr-note b { color: #f0f6fc; }
+  .shr-note span { font-weight: 500; letter-spacing: 0; }
   .shr-db { cursor: pointer; }
   .shr-db:hover { color: #f0f6fc; border-color: #9198a1; }
   .shr-db.go { color: #0d1117; background: #4493f8; border-color: #4493f8; }
@@ -395,6 +403,10 @@
   body.light .shr-o:has(input:checked) { border-color: #0969da; background: #0969da14; }
   body.light :is(.shr-h, .shr-tl, .shr-o small, .shr-in) { color: #59636e; }
   body.light .shr-db.go { color: #ffffff; background: #0969da; border-color: #0969da; }
+  body.light .shr-seg { background: #ffffff; border-color: #9ea7b3; }
+  body.light .shr-seg label { color: #59636e; }
+  body.light .shr-seg label:has(input:checked) { color: #ffffff; background: #0969da; }
+  body.light .shr-note b { color: #1f2328; }
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }
@@ -2478,7 +2490,8 @@
     // S (or the dock's share button) opens a dialog that builds a deep link: the current slide, a tour or the current
     // view, and launch options as hash parameters (&kiosk=1, &sound=1|0, &cc=1|0, &voice=1|0). Opening the link
     // applies them once (see launch below); a kiosk link first shows the lobby, whose Start click is the user
-    // gesture browsers require for sound, fullscreen and speech.
+    // gesture browsers require for sound, fullscreen and speech. The Link | Embed switch at the top turns the dialog
+    // into iframe code for the current slide alone (see embedCode).
     const shrOpt = (text, sub) => {
       const input = h("input", { type: "checkbox", onchange: () => shrPaint() }),
         small = h("small", {}, sub);
@@ -2489,6 +2502,10 @@
       shrSound = shrOpt("Sound", "Band music and effects"),
       shrCc = shrOpt("Captions (CC)", "Kiosk news captions"),
       shrVoice = shrOpt("Voice", VOICE ? "Captions read aloud" : "Not supported in this browser");
+    const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
+      shrAsLink = shrMode("link"),
+      shrAsEmbed = shrMode("embed"),
+      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"));
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -2511,9 +2528,10 @@
     // The sandbox keeps the frame from navigating its host page or opening windows; the slide runs no navigation itself.
     const shrEmbed = h("textarea", { class: "shr-in shr-code", id: "shr-embed", readOnly: true, rows: 3, spellcheck: false, onfocus: e => e.target.select() });
     const shrEmbedCopy = shrCopyBtn(shrEmbed, "Copy embed code");
+    const embedSrc = n => `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}&embed=1`;
     const shrEsc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const embedCode = n => {
-      const src = `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}&embed=1`,
+      const src = embedSrc(n),
         title = [label(slides[n]), document.title].filter(Boolean).join(" · ");
       return `<iframe src="${shrEsc(src)}" title="${shrEsc(title)}" width="960" height="540" style="width:100%;height:auto;aspect-ratio:16/9;border:0" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>`;
     };
@@ -2532,25 +2550,41 @@
       },
       "Try it"
     );
+    // Preview opens the embedded slide in a new tab: trying it in place would leave this page without navigation
+    const shrPreview = h("button", { class: "shr-db", type: "button", onclick: () => window.open(embedSrc(cur), "_blank", "noopener") }, "Preview");
+    const shrHead = h("h2", { class: "shr-h", id: "shr-h" }, "Share a link"),
+      shrSlides = h("label", { class: "shr-tl", for: "shr-tour" }, "Slides", shrTour),
+      shrLinkRow = h("div", { class: "shr-l" }, shrLink, shrCopy, shrTry),
+      shrSlide = h("b", {}),
+      shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el),
+      shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
+      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview);
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
       h(
         "div",
         { class: "shr-b" },
-        h("div", { class: "shr-bar" }, h("h2", { class: "shr-h", id: "shr-h" }, "Share a link"), h("button", { class: "fz-x", type: "button", "aria-label": "Close (Esc)", title: "Close (Esc)", onclick: () => shr.close() }, "Esc")),
-        h("label", { class: "shr-tl", for: "shr-tour" }, "Slides", shrTour),
-        h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el),
-        h("div", { class: "shr-l" }, shrLink, shrCopy, shrTry),
-        h("label", { class: "shr-tl", for: "shr-embed" }, "Embed this slide", h("small", {}, "iframe: plays on its own, no navigation")),
-        h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy)
+        h("div", { class: "shr-bar" }, shrHead, h("button", { class: "fz-x", type: "button", "aria-label": "Close (Esc)", title: "Close (Esc)", onclick: () => shr.close() }, "Esc")),
+        shrSeg,
+        shrSlides,
+        shrLinkOpts,
+        shrLinkRow,
+        shrEmbedNote,
+        shrEmbedRow
       )
     );
     document.body.append(shr);
     shr.addEventListener("click", e => e.target === shr && shr.close());
     for (const t of ["touchstart", "touchend"]) shr.addEventListener(t, e => e.stopPropagation(), { passive: true });
     function shrPaint() {
-      const k = shrKiosk.input.checked;
+      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply
+      const e = shrAsEmbed.checked,
+        k = shrKiosk.input.checked;
+      shrHead.textContent = e ? "Embed a slide" : "Share a link";
+      shrSlides.hidden = shrLinkOpts.hidden = shrLinkRow.hidden = e;
+      shrEmbedNote.hidden = shrEmbedRow.hidden = !e;
+      shrSlide.textContent = label(slides[cur]);
       shrCc.input.disabled = !k;
       shrVoice.input.disabled = !k || !VOICE;
       const parts = [];
@@ -2579,6 +2613,7 @@
       shrSound.input.checked = !sfx.muted;
       shrCc.input.checked = capPref;
       shrVoice.input.checked = !!voicePref;
+      shrAsLink.checked = true;
       shrPaint();
       shr.showModal();
       shrCopy.focus();

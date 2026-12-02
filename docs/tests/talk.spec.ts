@@ -1886,7 +1886,13 @@ test.describe("reusable runtime", () => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?sound#hello");
     expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(false);
     await page.keyboard.press("s");
-    const code = await page.locator("dialog.shr textarea[readonly]").inputValue();
+    const dialog = page.locator("dialog.shr");
+    await expect(dialog.locator("textarea[readonly]")).toBeHidden();
+    await dialog.getByRole("radio", { name: "Embed" }).check();
+    await expect(dialog.getByRole("heading", { name: "Embed a slide" })).toBeVisible();
+    await expect(dialog.locator("input[readonly]")).toBeHidden();
+    await expect(dialog.getByRole("button", { name: "Preview" })).toBeVisible();
+    const code = await dialog.locator("textarea[readonly]").inputValue();
     expect(code).toMatch(/^<iframe src="[^"]+\/tiny\.html\?slide=hello&amp;embed=1" title="Hello · Tiny deck" [^>]*sandbox="allow-scripts allow-same-origin"><\/iframe>$/);
     const src = code.match(/src="([^"]+)"/)![1].replace(/&amp;/g, "&");
 
