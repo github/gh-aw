@@ -104,6 +104,53 @@
     background: linear-gradient(115deg, transparent 30%, #ffffff14 45%, transparent 60%); background-size: 300% 100%;
     animation: glare 5s ease-in-out infinite; }
   @keyframes glare { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  /* --- GitHub Actions basics: ci.yml beside its run (trigger → jobs on runners → ordered steps → checks); → steps through the five parts --- */
+  .gha-head { position: absolute; left: 110px; right: 110px; top: 64px; }
+  .gha-head .kicker { font: 600 18px/1 var(--mono); letter-spacing: .14em; color: #3fb950; text-transform: uppercase; }
+  .gha-head h2 { margin: 18px 0 0; font-size: 88px; line-height: 1; font-variation-settings: "wght" 700, "wdth" 100; }
+  .gha-head h2 { --lg: #5fed83; }
+  .gha-sub { position: absolute; left: 110px; top: 204px; margin: 0; font: 500 28px/1.3 "Mona Sans"; color: #c9d1d9; }
+  .gha-example { position: absolute; right: 110px; top: 214px; font: 500 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
+  .gha-code { position: absolute; left: 110px; top: 268px; width: 780px; height: 552px; box-sizing: border-box; border: 1px solid #3d444d; border-radius: 16px; background: #010409f0; overflow: hidden; }
+  .gha-tab { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 22px; border-bottom: 1px solid #3d444d; background: #151b23; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .gha-tab b { color: #f0f6fc; font-weight: 600; }
+  .gha-lines { padding: 14px 0; font: 500 19px/29px var(--mono); color: #d1d7e0; }
+  .gha-ln { position: relative; display: flex; padding: 0 22px 0 0; border-left: 3px solid transparent; white-space: pre; transition: background .35s, border-color .35s, opacity .35s; }
+  .gha-ln i { flex: 0 0 52px; padding-right: 18px; box-sizing: border-box; text-align: right; font-style: normal; color: #6e7681; }
+  .gha-ln .k { color: #7ee787; }
+  .gha-ln .p { color: #9198a1; }
+  .gha-ln em { position: absolute; right: 18px; font: 600 14px/29px var(--mono); font-style: normal; letter-spacing: .1em; color: #3fb950; text-transform: uppercase; }
+  .gha-dia { position: absolute; left: 950px; right: 110px; top: 268px; height: 552px; display: flex; flex-direction: column; align-items: stretch; }
+  .gha-box { position: relative; box-sizing: border-box; border: 1px solid #3d444d; border-radius: 14px; background: #0d1117e8; transition: border-color .35s, background .35s, opacity .35s; }
+  .gha-n { display: block; font: 600 14px/1 var(--mono); letter-spacing: .1em; color: #3fb950; text-transform: uppercase; }
+  .gha-trig { display: flex; align-items: center; gap: 22px; height: 66px; padding: 0 22px; }
+  .gha-trig b { font: 600 22px/1 var(--mono); color: #f0f6fc; }
+  .gha-trig span:last-child { margin-left: auto; font: 500 18px/1 "Mona Sans"; color: #9198a1; }
+  .gha-arrow { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; color: #3fb950; font: 600 24px/1 var(--mono); }
+  .gha-run { padding: 18px 20px 14px; }
+  .gha-run > .gha-n b { color: #f0f6fc; font-weight: 600; }
+  .gha-jobs { display: flex; gap: 18px; margin-top: 16px; }
+  .gha-job { flex: 1 1 0; min-width: 0; padding: 16px 18px 18px; }
+  .gha-job h3 { margin: 12px 0 6px; font: 700 30px/1 var(--mono); color: #f0f6fc; }
+  .gha-runner { font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .gha-steps { position: relative; list-style: none; margin: 14px 0 0; padding: 0; border-radius: 10px; transition: background .35s, opacity .35s; }
+  .gha-steps::before { content: ""; position: absolute; left: 13px; top: 18px; bottom: 18px; width: 2px; background: #3d444d; }
+  .gha-steps li { position: relative; display: flex; align-items: center; gap: 14px; height: 40px; font: 500 17px/1 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .gha-steps li span { flex: 0 0 28px; height: 28px; border-radius: 50%; border: 2px solid #3fb950; box-sizing: border-box; background: #0d1117; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #3fb950; }
+  .gha-par { margin-top: 12px; text-align: center; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .gha-res { display: flex; align-items: center; gap: 16px; height: 74px; padding: 0 22px; }
+  .gha-chk { padding: 8px 12px; border: 1px solid #2ea04399; border-radius: 999px; font: 500 17px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .gha-res > span:last-child { margin-left: auto; font: 500 17px/1.2 "Mona Sans"; color: #9198a1; }
+  .gha-foot { position: absolute; left: 110px; right: 110px; top: 846px; height: 60px; box-sizing: border-box; display: flex; align-items: center; gap: 28px; padding: 0 28px; border: 1px solid #2ea04366; border-radius: 14px; background: #0f2a1880; }
+  .gha-foot b { flex: 0 0 auto; font: 600 16px/1 var(--mono); letter-spacing: .08em; color: #3fb950; text-transform: uppercase; }
+  .gha-foot span { font: 500 22px/1.2 "Mona Sans"; color: #e6edf3; }
+  .gha-foot code { font: 500 19px/1 var(--mono); color: #7ee787; }
+  .gha :is(.gha-jh, .gha-par, .gha-arrow, .gha-n) { transition: opacity .35s; }
+  .gha.focus :is(.gha-ln, .gha-trig, .gha-res, .gha-arrow, .gha-run > .gha-n, .gha-par, .gha-jh, .gha-steps) { opacity: .35; }
+  .gha.focus :is(.gha-ln.hl, .gha-trig.hl, .gha-res.hl, .gha-run.hl :is(.gha-n, .gha-par, .gha-jh, .gha-steps), .gha-job.hl .gha-jh, .gha-steps.hl) { opacity: 1; }
+  .gha.focus .gha-ln.hl { border-left-color: #3fb950; background: #2ea04326; }
+  .gha.focus .gha-box.hl { border-color: #3fb950; background: #0f2a18e8; }
+  .gha.focus .gha-steps.hl { background: #2ea04320; }
   /* --- Continuous AI (GitHub Next): definition, lineage, eight examples, shared traits --- */
   .cai-head { position: absolute; left: 110px; top: 70px; }
   .cai-head h2 { margin: 18px 0 0; font-size: 120px; line-height: .9; white-space: nowrap; font-variation-settings: "wght" 700, "wdth" 100; }
@@ -3612,6 +3659,113 @@
     });
   }
 
+  // GitHub Actions basics: an illustrative ci.yml beside the run it produces; → steps through trigger, workflow, jobs, steps and result
+  {
+    resetIndex();
+    // [indent, key, value, stages lit by this line, margin label]; stage 5 lights the names that make up the check names
+    const GHA_YAML = [
+      ["", "name", " CI", "2 5", "02 · workflow"],
+      ["", "on", "", "1", "01 · trigger"],
+      ["  ", "pull_request", "", "1"],
+      ["", "jobs", "", "3"],
+      ["  ", "lint", "", "3 5", "03 · jobs"],
+      ["    ", "runs-on", " ubuntu-latest", "3"],
+      ["    ", "steps", "", "4", "04 · steps"],
+      ["      - ", "uses", " actions/checkout@v4", "4"],
+      ["      - ", "run", " npm ci", "4"],
+      ["      - ", "run", " npm run lint", "4"],
+      ["  ", "test", "", "3 5"],
+      ["    ", "runs-on", " ubuntu-latest", "3"],
+      ["    ", "steps", "", "4"],
+      ["      - ", "uses", " actions/checkout@v4", "4"],
+      ["      - ", "run", " npm ci", "4"],
+      ["      - ", "run", " npm test", "4"],
+    ];
+    const ghaCode = h(
+      "div",
+      { class: "gha-code", role: "img", "aria-label": "Illustrative .github/workflows/ci.yml: on pull_request, jobs lint and test run on ubuntu-latest; each checks out the code, runs npm ci, then npm run lint or npm test" },
+      h("div", { class: "gha-tab" }, h("b", {}, ".github/workflows/ci.yml"), "· YAML"),
+      h(
+        "div",
+        { class: "gha-lines", "aria-hidden": "true" },
+        GHA_YAML.map(([ind, k, v, s, tag], i) =>
+          h("div", { class: "gha-ln", "data-s": s }, h("i", {}, String(i + 1)), h("span", { class: "p" }, ind), h("span", { class: "k" }, k), h("span", { class: "p" }, ":"), v, tag ? h("em", {}, tag) : null)
+        )
+      )
+    );
+    const ghaJob = (name, last) =>
+      h(
+        "div",
+        { class: "gha-box gha-job", "data-s": "3" },
+        h("div", { class: "gha-jh" }, h("span", { class: "gha-n" }, "03 · job"), h("h3", {}, name), h("div", { class: "gha-runner" }, "runner: ubuntu-latest")),
+        h(
+          "ol",
+          { class: "gha-steps", "data-s": "4", "aria-label": `${name} steps, in order` },
+          ["checkout", "npm ci", last].map((s, i) => h("li", {}, h("span", { "aria-hidden": "true" }, String(i + 1)), s))
+        )
+      );
+    const ghaDia = h(
+      "div",
+      { class: "gha-dia", role: "group", "aria-label": "The run this workflow produces" },
+      h("div", { class: "gha-box gha-trig", "data-s": "1" }, h("span", { class: "gha-n" }, "01 · trigger"), h("b", {}, "⚡ pull_request"), h("span", {}, "opened or updated")),
+      h("div", { class: "gha-arrow", "aria-hidden": "true" }, "↓"),
+      h(
+        "div",
+        { class: "gha-box gha-run", "data-s": "2" },
+        h("span", { class: "gha-n" }, "02 · workflow run · ", h("b", {}, "CI")),
+        h("div", { class: "gha-jobs" }, ghaJob("lint", "npm run lint"), ghaJob("test", "npm test")),
+        h("div", { class: "gha-par" }, "jobs run in parallel · steps run in order")
+      ),
+      h("div", { class: "gha-arrow", "aria-hidden": "true" }, "↓"),
+      h(
+        "div",
+        { class: "gha-box gha-res", "data-s": "5" },
+        h("span", { class: "gha-n" }, "05 · result"),
+        h("span", { class: "gha-chk" }, "✓ CI / lint"),
+        h("span", { class: "gha-chk" }, "✓ CI / test"),
+        h("span", {}, "checks + logs on the PR")
+      )
+    );
+    const ghaEl = h(
+      "section",
+      { class: "slide gha" },
+      h("div", { class: "gha-head" }, h("div", { class: "kicker" }, "GITHUB ACTIONS · THE BASICS"), h("h2", {}, letters("GitHub Actions, in five steps"))),
+      h("p", { class: "gha-sub" }, "A workflow is a YAML file: when it runs, which jobs, and their steps."),
+      h("div", { class: "gha-example" }, "ILLUSTRATIVE · PULL REQUEST"),
+      ghaCode,
+      ghaDia,
+      h("div", { class: "gha-foot" }, h("b", {}, "Where gh-aw fits"), h("span", {}, "gh-aw compiles a Markdown workflow, ", h("code", {}, "triage.md"), ", into Actions YAML like this: ", h("code", {}, "triage.lock.yml"), "."))
+    );
+    const ghaParts = [...ghaEl.querySelectorAll("[data-s]")];
+    let ghaStage = 0;
+    const ghaShow = s => {
+      ghaStage = s;
+      ghaEl.classList.toggle("focus", s > 0);
+      for (const el of ghaParts) el.classList.toggle("hl", el.dataset.s.split(" ").includes(String(s)));
+    };
+    slides.push({
+      group: "platform",
+      id: "actions-basics",
+      notes:
+        "What: An illustrative ci.yml beside the run it produces; the repository and jobs are synthetic. Press → to walk the five parts: the pull_request trigger, the workflow, two jobs each on its own runner, their ordered steps, and the checks named workflow / job.\nWhy: A workflow is a YAML file in .github/workflows that names triggers and jobs. When an event matches, GitHub starts a run; jobs run in parallel by default, each on a fresh runner, and its steps run top to bottom. The pull request shows one check per job, with step logs one click away.\nWhen: Use this model when you open a failed check or need to find where automation is defined. gh-aw compiles its Markdown workflows into Actions workflow YAML, so its agent jobs run in this same system.",
+      enter(dir) {
+        ghaShow(dir < 0 ? 5 : 0);
+      },
+      onNext() {
+        if (ghaStage >= 5) return false;
+        ghaShow(ghaStage + 1);
+        sfx.pop(ghaStage * 2);
+        return true;
+      },
+      onPrev() {
+        if (ghaStage <= 0) return false;
+        ghaShow(ghaStage - 1);
+        return true;
+      },
+      el: ghaEl,
+    });
+  }
+
   // Built on GitHub Actions
   {
     resetIndex();
@@ -6546,7 +6700,20 @@
       ["03 · JOBS", "Safe jobs", "Your own Actions job, with secrets", h("div", { class: "sx-code" }, jLines), ["own runner", "secrets", "any steps"]],
     ];
     const cols = COLS.map(([k, t, sub, body, tags], i) =>
-      h("div", { class: "sx-col", "--i": i, style: { left: `${CX[i]}px` } }, h("i", {}, k), h("h3", {}, t), h("div", { class: "sub" }, sub), body, h("div", { class: "sx-tags" }, tags.map(x => h("span", {}, x))), res[i])
+      h(
+        "div",
+        { class: "sx-col", "--i": i, style: { left: `${CX[i]}px` } },
+        h("i", {}, k),
+        h("h3", {}, t),
+        h("div", { class: "sub" }, sub),
+        body,
+        h(
+          "div",
+          { class: "sx-tags" },
+          tags.map(x => h("span", {}, x))
+        ),
+        res[i]
+      )
     );
     // [tool call typed by the agent, highlighted rows, result line]
     const STEPS = [
@@ -6561,26 +6728,10 @@
       "section",
       { class: "slide sx" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Built in · scripts · jobs"), h("h2", { class: "sx-h" }, letters("Extend "), letters("safe outputs", "l-grad"))),
-      h(
-        "div",
-        { class: "sx-ag" },
-        h("i", {}, "AGENT · SANDBOXED", h("span", {}, "🔒 read-only")),
-        h("div", { class: "sx-term" }, h("span", { class: "p" }, "› "), typed),
-        h("div", { class: "sub" }, "one typed MCP tool per declared write")
-      ),
+      h("div", { class: "sx-ag" }, h("i", {}, "AGENT · SANDBOXED", h("span", {}, "🔒 read-only")), h("div", { class: "sx-term" }, h("span", { class: "p" }, "› "), typed), h("div", { class: "sub" }, "one typed MCP tool per declared write")),
       cols,
       pill,
-      h(
-        "div",
-        { class: "sx-foot" },
-        "One contract for all three: a ",
-        h("b", {}, "typed tool"),
-        " the agent calls, ",
-        h("b", {}, "threat detection"),
-        " on every proposal, and the write applied ",
-        h("b", {}, "outside the sandbox"),
-        "."
-      )
+      h("div", { class: "sx-foot" }, "One contract for all three: a ", h("b", {}, "typed tool"), " the agent calls, ", h("b", {}, "threat detection"), " on every proposal, and the write applied ", h("b", {}, "outside the sandbox"), ".")
     );
     const S0 = 500,
       DT = 4400,
@@ -7169,7 +7320,7 @@
       g += S(
         st,
         `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#rf${c.startsWith("p") ? "P" : "B"})"/>` +
-          `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`,
+          `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`
       );
     // several researchers and reviewers, one dispatcher: each Dreamer pass adds one more card behind each plural role
     const crowd = x => [2, 1].map(i => `<g class="rf-ghost-a rf-crowd" data-n="${i}"><rect x="${x + i * 6}" y="${125 - i * 13}" width="230" height="50" rx="25"/><circle cx="${x + i * 6}" cy="${150 - i * 13}" r="34"/></g>`).join("");
@@ -7289,7 +7440,12 @@
           light(nid);
         }
       },
-      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad"))), svg),
+      el: h(
+        "section",
+        { class: "slide" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad"))),
+        svg
+      ),
     });
   }
   // Repo widget: repo octicon, name and star count. Shows the snapshot default; on the published https page it
@@ -12303,16 +12459,7 @@
       "section",
       { class: "slide nop" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "noop · report_missing_tool · report_missing_data · report_incomplete"), h("h2", {}, letters("It’s ok to say "), letters("no(op)", "l-grad"))),
-      h(
-        "div",
-        { class: "nop-board", "--c": "#8b949e", "--i": 0 },
-        h("i", {}, "AGENT RUN"),
-        h("div", { class: "nop-step" }, dots),
-        h("div", { class: "nop-task" }, "task: ", task),
-        ctx,
-        bad.el,
-        good.el
-      ),
+      h("div", { class: "nop-board", "--c": "#8b949e", "--i": 0 }, h("i", {}, "AGENT RUN"), h("div", { class: "nop-step" }, dots), h("div", { class: "nop-task" }, "task: ", task), ctx, bad.el, good.el),
       h("div", { class: "nop-side", "--c": "#79c0ff", "--i": 1 }, h("i", {}, "WHERE IT LANDS"), rows),
       h("div", { class: "nop-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "RULE"), h("span", {}, h("b", {}, "Silence is not a noop"), " · finish without a terminal safe output and validation adds report_incomplete")),
       h("div", { class: "nop-cap" }, `MEASURED · gh aw audit · ${M.agent} sampled gh-aw agent runs ${M.start}–${M.end} · snapshot ${M.snap} · runs per type · scenarios illustrative`)
@@ -25070,7 +25217,15 @@
 
   // Choose your own workflow: a gamebook cover for the wizard (W): seven chapters on a trail, then a ready-to-run prompt
   {
-    const CH = [["I", "Prologue"], ["II", "Quest"], ["III", "Hour"], ["IV", "Mark"], ["V", "Pack"], ["VI", "Companion"], ["✦", "The end"]];
+    const CH = [
+      ["I", "Prologue"],
+      ["II", "Quest"],
+      ["III", "Hour"],
+      ["IV", "Mark"],
+      ["V", "Pack"],
+      ["VI", "Companion"],
+      ["✦", "The end"],
+    ];
     const pts = CH.map((_, i) => [60 + i * 230, i % 2 ? 120 : 50]);
     let d = `M${pts[0][0]} ${pts[0][1]}`;
     for (let i = 1; i < pts.length; i++) {
@@ -25085,7 +25240,10 @@
     trail.setAttribute("aria-hidden", "true");
     trail.innerHTML =
       `<path d="${d}" pathLength="1"/>` +
-      CH.map(([n, lb], i) => `<g class="n${i === CH.length - 1 ? " end" : ""}" style="--i:${i}"><circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="28"/><text x="${pts[i][0]}" y="${pts[i][1]}">${n}</text><text class="lb" x="${pts[i][0]}" y="${pts[i][1] + (i % 2 ? 58 : -54)}">${lb}</text></g>`).join("") +
+      CH.map(
+        ([n, lb], i) =>
+          `<g class="n${i === CH.length - 1 ? " end" : ""}" style="--i:${i}"><circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="28"/><text x="${pts[i][0]}" y="${pts[i][1]}">${n}</text><text class="lb" x="${pts[i][0]}" y="${pts[i][1] + (i % 2 ? 58 : -54)}">${lb}</text></g>`
+      ).join("") +
       `<circle class="hero" r="11" cx="${pts[0][0]}" cy="${pts[0][1]}"/>`;
     const path = trail.querySelector("path"),
       hero = trail.querySelector(".hero");
@@ -26078,5 +26236,20 @@
 
   // ---------- start ----------
   // runtime.js (CracktroDeck) builds the bands, chrome, navigation, search, slide map and background from this content.
-  window.CracktroDeck.create({ width: W, height: H, css, slides, themes: THEME, bands: BANDS, solo: SOLO, prototypes: PROTO, tours: TOURS, last: "finale", sound: sfx, captions: window.CracktroCaptions, voice: window.CracktroVoice, wizard: window.CracktroWizard });
+  window.CracktroDeck.create({
+    width: W,
+    height: H,
+    css,
+    slides,
+    themes: THEME,
+    bands: BANDS,
+    solo: SOLO,
+    prototypes: PROTO,
+    tours: TOURS,
+    last: "finale",
+    sound: sfx,
+    captions: window.CracktroCaptions,
+    voice: window.CracktroVoice,
+    wizard: window.CracktroWizard,
+  });
 })();

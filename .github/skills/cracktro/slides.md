@@ -73,6 +73,28 @@ platform, basics, what is gh-aw, introduction, why
 - We will cover what agentic workflows are, how teams write them, and why they pay off.
 - If you're new here, the newcomers' guide starts right after this.
 
+### GitHub Actions, in five steps {#actions-basics}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A workflow is a YAML file in .github/workflows that names a trigger and jobs. Each job runs on its own runner, in parallel by default, and runs its steps in order; the pull request shows one check per job, with step logs.
+
+#### Keywords
+
+GitHub Actions, workflow, ci.yml, .github/workflows, trigger, event, on, pull_request, job, jobs, runs-on, runner, ubuntu-latest, steps, uses, run, actions/checkout, YAML, parallel jobs, pull request check, logs
+
+#### Captions
+
+- New to GitHub Actions? A workflow is a YAML file in your repository that automates work.
+- This illustrative file runs on every pull request and defines two jobs, lint and test.
+- Each job gets its own runner; jobs run in parallel, and each job's steps run in order.
+- The pull request shows one check per job, with logs for every step.
+- gh-aw compiles its Markdown workflows into this same Actions YAML.
+
 ### CI/CD meetsContinuous AI {#ci-cd-meets-continuous-ai}
 
 #### Notes
