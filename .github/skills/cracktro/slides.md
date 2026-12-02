@@ -259,6 +259,27 @@ Agent Persona Explorer, personas, evaluation, scoring, prefix probe, 8000 bytes,
 - What happens when an answer falls short?
 - It checks what fits in the first eight thousand bytes, files the gaps, and an agent fixes the guidance.
 
+### Workflows evolve. Runs select. {#workflows-evolve}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows evolve like organisms: a prompt becomes a simple first workflow, and each run is a fitness test whose audit findings drive small mutations to the Markdown. Go Fan's lineage shows selection, strict-mode immunity, shared imports, repairs, fallbacks, experimental A/B variants with graders and evals, and cheaper model routing.
+
+#### Keywords
+
+workflow evolution, natural selection, mutation, fitness, lineage, iteration, refinement, optimization, Go Fan, go-fan, prompt to workflow, audit, gh aw audit, graders, evals, A/B experiment, experiments, model routing, router/economy, strict mode, shared imports, cache-memory, measured data, git history
+
+#### Captions
+
+- Here is how a workflow grows up: it starts as a single prompt.
+- That prompt becomes a small Markdown workflow, and every run becomes a fitness test.
+- So what decides the next change?
+- Audits, graders and evals of real runs pick each small mutation, and Go Fan has evolved through dozens of them.
+
 ### Turn Workflows to Value {#turn-workflow-to-value}
 
 #### Notes

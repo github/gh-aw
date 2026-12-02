@@ -86,14 +86,18 @@
         { "slide": "Experiments, graders & evals", "badge": "experiments · graders" },
         { "slide": "Turn Intent into Value", "badge": "operational value" },
         { "slide": "Deliver · Accept · Attribute", "badge": "operational value" },
-        { "slide": "From Delivery to Value", "badge": "operational value" }
+        { "slide": "From Delivery to Value", "badge": "operational value" },
+        { "slide": "Workflows evolve. Runs select.", "badge": "experiments · graders" }
       ]
     },
     {
       "id": "experiments",
       "name": "Experiments",
       "docs": ["/reference/experiments/"],
-      "cracktro": [{ "slide": "Experiments, graders & evals", "badge": "experiments · graders" }]
+      "cracktro": [
+        { "slide": "Experiments, graders & evals", "badge": "experiments · graders" },
+        { "slide": "Workflows evolve. Runs select.", "badge": "experiments · graders" }
+      ]
     },
     {
       "id": "continual-experiments",

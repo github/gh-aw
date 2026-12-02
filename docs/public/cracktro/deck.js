@@ -439,6 +439,31 @@
   .active .gdp-bar i { animation: gdp-fill 1.2s cubic-bezier(.3,.9,.3,1) both 1s; }
   @keyframes gdp-fill { from { transform: scaleX(0); } }
   .gdp-bl { position: absolute; top: 498px; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  /* guide: workflow evolution (go-fan lineage) */
+  .gde-cell { left: 40px; top: 60px; width: 380px; height: 142px; display: flex; align-items: center; gap: 16px; padding: 0 18px; }
+  .gde-cell svg { width: 86px; height: 86px; flex: none; }
+  .gde-cell q { font-size: 21px; line-height: 1.25; font-style: italic; color: #e6edf3; }
+  .gde-gen { left: 40px; top: 262px; width: 380px; height: 304px; padding: 12px 0; font: 500 20px/34px var(--mono); }
+  .gde-gen div { position: relative; height: 34px; padding-left: 18px; white-space: pre; color: #e6edf3; transition: background .25s; }
+  .gde-gen .k { color: #ff7b72; } .gde-gen .v { color: #a5d6ff; }
+  .gde-gen div.mut { background: #0d2a52; box-shadow: inset 4px 0 #4493f8; } .gde-gen div.mut .v { color: #79c0ff; }
+  .gde-gen div.now { animation: gde-flash .7s ease-out; }
+  @keyframes gde-flash { from { background: #4493f8; } }
+  .gde-row { left: 470px; width: 760px; height: 54px; display: grid; grid-template-columns: 104px 172px 1fr; align-items: center; padding: 0 18px; border-radius: 12px; opacity: .32; transition: opacity .25s, border-color .25s, background .25s; }
+  .gde-row.done, .gde-row.on { opacity: 1; }
+  .gde-row time { font: 500 18px/1 var(--mono); color: #9198a1; }
+  .gde-row b { font: 700 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; transition: color .25s; }
+  .gde-row.on b, .gde-row.done b { color: #4493f8; }
+  .gde-row span { font-size: 22px; font-variation-settings: "wght" 520, "wdth" 100; white-space: nowrap; }
+  .gde-node { width: 170px; height: 62px; display: grid; place-content: center; text-align: center; gap: 4px; font-size: 23px; font-variation-settings: "wght" 620, "wdth" 100; }
+  .gde-node span { font: 500 14px/1 var(--mono); letter-spacing: .06em; color: #9198a1; }
+  .gde-mid { position: absolute; left: 1385px; top: 160px; width: 160px; text-align: center; }
+  .gde-mid b { display: block; font: 700 50px/1 var(--mono); color: #f0f6fc; }
+  .gde-mid span { display: block; margin-top: 8px; font: 500 15px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #9198a1; }
+  .gde-mid.ok b { color: #4493f8; }
+  .gde-spin { transform-origin: 1465px 230px; transition: transform .6s cubic-bezier(.4,0,.2,1); }
+  .gde-fit { left: 1276px; top: 414px; width: 384px; height: 152px; padding: 14px 18px; font: 500 18px/30px var(--mono); color: #9198a1; }
+  .gde-fit b { color: #f0f6fc; font-weight: 600; }
   .fm-svg { position: absolute; left: 760px; top: 330px; width: 1100px; height: 640px; overflow: visible; font-family: "Mona Sans"; }
   .fm-cap { position: absolute; left: 762px; top: 272px; font: 500 30px/1 "Mona Sans"; color: #9198a1; }
   .fm-cap b { font-weight: 700; font-stretch: 100%; }
@@ -5213,6 +5238,160 @@
           h("div", { class: "gdp-bl", style: { left: "1110px", width: "556px", display: "flex", justifyContent: "space-between" } }, h("span", {}, "first 8,000 B probed"), h("span", {}, "17,035 B"))
         ),
         h("div", { class: "gd-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun\u201315 Nov 2026 (160 d) · personas and loop illustrative")
+      ),
+    });
+  }
+
+  // Workflows evolve. Runs select.: go-fan grows from a prompt to a workflow, then mutates through audited runs (guide style, biology metaphor, measured git history)
+  {
+    resetIndex();
+    const GENES = [
+      ["deps", "any", "recent first"],
+      ["strict", "false", "true"],
+      ["imports", "reporting", "go-source-analysis"],
+      ["cache", "implicit", "state.json"],
+      ["output", "discussion", "issue"],
+      ["network", "required", "fallback"],
+      ["experiment", "\u2014", "A/B + graders"],
+      ["model", "default", "router/economy"],
+    ];
+    const genes = GENES.map(([k, a]) => {
+      const v = h("span", { class: "v" }, a);
+      return { el: h("div", {}, h("span", { class: "k" }, k + ": "), v), v };
+    });
+    const MUT = [
+      ["Dec 2025", "Selection", "Review recently updated deps first"],
+      ["Dec 2025", "Immunity", "Strict mode and firewall"],
+      ["Apr 2026", "Gene transfer", "Shared Go analysis import"],
+      ["May 2026", "Repair", "Explicit cache path, no false alerts"],
+      ["May 2026", "Mutation", "Report as an issue, not a discussion"],
+      ["Aug 2026", "Adaptation", "Fall back when network tools are blocked"],
+      ["Oct 2026", "Variants", "A/B experiment, graders and an eval"],
+      ["Nov 2026", "Metabolism", "Economy model routing"],
+    ];
+    const rows = MUT.map(([d, b, s], i) => h("div", { class: "gd-box gde-row", style: { top: `${64 + i * 64}px` } }, h("time", {}, d), h("b", {}, b.toUpperCase()), h("span", {}, s)));
+    const RING = [
+      ["Run", "environment", 1465, 100],
+      ["Audit", "fitness", 1569, 290],
+      ["Mutate", "edit \u00b7 compile", 1361, 290],
+    ];
+    const nodes = RING.map(([a, b, x, y]) => h("div", { class: "gd-box gde-node", style: { left: `${x - 85}px`, top: `${y - 31}px` } }, a, h("span", {}, b.toUpperCase())));
+    const genNo = h("b", {}, "G1"),
+      genLab = h("span", {}, "generation"),
+      mid = h("div", { class: "gde-mid" }, genNo, genLab);
+    const board = h(
+      "div",
+      { class: "gd-board" },
+      h("div", { class: "gd-lab", style: { left: "40px", top: "26px" } }, "G0 \u00b7 prompt"),
+      h("div", { class: "gd-box gde-cell" }, h("q", {}, "Every weekday, review one Go dependency and suggest improvements.")),
+      h("div", { class: "gd-lab", style: { left: "40px", top: "228px" } }, "G1 \u2192 genome \u00b7 go-fan.md"),
+      h("div", { class: "gd-box gde-gen" }, genes.map(g => g.el)),
+      h("div", { class: "gd-lab", style: { left: "470px", top: "26px" } }, "Lineage \u00b7 8 of 42 commits"),
+      rows,
+      h("div", { class: "gd-lab", style: { left: "1276px", top: "26px" } }, "Selection"),
+      nodes,
+      mid,
+      h("div", { class: "gd-lab", style: { left: "1276px", top: "382px" } }, "Fitness today"),
+      h("div", { class: "gd-box gde-fit" }, h("div", {}, h("b", {}, "graders"), " steps \u00b7 tool failures"), h("div", {}, h("b", {}, "eval"), " review completeness"), h("div", {}, h("b", {}, "A/B"), " control vs candidate"), h("div", {}, h("b", {}, "min"), " 20 runs per variant"))
+    );
+    board.querySelector(".gde-cell").insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 86 86"><ellipse cx="43" cy="43" rx="38" ry="34" fill="#0d2a52" stroke="#4493f8" stroke-width="3"/><circle cx="50" cy="38" r="12" fill="#4493f8" opacity=".85"/><circle cx="24" cy="52" r="4" fill="#79c0ff"/><circle cx="34" cy="64" r="3" fill="#79c0ff"/><circle cx="62" cy="62" r="3.5" fill="#79c0ff"/></svg>`
+    );
+    board.insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 1700 600"><line x1="452" y1="91" x2="452" y2="539" class="gd-wire"/><circle cx="1465" cy="230" r="120" class="gd-wire"/><g class="gde-spin"><circle cx="1465" cy="110" r="11" class="gdl-dot"/></g></svg>`
+    );
+    const spin = board.querySelector(".gde-spin");
+    const PH = 760,
+      HOLD = 3400;
+    let t0 = 0,
+      last = 0,
+      k = -1,
+      turn = 0;
+    const reset = () => {
+      k = -1;
+      rows.forEach(r => r.classList.remove("on", "done"));
+      genes.forEach((g, i) => {
+        g.el.classList.remove("mut", "now");
+        g.v.textContent = GENES[i][1];
+      });
+      nodes.forEach(n => n.classList.remove("on"));
+      mid.classList.remove("ok");
+      genNo.textContent = "G1";
+      genLab.textContent = "generation";
+    };
+    slides.push({
+      group: "platform",
+      under: "intent",
+      id: "workflows-evolve",
+      experimental: "experiments \u00b7 graders",
+      notes:
+        "What: Go Fan, a daily workflow that reviews one Go dependency, began as a prompt, became a small Markdown workflow in Nov 2025, and changed through 42 commits by 17 Nov 2026; eight are shown. The prompt wording and the loop are an illustrative simplification.\nWhy: The first version only has to run. Each run is a fitness test: audits, graders and evals show what failed or cost too much, and a small Markdown edit fixes it.\nWhen: Ship a simple workflow early, then let audits of real runs choose the next change.",
+      enter() {
+        t0 = last = 0;
+        turn = 0;
+        spin.style.transition = "none";
+        spin.style.transform = "rotate(0deg)";
+        reset();
+      },
+      tick(t) {
+        if (!t0) t0 = t + 1000;
+        if (t - last < 110) return;
+        last = t;
+        const e = t - t0;
+        if (e < 0) return;
+        const n = Math.floor(e / PH);
+        if (n === k) return;
+        const gen = Math.floor(n / 3),
+          ph = n % 3;
+        if (gen >= MUT.length) {
+          if (e < MUT.length * 3 * PH + HOLD) {
+            if (k < MUT.length * 3) {
+              nodes.forEach(x => x.classList.remove("on"));
+              rows.forEach(r => r.classList.replace("on", "done"));
+              mid.classList.add("ok");
+              genNo.textContent = "today";
+              genLab.textContent = "still evolving";
+              sfx.compile();
+            }
+            k = n;
+            return;
+          }
+          t0 = t + 600;
+          reset();
+          return;
+        }
+        k = n;
+        genes.forEach(g => g.el.classList.remove("now"));
+        spin.style.transition = "";
+        spin.style.transform = `rotate(${++turn * 120 - 120}deg)`;
+        nodes.forEach((x, i) => x.classList.toggle("on", i === ph));
+        if (ph === 0) {
+          rows.forEach((r, i) => r.classList.toggle("on", i === gen));
+          genNo.textContent = `G${gen + 1}`;
+          sfx.pop(gen % 5);
+        } else if (ph === 1) sfx.step();
+        else {
+          const g = genes[gen];
+          g.v.textContent = GENES[gen][2];
+          g.el.classList.add("mut", "now");
+          rows[gen].classList.replace("on", "done");
+          sfx.review();
+        }
+      },
+      el: h(
+        "section",
+        { class: "slide gd gde" },
+        h(
+          "div",
+          { class: "gd-head" },
+          h("div", { class: "kicker" }, "Go Fan \u00b7 evolving an agentic workflow"),
+          h("h2", {}, "Workflows evolve. ", h("em", {}, "Runs select.")),
+          h("p", {}, "A prompt is the first cell, the first workflow a simple organism. Every run is a fitness test; every audit finding becomes a small mutation to the Markdown.")
+        ),
+        board,
+        h("div", { class: "gd-cap" }, "MEASURED · go-fan.md git history 29 Nov 2025\u201317 Nov 2026 (8 of 42 commits) · snapshot 2 Dec 2026 · prompt and loop illustrative")
       ),
     });
   }
