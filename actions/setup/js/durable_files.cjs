@@ -12,7 +12,8 @@ const { collectEnvironmentSecretValues, redactDiagnosticSecrets } = require("./r
 /** Refuse credentials rather than redacting and corrupting restorable session state. */
 function assertNoSecrets(value, env = process.env) {
   const text = JSON.stringify(value);
-  if (redactDiagnosticSecrets(text, collectEnvironmentSecretValues(env), { includeBuiltIn: false, screening: true }).redactionCount) {
+  const screeningEnv = env.PWD === process.cwd() ? { ...env, PWD: undefined } : env;
+  if (redactDiagnosticSecrets(text, collectEnvironmentSecretValues(screeningEnv), { includeBuiltIn: false, screening: true }).redactionCount) {
     throw new Error("Durable session contains a credential; refusing persistence");
   }
 }

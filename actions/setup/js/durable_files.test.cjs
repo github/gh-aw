@@ -143,6 +143,21 @@ describe("engine-declared durable files", () => {
     expect(options.core.setOutput).toHaveBeenCalledWith("restored", "true");
   });
 
+  it("allows the current working directory in durable session metadata", () => {
+    const options = fixture();
+    vi.stubEnv("PWD", process.cwd());
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ cwd: process.cwd() }) + "\n");
+    expect(() => stageFiles(options)).not.toThrow();
+  });
+
+  it("refuses a PWD value that is not the current working directory", () => {
+    const options = fixture();
+    const privatePath = "/workspace/private-project";
+    vi.stubEnv("PWD", privatePath);
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ path: privatePath }) + "\n");
+    expect(() => stageFiles(options)).toThrow("credential");
+  });
+
   it("supports a single native checkpoint file through the same artifact contract", () => {
     const options = fixture();
     const checkpoint = path.join(options.root, "durable/checkpoint-example.json");
