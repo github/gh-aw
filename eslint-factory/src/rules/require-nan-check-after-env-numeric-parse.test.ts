@@ -26,7 +26,66 @@ describe("require-nan-check-after-env-numeric-parse", () => {
     expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain(", isNaN(");
     expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("Number.isFinite");
     expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain(", isFinite(");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("Number.isInteger");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("Number.isSafeInteger");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("!==");
     expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("truthiness");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("logical fallback");
+  });
+
+  it("recognizes additional guards only for the parsed binding", () => {
+    const guards = [
+      `Number.isInteger(n);`,
+      `Number.isSafeInteger(n);`,
+      `n || fallback;`,
+      `n ?? fallback;`,
+      `n && use(n);`,
+      `!n || use(n);`,
+      `while (n) { break; }`,
+      `while (!n) { break; }`,
+      `do {} while (n);`,
+      `for (; n;) { break; }`,
+      `for (; !n;) { break; }`,
+      `if (n !== n) throw new Error();`,
+      `Number.isNaN(Number(n));`,
+      `isNaN(Number(n));`,
+    ];
+    cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+      valid: guards.map(guard => `const n = Number(process.env.X); ${guard}`),
+      invalid: [
+        ...guards.map(guard => ({
+          code: `const n = Number(process.env.X); const other = 1; ${guard.replace(/\bn\b/g, "other")}`,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        })),
+        ...guards.map(guard => ({
+          code: `const n = Number(process.env.X); function f(n) { ${guard} }`,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        })),
+        ...[`n !== other;`, `other !== n;`, `other || n;`, `other ?? n;`, `other && n;`, `isNaN(n.value);`, `Number.isNaN(Number(other));`, `Number.isNaN(transform(n));`, `for (;;) { break; }`].map(guard => ({
+          code: `const n = Number(process.env.X); ${guard}`,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        })),
+      ],
+    });
+  });
+
+  it("tracks logical-wrapped initializers and assignments without guarding the right operand", () => {
+    cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+      valid: [
+        `const n = parseInt(process.env.X || "", 10) || DEFAULT;`,
+        `const n = Number(process.env.X) ?? DEFAULT;`,
+        `const n = +process.env.X && use();`,
+        `let n; n = parseFloat(process.env.X) || DEFAULT;`,
+        `const n = enabled && Number(process.env.X); if (Number.isInteger(n)) use(n);`,
+        `const n = enabled && (Number(process.env.X) || DEFAULT);`,
+      ],
+      invalid: ["||", "??", "&&"].flatMap(operator =>
+        [`const n = enabled ${operator} Number(process.env.X);`, `let n; n = enabled ${operator} +process.env.X;`, `const n = enabled ${operator} (ready && Number(process.env.X));`].map(code => ({
+          code,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        }))
+      ),
+    });
   });
 
   it("valid: parseInt from process.env validated with Number.isNaN", () => {
