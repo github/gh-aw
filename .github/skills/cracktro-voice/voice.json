@@ -4,6 +4,10 @@
     "runtime": "qwen-tts==0.1.1",
     "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
     "designModel": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "revisions": {
+      "Qwen/Qwen3-TTS-12Hz-1.7B-Base": "fd4b254389122332181a7c3db7f27e918eec64e3",
+      "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign": "5ecdb67327fd37bb2e042aab12ff7391903235d3"
+    },
     "dtype": "float32",
     "sampleRate": 24000,
     "language": "English",

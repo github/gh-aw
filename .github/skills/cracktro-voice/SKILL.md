@@ -39,6 +39,10 @@ npm install --prefix "$TMPDIR/voicegen" ffmpeg-static@5.3.0
 The first build downloads Qwen3-TTS 1.7B Base (Apache-2.0, about 4.2 GB) into the Hugging Face cache. VoiceDesign, another 4.2 GB, downloads only the first time a voice is redesigned. Set
 `HF_HOME="$TMPDIR/hf"` to keep it in scratch.
 
+`voice.py` refuses to run unless the installed `qwen-tts` matches `engine.runtime`, and loads each model from the commit in
+`engine.revisions`. To adopt new weights, set the new commit sha there, then rerun `voices` (for VoiceDesign) and `build`:
+both are part of the fingerprint, so `check` reports the affected clips stale.
+
 ## Build options
 
 - `build` rebuilds only stale slides. Add `--slides a,b` to limit it to specific ids, or `--force` to rebuild everything.
@@ -48,6 +52,7 @@ The first build downloads Qwen3-TTS 1.7B Base (Apache-2.0, about 4.2 GB) into th
 - `--python PATH` (default `$TMPDIR/qwen-tts-venv/bin/python`) selects the venv; `--deps DIR` (default `$TMPDIR/voicegen`) holds ffmpeg-static, or pass `--ffmpeg PATH`.
 - `--cache DIR` (default `$TMPDIR/cracktro-voice-cache`) caches one clip per caption turn by engine, persona, reference clip and text.
   Changing only timing or encoding still changes the fingerprint, but re-encodes from the cache without resynthesizing.
+  A clip whose takes all miss the `engine.secondsPerWord` pace is not cached and fails the build; rerun to retry only those clips, or raise `engine.attempts` or reword the caption.
 
 ## Changing a voice
 

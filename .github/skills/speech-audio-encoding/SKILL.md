@@ -9,7 +9,7 @@ Use this skill to turn text into speech audio that ships in a repository or a st
 
 ## Rules
 
-- Generate with a local open model: Qwen3-TTS 1.7B (`qwen-tts`, Apache-2.0, 24 kHz mono). No cloud TTS, keys or uploads. Write the model ids, dtype, seed and persona descriptions into a committed config, and commit each voice's reference clip, so a rerun reproduces the voice.
+- Generate with a local open model: Qwen3-TTS 1.7B (`qwen-tts`, Apache-2.0, 24 kHz mono). No cloud TTS, keys or uploads. Write the model ids, pinned Hugging Face commit shas, dtype, seed and persona descriptions into a committed config, load each model from `snapshot_download(id, revision=sha)` (qwen-tts does not forward `revision=` to every component), check the installed `qwen-tts` version before loading, and commit each voice's reference clip, so a rerun reproduces the voice.
 - Install tools in `$TMPDIR`, never in the repository: a Python 3.12 venv with `pip install qwen-tts==0.1.1 soundfile`, and `npm install --prefix "$TMPDIR/<name>-deps" ffmpeg-static@5.3.0`. `ffmpeg-static` ships libopus; a system `ffmpeg` with `--enable-libopus` works too (`ffmpeg -hide_banner -encoders | grep opus`).
 - Set `HF_HOME="$TMPDIR/hf"` so the model download (about 4.2 GB per 1.7B checkpoint) lands in scratch. The first run needs network; later runs are offline.
 - Commit only the encoded files, a generated lookup table and the small reference clips (FLAC), never WAV, caches, venvs or `node_modules`.

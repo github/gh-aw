@@ -27,6 +27,7 @@ const VOICE_DIR = join(PUBLIC, "cracktro/voice");
 const TABLE = join(VOICE_DIR, "index.js");
 const CONFIG_FILE = fileURLToPath(new URL("./voice.json", import.meta.url));
 const { loadSlides, captionHash } = await import(pathToFileURL(join(ROOT, "docs/src/lib/cracktro/slides.js")).href);
+const { voiceFingerprint } = await import(pathToFileURL(join(ROOT, "docs/src/lib/cracktro/voiceFingerprint.js")).href);
 
 const CONFIG_TEXT = readFileSync(CONFIG_FILE, "utf8");
 const CONFIG = JSON.parse(CONFIG_TEXT);
@@ -35,22 +36,16 @@ const sha256 = buf => createHash("sha256").update(buf).digest("hex");
 // Persona reference clips define the cloned voices, so their bytes are part of every clip's identity.
 // They are regenerated (never hand-edited) from the persona's design inputs; voices/index.json records which.
 let REFS, FINGERPRINT;
+// Any change to voices, reference clips, timing, encoding or lexicon changes FINGERPRINT and invalidates every slide file.
 function loadRefs() {
-  REFS = Object.fromEntries(
-    CONFIG.personas.map(p => {
-      const file = join(dirname(CONFIG_FILE), p.ref);
-      return [p.id, { file, sha: existsSync(file) ? sha256(readFileSync(file)) : "missing" }];
-    })
-  );
-  // Any change to voices, reference clips, timing, encoding or lexicon invalidates every slide file.
-  FINGERPRINT = sha256(JSON.stringify([CONFIG, Object.values(REFS).map(r => r.sha)])).slice(0, 12);
+  ({ refs: REFS, fingerprint: FINGERPRINT } = voiceFingerprint(CONFIG, dirname(CONFIG_FILE)));
 }
 loadRefs();
 
 // Everything that determines a persona's designed reference clip.
 const designKey = p => {
-  const { runtime, designModel, dtype, language } = CONFIG.engine;
-  return sha256(JSON.stringify([runtime, designModel, dtype, language, p.description, p.refText, p.designSeed])).slice(0, 12);
+  const { runtime, designModel, revisions, dtype, language } = CONFIG.engine;
+  return sha256(JSON.stringify([runtime, designModel, revisions?.[designModel], dtype, language, p.description, p.refText, p.designSeed])).slice(0, 12);
 };
 const readVoicesIndex = () => (existsSync(VOICES_INDEX) ? JSON.parse(readFileSync(VOICES_INDEX, "utf8")) : {});
 
@@ -162,22 +157,45 @@ async function synthesize(o, slides) {
   const personas = CONFIG.personas.map(p => ({ id: p.id, ref: REFS[p.id].file, refText: p.refText }));
   const t0 = Date.now();
   console.log(`synthesizing ${todo.length} turns with ${jobs} workers x ${threads} threads (${o.device})`);
-  const runs = Array.from({ length: jobs }, (_, k) => {
-    const spec = join(cache, `jobs-${process.pid}-${k}.json`);
-    const mine = todo.filter((_, i) => i % jobs === k).map(([text, p]) => ({ key: clipKey(text, p), text, persona: p.id }));
-    writeFileSync(spec, JSON.stringify({ engine: CONFIG.engine, cache, personas, clips: mine }));
-    return new Promise((ok, fail) => {
+  // Job specs go in a private 0700 directory, never the shared cache, so a pre-planted path cannot redirect the write.
+  const dir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "cracktro-voice-jobs-"));
+  const children = [];
+  const runs = [];
+  let failure;
+  // The first failure stops the surviving workers; it is reported only after all of them have exited.
+  const fail = e => {
+    failure ??= e;
+    for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGTERM");
+  };
+  try {
+    for (let k = 0; k < jobs; k++) {
+      const spec = join(dir, `${k}.json`);
+      const mine = todo.filter((_, i) => i % jobs === k).map(([text, p]) => ({ key: clipKey(text, p), text, persona: p.id }));
+      writeFileSync(spec, JSON.stringify({ engine: CONFIG.engine, cache, personas, clips: mine }), { flag: "wx", mode: 0o600 });
       const child = spawn(o.python, [fileURLToPath(new URL("./voice.py", import.meta.url)), "synth", spec, `--threads=${threads}`, `--device=${o.device}`], { stdio: ["ignore", "inherit", "pipe"] });
+      children.push(child);
       let err = "";
       child.stderr.on("data", d => {
         err = (err + d).slice(-4000);
         for (const line of String(d).split("\n")) if (line.startsWith("warning:")) console.warn(line);
       });
-      child.on("exit", code => (rmSync(spec, { force: true }), code ? fail(new Error(`voice.py worker ${k} exited ${code}:\n${err}`)) : ok()));
       child.on("error", e => fail(new Error(`cannot run ${o.python} (set --python to the Qwen3-TTS venv python): ${e.message}`)));
-    });
-  });
-  await Promise.all(runs);
+      runs.push(
+        new Promise(done =>
+          child.on("close", (code, signal) => {
+            if (code !== 0) fail(new Error(`voice.py worker ${k} ${signal ? `killed by ${signal}` : `exited ${code}`}:\n${err}`));
+            done();
+          })
+        )
+      );
+    }
+  } catch (e) {
+    fail(e);
+  } finally {
+    await Promise.all(runs);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (failure) throw failure;
   const left = todo.filter(([t, p]) => !existsSync(clipFile(o, t, p))).length;
   if (left) throw new Error(`${left} clips still missing after synthesis; rerun build (cached clips are kept)`);
   console.log(`synthesized in ${((Date.now() - t0) / 1000).toFixed(0)}s`);

@@ -18,13 +18,36 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FRAME_RATE = 12.5  # Qwen3-TTS-12Hz codec frames per second
 
 
+def check_runtime(engine):
+    from importlib.metadata import PackageNotFoundError, version
+
+    name, _, want = engine["runtime"].partition("==")
+    try:
+        have = version(name)
+    except PackageNotFoundError:
+        have = "not installed"
+    if have != want:
+        raise SystemExit(f"voice.json pins {engine['runtime']} but {sys.executable} has {name} {have}; "
+                         f"run: {sys.executable} -m pip install {engine['runtime']}")
+
+
 def load(model_id, dtype, threads, device):
+    with open(os.path.join(HERE, "voice.json")) as f:
+        engine = json.load(f)["engine"]
+    check_runtime(engine)
+    revision = engine.get("revisions", {}).get(model_id)
+    if not revision:
+        raise SystemExit(f"voice.json engine.revisions has no pinned commit for {model_id}")
+
     import torch
+    from huggingface_hub import snapshot_download
     from qwen_tts import Qwen3TTSModel
 
     if threads:
         torch.set_num_threads(threads)
-    model = Qwen3TTSModel.from_pretrained(model_id, device_map=device, dtype=getattr(torch, dtype), attn_implementation="sdpa")
+    # qwen-tts does not forward revision= to the processor or speech tokenizer, so load from the pinned snapshot directory.
+    path = snapshot_download(model_id, revision=revision)
+    model = Qwen3TTSModel.from_pretrained(path, device_map=device, dtype=getattr(torch, dtype), attn_implementation="sdpa")
     return torch, model
 
 
@@ -48,6 +71,7 @@ def synth(args):
         p["id"]: model.create_voice_clone_prompt(ref_audio=p["ref"], ref_text=p["refText"]) for p in spec["personas"]
     }
     lo, hi = engine["secondsPerWord"]
+    failed = []
     for i, clip in enumerate(clips):
         words = len(clip["text"].split())
         # An autoregressive model can truncate or ramble; reseed until the take's pace is plausible.
@@ -70,14 +94,20 @@ def synth(args):
             if miss == 0:
                 break
         if best_miss:
-            print(f"warning: no plausible take for {clip['text']!r}; kept the closest", file=sys.stderr)
-        out = os.path.join(cache, f"{clip['key']}.f32")
-        tmp = f"{out}.{os.getpid()}"
-        best.astype("<f4").tofile(tmp)
-        os.replace(tmp, out)  # atomic: parallel workers share the cache
+            # Leave no cache entry so the next build retries this clip; keep going so other clips are not lost.
+            failed.append(clip)
+        else:
+            out = os.path.join(cache, f"{clip['key']}.f32")
+            tmp = f"{out}.{os.getpid()}"
+            # O_EXCL: never follow a pre-planted file or symlink in the shared cache.
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                f.write(best.astype("<f4").tobytes())
+            os.replace(tmp, out)  # atomic: parallel workers share the cache
         if i % 10 == 9 or i == len(clips) - 1:
             print(f"{os.path.basename(args.jobs)}: {i + 1}/{len(clips)}", flush=True)
-    return 0
+    for clip in failed:
+        print(f"error: no plausible take for {clip['key']} ({clip['text']!r}) in {engine['attempts']} attempts", file=sys.stderr)
+    return 1 if failed else 0
 
 
 def design(args):
