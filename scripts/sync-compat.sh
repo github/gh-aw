@@ -27,6 +27,14 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CONSTANTS_FILE="$REPO_ROOT/pkg/constants/version_constants.go"
 COMPAT_FILE="$REPO_ROOT/.github/aw/compat.json"
 INSTALL_SCRIPT="$REPO_ROOT/actions/setup/sh/install_copilot_cli.sh"
+COMPAT_TEMP=""
+INSTALL_TEMP=""
+
+cleanup() {
+  [ -z "$COMPAT_TEMP" ] || rm -f "$COMPAT_TEMP"
+  [ -z "$INSTALL_TEMP" ] || rm -f "$INSTALL_TEMP"
+}
+trap cleanup EXIT
 
 CHECK_ONLY=0
 for arg in "$@"; do
@@ -101,12 +109,21 @@ if [ "$COMPAT_IN_SYNC" = "0" ]; then
     '."agent-compat-v1".copilot = [."agent-compat-v1".copilot[] | if .open == true then ."max-agent" = $version else . end]' \
     "$COMPAT_FILE")
 
-  echo "$UPDATED" > "$COMPAT_FILE"
+  COMPAT_TEMP="$COMPAT_FILE.update-$$-$RANDOM"
+  cp -p "$COMPAT_FILE" "$COMPAT_TEMP"
+  printf '%s\n' "$UPDATED" > "$COMPAT_TEMP"
+  mv -f "$COMPAT_TEMP" "$COMPAT_FILE"
+  COMPAT_TEMP=""
   echo "Updated compat.json: max-agent $CURRENT_MAX_AGENT -> $COPILOT_VERSION"
 fi
 
 if [ "$SCRIPT_IN_SYNC" = "0" ]; then
   # Update DEFAULT_COPILOT_VERSION in the install script
-  sed -i "s/^DEFAULT_COPILOT_VERSION=\"[^\"]*\"/DEFAULT_COPILOT_VERSION=\"$COPILOT_VERSION\"/" "$INSTALL_SCRIPT"
+  INSTALL_TEMP="$INSTALL_SCRIPT.update-$$-$RANDOM"
+  cp -p "$INSTALL_SCRIPT" "$INSTALL_TEMP"
+  sed "s/^DEFAULT_COPILOT_VERSION=\"[^\"]*\"/DEFAULT_COPILOT_VERSION=\"$COPILOT_VERSION\"/" \
+    "$INSTALL_SCRIPT" > "$INSTALL_TEMP"
+  mv -f "$INSTALL_TEMP" "$INSTALL_SCRIPT"
+  INSTALL_TEMP=""
   echo "Updated install_copilot_cli.sh: DEFAULT_COPILOT_VERSION $SCRIPT_DEFAULT_VERSION -> $COPILOT_VERSION"
 fi

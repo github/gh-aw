@@ -15,10 +15,10 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		got  Version
 		want Version
 	}{
-		{"Claude Code", DefaultClaudeCodeVersion, "2.1.328"},
-		{"Copilot CLI", DefaultCopilotVersion, "1.0.103"},
+		{"Claude Code", DefaultClaudeCodeVersion, "2.1.332"},
+		{"Copilot CLI", DefaultCopilotVersion, "1.0.115"},
 		{"Copilot SDK", DefaultCopilotSDKVersion, "1.0.16"},
-		{"Codex", DefaultCodexVersion, "0.171.0"},
+		{"Codex", DefaultCodexVersion, "0.172.0"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
 		{"Pi CLI", DefaultPiVersion, "1.6.0"},
@@ -47,9 +47,9 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 func TestDefaultCopilotChecksumsSHA256(t *testing.T) {
 	t.Parallel()
 
-	const expected = "26cd3e4b32cde498e4961fb4d48e7b85d7859fc69af1a645a19201fdd577bdb2"
+	const expected = "ed34c70ab8194027aae48a728f80952fc10889bf4d81f21313b359acc8a8d034"
 	if DefaultCopilotChecksumsSHA256 != expected {
-		t.Fatalf("DefaultCopilotChecksumsSHA256 = %q, want the reviewed v1.0.103 manifest digest %q", DefaultCopilotChecksumsSHA256, expected)
+		t.Fatalf("DefaultCopilotChecksumsSHA256 = %q, want the reviewed v1.0.115 manifest digest %q", DefaultCopilotChecksumsSHA256, expected)
 	}
 }
 

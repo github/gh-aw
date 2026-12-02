@@ -14,9 +14,9 @@ Any other slide falls back to browser `speechSynthesis`, so a stale file never s
 - Anchor identities and caption-writing rules are in `personas.md`. Read it before writing captions.
 - Encoding choices and model licences are in `../speech-audio-encoding/SKILL.md`.
 
-## When captions change (mandatory)
+## When slides or captions change (mandatory)
 
-Run these from the repository root, then commit `voice/index.js` together with the changed `.webm` files:
+Adding a slide, or changing a slide's Captions, needs a new clip in the same change. Removing or renaming a slide leaves an orphan clip, which `check` reports. Run these from the repository root, then commit `voice/index.js` together with the changed `.webm` files:
 
 ```bash
 node .github/skills/cracktro-voice/voice.mjs check           # dependency-free; exit 1 lists stale/missing/orphan slides
