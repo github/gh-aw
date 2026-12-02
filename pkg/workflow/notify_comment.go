@@ -459,9 +459,9 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
 }
 
-func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
+func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {
 	steps := buildUsageArtifactCollectionStep()
-	usageEnv := append(buildUsageDetectionEnv(hasDetection), extraEnv...)
+	usageEnv := buildUsageDetectionEnv(hasDetection)
 	steps = append(steps, buildUsageActivityGenerationStep(false, hasDailyAICGuardrail, reuseJobDurations, pinAction, usageEnv...)...)
 	return append(steps, buildUsageArtifactUploadStep(prefix, false, pinAction)...)
 }
