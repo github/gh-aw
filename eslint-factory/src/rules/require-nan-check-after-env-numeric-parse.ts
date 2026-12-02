@@ -11,13 +11,14 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
     },
     schema: [],
     messages: {
-      requireNaNCheck: "Numeric value '{{name}}' parsed from process.env is never validated. Add a guard such as Number.isNaN({{name}}) to catch malformed environment input.",
+      requireNaNCheck:
+        "Numeric value '{{name}}' parsed from process.env is never validated. Add a guard such as Number.isNaN({{name}}), isNaN({{name}}), Number.isFinite({{name}}), isFinite({{name}}), or a truthiness check to catch malformed environment input.",
     },
   },
   defaultOptions: [],
   create(context) {
-    const unvalidated: { name: string; variable: ReturnType<typeof ASTUtils.findVariable>; node: TSESTree.Node }[] = [];
-    const validated = new Set<NonNullable<ReturnType<typeof ASTUtils.findVariable>>>();
+    const unvalidated: { name: string; binding: NonNullable<ReturnType<typeof ASTUtils.findVariable>> | string; node: TSESTree.Node }[] = [];
+    const validated = new Set<NonNullable<ReturnType<typeof ASTUtils.findVariable>> | string>();
 
     function findVariable(node: TSESTree.Identifier) {
       return ASTUtils.findVariable(context.sourceCode.getScope(node), node);
@@ -53,6 +54,8 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
           return containsEnvAccess(obj, resolveAlias);
         }
         case "ChainExpression":
+        case "TSAsExpression":
+        case "TSNonNullExpression":
           return containsEnvAccess(node.expression, resolveAlias);
         case "CallExpression":
           // process.env.FOO?.trim() — method call chained on an env access
@@ -151,15 +154,14 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
         expr = expr.argument;
       }
       if (expr.type === "Identifier") {
-        const variable = findVariable(expr);
-        if (variable) validated.add(variable);
+        validated.add(findVariable(expr) ?? expr.name);
       }
     }
 
     function trackParse(target: TSESTree.Identifier, value: TSESTree.Node | null): void {
       if (!value) return;
       if ((value.type === "CallExpression" && isNumericParseCallFromEnv(value)) || (value.type === "UnaryExpression" && value.operator === "+" && containsEnvAccess(value.argument))) {
-        unvalidated.push({ name: target.name, variable: findVariable(target), node: value });
+        unvalidated.push({ name: target.name, binding: findVariable(target) ?? target.name, node: value });
       }
     }
 
@@ -175,8 +177,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       CallExpression(node) {
         // Track any isNaN(x) / Number.isNaN(x) call where x is an identifier
         if (isIsNaNCall(node) && node.arguments.length === 1 && node.arguments[0].type === "Identifier") {
-          const variable = findVariable(node.arguments[0]);
-          if (variable) validated.add(variable);
+          validated.add(findVariable(node.arguments[0]) ?? node.arguments[0].name);
         }
       },
 
@@ -189,8 +190,8 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       },
 
       "Program:exit"() {
-        for (const { name, variable, node } of unvalidated) {
-          if (!variable || !validated.has(variable)) {
+        for (const { name, binding, node } of unvalidated) {
+          if (!validated.has(binding)) {
             context.report({
               node,
               messageId: "requireNaNCheck",

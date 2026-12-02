@@ -556,6 +556,7 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - Optional chaining: `process.env.FOO?.trim()`
 - Ternary: `process.env.FOO ? process.env.FOO : "default"`
 - `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
+- TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
 The rule tracks conversions assigned directly to an identifier in a declaration or an `=` assignment. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
 
