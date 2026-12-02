@@ -63,7 +63,7 @@ The compiler supplies the reviewed digest automatically when `engine.version` is
 
 Compilation fails if the compiler's default version or digest is missing or malformed. Other versions without an explicit pin retain the trusted toolcache policy and setup action's built-in release pins; an unreviewed download still fails closed. A frontmatter pin requires a literal semantic release version such as `"1.0.101"` or `"v1.0.101"`; it cannot be combined with `latest`, an omitted version, or a version expression.
 
-For maintainers, `pkg/constants/version_constants.go` stores `DefaultCopilotVersion` and `DefaultCopilotChecksumsSHA256` together. `bash scripts/update-copilot-version.sh VERSION` resolves both from the reviewed pin table, without downloading or trusting new release data. New releases must first be authenticated and added with `scripts/update-release-pins.sh`; the resolver refuses releases without a reviewed pin.
+For maintainers, `pkg/constants/version_constants.go` stores `DefaultCopilotVersion` and `DefaultCopilotChecksumsSHA256` together. Run `make update-copilot-version COPILOT_VERSION=VERSION` to update both from the reviewed pin table and sync the installer and compatibility metadata. New releases must first be authenticated and added with `scripts/update-release-pins.sh`; the resolver refuses releases without a reviewed pin.
 
 ## Copilot Custom Configuration
 

@@ -1453,6 +1453,13 @@ sync-action-scripts:
 sync-compat:
 	@bash scripts/sync-compat.sh
 
+# Update the default Copilot CLI version and reviewed checksum together
+.PHONY: update-copilot-version
+update-copilot-version:
+	@test -n "$$COPILOT_VERSION" || { echo "Usage: make update-copilot-version COPILOT_VERSION=VERSION" >&2; exit 1; }
+	@bash scripts/update-copilot-version.sh "$$COPILOT_VERSION"
+	@$(MAKE) sync-compat
+
 # Check that compat.json is in sync with DefaultCopilotVersion (CI gate)
 .PHONY: check-stale-compat
 check-stale-compat:
@@ -1687,6 +1694,7 @@ help:
 	@echo "  sync-model-routing-engines - Generate compiler and setup model-selection data from engine frontmatter (runs during build)"
 	@echo "  sync-action-scripts - Sync install-gh-aw.sh and install-gh-aw.ps1 to actions/setup-cli/ (runs automatically during build)"
 	@echo "  sync-compat      - Sync max-agent in .github/aw/compat.json latest interval with DefaultCopilotVersion (runs automatically during build)"
+	@echo "  update-copilot-version - Update default Copilot CLI version and checksum (COPILOT_VERSION=VERSION)"
 	@echo "  check-stale-compat - Guard: detect when compat.json max-agent is out of sync with DefaultCopilotVersion"
 	@echo "  sync-install-script-hashes - Update install-gh-aw.sh SHA and SHA256 constants in pkg/cli/copilot_setup.go (runs automatically during update)"
 	@echo "  update           - Update GitHub Actions and workflows, sync action pins, and rebuild binary"
