@@ -871,6 +871,7 @@ engine:
           "dynamicWorkflows.task_started", "dynamicWorkflows.task_progress",
           "dynamicWorkflows.task_updated", "dynamicWorkflows.task_notification",
           "dynamicWorkflows.background_tasks_changed",
+          "runtime.container",
           "claude.assistant_error", "claude.api_retry", "turn.failed",
           "claude.stream_event", "claude.assistant_snapshot", "gemini.message_snapshot",
           "pi.message_snapshot",

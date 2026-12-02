@@ -269,6 +269,73 @@ func TestAuditBaselineDeadlineDoesNotSaveRunSummary(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(runDir, "run_summary.json"))
 }
 
+func TestAuditInventoryDeadlineReturnsIncompleteReport(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	outputDir := t.TempDir()
+	runDir := filepath.Join(outputDir, "run-123")
+	require.NoError(t, os.MkdirAll(runDir, 0o700))
+	ref := "owner/repo/.github/workflows/test.lock.yml@refs/heads/main"
+	sha := "1234567890123456789012345678901234567890"
+	session := auditBOMTestEvent("session.format", "collector", map[string]any{"version": 1}) +
+		auditBOMTestEvent("workflow.info", "workflow", map[string]any{"runId": "123", "workflowRef": ref, "workflowSha": sha})
+	require.NoError(t, os.WriteFile(filepath.Join(runDir, "aw_session.jsonl"), []byte(session), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(runDir, runAPIResponseFileName), []byte(`{"id":123,"repository":{"full_name":"owner/repo"},"path":".github/workflows/test.lock.yml"}`), 0o600))
+	started := filepath.Join(outputDir, "inventory-started")
+	binDir := t.TempDir()
+	script := fmt.Sprintf(`#!/bin/sh
+case "$*" in
+  *contents/*) : > %q; exec sleep 60 ;;
+  *actions/runs/123/artifacts*) echo '[]' ;;
+  *actions/runs/123*) echo '{"databaseId":123,"workflowName":"example","workflowPath":".github/workflows/test.lock.yml","status":"completed","conclusion":"success"}' ;;
+  *actions/workflows/*/runs*) echo '[]' ;;
+  "run download "*) echo 'no valid artifacts found' >&2; exit 1 ;;
+  "run view "*) echo '{"jobs":[]}' ;;
+  *) exit 1 ;;
+esac
+`, started)
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "gh"), []byte(script), 0o700))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cancelCtx, cancel := context.WithCancelCause(context.Background())
+	ctx := auditTestDeadlineContext{cancelCtx}
+	defer cancel(context.Canceled)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		watchdog := time.NewTimer(30 * time.Second)
+		defer watchdog.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-watchdog.C:
+				cancel(errors.New("inventory request did not start"))
+				return
+			case <-ticker.C:
+				if _, err := os.Stat(started); err == nil {
+					cancel(context.DeadlineExceeded)
+					return
+				}
+			}
+		}
+	}()
+	defer func() { cancel(context.Canceled); <-done }()
+	stdout, _ := captureOutput(t, func() error {
+		_, err := AuditWorkflowRun(ctx, 123, AuditOptions{Hostname: "github.com", OutputDir: outputDir, JSONOutput: true})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		return nil
+	})
+	var envelope map[string]any
+	require.NoError(t, json.Unmarshal([]byte(stdout), &envelope))
+	assert.Equal(t, "report", envelope["stage"])
+	assert.Equal(t, false, envelope["complete"])
+	assert.Contains(t, envelope, "missing_data")
+	assert.NoFileExists(t, filepath.Join(runDir, "run_summary.json"))
+}
+
 func TestAuditRenderFailureDoesNotSaveRunSummary(t *testing.T) {
 	installAuditPipelineFakeGH(t, "")
 	outputDir := t.TempDir()
