@@ -9,7 +9,7 @@ const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION, ERR_PARSE } = require("./error_codes.cjs");
-const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent } = require("./agent_execution.cjs");
+const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent, hasCopilotModelCatalogRecovery } = require("./agent_execution.cjs");
 const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog } = require("./engine_log_parser.cjs");
 const { sessionTimestamp, orderSessionSources } = require("./unified_session_order.cjs");
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
@@ -20,6 +20,7 @@ const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { buildWorkflowCallId } = require("./aw_context.cjs");
+const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 
 const SESSION_FILE_FORMAT_VERSION = 1;
 // The conclusion's sanitized detection result; only it carries a trusted conclusion reason.
@@ -941,11 +942,31 @@ function collectUnifiedSession({
     )
     .find(Boolean)?.data;
   const exitCode = observedExit ?? nativeExit?.exitCode ?? nativeExit?.exit_code;
+  const agentExecutionEvents = executionAgentSources.flatMap(source => source.events);
+  const modelCatalogRecovered = hasCopilotModelCatalogRecovery([...agentExecutionEvents, ...sources.filter(source => source.component === "model_resolution").flatMap(source => source.events)]);
+  // Classify only the identifier-only projection of firewall evidence, never bodies or headers.
+  const copilotAuthErrors = sources
+    .filter(source => source.component === "firewall" && source.phase === "agent")
+    .flatMap(source => source.events)
+    .filter(event => {
+      if (event.type !== "firewall.upstream_error") return false;
+      const data = normalizeUnifiedSessionEvent(event).data;
+      if (modelCatalogRecovered && event.data.method === "GET" && event.data.endpoint === "/models") return false;
+      return data.httpStatus === 401 && typeof data.provider === "string" && /^(?:copilot|github[-_ ]copilot)$/i.test(data.provider);
+    });
+  const modelCatalogFailed =
+    copilotAuthErrors.some(event => {
+      const data = event.data;
+      return data.method === "GET" && data.endpoint === "/models" && typeof data.upstream_host === "string" && FIREWALL_AUTH_PROVIDER_HOSTS[0].pattern.test(data.upstream_host);
+    }) || sources.filter(source => source.component === "model_resolution").some(source => source.events.some(event => event.data.engine === "copilot" && event.data.cause === "catalog_unavailable"));
+  const authCategories = copilotAuthErrors.length ? ["authentication_failed", "copilot_authentication_failed", ...(modelCatalogFailed ? ["copilot_models_authentication_failed"] : [])] : [];
   const execution = collectAgentExecution({
     content: stdioContent,
     ...(engine === "aider" ? { rawSourceEngine: "aider" } : {}),
-    events: executionAgentSources.flatMap(source => source.events),
-    observations: executionObservations,
+    events: agentExecutionEvents,
+    observations: [...executionObservations, ...(authCategories.length ? [{ categories: authCategories, errorCodes: [401], errorTypes: [] }] : [])],
+    categories: authCategories,
+    modelCatalogRecovered,
     ...(exists(exitFile) ? { exitCode: parseAgentExitCode(read(exitFile)) } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
   for (const source of agentSources) source.events = source.events.filter(event => event.type !== "agent.execution");

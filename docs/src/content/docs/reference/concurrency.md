@@ -110,27 +110,27 @@ This prevents conclusion jobs from colliding when multiple agents run the same w
 
 This concurrency group is set automatically during compilation and requires no manual configuration.
 
-When `concurrency.job-discriminator` is set, the discriminator is also appended to the conclusion job's concurrency group, making each run's group distinct:
+When automatic failure issue reporting is enabled, conclusion jobs keep the workflow-specific group even if `concurrency.job-discriminator` is set. This serializes incident lookup, creation, and recurrence updates. When failure issue reporting is disabled, the discriminator is appended to the conclusion group:
 
 ```yaml wrap
 concurrency:
   job-discriminator: ${{ github.event.issue.number || github.run_id }}
 ```
 
-This generates a group like `gh-aw-conclusion-my-workflow-${{ github.event.issue.number || github.run_id }}`, preventing concurrent runs for different issues or inputs from competing for the same conclusion slot.
+With failure issue reporting disabled, this generates a group like `gh-aw-conclusion-my-workflow-${{ github.event.issue.number || github.run_id }}`, preventing concurrent runs for different issues or inputs from competing for the same conclusion slot.
 
 ## Fan-Out Concurrency (`job-discriminator`)
 
 When multiple workflow instances are dispatched concurrently with different inputs (fan-out pattern), compiler-generated job-level concurrency groups are static across all runs — causing all but the latest dispatched run to be cancelled as they compete for the same slot.
 
-Use `concurrency.job-discriminator` to append a unique expression to compiler-generated job-level concurrency groups (`agent`, `output`, and `conclusion` jobs), making each dispatched run's group distinct:
+Use `concurrency.job-discriminator` to append a unique expression to compiler-generated job-level concurrency groups (`agent` and `output` jobs, plus `conclusion` when failure issue reporting is disabled), making each dispatched run's group distinct:
 
 ```yaml wrap
 concurrency:
   job-discriminator: ${{ inputs.finding_id }}
 ```
 
-This generates a unique job-level concurrency group per dispatched run, preventing fan-out cancellations while preserving the per-workflow concurrency group at the workflow level.
+This generates distinct groups for those jobs, preventing fan-out cancellations while preserving the per-workflow concurrency group at the workflow level.
 
 Common expressions:
 

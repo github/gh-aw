@@ -16,6 +16,27 @@ function require(id) {
   if (id !== "./handle_agent_failure.cjs") return exports;
   return Object.fromEntries(
     Object.entries(exports).map(([name, value]) => {
+      if (name === "main")
+        return [
+          name,
+          async (...args) => {
+            const issues = global.github?.rest?.issues;
+            const search = global.github?.rest?.search?.issuesAndPullRequests;
+            if (issues && search && !issues.listForRepo) {
+              const listed = new Map();
+              issues.listForRepo = vi.fn(async ({ page, per_page }) => {
+                const result = await search({ q: `is:issue is:open "gh-aw-agentic-workflow:" "workflow_id: ${process.env.GH_AW_WORKFLOW_ID || "test-workflow"}" in:body`, page, per_page });
+                const items = result.data.items.map(item => ({ state: "open", ...item }));
+                for (const item of items) listed.set(item.number, item);
+                return { data: items };
+              });
+              issues.get ||= vi.fn(async ({ issue_number }) => ({ data: listed.get(issue_number) }));
+              issues.listComments ||= vi.fn(async () => ({ data: [] }));
+              issues.update ||= vi.fn(async request => ({ data: request }));
+            }
+            return value(...args);
+          },
+        ];
       if (typeof value !== "function" || !/^build.*Context$/.test(name)) return [name, value];
       return [
         name,
@@ -1687,7 +1708,7 @@ describe("handle_agent_failure", () => {
     it("reuses terminal-output issues by workflow and classified cause instead of volatile categories", () => {
       const { isReusableFailureIssue } = require("./handle_agent_failure.cjs");
       const body = buildExistingIssueBody({
-        branch: "feature/old",
+        branch: "",
         categories: ["engine_driver_failure", "report_incomplete"],
         failureCause: "engine_outage",
       });
@@ -2678,7 +2699,7 @@ describe("handle_agent_failure", () => {
         const incomplete = { type: "report_incomplete", reason: "Required data could not be read" };
         fs.writeFileSync(outputPath, JSON.stringify({ items: [diagnostic, incomplete] }));
         await main();
-        vi.stubEnv("GITHUB_HEAD_REF", "feature/another-run");
+        vi.stubEnv("GH_AW_RUN_URL", "https://github.com/owner/repo/actions/runs/123457");
       }
       expect(create).toHaveBeenCalledOnce();
       expect(createComment).toHaveBeenCalledOnce();
@@ -3105,7 +3126,7 @@ describe("handle_agent_failure", () => {
       expect(createCommentMock).not.toHaveBeenCalled();
     });
 
-    it("escapes workflow IDs before searching for legacy XML marker matches", async () => {
+    it("matches workflow IDs literally without using them in a search query", async () => {
       const createCommentMock = vi.fn(async () => ({ data: { id: 1001 } }));
       const createIssueMock = vi.fn();
       const workflowId = 'test"workflow\\path\nnext-line';
@@ -3152,10 +3173,10 @@ describe("handle_agent_failure", () => {
 
       expect(createCommentMock).toHaveBeenCalledOnce();
       expect(createIssueMock).not.toHaveBeenCalled();
-      expect(searchMock).toHaveBeenCalledWith(expect.objectContaining({ q: expect.stringContaining('"workflow_id: test\\"workflow\\\\path next-line" in:body') }));
+      expect(global.github.rest.issues.listForRepo).toHaveBeenCalledWith(expect.objectContaining({ state: "open", labels: "agentic-workflows" }));
     });
 
-    it("adds a comment when branch differs but workflow/category markers match", async () => {
+    it("creates a distinct incident when branch differs but workflow/category markers match", async () => {
       const createCommentMock = vi.fn(async () => ({ data: { id: 1001 } }));
       const createIssueMock = vi.fn(async () => ({
         data: { number: 101, html_url: "https://github.com/owner/repo/issues/101", node_id: "I_123" },
@@ -3200,11 +3221,11 @@ describe("handle_agent_failure", () => {
 
       await main();
 
-      expect(createCommentMock).toHaveBeenCalledOnce();
-      expect(createIssueMock).not.toHaveBeenCalled();
+      expect(createCommentMock).not.toHaveBeenCalled();
+      expect(createIssueMock).toHaveBeenCalledOnce();
     });
 
-    it("creates a new issue instead of commenting on an expired issue", async () => {
+    it("reuses and refreshes an expired issue that remains open", async () => {
       const createCommentMock = vi.fn();
       const createIssueMock = vi.fn(async () => ({
         data: { number: 101, html_url: "https://github.com/owner/repo/issues/101", node_id: "I_123" },
@@ -3246,11 +3267,12 @@ describe("handle_agent_failure", () => {
 
       await main();
 
-      expect(createCommentMock).not.toHaveBeenCalled();
-      expect(createIssueMock).toHaveBeenCalledOnce();
+      expect(createCommentMock).toHaveBeenCalledOnce();
+      expect(createIssueMock).not.toHaveBeenCalled();
+      expect(global.github.rest.issues.update).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, body: expect.not.stringContaining("2000-01-01T00:00:00.000Z") }));
     });
 
-    it("creates a new issue when the only matching issue is older than 24 hours", async () => {
+    it("reuses an open matching issue older than 24 hours", async () => {
       const createCommentMock = vi.fn();
       const createIssueMock = vi.fn(async () => ({
         data: { number: 101, html_url: "https://github.com/owner/repo/issues/101", node_id: "I_123" },
@@ -3293,8 +3315,8 @@ describe("handle_agent_failure", () => {
 
       await main();
 
-      expect(createCommentMock).not.toHaveBeenCalled();
-      expect(createIssueMock).toHaveBeenCalledOnce();
+      expect(createCommentMock).toHaveBeenCalledOnce();
+      expect(createIssueMock).not.toHaveBeenCalled();
     });
 
     it("uses a precise timeout title when the agent times out", async () => {
