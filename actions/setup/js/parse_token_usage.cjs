@@ -388,14 +388,9 @@ function writeEmptyUsageEvidence() {
  */
 function getObservedDetectionModels(summary) {
   if (!summary) return [];
-  return [
-    ...new Set(
-      summary.entries
-        .filter(isSuccessfulDetectionUsageEntry)
-        .map(entry => validateModelIdentifier(entry.model))
-        .filter(model => model && model !== "unknown")
-    ),
-  ].sort();
+  const validatedModels = summary.entries.filter(isSuccessfulDetectionUsageEntry).map(entry => validateModelIdentifier(entry.model));
+  if (validatedModels.some(model => !model)) return [];
+  return [...new Set(validatedModels.filter(model => model !== "unknown"))].sort();
 }
 
 /**

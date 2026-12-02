@@ -50,6 +50,19 @@ describe("parse_token_usage", () => {
     expect(getObservedDetectionModels(summary)).toEqual([]);
   });
 
+  test("does not attribute successful usage with an invalid model name", () => {
+    const summary = parseTokenUsageJsonl(
+      JSON.stringify({
+        event: "token_usage",
+        model: "Claude Sonnet 4.5 (preview)",
+        provider: "anthropic",
+        status: 200,
+      })
+    );
+
+    expect(getObservedDetectionModels(summary)).toEqual([]);
+  });
+
   const singleEntry = JSON.stringify({
     model: "claude-sonnet-4-6",
     provider: "anthropic",
@@ -517,6 +530,27 @@ describe("parse_token_usage", () => {
       expect(mockCore.setOutput).toHaveBeenCalledWith("model_names_unavailable", "false");
       expect(mockCore.setOutput).not.toHaveBeenCalledWith("aic", expect.anything());
       expect(mockCore.setOutput).not.toHaveBeenCalledWith("models", expect.stringContaining("main-agent-only-model"));
+    });
+
+    test("marks successful Detection usage with invalid model names as unavailable", async () => {
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      process.env.GH_AW_PHASE = "detection";
+      const tokenUsagePath = path.join(tmpDir, "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl");
+      fs.mkdirSync(path.dirname(tokenUsagePath), { recursive: true });
+      fs.writeFileSync(
+        tokenUsagePath,
+        JSON.stringify({
+          event: "token_usage",
+          model: "Claude Sonnet 4.5 (preview)",
+          provider: "anthropic",
+          status: 200,
+        }) + "\n"
+      );
+
+      await main(path.join(tmpDir, "missing-session-state"));
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("models", "[]");
+      expect(mockCore.setOutput).toHaveBeenCalledWith("model_names_unavailable", "true");
     });
 
     test.each([
