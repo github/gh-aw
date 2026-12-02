@@ -30,7 +30,7 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 | `--no-baseline` | off | Skip baseline lookup and comparison for single-run audits; the Comparison section reports no baseline found |
 | `--search <query>` | off | Retrieve relevant unified-session evidence with local BM25 ranking (single-run only; incompatible with `--group` and job/step URLs) |
 | `--search-limit <n>` | `5` | Maximum evidence groups returned by `--search`, from 1 to 20 |
-| `--cisa` | off | Export a [CISA evidence report](/gh-aw/reference/cisa/) instead of the audit report (single run only; same as `gh aw cisa`) |
+| `--cisa` | off | Export a [CISA evidence report](/gh-aw/reference/cisa/) instead of the audit report (single run only; see the page for `--producer`, `--product`, `--product-version`, `--contact`) |
 
 Top-level fields in `--json` output are stable; nested sub-fields may be extended but are not removed without deprecation. Add `--parse` to populate `behavior_fingerprint` and `agentic_assessments`.
 

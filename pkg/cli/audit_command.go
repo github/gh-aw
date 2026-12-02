@@ -53,6 +53,7 @@ var auditCommandExample = `  ` + string(constants.CLIExtensionPrefix) + ` audit 
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 --repo owner/repo -v                 # Verbose output
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 --repo owner/repo --parse            # Parse agent logs and firewall logs, generating log.md and firewall.md
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 --repo owner/repo --models  # Report same-run model catalog and routing
+  ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 --repo owner/repo --cisa --producer "Example Corp"  # Export CISA attestation evidence report (cisa.md)
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 --repo owner/repo  # Audit run from a specific repository
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 1234567891 --repo owner/repo # Diff two runs (base vs comparison)
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 1234567891 1234567892 --repo owner/repo # Diff base against multiple runs
@@ -119,7 +120,7 @@ func registerAuditCommandFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("models", false, "Include the run's model catalog, discovery status, and supported endpoints (single-run only)")
 	cmd.Flags().Bool("delivery", false, "Include verified safe-output delivery evidence (single-run only)")
 	cmd.Flags().Bool("adoption", false, "Refresh safe-output adoption from GitHub; includes delivery (single-run only)")
-	cmd.Flags().Bool("cisa", false, "Export a CISA secure software attestation evidence report instead of the audit report (single-run only; same as the cisa command)")
+	cmd.Flags().Bool("cisa", false, "Export a CISA secure software attestation evidence report instead of the audit report (single run only)")
 	addCISAFlags(cmd)
 	RegisterDirFlagCompletion(cmd, "output")
 }

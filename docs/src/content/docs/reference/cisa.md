@@ -5,14 +5,13 @@ sidebar:
   order: 299
 ---
 
-`gh aw cisa RUN` exports a Markdown evidence report for one workflow run. The report follows the sections of the [CISA Secure Software Development Attestation Form](https://www.cisa.gov/secure-software-attestation-form) (v1.0, OMB 1670-0052) and maps each Section III clause to its related [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final) tasks.
+`gh aw audit RUN --cisa` exports a Markdown evidence report for one workflow run. The report follows the sections of the [CISA Secure Software Development Attestation Form](https://www.cisa.gov/secure-software-attestation-form) (v1.0, OMB 1670-0052) and maps each Section III clause to its related [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final) tasks.
 
 ```bash wrap
-gh aw cisa 1234567890 --repo owner/repo --producer "Example Corp" --product-version 2.3.0
-gh aw audit 1234567890 --cisa   # equivalent alias
+gh aw audit 1234567890 --repo owner/repo --cisa --producer "Example Corp" --product-version 2.3.0
 ```
 
-The run is audited like `gh aw audit` (artifacts are downloaded and cached). The Markdown is printed to stdout and saved as `cisa.md` in the run's output directory (`./logs/run-<id>/` by default).
+The run is audited as usual (artifacts are downloaded and cached). The Markdown is printed to stdout and saved as `cisa.md` in the run's output directory (`./logs/run-<id>/` by default).
 
 :::caution[Evidence, not attestation]
 The report never states that a practice is met. The form must be signed by the CEO or a designee who can bind the company, or be backed by an assessment from an approved third-party assessor organization (3PAO). Use the report as supporting evidence for that review.
@@ -22,6 +21,7 @@ The report never states that a practice is met. The form must be signed by the C
 
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--cisa` | off | Required; render this report instead of the audit report |
 | `--producer <name>` | blank | Company name in Section II |
 | `--contact <text>` | blank | Primary contact in Section II |
 | `--product <name>` | `owner/repo` | Product name in Section I |
@@ -29,7 +29,7 @@ The report never states that a practice is met. The form must be signed by the C
 | `--repo/-r <owner/repo>` | current repository | Repository when the argument is a run ID |
 | `-o, --output <dir>` | `./logs` | Directory for downloaded artifacts and `cisa.md` |
 
-Blank fields render as `_TBD_`. `audit --cisa` accepts the same flags and requires a single run without `--group`, `--json`, `--parse`, `--search`, `--models`, `--delivery`, or `--adoption`. Job and step URLs are rejected.
+Blank fields render as `_TBD_`. The Section I and II flags require `--cisa`, and `--cisa` requires a single run without `--group`, `--json`, `--parse`, `--search`, `--models`, `--delivery`, or `--adoption`. Job and step URLs are rejected.
 
 ## Evidence status
 

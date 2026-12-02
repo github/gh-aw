@@ -995,6 +995,7 @@ gh aw audit https://github.com/owner/repo/actions/runs/123/job/456#step:7:1 # By
 gh aw audit 12345678 --repo owner/repo --parse           # Parse logs to markdown
 gh aw audit 12345678 --repo owner/repo                    # Specify repository for bare run ID
 gh aw audit 12345678 --repo owner/repo --models           # Detailed same-run model information
+gh aw audit 12345678 --repo owner/repo --cisa             # CISA attestation evidence report (cisa.md)
 ```
 
 **`--stdin` flag:** Reads run IDs or URLs from stdin (one per line) instead of positional arguments (mutually exclusive). Blank and `#`-prefixed lines are ignored. Bare numeric IDs use the current repository unless `--repo owner/repo` is provided; full URLs carry their own repository context. If the current repository cannot be detected, provide `--repo` or a run URL.
@@ -1005,7 +1006,9 @@ cat run-ids.txt | gh aw audit --stdin --repo owner/repo
 gh aw audit 1234567890 --repo owner/repo --runtime cloud-hypervisor # Skip run unless sandbox agent runtime matches
 ```
 
-**Options:** `--adoption`, `--artifacts`, `--delivery`, `--evals`, `--experiment`, `--format`, `--group`, `--json/-j`, `--models`, `--no-baseline`, `--output/-o`, `--parse`, `--repo/-r`, `--runtime`, `--search`, `--search-limit`, `--stdin`, `--timeout`, `--variant`
+**Options:** `--adoption`, `--artifacts`, `--cisa`, `--contact`, `--delivery`, `--evals`, `--experiment`, `--format`, `--group`, `--json/-j`, `--models`, `--no-baseline`, `--output/-o`, `--parse`, `--producer`, `--product`, `--product-version`, `--repo/-r`, `--runtime`, `--search`, `--search-limit`, `--stdin`, `--timeout`, `--variant`
+
+`--cisa` exports a Markdown evidence report for the CISA Secure Software Development Attestation Form instead of the audit report; see [CISA evidence report](/gh-aw/reference/cisa/). It requires a single run.
 
 `--models` adds the run's advertised model catalog, discovery completeness, and supported API endpoints alongside the recorded model selection, routing, and usage. With `--json`, the catalog is in `model_catalog`. Missing, invalid, or incomplete inventory is reported explicitly and does not establish model absence. The flag automatically includes the `agent`, `usage`, and `info` artifact sets when `--artifacts` is narrowed. It requires a single run and cannot be combined with `--group` or job/step URLs.
 
@@ -1102,19 +1105,6 @@ gh aw value weekly-research --repo owner/repo --json
 **Options:** `--start`, `--end` (snapshot dates at 12:00 UTC), `--daily` (daily measurements), `--ref` (local history ref), `--timeout` (collection deadline), `--recipe` (report recipe), `--evidence` (typed observations), `--value-function` (value evaluator definition), `--logs-dir` (native lifecycle records), `--repo/-r`, `--json/-j`.
 
 See [Value report](/gh-aw/reference/value/) for collection, options and attribution limits.
-
-#### `cisa`
-
-Export run evidence mapped to the CISA Secure Software Development Attestation Form. The report is evidence only, not an attestation.
-
-```bash wrap
-gh aw cisa 1234567890 --producer "Example Corp"
-gh aw audit 1234567890 --cisa   # equivalent
-```
-
-**Options:** `--producer`, `--product`, `--product-version`, `--contact`, `--output/-o`, `--repo/-r`.
-
-See [CISA evidence report](/gh-aw/reference/cisa/) for the clause mapping and status meanings.
 
 #### `graders`
 
