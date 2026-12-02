@@ -86,6 +86,7 @@ const {
   recordAWFModelRoutingOutcome,
   getAWFModelRoutingFailureCode,
   canUseAWFMainModelSelector,
+  isAutoAliasShadowed,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
@@ -421,18 +422,26 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   if (env.GH_AW_MODEL_ROUTING !== "1") {
     const catalogDisabled = isModelCatalogDisabled(env);
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
-    const canSelect = canUseAWFMainModelSelector(reflectData, env);
+    const selectorEnabled = canUseAWFMainModelSelector(reflectData, env);
     // An authored default needs the catalogue, not the selector. The resolver can refresh a failed read.
     const canResolveDefault = !effectiveModel && canResolveOmittedClaudeModel(env);
     const deferredDefault = !effectiveModel && env.GH_AW_MODEL_AGENT_CLAUDE === "";
-    const aliasMap = canSelect || canResolveDefault || deferredDefault ? loadModelAliasMap({ reflectData, env }) : undefined;
+    const aliasMap = selectorEnabled || canResolveDefault || deferredDefault ? loadModelAliasMap({ reflectData, env }) : undefined;
     const hasDefault = hasAuthoredDefaultAlias(aliasMap);
     if (deferredDefault && hasDefault && !canResolveDefault) {
       throw new Error("Claude cannot resolve the authored default model in this launch; enable AWF reflection and the model catalogue for the main agent, or set an explicit model");
     }
-    if (canSelect) {
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
-      if (autoMatch) {
+    let authoredAuto = false;
+    if (selectorEnabled) {
+      const mainPhase = !isDetectionPhase(env.GH_AW_PHASE);
+      const explicitMainModel = mainPhase && Boolean(effectiveModel);
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: mainPhase });
+      authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
+      if (authoredAuto && autoMatch?.providerPrefix) {
+        // Resolve the authored alias against the configured endpoint, not the selector prefix.
+        childEnv.ANTHROPIC_MODEL = effectiveModel.slice(effectiveModel.indexOf("/") + 1);
+      }
+      if (autoMatch && !authoredAuto) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
         }
@@ -464,12 +473,12 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
       const resolution = await resolveEngineModel({
         engine: "claude",
         role: "main",
-        configuredModel: effectiveModel,
-        aliasMap,
+        configuredModel: String(childEnv.ANTHROPIC_MODEL || "").trim(),
         provider,
+        aliasMap,
         reflectData,
         refetchReflectData: options.refetchReflectData,
-        preserveAuto: true,
+        preserveAuto: !authoredAuto,
         normalize: catalogDisabled ? result => result.resolvedModel : result => normalizeClaudeModel(result.resolvedModel, provider, childEnv, { reflectData: result.reflectData, logger }),
         logger,
         env,
