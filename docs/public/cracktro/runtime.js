@@ -112,7 +112,7 @@
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
   /* --- example column button (dock): only on a column's head and its examples --- */
-  .vnb { position: fixed; right: calc(304px + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid #3d444d; border-radius: 8px;
+  .vnb { position: fixed; right: calc(384px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid #3d444d; border-radius: 8px;
     background: #151b23cc; color: #9198a1; font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
   .vnb.on { display: flex; }
   .vnb:hover { color: #f0f6fc; border-color: #9198a1; }
@@ -169,11 +169,11 @@
   body.compact-nav .arrows { display: flex; }
   /* compact dock: translucent after a few idle seconds (body.nav-idle); any touch, key or focus restores it.
      Idle fading preserves hit targets; keyboard focus keeps its control fully readable. */
-  body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
+  body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
     transform .45s cubic-bezier(.2,.9,.2,1), bottom .45s cubic-bezier(.2,.9,.2,1); }
-  body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .tourp) { opacity: .4; }
-  body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .tourp) { transition: none; } }
+  body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { opacity: .4; }
+  body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .drb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { transition: none; } }
   .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #3d444d; border-radius: 8px;
     background: #151b23cc; color: #9198a1; cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
   .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover { color: #f0f6fc; border-color: #9198a1; }
@@ -187,11 +187,29 @@
   /* workflow wizard (W): only when create() receives config.wizard */
   .wzb { right: calc(264px + var(--sr)); }
   .wzb:hover { color: #e3b341; border-color: #d29922; }
+  /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow and box tools left of the wizard (--wz is its
+     slot, 0 without one); the clear button shows only while the slide holds drawings */
+  .drb { position: fixed; bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #3d444d; border-radius: 8px;
+    background: #151b23cc; color: #9198a1; cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
+  .drb:hover { color: #f0f6fc; border-color: #9198a1; }
+  .drb svg { width: 100%; height: 100%; display: block; }
+  .drb.ar { right: calc(264px + var(--wz, 0px) + var(--sr)); }
+  .drb.bx { right: calc(304px + var(--wz, 0px) + var(--sr)); }
+  .drb.cl { right: calc(344px + var(--wz, 0px) + var(--sr)); display: none; }
+  .drb.cl.on { display: block; }
+  .drb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 -3px var(--ink); }
+  body.light .drb { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
+  body.light .drb:hover { color: #1f2328; border-color: #818b98; }
+  body.light .drb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+  .ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; overflow: visible; }
+  .ink * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
+  body.inking .ink-pad { display: block; }
   .ntb[aria-pressed="true"] { color: #f0f6fc; border-color: currentColor; box-shadow: inset 0 -3px currentColor; }
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
      which fade (with the cursor) when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .tourp, .notes, .progress) { display: none !important; }
+  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
   body.kiosk.nav-idle { cursor: none; }
@@ -232,15 +250,26 @@
   .notes .cue { display: grid; grid-template-columns: 5.5em 1fr; align-items: baseline; gap: 4px 16px; margin: 0; }
   .notes .cue + .cue { margin-top: 14px; padding-top: 14px; border-top: 1px solid #3d444d; }
   .notes .cue-k { font: 600 13px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #79c0ff; white-space: nowrap; }
+  /* narrower windows give the drawing tools their own right-aligned row above the dock, clear of the compact arrows */
+  @media (max-width: 900px) {
+    .drb { bottom: calc(52px + var(--sb)); }
+    .drb.ar { right: calc(24px + var(--sr)); }
+    .drb.bx { right: calc(64px + var(--sr)); }
+    .drb.cl { right: calc(104px + var(--sr)); }
+    .vnb { right: calc(264px + var(--wz, 0px) + var(--sr)); }
+    .notes { bottom: calc(94px + var(--sb)); }
+  }
   @media (max-width: 640px) {
     .snd, .fzb, .smb, .ntb, .ksb, .vnb { bottom: calc(52px + var(--sb)); }
     /* the tools row is full on a phone: the column button keeps its old slot and the wizard joins the arrows' row, at the left */
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
     .shb { right: auto; left: calc(52px + var(--sl)); }
+    /* the drawing tools take a third row above the tools row */
+    .drb { bottom: calc(94px + var(--sb)); }
     /* Translate rather than switch anchors so the arrows can slide beneath the toolbar. */
     .arrows { transform: translateX(calc(100vw - 100% - 36px - var(--sl) - var(--sr))); }
-    .notes { bottom: calc(94px + var(--sb)); padding: 14px 16px; font-size: 16px; line-height: 1.5; }
+    .notes { bottom: calc(136px + var(--sb)); padding: 14px 16px; font-size: 16px; line-height: 1.5; }
     .notes .cue { grid-template-columns: 1fr; }
     .notes .cue + .cue { margin-top: 12px; padding-top: 12px; }
   }
@@ -389,7 +418,7 @@
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
   .lby-t { margin: 0; max-width: 18ch; font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" 100; }
@@ -953,6 +982,190 @@
       )
     );
     for (const t of ["touchstart", "touchend"]) tourP.addEventListener(t, e => e.stopPropagation(), { passive: true });
+
+    // ---------- ink ----------
+    // ZoomIt-style annotations, drawn like microsoft/streamer's paint tools (a white outline under a coloured stroke).
+    // Ctrl+2 or a dock tool toggles draw mode, where a drag draws the chosen tool; anywhere, Ctrl+Shift+drag draws an
+    // arrow and Ctrl+drag a box (⌘ works for Ctrl). An arrow starts at its head (press on the target) and drags out
+    // its tail. Shapes live in stage units on each slide's own SVG layer, so they stay with the slide across
+    // navigation. In draw mode R/G/B/O/Y/P pick the colour, E erases the slide, Ctrl+Z undoes; Esc (or the clear
+    // button) erases the slide's drawings and leaves draw mode.
+    const INK = { r: "#f85149", g: "#3fb950", b: "#4493f8", o: "#ffa657", y: "#ffe135", p: "#db61a2" };
+    let inkTool = null,
+      inkColor = INK.y,
+      inkDrag = null;
+    const inkBtn = (cls, label, keys, title, svg, fn) => {
+      const b = h("button", {
+        class: `drb ${cls}`,
+        type: "button",
+        "aria-label": label,
+        "aria-keyshortcuts": keys,
+        title,
+        onclick: e => {
+          e.stopPropagation();
+          fn();
+        },
+      });
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`;
+      for (const t of ["touchstart", "touchend"]) b.addEventListener(t, e => e.stopPropagation(), { passive: true });
+      return b;
+    };
+    const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
+    const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
+    const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
+    // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
+    const inkPad = h("div", { class: "ink-pad", "aria-hidden": "true" });
+    for (const t of ["touchstart", "touchmove", "touchend"]) inkPad.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    document.documentElement.style.setProperty("--wz", config.wizard ? "40px" : "0px");
+    function paintInk() {
+      document.body.classList.toggle("inking", !!inkTool);
+      document.documentElement.style.setProperty("--ink", inkColor);
+      arBtn.setAttribute("aria-pressed", String(inkTool === "arrow"));
+      bxBtn.setAttribute("aria-pressed", String(inkTool === "box"));
+      clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
+    }
+    function setInk(tool) {
+      inkTool = tool;
+      paintInk();
+    }
+    // a slide's drawing layer, created on first use
+    function inkLayer(s) {
+      if (!s.inkEl) {
+        s.inkEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        s.inkEl.setAttribute("class", "ink");
+        s.inkEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        s.inkEl.setAttribute("aria-hidden", "true");
+        s.el.append(s.inkEl);
+        s.ink = [];
+      }
+      return s.inkEl;
+    }
+    // one shape: [tool, colour, x1, y1, x2, y2], drawn as a white outline then the colour, with streamer's widths
+    function inkShape(g, [tool, color, x1, y1, x2, y2]) {
+      const NS = "http://www.w3.org/2000/svg";
+      let d, w;
+      if (tool === "arrow") {
+        // head at (x1, y1), the press point; the tail follows the pointer
+        const len = Math.hypot(x2 - x1, y2 - y1) || 1,
+          ux = (x2 - x1) / len,
+          uy = (y2 - y1) / len,
+          size = (W / 60) * 3,
+          wx = size / 1.61;
+        const p = (a, b) => `${(x1 + ux * a - uy * b).toFixed(1)} ${(y1 + uy * a + ux * b).toFixed(1)}`;
+        d = `M${x2.toFixed(1)} ${y2.toFixed(1)}L${p(0, 0)}M${p(size, wx)}L${p(0, 0)}L${p(size, -wx)}`;
+        w = [(W / 60) * 0.8, (W / 60) * 0.7 * 0.8];
+      } else {
+        const [l, t, r, b] = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => v.toFixed(1));
+        d = `M${l} ${t}H${r}V${b}H${l}Z`;
+        w = [(W / 100 / 0.7) * 0.8, (W / 100) * 0.8];
+      }
+      g.replaceChildren(
+        ...[["#ffffff", w[0]], [color, w[1]]].map(([stroke, sw]) => {
+          const path = document.createElementNS(NS, "path");
+          path.setAttribute("d", d);
+          path.setAttribute("stroke", String(stroke));
+          path.setAttribute("stroke-width", sw.toFixed(1));
+          return path;
+        })
+      );
+    }
+    // client pixels to stage units (the stage is a scaled W x H frame)
+    const inkAt = e => {
+      const r = stage.getBoundingClientRect();
+      return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height];
+    };
+    function inkStart(e, tool) {
+      const s = slides[cur],
+        layer = inkLayer(s),
+        [x, y] = inkAt(e),
+        g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      e.preventDefault();
+      e.stopPropagation();
+      layer.append(g);
+      inkDrag = { id: e.pointerId, s, g, shape: [tool, inkColor, x, y, x, y], el: e.currentTarget };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+    function inkMove(e) {
+      if (!inkDrag || e.pointerId !== inkDrag.id) return;
+      e.preventDefault();
+      const [x, y] = inkAt(e);
+      inkDrag.shape[4] = x;
+      inkDrag.shape[5] = y;
+      inkShape(inkDrag.g, inkDrag.shape);
+    }
+    function inkEnd(e) {
+      if (!inkDrag || e.pointerId !== inkDrag.id) return;
+      const { s, g, shape } = inkDrag;
+      inkDrag = null;
+      // a click (no real drag) or a cancelled pointer leaves nothing behind
+      if (e.type === "pointercancel" || Math.hypot(shape[4] - shape[2], shape[5] - shape[3]) < 8) g.remove();
+      else s.ink.push(g);
+      paintInk();
+    }
+    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || wizOpen();
+    inkPad.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || inkBlocked()) return;
+      inkStart(e, e.ctrlKey || e.metaKey ? (e.shiftKey ? "arrow" : "box") : inkTool);
+    });
+    // ZoomIt gestures without draw mode: Ctrl+Shift+drag draws an arrow, Ctrl+drag a box
+    stage.addEventListener(
+      "pointerdown",
+      e => {
+        if (e.button !== 0 || !(e.ctrlKey || e.metaKey) || e.altKey || inkBlocked()) return;
+        inkStart(e, e.shiftKey ? "arrow" : "box");
+      },
+      true
+    );
+    for (const el of [inkPad, stage]) {
+      el.addEventListener("pointermove", inkMove);
+      el.addEventListener("pointerup", inkEnd);
+      el.addEventListener("pointercancel", inkEnd);
+    }
+    // Ctrl+click on macOS opens the context menu; on the stage it starts a box instead
+    stage.addEventListener("contextmenu", e => e.ctrlKey && e.preventDefault());
+    function inkClear(leave) {
+      const s = slides[cur];
+      if (s?.ink?.length) {
+        s.ink.forEach(g => g.remove());
+        s.ink.length = 0;
+      }
+      if (leave) inkTool = null;
+      paintInk();
+    }
+    // Draw keys (before the slide's own keys); returns true when the key was used.
+    function inkKey(e) {
+      if (inkBlocked() || e.target.closest?.("input, textarea, select, [contenteditable]")) return false;
+      const k = e.key.toLowerCase();
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit2" || e.key === "2")) {
+        setInk(inkTool ? null : "arrow");
+        return true;
+      }
+      const s = slides[cur];
+      if (inkTool && (e.ctrlKey || e.metaKey) && !e.altKey && k === "z") {
+        s.ink?.pop()?.remove();
+        paintInk();
+        return true;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (inkTool && INK[k] && !e.shiftKey) {
+        inkColor = INK[k];
+        paintInk();
+        return true;
+      }
+      if (inkTool && k === "e") {
+        inkClear(false);
+        return true;
+      }
+      // Escape clears the slide and leaves draw mode; outside draw mode, kiosk and open notes take it first
+      if (e.key === "Escape" && (inkTool || (!kiosk && !notes.classList.contains("on") && s.ink?.length))) {
+        inkClear(true);
+        return true;
+      }
+      return false;
+    }
+
     const wash = h("div", { class: "wash" });
     const gridc = h("canvas", { class: "gridc" });
     // closed-captioning overlay (see "closed captioning" below): three roll-up caption rows in a frame scaled like the stage
@@ -965,7 +1178,7 @@
     // voice is opt-in; once turned on it holds for later kiosk runs until it is turned off
     let voiceOn = false,
       voicePref = false;
-    document.body.append(canvas, wash, gridc, stage, ccEl, progress, dots, arrows, vnb, ksb, ccb, vcb, shBtn, ...(wzBtn ? [wzBtn] : []), notesBtn, smBtn, fzBtn, ...(config.sound ? [snd] : []), notes, tourP);
+    document.body.append(canvas, wash, gridc, stage, inkPad, ccEl, progress, dots, arrows, vnb, ksb, ccb, vcb, shBtn, ...(wzBtn ? [wzBtn] : []), arBtn, bxBtn, clBtn, notesBtn, smBtn, fzBtn, ...(config.sound ? [snd] : []), notes, tourP);
     // the pressed state (sound on) and the struck-out icon (.off) always follow the sound service
     const paintSound = () => {
       snd.classList.toggle("off", !!sfx.muted);
@@ -973,7 +1186,7 @@
     };
     paintSound();
 
-    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~270px on the right (~310px with the wizard).
+    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~390px on the right (~430px with the wizard).
     const dotsWidth = 28 + Math.max(...rows.map(r => r.items.reduce((w, s) => w + (s.parent ? 7 : 13), r.header ? 13 : 0))) + 16 + 400;
     const fit = () => {
       const s = Math.min(innerWidth / W, innerHeight / H);
@@ -982,7 +1195,7 @@
       // the slide when it fits three rows (~176px) plus 16px, easing to 24px from the window bottom.
       const below = Math.max(0, (innerHeight / s - H) / 2);
       ccRows.style.bottom = `${Math.max(-192, 72 - below - Math.min(48, below))}px`;
-      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 310 : 270));
+      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 430 : 390));
     };
     addEventListener("resize", fit);
     fit();
@@ -1079,6 +1292,7 @@
       if (on === !!kiosk) return on;
       if (on) {
         kiosk = { t: null, hold: 0, full: !!fsEl(), entered: false };
+        setInk(null);
         const k = kiosk;
         if (config.sound && !sfx.muted) sfx.unlock?.();
         const de = doc.documentElement,
@@ -1262,6 +1476,7 @@
       bandNextBtn.disabled = bandTo(slides[n].band, 1) == null;
       lineStartBtn.disabled = n === mainLine(slides[n].band)[0];
       paintColumn(n);
+      paintInk();
       renderNotes(slides[n].notes || "");
       notes.scrollTop = 0;
       if (view) tourN.textContent = `${at + 1}/${len}`;
@@ -1366,6 +1581,10 @@
       }
       if (fz.open || smp.open || shr.open || wizOpen()) return; // the search, map, share and wizard dialogs handle their own keys
       if (target.closest?.(".notes") && !["n", "N", "Escape"].includes(e.key)) return;
+      if (inkKey(e)) {
+        e.preventDefault();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
         e.preventDefault();
         openSearch();
@@ -1898,6 +2117,18 @@
         [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
       ],
       [
+        "Draw",
+        [
+          [["Ctrl+2"], "Draw mode on or off (or the dock's arrow and box tools)"],
+          [["Ctrl+Shift"], "Hold and drag: an arrow, head where you press, tail where you let go"],
+          [["Ctrl"], "Hold and drag: a box"],
+          [["R", "G", "B", "O", "Y", "P"], "In draw mode: red, green, blue, orange, yellow or pink"],
+          [["E"], "In draw mode: erase the slide's drawings"],
+          [["Ctrl+Z", "⌘+Z"], "In draw mode: undo the last shape"],
+          [["Esc"], "Clear the slide's drawings and leave draw mode"],
+        ],
+      ],
+      [
         "Slide map",
         [
           [["←", "→"], "In the map: previous or next tile, in slide order"],
@@ -1989,6 +2220,13 @@
       D: "design",
       A: "all",
       L: "link",
+      E: "erase",
+      Z: "undo",
+      R: "red",
+      B: "blue",
+      O: "orange",
+      Y: "yellow",
+      P: "pink",
       Shift: "mod",
       Ctrl: "mod ⌘",
       Alt: "mod ⌘",
@@ -2034,8 +2272,10 @@
       const nearest = (a, b) => {
         /** @type {[number, any, any] | undefined} */
         let best;
-        for (const p of KB.filter(key => key.k === a && key.x < 19))
-          for (const q of KB.filter(key => key.k === b && key.x < 19)) {
+        // a digit chord (Ctrl+2) finds its key by label: digit keys stand for "1…9"
+        const at = c => KB.filter(key => (key.k === c || key.label === c) && key.x < 19);
+        for (const p of at(a))
+          for (const q of at(b)) {
             const d = Math.hypot(p.x - q.x, p.y - q.y);
             if (!best || d < best[0]) best = [d, p, q];
           }
