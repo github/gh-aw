@@ -81,7 +81,6 @@ function buildDailyReportPlan({ date, repository, repositoryId }) {
       },
       depends_on: [],
     })),
-    dispatch: { pool: REPORT_POOL, max_claims: REPORTS_PER_DAY, max_dispatches: REPORTS_PER_DAY },
   };
 }
 

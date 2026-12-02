@@ -51,7 +51,7 @@ The package also acts as the authoritative source for the generated workflow con
 | `ExpressionBreakThreshold` | `LineLength` | `100` | Preferred break point for wrapping long expressions. |
 | `MaxExpressionLineLength` | `LineLength` | `120` | Maximum single-line expression length before wrapping. |
 | `DefaultEngine` | `EngineName` | `CopilotEngine` | Default engine when workflows do not specify one. |
-| `DefaultCopilotVersion` | `Version` | `"1.0.103"` | Default pinned version of the GitHub Copilot CLI. |
+| `DefaultCopilotVersion` | `Version` | `"1.0.115"` | Default pinned version of the GitHub Copilot CLI. |
 | `CopilotEngine` | `EngineName` | `"copilot"` | GitHub Copilot engine identifier. |
 | `ClaudeEngine` | `EngineName` | `"claude"` | Claude engine identifier. |
 | `CodexEngine` | `EngineName` | `"codex"` | Codex engine identifier. |

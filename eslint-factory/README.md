@@ -558,9 +558,9 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
 - TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
-The rule tracks conversions assigned directly to an identifier in a declaration or an `=` assignment. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
+The rule tracks conversions assigned to an identifier in a declaration or an `=` assignment, including logical expressions. Only `||` replaces a `NaN` left operand; conversions on the left of `??` or `&&`, and on the right of any logical operator, still require validation. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
 
-**Considered validated when** the same variable is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, or `isFinite(...)`, or used as a truthiness condition in an `if` or ternary. Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
+**Considered validated when** the same binding is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, `isFinite(...)`, `Number.isInteger(...)`, or `Number.isSafeInteger(...)`, optionally wrapped in an unshadowed global `Number(...)` conversion. The rule also recognizes `n !== n`, truthiness conditions in `if`, ternary, and loop tests, and identifiers on the left of `||` or `&&` (not `??`). Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
 
 **Safe pattern:**
 ```js

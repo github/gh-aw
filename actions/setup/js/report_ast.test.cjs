@@ -980,7 +980,7 @@ describe("semantic report nodes", () => {
     expect(body).toContain("workflow_id: nightly--build");
     expect(parseHTMLCommentMetadata(body, "gh-aw-agentic-workflow").workflow_id).toBe("nightly--build");
     expect(parseHTMLCommentMetadata(body, "gh-aw-failure-issue").workflow_id).toBe("nightly--build");
-    expect(isReusableFailureIssue(body, { workflowId: "nightly--build", failureCategories: ["missing_tool"] })).toBe(true);
+    expect(isReusableFailureIssue(body, { workflowId: "nightly--build", branch: "", failureCategories: ["missing_tool"] })).toBe(true);
     expect(normalizeReport(normalizeReport(input))).toEqual(normalizeReport(input));
   });
 

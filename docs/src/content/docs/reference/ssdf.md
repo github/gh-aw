@@ -83,13 +83,28 @@ applies to the gh-aw control, not the entire SSDF task.
 - **Evidence**: [artifacts](/gh-aw/reference/artifacts/),
   [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/), and
   [OpenTelemetry](/gh-aw/reference/open-telemetry/) record what each run did.
-  [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
-  emits a deterministic CycloneDX 1.7 `.lock.cdx.json` workflow SBOM bound to
-  the lock file, and full single-run [`gh aw audit`](/gh-aw/reference/audit/#cyclonedx-operational-inventories)
-  runs emit a `.obom.cdx.json` operational BOM linked to the historical workflow
-  SBOM (`--syft` and `--grype` scan container images).
   [Human review patterns](/gh-aw/reference/compliance-patterns/) link proposals,
   assignments, and pull requests.
+
+### Agentic SBOM support
+
+gh-aw generates machine-readable inventories of the agentic toolchain in
+CycloneDX 1.7 JSON. These support toolchain evidence (PO.3.3), release integrity
+information (PS.2.1), component provenance (PS.3.2), and component maintenance
+(PW.4.1, PW.4.4); they are not SBOMs for the software an agent produces.
+
+| Inventory | Command and output | Evidence |
+|---|---|---|
+| Workflow SBOM | [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) writes `<workflow>.lock.cdx.json` beside the lock file. | Declared actions, containers, runtimes, compiler, engines, models, imports, skills, plugins, and MCP servers where available. Deterministic output binds the exact lock-file SHA-256 and workflow body hash; validation detects stale companions. |
+| Operational BOM (OBOM) | A full single-run [`gh aw audit RUN_ID`](/gh-aw/reference/audit/#cyclonedx-operational-inventories) writes `run.obom.cdx.json` in the audit output directory. | Recorded engine versions, container digests, inference endpoints, model aliases, and execution-environment details. A CycloneDX BOM-Link connects it to the historical workflow SBOM when the executed revision can be recovered. |
+
+Default compilation does not emit a workflow SBOM. Full single-run audits emit
+an OBOM, including when reusing a cached report; job- and step-only audits do not
+provide a full-run inventory. Both inventories distinguish declared, observed,
+and unresolved dependencies rather than treating configuration as proof of use.
+They add no workflow jobs or inference calls. Container package SBOM generation
+with `--syft` and vulnerability scanning with `--grype` complement, rather than
+replace, the workflow inventory.
 
 ## Known gaps
 
@@ -97,10 +112,12 @@ The specification keeps a [gap register](/gh-aw/specs/ssdf-mapping-specification
 of SSDF outcomes that gh-aw does not fully cover. Highlights:
 
 - gh-aw does not generate signed provenance or artifact attestations for lock
-  files or agent-proposed changes. CycloneDX workflow SBOMs (`gh aw compile --sbom`)
-  and run OBOMs (`gh aw audit`) are opt-in, mark transitive action/script
-  dependencies and dynamic expressions as unresolved, and record runner
-  container telemetry as unverified rather than attested.
+  files or agent-proposed changes. Hash-bound inventories are not attestations.
+- Agentic SBOM support partially addresses the inventory gap, but transitive
+  action dependencies, script-installed packages, recursive imports, and dynamic
+  expressions can remain unresolved. Missing runtime or historical evidence is
+  explicit; runner telemetry is unverified, not attested. Product-release SBOMs
+  remain the organization's responsibility.
 - Tests and human review of every agentic pull request depend on CI and rulesets you configure.
 - No organization-wide allowlist of engines, models, or MCP servers.
 - Run artifacts expire under your retention policy. Exporting evidence does not

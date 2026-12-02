@@ -5,6 +5,9 @@ description: Agy engine configuration, supported tools, runtime behavior, and li
 
 For first-time setup, see [Using Agy](/gh-aw/engines/agy/). Shared options are in [AI engines](/gh-aw/reference/engines/).
 
+> [!WARNING]
+> Agy is experimental and supported only on Linux x64. It accepts Gemini API keys, not Google Workload Identity Federation (WIF), Application Default Credentials (ADC), or Vertex AI. It cannot disable native shell, editing, or web tools.
+
 ## Selection and authentication
 
 Set `engine: agy`; no shared-engine import is required.
@@ -24,9 +27,9 @@ engine:
 
 Configure `GEMINI_API_KEY` as a repository secret, for example with
 `gh aw secrets bootstrap --engine agy`. `GOOGLE_API_KEY` is not an alternative.
-The harness explicitly selects `modelProvider: gemini` in a private per-run
-`~/.gemini/antigravity-cli/settings.json`; an API key alone does not select this
-native authentication profile.
+The harness selects `modelProvider: gemini` in a private per-run
+`~/.gemini/antigravity-cli/settings.json`, so no additional native profile
+configuration is required.
 
 The provider credential remains outside the agent sandbox. Agy receives a dummy
 credential and the configured Gemini endpoint discovered from AWF. Endpoint
@@ -77,7 +80,11 @@ The built-in headless profile uses `--dangerously-skip-permissions`, not `/plan`
 
 ## Troubleshooting and conformance
 
-Missing credentials fail activation. Provider-selection errors indicate a problem with the generated native Gemini profile; AWF discovery errors require a working Gemini proxy, not credentials inside the agent.
+If activation reports missing credentials, add `GEMINI_API_KEY` as a repository
+secret, for example with `gh aw secrets bootstrap --engine agy`. Provider-selection
+errors indicate a problem with the generated native Gemini profile; Agentic
+Workflow Firewall (AWF) endpoint discovery errors require a working Gemini proxy,
+not credentials inside the agent.
 
 The manual `engine-conformance-agy.md` workflow checks the production installer, AWF, native MCP, CLI-mounted tools, and staged safe outputs. Stable promotion depends on this path, not only native authentication probes or mocked tests. Native and unified-session parsing retain observed tools, errors, and usage; see the [session specification](/gh-aw/specs/unified-agent-session-specification/).
 

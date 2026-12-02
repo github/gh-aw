@@ -1132,6 +1132,29 @@ describe("essential unified session payloads", () => {
     expect(source).toEqual(original);
   });
 
+  it("projects githubEvent identifiers into workflow.info and drops unknown or invalid fields", () => {
+    const github_event = {
+      name: "pull_request",
+      action: "opened",
+      pullRequest: { number: 3, url: "https://github.com/o/r/pull/3", headSha: "a".repeat(40), title: "PRIVATE" },
+      dispatch: { inputs: ["ok", "bad key"], awContext: true },
+      callerMetadata: { repo: "o/p", runId: "not-a-number", payload: "PRIVATE" },
+      webhook: { event: "slash_command", deliveryIds: ["d1", "d1"], items: [{ itemType: "slash_command", itemNumber: "9", url: "https://github.com/o/r/issues/9?token=PRIVATE" }], deliveries: [{ payload: "PRIVATE" }] },
+      body: "PRIVATE",
+    };
+    const result = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { github_event } });
+    expect(result.data.githubEvent).toEqual({
+      name: "pull_request",
+      action: "opened",
+      pullRequest: { number: 3, url: "https://github.com/o/r/pull/3", headSha: "a".repeat(40) },
+      dispatch: { inputs: ["ok"], awContext: true },
+      callerMetadata: { repo: "o/p" },
+      webhook: { event: "slash_command", deliveryIds: ["d1"], items: [{ itemType: "slash_command", itemNumber: "9" }] },
+    });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    expect(normalizeUnifiedSessionEvent(result)).toEqual(result);
+  });
+
   it("retains webhook batch identities but omits raw payloads from session logs", () => {
     const context = {
       items: [{ item_type: "dependabot_alert", item_number: "1", repo: "org/repo" }],

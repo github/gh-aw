@@ -83,7 +83,7 @@ Monitor and update agentic CLI tools: Claude Code, GitHub Copilot CLI, OpenAI Co
 3. If no CLI version, Docker image version, or Docker image digest changes are detected, call `noop` as the terminal safe output and exit successfully
 
 **CRITICAL**: If version or digest changes are detected, implement and validate them and create a pull request using `create_pull_request`, including minor updates. Report concrete blockers with `report_incomplete`.
-For Copilot CLI, update the version and checksum together using `scripts/update-copilot-version.sh`; follow its verification requirements and report blockers rather than updating the version alone.
+For Copilot CLI, update the version and checksum together using `make update-copilot-version COPILOT_VERSION=VERSION`; follow its verification requirements and report blockers rather than updating the version alone.
 
 For each CLI/MCP server:
 1. Resolve the newest stable version eligible under the global 3-day release cooldown below (use npm view commands for package metadata)
@@ -195,13 +195,13 @@ For each CLI tool update, install (`npm install -g <package>@<version>`), run `-
 
 ### Copilot CLI Version and Checksum Refresh
 
-After selecting a cooldown-eligible Copilot release, run `bash scripts/update-copilot-version.sh VERSION` (for example, `bash scripts/update-copilot-version.sh 1.0.103`). This offline resolver updates `DefaultCopilotVersion` and `DefaultCopilotChecksumsSHA256` together from the reviewed pin table in `actions/setup/sh/release_integrity.sh`. It does not discover releases or enforce the cooldown, so apply the global policy first.
+After selecting a cooldown-eligible Copilot release, run `make update-copilot-version COPILOT_VERSION=VERSION` (for example, `make update-copilot-version COPILOT_VERSION=1.0.103`). This target updates `DefaultCopilotVersion` and `DefaultCopilotChecksumsSHA256` together from the reviewed pin table in `actions/setup/sh/release_integrity.sh`, then syncs the installer and compatibility metadata. It does not discover releases or enforce the cooldown, so apply the global policy first.
 
 If the release has no reviewed pin, first obtain an independently authenticated SHA256 for its `SHA256SUMS.txt`, then run:
 
 ```bash
 bash scripts/update-release-pins.sh github/copilot-cli VERSION SHA256SUMS.txt TRUSTED_MANIFEST_SHA256
-bash scripts/update-copilot-version.sh VERSION
+make update-copilot-version COPILOT_VERSION=VERSION
 ```
 
 Never derive `TRUSTED_MANIFEST_SHA256` solely from a manifest downloaded alongside the executable, bypass pin validation, or change only the version constant. If independent authentication is unavailable, leave the Copilot pins unchanged, report the blocker with `report_incomplete`, and continue with other eligible updates.

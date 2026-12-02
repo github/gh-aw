@@ -1,6 +1,6 @@
 # Guide slide style
 
-The secondary house style of the `/agentic-workflows` guide examples hanging under Turn Intent to Workflows: Ask once. The agent picks the guide (`gdr-`), The compiler corrects the agent (`gdl-`) and Personas test the guide. Agent fixes it (`gdp-`). Load it to add or restyle a slide that explains **how to use** a gh-aw tool or process. Also follow `brand.md` (colour, type) and `mechanics.md` (columns, `under`).
+The secondary house style of the `/agentic-workflows` guide examples hanging under Turn Intent to Workflows: Ask once. The agent picks the guide (`gdr-`), The compiler corrects the agent (`gdl-`) and Personas test the guide. Agent fixes it (`gdp-`); Workflows evolve. Runs select. (`gde-`) uses the same style on the main line, right after Turn Intent to Workflows (no `under`). Load it to add or restyle a slide that explains **how to use** a gh-aw tool or process. Also follow `brand.md` (colour, type) and `mechanics.md` (columns, `under`).
 
 A guide slide teaches one usage pattern: the band's canvas, a title block (kicker, two-part heading, one plain sentence), one board that loops the process, and a mono caption stating what is illustrative or measured. Compared with `concept-style.md`, guide slides explain a mechanism step by step, may carry measured data, and use blue instead of green.
 
@@ -21,6 +21,7 @@ A guide slide teaches one usage pattern: the band's canvas, a title block (kicke
 | Router | `gdr` | Request bubble (left) → hub with numbered steps → stacked route rows (right) joined by curved wires; the active route lights up. |
 | Ring loop | `gdl` | Three nodes on a ring (`CX 360, CY 290, R 196`) with a dot turning clockwise (`gdl-spin`) and a centre counter; dark editor + terminal panel on the right. |
 | Stats | `gdp` | Input column (chips) → numbered loop steps → 2×2 KPI tiles counting up and one labelled proportion bar. |
+| Lineage | `gde` | Origin card and a mutating genome (left) → dated lineage rows on a spine (middle) → small three-node selection ring with a generation counter and fitness list (right). |
 
 ## Colour
 
