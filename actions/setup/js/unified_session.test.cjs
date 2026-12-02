@@ -309,7 +309,7 @@ describe("Unified conclusion session", () => {
 
   it("persists published commit attribution in the unified agentic session file", () => {
     const commitSha = "a".repeat(40);
-    const headSha = "b".repeat(40);
+    const headSha = "B".repeat(64);
     process.env.GITHUB_REPOSITORY = "platform/workflows";
     write("aw_info.json", { repository: "platform/workflows" });
     const logResult = createManifestLogger(path.join(root, "safe-output-items.jsonl"));

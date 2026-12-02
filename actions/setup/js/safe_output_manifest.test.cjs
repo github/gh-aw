@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
 import {
@@ -467,27 +467,39 @@ describe("safe_output_manifest", () => {
       global.core = { info: () => {}, warning: message => warnings.push(message) };
 
       const log = createManifestLogger(testManifestFile);
+      const commitSha = "a".repeat(40);
+      const headSha = "b".repeat(40);
       // A circular metadata object makes the recursive redaction walk blow the call
       // stack, forcing the logger's redaction catch branch to run.
       const circular = { secretLookingField: "should-not-leak" };
       circular.self = circular;
-      log({
-        type: "create_issue",
-        number: 7,
-        provider: "github",
-        repo: "owner/repo",
-        url: "https://github.com/owner/repo/issues/7",
-        metadata: circular,
-      });
+      vi.stubEnv("GH_AW_SECRET_NAMES", "CUSTOM_TEST");
+      vi.stubEnv("SECRET_CUSTOM_TEST", commitSha);
+      try {
+        log({
+          type: "create_pull_request",
+          number: 7,
+          provider: "github",
+          repo: "owner/repo",
+          url: "https://github.com/owner/repo/pull/7",
+          head_repo: "owner/fork",
+          commit_sha: commitSha,
+          head_sha: headSha,
+          revision_status: "confirmed",
+          metadata: circular,
+        });
 
-      const content = fs.readFileSync(testManifestFile, "utf8");
-      const entry = JSON.parse(content.trim());
-      expect(entry).toEqual({ type: "create_issue", provider: "github", number: 7, timestamp: entry.timestamp });
-      expect(content).not.toContain("should-not-leak");
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain("create_issue");
-
-      delete global.core;
+        const content = fs.readFileSync(testManifestFile, "utf8");
+        const entry = JSON.parse(content.trim());
+        expect(entry).toEqual({ type: "create_pull_request", provider: "github", number: 7, timestamp: entry.timestamp });
+        expect(content).not.toContain(commitSha);
+        expect(content).not.toContain("should-not-leak");
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("create_pull_request");
+      } finally {
+        vi.unstubAllEnvs();
+        delete global.core;
+      }
     });
 
     it("should throw when the manifest file cannot be written", () => {
@@ -548,7 +560,9 @@ describe("safe_output_manifest", () => {
           revision_status: "confirmed",
         })
       ).toMatchObject({ commit_sha: commitSha, revision_status: "unavailable" });
-      expect(extractCreatedItemFromResult("push_to_pull_request_branch", { success: true, commit_sha: commitSha })).not.toHaveProperty("commit_sha");
+      const legacyResult = extractCreatedItemFromResult("push_to_pull_request_branch", { success: true, commit_sha: commitSha });
+      expect(legacyResult).not.toHaveProperty("commit_sha");
+      expect(legacyResult?.metadata).toEqual({ commit_sha: commitSha });
     });
 
     it("does not promote a legacy local commit SHA to published revision evidence", () => {
@@ -560,9 +574,24 @@ describe("safe_output_manifest", () => {
         commit_sha_unconfirmed: true,
         head_sha: remoteHead,
         revision_status: "confirmed",
+        metadata: { commit_sha: localHead, note: "kept" },
       });
       expect(result).toMatchObject({ head_sha: remoteHead, revision_status: "confirmed" });
       expect(result).not.toHaveProperty("commit_sha");
+      expect(result?.metadata).toEqual({ note: "kept" });
+    });
+
+    it("preserves the fallback PR head repository without revision evidence", () => {
+      const result = extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        fallback_used: true,
+        fallback_type: "pull_request",
+        repo: "product/app",
+        head_repo: "automation/app-fork",
+        pull_request_number: 7,
+      });
+      expect(result).toMatchObject({ repo: "product/app", head_repo: "automation/app-fork", number: 7 });
+      expect(result).not.toHaveProperty("revision_status");
     });
 
     it("does not infer an omitted or invalid head repository from the target repository", () => {

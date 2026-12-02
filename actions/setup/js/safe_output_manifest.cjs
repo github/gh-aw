@@ -371,9 +371,6 @@ function createManifestLogger(manifestFile = MANIFEST_FILE_PATH) {
         ...(identity || {}),
         ...(entry.provider ? { provider: entry.provider } : {}),
         ...(entry.number != null ? { number: entry.number } : {}),
-        ...(entry.commit_sha ? { commit_sha: entry.commit_sha } : {}),
-        ...(entry.head_sha ? { head_sha: entry.head_sha } : {}),
-        ...(entry.revision_status ? { revision_status: entry.revision_status } : {}),
         timestamp: entry.timestamp,
       });
     }
@@ -462,8 +459,9 @@ function extractCreatedItemFromResult(type, result) {
     ...(result.metadata || {}),
     ...(type === "dispatch_workflow" && result.run_id != null ? { run_id: result.run_id } : {}),
     ...(type === "assign_milestone" && result.milestone_number != null ? { milestone_number: result.milestone_number } : {}),
-    ...(type === "push_to_pull_request_branch" && result.commit_sha ? { commit_sha: result.commit_sha } : {}),
   };
+  if (result.commit_sha_unconfirmed === true) delete metadata.commit_sha;
+  else if (type === "push_to_pull_request_branch" && result.commit_sha) metadata.commit_sha = result.commit_sha;
 
   return {
     type,
@@ -477,7 +475,7 @@ function extractCreatedItemFromResult(type, result) {
     ...(target ? { target } : {}),
     ...(labels ? { labels } : {}),
     ...(result.temporaryId ? { temporaryId: result.temporaryId } : {}),
-    ...(revisionStatus && headRepo ? { head_repo: headRepo } : {}),
+    ...(headRepo ? { head_repo: headRepo } : {}),
     ...(revisionStatus && commitSha ? { commit_sha: commitSha } : {}),
     ...(revisionStatus === "confirmed" ? { head_sha: headSha } : {}),
     ...(revisionStatus ? { revision_status: revisionStatus } : {}),

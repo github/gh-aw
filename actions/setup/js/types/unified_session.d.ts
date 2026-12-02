@@ -558,9 +558,15 @@ export interface SafeOutputData {
    * @maxLength 200
    */
   headRepo?: string;
-  /** Confirmed code commit produced by this safe output, when available. */
+  /**
+   * Confirmed code commit produced by this safe output, when available.
+   * @pattern ^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$
+   */
   commitSha?: string;
-  /** Final remote branch head after all safe-output pushes, when confirmed. */
+  /**
+   * Final remote branch head after all safe-output pushes, when confirmed.
+   * @pattern ^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$
+   */
   headSha?: string;
   /** Whether the final remote branch head was confirmed for this result. */
   revisionStatus?: "confirmed" | "unavailable";
