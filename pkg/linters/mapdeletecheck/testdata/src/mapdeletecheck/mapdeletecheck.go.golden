@@ -48,6 +48,15 @@ func badWithParens() {
 
 	// want +1 `redundant existence check before delete`
 	delete(((m)), ((k)))
+
+	// want +1 `redundant existence check before delete`
+	delete(m, k)
+
+	// want +1 `redundant existence check before delete`
+	delete(m, k)
+
+	// want +1 `redundant existence check before delete`
+	delete(m, k)
 }
 
 func good() {
