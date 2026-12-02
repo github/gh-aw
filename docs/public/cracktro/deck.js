@@ -3111,6 +3111,60 @@
   .ae-tag em { font-style: normal; color: var(--ec); }
   .active .ae-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
 
+  /* --- MCP through the gateway --- */
+  .mgw { --a: #d2a8ff; --a2: #ab7df8; --ok: #79c0ff; --no: #ffa657; --lg: #d2a8ff; }
+  .mgw-ed, .mgw-sb, .mgw-gw, .mgw-srv, .mgw-log { opacity: 0; }
+  .active .mgw-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .active .mgw-sb { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
+  .active .mgw-gw { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .active .mgw-srv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.75s + var(--i) * .1s); }
+  .active .mgw-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
+  .mgw-ed { position: absolute; left: 110px; top: 300px; width: 680px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .mgw-tab { display: flex; align-items: center; height: 48px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; }
+  .mgw-tab span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .1em; }
+  .mgw-code { padding: 12px 0 14px; font: 500 20px/30px var(--mono); }
+  .mgw-row { display: flex; white-space: pre; transition: background .3s; }
+  .mgw-row .no { width: 56px; padding-right: 20px; text-align: right; color: #656c76; flex: none; }
+  .mgw-row.hot { background: linear-gradient(90deg, #ab7df838, transparent 85%); }
+  .mgw-row.hot .no { color: var(--a); }
+  .mgw-sb { position: absolute; left: 850px; top: 440px; width: 240px; height: 320px; border-radius: 22px; border: 2px dashed #8b949e; background: #8b949e12; }
+  .mgw-sb > b { position: absolute; left: 20px; top: 16px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
+  .mgw-ag { position: absolute; left: 30px; top: 90px; width: 176px; height: 120px; border-radius: 20px; background: #0d1117; border: 3px solid var(--a); box-shadow: 0 0 40px -10px #ab7df855;
+    display: grid; place-items: center; text-align: center; }
+  .mgw-ag strong { display: block; font: 700 34px/1 "Mona Sans"; color: #f0f6fc; }
+  .mgw-ag small { display: block; margin-top: 8px; font: 500 13px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .mgw-sb > span { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font: 600 17px/1.5 var(--mono); color: #c9d1d9; }
+  .mgw-gw { position: absolute; left: 1140px; top: 300px; width: 290px; height: 560px; border-radius: 24px; border: 2px solid var(--a); background: #ab7df814; box-shadow: 0 0 60px -20px #ab7df855; }
+  .mgw-gw > b { display: block; padding: 22px 24px 6px; font: 600 18px/1 var(--mono); letter-spacing: .14em; color: var(--a); }
+  .mgw-gw > i { display: block; padding: 0 24px 14px; font: normal 500 15px/1.3 var(--mono); color: #9198a1; }
+  .mgw-ly { margin: 12px 16px 0; padding: 14px 16px; border-radius: 14px; border: 1.5px solid #3d444d; background: #0d1117d0; transition: border-color .3s, background .3s, box-shadow .3s; }
+  .mgw-ly b { display: block; font: 700 22px/1.1 "Mona Sans"; color: #e6edf3; }
+  .mgw-ly span { display: block; margin-top: 6px; font: 500 14px/1.3 var(--mono); color: #9198a1; }
+  .mgw-ly.on { border-color: var(--a); background: #ab7df826; box-shadow: 0 0 26px -8px #ab7df855; }
+  .mgw-ly.on b { color: var(--a); }
+  .mgw-slot { position: absolute; left: 16px; right: 16px; top: 482px; height: 64px; border-radius: 14px; border: 1.5px dashed #ab7df880; display: grid; place-items: center;
+    font: 500 14px/1 var(--mono); letter-spacing: .12em; color: #9198a1; transition: color .25s; }
+  .mgw-slot.busy { color: transparent; }
+  .mgw-srv { position: absolute; left: 1590px; width: 240px; height: 150px; padding: 20px 22px; border-radius: 18px; border: 2px solid #3d444d; background: #161b22; transition: border-color .3s, box-shadow .3s; }
+  .mgw-srv i { display: block; font: normal 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
+  .mgw-srv b { display: block; margin-top: 12px; font: 700 30px/1 var(--mono); color: #f0f6fc; }
+  .mgw-srv span { display: block; margin-top: 12px; font: 500 16px/1.3 var(--mono); color: #c9d1d9; }
+  .mgw-srv.on { border-color: var(--a); box-shadow: 0 0 36px -8px #ab7df855; }
+  .mgw-srv.on b { color: var(--a); }
+  .mgw-pk { position: absolute; left: 0; top: 0; padding: 8px 16px; border-radius: 99px; background: var(--a); color: #0d1117; font: 700 18px/1 var(--mono); white-space: nowrap;
+    box-shadow: 0 0 24px -4px #ab7df855; opacity: 0; will-change: transform; }
+  .mgw-pk.res { background: #0d1117; color: var(--ok); border: 2px solid var(--ok); box-shadow: 0 0 24px -4px #79c0ff55; }
+  .mgw-pk.no { background: #0d1117; color: var(--no); border: 2px dashed var(--no); text-decoration: line-through; box-shadow: none; }
+  .mgw-pk em { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); font-style: normal; padding: 4px 10px; border-radius: 99px; border: 1.5px solid var(--a); background: #0d1117; color: var(--a); font-size: 14px; }
+  .mgw-log { position: absolute; left: 110px; top: 890px; width: 1710px; height: 126px; padding: 14px 24px; border-radius: 16px; border: 1px solid #3d444d; background: #0d1117e0; overflow: hidden; }
+  .mgw-log > b { display: block; font: 600 15px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
+  .mgw-ln { margin-top: 9px; font: 500 20px/1.2 var(--mono); color: #e6edf3; white-space: nowrap; animation: mgw-in .4s ease-out both; }
+  .mgw-ln u { display: inline-block; width: 34px; text-decoration: none; font-weight: 800; }
+  .mgw-ln.ok u { color: var(--ok); }
+  .mgw-ln.no u { color: var(--no); }
+  .mgw-ln.no { color: #c9d1d9; }
+  @keyframes mgw-in { from { opacity: 0; transform: translateY(10px); } }
+
   /* --- connectors --- */
   .cn { --r: #79c0ff; --w: #ffa657; --lg: #79c0ff; }
   .cn-col { position: absolute; top: 290px; opacity: 0; }
@@ -12126,6 +12180,218 @@
         drawToks(t, dt);
       },
       el,
+    });
+  }
+
+  // MCP through the gateway: front matter declares MCP servers; the sandboxed agent reaches them only through the MCP gateway, which exposes only allowed tools,
+  // drops items below min-integrity, injects each server's secret on the host and logs every call for gh aw audit; writes go to the safeoutputs server as proposals
+  {
+    resetIndex();
+    const K = "#79c0ff",
+      G = "#a5d6ff",
+      D = "#656c76";
+    const LINES = [
+      [["---", D]],
+      [["tools:", K]],
+      [["  github:", K]],
+      [
+        ["    toolsets: ", K],
+        ["[issues]", G],
+      ],
+      [
+        ["    min-integrity: ", K],
+        ["approved", G],
+      ],
+      [["mcp-servers:", K]],
+      [["  notion:", K]],
+      [
+        ["    container: ", K],
+        ["mcp/notion", G],
+      ],
+      [["    env:", K]],
+      [
+        ["      NOTION_TOKEN: ", K],
+        ["${{ secrets.NOTION_TOKEN }}", G],
+      ],
+      [
+        ["    allowed: ", K],
+        ["[search_pages]", G],
+      ],
+      [["safe-outputs:", K]],
+      [["  add-comment:", K]],
+      [["---", D]],
+    ];
+    const rows = LINES.map((parts, i) =>
+      h(
+        "div",
+        { class: "mgw-row" },
+        h("span", { class: "no" }, String(i + 1)),
+        h(
+          "span",
+          {},
+          parts.map(p => h("span", { style: { color: p[1] } }, p[0]))
+        )
+      )
+    );
+    const LAYERS = [
+      ["allowed tools", "only listed tools exist"],
+      ["integrity filter", "drops low-integrity data"],
+      ["secrets on host", "adds each server's key"],
+      ["every call logged", "read by gh aw audit"],
+    ];
+    const layers = LAYERS.map(([b, s]) => h("div", { class: "mgw-ly" }, h("b", {}, b), h("span", {}, s)));
+    const SERVERS = [
+      ["READ-ONLY", "github", "issues toolset"],
+      ["CONTAINER", "notion", "1 allowed tool"],
+      ["BUILT-IN", "safeoutputs", "writes → proposals"],
+    ];
+    const SY = [385, 590, 795];
+    const cards = SERVERS.map(([k, n, s], i) => h("div", { class: "mgw-srv", "--i": i, style: { top: `${SY[i] - 75}px` } }, h("i", {}, k), h("b", {}, n), h("span", {}, s)));
+    const pkLabel = h("span");
+    const pkKey = h("em", {}, "+ key");
+    const pk = h("div", { class: "mgw-pk" }, pkLabel);
+    const slot = h("div", { class: "mgw-slot" }, "EVERY CALL STOPS HERE");
+    const logLines = h("div");
+    // Each call: target server, request, response (and the response after the integrity filter), the front-matter rows it relies on and its log line.
+    const CALLS = [
+      { srv: 0, req: "list_issues", res: "12 issues", res2: "10 issues", rows: [2, 3, 4], log: "github · list_issues → 10 issues (2 below approved dropped)" },
+      { srv: 1, req: "search_pages", res: "3 pages", key: true, rows: [6, 7, 8, 9, 10], log: "notion · search_pages → 3 pages (key added by the gateway)" },
+      { srv: 1, req: "delete_page", block: true, rows: [10], log: "notion · delete_page → rejected: not in allowed" },
+      { srv: 2, req: "add_comment", res: "proposal", rows: [11, 12], log: "safeoutputs · add_comment → proposal for the safe-outputs job" },
+    ];
+    const AX = 1000,
+      AY = 590,
+      GX = 1285,
+      GY = 814,
+      SX = 1510;
+    const DUR = c => (c.block ? 2400 : 4100);
+    const ease = u => u * u * (3 - 2 * u);
+    const lerp = (a, b, u) => a + (b - a) * ease(Math.max(0, Math.min(1, u)));
+    const stateOf = (c, e) => {
+      const sy = SY[c.srv];
+      const st = { x: AX, y: AY, op: 1, cls: "", label: c.req, key: false, ly: [], card: -1 };
+      st.y = GY;
+      if (e < 600) [st.x, st.y, st.op] = [lerp(AX, GX, e / 600), lerp(AY, GY, e / 600), Math.min(1, e / 200)];
+      else if (c.block) {
+        st.x = GX;
+        st.ly = [0];
+        if (e >= 1000) {
+          st.cls = "no";
+          st.y = GY + lerp(0, 50, (e - 1000) / 700);
+          st.op = Math.max(0, 1 - (e - 1000) / 700);
+          st.ly = [0, 3];
+        }
+      } else if (e < 1100) [st.x, st.ly, st.key] = [GX, c.key && e > 850 ? [0, 2] : [0], c.key && e > 850];
+      else if (e < 1600) [st.x, st.y, st.key] = [lerp(GX, SX, (e - 1100) / 500), lerp(GY, sy, (e - 1100) / 500), !!c.key];
+      else if (e < 2100) {
+        [st.x, st.y, st.card] = [SX, sy, c.srv];
+        if (e >= 1850) [st.cls, st.label] = ["res", c.res];
+        else st.key = !!c.key;
+      } else {
+        [st.cls, st.label] = ["res", c.res];
+        if (e < 2600) [st.x, st.y] = [lerp(SX, GX, (e - 2100) / 500), lerp(sy, GY, (e - 2100) / 500)];
+        else if (e < 3000) {
+          st.x = GX;
+          if (c.res2) [st.ly, st.label] = [[1], e >= 2800 ? c.res2 : c.res];
+        } else {
+          st.label = c.res2 || c.res;
+          [st.x, st.y] = [lerp(GX, AX, (e - 3000) / 600), lerp(GY, AY, (e - 3000) / 600)];
+          if (e >= 3600) [st.ly, st.op] = [[3], Math.max(0, 1 - (e - 3600) / 300)];
+        }
+      }
+      return st;
+    };
+    let t0 = 0,
+      ci = 0,
+      cs = 0,
+      fired = {},
+      prev = {};
+    const log = c => {
+      if (logLines.children.length >= 2) logLines.firstChild.remove();
+      logLines.append(h("div", { class: `mgw-ln ${c.block ? "no" : "ok"}` }, h("u", {}, c.block ? "✕" : "✓"), c.log));
+    };
+    const apply = st => {
+      pk.style.transform = `translate(${st.x}px, ${st.y}px) translate(-50%, -50%)`;
+      pk.style.opacity = st.op;
+      if (prev.cls !== st.cls) pk.className = "mgw-pk" + (st.cls ? " " + st.cls : "");
+      if (prev.label !== st.label) pkLabel.textContent = st.label;
+      if (prev.key !== st.key) st.key ? pk.append(pkKey) : pkKey.remove();
+      const ly = st.ly.join();
+      if (prev.ly !== ly) layers.forEach((l, i) => l.classList.toggle("on", st.ly.includes(i)));
+      if (prev.card !== st.card) cards.forEach((c, i) => c.classList.toggle("on", i === st.card));
+      const busy = st.op > 0.1 && Math.abs(st.x - GX) < 160 && Math.abs(st.y - GY) < 40;
+      if (prev.busy !== busy) slot.classList.toggle("busy", busy);
+      prev = { cls: st.cls, label: st.label, key: st.key, ly, card: st.card, busy };
+    };
+    const hot = c => rows.forEach((r, i) => r.classList.toggle("hot", c.rows.includes(i)));
+    slides.push({
+      group: "engineering",
+      notes:
+        "What: An illustrative workflow declares three MCP servers in front matter: the built-in GitHub server with the issues toolset and min-integrity, a containerized Notion server with one allowed tool and its secret, and safe outputs, which reach the agent as the safeoutputs server. The calls, counts and log lines are synthetic.\nWhy: The agent never talks to an MCP server directly. It sees one endpoint, the MCP gateway on the host, which exposes only the allowed tools, drops items below the integrity level, adds each server's secret outside the sandbox and logs every call; writes only become proposals that a separate job applies.\nWhen: Add tools under tools: or mcp-servers:, keep custom servers read-only with an allowed list, check them with gh aw mcp inspect, and read MCP tool usage and failures after a run with gh aw audit.",
+      enter() {
+        t0 = ci = cs = 0;
+        fired = {};
+        prev = {};
+        logLines.replaceChildren();
+        pk.style.opacity = 0;
+        hot({ rows: [] });
+        layers.forEach(l => l.classList.remove("on"));
+        cards.forEach(c => c.classList.remove("on"));
+      },
+      tick(t) {
+        if (!t0) t0 = t + 1400;
+        if (t < t0) return;
+        let c = CALLS[ci],
+          e = t - t0 - cs;
+        // after a long pause (hidden tab) skip to the current call instead of replaying every missed one
+        if (e > 3 * DUR(c)) {
+          cs = t - t0;
+          e = 0;
+          fired = {};
+        }
+        if (e >= DUR(c)) {
+          if (!fired.log) log(c);
+          cs += DUR(c);
+          ci = (ci + 1) % CALLS.length;
+          fired = {};
+          c = CALLS[ci];
+          e = t - t0 - cs;
+        }
+        if (!fired.start) {
+          fired.start = 1;
+          hot(c);
+          sfx.key(0.7);
+        }
+        if (!c.block && e >= 1600 && !fired.srv) {
+          fired.srv = 1;
+          sfx.pop(c.srv * 2);
+        }
+        if (c.block && e >= 1000 && !fired.no) {
+          fired.no = 1;
+          sfx.step();
+        }
+        if (e >= (c.block ? 1100 : 3600) && !fired.log) {
+          fired.log = 1;
+          log(c);
+        }
+        apply(stateOf(c, e));
+      },
+      el: h(
+        "section",
+        { class: "slide mgw" },
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Model Context Protocol · every tool call through one gateway"),
+          h("h2", {}, letters("MCP through the "), letters("gateway", "l-grad"))
+        ),
+        h("div", { class: "mgw-ed" }, h("div", { class: "mgw-tab" }, "triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "mgw-code" }, rows)),
+        h("div", { class: "mgw-sb" }, h("b", {}, "SANDBOX"), h("div", { class: "mgw-ag" }, h("div", {}, h("strong", {}, "agent"), h("small", {}, "ONE MCP ENDPOINT"))), h("span", {}, "0 secrets", h("br"), "no direct server access")),
+        h("div", { class: "mgw-gw" }, h("b", {}, "MCP GATEWAY"), h("i", {}, "on the host, outside the sandbox"), layers, slot),
+        cards,
+        pk,
+        h("div", { class: "mgw-log" }, h("b", {}, "GATEWAY LOG → GH AW AUDIT · MCP TOOL USAGE"), logLines)
+      ),
     });
   }
 

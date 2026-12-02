@@ -1490,6 +1490,29 @@ engines, Copilot, Claude, Codex, Gemini, models, providers
 - And the safety guardrails? Do they survive the switch?
 - They stay exactly the same. Any agent, any provider, one set of guardrails.
 
+### MCP through the gateway {#mcp-through-the-gateway}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Front matter declares MCP servers under tools, mcp-servers and safe-outputs; the sandboxed agent reaches them only through the MCP gateway on the host, which exposes only allowed tools, drops items below min-integrity, adds each server's secret outside the sandbox and logs every call for audit, while writes become safe-output proposals.
+
+#### Keywords
+
+Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist, min-integrity, integrity filtering, safeoutputs, GitHub MCP server, toolsets, container, secrets, gh aw mcp inspect, gh aw audit, MCP tool usage, gateway log
+
+#### Captions
+
+- Let's talk tools. How does an agent in a workflow actually use MCP servers?
+- You declare them in front matter: the GitHub server, a containerized server with an allowed list, and safe outputs.
+- So does the agent connect to each of those servers directly?
+- No. It sees one endpoint, the MCP gateway on the host. The gateway exposes only allowed tools and filters low-integrity items.
+- And the keys for those servers, where do they live?
+- The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
+
 ### Don’t Run the Agent {#dont-run-the-agent}
 
 #### Notes
