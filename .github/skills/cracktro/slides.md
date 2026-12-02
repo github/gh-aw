@@ -73,6 +73,27 @@ platform, basics, what is gh-aw, introduction, why
 - We will cover what agentic workflows are, how teams write them, and why they pay off.
 - If you're new here, the newcomers' guide starts right after this.
 
+### GitHub Actions, in five steps {#actions-basics}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+GitHub Actions starts a workflow when a trigger matches, runs jobs on runners, executes their steps, and shows the results in checks and logs.
+
+#### Keywords
+
+GitHub Actions, workflow, trigger, event, job, runner, steps, YAML, pull request check, logs
+
+#### Captions
+
+- New to GitHub Actions? A workflow is the recipe for repository automation.
+- A trigger starts a run; a job runs on a runner; the job's steps do the work.
+- In this illustrative pull-request example, you can inspect the resulting check and its run logs.
+- gh-aw compiles its Markdown workflow into the Actions format GitHub runs.
+
 ### CI/CD meetsContinuous AI {#ci-cd-meets-continuous-ai}
 
 #### Notes
