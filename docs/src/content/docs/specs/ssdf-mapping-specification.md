@@ -13,7 +13,8 @@ sidebar:
 **Publication Date**: 2026-12-01  
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [ssdf-mapping-specification](/gh-aw/specs/ssdf-mapping-specification/)  
-**Latest Published Version**: This document
+**Latest Published Version**: This document  
+**Overview**: [Secure Software Development Framework (SSDF)](/gh-aw/reference/ssdf/)
 
 ---
 
