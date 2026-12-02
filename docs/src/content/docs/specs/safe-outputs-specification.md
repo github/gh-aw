@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.38.0<br>
+**Version**: 1.38.1<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-11-30<br>
+**Publication Date**: 2026-12-01<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -2356,6 +2356,24 @@ Test Case 3: Context Inclusion
 7. Truncation
 
 **Requirement CS3**: Sanitization MUST be idempotent: `sanitize(sanitize(content)) === sanitize(content)`
+
+#### Email autolink neutralization
+
+Sanitization MUST neutralize bare email addresses and angle-bracketed
+GitHub-Flavored Markdown email autolinks by replacing the `@` separator with
+`(at)`. This requirement applies regardless of mention-mode configuration,
+including collaborator aliases and deferred mention processing.
+
+The neutralized result MUST remain inert when subsequently parsed or rendered
+as Markdown. This requirement applies even when the email domain is included
+in the configured domain allowlist.
+
+The email-autolink transformation MUST NOT modify an `@` occurring within an
+otherwise allowed HTTPS destination. When the configured URL policy is
+`allowed-or-code-region`, email examples in inline or fenced code regions MUST
+be preserved; surrounding prose remains subject to neutralization. Under the
+default `allowed-only` policy, code regions remain subject to sanitization.
+Sanitization MUST remain idempotent after this transformation.
 
 #### Issue-body tree provenance and coarse redaction
 
@@ -7547,12 +7565,20 @@ Implementations MUST apply these transformations in order:
 - Remove all null bytes (`\0`, `\x00`) from strings
 - Rationale: Prevents string truncation attacks
 
-**S2–S3: URL validation for links and images**
+**S2–S3: URL and email-autolink validation**
 
 Link and image destinations, including HTML image sources, follow the
 [URL redaction contract](#url-redaction). Redaction removes the destination
 payload while preserving surrounding content; a downstream renderer MAY reject
 or replace an image whose destination has been redacted.
+
+Bare email addresses and angle-bracketed GFM email autolinks MUST be
+neutralized by replacing `@` with `(at)`, including when the address uses an
+allowed domain or when mention filtering is configured in any supported mode.
+An `@` within an otherwise allowed HTTPS destination MUST be preserved. Email
+examples in inline or fenced code regions MAY be preserved only when the
+configured URL policy is `allowed-or-code-region`; otherwise they MUST be
+neutralized.
 
 **S4: HTML Tag Filtering** (Optional, depends on field type)
 
@@ -8672,6 +8698,15 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.38.1** (2026-12-01):
+
+- **Specified**: Bare and angle-bracketed GFM email autolinks are neutralized by
+  replacing `@` with `(at)` across mention modes, while allowed HTTPS
+  destinations remain unchanged and code-region preservation follows the
+  configured URL policy.
+- **Specified**: The email-autolink sanitization transformation is inert after
+  Markdown parsing and remains idempotent.
 
 **Version 1.36.0** (2026-11-28):
 
