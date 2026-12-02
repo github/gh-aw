@@ -1491,6 +1491,27 @@ engineering, memory, handoffs, search, measurement
 - We cover skipping needless runs, and giving agents memory, hand-offs, expiry, search and measurement.
 - The nuts and bolts of agents that work well together.
 
+### Unified Agent Session {#unified-agent-session}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
+
+#### Keywords
+
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
+
+#### Captions
+
+- Every run leaves one shared record behind: the unified agent session.
+- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
+- And what reads that file?
+- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+
 ### Agents that debug agents {#agents-that-debug-agents}
 
 #### Notes
@@ -2084,6 +2105,27 @@ OIDC, credentials, broker, short-lived, secrets, identity
 - A deployment-owned broker verifies a job's OIDC identity before handing out anything.
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
+
+### Agentic SBOM {#agentic-sbom}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational BOMs inventory the actions, containers, engines, skills and MCP servers agents run with, giving evidence for NIST SSDF provenance tasks without claiming conformance.
+
+#### Keywords
+
+SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation
+
+#### Captions
+
+- Compliance teams keep asking one question: what exactly did the agent run with?
+- Compile with the SBOM flag and you get a CycloneDX bill of materials beside each lock file: actions, containers, engine, skills and MCP servers, bound to that lock's hash.
+- And after a run, can you see what was actually used?
+- Audit writes an operational bill of materials from the run's evidence, linked back to the workflow's. Together they give evidence for the NIST secure development framework, not a conformance claim.
 
 ### Push SDLC {#push-sdlc}
 
