@@ -56,6 +56,7 @@ The wizard is not a slide: refresh it with `refresh/wizard.md`.
 | It’s ok to say no(op) | `refresh/its-ok-to-say-noop.md` |
 | Fuzzy schedules | `refresh/fuzzy-schedules.md` |
 | Week of daily runs | `refresh/week-of-daily-runs.md` |
+| Token efficiency is security | `refresh/token-efficiency-is-security.md` |
 | From Delivery to Value | `refresh/from-delivery-to-value.md` |
 | Deliver · Accept · Attribute | `refresh/deliver-accept-attribute.md` |
 | Instrument · Debug · Repeat | embedded below: "Refresh: Instrument · Debug · Repeat" |

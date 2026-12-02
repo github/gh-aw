@@ -16896,7 +16896,7 @@
     svg.setAttribute("class", "ek-svg");
     svg.setAttribute("viewBox", "0 0 1800 600");
     svg.setAttribute("role", "img");
-  // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two production results reported by GitHub Next appear and the slide closes on "Optimize cost. Shrink the attack surface."
+  // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two measured results from one gh-aw workflow change appear and the slide closes on "Optimize cost. Shrink the attack surface."
   {
     resetIndex();
     const VW = 1700,
@@ -16956,22 +16956,22 @@
     g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
     g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
     g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
-    // reported results (GitHub Next, "Token efficiency is security")
+    // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
     const ex = (id, y, tag, big, unit, d, s, extra = "") =>
       `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
-    g += ex("tesE1", 0, "REPORTED · PRODUCTION · CONFIG AUDITOR", "96%", "", "saved on days without relevant config changes", ["a deterministic pre-step skips the agent;", "toolsets narrowed, unused domain removed"]);
+    g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
     const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
     g += ex(
       "tesE2",
       300,
-      "REPORTED · PRODUCTION · MODEL RIGHT-SIZING",
-      "5,200 → 150",
+      "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
+      "16 → 0",
       "",
-      "estimated AI Credits per week",
-      ["model pin → cost-optimized model routing"],
-      cut(1084, 300 + 252, 238, "✕ OpenAI API key") + cut(1338, 300 + 252, 266, "✕ api.openai.com egress")
+      "OpenAI secret references",
+      [],
+      cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
     );
-    g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: GitHub Next, “Token efficiency is security” (Nov 2026)</text>`;
+    g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "tes-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
@@ -17053,8 +17053,8 @@
         k2 = clamp((e - EX2) / 1100);
       $("tesE1").classList.toggle("on", e >= EX1);
       $("tesE2").classList.toggle("on", e >= EX2);
-      text($("tesE1N"), `${Math.round(96 * ease(k1))}%`);
-      text($("tesE2N"), `5,200 → ${fmt(5200 - 5050 * ease(k2))}`);
+      text($("tesE1N"), `1,894 → ${fmt(1894 - 1675 * ease(k1))}`);
+      text($("tesE2N"), `16 → ${Math.round(16 * (1 - ease(k2)))}`);
       if (e >= EX1) once("e1", () => sfx.pop(10));
       if (e >= EX2) once("e2", () => sfx.pop(12));
       msg.classList.toggle("on", e >= MSG);
@@ -17064,7 +17064,7 @@
       group: "cost",
       id: "token-efficiency-is-security",
       notes:
-        "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are results reported by GitHub Next in \"Token efficiency is security\" (November 2026), not measured by this deck: a config auditor saved about 96% on days without relevant configuration changes after a deterministic pre-step, narrower toolsets and one unused domain removed; replacing a model pin with cost-optimized routing cut an estimated 5,200 to 150 AI Credits per week and removed an OpenAI API key and egress to its API.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
+        "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
       enter() {
         t0 = 0;
         cyc = 0;
@@ -17089,7 +17089,7 @@
       el: h(
         "section",
         { class: "slide tes" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "GitHub Next · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Measured on gh-aw · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
         svg,
         msg
       ),

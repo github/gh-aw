@@ -1505,18 +1505,18 @@ illustrative
 
 #### Summary
 
-An illustrative U-shaped curve shows token waste rising when an agent's privileges are too restrictive or too permissive; the audit-and-optimize loop converges on least privilege, and two production results reported by GitHub Next show that cutting cost also shrinks the attack surface.
+An illustrative U-shaped curve shows token waste rising when an agent's privileges are too restrictive or too permissive; the audit-and-optimize loop converges on least privilege, and one measured gh-aw change shows that cutting cost also shrinks the attack surface: routing Auto-Triage Issues off a pinned model cut its weekly AI Credits and removed its OpenAI secrets and egress.
 
 #### Keywords
 
-token efficiency, security, least privilege, token waste, attack surface, agent privileges, overprivileged, underprivileged, U-curve, blocked calls, retries, unused tools, excessive context, toolsets, network allowlist, deterministic pre-step, model right-sizing, model routing, AI Credits, AIC, credentials, API key, GitHub Next
+token efficiency, security, least privilege, token waste, attack surface, agent privileges, overprivileged, underprivileged, U-curve, blocked calls, retries, unused tools, excessive context, toolsets, network allowlist, deterministic pre-step, model right-sizing, model routing, AI Credits, AIC, credentials, API key, Auto-Triage Issues, gh aw logs, lock file, GitHub Next
 
 #### Captions
 
 - Here's a question we hear a lot: is token efficiency only about cost?
 - Not at all. Too few privileges cause blocked calls and retries, too many add unused tools and context. Both waste tokens.
 - So every audit and optimize pass moves the workflow toward least privilege?
-- Exactly. One reported workflow saved ninety-six percent on quiet days, another dropped an API key and a network destination after model right-sizing.
+- Exactly. When our triage workflow swapped a pinned model for cost routing, its logged credits fell sharply, and its OpenAI keys and egress disappeared.
 - Optimize cost, and you shrink the attack surface too.
 
 ### Agentic Engineering {#agentic-engineering}
