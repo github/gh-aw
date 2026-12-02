@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
@@ -152,12 +153,17 @@ func restoreEditedWorkflow(workflowPath string, content []byte, lockPath string,
 // writeFileAtomically writes content through a sibling temporary file so a failed
 // write never truncates the destination.
 func writeFileAtomically(path string, content []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	dir, err := os.MkdirTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	tempPath := file.Name()
-	defer func() { _ = os.Remove(tempPath) }()
+	defer func() { _ = os.RemoveAll(dir) }()
+	tempPath := filepath.Join(dir, "content")
+	file, err := os.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, constants.FilePermPublic)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
 	if _, err := file.Write(content); err != nil {
 		_ = file.Close()
 		return err
@@ -165,12 +171,10 @@ func writeFileAtomically(path string, content []byte) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	mode := os.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	if err := os.Chmod(tempPath, mode); err != nil {
-		return err
+		if err := os.Chmod(tempPath, info.Mode().Perm()); err != nil {
+			return err
+		}
 	}
 	return os.Rename(tempPath, path)
 }

@@ -4,6 +4,12 @@ engine:
   detection-engine: copilot
   version: "1.54.0"
   display-name: Goose
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: []
+      selector-providers: [copilot]
   description: Goose CLI with headless execution and MCP support
   experimental: true
   provider:
@@ -220,7 +226,7 @@ first provider prefix is removed, preserving slashes in the model ID.
 On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
 unshadowed automatic model such as `copilot/auto` uses the shared
 `selectDeclarativeModelFromAWF` helper (`POST /select-model`) with Goose's
-`/chat/completions` entry in `model_routing_engines.json` (omitting reasoning
+`/chat/completions` endpoint declared above (omitting reasoning
 effort because Goose's `openai` chat-completions adapter does not apply
 `GOOSE_THINKING_EFFORT` uniformly across Copilot model families), binds the
 selected wire model in `GOOSE_MODEL`, and records selection provenance in

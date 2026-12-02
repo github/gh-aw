@@ -380,6 +380,8 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 		{name: "custom target", model: "router", engineFields: "  api-target: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom target via engine env", model: "router", engineFields: "  env:\n    COPILOT_API_TARGET: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom target via workflow env", model: "router", workflowFields: "env:\n  COPILOT_API_TARGET: llm.example.com\n", wantError: "does not support custom Copilot inference targets"},
+		{name: "custom base path via workflow env", model: "router", workflowFields: "env:\n  COPILOT_API_BASE_PATH: /custom\n", wantError: "does not support custom Copilot inference targets"},
+		{name: "custom target via AWF flag", model: "router", workflowFields: "strict: false\nsandbox:\n  agent:\n    args: [--copilot-api-target=custom.example.com]\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom provider URL via workflow env", model: "router", workflowFields: "env:\n  COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "custom provider URL via sandbox env", model: "router", workflowFields: "strict: false\nsandbox:\n  agent:\n    id: awf\n    env:\n      COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\n", wantError: "does not support custom Copilot inference targets"},
 		{name: "disabled catalogue", model: "router", engineFields: "  model-catalog: false\n", wantError: "requires the live model catalogue"},
@@ -411,25 +413,23 @@ func TestAiderTaskRoutingCompatibility(t *testing.T) {
 	}
 }
 
-func compiledAiderHarness(t *testing.T, lock string) string {
+func compiledDeclarativeHarness(t *testing.T, lock, filename string) string {
 	t.Helper()
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []struct {
-				Name, Run string
+				Run string
 			}
 		}
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
 	for _, step := range workflow.Jobs["agent"].Steps {
-		if step.Name == "Write Aider harness script" {
-			_, heredoc, ok := strings.Cut(step.Run, "/aider_harness.cjs\"\n")
-			require.True(t, ok)
+		if _, heredoc, ok := strings.Cut(step.Run, "/"+filename+"\"\n"); ok {
 			source, _, ok := strings.Cut(heredoc, "\n"+harnessScriptHeredocDelimiter)
 			require.True(t, ok)
 			return source
 		}
 	}
-	t.Fatal("agent job has no Aider harness write step")
+	t.Fatalf("agent job has no write step for %s", filename)
 	return ""
 }

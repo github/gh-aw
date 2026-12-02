@@ -179,10 +179,10 @@ function parsePositiveAIC(raw) {
  */
 function buildAICEntry(label, value, modelAlias) {
   const formatted = typeof value === "number" ? formatEstimatedAIC(value) : "";
+  const prefix = [formatted ? label : "", modelAlias].filter(Boolean).join(" ");
   if (!formatted) {
-    return "";
+    return prefix ? ` · ${prefix}` : "";
   }
-  const prefix = [label, modelAlias].filter(Boolean).join(" ");
   return ` · ${prefix ? `${prefix}${modelAlias ? " · " : " "}` : ""}${formatted} AIC`;
 }
 
@@ -190,8 +190,12 @@ function buildAICSuffix() {
   const agentAIC = parsePositiveAIC(process.env.GH_AW_AIC);
   const detectionAIC = parsePositiveAIC(process.env.GH_AW_THREAT_DETECTION_AIC);
   const evalsAIC = parsePositiveAIC(process.env.GH_AW_EVALS_AIC);
-  const compressedModelName = require("./model_attribution.cjs").getEffectiveModelLabel();
-  const agentSuffix = buildAICEntry("", agentAIC, compressedModelName);
+  const modelAttribution = require("./model_attribution.cjs");
+  const attribution = modelAttribution.resolveEffectiveModel();
+  const modelName = modelAttribution.getEffectiveModelLabel(undefined, undefined, undefined, { format: "full" });
+  const hasModelEvidence = attribution.hasModelEvidence;
+  const agentModelIdentifier = [process.env.GH_AW_ENGINE_ID, modelName].filter(Boolean).join(" · ");
+  const agentSuffix = buildAICEntry("", agentAIC, hasModelEvidence || typeof agentAIC === "number" ? agentModelIdentifier : undefined);
   const detectionSuffix = buildAICEntry("⌖", detectionAIC);
   const evalsSuffix = buildAICEntry("◇", evalsAIC);
   return `${agentSuffix}${detectionSuffix}${evalsSuffix}`;

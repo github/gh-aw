@@ -546,10 +546,8 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 			return err
 		}
 	}
-	if isModelRoutingEnabled(workflowData) && workflowData.EngineConfig.ID == "aider" {
-		if err := validateAiderModelRoutingTarget(workflowData, mergedEnvMap); err != nil {
-			return err
-		}
+	if err := validateDeclarativeModelRoutingTarget(workflowData, mergedEnvMap); err != nil {
+		return err
 	}
 	if len(mergedEnvMap) == 0 {
 		return nil

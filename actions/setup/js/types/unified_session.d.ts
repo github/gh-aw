@@ -552,6 +552,24 @@ export interface SafeOutputData {
   output_id?: string;
   messageIndex?: number;
   staged?: boolean;
+  /**
+   * Repository containing the published commits and branch head, as owner/repo.
+   * @pattern ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$
+   * @maxLength 200
+   */
+  headRepo?: string;
+  /**
+   * Confirmed code commit produced by this safe output, when available.
+   * @pattern ^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$
+   */
+  commitSha?: string;
+  /**
+   * Final remote branch head after all safe-output pushes, when confirmed.
+   * @pattern ^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$
+   */
+  headSha?: string;
+  /** Whether the final remote branch head was confirmed for this result. */
+  revisionStatus?: "confirmed" | "unavailable";
   /** The operation may have applied even though processing failed to confirm it. */
   operation_outcome?: "indeterminate";
   /**
@@ -850,6 +868,7 @@ export interface WorkflowInfoData {
   engineId?: JsonValue;
   /** Compiled Copilot harness; absent means unknown, never inferred from engineId. */
   engineHarness?: "copilot-cli" | "copilot-sdk";
+  /** Configured engine version from aw_info.agent_version, not an observed installed version. */
   agentVersion?: JsonValue;
   cliVersion?: JsonValue;
   awfVersion?: JsonValue;
@@ -866,6 +885,18 @@ export interface WorkflowInfoData {
   workflowId?: JsonValue;
   /** Executing workflow reference (job.workflow_ref); same value as workflowId. */
   workflowRef?: JsonValue;
+  /**
+   * Executing workflow commit from job.workflow_sha, never the caller's GITHUB_WORKFLOW_SHA.
+   * @pattern ^(?:[0-9a-f]{40}|[0-9a-f]{64})$
+   */
+  workflowSha?: string;
+  /** Allowlisted activation runner metadata; absence means unknown, not an engine-host attestation. */
+  executionEnvironment?: {
+    os?: string;
+    architecture?: string;
+    imageOS?: string;
+    imageVersion?: string;
+  };
   /** Current workflow invocation ID from aw_info, separate from the caller's ID. */
   workflowCallId?: JsonValue;
   /** GITHUB_WORKFLOW_REF; identifies the top-level caller in reusable workflows. */
@@ -881,6 +912,26 @@ export interface WorkflowInfoData {
   targetRepo?: JsonValue;
   awContext?: Record<string, JsonValue>;
   episode?: EpisodeLineageData | null;
+}
+
+/** @pattern ^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}(?![\s\S]) */
+type RuntimeRepoDigest = string;
+
+/** Runner-reported container telemetry, never an authenticated or cryptographic attestation. */
+export interface RuntimeContainerData {
+  component?: "mcp-gateway";
+  /**
+   * Observed Docker image configuration digest, not a registry manifest digest.
+   * @pattern ^sha256:[0-9a-f]{64}(?![\s\S])
+   */
+  imageId?: string;
+  /** Observed registry repository manifest digest references; empty when unavailable. */
+  repoDigests?: RuntimeRepoDigest[];
+  /** @pattern ^[1-9][0-9]*(?![\s\S]) */
+  runId?: string;
+  /** @pattern ^[1-9][0-9]*(?![\s\S]) */
+  runAttempt?: string;
+  evidenceIntegrity?: "unverified";
 }
 
 export interface SkillInventoryData {
@@ -1069,6 +1120,7 @@ export interface UnifiedSessionEventDataMap {
   "mcp.tool_call": McpObservationData;
   "mcp.event": RuntimeObservationData & { serverName?: JsonValue };
   "mcp.configuration": McpConfigurationData;
+  "runtime.container": RuntimeContainerData;
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;
   "firewall.model_routing": ModelRoutingData;

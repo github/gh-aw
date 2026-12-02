@@ -3,117 +3,93 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestExtractHTTPMCPDomains tests extraction of domain names from HTTP MCP server URLs
-func TestExtractHTTPMCPDomains(t *testing.T) {
-	tests := []struct {
-		name     string
-		tools    map[string]any
-		expected []string
+func TestCompileHTTPMCPAgentAllowlist(t *testing.T) {
+	const workflow = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+network: NETWORK
+mcp-servers:
+  example:
+    type: http
+    url: https://mcp.example.com/mcp
+    allowed: [get_data]
+---
+
+Use the example tool.
+`
+	for _, tt := range []struct {
+		name         string
+		network      string
+		allowDomains string
 	}{
-		{
-			name: "single HTTP MCP server with type",
-			tools: map[string]any{
-				"tavily": map[string]any{
-					"type": "http",
-					"url":  "https://mcp.tavily.com/mcp/",
-				},
-			},
-			expected: []string{"mcp.tavily.com"},
-		},
-		{
-			name: "single HTTP MCP server without type (inferred from URL)",
-			tools: map[string]any{
-				"example": map[string]any{
-					"url": "https://api.example.com/mcp",
-				},
-			},
-			expected: []string{"api.example.com"},
-		},
-		{
-			name: "multiple HTTP MCP servers",
-			tools: map[string]any{
-				"tavily": map[string]any{
-					"type": "http",
-					"url":  "https://mcp.tavily.com/mcp/",
-				},
-				"custom": map[string]any{
-					"url": "https://custom.api.com:8080/path",
-				},
-			},
-			expected: []string{"mcp.tavily.com", "custom.api.com"},
-		},
-		{
-			name: "mixed tools with stdio and HTTP MCP",
-			tools: map[string]any{
-				"github": map[string]any{
-					"mode": "remote",
-				},
-				"tavily": map[string]any{
-					"type": "http",
-					"url":  "https://mcp.tavily.com/mcp/",
-				},
-				"playwright": map[string]any{},
-			},
-			expected: []string{constants.GitHubCopilotMCPDomain, "mcp.tavily.com"},
-		},
-		{
-			name: "github MCP in remote mode",
-			tools: map[string]any{
-				"github": map[string]any{
-					"mode": "remote",
-				},
-			},
-			expected: []string{constants.GitHubCopilotMCPDomain},
-		},
-		{
-			name: "github MCP in local mode (no domain extraction)",
-			tools: map[string]any{
-				"github": map[string]any{
-					"mode": "local",
-				},
-			},
-			expected: []string{},
-		},
-		{
-			name:     "no tools",
-			tools:    map[string]any{},
-			expected: []string{},
-		},
-		{
-			name:     "nil tools",
-			tools:    nil,
-			expected: []string{},
-		},
-		{
-			name: "stdio MCP server (should not extract)",
-			tools: map[string]any{
-				"custom": map[string]any{
-					"type":    "stdio",
-					"command": "node server.js",
-				},
-			},
-			expected: []string{},
-		},
-	}
-
-	for _, tt := range tests {
+		{"empty network", "{}", `[]`},
+		{"explicit domain", "{allowed: [mcp.example.com]}", `["mcp.example.com"]`},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			result := extractHTTPMCPDomains(tt.tools)
+			path := filepath.Join(testutil.TempDir(t, "http-mcp-allowlist"), "workflow.md")
+			require.NoError(t, os.WriteFile(path, []byte(strings.Replace(workflow, "NETWORK", tt.network, 1)), 0644))
+			require.NoError(t, NewCompiler().CompileWorkflow(path))
 
-			// Sort both slices for comparison
-			sort.Strings(result)
-			sort.Strings(tt.expected)
+			compiled, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
+			require.NoError(t, err)
+			lock := strings.ReplaceAll(string(compiled), `\"`, `"`)
+			gateway, agent, ok := strings.Cut(lock, "- name: Execute GitHub Copilot CLI")
+			require.True(t, ok, "expected the agent execution step")
+			_, gateway, ok = strings.Cut(gateway, "- name: Start MCP Gateway")
+			require.True(t, ok, "expected the MCP gateway setup step")
+			assert.Contains(t, gateway, "https://mcp.example.com/mcp")
+			match := regexp.MustCompile(`"allowDomains":(\[[^]]*\])`).FindStringSubmatch(agent)
+			require.Len(t, match, 2, "expected the agent AWF allowlist")
+			assert.Equal(t, tt.allowDomains, match[1])
+		})
+	}
+}
 
-			assert.Equal(t, tt.expected, result, "Extracted domains should match expected")
+func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		tool   map[string]any
+		domain string
+	}{
+		{"HTTP", map[string]any{"type": "http", "url": "https://mcp.example.com:8443/mcp"}, "mcp.example.com"},
+		{"implicit HTTP", map[string]any{"url": "https://mcp.example.com/mcp"}, "mcp.example.com"},
+		{"remote GitHub", map[string]any{"type": "remote"}, constants.GitHubCopilotMCPDomain},
+		{"legacy remote GitHub", map[string]any{"mode": "remote"}, constants.GitHubCopilotMCPDomain},
+		{"stdio", map[string]any{"type": "stdio", "url": "https://mcp.example.com/mcp"}, ""},
+		{"empty URL", map[string]any{"type": "http", "url": ""}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			data := &WorkflowData{
+				EngineConfig:       &EngineConfig{ID: "copilot"},
+				NetworkPermissions: &NetworkPermissions{ExplicitlyDefined: true},
+				Tools:              map[string]any{"github": tt.tool},
+			}
+			for range 2 {
+				domains, err := compiler.computeAllowedDomainsForSanitization(data)
+				require.NoError(t, err)
+				assert.Equal(t, tt.domain, domains)
+				assert.Empty(t, data.CachedAllowedDomainsStr)
+				firewall, err := compiler.computeAllowedDomainsForFirewall(data)
+				require.NoError(t, err)
+				assert.Empty(t, firewall, "sanitization must not widen agent egress")
+			}
 		})
 	}
 }
@@ -170,7 +146,6 @@ func TestExtractDomainFromURL(t *testing.T) {
 	}
 }
 
-// TestGetCodexAllowedDomainsWithTools tests that HTTP MCP domains are included in Codex allowed domains
 func TestGetCodexAllowedDomainsWithTools(t *testing.T) {
 	network := &NetworkPermissions{
 		Allowed: []string{"codex", "github"},
@@ -185,13 +160,11 @@ func TestGetCodexAllowedDomainsWithTools(t *testing.T) {
 
 	result := GetAllowedDomainsForEngine(constants.CodexEngine, network, tools, nil)
 
-	// Should include explicitly requested Codex transport set, GitHub ecosystem, and Tavily domain
-	require.Contains(t, result, "mcp.tavily.com", "Should include HTTP MCP domain")
+	require.NotContains(t, result, "mcp.tavily.com", "Gateway HTTP MCP servers do not need agent egress")
 	require.NotContains(t, result, "api.openai.com", "Codex transport set must not grant direct model API egress")
 	require.Contains(t, result, "github.githubassets.com", "Should include GitHub ecosystem")
 }
 
-// TestGetCopilotAllowedDomainsWithTools tests that HTTP MCP domains are included in Copilot allowed domains
 func TestGetCopilotAllowedDomainsWithTools(t *testing.T) {
 	network := &NetworkPermissions{
 		Allowed: []string{"copilot", "python"},
@@ -201,17 +174,19 @@ func TestGetCopilotAllowedDomainsWithTools(t *testing.T) {
 		"custom": map[string]any{
 			"url": "https://api.custom.com/mcp",
 		},
+		"github": map[string]any{
+			"mode": "remote",
+		},
 	}
 
 	result := GetAllowedDomainsForEngine(constants.CopilotEngine, network, tools, nil)
 
-	// Should include explicitly requested Copilot transport set, Python ecosystem, and custom HTTP MCP domain
-	require.Contains(t, result, "api.custom.com", "Should include HTTP MCP domain")
+	require.NotContains(t, result, "api.custom.com", "Gateway HTTP MCP servers do not need agent egress")
+	require.NotContains(t, result, constants.GitHubCopilotMCPDomain, "Remote GitHub MCP also uses the gateway")
 	require.NotContains(t, result, "api.githubcopilot.com", "Copilot transport set must not grant direct model API egress")
 	require.Contains(t, result, "pypi.org", "Should include Python ecosystem")
 }
 
-// TestGetClaudeAllowedDomainsWithTools tests that HTTP MCP domains are included in Claude allowed domains
 func TestGetClaudeAllowedDomainsWithTools(t *testing.T) {
 	network := &NetworkPermissions{
 		Allowed: []string{"claude", "node"},
@@ -226,8 +201,7 @@ func TestGetClaudeAllowedDomainsWithTools(t *testing.T) {
 
 	result := GetAllowedDomainsForEngine(constants.ClaudeEngine, network, tools, nil)
 
-	// Should include explicitly requested Claude domain set, Node ecosystem, and example HTTP MCP domain
-	require.Contains(t, result, "mcp.example.org", "Should include HTTP MCP domain")
+	require.NotContains(t, result, "mcp.example.org", "Gateway HTTP MCP servers do not need agent egress")
 	require.NotContains(t, result, "api.anthropic.com", "Static Claude domain set should exclude Anthropic's API")
 	require.Contains(t, result, "registry.npmjs.org", "Should include Node ecosystem")
 }

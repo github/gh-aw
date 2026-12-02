@@ -5,6 +5,7 @@
 ; - workflow_dispatch aw_context parsing and repository scoping
 ; - assertTrustedCheckoutRuntime fork and actor trust checks
 ; - allow-listed same-repository App comment and review authorization
+; - centralized command bot authorization bound to the source author and PR
 ; - immutable head fetch from origin for workflow_dispatch PR replay
 ; Revision identity and freshness are covered by runtime tests, not this
 ; authorization model; checkout_executes overapproximates those later gates.
@@ -52,13 +53,21 @@
 (declare-const repository_fork RepoFork)
 (declare-const actor_present Bool)
 (declare-const actor_is_centralized_router Bool)
+(declare-const context_actor_is_centralized_router Bool)
 (declare-const sender_type_bot Bool)
 (declare-const sender_matches_actor Bool)
 (declare-const pr_action_proves_branch_access Bool)
 (declare-const verified_same_repository_pr Bool)
 (declare-const centralized_marker_present Bool)
+(declare-const centralized_command_present Bool)
 (declare-const propagated_actor_present Bool)
 (declare-const propagated_actor_is_router Bool)
+(declare-const routed_event Event)
+(declare-const routed_comment_id_canonical Bool)
+(declare-const runtime_repository_id_valid Bool)
+(declare-const routed_author_is_bot Bool)
+(declare-const routed_author_matches_actor Bool)
+(declare-const routed_parent_matches_pr Bool)
 (declare-const actor_permission_verifiable Bool)
 (declare-const effective_actor_permission Permission)
 (declare-const pull_request_same_repo Bool)
@@ -99,11 +108,24 @@
        actor_present
        actor_is_centralized_router
        sender_type_bot
-       centralized_marker_present
+       (or centralized_marker_present centralized_command_present)
        propagated_actor_present
        (not propagated_actor_is_router)
-       actor_permission_verifiable
-       trusted_permission))
+       (or (and actor_permission_verifiable trusted_permission)
+           (and context_actor_is_centralized_router
+                sender_matches_actor
+                centralized_command_present
+                (or (= routed_event issue_comment)
+                    (= routed_event pull_request_review_comment)
+                    (= routed_event pull_request_review))
+                routed_comment_id_canonical
+                allowlisted_bot
+                runtime_repository_id_valid
+                api_pr_details_available
+                verified_same_repository_pr
+                routed_author_is_bot
+                routed_author_matches_actor
+                routed_parent_matches_pr))))
 
 (define-fun direct_actor_trusted () Bool
   (and actor_present
@@ -171,6 +193,15 @@
                               (and (= event pull_request_review) review_author_matches_sender))
                           sender_type_bot allowlisted_bot comment_actor_canonical_match))
                   verified_same_repository_pr)))
+(assert (not (and (= event workflow_dispatch)
+                  actor_present actor_is_centralized_router context_actor_is_centralized_router
+                  sender_type_bot sender_matches_actor
+                  centralized_command_present propagated_actor_present (not propagated_actor_is_router)
+                  (or (= routed_event issue_comment) (= routed_event pull_request_review_comment)
+                     (= routed_event pull_request_review))
+                  routed_comment_id_canonical allowlisted_bot runtime_repository_id_valid
+                  api_pr_details_available verified_same_repository_pr routed_author_is_bot
+                  routed_author_matches_actor routed_parent_matches_pr)))
 (echo "checkout_requires_write_or_same_repo_bot_pr")
 (check-sat)
 (pop)
@@ -237,6 +268,155 @@
 (check-sat)
 (pop)
 
+; EXPECT: centralized_command_bot_requires_verified_source unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (not (and context_actor_is_centralized_router sender_matches_actor centralized_command_present
+                  (or (= routed_event issue_comment) (= routed_event pull_request_review_comment)
+                      (= routed_event pull_request_review))
+                  routed_comment_id_canonical allowlisted_bot runtime_repository_id_valid
+                  api_pr_details_available verified_same_repository_pr routed_author_is_bot
+                  routed_author_matches_actor routed_parent_matches_pr)))
+(echo "centralized_command_bot_requires_verified_source")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_issue_comment_wrong_author_rejected unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (= routed_event issue_comment))
+(assert (not routed_author_matches_actor))
+(echo "centralized_issue_comment_wrong_author_rejected")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_review_comment_wrong_author_rejected unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (= routed_event pull_request_review_comment))
+(assert (not routed_author_matches_actor))
+(echo "centralized_review_comment_wrong_author_rejected")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_review_wrong_author_rejected unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (= routed_event pull_request_review))
+(assert (not routed_author_matches_actor))
+(echo "centralized_review_wrong_author_rejected")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_issue_comment_wrong_pr_rejected unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (= routed_event issue_comment))
+(assert (not routed_parent_matches_pr))
+(echo "centralized_issue_comment_wrong_pr_rejected")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_review_comment_wrong_pr_rejected unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (= routed_event pull_request_review_comment))
+(assert (not routed_parent_matches_pr))
+(echo "centralized_review_comment_wrong_pr_rejected")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_review_wrong_pr_rejected unsat
+(push)
+(assert checkout_executes)
+(assert (= event workflow_dispatch))
+(assert actor_is_centralized_router)
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (= routed_event pull_request_review))
+(assert (not routed_parent_matches_pr))
+(echo "centralized_review_wrong_pr_rejected")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_issue_comment_bot_can_checkout sat
+(push)
+(assert (= event workflow_dispatch))
+(assert (= routed_event issue_comment))
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (and actor_present actor_is_centralized_router context_actor_is_centralized_router
+             sender_type_bot sender_matches_actor))
+(assert (and centralized_command_present propagated_actor_present (not propagated_actor_is_router)))
+(assert (and routed_comment_id_canonical allowlisted_bot runtime_repository_id_valid))
+(assert (and api_pr_details_available verified_same_repository_pr routed_author_is_bot))
+(assert (and routed_author_matches_actor routed_parent_matches_pr))
+(assert checkout_executes)
+(echo "centralized_issue_comment_bot_can_checkout")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_review_comment_bot_can_checkout sat
+(push)
+(assert (= event workflow_dispatch))
+(assert (= routed_event pull_request_review_comment))
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (and actor_present actor_is_centralized_router context_actor_is_centralized_router
+             sender_type_bot sender_matches_actor))
+(assert (and centralized_command_present propagated_actor_present (not propagated_actor_is_router)))
+(assert (and routed_comment_id_canonical allowlisted_bot runtime_repository_id_valid))
+(assert (and api_pr_details_available verified_same_repository_pr routed_author_is_bot))
+(assert (and routed_author_matches_actor routed_parent_matches_pr))
+(assert checkout_executes)
+(echo "centralized_review_comment_bot_can_checkout")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_review_bot_can_checkout sat
+(push)
+(assert (= event workflow_dispatch))
+(assert (= routed_event pull_request_review))
+(assert (not (and actor_permission_verifiable trusted_permission)))
+(assert (and actor_present actor_is_centralized_router context_actor_is_centralized_router
+             sender_type_bot sender_matches_actor))
+(assert (and centralized_command_present propagated_actor_present (not propagated_actor_is_router)))
+(assert (and routed_comment_id_canonical allowlisted_bot runtime_repository_id_valid))
+(assert (and api_pr_details_available verified_same_repository_pr routed_author_is_bot))
+(assert (and routed_author_matches_actor routed_parent_matches_pr))
+(assert checkout_executes)
+(echo "centralized_review_bot_can_checkout")
+(check-sat)
+(pop)
+
+; EXPECT: centralized_trusted_actor_does_not_require_bot_source sat
+(push)
+(assert (= event workflow_dispatch))
+(assert (and actor_present actor_is_centralized_router sender_type_bot))
+(assert (and centralized_marker_present propagated_actor_present (not propagated_actor_is_router)))
+(assert (and actor_permission_verifiable (= effective_actor_permission perm_write)))
+(assert (not routed_author_matches_actor))
+(assert (not routed_parent_matches_pr))
+(assert checkout_executes)
+(echo "centralized_trusted_actor_does_not_require_bot_source")
+(check-sat)
+(pop)
+
 ; EXPECT: centralized_dispatch_requires_platform_bot_identity unsat
 (push)
 (assert checkout_executes)
@@ -253,6 +433,7 @@
 (assert (= event workflow_dispatch))
 (assert actor_is_centralized_router)
 (assert (not centralized_marker_present))
+(assert (not centralized_command_present))
 (echo "centralized_dispatch_requires_command_or_label_marker")
 (check-sat)
 (pop)

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../src/lib/cracktro/slides.js";
+import { readVoiceFingerprint } from "../src/lib/cracktro/voiceFingerprint.js";
 
 // The ordered slide list lives in .github/skills/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
@@ -771,8 +771,11 @@ test("keeps the recorded voice track in sync with slides.md and voice.json", () 
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
   // stale entries mean captions or voice.json changed: node .github/skills/cracktro-voice/voice.mjs build
-  const config = JSON.parse(readFileSync(new URL("../../.github/skills/cracktro-voice/voice.json", import.meta.url), "utf8"));
-  expect(voice.config).toBe(createHash("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 12));
+  // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
+  const { refs, fingerprint } = readVoiceFingerprint();
+  const missing = Object.values(refs).filter(ref => ref.sha === "missing").map(ref => ref.file);
+  expect(missing, "persona reference clips missing: node .github/skills/cracktro-voice/voice.mjs voices").toEqual([]);
+  expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
   expect(files).toEqual(["index.js", ...SLIDES.map(slide => `${slide.id}.webm`)].sort());
@@ -1238,9 +1241,15 @@ test.describe("slides.md metadata", () => {
 
     const real = injectSlideMetadata(SOURCE_HTML, SLIDES, PAGE_URL);
     expect(injectSlideMetadata(real, SLIDES, PAGE_URL)).toBe(real);
+    // The agent guide comment inlines every slide anchor, in order, between its markers.
+    const index = /@slide-index-begin\n([\s\S]*?)^[ \t]*@slide-index-end/m;
+    expect(index.exec(SOURCE_HTML)?.[1]).toBe("");
+    const lines = index.exec(real)![1].trimEnd().split("\n");
+    expect(lines.map(line => /#([a-z0-9-]+)\s/.exec(line)?.[1])).toEqual(SLIDES.map(slide => slide.id));
+    const indexed = real.replace(index.exec(real)![1], "");
     const [start, end] = [SOURCE_HTML.indexOf('<script type="application/ld+json">'), SOURCE_HTML.indexOf("</script>")];
-    expect(real.slice(0, start)).toBe(SOURCE_HTML.slice(0, start));
-    expect(real.slice(real.length - (SOURCE_HTML.length - end))).toBe(SOURCE_HTML.slice(end));
+    expect(indexed.slice(0, start)).toBe(SOURCE_HTML.slice(0, start));
+    expect(indexed.slice(indexed.length - (SOURCE_HTML.length - end))).toBe(SOURCE_HTML.slice(end));
     const { hasPart, ...rest } = jsonLd(real)[0];
     expect(rest).toEqual(jsonLd(SOURCE_HTML)[0]);
     expect(hasPart).toHaveLength(SLIDES.length);
@@ -1251,6 +1260,7 @@ test.describe("slides.md metadata", () => {
     expect(() => injectSlideMetadata("<head></head>", SLIDES, PAGE_URL)).toThrow(/found 0/);
     const block = SOURCE_HTML.slice(start, end + "</script>".length);
     expect(() => injectSlideMetadata(SOURCE_HTML.replace(block, block + block), SLIDES, PAGE_URL)).toThrow(/found 2/);
+    expect(() => injectSlideMetadata(SOURCE_HTML.replace(/^.*@slide-index-begin.*\n/m, ""), SLIDES, PAGE_URL)).toThrow(/@slide-index-begin.*found 0/);
   });
 });
 

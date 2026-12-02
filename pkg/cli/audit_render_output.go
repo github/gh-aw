@@ -28,6 +28,8 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 	if err != nil {
 		return err
 	}
+	// Companion inventories may have been added after this report was cached.
+	auditData.DownloadedFiles = extractDownloadedFiles(runOutputDir)
 	if auditData.Ledger == nil {
 		auditData.Ledger = processedRun.Ledger
 	}

@@ -24,6 +24,8 @@ Network permissions follow least privilege:
 - **Selective** (`network: { allowed: [...] }`) allows only listed domains or ecosystems.
 - **No access** (`network: {}`) blocks all network access.
 
+The MCP gateway connects to HTTP MCP servers outside the agent firewall, so configuring an HTTP MCP server does not add its domain to the agent allowlist. If the agent needs to contact that server directly, add its domain to `network.allowed`.
+
 Listed domains automatically match subdomains. Wildcards such as `*.example.com` are also supported; see [Wildcard Domain Patterns](#wildcard-domain-patterns).
 
 ```yaml wrap

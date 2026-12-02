@@ -98,6 +98,40 @@ describe("safe-output application outcomes", () => {
     expect(projectSafeOutputData({ execution_trace }).execution_trace).toBe(execution_trace);
   });
 
+  it("projects commit revision fields only when explicitly enabled for a result", () => {
+    const commitSha = "a".repeat(40);
+    const headSha = "b".repeat(40);
+    expect(projectSafeOutputData({ commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" }, true)).toEqual({
+      commitSha,
+      headSha,
+      revisionStatus: "confirmed",
+    });
+    expect(projectSafeOutputData({ commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" })).toEqual({});
+    expect(projectSafeOutputData({ commit_sha: commitSha }, true)).toEqual({});
+    expect(projectSafeOutputData({ commit_sha: commitSha, revision_status: "unavailable" }, true)).toEqual({
+      commitSha,
+      revisionStatus: "unavailable",
+    });
+    expect(projectSafeOutputData({ commit_sha: commitSha, commit_sha_unconfirmed: true, revision_status: "unavailable" }, true)).toEqual({ revisionStatus: "unavailable" });
+    expect(projectSafeOutputData({ commit_sha: commitSha, commit_sha_unconfirmed: true, head_sha: headSha, revision_status: "confirmed" }, true)).toEqual({
+      headSha,
+      revisionStatus: "confirmed",
+    });
+    expect(projectSafeOutputData({ head_sha: "not-a-full-sha", revision_status: "confirmed" }, true)).toEqual({
+      revisionStatus: "unavailable",
+    });
+  });
+
+  it("projects a validated head repository only for result attribution", () => {
+    const source = { repo: "product/app", head_repo: "automation/app-fork", revision_status: "unavailable" };
+    expect(projectSafeOutputData(source, true)).toEqual({ repo: "product/app", headRepo: "automation/app-fork", revisionStatus: "unavailable" });
+    expect(projectSafeOutputData(source)).toEqual({ repo: "product/app" });
+    expect(projectSafeOutputData({ headRepo: "automation/app-fork", revisionStatus: "unavailable" }, true)).toEqual({ headRepo: "automation/app-fork", revisionStatus: "unavailable" });
+    for (const head_repo of ["product", "product/app/extra", "product/app\n", "a".repeat(201) + "/repo", { owner: "product", repo: "app" }]) {
+      expect(projectSafeOutputData({ head_repo, revision_status: "unavailable" }, true)).toEqual({ revisionStatus: "unavailable" });
+    }
+  });
+
   it("persists isolated handler traces through processing and unified-session collection, including failures", async () => {
     const root = fs.mkdtempSync("/tmp/safe-output-traces-");
     vi.stubGlobal("core", { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), error: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn() });

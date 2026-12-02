@@ -956,6 +956,12 @@ describe("essential unified session payloads", () => {
       { jobResult: "success", conclusion: "warning", reason: "threat_detected", secretLeak: false, promptInjection: false, maliciousPatch: true },
     ],
     ["safe_output.request", { type: "create_issue", repo: "example/repo", body: "omit", title: "omit" }, { type: "create_issue", repo: "example/repo" }],
+    [
+      "safe_output.result",
+      { type: "push_to_pull_request_branch", repo: "product/app", head_repo: "automation/app-fork", commit_sha: "a".repeat(40), head_sha: "b".repeat(40), revision_status: "confirmed", metadata: { secret: "omit" } },
+      { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "automation/app-fork", commitSha: "a".repeat(40), headSha: "b".repeat(40), revisionStatus: "confirmed" },
+    ],
+    ["safe_output.request", { type: "push_to_pull_request_branch", head_repo: "automation/app-fork", commit_sha: "a".repeat(40), head_sha: "b".repeat(40), revision_status: "confirmed" }, { type: "push_to_pull_request_branch" }],
     ["safe_output.result", { type: "create_issue", number: 0, identifier: null, body: "omit" }, { type: "create_issue", number: 0, identifier: null }],
     ["eval.result", { id: "quality", answer: false, question: "omit", model: "fixture" }, { id: "quality", answer: false, model: "fixture" }],
     ["experiment.assignment", { experiment: "B" }, { assignments: { experiment: "B" } }],
@@ -1023,6 +1029,38 @@ describe("essential unified session payloads", () => {
     const metadata = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { engine: "claude", model: "requested", event_name: "schedule", cli_version: "1.0", mcpg_version: "2.0" } });
     expect(metadata.data).toEqual({ engineId: "claude", cliVersion: "1.0", mcpgVersion: "2.0", model: "requested", requestedModel: "requested", triggerType: "schedule" });
     expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
+  });
+
+  it.each(["a".repeat(40), "b".repeat(64)])("retains executing workflow provenance and allowlisted environment (%s)", workflowSha => {
+    const workflowRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
+    const metadata = normalizeUnifiedSessionEvent({
+      type: "workflow.info",
+      data: {
+        workflow_ref: workflowRef,
+        workflow_sha: workflowSha,
+        sha: "c".repeat(40),
+        caller_workflow_ref: "org/caller/.github/workflows/main.yml@refs/heads/main",
+        execution_environment: { os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1", RUNNER_NAME: "private-name", token: "private-token" },
+      },
+    });
+    expect(metadata.data).toEqual({
+      workflowRef,
+      workflowSha,
+      sha: "c".repeat(40),
+      callerWorkflowRef: "org/caller/.github/workflows/main.yml@refs/heads/main",
+      executionEnvironment: { os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1" },
+    });
+    expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
+    const validate = createSessionValidator("unified").event;
+    expect(validate({ ...metadata, provenance: { component: "workflow", phase: "activation", path: "aw_info.json", index: 0 } }), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it.each([undefined, "", "a".repeat(39), "A".repeat(40), "a".repeat(40) + "\n", "unresolved", {}, null])("omits malformed or absent workflow SHA %s", workflowSha => {
+    expect(normalizeUnifiedSessionEvent({ type: "workflow.info", data: { workflow_sha: workflowSha, sha: "b".repeat(40) } }).data).toEqual({ sha: "b".repeat(40) });
+  });
+
+  it.each([undefined, null, [], "Linux", {}, { os: null, architecture: 64, imageOS: "", imageVersion: { secret: "private" }, token: "private" }])("leaves missing or invalid execution environment unknown (%j)", executionEnvironment => {
+    expect(normalizeUnifiedSessionEvent({ type: "workflow.info", data: { executionEnvironment } }).data).toEqual({});
   });
 
   it("preserves caller context alongside recorded episode lineage and round trips canonical fields", () => {
@@ -1425,6 +1463,12 @@ describe("essential unified session payloads", () => {
     expect(output).toContain("ERR_SAFE_OUTPUT");
     expect(output).toContain("ERR_TARGET");
     expect(output).toContain("type=add_comment");
+  });
+
+  it("omits result-only repository and revision evidence from every nested safe-output error", () => {
+    const failure = { type: "push_to_pull_request_branch", head_repo: "automation/app-fork", head_sha: "a".repeat(40), revision_status: "confirmed" };
+    const result = normalizeUnifiedSessionEvent({ type: "safe_output.error", data: { failures: [failure, failure] } });
+    expect(result.data).toEqual({ errors: [{ type: "push_to_pull_request_branch" }, { type: "push_to_pull_request_branch" }] });
   });
 });
 
