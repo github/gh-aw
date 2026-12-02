@@ -23,6 +23,9 @@ declare namespace CracktroDeck {
     band?: number;
     step?: number;
     red?: boolean;
+    /** Runtime-owned drawing layer and its shapes (ZoomIt-style ink), created on first use. */
+    inkEl?: SVGSVGElement;
+    ink?: SVGElement[];
   }
 
   interface Theme {
