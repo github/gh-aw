@@ -58,7 +58,7 @@ safe-outputs:
     allowed-files:
       - go.mod
       - go.sum
-      - docs/go-dependency-advisories.md
+      - specs/go-dependency-advisories.md
     max-patch-files: 3
   noop:
     report-as-issue: false
@@ -107,16 +107,24 @@ fork is vulnerability-free.
    covered by an open PR. If every finding is covered, call `noop` with links
    to the covering PRs and disclose any cross-path replacement uncertainty.
 2. For each uncovered finding, identify a compatible fixed version in the
-   advisory and investigate its dependency chain. Do not change the Go
-   toolchain or cross a module's major version. Only select versions that were
-   publicly available at least 72 hours before this run. Record the evidence
-   and UTC cutoff; a Go proxy version `Time` can be a commit timestamp, not
-   proof of when a tag became public. If publication age cannot be established,
-   do not upgrade that version.
-3. If there are eligible fixes, use `go get` and `go mod tidy`, then re-run
+   advisory and investigate its dependency chain with `go mod graph`. For a
+   transitive finding, upgrade the smallest set of parent dependencies that
+   brings in a compatible fixed version; do not directly pin the vulnerable
+   transitive module with `go get` or add it as a root requirement. If the
+   affected module is itself a direct dependency of the root module, update
+   that requirement. If no suitable parent release exists, treat the finding
+   as report-only. Do not change the Go toolchain or cross a module's major
+   version. Only select versions that were publicly available at least 72 hours
+   before this run. Record the evidence and UTC cutoff; a Go proxy version
+   `Time` can be a commit timestamp, not proof of when a tag became public. If
+   publication age cannot be established, do not upgrade that version.
+3. If there are eligible fixes, use `go get <parent>@<version>` for parent
+   upgrades or `go get <module>@<version>` when the affected module is a direct
+   dependency, then run `go mod tidy` and re-run
    `node .github/scripts/go-osv-scan.cjs /tmp/gh-aw/agent/go-osv-after.json`
    and compare the `dependencies` arrays in the two scan reports by module path
-   and effective replacement identity/version. Before running tests or
+   and effective replacement identity/version. Verify each addressed finding is
+   gone and the selected effective version is fixed. Before running tests or
    preparing a PR, enforce the same 72-hour rule for every dependency version
    selected after the changes that is added or differs from the initial
    version, including upgrades, downgrades, and effective replacement versions,
@@ -129,7 +137,7 @@ fork is vulnerability-free.
    report-only PR. If restoration fails, call `report_incomplete` and stop.
    Skip this step if there are no eligible fixes.
 4. For findings without a verified eligible fix, create or update
-   `docs/go-dependency-advisories.md` with the module and
+   `specs/go-dependency-advisories.md` with the module and
    effective version, OSV IDs and links, reachability evidence or uncertainty,
    available fixes, and the precise blocker. Keep the report stable when the
    findings and status have not changed; remove resolved entries when preparing
