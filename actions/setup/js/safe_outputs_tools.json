@@ -102,7 +102,7 @@
           "minLength": 1,
           "maxLength": 2048,
           "pattern": "^pkg:[a-z0-9.+-]+/[^\\s?#]+(?:\\?[^\\s#]*)?(?:#[^\\s]*)?$",
-          "description": "Package URL (PURL) identifying the exact product, including version when available."
+          "description": "Package URL (PURL) identifying the exact product, including version when available; for example, pkg:npm/example@1.2.3."
         },
         "status": {
           "type": "string",
