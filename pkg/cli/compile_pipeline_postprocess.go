@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -114,7 +115,7 @@ func runPostProcessingForDirectory(
 	if !config.NoEmit && config.usesDefaultWorkflowDir() {
 		absWorkflowDir := getAbsoluteWorkflowDir(workflowsDir, gitRoot)
 		if err := generateMaintenanceWorkflowWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Verbose, config.Strict, config.NoLogo); err != nil {
-			if config.Strict {
+			if config.Strict || errors.Is(err, workflow.ErrWorkQueueDispatchSchedule) {
 				return err
 			}
 		}

@@ -174,15 +174,8 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		return PoolEnv{Concurrency: preferences.Concurrency, PerAccountLimit: preferences.PerAccountLimit, MaxAttempts: preferences.Retry.MaxAttempts}
 	}
 	env := PolicyEnv{Version: PolicyEnvVersion, PendingLimit: settings.PendingLimit, EffectScope: repository, Workers: names, Pools: map[string]PoolEnv{}}
-	defaults := PoolSettings{Concurrency: settings.Concurrency, Retry: settings.Retry}
-	if configured, ok := settings.Pools["default"]; ok {
-		defaults = configured
-	}
-	env.Pools["default"] = pool(defaults)
-	for name, preferences := range settings.Pools {
-		if name != "default" {
-			env.Pools[name] = pool(preferences)
-		}
+	for name, preferences := range settings.ResolvedPools() {
+		env.Pools[name] = pool(preferences)
 	}
 	if settings.Issues != nil {
 		env.Issues = &IssuesEnv{Label: settings.Issues.Label, TitlePrefix: settings.Issues.TitlePrefix, OrphanedAfterDays: settings.Issues.OrphanedAfterDays}

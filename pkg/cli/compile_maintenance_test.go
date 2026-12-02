@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow"
 )
 
 func TestCompileSpecificFiles_GeneratesMaintenanceWorkflow(t *testing.T) {
@@ -579,5 +581,45 @@ Shared workflow component.
 				t.Error("Stale centralized command workflow should be deleted for shared-only workflow directory")
 			}
 		})
+	}
+}
+
+func TestCompileDirectoryWorkQueueScheduleConflictsAreFatal(t *testing.T) {
+	for _, strict := range []bool{false, true} {
+		for name, pools := range map[string]string{
+			"maintenance": `{"default":{"frequency":"37 0 * * *"}}`,
+			"pools":       `{"a":{"frequency":"0 1 * * *"},"b":{"frequency":"0 * * * *"}}`,
+		} {
+			t.Run(name+"/strict="+strconv.FormatBool(strict), func(t *testing.T) {
+				root := t.TempDir()
+				t.Chdir(root)
+				workflowsDir := filepath.Join(root, ".github", "workflows")
+				if err := os.MkdirAll(workflowsDir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				config := `{"work_queue":{"pools":` + pools + `}}`
+				if err := os.WriteFile(filepath.Join(workflowsDir, "aw.json"), []byte(config), 0644); err != nil {
+					t.Fatal(err)
+				}
+				maintenancePath := filepath.Join(workflowsDir, "agentics-maintenance.yml")
+				const stale = "previous maintenance workflow\n"
+				if err := os.WriteFile(maintenancePath, []byte(stale), 0644); err != nil {
+					t.Fatal(err)
+				}
+				data := &workflow.WorkflowData{
+					Name: "worker", WorkflowID: "worker",
+					Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
+					WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":4}`},
+				}
+				err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
+				if !errors.Is(err, workflow.ErrWorkQueueDispatchSchedule) {
+					t.Fatalf("expected fatal dispatcher schedule error, got %v", err)
+				}
+				content, readErr := os.ReadFile(maintenancePath)
+				if readErr != nil || string(content) != stale {
+					t.Fatalf("failed compile changed previous maintenance workflow: %q, %v", content, readErr)
+				}
+			})
+		}
 	}
 }
