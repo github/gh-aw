@@ -13,7 +13,7 @@ permissions:
   pull-requests: read
 model: router/economy
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: codex
   env:
