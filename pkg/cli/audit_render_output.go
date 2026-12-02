@@ -58,6 +58,7 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 	if opts.CISA != nil {
 		cisaOpts := *opts.CISA
 		cisaOpts.HeadSHA = firstNonEmpty(cisaOpts.HeadSHA, processedRun.Run.HeadSha)
+		cisaOpts.Evidence = collectCISARunEvidence(processedRun.Run, runOutputDir)
 		opts.CISA = &cisaOpts
 	}
 	return renderPreparedAuditReport(ctx, auditData, opts)

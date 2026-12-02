@@ -39,28 +39,57 @@ func TestBuildCISAReportStatuses(t *testing.T) {
 			name: "context-only signals do not count as observed",
 			data: AuditData{
 				Jobs:                    []JobData{{Name: "detection", Conclusion: "success"}},
-				FirewallAnalysis:        &FirewallAnalysis{AllowedDomains: []string{"api.github.com"}},
-				RedactedDomainsAnalysis: &RedactedDomainsAnalysis{TotalDomains: 0},
+				FirewallAnalysis:        &FirewallAnalysis{AnalysisBase: AnalysisBase{TotalRequests: 3, BlockedRequests: 3, BlockedDomains: []string{"a.example", "b.example", "c.example"}}},
+				MCPToolUsage:            &MCPToolUsageData{Servers: []MCPServerStats{{MCPServerStatsBase: MCPServerStatsBase{ServerName: "github"}}}},
+				RedactedDomainsAnalysis: &RedactedDomainsAnalysis{TotalDomains: 2},
 				DownloadedFiles:         []FileInfo{{Path: "agent-stdio.log"}},
 			},
 			opts: CISAOptions{HeadSHA: "abc123"},
-			want: map[string]CISAEvidenceStatus{"1b": CISAUnknown, "1d": CISAUnknown, "1e": CISAUnknown, "1f": CISAObserved, "3": CISAUnknown, "4": CISAUnknown},
+			want: map[string]CISAEvidenceStatus{"1a": CISAUnknown, "1b": CISAUnknown, "1d": CISAUnknown, "1e": CISAUnknown, "1f": CISAUnknown, "3": CISAUnknown, "4": CISAUnknown},
 		},
 		{
-			name: "code scanning item is vulnerability evidence",
-			data: AuditData{CreatedItems: []CreatedItemReport{{Type: "create_code_scanning_alert", URL: "https://example.com/alert"}}},
+			name: "failed detection without a verdict is not a scan",
+			data: AuditData{Jobs: []JobData{{Name: "detection", Conclusion: "failure"}}},
+			want: map[string]CISAEvidenceStatus{"1f": CISAUnknown, "4": CISAUnknown},
+		},
+		{
+			name: "detection deferred before scanning is not a scan",
+			data: AuditData{Jobs: []JobData{{Name: "detection", Conclusion: "success"}}},
+			opts: CISAOptions{Evidence: CISARunEvidence{DetectionVerdict: true, DetectionNotStarted: true}},
+			want: map[string]CISAEvidenceStatus{"1f": CISAUnknown},
+		},
+		{
+			name: "completed scan that found threats is observed",
+			data: AuditData{Jobs: []JobData{{Name: "detection", Conclusion: "failure"}}},
+			opts: CISAOptions{Evidence: CISARunEvidence{DetectionVerdict: true, DetectionThreats: []string{"secret leak"}}},
+			want: map[string]CISAEvidenceStatus{"1f": CISAObserved, "4": CISAUnknown},
+		},
+		{
+			name: "code scanning without a confirmed upload is context only",
+			data: AuditData{
+				Jobs:         []JobData{{Name: "upload_code_scanning_sarif", Conclusion: "failure"}},
+				CreatedItems: []CreatedItemReport{{Type: "create_code_scanning_alert"}},
+			},
+			want: map[string]CISAEvidenceStatus{"4": CISAUnknown},
+		},
+		{
+			name: "uploaded code scanning SARIF is vulnerability evidence",
+			data: AuditData{
+				Jobs:         []JobData{{Name: "upload_code_scanning_sarif", Conclusion: "success"}},
+				CreatedItems: []CreatedItemReport{{Type: "create_code_scanning_alert", URL: "https://example.com/alert"}},
+			},
 			want: map[string]CISAEvidenceStatus{"4": CISAObserved},
 		},
 		{
-			name: "full evidence is observed only where it supports the clause",
+			name: "firewall log and gateway tool calls are observed",
 			data: AuditData{
-				Jobs:                    []JobData{{Name: "detection", Conclusion: "success"}},
-				FirewallAnalysis:        &FirewallAnalysis{AnalysisBase: AnalysisBase{TotalRequests: 10, BlockedRequests: 2, AllowedDomains: []string{"api.github.com"}}},
-				RedactedDomainsAnalysis: &RedactedDomainsAnalysis{TotalDomains: 1},
-				DownloadedFiles:         []FileInfo{{Path: "agent-stdio.log"}},
+				MCPToolUsage: &MCPToolUsageData{Servers: []MCPServerStats{{MCPServerStatsBase: MCPServerStatsBase{ServerName: "github", ToolCallCount: 2}}}},
 			},
-			opts: CISAOptions{HeadSHA: "abc123"},
-			want: map[string]CISAEvidenceStatus{"1a": CISAObserved, "1b": CISAObserved, "1c": CISAUnknown, "1d": CISAUnknown, "1e": CISAObserved, "1f": CISAObserved, "2": CISAUnknown, "3": CISAUnknown, "4": CISAUnknown},
+			opts: CISAOptions{HeadSHA: "abc123", Evidence: CISARunEvidence{
+				FirewallLog:      &FirewallAnalysis{AnalysisBase: AnalysisBase{TotalRequests: 10, BlockedRequests: 2, AllowedDomains: []string{"api.github.com"}}},
+				DetectionVerdict: true,
+			}},
+			want: map[string]CISAEvidenceStatus{"1a": CISAObserved, "1b": CISAObserved, "1c": CISAUnknown, "1d": CISAUnknown, "1e": CISAUnknown, "1f": CISAObserved, "2": CISAUnknown, "3": CISAUnknown, "4": CISAUnknown},
 		},
 	}
 	for _, tt := range tests {
@@ -71,6 +100,16 @@ func TestBuildCISAReportStatuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildCISAReportWorkflowReferences(t *testing.T) {
+	data := AuditData{Overview: OverviewData{AwContext: &AwContext{WorkflowID: "owner/repo/.github/workflows/parent.lock.yml@refs/heads/main"}}}
+	report := buildCISAReport(data, CISAOptions{Evidence: CISARunEvidence{WorkflowPath: ".github/workflows/worker.lock.yml"}})
+	assert.Equal(t, ".github/workflows/worker.lock.yml", report.WorkflowRef, "workflow file should come from the audited run")
+	assert.Equal(t, "owner/repo/.github/workflows/parent.lock.yml@refs/heads/main", report.CallerRef, "aw context should be labelled as the caller")
+	md := renderCISAMarkdown(report)
+	assert.Contains(t, md, "| Workflow file |")
+	assert.Contains(t, md, "| Caller workflow reference |")
 }
 
 func TestBuildCISAReportDefaults(t *testing.T) {

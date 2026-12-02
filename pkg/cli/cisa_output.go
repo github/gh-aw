@@ -45,3 +45,23 @@ func renderCISAReport(data AuditData, runOutputDir string, opts CISAOptions) err
 	fmt.Fprint(os.Stdout, markdown)
 	return nil
 }
+
+// collectCISARunEvidence reads source-specific evidence from the run directory.
+func collectCISARunEvidence(run WorkflowRun, runOutputDir string) CISARunEvidence {
+	ev := CISARunEvidence{WorkflowPath: run.WorkflowPath}
+	runDir := firstNonEmpty(run.LogsPath, runOutputDir)
+	if runDir == "" {
+		return ev
+	}
+	if fw, err := analyzeFirewallLogs(runDir, false); err == nil && fw != nil && fw.TotalRequests > 0 {
+		ev.FirewallLog = fw
+	}
+	detection := readThreatDetectionEvidence(runDir)
+	ev.DetectionVerdict = detection.HasVerdict
+	if detection.HasVerdict {
+		ev.DetectionThreats = detection.Verdict.threatKinds()
+	}
+	run.LogsPath = runDir
+	ev.DetectionNotStarted = threatDetectionExecutionNotStarted(run)
+	return ev
+}

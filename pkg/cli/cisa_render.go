@@ -66,7 +66,10 @@ func renderCISAMarkdown(r CISAReport) string {
 	w("## Run provenance\n\n")
 	w("| Field | Value |\n|---|---|\n")
 	w("| Workflow | %s |\n", cisaCell(r.Workflow))
-	w("| Workflow reference | %s |\n", cisaCell(r.WorkflowRef))
+	w("| Workflow file | %s |\n", cisaCell(r.WorkflowRef))
+	if r.CallerRef != "" {
+		w("| Caller workflow reference | %s |\n", cisaCell(r.CallerRef))
+	}
 	w("| Event | %s |\n", cisaCell(r.Event))
 	w("| Branch | %s |\n", cisaCell(r.Branch))
 	w("| Head SHA | %s |\n", cisaCell(r.HeadSHA))

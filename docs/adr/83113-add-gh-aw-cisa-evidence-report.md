@@ -44,11 +44,11 @@ Add a `--cisa` flag to `gh aw audit <run-id-or-url>` rather than a separate top-
 - Reuses the single-run audit pipeline, so artifact download and caching are shared with `gh aw audit`.
 - Default `audit` output is unchanged because `--cisa` is opt-in.
 - Evidence-only wording and the `unknown` status reduce the risk that run data is read as a completed attestation.
-- Each observed clause cites the firewall, MCP, detection-job, redaction, or code scanning data it used. Signals that do not evidence a practice (allowlists, head SHA, downloaded artifacts, output threat detection for clause 4) are listed as context and leave the clause `unknown`.
+- Each observed clause cites the firewall, MCP, detection-job, redaction, or code scanning data it used. Evidence must come from its own source: firewall counts from the firewall access log (not agent-log hints), threat detection only when a scan verdict exists, and code scanning only after a successful SARIF upload. Signals that do not evidence a practice (observed destinations, URL sanitization, head SHA, downloaded artifacts, output threat detection for clause 4) are listed as context and leave the clause `unknown`.
 
 **Negative**
 
-- Clauses 1c, 1d, 2, and 3 are always `unknown`. Clause 4(b), 4(c), and incident response also need evidence from outside the run.
+- Clauses 1c, 1d, 1e, 2, and 3 are always `unknown`. Clause 4(b), 4(c), and incident response also need evidence from outside the run.
 - The clause-to-evidence mapping is a judgment call. The PR says it needs compliance review, and that review has not been recorded.
 - Only Markdown output is provided. There is no JSON form of the report.
 - `CISAOptions` adds a field to shared audit configuration, which other audit modes must ignore.

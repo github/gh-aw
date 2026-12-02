@@ -45,14 +45,14 @@ Each clause has one status, scoped to the audited run:
 
 | Clause | Run evidence used |
 |--------|-------------------|
-| 1a Separated build environments | `observed` from firewall request counts or network policy |
-| 1b Logged and audited trust relationships | `observed` from MCP gateway or firewall access logs; downloaded artifacts are context only |
+| 1a Separated build environments | `observed` from firewall access log request counts or network policy; agent-log blocked-domain hints are context only |
+| 1b Logged and audited trust relationships | `observed` from MCP gateway tool calls or firewall access logs; discovery-only MCP traffic and downloaded artifacts do not count |
 | 1c Multi-factor authentication | Always `unknown`; organization identity settings |
-| 1d Minimized risky products | Always `unknown`; allowed network domains and MCP servers are context only |
-| 1e Protected sensitive data | `observed` only when output sanitization redacted at least one domain (sanitization, not encryption) |
-| 1f Defensive monitoring | Threat detection job and blocked firewall requests |
+| 1d Minimized risky products | Always `unknown`; observed destinations and MCP servers are context only |
+| 1e Protected sensitive data | Always `unknown`; URL sanitization of agent output is context only, not encryption |
+| 1f Defensive monitoring | `observed` when threat detection produced a scan verdict (including one that found threats) or the firewall access log shows blocked requests; a detection job that failed, was cancelled, or deferred before scanning does not count |
 | 2 Trusted source supply chain | Always `unknown`; use Dependabot, dependency review, or an SBOM |
-| 3 Provenance | Always `unknown`; head SHA, run URL, and workflow reference are context only |
-| 4 Vulnerability checks | `observed` only from published code scanning alerts; threat detection is context only |
+| 3 Provenance | Always `unknown`; head SHA, run URL, audited workflow file, and caller workflow reference are context only |
+| 4 Vulnerability checks | `observed` only when a code scanning safe output was uploaded by a successful `upload_code_scanning_sarif` job; threat detection is context only |
 
 Context lines identify run signals that relate to a clause but do not evidence the practice. Clauses 1c and 2, clause 4(b) remediation policy, 4(c) vulnerability disclosure, and incident response all require organizational evidence that is outside the run.
