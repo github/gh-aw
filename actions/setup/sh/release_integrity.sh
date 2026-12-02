@@ -151,6 +151,7 @@ github/gh-aw-firewall v0.29.18 checksums.txt bd7b3b0ed6d7a29d5711e1b7ce066e229c2
 github/gh-aw-firewall v0.29.20 checksums.txt 344d3c3dda4c1ee5cbd2ce9090ad2e5fc3482770494efd07f32565f8bb218cfd
 github/gh-aw-firewall v0.29.21 checksums.txt 322c4b494c42174384f2879ab536c62e1291500396b0f16e3400105e4b4c770d
 github/gh-aw-firewall v0.29.22 checksums.txt f372effed5c4b3c3dbe3f60250804d89773d21f24fd21963724f19253d74f197
+github/copilot-cli v1.0.115 SHA256SUMS.txt ed34c70ab8194027aae48a728f80952fc10889bf4d81f21313b359acc8a8d034
 PINS
     ) || {
       local config_field="engine"

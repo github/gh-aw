@@ -46,8 +46,10 @@ grep -qx 'const DefaultCopilotChecksumsSHA256 = "26cd3e4b32cde498e4961fb4d48e7b8
 cp "$target" "$work/before"
 bash "$updater" v1.0.103
 cmp "$target" "$work/before"
+cp "$work/baseline" "$target"
 bash "$work/scripts/sync-compat.sh" --check
-sed -i 's/^const DefaultCopilotVersion Version = "1.0.103"/const DefaultCopilotVersion Version = "1.0.98"/' "$target"
+sed 's/^const DefaultCopilotVersion Version = "1.0.115"/const DefaultCopilotVersion Version = "1.0.98"/' "$target" > "$work/updated"
+mv "$work/updated" "$target"
 cp "$work/.github/aw/compat.json" "$work/compat-before"
 if bash "$work/scripts/sync-compat.sh" > "$work/output" 2>&1; then
   echo "FAIL: sync-compat accepted a mismatched version and checksum" >&2
@@ -56,12 +58,13 @@ fi
 grep -q 'version and checksum do not match' "$work/output"
 cmp "$work/.github/aw/compat.json" "$work/compat-before"
 cp "$work/baseline" "$target"
-sed -i 's/^const DefaultCopilotChecksumsSHA256 = .*/const DefaultCopilotChecksumsSHA256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"/' "$target"
+sed 's/^const DefaultCopilotChecksumsSHA256 = .*/const DefaultCopilotChecksumsSHA256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"/' "$target" > "$work/updated"
+mv "$work/updated" "$target"
 if bash "$work/scripts/sync-compat.sh" > "$work/output" 2>&1; then
   echo "FAIL: sync-compat accepted a mismatched checksum" >&2
   exit 1
 fi
-bash "$updater" 1.0.103
+bash "$updater" 1.0.115
 bash "$work/scripts/sync-compat.sh" --check
 
 for constant in DefaultCopilotVersion DefaultCopilotChecksumsSHA256; do

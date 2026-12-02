@@ -42,13 +42,13 @@ const DefaultClaudeCodeVersion Version = "2.1.332"
 // When unpinning or upgrading this version, verify:
 //   - MCPs are not blocked from loading (tools.mcp configuration still works end-to-end)
 //   - /models does not silently fail on PATs (check that model listing works with PAT auth)
-const DefaultCopilotVersion Version = "1.0.103"
+const DefaultCopilotVersion Version = "1.0.115"
 
 // DefaultCopilotChecksumsSHA256 authenticates DefaultCopilotVersion's SHA256SUMS.txt.
 // Update both constants with scripts/update-copilot-version.sh after reviewing the release pin.
-// Reviewed 2026-10-26 against GitHub API metadata for mutable release asset 666400170:
-// https://api.github.com/repos/github/copilot-cli/releases/assets/666400170
-const DefaultCopilotChecksumsSHA256 = "26cd3e4b32cde498e4961fb4d48e7b85d7859fc69af1a645a19201fdd577bdb2"
+// Reviewed 2026-12-02 against GitHub API metadata for mutable release asset 787228237:
+// https://api.github.com/repos/github/copilot-cli/releases/assets/787228237
+const DefaultCopilotChecksumsSHA256 = "ed34c70ab8194027aae48a728f80952fc10889bf4d81f21313b359acc8a8d034"
 
 // CopilotSessionIDMinVersion is the minimum Copilot CLI version that supports
 // the exact session selector injected by the model-verification harness.
