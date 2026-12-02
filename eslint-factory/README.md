@@ -249,7 +249,7 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` or `.map(Number)` instead.
+Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses non-decimal strings differently than `parseInt` with radix 10.
 
 ### `no-path-startswith-without-separator`
 
