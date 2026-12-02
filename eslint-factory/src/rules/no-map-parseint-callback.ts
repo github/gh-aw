@@ -11,7 +11,7 @@ export const noMapParseIntCallbackRule = createRule({
     },
     schema: [],
     messages: {
-      noMapParseInt: 'Do not pass parseInt directly to .map(); the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Use .map(value => parseInt(value, 10)) or .map(Number).',
+      noMapParseInt: 'Do not pass parseInt directly as a mapping callback; the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Use value => parseInt(value, 10) or Number instead.',
     },
   },
   defaultOptions: [],
@@ -35,17 +35,26 @@ export const noMapParseIntCallbackRule = createRule({
         return node.name === "parseInt" && !isShadowed(node, "parseInt");
       }
       return (
-        node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "Number" && !isShadowed(node, "Number") && node.property.type === "Identifier" && node.property.name === "parseInt"
+        node.type === "MemberExpression" &&
+        node.object.type === "Identifier" &&
+        ["Number", "globalThis", "window", "global"].includes(node.object.name) &&
+        !isShadowed(node, node.object.name) &&
+        ((!node.computed && node.property.type === "Identifier" && node.property.name === "parseInt") || (node.computed && node.property.type === "Literal" && node.property.value === "parseInt"))
       );
     }
 
     return {
       CallExpression(node) {
         const callee = node.callee;
-        if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier" || callee.property.name !== "map") {
+        if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier") {
           return;
         }
-        const arg = node.arguments[0];
+        let arg: TSESTree.CallExpressionArgument | undefined;
+        if (callee.property.name === "map" || callee.property.name === "flatMap") {
+          arg = node.arguments[0];
+        } else if (callee.property.name === "from" && callee.object.type === "Identifier" && callee.object.name === "Array" && !isShadowed(callee.object, "Array") && node.arguments[0]?.type !== "SpreadElement") {
+          arg = node.arguments[1];
+        }
         if (arg && isParseInt(arg)) {
           context.report({ node: arg, messageId: "noMapParseInt" });
         }

@@ -249,7 +249,9 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` or `.map(Number)` instead.
+Disallow passing global `parseInt` (including `Number.parseInt`, `globalThis.parseInt`, `window.parseInt`, and `global.parseInt`) directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapping callback. These methods pass the element index as the second callback argument, which `parseInt` interprets as the radix. Use `value => parseInt(value, 10)` or `Number` instead.
+
+The rule intentionally does not cover `.forEach()` (which discards callback results) or predicate methods such as `.filter()`, `.some()`, `.every()`, and `.find()`. Their index-dependent predicate results can still be surprising, but they are outside this mapping-focused rule.
 
 ### `no-path-startswith-without-separator`
 
