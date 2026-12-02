@@ -1277,6 +1277,44 @@
   .ao .ao-pick.on rect { fill: #db6d2822; stroke: #db6d28; }
   .ao .ao-diff .add rect { fill: #4493f81f; }
   .ao .ao-bar.seen.x { fill: #db6d28; }
+  .tes .slide-head h2 { --lg: #e3b341; }
+  .tes-svg { position: absolute; left: 110px; top: 292px; width: 1700px; height: 660px; overflow: visible; font-family: "Mona Sans"; }
+  .tes-ax { stroke: #3d444d; stroke-width: 2; }
+  .tes-axl { fill: #9198a1; font: 500 15px var(--mono); letter-spacing: .08em; }
+  .tes-ill { fill: #e3b341; font: 600 15px var(--mono); letter-spacing: .08em; }
+  .tes-zone { fill: #db6d2814; stroke: #db6d28; stroke-width: 1.5; stroke-dasharray: 6 6; opacity: 0; transition: opacity .5s; }
+  .tes-zone.ok { fill: #4493f814; stroke: #4493f8; stroke-dasharray: none; }
+  .tes-zt { opacity: 0; transition: opacity .5s; }
+  .tes-zone.on, .tes-zt.on { opacity: 1; }
+  .tes-zh { fill: #ffa657; font: 700 18px var(--mono); letter-spacing: .08em; }
+  .tes-zi { fill: #c9d1d9; font: 500 15px var(--mono); }
+  .tes-zh.ok { fill: #79c0ff; } .tes-zi.ok { fill: #79c0ff; }
+  .tes-curve { fill: none; stroke: #e3b341; stroke-width: 5; stroke-linecap: round; }
+  .tes-ghost { fill: #e3b34155; }
+  .tes-dot { fill: #e3b341; stroke: #0d1117; stroke-width: 4; }
+  .tes-dot.ok { fill: #4493f8; }
+  .tes-ring { fill: none; stroke: #3d444d; stroke-width: 3; stroke-dasharray: 4 8; }
+  .tes-arc { fill: none; stroke: #e3b341; stroke-width: 5; stroke-linecap: round; }
+  .tes-node circle { fill: #0d1117; stroke: #3d444d; stroke-width: 3; transition: stroke .3s, fill .3s; }
+  .tes-node text { fill: #9198a1; font: 600 17px var(--mono); transition: fill .3s; }
+  .tes-node.on circle { stroke: #e3b341; fill: #e3b34133; } .tes-node.on text { fill: #f0f6fc; }
+  .tes-it { fill: #f0f6fc; font: 700 34px var(--mono); text-anchor: middle; }
+  .tes-its { fill: #9198a1; font: 500 12px var(--mono); letter-spacing: .06em; text-anchor: middle; }
+  .tes-f { font: 500 17px var(--mono); text-anchor: middle; fill: #c9d1d9; }
+  .tes-f.a { fill: #ffa657; } .tes-f.ok { fill: #79c0ff; font-weight: 700; }
+  .tes-ex { opacity: 0; transition: opacity .6s; } .tes-ex.on { opacity: 1; }
+  .tes-ex .sfl-card { stroke: #4493f8; }
+  .tes-tag { fill: #79c0ff; font: 600 15px var(--mono); letter-spacing: .08em; }
+  .tes-big { fill: #f0f6fc; font: 800 84px "Mona Sans"; font-variation-settings: "wght" 800, "wdth" 100; }
+  .tes-unit { fill: #79c0ff; font: 600 24px var(--mono); }
+  .tes-d { fill: #e6edf3; font: 500 21px "Mona Sans"; }
+  .tes-s { fill: #9198a1; font: 500 16px var(--mono); }
+  .tes-cut text { fill: #ffa657; font: 600 16px var(--mono); text-decoration: line-through; }
+  .tes-cut rect { fill: #db6d281a; stroke: #db6d28; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .tes-src { fill: #9198a1; font: 500 15px var(--mono); }
+  .tes-msg { position: absolute; left: 110px; right: 110px; bottom: 44px; font: 700 54px/1 "Mona Sans"; font-variation-settings: "wght" 700, "wdth" 100; color: #f0f6fc; opacity: 0; transform: translateY(16px); transition: opacity .6s, transform .6s; }
+  .tes-msg b { color: #79c0ff; font-weight: inherit; }
+  .tes-msg.on { opacity: 1; transform: none; }
   .mc-sub { fill: #f0f6fc; font: 600 20px var(--mono); text-anchor: middle; }
   .mc-eng { fill: #9198a1; font: 500 17px var(--mono); text-anchor: middle; }
   .mc-cap { fill: #9198a1; font: 500 16px var(--mono); text-anchor: middle; }
@@ -16858,6 +16896,206 @@
     svg.setAttribute("class", "ek-svg");
     svg.setAttribute("viewBox", "0 0 1800 600");
     svg.setAttribute("role", "img");
+  // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two production results reported by GitHub Next appear and the slide closes on "Optimize cost. Shrink the attack surface."
+  {
+    resetIndex();
+    const VW = 1700,
+      VH = 660;
+    // illustrative waste curve: privilege p in [0,1], least privilege at PMIN; steeper on the restrictive side
+    const PMIN = 0.45,
+      X0 = 100,
+      XW = 880,
+      Y0 = 520,
+      YH = 400;
+    const waste = p => 0.06 + 0.64 * (p < PMIN ? ((PMIN - p) / PMIN) ** 2 : ((p - PMIN) / (1 - PMIN)) ** 2);
+    const px = p => X0 + p * XW,
+      py = p => Y0 - waste(p) * YH;
+    let curve = "";
+    for (let i = 0; i <= 80; i++) curve += `${i ? "L" : "M"}${px(i / 80).toFixed(1)} ${py(i / 80).toFixed(1)}`;
+    // the loop's stops on the curve and what each audit finds and optimization changes (illustrative)
+    const P = [0.94, 0.72, 0.28, 0.52, PMIN];
+    const FIX = [
+      ["audit: unused tools · excess context", "optimize: narrow the toolsets"],
+      ["audit: idle domain · oversized model", "optimize: drop domain · right-size model"],
+      ["audit: blocked call · retries · workaround", "optimize: allow the one domain it needs"],
+      ["audit: payloads filtered in context", "optimize: filter in a deterministic step"],
+    ];
+    const RC = [546, 168],
+      RR = 62,
+      RLEN = 2 * Math.PI * RR;
+    const NODES = [
+      ["run", -90, 0, -26, "middle"],
+      ["audit", 20, 18, 30, "start"],
+      ["optimize", 160, -18, 30, "end"],
+    ];
+    const DRAW = 900,
+      L0 = 1700,
+      ITER = 1750,
+      LEND = L0 + FIX.length * ITER,
+      EX1 = LEND + 700,
+      EX2 = EX1 + 1800,
+      MSG = EX2 + 1900,
+      CYC = MSG + 5200;
+    let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
+    g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
+    g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
+    g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
+    g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
+    g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
+    g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
+    g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
+    g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
+    // the feedback loop, drawn in the bowl of the U
+    g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
+    NODES.forEach(([t, a, dx, dy, an], i) => {
+      const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
+        y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
+      g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
+    });
+    g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
+    g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
+    g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
+    g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
+    // reported results (GitHub Next, "Token efficiency is security")
+    const ex = (id, y, tag, big, unit, d, s, extra = "") =>
+      `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
+    g += ex("tesE1", 0, "REPORTED · PRODUCTION · CONFIG AUDITOR", "96%", "", "saved on days without relevant config changes", ["a deterministic pre-step skips the agent;", "toolsets narrowed, unused domain removed"]);
+    const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
+    g += ex(
+      "tesE2",
+      300,
+      "REPORTED · PRODUCTION · MODEL RIGHT-SIZING",
+      "5,200 → 150",
+      "",
+      "estimated AI Credits per week",
+      ["model pin → cost-optimized model routing"],
+      cut(1084, 300 + 252, 238, "✕ OpenAI API key") + cut(1338, 300 + 252, 266, "✕ api.openai.com egress")
+    );
+    g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: GitHub Next, “Token efficiency is security” (Nov 2026)</text>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "tes-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id);
+    const path = $("tesCurve"),
+      dot = $("tesDot"),
+      arc = $("tesArc");
+    let plen = 0;
+    const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
+    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const clamp = u => Math.max(0, Math.min(1, u));
+    const fmt = n => Math.round(n).toLocaleString("en-US");
+    const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
+    const text = (el, v) => el.textContent !== v && (el.textContent = v);
+    let t0 = 0,
+      last = 0,
+      cyc = 0,
+      seen = new Set();
+    // one-shot sounds per cycle, keyed by event name
+    const once = (k, fn) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      fn();
+    };
+    const paint = e => {
+      if (!plen) {
+        plen = path.getTotalLength();
+        path.style.strokeDasharray = `${plen} ${plen}`;
+      }
+      path.style.strokeDashoffset = plen * (1 - ease(clamp(e / DRAW)));
+      $("tesZl").classList.toggle("on", e > DRAW - 200);
+      $("tesTl").classList.toggle("on", e > DRAW - 200);
+      $("tesZr").classList.toggle("on", e > DRAW + 200);
+      $("tesTr").classList.toggle("on", e > DRAW + 200);
+      const ok = e >= LEND;
+      $("tesZm").classList.toggle("on", ok);
+      $("tesTm").classList.toggle("on", ok);
+      // loop: i = iteration, u = progress within it; the ring sweeps run → audit → optimize, then the dot hops
+      let p = P[0],
+        lift = 0,
+        i = -1,
+        u = 0;
+      if (e >= L0 && !ok) {
+        i = Math.floor((e - L0) / ITER);
+        u = (e - L0 - i * ITER) / ITER;
+        const hop = ease(clamp((u - 0.55) / 0.4));
+        p = P[i] + (P[i + 1] - P[i]) * hop;
+        lift = Math.sin(Math.PI * hop) * 70;
+        once("i" + i, () => sfx.pop(i * 2));
+      } else if (ok) p = PMIN;
+      set(dot, "opacity", e > DRAW ? 1 : 0);
+      set(dot, "cx", px(p).toFixed(1));
+      set(dot, "cy", (py(p) - lift).toFixed(1));
+      dot.classList.toggle("ok", ok);
+      P.forEach((_, k) => set($("tesG" + k), "opacity", e > DRAW && (k < i || (k === i && u > 0.55) || (ok && k < P.length - 1)) ? 0.8 : 0));
+      const sweep = i >= 0 ? clamp(u / 0.5) : ok ? 1 : 0;
+      set(arc, "stroke-dasharray", `${(RLEN * sweep).toFixed(1)} ${RLEN}`);
+      NODES.forEach((_, k) => $("tesN" + k).classList.toggle("on", ok || (i >= 0 && sweep >= k / 3)));
+      text($("tesIt"), i >= 0 ? `${i + 1}/${FIX.length}` : ok ? "✓" : "");
+      const f0 = $("tesF0"),
+        f1 = $("tesF1");
+      set($("tesFb"), "opacity", (i >= 0 && sweep >= 1 / 3) || ok ? 1 : 0);
+      if (i >= 0) {
+        text(f0, sweep >= 1 / 3 ? FIX[i][0] : "");
+        text(f1, sweep >= 2 / 3 ? FIX[i][1] : "");
+        set(f0, "class", "tes-f a");
+      } else if (ok) {
+        text(f0, "✓ least privilege reached");
+        text(f1, "fewer tokens · tools · secrets");
+        set(f0, "class", "tes-f ok");
+        once("ok", () => sfx.pop(9));
+      } else {
+        text(f0, "");
+        text(f1, "");
+      }
+      // reported results count in
+      const k1 = clamp((e - EX1) / 900),
+        k2 = clamp((e - EX2) / 1100);
+      $("tesE1").classList.toggle("on", e >= EX1);
+      $("tesE2").classList.toggle("on", e >= EX2);
+      text($("tesE1N"), `${Math.round(96 * ease(k1))}%`);
+      text($("tesE2N"), `5,200 → ${fmt(5200 - 5050 * ease(k2))}`);
+      if (e >= EX1) once("e1", () => sfx.pop(10));
+      if (e >= EX2) once("e2", () => sfx.pop(12));
+      msg.classList.toggle("on", e >= MSG);
+      if (e >= MSG) once("msg", () => sfx.pop(14));
+    };
+    slides.push({
+      group: "cost",
+      id: "token-efficiency-is-security",
+      notes:
+        "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are results reported by GitHub Next in \"Token efficiency is security\" (November 2026), not measured by this deck: a config auditor saved about 96% on days without relevant configuration changes after a deterministic pre-step, narrower toolsets and one unused domain removed; replacing a model pin with cost-optimized routing cut an estimated 5,200 to 150 AI Credits per week and removed an OpenAI API key and egress to its API.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
+      enter() {
+        t0 = 0;
+        cyc = 0;
+        seen = new Set();
+      },
+      tick(t) {
+        last = t;
+        if (!t0) t0 = t;
+        const c = Math.floor((t - t0) / CYC);
+        if (c !== cyc) {
+          cyc = c;
+          seen = new Set();
+        }
+        paint((t - t0) % CYC);
+      },
+      onNext() {
+        if (!t0 || (last - t0) % CYC >= MSG) return false;
+        t0 = last - cyc * CYC - MSG - 700;
+        seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
+        return true;
+      },
+      el: h(
+        "section",
+        { class: "slide tes" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "GitHub Next · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
+        svg,
+        msg
+      ),
+    });
+  }
+
     svg.setAttribute(
       "aria-label",
       "Need-to-know enclaves: a public issue asks whether version 2 is compatible with an internal integration; the primary agent hands the task through a trusted broker to a single-use enclave agent with read access to a private repository; the enclave tries to return a confidential launch date but the output gate drops anything outside the response schema; only compatibility and migrationRequired values reach the public comment, and the enclave is cleaned up"
