@@ -21,13 +21,8 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       return ASTUtils.findVariable(context.sourceCode.getScope(node), node);
     }
 
-    function findBinding(node: TSESTree.Identifier) {
-      // Unresolved references to the same name refer to the same global binding.
-      return findVariable(node) ?? context.sourceCode.scopeManager?.globalScope?.through.find(ref => ref.identifier.name === node.name) ?? node;
-    }
-
-    const unvalidated: { name: string; binding: ReturnType<typeof findBinding>; node: TSESTree.Node }[] = [];
-    const validated = new Set<ReturnType<typeof findBinding>>();
+    const unvalidated: { name: string; binding: ReturnType<typeof findVariable> | string; node: TSESTree.Node }[] = [];
+    const validated = new Set<ReturnType<typeof findVariable> | string>();
 
     function isProcessEnv(node: TSESTree.Node): boolean {
       return node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "process" && node.property.type === "Identifier" && node.property.name === "env";
@@ -159,14 +154,14 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
         expr = expr.argument;
       }
       if (expr.type === "Identifier") {
-        validated.add(findBinding(expr));
+        validated.add(findVariable(expr) ?? expr.name);
       }
     }
 
     function trackParse(target: TSESTree.Identifier, value: TSESTree.Node | null): void {
       if (!value) return;
       if ((value.type === "CallExpression" && isNumericParseCallFromEnv(value)) || (value.type === "UnaryExpression" && value.operator === "+" && containsEnvAccess(value.argument))) {
-        unvalidated.push({ name: target.name, binding: findBinding(target), node: value });
+        unvalidated.push({ name: target.name, binding: findVariable(target) ?? target.name, node: value });
       }
     }
 
@@ -182,7 +177,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       CallExpression(node) {
         // Track any isNaN(x) / Number.isNaN(x) call where x is an identifier
         if (isIsNaNCall(node) && node.arguments.length === 1 && node.arguments[0].type === "Identifier") {
-          validated.add(findBinding(node.arguments[0]));
+          validated.add(findVariable(node.arguments[0]) ?? node.arguments[0].name);
         }
       },
 
