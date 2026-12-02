@@ -91,7 +91,7 @@ func TestAuditBOMHistoricalCompanion(t *testing.T) {
 	}{
 		{"valid historical SBOM", original, nil},
 		{"stale regenerated", stale, nil},
-		{"missing regenerated", nil, errors.New("HTTP 404: Not Found")},
+		{"missing regenerated", nil, &auditBOMHTTPError{status: 404, cause: errors.New("not found")}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -157,8 +157,8 @@ func TestAuditBOMMissingEvidenceAndAccess(t *testing.T) {
 		{"no session", nil, 0, nil},
 		{"mutable provenance", map[string]any{"workflowRef": auditBOMTestRef, "runId": "42", "sha": auditBOMTestSHA}, 0, nil},
 		{"not a compiled lock", map[string]any{"workflowRef": strings.Replace(auditBOMTestRef, "test.lock.yml", "ordinary.yml", 1), "runId": "42", "workflowSha": auditBOMTestSHA}, 0, nil},
-		{"lock access denied", auditBOMTestInfo(), 1, []error{errors.New("HTTP 403 secret-access-token")}},
-		{"SBOM access denied", auditBOMTestInfo(), 2, []error{nil, errors.New("HTTP 401 secret-access-token")}},
+		{"lock access denied", auditBOMTestInfo(), 1, []error{&auditBOMHTTPError{status: 403, cause: errors.New("secret-access-token")}}},
+		{"SBOM access denied", auditBOMTestInfo(), 2, []error{nil, &auditBOMHTTPError{status: 401, cause: errors.New("secret-access-token")}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -328,7 +328,7 @@ func TestAuditBOMRecordedContainerTelemetry(t *testing.T) {
 			require.NoError(t, err)
 			auditBOMTestSession(t, dir, info, string(record)+"\n")
 			fetch := func(context.Context, string) ([]byte, error) {
-				return nil, errors.New("HTTP 403 unavailable historical content")
+				return nil, &auditBOMHTTPError{status: 403, cause: errors.New("unavailable historical content")}
 			}
 			require.NoError(t, exportAuditBOMWithFetch(t.Context(), auditRunConfig{runID: 42, outputDir: dir}, fetch))
 			data, err := os.ReadFile(filepath.Join(dir, auditOBOMName))

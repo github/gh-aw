@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -78,7 +79,7 @@ func finishCompileSBOM(config CompileConfig, results []ValidationResult, workflo
 				if err != nil {
 					return err
 				}
-				if string(withMetadata) != string(lock) {
+				if !bytes.Equal(withMetadata, lock) {
 					if err := writeSessionFileAtomically(lockFile, withMetadata); err != nil {
 						return fmt.Errorf("write SBOM lock metadata: %w", err)
 					}

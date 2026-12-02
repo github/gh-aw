@@ -145,7 +145,11 @@ func Export(in Input) ([]byte, error) {
 	if lockHash != "" {
 		d.Metadata.Component.Hashes = []hash{{Algorithm: "SHA-256", Content: lockHash}}
 	}
-	d.Metadata.Component.Ref = contentRef("root", d.Metadata.Component)
+	rootRef, err := contentRef("root", d.Metadata.Component)
+	if err != nil {
+		return nil, err
+	}
+	d.Metadata.Component.Ref = rootRef
 	for _, p := range []property{
 		{Name: "gh-aw:compiler-version", Value: in.CompilerVersion},
 		{Name: "gh-aw:run-id", Value: in.RunID},
@@ -267,14 +271,22 @@ func exportEntry(e Entry) (component, service, error) {
 			endpoints = append(endpoints, clean)
 		}
 		s := service{Name: e.Name, Version: e.Version, Properties: sortedProperties(props), Endpoints: sortedUnique(endpoints)}
-		s.Ref = contentRef("service", s)
+		ref, err := contentRef("service", s)
+		if err != nil {
+			return component{}, service{}, err
+		}
+		s.Ref = ref
 		return component{}, s, nil
 	}
 	if len(e.Endpoints) != 0 {
 		return component{}, service{}, errors.New("endpoints require entry type service; set Type: \"service\"")
 	}
 	c := component{Type: e.Type, Name: e.Name, Version: e.Version, Properties: sortedProperties(props), Hashes: hashes}
-	c.Ref = contentRef("component", c)
+	ref, err := contentRef("component", c)
+	if err != nil {
+		return component{}, service{}, err
+	}
+	c.Ref = ref
 	return c, service{}, nil
 }
 
@@ -287,9 +299,12 @@ func sanitizeEndpoint(raw string) (string, error) {
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String(), nil
 }
 
-func contentRef(kind string, value any) string {
-	data, _ := json.Marshal(value) // Only internal structs of strings and slices.
-	return "gh-aw:" + kind + ":" + LockHash(data)
+func contentRef(kind string, value any) (string, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return "", fmt.Errorf("marshal BOM %s reference: %w", kind, err)
+	}
+	return "gh-aw:" + kind + ":" + LockHash(data), nil
 }
 
 func sortedUnique(values []string) []string {

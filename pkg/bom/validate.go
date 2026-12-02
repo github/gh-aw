@@ -59,6 +59,10 @@ func Validate(data []byte) error {
 	if err := json.Unmarshal(data, &value); err != nil {
 		return errors.New("BOM must contain a single valid JSON document")
 	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return errors.New("BOM root must be a JSON object")
+	}
 	schemas, err := compiledSchemas()
 	if err != nil {
 		return fmt.Errorf("compile embedded CycloneDX schema: %w", err)
@@ -69,7 +73,7 @@ func Validate(data []byte) error {
 	}
 	// The official schema declares specVersion as a string, not an enum.
 	// Pin the API's promised version in addition to validating the full schema.
-	if value.(map[string]any)["specVersion"] != "1.7" {
+	if object["specVersion"] != "1.7" {
 		return errors.New("BOM specVersion must be 1.7")
 	}
 	return nil

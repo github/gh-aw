@@ -3,6 +3,7 @@ package bom
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"reflect"
 	"slices"
@@ -333,4 +334,15 @@ func TestExportConcurrent(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestContentRefMarshalError(t *testing.T) {
+	ref, err := contentRef("component", make(chan string))
+	if err == nil || ref != "" {
+		t.Fatal("marshal failure must return an error without a reference")
+	}
+	var unsupported *json.UnsupportedTypeError
+	if !errors.As(err, &unsupported) {
+		t.Fatalf("marshal error must be preserved: %v", err)
+	}
 }

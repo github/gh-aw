@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/bom"
@@ -21,6 +22,7 @@ const auditSBOMName = "workflow.sbom.cdx.json"
 
 var auditBOMSHA = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$`)
 var auditBOMWorkflowRef = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml)@(.+)$`)
+var auditBOMHTTPDiagnostic = regexp.MustCompile(`(?m)^gh: [^\r\n]*\(HTTP ([1-5][0-9]{2})\)\r?$`)
 
 type auditBOMFetch func(context.Context, string) ([]byte, error)
 
@@ -34,7 +36,8 @@ func exportAuditBOM(ctx context.Context, cfg auditRunConfig) error {
 		if strings.Contains(endpoint, "/contents/") {
 			args = append(args, "-H", "Accept: application/vnd.github.raw+json")
 		}
-		return workflow.RunGHCombinedContext(ctx, "Retrieving historical workflow inventory...", args...)
+		output, err := workflow.RunGHCombinedContext(ctx, "Retrieving historical workflow inventory...", args...)
+		return auditBOMFetchResult(output, err)
 	}
 	if err := exportAuditBOMWithFetch(ctx, cfg, fetch); err != nil {
 		return err
@@ -47,7 +50,7 @@ func exportAuditBOMWithFetch(ctx context.Context, cfg auditRunConfig, fetch audi
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	input := bom.Input{Name: fmt.Sprintf("workflow-run-%d", cfg.runID), Kind: "obom", RunID: fmt.Sprint(cfg.runID)}
+	input := bom.Input{Name: fmt.Sprintf("workflow-run-%d", cfg.runID), Kind: "obom", RunID: strconv.FormatInt(cfg.runID, 10)}
 	info, entries, missing := readAuditBOMEvidence(cfg.outputDir, cfg.runID)
 	input.Entries, input.Missing = entries, missing
 	if err := bindAuditSBOM(ctx, cfg, info, &input, fetch); err != nil {
@@ -83,6 +86,36 @@ var errAuditBOMProvenance = errors.New("immutable execution provenance unavailab
 var errAuditBOMHistorical = errors.New("historical inventory retrieval failed")
 var errAuditBOMAccess = errors.New("historical inventory access denied")
 
+type auditBOMHTTPError struct {
+	status int
+	cause  error
+}
+
+func (e *auditBOMHTTPError) Error() string       { return "historical inventory HTTP request failed" }
+func (e *auditBOMHTTPError) HTTPStatusCode() int { return e.status }
+func (e *auditBOMHTTPError) Unwrap() error       { return e.cause }
+
+// gh process errors carry no status accessor. Convert only gh's structured
+// HTTP diagnostic in combined command output at this boundary, never an
+// arbitrary error message or response body, into a typed status.
+func auditBOMFetchResult(output []byte, err error) ([]byte, error) {
+	if err == nil {
+		return output, nil
+	}
+	var status interface{ HTTPStatusCode() int }
+	if errors.As(err, &status) {
+		return nil, err
+	}
+	matches := auditBOMHTTPDiagnostic.FindAllSubmatch(output, -1)
+	if len(matches) > 0 {
+		code, parseErr := strconv.Atoi(string(matches[len(matches)-1][1]))
+		if parseErr == nil {
+			return nil, &auditBOMHTTPError{status: code, cause: err}
+		}
+	}
+	return nil, err
+}
+
 func auditBOMFailureReason(err error) string {
 	if errors.Is(err, errAuditBOMProvenance) {
 		return errAuditBOMProvenance.Error()
@@ -96,9 +129,6 @@ func auditBOMFailureReason(err error) string {
 func auditBOMFetchFailure(err error) error {
 	var status interface{ HTTPStatusCode() int }
 	if errors.As(err, &status) && (status.HTTPStatusCode() == 401 || status.HTTPStatusCode() == 403) {
-		return errAuditBOMAccess
-	}
-	if strings.Contains(err.Error(), "HTTP 401") || strings.Contains(err.Error(), "HTTP 403") {
 		return errAuditBOMAccess
 	}
 	return errAuditBOMHistorical
@@ -216,10 +246,7 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 		// stop without another request or alternate credential path.
 		var status interface{ HTTPStatusCode() int }
 		if !errors.As(fetchErr, &status) || status.HTTPStatusCode() != 404 {
-			// gh's process errors do not implement HTTPStatusCode.
-			if !strings.Contains(fetchErr.Error(), "HTTP 404") {
-				return auditBOMFetchFailure(fetchErr)
-			}
+			return auditBOMFetchFailure(fetchErr)
 		}
 	}
 	if fetchErr != nil || bom.CheckBinding(sbomData, lock, input.WorkflowHash) != nil {

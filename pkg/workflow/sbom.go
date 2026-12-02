@@ -85,8 +85,8 @@ func collectSBOM(lock []byte, name string) (bom.Input, error) {
 	}
 	if manifest == nil {
 		input.Missing = append(input.Missing, "compiled dependency manifest is not available")
-	} else {
-		collectSBOMManifest(&input, manifest)
+	} else if err := collectSBOMManifest(&input, manifest); err != nil {
+		return input, err
 	}
 	collectSBOMImports(&input, text)
 	var document yaml.Node
@@ -130,7 +130,7 @@ func mergeSBOMEntries(entries []bom.Entry) []bom.Entry {
 	return merged
 }
 
-func collectSBOMManifest(input *bom.Input, manifest *GHAWManifest) {
+func collectSBOMManifest(input *bom.Input, manifest *GHAWManifest) error {
 	for _, action := range manifest.Actions {
 		entry := sbomReference(action.Repo+"@"+action.SHA, "action", "application")
 		if action.Version != "" {
@@ -159,13 +159,17 @@ func collectSBOMManifest(input *bom.Input, manifest *GHAWManifest) {
 	for _, server := range manifest.MCPServers {
 		properties := map[string]string{}
 		if len(server.Tools) > 0 {
-			tools, _ := json.Marshal(server.Tools)
+			tools, err := json.Marshal(server.Tools)
+			if err != nil {
+				return fmt.Errorf("encode SBOM tools for MCP server %q: %w", server.Name, err)
+			}
 			properties["gh-aw:tools"] = string(tools)
 		}
 		entry := sbomReference(server.Name, "mcp-server", "service")
 		entry.Properties = properties
 		input.Entries = append(input.Entries, entry)
 	}
+	return nil
 }
 
 func sbomVersionState(version string) string {
