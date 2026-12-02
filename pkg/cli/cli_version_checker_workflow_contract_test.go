@@ -105,7 +105,8 @@ func TestCLIVersionCheckerReleaseResolutionContract(t *testing.T) {
 		require.NotContains(t, workflow, "https://api.github.com/repos/"+repo+"/releases/latest")
 	}
 
-	require.Contains(t, workflow, "bash scripts/update-copilot-version.sh VERSION")
+	require.Contains(t, workflow, "make update-copilot-version COPILOT_VERSION=VERSION")
+	require.NotContains(t, workflow, "bash scripts/update-copilot-version.sh VERSION")
 	require.Contains(t, workflow, "bash scripts/update-release-pins.sh github/copilot-cli VERSION SHA256SUMS.txt TRUSTED_MANIFEST_SHA256")
 	require.Contains(t, workflow, "updates `DefaultCopilotVersion` and `DefaultCopilotChecksumsSHA256` together")
 	require.Contains(t, workflow, "If independent authentication is unavailable, leave the Copilot pins unchanged")

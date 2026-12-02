@@ -13,6 +13,7 @@ Published at `https://github.github.com/gh-aw/cracktro/`: a dependency-free deck
 
 - Find slides in `slides.md` by Id; link them as `#<id>` (stable; never `#N`, the layout is two-dimensional). Read the Summary before opening `deck.js`.
 - When you add, remove, move, rename a slide or change its message, update its `slides.md` section (Summary, Keywords and Captions) in the same change. Summaries are public, durable takeaways without aging counts or dates; band headers start `Band header (<band>):`. Keywords are required, comma-separated, accurate search terms (synonyms, acronyms, option and pattern names); JSON-LD publishes them and the deck's `/` search matches them.
+- Adding a slide or changing its Captions requires its recorded voice in the same change (test-enforced): follow `../cracktro-voice/SKILL.md` "When slides or captions change" (`voice.mjs build --slides <id>`; `check` must print "voice track in sync") and commit `voice/<id>.webm` with `voice/index.js`. Removing or renaming a slide removes or renames its clip. Only if the build is blocked, say so in the PR.
 - Never copy slide lists, numbers or summaries elsewhere (`index.html` included): the docs build and dev server inject every row into JSON-LD `hasPart` and the head `AGENT GUIDE` slide index (`@slide-index-begin`/`-end`); an invalid row fails the build.
 - For speaker notes, load `../cracktro-speaker-notes/SKILL.md` (concise, research-informed What/Why/When cues for technical newcomers; keep evidence caveats).
 - Before public content, read `content-rules.md` and People and mascots; verify via Preview loop and Tests; publish per Pull requests (slide screenshots).
@@ -40,7 +41,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
-| `../cracktro-voice/SKILL.md` | Changing Captions or voices; rebuild the voice track. |
+| `../cracktro-voice/SKILL.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
 | `perf.md` | Changing `runtime.js` rendering or adding slide animations, timers, `tick` work or runtime DOM; run the performance guard before and after. |
 
 ## People and mascots

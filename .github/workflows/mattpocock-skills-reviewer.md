@@ -80,7 +80,7 @@ tools:
 
 # Matt Pocock Skills Reviewer
 
-Review the PR with the best-fit engineering skills and publish only focused, actionable findings from the changed lines. Use pre-fetched PR data as the evidence source; do not call GitHub PR-data tools. Invoke `pr-triage` once, then apply its recommendations to the highest-impact files. If triage fails, use the documented fallback without retrying more than once. Post up to 10 inline comments, then submit exactly one overall review via `safeoutputs`. Do not skip the current review based on history.
+Review the PR with the best-fit engineering skills and publish only focused, actionable findings from the changed lines. Use pre-fetched PR data exclusively; do not call GitHub PR-data tools, including any GitHub MCP tools for PR data, `gh pr diff`, `gh pr view`, or `get_review_comments`. Invoke `pr-triage` once, then apply its recommendations to the highest-impact files. If triage fails, use the documented fallback without retrying more than once. Post up to 10 inline comments, then submit exactly one overall review via `safeoutputs`. Do not skip the current review based on history.
 
 ## Completion Contract
 
@@ -117,8 +117,6 @@ Treat the pre-fetched diff, `pr-triage` output, and the skill guidance below as 
 
 ### Step 1: Load Pre-fetched PR Data
 
-> **⚠️ Do NOT call any GitHub MCP tools for PR data.** All PR information is pre-fetched: use `/tmp/gh-aw/agent/pr-meta.json`, `/tmp/gh-aw/agent/pr-diff.patch`, and `/tmp/gh-aw/agent/pr-review-comments.json` exclusively.
-
 PR data and the diff (excluding lock files and common generated/build artifacts) have already been fetched before the agent started. Read the pre-fetched files:
 
 ```bash
@@ -126,8 +124,6 @@ cat /tmp/gh-aw/agent/pr-meta.json             # fields: number, title, body, hea
 cat /tmp/gh-aw/agent/pr-diff.patch            # full unified diff of all changed files
 cat /tmp/gh-aw/agent/pr-review-comments.json  # existing review comments (each: id, path, line, body, user) — use to avoid duplication
 ```
-
-Do **not** call `gh pr diff`, `gh pr view`, or `get_review_comments` inside the agent — the data is already available on disk.
 
 If the pre-fetched patch has 3000 lines, treat it as potentially truncated and focus your review on the highest-impact changed files. The 3000-line cap is intentional to keep token usage bounded on very large PRs; if important context appears missing, explicitly call that out in your review.
 

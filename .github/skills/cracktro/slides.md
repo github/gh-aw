@@ -259,6 +259,27 @@ Agent Persona Explorer, personas, evaluation, scoring, prefix probe, 8000 bytes,
 - What happens when an answer falls short?
 - It checks what fits in the first eight thousand bytes, files the gaps, and an agent fixes the guidance.
 
+### Workflows evolve. Runs select. {#workflows-evolve}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows evolve like organisms: a prompt becomes a simple first workflow, and each run is a fitness test whose audit findings drive small mutations to the Markdown. Go Fan's lineage shows selection, strict-mode immunity, shared imports, repairs, fallbacks, experimental A/B variants with graders and evals, and cheaper model routing.
+
+#### Keywords
+
+workflow evolution, natural selection, mutation, fitness, lineage, iteration, refinement, optimization, Go Fan, go-fan, prompt to workflow, audit, gh aw audit, graders, evals, A/B experiment, experiments, model routing, router/economy, strict mode, shared imports, cache-memory, measured data, git history
+
+#### Captions
+
+- Here is how a workflow grows up: it starts as a single prompt.
+- That prompt becomes a small Markdown workflow, and every run becomes a fitness test.
+- So what decides the next change?
+- Audits, graders and evals of real runs pick each small mutation, and Go Fan has evolved through dozens of them.
+
 ### Turn Workflows to Value {#turn-workflow-to-value}
 
 #### Notes
@@ -1470,6 +1491,27 @@ engineering, memory, handoffs, search, measurement
 - We cover skipping needless runs, and giving agents memory, hand-offs, expiry, search and measurement.
 - The nuts and bolts of agents that work well together.
 
+### Unified Agent Session {#unified-agent-session}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
+
+#### Keywords
+
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
+
+#### Captions
+
+- Every run leaves one shared record behind: the unified agent session.
+- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
+- And what reads that file?
+- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+
 ### Agents that debug agents {#agents-that-debug-agents}
 
 #### Notes
@@ -2063,6 +2105,27 @@ OIDC, credentials, broker, short-lived, secrets, identity
 - A deployment-owned broker verifies a job's OIDC identity before handing out anything.
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
+
+### Agentic SBOM {#agentic-sbom}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational BOMs inventory the actions, containers, engines, skills and MCP servers agents run with, giving evidence for NIST SSDF provenance tasks without claiming conformance.
+
+#### Keywords
+
+SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation
+
+#### Captions
+
+- Compliance teams keep asking one question: what exactly did the agent run with?
+- Compile with the SBOM flag and you get a CycloneDX bill of materials beside each lock file: actions, containers, engine, skills and MCP servers, bound to that lock's hash.
+- And after a run, can you see what was actually used?
+- Audit writes an operational bill of materials from the run's evidence, linked back to the workflow's. Together they give evidence for the NIST secure development framework, not a conformance claim.
 
 ### Push SDLC {#push-sdlc}
 
