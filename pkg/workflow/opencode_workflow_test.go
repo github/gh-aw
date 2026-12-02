@@ -130,22 +130,87 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 	assert.Contains(t, artifacts, "/tmp/gh-aw/agent/model-resolution.json")
 }
 
-func TestOpenCodeHarnessTierSelectorUnifiedSession(t *testing.T) {
+func TestOpenCodeTaskRoutingCompiler(t *testing.T) {
+	definition, err := os.ReadFile("../../.github/workflows/shared/opencode.md")
+	require.NoError(t, err)
+	const workflow = "---\non: workflow_dispatch\npermissions:\n  contents: read\n  copilot-requests: write\n" +
+		"imports: [shared/opencode.md]\nmodel: router\nengine:\n  id: opencode\n"
+	for _, tc := range []struct {
+		name, engineFields, wantError string
+		oldImport                     bool
+	}{
+		{name: "supported"},
+		{name: "older import", oldImport: true, wantError: "routing-capable OpenCode definition"},
+		{name: "native provider", engineFields: "  model-provider: openai\n", wantError: "requires GitHub Copilot inference"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := string(definition)
+			if tc.oldImport {
+				source = strings.Replace(source, "      task-model-routing: true\n", "", 1)
+			}
+			compiled := compileDefaultRoutingFiles(t, map[string]string{
+				"main.md":            workflow + tc.engineFields + "---\nFix the failing test.\n",
+				"shared/opencode.md": source,
+			})
+			if tc.wantError != "" {
+				require.ErrorContains(t, compiled.err, tc.wantError)
+				return
+			}
+			require.NoError(t, compiled.err)
+			proxy := agentAWFConfigFromLock(t, []byte(compiled.lock))["apiProxy"].(map[string]any)
+			routing := proxy["routing"].(map[string]any)
+			assert.Equal(t, []any{"/chat/completions"}, routing["endpoints"])
+			assert.Equal(t, []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, routing["supportedEfforts"])
+			env := agentExecutionEnv(t, compiled.lock)
+			assert.Equal(t, "1", env["GH_AW_MODEL_ROUTING"])
+			assert.Equal(t, "1", env["AWF_REFLECT_ENABLED"])
+			assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
+			assert.NotContains(t, env, "OPENCODE_MODEL")
+		})
+	}
+}
+
+type openCodeSelectionCase struct {
+	name, endpoint, wireModel, wantError string
+	effort                               any
+	rosterIncludesLead                   bool
+}
+
+func TestOpenCodeHarnessModelSelectionUnifiedSession(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("OpenCode harness fixture invokes an executable script without a shell")
 	}
+	for _, tc := range []openCodeSelectionCase{
+		{name: "tier selector", wireModel: "claude-sonnet-5.5", effort: "medium"},
+		{name: "routed effort", endpoint: "/chat/completions", wireModel: "claude-sonnet-5.5", effort: "high", rosterIncludesLead: true},
+		{name: "routed omission", endpoint: "/chat/completions", wireModel: "claude-haiku-4.5"},
+		{name: "incompatible route", endpoint: "/responses", wireModel: "gpt-6.2-sol", effort: "medium", wantError: "not supported by this engine"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testOpenCodeHarnessModelSelection(t, tc)
+		})
+	}
+}
+
+func testOpenCodeHarnessModelSelection(t *testing.T, tc openCodeSelectionCase) {
+	t.Helper()
+	routed := tc.endpoint != ""
 	var receivedReq map[string]any
 	var callCount atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		callCount.Add(1)
+		if routed || r.Method != http.MethodPost || r.URL.Path != "/select-model" {
+			http.Error(w, "unexpected proxy request", http.StatusBadRequest)
+			return
+		}
 		_ = json.NewDecoder(r.Body).Decode(&receivedReq)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status":           "selected",
 			"provider":         "copilot",
-			"wire_model":       "claude-sonnet-5.5",
+			"wire_model":       tc.wireModel,
 			"endpoint":         "/chat/completions",
-			"effort":           "medium",
+			"effort":           tc.effort,
 			"tier":             "standard",
 			"selection_source": "tier_fallback",
 		})
@@ -186,17 +251,27 @@ fs.writeFileSync(process.env.GH_AW_TEST_CAPTURE, JSON.stringify({ args, config: 
 process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", part: { id: "p1", messageID: "m1", reason: "stop" } }) + "\n");
 `), 0o700))
 
-	reflectJSON, err := json.Marshal(map[string]any{
-		"ok": true,
-		"reflectData": map[string]any{
-			"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
-			"endpoints": []any{
-				map[string]any{"provider": "copilot", "configured": true, "models_url": "http://127.0.0.1:43123/v1/models"},
-			},
+	reflectData := map[string]any{
+		"model_selector": map[string]any{"endpoint": "/select-model", "method": "POST"},
+		"endpoints": []any{
+			map[string]any{"provider": "copilot", "configured": true, "models_url": srv.URL + "/v1/models", "models": []string{tc.wireModel}},
 		},
-	})
+	}
+	routingFlag, configuredModel := "0", "copilot/auto"
+	if routed {
+		routingFlag, configuredModel = "1", ""
+		reflectData["routing"] = map[string]any{"status": "selected", "selection": map[string]any{
+			"provider": "copilot", "model": "github-copilot/" + tc.wireModel,
+			"wire_model": tc.wireModel, "effort": tc.effort, "endpoint": tc.endpoint,
+		}}
+	}
+	reflectJSON, err := json.Marshal(map[string]any{"ok": true, "reflectData": reflectData})
 	require.NoError(t, err)
 
+	rosterModels := "fast, helper"
+	if tc.rosterIncludesLead {
+		rosterModels += ", " + tc.wireModel
+	}
 	cmd := exec.Command("node", harnessPath, fakeCLI, "run", "--standalone")
 	cmd.Env = append(os.Environ(),
 		"AWF_REFLECT_ENABLED=1",
@@ -207,17 +282,24 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 		"GH_AW_SAFE_OUTPUTS=",
 		"GH_AW_TEST_CAPTURE="+capturePath,
 		"GH_AW_OPENCODE_TEST_REFLECT="+string(reflectJSON),
-		"OPENCODE_MODEL=copilot/auto",
-		"GH_AW_OPENCODE_MODELS=fast, helper",
+		"GH_AW_MODEL_ROUTING="+routingFlag,
+		"OPENCODE_MODEL="+configuredModel,
+		"GH_AW_OPENCODE_MODELS="+rosterModels,
 		"GH_AW_LLM_PROVIDER=github",
 		"GITHUB_WORKSPACE="+dir,
 		"GH_AW_ENGINE_CWD="+dir,
 	)
 	out, err := cmd.CombinedOutput()
+	if routed {
+		require.Zero(t, callCount.Load(), "task routing must not call /select-model")
+	}
+	if tc.wantError != "" {
+		require.Error(t, err)
+		require.Contains(t, string(out), tc.wantError)
+		require.NoFileExists(t, capturePath, "must reject before spawning OpenCode")
+		return
+	}
 	require.NoError(t, err, "%s", out)
-	require.Equal(t, int32(1), callCount.Load())
-	assert.Equal(t, "copilot", receivedReq["provider"])
-	assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
 
 	capturedBytes, err := os.ReadFile(capturePath)
 	require.NoError(t, err)
@@ -226,33 +308,58 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 		Config map[string]any `json:"config"`
 	}
 	require.NoError(t, json.Unmarshal(capturedBytes, &captured))
-	assert.Equal(t, "awf-proxy/claude-sonnet-5.5", captured.Config["model"])
-	assert.Equal(t, []string{"run", "--standalone", "--model", "awf-proxy/claude-sonnet-5.5"}, captured.Args)
+	leadModel := captured.Config["model"].(string)
+	leadProvider, leadWireModel, ok := strings.Cut(leadModel, "/")
+	require.True(t, ok)
+	assert.Equal(t, tc.wireModel, leadWireModel)
+	assert.Equal(t, []string{"run", "--standalone", "--model", leadModel}, captured.Args)
 	providers := captured.Config["providers"].(map[string]any)
 	awfProxy := providers["awf-proxy"].(map[string]any)
-	assert.Equal(t, "@opencode/ai/providers/openai-compatible", awfProxy["package"])
-	assert.Equal(t, map[string]any{
-		"claude-sonnet-5.5": map[string]any{
-			"name":     "claude-sonnet-5.5",
-			"modelID":  "claude-sonnet-5.5",
-			"package":  "@opencode/ai/providers/openai-compatible",
-			"settings": map[string]any{"reasoningEffort": "medium"},
-		},
+	leadConfig := providers[leadProvider].(map[string]any)
+	assert.Equal(t, "@opencode/ai/providers/openai-compatible", leadConfig["package"])
+	leadBinding := map[string]any{
+		"name":     tc.wireModel,
+		"modelID":  tc.wireModel,
+		"package":  "@opencode/ai/providers/openai-compatible",
+		"settings": map[string]any{"reasoningEffort": tc.effort},
+	}
+	roster := map[string]any{
 		"fast":   map[string]any{"name": "fast"},
 		"helper": map[string]any{"name": "helper"},
-	}, awfProxy["models"])
+	}
 
+	if routed {
+		assert.NotEqual(t, "awf-proxy", leadProvider, "the route must not inherit repository overrides for awf-proxy")
+		assert.Equal(t, map[string]any{tc.wireModel: leadBinding}, leadConfig["models"])
+		if tc.rosterIncludesLead {
+			roster[tc.wireModel] = map[string]any{"name": tc.wireModel}
+		}
+		assert.Equal(t, roster, awfProxy["models"])
+		outcomes := collectUnifiedSessionEventData(t, dir, "opencode", "model_routing.outcome")
+		require.Len(t, outcomes, 1)
+		assert.Equal(t, "selected", outcomes[0]["status"])
+		assert.Equal(t, tc.wireModel, outcomes[0]["wireModel"])
+		assert.Equal(t, tc.endpoint, outcomes[0]["effectiveEndpoint"])
+		assert.Equal(t, tc.effort, outcomes[0]["appliedEffort"])
+		return
+	}
+	assert.Equal(t, "awf-proxy", leadProvider)
+	roster[tc.wireModel] = leadBinding
+	assert.Equal(t, roster, awfProxy["models"])
+	require.Equal(t, int32(1), callCount.Load())
+	assert.Equal(t, "copilot", receivedReq["provider"])
+	assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
 	resolutionRecords := collectUnifiedSessionModelResolution(t, dir, "opencode")
 	require.Len(t, resolutionRecords, 1)
 	assert.Equal(t, map[string]any{
 		"engine":           "opencode",
 		"role":             "main",
 		"configured_model": "copilot/auto",
-		"resolved_model":   "claude-sonnet-5.5",
+		"resolved_model":   tc.wireModel,
 		"provider":         "copilot",
 		"status":           "resolved",
 		"cause":            nil,
-		"effort":           "medium",
+		"effort":           tc.effort,
 		"tier":             "standard",
 		"selection_source": "tier_fallback",
 	}, resolutionRecords[0])

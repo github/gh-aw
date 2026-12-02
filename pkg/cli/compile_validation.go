@@ -194,6 +194,9 @@ func validateCompileConfig(config CompileConfig) error {
 	if err := workflow.ValidateEnvironmentOverride(config.EnvironmentOverride); err != nil {
 		return err
 	}
+	if config.SBOM && config.Watch {
+		return errors.New("--sbom cannot be used with --watch: compile once to generate companions bound to final lock files")
+	}
 	if config.ActionsLock {
 		if config.DryRun {
 			return errors.New("--actions-lock cannot be used with --dry-run: the extension performs repository-wide post-processing beyond emitted compiler files")

@@ -2,6 +2,9 @@ package cli
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,6 +12,26 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWriteFileAtomicallyHonorsUmask(t *testing.T) {
+	if os.Getenv("GH_AW_TEST_ATOMIC_UMASK") == "1" {
+		require.NoError(t, writeFileAtomically(os.Getenv("GH_AW_TEST_ATOMIC_PATH"), []byte("content")))
+		return
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("umask is not available on Windows")
+	}
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "inventory.json")
+	cmd := exec.Command("sh", "-c", `umask 077; exec "$1" -test.run '^TestWriteFileAtomicallyHonorsUmask$'`, "sh", executable)
+	cmd.Env = append(os.Environ(), "GH_AW_TEST_ATOMIC_UMASK=1", "GH_AW_TEST_ATOMIC_PATH="+path)
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
 
 func TestEditChangesSupportAssignmentsSchedulesAndImports(t *testing.T) {
 	t.Parallel()

@@ -19,11 +19,6 @@ const REFLECT_ARTIFACT_PATH = "/tmp/gh-aw/sandbox/firewall/awf-reflect.json";
 const CONFIG_PATH = "/tmp/gh-aw/awf-config.json";
 const MODELS_PATH = "/tmp/gh-aw/sandbox/firewall/models.json";
 
-function mockMissingReflectFiles(...missingPaths) {
-  const existsSync = fs.existsSync;
-  vi.spyOn(fs, "existsSync").mockImplementation(file => !missingPaths.includes(file) && existsSync(file));
-}
-
 /** Full sample /reflect response from the AWF api-proxy server */
 const SAMPLE_REFLECT = {
   endpoints: [
@@ -101,36 +96,31 @@ const SAMPLE_AWF_CONFIG = {
 
 describe("awf_reflect_summary.cjs", () => {
   let module;
+  let tempDir;
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    fs.mkdirSync("/tmp/gh-aw/sandbox/firewall", { recursive: true });
-    fs.mkdirSync(path.dirname(REFLECT_PATH), { recursive: true });
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-reflect-summary-"));
+    const paths = new Map([REFLECT_PATH, LEGACY_REFLECT_PATH, REFLECT_ARTIFACT_PATH, CONFIG_PATH, MODELS_PATH].map((file, index) => [file, path.join(tempDir, String(index))]));
+    const staged = file => paths.get(file) || file;
+    const existsSync = fs.existsSync;
+    const readFileSync = fs.readFileSync;
+    const writeFileSync = fs.writeFileSync;
+    const copyFileSync = fs.copyFileSync;
+    vi.spyOn(fs, "existsSync").mockImplementation(file => existsSync(staged(file)));
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => readFileSync(staged(file), ...args));
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => writeFileSync(staged(file), ...args));
+    vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, ...args) => copyFileSync(staged(source), staged(destination), ...args));
     module = await import("./awf_reflect_summary.cjs");
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    if (fs.existsSync(CONFIG_PATH)) {
-      fs.unlinkSync(CONFIG_PATH);
-    }
-    if (fs.existsSync(REFLECT_PATH)) {
-      fs.unlinkSync(REFLECT_PATH);
-    }
-    if (fs.existsSync(LEGACY_REFLECT_PATH)) {
-      fs.unlinkSync(LEGACY_REFLECT_PATH);
-    }
-    if (fs.existsSync(REFLECT_ARTIFACT_PATH)) {
-      fs.unlinkSync(REFLECT_ARTIFACT_PATH);
-    }
-    if (fs.existsSync(MODELS_PATH)) {
-      fs.unlinkSync(MODELS_PATH);
-    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   describe("readReflectData", () => {
     it("returns null when file does not exist", () => {
-      mockMissingReflectFiles(REFLECT_PATH, LEGACY_REFLECT_PATH);
       expect(module.readReflectData()).toBeNull();
     });
 
@@ -147,7 +137,6 @@ describe("awf_reflect_summary.cjs", () => {
       expect(result.models_fetch_complete).toBe(true);
     });
     it("reads legacy runner-temp data when no sandbox payload exists", () => {
-      mockMissingReflectFiles(REFLECT_PATH);
       fs.writeFileSync(LEGACY_REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
       expect(module.readReflectData()).toEqual(SAMPLE_REFLECT);
     });
@@ -386,7 +375,6 @@ describe("awf_reflect_summary.cjs", () => {
 
   describe("main", () => {
     it("logs and returns early when reflect data file is absent", async () => {
-      mockMissingReflectFiles(REFLECT_PATH, LEGACY_REFLECT_PATH);
       await module.main();
 
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("not available"));

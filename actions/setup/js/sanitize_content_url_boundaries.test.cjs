@@ -161,13 +161,13 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
     it("does not consume adjacent Markdown links or text after an IPv6 destination", () => {
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", policy);
       vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "[::1]");
-      expect(sanitize("[docs](https://[::1]),contact@example.invalid")).toBe("[docs](https://[::1]),contact@example.invalid");
+      expect(sanitize("[docs](https://[::1]),contact@example.invalid")).toBe("[docs](https://[::1]),contact(at)example.invalid");
       expect(sanitize("[a](//[::1]@x.invalid)[b](//github.com@outside.invalid/x)")).toBe("[a]((x.invalid/redacted))[b]((outside.invalid/redacted))");
       expect(sanitize("[a](https://[2001:db8::1]/a). [b](https://outside.invalid/x)")).toBe("[a]((2001db81/redacted)). [b]((outside.invalid/redacted))");
       expect(sanitize("[a](//[2001:db8::1]/a(b))[b](//outside.invalid/x)")).toBe("[a]((2001db81/redacted))[b]((outside.invalid/redacted))");
       expect(sanitize("https://[::1],https://github.com@outside.invalid/x")).toBe("https://[::1],(outside.invalid/redacted)");
       expect(sanitize("//[::1],//github.com@outside.invalid/x")).toBe("//[::1],(outside.invalid/redacted)");
-      expect(sanitize("[docs](//[::1]),contact@example.invalid")).toBe("[docs](//[::1]),contact@example.invalid");
+      expect(sanitize("[docs](//[::1]),contact@example.invalid")).toBe("[docs](//[::1]),contact(at)example.invalid");
       vi.stubEnv("GH_AW_ALLOWED_DOMAINS", "github.com");
       for (const prefix of ["https://", "//"]) {
         expect(sanitize(`${prefix}github.com[label]`)).toBe(`${prefix}github.com[label]`);
@@ -234,7 +234,7 @@ describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries un
           expect(output).not.toContain("value=fixture");
         }
         for (const quote of ['"', "'"]) {
-          expect(sanitize(`<img src=${quote}${prefix}github.com${quote}>contact@example.invalid`)).toBe(`<img src=${quote}${prefix}github.com${quote}>contact@example.invalid`);
+          expect(sanitize(`<img src=${quote}${prefix}github.com${quote}>contact@example.invalid`)).toBe(`<img src=${quote}${prefix}github.com${quote}>contact(at)example.invalid`);
         }
       }
     });
@@ -361,7 +361,7 @@ describe("URL matcher structural delimiters", () => {
 
   it("keeps a bare www attribute candidate inside its HTML tag", () => {
     const input = '<img src="safe" width=10 www.outside.invalid>text@outside.invalid/path';
-    const expected = '<img src="safe" width=10 (www[.]outside.invalid/redacted)>text@outside.invalid/path';
+    const expected = '<img src="safe" width=10 (www[.]outside.invalid/redacted)>text(at)outside.invalid/path';
     expect(sanitizeUrlDomains(input, ["github.com"])).toBe(expected);
     expect(sanitizeContent(input)).toBe(expected);
   });
@@ -398,7 +398,7 @@ describe("URL matcher structural delimiters", () => {
       ["www.outside.invalid", "(www[.]outside.invalid/redacted)"],
     ]) {
       const tail = '>text@outside.invalid/path "onerror=alert(1)>';
-      expect(sanitizeContent(`<img src =${spacing}${url}${tail}`)).toBe(`<img src =${spacing}${expected}${tail}`);
+      expect(sanitizeContent(`<img src =${spacing}${url}${tail}`)).toBe(`<img src =${spacing}${expected}${tail.replace("@", "(at)")}`);
     }
   });
 });

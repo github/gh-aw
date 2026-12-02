@@ -213,7 +213,6 @@ const SAFE_OUTPUT_FIELDS = {
   messageIndex: ["messageIndex"],
   staged: ["staged"],
 };
-
 /** @type {Fields} */
 const MESSAGE_FIELDS = {
   sourceEngine: ["sourceEngine"],
@@ -246,6 +245,7 @@ const TASK_FIELDS = {
 
 /** @type {Record<string, Fields>} */
 const EVENT_FIELDS = {
+  "runtime.container": {},
   "durable.restore": { engine: ["engine"], storage: ["storage"], runId: ["runId"], runAttempt: ["runAttempt"], status: ["status"], parentRunId: ["parentRunId"], artifactId: ["artifactId"] },
   "durable.session": { engine: ["engine"], storage: ["storage"], runId: ["runId"], runAttempt: ["runAttempt"], status: ["status"], parentRunId: ["parentRunId"], sessionId: ["sessionId"] },
   "model.inventory": {},
@@ -564,6 +564,7 @@ const EVENT_FIELDS = {
     workflow: ["workflow", "workflow_name"],
     workflowId: ["workflowId", "workflow_id"],
     workflowRef: ["workflowRef", "workflow_ref"],
+    workflowSha: ["workflowSha", "workflow_sha"],
     workflowCallId: ["workflowCallId", "workflow_call_id"],
     callerWorkflowRef: ["callerWorkflowRef", "caller_workflow_ref"],
     repository: ["repository"],
@@ -911,8 +912,28 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
     if (Object.hasOwn(data, "httpStatus") && !(Number.isInteger(data.httpStatus) && data.httpStatus >= 100 && data.httpStatus <= 599)) delete data.httpStatus;
   }
+  if (event.type === "runtime.container") {
+    if (source.component === "mcp-gateway" && typeof source.imageId === "string" && source.imageId.length === 71 && /^sha256:[0-9a-f]{64}$/.test(source.imageId)) {
+      data.component = source.component;
+      data.imageId = source.imageId;
+      data.evidenceIntegrity = "unverified";
+      data.repoDigests = Array.isArray(source.repoDigests) ? [...new Set(source.repoDigests.filter(value => typeof value === "string" && value.trim() === value && /^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$/.test(value)))].sort() : [];
+      for (const field of ["runId", "runAttempt"]) {
+        if (typeof source[field] === "string" && /^[1-9]\d*$/.test(source[field]) && source[field].trim() === source[field]) data[field] = source[field];
+      }
+    }
+  }
   if (event.type === "workflow.info") {
     if (Object.hasOwn(data, "engineHarness") && !normalizeEngineHarness(data.engineHarness)) delete data.engineHarness;
+    if (Object.hasOwn(data, "workflowSha") && !(typeof data.workflowSha === "string" && [40, 64].includes(data.workflowSha.length) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(data.workflowSha))) delete data.workflowSha;
+    const environment = source.executionEnvironment ?? source.execution_environment;
+    if (environment && typeof environment === "object" && !Array.isArray(environment)) {
+      const projected = {};
+      for (const field of ["os", "architecture", "imageOS", "imageVersion"]) {
+        if (typeof environment[field] === "string" && environment[field]) projected[field] = environment[field];
+      }
+      if (Object.keys(projected).length) data.executionEnvironment = projected;
+    }
     const awContext = Object.hasOwn(source, "awContext") ? source.awContext : source.context;
     if (awContext && typeof awContext === "object" && !Array.isArray(awContext)) {
       data.awContext = structuredClone(redactWebhookPayloads(awContext));
@@ -1059,11 +1080,11 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   }
   if (event.type.startsWith("safe_output.")) {
     for (const key of Object.keys(data)) delete data[key];
-    Object.assign(data, projectSafeOutputData(source));
+    Object.assign(data, projectSafeOutputData(source, event.type === "safe_output.result"));
   }
   if (event.type === "safe_output.error") {
     const errors = source.errors ?? source.failures;
-    if (Array.isArray(errors)) data.errors = errors.filter(error => error && typeof error === "object" && !Array.isArray(error)).map(projectSafeOutputData);
+    if (Array.isArray(errors)) data.errors = errors.filter(error => error && typeof error === "object" && !Array.isArray(error)).map(error => projectSafeOutputData(error));
   }
   const metadata = selectFields(event, { id: ["id"], parentId: ["parentId"], timestamp: ["timestamp", "ts", "time", "created_at"], agentId: ["agentId"], ephemeral: ["ephemeral"] });
   const nativeTimestamp = sessionMessageTimestamp(event);

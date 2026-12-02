@@ -35,6 +35,40 @@ Top-level fields in `--json` output are stable; nested sub-fields may be extende
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
 
+### CycloneDX operational inventories
+
+Full single-run audits write a run-specific `.obom.cdx.json` operational bill of
+materials (OBOM) in the run's output directory, including when reusing a cached
+report. Job- and step-only audits do not represent a full-run inventory.
+
+The OBOM uses the [same CycloneDX 1.7 exporter](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
+as `gh aw compile --sbom`. Unified Agent Session (UAS) evidence supplies observed
+engine versions, container digests, inference endpoints, model aliases, and
+execution-environment details when recorded. Declared dependencies are not
+promoted to observed dependencies merely because they appear in a lock file.
+Missing or unsupported evidence produces an explicitly incomplete inventory.
+
+Configured container pins alone do not prove execution. Runner-reported MCP
+gateway observations distinguish image-configuration digests from registry
+repository digests and carry `gh-aw:evidence-integrity=unverified`. Missing
+runtime evidence leaves the observed container inventory unresolved.
+Runner-environment observations describe the metadata-producing runner, not an
+attestation of the agent's host.
+
+Historical recovery uses immutable execution provenance to retrieve the exact
+workflow lock and its SBOM. Missing or stale SBOMs are regenerated from that lock,
+not from today's source or compiler defaults. The OBOM references the resulting
+SBOM through a CycloneDX BOM-Link. When the executed revision cannot be
+established or retrieved, that limitation remains explicit instead of substituting
+the current checkout or assuming that the run's head SHA is the workflow revision.
+Runner-reported UAS provenance is evidence, not a cryptographic attestation;
+server-recorded reusable-workflow revisions take precedence when available.
+
+Inventories do not introduce workflow jobs, AI calls, or package installation.
+Endpoint credentials, query strings, and fragments are not exported. The OBOM
+describes recorded observations, not proof that every dependency was exercised
+or that the run was safe.
+
 ### Durable session continuation
 
 For durable workflows, `durable_session` separates checkpoint restoration from observed native startup. It reports `status`, `started`, engine, storage, available parent-run, artifact and native session IDs, and the unified-session evidence path. `resumed` requires matching restoration and native-start records from the audited run and attempt. `restored` without `started` confirms only restoration; `restore_failed` records a restoration error. Missing events, unsupported or invalid session files, and mismatched lineage report `unavailable` with a reason, never a successful continuation.

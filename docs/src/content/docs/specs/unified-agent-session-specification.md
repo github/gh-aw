@@ -308,6 +308,30 @@ for legacy lineage matching. Both references are captured when the runner writes
 reference remains empty; the caller reference is not substituted for it.
 `workflow.info.workflowRef` (runner-written `aw_info.json.workflow_ref`) repeats
 the executing reference held by `workflowId`; it is never `GITHUB_WORKFLOW_REF`.
+`workflowSha` (`workflow_sha`) retains a lowercase 40- or 64-hex executing
+workflow commit from compiler-wired `job.workflow_sha`, never the top-level
+caller's `GITHUB_WORKFLOW_SHA` or the checkout `sha`. Invalid or absent values
+are omitted. This is runner-reported metadata, not an independently authenticated
+or cryptographic attestation. Optional `executionEnvironment` (`execution_environment`) retains
+only available activation-runner `RUNNER_OS`, `RUNNER_ARCH`, `ImageOS`, and
+`ImageVersion` as `os`, `architecture`, `imageOS`, and `imageVersion`. It excludes
+runner names and arbitrary environment variables; absence means unknown, not
+an inferred host or an engine-host attestation. These fields survive compact
+session projection. Workflow `agentVersion` remains the configured engine
+version from `agent_version`, not an observed installation; native
+`session.init`/`session.start` version evidence remains separate.
+Optional `runtime.container` reports the gateway image after actual readiness:
+`component: "mcp-gateway"`, `imageId` (Docker image **configuration** SHA-256),
+`repoDigests` (recorded registry repository **manifest** digest references, empty
+when unavailable), `runId`, `runAttempt`, and `evidenceIntegrity: "unverified"`.
+Only the known running gateway is inspected; shared runners require a matching
+invocation owner label. Docker environment and diagnostics are never published.
+The collector reads `mcp-logs/runtime-container.json` only for matching run and
+attempt, with provenance component `runtime` and phase `agent`. This mutable
+runner-reported telemetry is **not** an authenticated or cryptographic attestation
+and authorizes no operations. BOM consumers retain
+`gh-aw:evidence-integrity=unverified`. Absent, invalid, or mismatched evidence is
+unknown; an image configuration digest never substitutes for a manifest digest.
 `serverUrl` (`server_url`) is the origin of the runner's GitHub server URL, such
 as `https://github.com`. `engineHarness` (`engine_harness`) is `copilot-cli` or
 `copilot-sdk`, compiled from the workflow's Copilot harness configuration
@@ -579,7 +603,8 @@ preserve encounter order and retain only these event kinds and `data` keys:
 | Event kind | Scalar `data` fields |
 | --- | --- |
 | `session.format` | `version` |
-| `workflow.info` | `engineId`, `agentVersion`, `cliVersion`, `awfVersion`, `mcpgVersion`, `model`, `requestedModel`, `triggerType`, `dryRun`, `workflowId`, `workflowCallId`, `repository`, `runId`, `runAttempt`, `ref`, `sha` |
+| `runtime.container` | `component`, `imageId`, `runId`, `runAttempt`, `evidenceIntegrity`; bounded valid `repoDigests` manifest references |
+| `workflow.info` | `engineId`, `agentVersion`, `cliVersion`, `awfVersion`, `mcpgVersion`, `model`, `requestedModel`, `triggerType`, `dryRun`, `workflowId`, `workflowRef`, `workflowSha`, `workflowCallId`, `repository`, `runId`, `runAttempt`, `ref`, `sha` |
 | `session.result` | `sourceEngine`, `numTurns`, `durationMs`, `totalCostUsd`, `status`, `sourceType`, `sessionId`, `agentId` |
 | `usage.report`, `firewall.token_usage` | `stepIndex`, `provider`, `model`, `purpose`, `status`, `aic`, `totalAic`, `premiumRequests`, `durationMs`, `sessionId`, `agentId` |
 | `guardrail.admission` | `status`, `maxAiCredits`, `threatDetectionMaxAiCredits`, `evalsMaxAiCredits` |
@@ -593,6 +618,8 @@ preserve encounter order and retain only these event kinds and `data` keys:
 | `engine.retry` | `sourceEngine`, `sourceType`, `sessionId`, `agentId`, and validated `attempt`, `maxRetries`, `backoffMs` from Section 6.4 |
 | `grader.result` | `id`, `status`, `value`, `score`, `unit`, `passed`, `direction`, `threshold`, `enabled`, `min`, `max`, `version` |
 
+`workflow.info` MAY additionally retain `data.executionEnvironment`, restricted
+to string `os`, `architecture`, `imageOS`, and `imageVersion` fields.
 `session.result`, `usage.report` and `firewall.token_usage` MAY additionally retain `data.usage`, but only
 its scalar `totalTokens`, `inputTokens`, `outputTokens`, `reasoningOutputTokens`,
 `cacheReadInputTokens`, `cacheCreationInputTokens`, and `inputTokensIncludeCache`
@@ -851,7 +878,7 @@ source for opaque fields.
 | `firewall.token_usage`, `firewall.model_routing`, `firewall.upstream_error`, `firewall.steering`, `firewall.event` | API proxy accounting, essential AWF model-routing selection/request records, identifier-only upstream error responses (T-UAS-082), token/time steering, tracker and other firewall messages. |
 | `model.config`, `model.baseline_estimate` | Runner-written configured routing/model policy, budget, and baseline model (T-UAS-080), and the collector's counterfactual baseline repricing for routed runs (T-UAS-081). |
 | `routing.observation` | The collector's verdict on a routed run: whether its result counts as evidence about the pair AWF selected, or why not (T-UAS-094). |
-| `safe_output.request`, `safe_output.result`, `safe_output.error` | Requested operation identities, executed item identities, and structured error codes. Requests are not execution results. Bodies, titles, raw errors, messages, and arbitrary metadata are excluded. |
+| `safe_output.request`, `safe_output.result`, `safe_output.error` | Requested operation identities, executed item identities, and structured error codes. Code-publication results may include `repo` (the target PR repository), `headRepo` (the repository containing the published commits and branch head), `commitSha` (the produced code commit), `headSha` (the final remote branch head after all safe-output pushes), and `revisionStatus` (`confirmed` or `unavailable`). The head repository can differ from both the target and workflow repositories; when unavailable, it is not inferred. If `create-pull-request` skips the CI-trigger push, the PR creation response confirms the head only when it matches the published code commit. An unavailable revision is explicit and is never inferred from local state. Requests are not execution results. Bodies, titles, raw errors, messages, and arbitrary metadata are excluded. |
 | `safe_output.execution` | Handler application outcomes from `safe-output-executions.jsonl`, transported in `safe-outputs-items`: operation `type`, zero-based `messageIndex`, `status`, and `staged`. Status is `success`, `failed`, `skipped`, `warning`, `cancelled`, `deferred`, `delegated`, or `staged`. This is the handler's run-time snapshot, not later human adoption, object survival, or longitudinal repository Value. Buffered reviews remain deferred until final submission; submission failures and skips replace provisional success. Delegation to a standalone step, custom action, or custom job is not evidence of application. Exporting a custom action payload records delegation, not application; available `workflow.job_result` observations preserve actual job success or failure separately. An optional canonical HTTPS GitHub resource `url` preserves numeric resource IDs, commit hashes, and recognized comment/review anchors, without credentials, query parameters, or free-form fragments. GitHub Enterprise uses the configured server origin; unrecognized URLs are omitted. Claim-scoped outcome files retain their source path in provenance. |
 | `lifecycle.adoption` | A post-run supplement from `gh aw logs --adoption --adoption-dir`, written as `adoption-session-<runID>.jsonl`. The supplement carries distinct delivery, adoption, and survival fields plus source run correlation. It is a separate observation stream: consumers MAY join it to the original session by `sourceRunId`, but MUST NOT append it to or rewrite the original run's immutable `usage/aw_session.jsonl`. |
 | `experiment.state`, `experiment.assignment` | Downloaded state and assignment observations, including historical state retained in the supplied snapshot. |

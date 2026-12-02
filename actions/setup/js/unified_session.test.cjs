@@ -4,9 +4,10 @@ import path from "node:path";
 import { collectUnifiedSession, main, mergeSessionSources, normalizeRuntimeEvent, parseEngineSession, sessionTimestamp, writeUnifiedSession } from "./unified_session.cjs";
 import { serializeSessionArtifact, writeSessionArtifact } from "./session_artifact.cjs";
 import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
-import { validateSession } from "./scripts/validate_session.cjs";
+import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
 import { compactUnifiedSession } from "./compact_unified_session.cjs";
 import { sendSessionLogs } from "./send_otlp_session_logs.cjs";
+import { createManifestLogger, extractCreatedItemFromResult } from "./safe_output_manifest.cjs";
 
 const req = require;
 const { writeDetectionUsageResult } = req("./generate_usage_activity_summary.cjs");
@@ -45,6 +46,53 @@ describe("Unified conclusion session", () => {
     fs.writeFileSync(target, typeof entries === "string" ? entries : file.endsWith(".json") ? JSON.stringify(entries) : entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
     return target;
   }
+
+  it("collects only matching runner-reported container telemetry with unverified integrity", () => {
+    const evidence = {
+      component: "mcp-gateway",
+      imageId: `sha256:${"a".repeat(64)}`,
+      repoDigests: [`ghcr.io/github/gateway@sha256:${"b".repeat(64)}`],
+      runId: "123",
+      runAttempt: "2",
+      token: "private-token",
+      evidenceIntegrity: "authenticated",
+    };
+    write("mcp-logs/runtime-container.json", evidence);
+    const observed = collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "runtime.container");
+    expect(observed.data).toEqual({ component: evidence.component, imageId: evidence.imageId, repoDigests: evidence.repoDigests, runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" });
+    expect(observed.provenance).toMatchObject({ component: "runtime", phase: "agent", path: "mcp-logs/runtime-container.json" });
+    const validate = createSessionValidator("unified").event;
+    expect(validate(observed), JSON.stringify(validate.errors)).toBe(true);
+    for (const invalid of [{ runId: "other" }, { runAttempt: "1" }, { imageId: "not-observed" }, { component: "arbitrary" }]) {
+      write("mcp-logs/runtime-container.json", { ...evidence, ...invalid });
+      expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "runtime.container")).toBe(false);
+    }
+    fs.unlinkSync(path.join(root, "mcp-logs/runtime-container.json"));
+    expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "runtime.container")).toBe(false);
+  });
+
+  it("enforces runtime container digest and run identifier formats in the public schema", () => {
+    const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/github/gateway@sha256:${"b".repeat(64)}`], runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" };
+    const validate = createSessionValidator("unified").event;
+    const event = data => ({ type: "runtime.container", data, provenance: { component: "runtime", phase: "agent", path: "mcp-logs/runtime-container.json", index: 0 } });
+    expect(validate(event(data))).toBe(true);
+    for (const invalid of [
+      { imageId: "private-token" },
+      { imageId: `sha256:${"A".repeat(64)}` },
+      { imageId: `${data.imageId}\n` },
+      { repoDigests: ["invalid"] },
+      { repoDigests: [`${data.repoDigests[0]}\n`] },
+      { runId: "0" },
+      { runId: "0123" },
+      { runId: "123\n" },
+      { runAttempt: "0" },
+      { runAttempt: "02" },
+      { runAttempt: "2 " },
+      { runAttempt: 2 },
+    ]) {
+      expect(validate(event({ ...data, ...invalid })), JSON.stringify(invalid)).toBe(false);
+    }
+  });
 
   it("collects allowlisted Azure broker events from both phases in chronological order", () => {
     const names = [
@@ -304,6 +352,61 @@ describe("Unified conclusion session", () => {
     ]);
     expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
     expect(events.filter(event => event.type === "workflow.job_result").map(event => event.data.jobId)).toEqual(["agent", "publish"]);
+  });
+
+  it("persists published commit attribution in the unified agentic session file", () => {
+    const commitSha = "a".repeat(40);
+    const headSha = "B".repeat(64);
+    process.env.GITHUB_REPOSITORY = "platform/workflows";
+    write("aw_info.json", { repository: "platform/workflows" });
+    const logResult = createManifestLogger(path.join(root, "safe-output-items.jsonl"));
+    logResult(
+      extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        repo: "product/app",
+        head_repo: "product/app",
+        commit_sha: commitSha,
+        head_sha: headSha,
+        revision_status: "confirmed",
+      })
+    );
+    logResult(
+      extractCreatedItemFromResult("create_pull_request", {
+        success: true,
+        repo: "product/app",
+        head_repo: "automation/app-fork",
+        commit_sha: commitSha,
+        revision_status: "unavailable",
+      })
+    );
+    logResult(
+      extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        repo: "product/app",
+        head_repo: "automation/app-fork",
+        commit_sha: "c".repeat(40),
+        commit_sha_unconfirmed: true,
+        revision_status: "unavailable",
+      })
+    );
+
+    const outputPath = path.join(root, "usage/aw_session.jsonl");
+    writeUnifiedSession({ rootDir: root, outputPath });
+    const events = fs
+      .readFileSync(outputPath, "utf8")
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    const results = events.filter(event => event.type === "safe_output.result").map(event => event.data);
+
+    expect(events.find(event => event.type === "workflow.info").data.repository).toBe("platform/workflows");
+    expect(results).toEqual([
+      { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "product/app", provider: "github", status: "success", commitSha, headSha, revisionStatus: "confirmed" },
+      { type: "create_pull_request", repo: "product/app", headRepo: "automation/app-fork", provider: "github", status: "success", commitSha, revisionStatus: "unavailable" },
+      { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "automation/app-fork", provider: "github", status: "success", revisionStatus: "unavailable" },
+    ]);
+    expect(JSON.stringify(results)).not.toContain("c".repeat(40));
+    expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
   });
 
   it.each(["invalid PRIVATE", "[]", "null"])("warns without leaking malformed projected safe job results %s", safeJobResults => {
@@ -2085,7 +2188,7 @@ describe("Unified conclusion session", () => {
   it("normalizes native Copilot sessions before projecting unified payloads", () => {
     const nativePath = "sandbox/agent/logs/copilot-session-state/uuid/events.jsonl";
     write(nativePath, [
-      { type: "session.start", timestamp: "2026-10-02T00:00:00Z", data: { sessionId: "native", selectedModel: "fixture-model" } },
+      { type: "session.start", timestamp: "2026-10-02T00:00:00Z", data: { sessionId: "native", selectedModel: "fixture-model", copilotVersion: "1.0.98" } },
       { type: "assistant.message_delta", data: { messageId: "message", deltaContent: "Recovered response." } },
       { type: "tool.execution_start", data: { toolCallId: "call", toolName: "bash", arguments: { command: "pwd" } } },
       { type: "tool.execution_complete", data: { toolCallId: "call", success: true, shellExecution: { exitCode: 0 } } },
@@ -2097,7 +2200,8 @@ describe("Unified conclusion session", () => {
       },
     ]);
     const { events } = collectUnifiedSession({ rootDir: root });
-    expect(events.find(event => event.type === "session.init").data).toMatchObject({ sourceEngine: "copilot", model: "fixture-model" });
+    expect(events.find(event => event.type === "session.init").data).toMatchObject({ sourceEngine: "copilot", model: "fixture-model", agentVersion: "1.0.98" });
+    expect(events.find(event => event.type === "session.start").data.agentVersion).toBe("1.0.98");
     expect(events.find(event => event.type === "assistant.message").data.content).toBe("Recovered response.");
     expect(events.find(event => event.type === "tool.execution_complete").data).toMatchObject({ toolName: "bash", success: true, exitCode: 0 });
     expect(events.filter(event => event.type === "session.result").map(event => event.data)).toEqual([

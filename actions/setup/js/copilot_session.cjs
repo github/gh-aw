@@ -258,7 +258,7 @@ function normalizeCopilotSession(entries) {
         // Older persisted managed projections can lack newly mapped fields.
         // Upgrade only absent additions, never replace conflicting evidence.
         const compatible = structuredClone(comparable);
-        for (const key of ["sourceEngine", "sessionId", "delta"]) {
+        for (const key of ["sourceEngine", "sessionId", "delta", "agentVersion"]) {
           if (!Object.hasOwn(item.evidence.data, key)) delete compatible.data[key];
         }
         if (compatible.data.usage && item.evidence.data.usage && !Object.hasOwn(item.evidence.data.usage, "reasoning_output_tokens")) delete compatible.data.usage.reasoning_output_tokens;
@@ -281,10 +281,12 @@ function normalizeCopilotSession(entries) {
     if (event.type === "session.start") {
       if (!Object.hasOwn(data, "model") && Object.hasOwn(data, "selectedModel")) data.model = data.selectedModel;
       if (!Object.hasOwn(data, "cwd") && data.context && Object.hasOwn(data.context, "cwd")) data.cwd = data.context.cwd;
+      if (!Object.hasOwn(data, "agentVersion") && typeof data.copilotVersion === "string") data.agentVersion = data.copilotVersion;
       project("session.init", {
         sourceEngine: "copilot",
         model: data.model,
         cwd: data.cwd,
+        ...(typeof data.agentVersion === "string" ? { agentVersion: data.agentVersion } : {}),
       });
     } else if (event.type === "tool.execution_start") {
       if (!Object.hasOwn(data, "input")) {

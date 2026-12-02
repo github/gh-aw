@@ -485,6 +485,121 @@ describe("create_pull_request - auto-merge configuration", () => {
     });
   });
 
+  it("records the PR code commit and confirmed final head in the handler result", async () => {
+    const commitSha = "a".repeat(40);
+    delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true });
+      const result = await handler({ title: "Test PR", body: "Test body" }, {});
+
+      expect(result).toMatchObject({
+        success: true,
+        commit_sha: commitSha,
+        head_sha: commitSha,
+        revision_status: "confirmed",
+      });
+    } finally {
+      codePush.mockRestore();
+    }
+  });
+
+  it.each([
+    ["the push returned a different commit", "a".repeat(40), "b".repeat(40)],
+    ["the push returned no commit", undefined, "b".repeat(40)],
+    ["the PR response returned no head", "a".repeat(40), undefined],
+  ])("leaves the final head unavailable when %s", async (_scenario, pushedCommitSha, observedHead) => {
+    delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: observedHead } },
+    });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(pushedCommitSha);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true });
+      const result = await handler({ title: "Test PR", body: "Test body" }, {});
+      expect(result).toMatchObject({ success: true, revision_status: "unavailable" });
+      expect(result).not.toHaveProperty("head_sha");
+      if (pushedCommitSha) expect(result.commit_sha).toBe(pushedCommitSha);
+      else expect(result).not.toHaveProperty("commit_sha");
+    } finally {
+      codePush.mockRestore();
+    }
+  });
+
+  it.each(["patch", "bundle", "bundle retry"])("records the commit returned by the %s publication", async transport => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "create-pr-revision-test-"));
+    const patchPath = path.join(root, "change.patch");
+    const bundlePath = path.join(root, "change.bundle");
+    const commitSha = "a".repeat(40);
+    fs.writeFileSync(
+      patchPath,
+      `From ${commitSha} Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Test commit
+
+diff --git a/test.txt b/test.txt
+new file mode 100644
+--- /dev/null
++++ b/test.txt
+@@ -0,0 +1 @@
++Hello World
+`
+    );
+    if (transport !== "patch") fs.writeFileSync(bundlePath, "mock bundle");
+    delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+    global.exec.getExecOutput.mockImplementation(async (_command, args) => {
+      if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${commitSha} HEAD\n`, stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      if (args[0] === "diff" && args[1] === "--cached") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+      return { exitCode: 0, stdout: "", stderr: "" };
+    });
+    const transportPaths = vi.spyOn(require("./resolve_transport_paths.cjs"), "resolveTransportPaths").mockReturnValue({ patchPath, bundlePath: transport === "patch" ? undefined : bundlePath });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    if (transport === "bundle retry") codePush.mockRejectedValueOnce(new Error("pushSignedCommits: refusing unsigned push: merge commit"));
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({});
+      const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
+      expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
+      expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
+    } finally {
+      codePush.mockRestore();
+      transportPaths.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["is confirmed", { success: true, commit_sha: "b".repeat(40) }, "confirmed", "b".repeat(40)],
+    ["fails", { success: false, error: "CI trigger push failed" }, "unavailable", undefined],
+    ["returns no SHA", { success: true }, "unavailable", undefined],
+  ])("retains the code commit when the final CI-trigger push %s", async (_scenario, ciResult, revisionStatus, headSha) => {
+    const commitSha = "a".repeat(40);
+    global.github.rest.pulls.create.mockResolvedValue({
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
+    });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    const ciPush = vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit").mockResolvedValue(ciResult);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true });
+      const result = await handler({ title: "Test PR", body: "Test body" }, {});
+      expect(result).toMatchObject({ success: true, repo: "test-owner/test-repo", head_repo: "test-owner/test-repo", commit_sha: commitSha, revision_status: revisionStatus });
+      if (headSha) expect(result.head_sha).toBe(headSha);
+      else expect(result).not.toHaveProperty("head_sha");
+    } finally {
+      codePush.mockRestore();
+      ciPush.mockRestore();
+    }
+  });
+
   it("defaults to SQUASH when auto-merge is boolean true", async () => {
     const { main } = require("./create_pull_request.cjs");
     const handler = await main({ auto_merge: true, allow_empty: true });
@@ -5016,19 +5131,28 @@ describe("create_pull_request - branch-prefix config", () => {
   });
 
   it("should use an owner-qualified PR head when head-repo differs from target-repo", async () => {
-    const { main } = require("./create_pull_request.cjs");
-    const handler = await main({
-      allow_empty: true,
-      "head-repo": "fork-owner/test-repo",
-      allowed_repos: ["test-owner/test-repo", "fork-owner/test-repo"],
-    });
+    const commitSha = "a".repeat(40);
+    global.github.rest.pulls.create.mockResolvedValue({ data: { number: 1, html_url: "https://github.com/test-owner/test-repo/pull/1", head: { sha: commitSha } } });
+    const codePush = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        "head-repo": "fork-owner/test-repo",
+        allowed_repos: ["test-owner/test-repo", "fork-owner/test-repo"],
+      });
 
-    await handler({ title: "Test PR", body: "body", branch: "my-feature" }, {});
+      const result = await handler({ title: "Test PR", body: "body", branch: "my-feature" }, {});
 
-    const createCall = global.github.rest.pulls.create.mock.calls[0][0];
-    expect(createCall.owner).toBe("test-owner");
-    expect(createCall.repo).toBe("test-repo");
-    expect(createCall.head).toMatch(/^fork-owner:my-feature(?:-[0-9a-f]+)?$/);
+      const createCall = global.github.rest.pulls.create.mock.calls[0][0];
+      expect(createCall.owner).toBe("test-owner");
+      expect(createCall.repo).toBe("test-repo");
+      expect(createCall.head).toMatch(/^fork-owner:my-feature(?:-[0-9a-f]+)?$/);
+      expect(result).toMatchObject({ repo: "test-owner/test-repo", head_repo: "fork-owner/test-repo", commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
+      expect(require("./safe_output_manifest.cjs").extractCreatedItemFromResult("create_pull_request", result)).toMatchObject({ repo: "test-owner/test-repo", head_repo: "fork-owner/test-repo" });
+    } finally {
+      codePush.mockRestore();
+    }
   });
 
   it("should include head_repo when the head and target repositories have the same owner", async () => {

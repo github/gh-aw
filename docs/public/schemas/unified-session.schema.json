@@ -142,6 +142,7 @@
       { "if": { "properties": { "type": { "const": "prompt.system" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/Pick%3CMessageData%2C%22content%22%3E" } } } },
       { "if": { "properties": { "type": { "const": "prompt.user" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/Pick%3CMessageData%2C%22content%22%3E" } } } },
       { "if": { "properties": { "type": { "const": "routing.observation" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/RoutingObservationData" } } } },
+      { "if": { "properties": { "type": { "const": "runtime.container" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/RuntimeContainerData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.error" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputErrorData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.execution" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.request" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
@@ -1377,6 +1378,19 @@
       "additionalProperties": false,
       "description": "A routed run whose result does not count, and why."
     },
+    "RuntimeContainerData": {
+      "type": "object",
+      "properties": {
+        "component": { "type": "string", "const": "mcp-gateway" },
+        "imageId": { "type": "string", "description": "Observed Docker image configuration digest, not a registry manifest digest.", "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])" },
+        "repoDigests": { "type": "array", "items": { "$ref": "#/definitions/RuntimeRepoDigest" }, "description": "Observed registry repository manifest digest references; empty when unavailable." },
+        "runId": { "type": "string", "pattern": "^[1-9][0-9]*(?![\\s\\S])" },
+        "runAttempt": { "type": "string", "pattern": "^[1-9][0-9]*(?![\\s\\S])" },
+        "evidenceIntegrity": { "type": "string", "const": "unverified" }
+      },
+      "additionalProperties": false,
+      "description": "Runner-reported container telemetry, never an authenticated or cryptographic attestation."
+    },
     "RuntimeObservationData": {
       "type": "object",
       "properties": {
@@ -1390,6 +1404,7 @@
       "additionalProperties": false,
       "description": "Runtime observations retain supplied JSON values, including null and false."
     },
+    "RuntimeRepoDigest": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}(?![\\s\\S])" },
     "SafeOutputData": {
       "type": "object",
       "properties": {
@@ -1404,6 +1419,10 @@
         "output_id": { "type": "string" },
         "messageIndex": { "type": "number" },
         "staged": { "type": "boolean" },
+        "headRepo": { "type": "string", "description": "Repository containing the published commits and branch head, as owner/repo.", "pattern": "^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$", "maxLength": 200 },
+        "commitSha": { "type": "string", "description": "Confirmed code commit produced by this safe output, when available.", "pattern": "^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$" },
+        "headSha": { "type": "string", "description": "Final remote branch head after all safe-output pushes, when confirmed.", "pattern": "^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$" },
+        "revisionStatus": { "type": "string", "enum": ["confirmed", "unavailable"], "description": "Whether the final remote branch head was confirmed for this result." },
         "operation_outcome": { "type": "string", "const": "indeterminate", "description": "The operation may have applied even though processing failed to confirm it." },
         "execution_trace": { "type": "string", "description": "Ordered four-letter branch mnemonics joined by underscores, not a correlation ID.", "pattern": "^[A-Za-z]{4}(?:_[A-Za-z]{4})*$", "minLength": 4, "maxLength": 1024 }
       },
@@ -1423,6 +1442,10 @@
         "output_id": { "type": "string" },
         "messageIndex": { "type": "number" },
         "staged": { "type": "boolean" },
+        "headRepo": { "type": "string", "description": "Repository containing the published commits and branch head, as owner/repo.", "pattern": "^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$", "maxLength": 200 },
+        "commitSha": { "type": "string", "description": "Confirmed code commit produced by this safe output, when available.", "pattern": "^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$" },
+        "headSha": { "type": "string", "description": "Final remote branch head after all safe-output pushes, when confirmed.", "pattern": "^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$" },
+        "revisionStatus": { "type": "string", "enum": ["confirmed", "unavailable"], "description": "Whether the final remote branch head was confirmed for this result." },
         "operation_outcome": { "type": "string", "const": "indeterminate", "description": "The operation may have applied even though processing failed to confirm it." },
         "execution_trace": { "type": "string", "description": "Ordered four-letter branch mnemonics joined by underscores, not a correlation ID.", "pattern": "^[A-Za-z]{4}(?:_[A-Za-z]{4})*$", "minLength": 4, "maxLength": 1024 },
         "errors": { "type": "array", "items": { "$ref": "#/definitions/SafeOutputData" } }
@@ -1645,7 +1668,7 @@
       "properties": {
         "engineId": { "$ref": "#/definitions/JsonValue" },
         "engineHarness": { "type": "string", "enum": ["copilot-cli", "copilot-sdk"], "description": "Compiled Copilot harness; absent means unknown, never inferred from engineId." },
-        "agentVersion": { "$ref": "#/definitions/JsonValue" },
+        "agentVersion": { "$ref": "#/definitions/JsonValue", "description": "Configured engine version from aw_info.agent_version, not an observed installed version." },
         "cliVersion": { "$ref": "#/definitions/JsonValue" },
         "awfVersion": { "$ref": "#/definitions/JsonValue" },
         "mcpgVersion": { "$ref": "#/definitions/JsonValue" },
@@ -1659,6 +1682,13 @@
         "workflow": { "$ref": "#/definitions/JsonValue" },
         "workflowId": { "$ref": "#/definitions/JsonValue", "description": "Executing workflow reference supplied by the compiler from job.workflow_ref." },
         "workflowRef": { "$ref": "#/definitions/JsonValue", "description": "Executing workflow reference (job.workflow_ref); same value as workflowId." },
+        "workflowSha": { "type": "string", "description": "Executing workflow commit from job.workflow_sha, never the caller's GITHUB_WORKFLOW_SHA.", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+        "executionEnvironment": {
+          "type": "object",
+          "properties": { "os": { "type": "string" }, "architecture": { "type": "string" }, "imageOS": { "type": "string" }, "imageVersion": { "type": "string" } },
+          "additionalProperties": false,
+          "description": "Allowlisted activation runner metadata; absence means unknown, not an engine-host attestation."
+        },
         "workflowCallId": { "$ref": "#/definitions/JsonValue", "description": "Current workflow invocation ID from aw_info, separate from the caller's ID." },
         "callerWorkflowRef": { "$ref": "#/definitions/JsonValue", "description": "GITHUB_WORKFLOW_REF; identifies the top-level caller in reusable workflows." },
         "repository": { "$ref": "#/definitions/JsonValue" },

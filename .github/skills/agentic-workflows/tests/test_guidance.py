@@ -1529,6 +1529,20 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("Remove `edit` and other write-capable tools", checklist)
         self.assertIn("use `safe-outputs.add-comment`", checklist)
 
+    def test_persona_evaluation_guidance_fits_and_stays_isolated(self):
+        creator = (ROOT / ".github/aw/create-agentic-workflow.md").read_bytes()
+        self.assertLessEqual(len(creator), 8000)
+        text = creator.decode("utf-8")
+        self.assertIn("Except for persona evaluation, read these required references", text)
+        self.assertIn("Except for persona evaluation, load the optional target repository overlay", text)
+        ad_hoc = text.split("## Ad Hoc Evaluation Mode\n", 1)[1].split(
+            "\n### Invocation Surface", 1
+        )[0]
+        self.assertIn("use only routed guidance", ad_hoc)
+        self.assertIn("never read `AGENTS.md`, skill files or git state", ad_hoc)
+        self.assertIn("## Final Steps", text)
+        self.assertIn("Compilation does not execute", text)
+
     def test_persona_rotation_finishes_remaining_personas(self):
         explorer = (ROOT / ".github/workflows/agent-persona-explorer.md").read_text()
         self.assertIn("If 1 or 2 remain, select those before resetting", explorer)
