@@ -178,6 +178,7 @@ The tables below summarize the built-in safe output handlers. `noop`, `report-mi
 | [Update Release](#release-updates-update-release) | `update-release` | Update GitHub release descriptions; requires an existing GitHub Release, not just a Git tag (max: 1) |
 | [Create Security Advisory](#security-advisory-drafts-create-security-advisory) | `create-security-advisory` | Create draft repository security advisories with an external token or GitHub App (max: 1) |
 | [Add Security Advisory Comment](#security-advisory-comments-add-security-advisory-comment) | `add-security-advisory-comment` | Comment on an existing repository security advisory with an external token or GitHub App (max: 1) |
+| [Create OpenVEX Draft](#openvex-drafts-create-openvex) | `create-openvex` | Create a maintainer-reviewed OpenVEX statement as a draft pull request (max: 1 by default) |
 | [Upload Artifact](#artifact-uploads-upload-artifact) | `upload-artifact` | Upload files as run-scoped GitHub Actions artifacts (max: 1 by default) |
 | [Upload Assets](#asset-uploads-upload-asset) | `upload-asset` | Upload files to orphaned git branch (max: 10, same-repo only). **Prefer `upload-artifact` with `skip-archive` instead.** |
 
@@ -1412,6 +1413,26 @@ Authentication follows [security advisory drafts](#security-advisory-drafts-crea
 > The [advisory comments API](https://docs.github.com/en/rest/security-advisories/repository-advisories#create-a-repository-advisory-comment) requires access to the advisory and advisory-write permission. Verify endpoint availability on the target installation, particularly GitHub Enterprise Server versions. Comments follow the advisory's visibility, and workflow logs and artifacts may contain their contents.
 
 Both advisory outputs accept `samples` as a single tool-argument object or a list of objects for deterministic replay with `features.samples: true` or `gh aw compile --use-samples`. Samples are validated against the corresponding tool schema. Use `staged: true` to preview replayed requests without API writes; sample replay alone does not suppress mutations.
+
+### OpenVEX Drafts (`create-openvex:`)
+
+Creates one OpenVEX 0.2.0 statement in a new draft pull request against the workflow repository's default branch. The trusted handler constructs the document and branch; the agent cannot select the repository, base, branch, or draft status. The PR is never merged or published automatically.
+
+```yaml wrap
+safe-outputs:
+  create-openvex:
+    max: 1
+    staged: true
+```
+
+The agent supplies a vulnerability identifier, a Package URL (PURL) for the exact product, and one proposed status: `not_affected`, `affected`, `fixed`, or `under_investigation`. `not_affected` requires both a structured justification and an `impact_statement` with supporting evidence. `affected` requires an `action_statement` describing mitigation or remediation. Other optional context can be included in `status_notes`.
+
+The handler requires `contents: write` and `pull-requests: write` in the trusted safe-output job. Configure a `github-token` or `github-app` if the default `GITHUB_TOKEN` does not have those permissions. `staged: true` previews the validated document without credentials or GitHub API calls. The generated PR remains a proposal: maintainers must verify the evidence and merge it before the statement becomes available from the repository.
+
+> [!CAUTION]
+> VEX statements are security assertions. Agent-generated evidence is not verification. Review every product, version, status, justification, and impact statement before merging. Content may appear in workflow logs, artifacts, and the PR, so do not submit embargoed details to a public repository.
+
+This output accepts `samples` as a tool-argument object or list for deterministic replay with `features.samples: true` or `gh aw compile --use-samples`. Samples are validated against the tool schema. Use `staged: true` to preview replayed requests without API writes.
 
 ### Release Updates (`update-release:`)
 

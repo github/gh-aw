@@ -86,6 +86,18 @@ var ValidationConfig = map[string]TypeValidationConfig{
 			"cwe_ids":         {Type: "array", ItemType: "string"},
 		},
 	},
+	"create_openvex": {
+		DefaultMax: 1,
+		Fields: map[string]FieldValidation{
+			"vulnerability":    {Required: true, Type: "string", Sanitize: true, MinLength: 1, MaxLength: 256, RejectIfOversized: true},
+			"product":          {Required: true, Type: "string", MinLength: 1, MaxLength: 2048, Pattern: "^pkg:[a-z0-9.+-]+/[^\\s?#]+(?:\\?[^\\s#]*)?(?:#[^\\s]*)?$", PatternError: "must be a valid Package URL", RejectIfOversized: true},
+			"status":           {Required: true, Type: "string", Enum: []string{"not_affected", "affected", "fixed", "under_investigation"}},
+			"justification":    {Type: "string", Enum: []string{"component_not_present", "vulnerable_code_not_present", "vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary", "inline_mitigations_already_exist"}},
+			"impact_statement": {Type: "string", Sanitize: true, MinLength: 1, MaxLength: 4096, RejectIfOversized: true},
+			"action_statement": {Type: "string", Sanitize: true, MinLength: 1, MaxLength: 4096, RejectIfOversized: true},
+			"status_notes":     {Type: "string", Sanitize: true, MinLength: 1, MaxLength: 4096, RejectIfOversized: true},
+		},
+	},
 	"create_issue": {
 		DefaultMax:   1,
 		CollapseData: true,

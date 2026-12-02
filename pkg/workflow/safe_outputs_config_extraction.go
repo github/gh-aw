@@ -131,6 +131,7 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			}
 
 			config.CreateSecurityAdvisory = c.parseCreateSecurityAdvisoryConfig(outputMap)
+			config.CreateOpenVEX = c.parseCreateOpenVEXConfig(outputMap)
 			config.AddSecurityAdvisoryComment = c.parseAddSecurityAdvisoryCommentConfig(outputMap)
 
 			// Handle approve-workflow-run

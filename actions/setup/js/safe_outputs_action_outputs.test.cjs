@@ -63,6 +63,15 @@ describe("emitSafeOutputActionOutputs", () => {
     expect(outputs["created_pr_url"]).toBe("https://github.com/owner/repo/pull/7");
   });
 
+  it("emits created_pr_number and created_pr_url for create_openvex result", () => {
+    emitSafeOutputActionOutputs({
+      results: [{ success: true, type: "create_openvex", result: { pull_request_number: 8, url: "https://github.com/owner/repo/pull/8" } }],
+    });
+
+    expect(outputs["created_pr_number"]).toBe("8");
+    expect(outputs["created_pr_url"]).toBe("https://github.com/owner/repo/pull/8");
+  });
+
   it("emits comment_id and comment_url for add_comment result", () => {
     emitSafeOutputActionOutputs({
       results: [{ success: true, type: "add_comment", result: { commentId: 123, url: "https://github.com/owner/repo/issues/1#issuecomment-123" } }],

@@ -226,6 +226,7 @@ const CREATE_ITEM_TYPES = new Set([
   "add_comment",
   "create_discussion",
   "create_pull_request",
+  "create_openvex",
   "create_project",
   "create_project_status_update",
   "create_pull_request_review_comment",

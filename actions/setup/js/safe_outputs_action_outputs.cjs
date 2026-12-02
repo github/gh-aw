@@ -28,6 +28,7 @@
  * Output names:
  *   create_issue              → created_issue_number, created_issue_url
  *   create_pull_request       → created_pr_number, created_pr_url
+ *   create_openvex            → created_pr_number, created_pr_url
  *   add_comment               → comment_id, comment_url
  *   push_to_pull_request_branch → push_commit_sha, push_commit_url
  *   upload_artifact           → upload_artifact_tmp_id, upload_artifact_url
@@ -52,12 +53,13 @@ function emitSafeOutputActionOutputs(processingResult) {
   }
 
   // create_pull_request: created_pr_number, created_pr_url
-  const firstPRResult = successfulResults.find(r => r.type === "create_pull_request");
+  const firstPRResult = successfulResults.find(r => r.type === "create_pull_request") ?? successfulResults.find(r => r.type === "create_openvex");
   if (firstPRResult?.result && !Array.isArray(firstPRResult.result)) {
     const r = firstPRResult.result;
-    if (r.number != null) {
-      core.setOutput("created_pr_number", String(r.number));
-      core.info(`Exported created_pr_number: ${r.number}`);
+    const number = r.number ?? r.pull_request_number;
+    if (number != null) {
+      core.setOutput("created_pr_number", String(number));
+      core.info(`Exported created_pr_number: ${number}`);
     }
     if (r.url) {
       core.setOutput("created_pr_url", r.url);

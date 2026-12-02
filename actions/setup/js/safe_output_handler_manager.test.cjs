@@ -3169,6 +3169,20 @@ describe("Safe Output Handler Manager", () => {
     });
   });
 
+  describe("create_openvex handler registration", () => {
+    it("maps create_openvex to its trusted handler module", () => {
+      const managerPath = path.join(path.dirname(new URL(import.meta.url).pathname), "safe_output_handler_manager.cjs");
+      const managerSource = fs.readFileSync(managerPath, "utf8");
+      expect(managerSource).toMatch(/create_openvex:\s*["']\.\/create_openvex\.cjs["']/);
+    });
+
+    it("loads the handler when create_openvex is enabled", async () => {
+      const handlers = await loadHandlers({ create_openvex: { staged: true } });
+      expect(handlers.has("create_openvex")).toBe(true);
+      expect(typeof handlers.get("create_openvex")).toBe("function");
+    });
+  });
+
   describe("call_workflow handler registration", () => {
     it("processes call_workflow messages without no-handler warnings when handler is registered", async () => {
       const messages = [{ type: "call_workflow", workflow_name: "worker-a" }];

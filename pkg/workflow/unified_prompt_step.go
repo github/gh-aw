@@ -560,6 +560,9 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	if safeOutputs.CreateSecurityAdvisory != nil {
 		tools = append(tools, toolWithMaxBudget("create_security_advisory", safeOutputs.CreateSecurityAdvisory.Max))
 	}
+	if safeOutputs.CreateOpenVEX != nil {
+		tools = append(tools, toolWithMaxBudget("create_openvex", safeOutputs.CreateOpenVEX.Max))
+	}
 	if safeOutputs.AddSecurityAdvisoryComment != nil {
 		tools = append(tools, toolWithMaxBudget("add_security_advisory_comment", safeOutputs.AddSecurityAdvisoryComment.Max))
 	}

@@ -12571,6 +12571,36 @@
             { "type": "null" }
           ]
         },
+        "create-openvex": {
+          "description": "Create OpenVEX 0.2.0 documents as maintainer-reviewed draft pull requests. The handler validates and proposes a statement but never merges or publishes it. OpenVEX content may appear in logs, artifacts, and the pull request; do not use public repositories for embargoed details.",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
+                "max": {
+                  "description": "Maximum number of OpenVEX draft pull requests per run (default: 1).",
+                  "oneOf": [
+                    { "type": "integer", "minimum": 1, "maximum": 10 },
+                    { "type": "string", "pattern": "^\\$\\{\\{.*\\}\\}$" }
+                  ]
+                },
+                "github-token": { "$ref": "#/$defs/github_token_same_job" },
+                "github-app": { "$ref": "#/$defs/github_app" },
+                "staged": { "$ref": "#/$defs/templatable_boolean" },
+                "samples": {
+                  "description": "Internal hidden feature. Declarative tool argument samples for deterministic safe-outputs replay through --use-samples or features.samples.",
+                  "oneOf": [
+                    { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+                    { "type": "object", "additionalProperties": true }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
         "update-release": {
           "oneOf": [
             {

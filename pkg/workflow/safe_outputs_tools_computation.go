@@ -33,6 +33,9 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct {
 	if data.SafeOutputs.CreateSecurityAdvisory != nil {
 		enabledTools["create_security_advisory"] = struct{}{}
 	}
+	if data.SafeOutputs.CreateOpenVEX != nil {
+		enabledTools["create_openvex"] = struct{}{}
+	}
 	if data.SafeOutputs.AddSecurityAdvisoryComment != nil {
 		enabledTools["add_security_advisory_comment"] = struct{}{}
 	}

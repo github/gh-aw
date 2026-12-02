@@ -156,6 +156,11 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
+	if config.CreateOpenVEX != nil {
+		if err := checkMaxField("create_openvex", config.CreateOpenVEX.Max); err != nil {
+			return err
+		}
+	}
 	if config.CreateProjectStatusUpdates != nil {
 		if err := checkMaxField("create_project_status_update", config.CreateProjectStatusUpdates.Max); err != nil {
 			return err

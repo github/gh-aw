@@ -17,6 +17,17 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
+	"create_openvex": func(cfg *SafeOutputsConfig) map[string]any {
+		if cfg.CreateOpenVEX == nil {
+			return nil
+		}
+		c := cfg.CreateOpenVEX
+		return newHandlerConfigBuilder().
+			AddTemplatableInt("max", c.Max).
+			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-openvex", c.GitHubToken)).
+			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
+			Build()
+	},
 	"approve_workflow_run": func(cfg *SafeOutputsConfig) map[string]any {
 		if cfg.ApproveWorkflowRun == nil {
 			return nil

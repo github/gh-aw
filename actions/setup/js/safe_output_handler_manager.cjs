@@ -86,6 +86,7 @@ const GITHUB_TOKEN_CONFIG_KEY = "github-token";
 const HANDLER_MAP = {
   add_security_advisory_comment: "./add_security_advisory_comment.cjs",
   create_security_advisory: "./create_security_advisory.cjs",
+  create_openvex: "./create_openvex.cjs",
   create_issue: "./create_issue.cjs",
   add_comment: "./add_comment.cjs",
   comment_memory: "./comment_memory.cjs",
@@ -187,6 +188,7 @@ const REPOSITORY_SELECTOR_TYPES = new Set([
   "close_discussion",
   "comment_memory",
   "create_security_advisory",
+  "create_openvex",
   "add_security_advisory_comment",
   "update_release",
   "create_check_run",
@@ -238,6 +240,7 @@ const WTD3_REQUIREMENT_ID = "WTD3";
 const THREAT_WARNING_REVIEWABLE_TYPES = new Set([
   "add_security_advisory_comment",
   "create_security_advisory",
+  "create_openvex",
   "create_issue",
   "add_comment",
   "create_pull_request",

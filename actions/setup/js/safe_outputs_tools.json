@@ -84,6 +84,62 @@
     }
   },
   {
+    "name": "create_openvex",
+    "description": "Create one OpenVEX 0.2.0 statement as a draft pull request in the workflow repository. The trusted handler builds and validates the document; it never merges or publishes it. A maintainer must verify the evidence and approve the PR before merge. Do not claim not_affected without explicit supporting evidence; Dependabot dismissals or reachability alone are not proof. OpenVEX content may appear in workflow logs, artifacts, and the draft PR, so do not submit embargoed details to a public repository.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["vulnerability", "product", "status"],
+      "properties": {
+        "vulnerability": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Vulnerability identifier, such as a CVE, GHSA, or private identifier understood by document consumers.",
+          "x-safe-output-sanitization": "content"
+        },
+        "product": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^pkg:[a-z0-9.+-]+/[^\\s?#]+(?:\\?[^\\s#]*)?(?:#[^\\s]*)?$",
+          "description": "Package URL (PURL) identifying the exact product, including version when available."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["not_affected", "affected", "fixed", "under_investigation"],
+          "description": "Proposed VEX status. This is a draft assertion and requires maintainer review."
+        },
+        "justification": {
+          "type": "string",
+          "enum": ["component_not_present", "vulnerable_code_not_present", "vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary", "inline_mitigations_already_exist"],
+          "description": "Required for not_affected; provide a machine-readable reason supported by the impact_statement."
+        },
+        "impact_statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "For not_affected, required evidence explaining why the product is not affected. This remains an unverified proposal until a maintainer reviews it.",
+          "x-safe-output-sanitization": "content"
+        },
+        "action_statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Required for affected; describe the proposed mitigation or remediation.",
+          "x-safe-output-sanitization": "content"
+        },
+        "status_notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Optional concise context about how the proposed status was determined.",
+          "x-safe-output-sanitization": "content"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "ledger_append",
     "description": "Append to a ledger. Pass objects as objects, never as JSON-encoded strings. Submit a custom record or a typed operation to a configured Git-backed ledger. Supported built-in types: counter, log, set, table. For map ledgers, use ledger_map_put or ledger_map_delete instead. Use `record` only for custom ledgers; it must be a JSON object. For built-in ledgers send `operation` plus `value` (or `key`/`patch`/`name`/`amount`) and no `record`. Match `value` to the configured ledger type/schema; pass an object when required (including table `insert`/`upsert`), not a JSON-encoded string. Persistence follows trusted validation.",
     "inputSchema": {

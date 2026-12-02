@@ -50,6 +50,18 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 		},
 	},
 	{
+		Key:         "create-openvex",
+		StructField: "CreateOpenVEX",
+		ToolName:    "create_openvex",
+		NewConfig:   func() any { return &CreateOpenVEXConfig{} },
+		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
+			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateOpenVEX") {
+				return nil
+			}
+			return NewPermissionsContentsWritePRWrite()
+		},
+	},
+	{
 		Key:         "create-issue",
 		StructField: "CreateIssues",
 		ToolName:    "create_issue",
