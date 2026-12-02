@@ -16,6 +16,8 @@ schemas/audit.schema.json
 schemas/logs.schema.json
 schemas/logs-jsonl.schema.json
 schemas/outcomes-episodes.schema.json
+actions/setup/js/model_routing_engines.json
+pkg/workflow/data/model_routing_engines.json
 
 # DevContainer configuration (should not be reformatted)
 .devcontainer/devcontainer.json

@@ -37,6 +37,21 @@ function finishIntentPath() {
   return process.env.GH_AW_WORK_QUEUE_FINISH_INTENT || DEFAULT_FINISH_INTENT_PATH;
 }
 
+/**
+ * Finish intents of this run. An invalid file fails every Claim (no completed intent),
+ * identically for effect authorization and the finish commit.
+ * @param {string} filename
+ * @param {{warning?: (message: string) => void} | undefined} coreApi
+ */
+function finishIntentsOrFailed(filename, coreApi) {
+  try {
+    return readFinishIntents(filename);
+  } catch (error) {
+    coreApi?.warning?.(`Work queue finish intents are invalid; every Claim fails: ${error instanceof Error ? error.message : String(error)}`);
+    return new Map();
+  }
+}
+
 function runtimeOptions(options) {
   return { githubClient: options.queueClient || options.githubClient || options.github || global.github, context: options.context || global.context, core: options.core || global.core, branch: options.branch };
 }
@@ -81,7 +96,7 @@ async function authorizeWorkerClaim(options = {}) {
   const effectScope = policy.effect_scope;
   assertEffectScope(normalized, options.resource, effectScope);
   if (options.requireCompletion !== false) {
-    const intents = options.finishIntents ?? readFinishIntents(options.finishIntentPath ?? finishIntentPath());
+    const intents = options.finishIntents ?? finishIntentsOrFailed(options.finishIntentPath ?? finishIntentPath(), configured.core);
     if (intents.get(member.handle) !== "completed") return { ...base, effect_scope: effectScope, authorized: false, suppressed: true, state: "failed" };
   }
   log.debug("claim.authorize.complete", { require_completion: options.requireCompletion !== false });
@@ -250,13 +265,7 @@ async function main(options = {}) {
   }
   const dispatchId = reference.dispatch_id;
   const policy = options.policy ?? readWorkQueuePolicyEnv();
-  let intents;
-  try {
-    intents = readFinishIntents(options.finishIntentPath ?? finishIntentPath());
-  } catch (error) {
-    coreApi.warning(`Work queue finish intents are invalid; every Claim fails: ${error instanceof Error ? error.message : String(error)}`);
-    intents = new Map();
-  }
+  const intents = finishIntentsOrFailed(options.finishIntentPath ?? finishIntentPath(), coreApi);
   const effects = new Map([...readClaimEffects(options.effectsPath ?? effectsPath())].map(([handle, entries]) => [handle, boundedEffects(entries, handle, coreApi)]));
   /** @type {Awaited<ReturnType<typeof prepareContinuations>>} */
   let prepared = null;

@@ -20,7 +20,9 @@ DOCKER_PLATFORMS=linux/amd64,linux/arm64
 BASE_REF ?= origin/main
 # Use the runtime's locked Prettier version from every working directory.
 PRETTIER := $(abspath actions/setup/js/node_modules/.bin/prettier)
-JS_IMPACTED_TEST_EXCLUDES=--exclude '**/*.integration.test.cjs' --exclude '**/frontmatter_hash_github_api.test.cjs'
+JS_IMPACTED_TEST_MAX_SECONDS ?= 120
+JS_IMPACTED_TEST_MIN_PROBABILITY ?= 0.02
+JS_IMPACTED_TEST_CACHE_DIR ?=
 CI_WORKFLOW_FILE ?= ci.yml
 CI_COVERAGE_ARTIFACT_PATTERN ?= ci-integration-coverage-*
 CI_COVERAGE_DIR ?= /tmp/gh-aw-ci-coverage
@@ -59,7 +61,7 @@ check-agent-local-settings:
 test-agent-local-settings: check-agent-local-settings
 	bash scripts/check-agent-local-settings_test.sh
 
-build-all build-linux build-darwin build-windows build-android build-wasm: check-agent-local-settings
+build-all build-linux build-darwin build-windows build-android build-wasm: check-agent-local-settings sync-model-routing-engines
 
 # Build for all platforms
 .PHONY: build-all
@@ -353,25 +355,19 @@ test-impacted-js: build-js test-workflow-tool-contracts
 	CHANGED_ESLINT_FACTORY_FILES=$$(printf '%s\n' "$$CHANGED_JS_FILES" | grep '^eslint-factory/' || true); \
 	ROOT=$$(pwd); \
 	if [ -n "$$CHANGED_SETUP_JS_FILES" ]; then \
-		RUN_ALL_SETUP_TESTS=0; \
 		set --; \
 		OLD_IFS=$$IFS; IFS=$$(printf '\n_'); IFS=$${IFS%_}; set -f; \
 		for file in $$CHANGED_SETUP_JS_FILES; do \
 			case "$$file" in \
 				*.integration.test.cjs|*/frontmatter_hash_github_api.test.cjs|*/git_simulator_memory_helpers.test.cjs) \
-					if [ ! -f "$$file" ]; then RUN_ALL_SETUP_TESTS=1; fi ;; \
-				*.test.js|*.test.cjs) \
-					if [ -f "$$file" ]; then set -- "$$@" "$${file#actions/setup/js/}"; else RUN_ALL_SETUP_TESTS=1; fi ;; \
-				*) RUN_ALL_SETUP_TESTS=1 ;; \
+					if [ ! -f "$$file" ]; then set -- "$$@" "$$file"; fi ;; \
+				*) set -- "$$@" "$$file" ;; \
 			esac; \
 		done; \
 		IFS=$$OLD_IFS; set +f; \
-		if [ "$$RUN_ALL_SETUP_TESTS" = 1 ]; then \
-			echo "Running all setup JavaScript unit tests (source changes or deletions)."; \
-			(cd "$$ROOT/actions/setup/js" && npm run test:js -- --no-file-parallelism $(JS_IMPACTED_TEST_EXCLUDES)); \
-		elif [ "$$#" -gt 0 ]; then \
-			echo "Running changed setup JavaScript unit tests."; \
-			(cd "$$ROOT/actions/setup/js" && npm run test:js -- --no-file-parallelism $(JS_IMPACTED_TEST_EXCLUDES) "$$@"); \
+		if [ "$$#" -gt 0 ]; then \
+			echo "Running impacted setup JavaScript unit tests in statistical priority order within $(JS_IMPACTED_TEST_MAX_SECONDS)s."; \
+			(cd "$$ROOT/actions/setup/js" && npm run test:js-impacted -- --max-seconds $(JS_IMPACTED_TEST_MAX_SECONDS) --min-probability $(JS_IMPACTED_TEST_MIN_PROBABILITY) $(if $(JS_IMPACTED_TEST_CACHE_DIR),--cache-dir '$(JS_IMPACTED_TEST_CACHE_DIR)') -- "$$@"); \
 		else \
 			echo "Only excluded setup tests changed; skipping setup unit tests."; \
 		fi; \
@@ -1436,12 +1432,11 @@ sync-model-aliases:
 	@cp pkg/workflow/data/model_aliases.json actions/setup/js/model_aliases.json
 	@echo "✓ Built-in model aliases synced to actions/setup/js/model_aliases.json"
 
-# Sync built-in model-routing engine capabilities from pkg/workflow/data to the setup action,
-# where the runtime selector and routing helpers load them (see awf_model_routing.cjs)
+# Generate the shared model-selection data for the compiler and setup action.
 .PHONY: sync-model-routing-engines
 sync-model-routing-engines:
+	@GOOS="$$(go env GOHOSTOS)" GOARCH="$$(go env GOHOSTARCH)" go run ./scripts/generate_model_routing_engines
 	@cp pkg/workflow/data/model_routing_engines.json actions/setup/js/model_routing_engines.json
-	@echo "✓ Built-in model routing engine capabilities synced to actions/setup/js/model_routing_engines.json"
 
 # Sync action scripts
 .PHONY: sync-action-scripts
@@ -1619,7 +1614,7 @@ help:
 	@echo "  check-agent-local-settings - Reject tracked Claude Code local permission settings"
 	@echo "  test-agent-local-settings - Test local settings secret-leak prevention"
 	@echo "  test-js          - Run JavaScript tests"
-	@echo "  test-impacted-js - Run impacted JavaScript unit tests for current branch changes"
+	@echo "  test-impacted-js - Run impacted JavaScript unit tests, statistically prioritized within JS_IMPACTED_TEST_MAX_SECONDS (120)"
 	@echo "  test-impacted-go - Run impacted Go unit tests for current branch changes"
 	@echo "  test-impacted    - Run impacted JavaScript and Go unit tests for current branch changes"
 	@echo "  test-scripts     - Run Bash script tests (check-stale-lock-files, check-workflow-drift)"
@@ -1689,7 +1684,7 @@ help:
 	@echo "  install          - Install binary locally"
 	@echo "  sync-action-pins - Sync actions-lock.json from .github/aw to pkg/actionpins/data and pkg/workflow/data (runs automatically during build)"
 	@echo "  sync-model-aliases - Sync pkg/workflow/data/model_aliases.json to actions/setup/js/model_aliases.json (runs automatically during build)"
-	@echo "  sync-model-routing-engines - Sync pkg/workflow/data/model_routing_engines.json to actions/setup/js/model_routing_engines.json (runs automatically during build)"
+	@echo "  sync-model-routing-engines - Generate compiler and setup model-selection data from engine frontmatter (runs during build)"
 	@echo "  sync-action-scripts - Sync install-gh-aw.sh and install-gh-aw.ps1 to actions/setup-cli/ (runs automatically during build)"
 	@echo "  sync-compat      - Sync max-agent in .github/aw/compat.json latest interval with DefaultCopilotVersion (runs automatically during build)"
 	@echo "  check-stale-compat - Guard: detect when compat.json max-agent is out of sync with DefaultCopilotVersion"

@@ -801,7 +801,7 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 			if err != nil {
 				return err
 			}
-			otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs")
+			otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
 		}
 	}
 

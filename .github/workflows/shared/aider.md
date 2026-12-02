@@ -7,6 +7,12 @@ engine:
   detection-engine: copilot
   version: "0.86.2"
   display-name: Aider
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+      supported-efforts: [none, minimal, low, medium, high, xhigh, max]
+      selector-providers: [copilot]
   description: Aider AI pair programming CLI running in scripting (non-interactive) mode
   experimental: true
   mcp: false
@@ -14,6 +20,8 @@ engine:
     name: github
   behaviors:
     secret-strategy: universal-llm-consumer
+    capabilities:
+      task-model-routing: true
     installation:
       package-manager: pip
       package-name: aider-chat
@@ -696,24 +704,28 @@ engine:
       const { homedir } = require("os");
       const { runProcess } = require("./process_runner.cjs");
       const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
-      const { selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
+      const { resolveDeclarativeModelRouting, selectDeclarativeModelFromAWF } = require("./awf_model_routing.cjs");
 
       const [command, ...commandArgs] = process.argv.slice(2);
       const log = message => process.stderr.write(`[aider-harness] ${message}\n`);
 
       const main = async () => {
         if (!command) throw new Error("Aider command is required");
+        const routingRequired = process.env.GH_AW_MODEL_ROUTING === "1";
         const selectedModel = process.env.AIDER_MODEL;
         const separator = selectedModel?.indexOf("/") ?? -1;
-        if (separator <= 0 || separator === selectedModel.length - 1) {
+        if (!routingRequired && (separator <= 0 || separator === selectedModel.length - 1)) {
           throw new Error("AIDER_MODEL must use provider/model format");
         }
         const provider = process.env.GH_AW_LLM_PROVIDER;
         if (!["github", "anthropic", "openai"].includes(provider)) {
           throw new Error("GH_AW_LLM_PROVIDER must be github, anthropic, or openai");
         }
+        if (routingRequired && (provider !== "github" || process.env.AWF_REFLECT_ENABLED !== "1")) {
+          throw new Error("Aider task-level routing requires GitHub Copilot inference in the AWF sandbox");
+        }
         const isAnthropic = provider === "anthropic";
-        let model = selectedModel.slice(separator + 1);
+        let model = routingRequired ? "" : selectedModel.slice(separator + 1);
         const promptFile = process.env.GH_AW_PROMPT;
         if (!promptFile) throw new Error("GH_AW_PROMPT is not set");
         readFileSync(promptFile, "utf8");
@@ -721,7 +733,7 @@ engine:
         let baseURL;
         let apiKey;
         const launchArgs = [...commandArgs];
-        let tierSelection = null;
+        let selection = null;
         if (process.env.AWF_REFLECT_ENABLED === "1") {
           const result = await fetchAWFReflect({ logger: log });
           if (!result.ok || !result.reflectData) {
@@ -737,22 +749,24 @@ engine:
           baseURL = deriveBaseUrlFromModelsURL(endpoint.models_url);
           apiKey = "awf-proxy";
           const envEffort = String(process.env.AIDER_REASONING_EFFORT || "").trim();
-          const selectionResult = await selectDeclarativeModelFromAWF({
-            engine: "aider",
-            configuredModel: selectedModel,
-            provider,
-            reflectData: result.reflectData,
-            effortOverride: envEffort || null,
-            logger: log,
-          });
+          const selectionResult = routingRequired
+            ? resolveDeclarativeModelRouting("aider", result.reflectData)
+            : await selectDeclarativeModelFromAWF({
+                engine: "aider",
+                configuredModel: selectedModel,
+                provider,
+                reflectData: result.reflectData,
+                effortOverride: envEffort || null,
+                logger: log,
+              });
           if (selectionResult.status === "selected") {
-            tierSelection = selectionResult;
+            selection = selectionResult;
             model = selectionResult.selection.wire_model;
             launchArgs.push("--model", `${isAnthropic ? "anthropic" : "openai"}/${model}`, "--openai-api-base", baseURL);
             if (selectionResult.mappedEffort) {
               launchArgs.push("--reasoning-effort", selectionResult.mappedEffort, "--no-check-model-accepts-settings");
             }
-            log(`inference routing: mode=awf-tier-selector model=${selectionResult.selection.wire_model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
+            log(`inference routing: mode=${routingRequired ? "awf-router" : "awf-tier-selector"} model=${model} effort=${selectionResult.selection.effort || "(unset)"} endpoint=${selectionResult.selection.endpoint}`);
           } else if (provider === "github") {
             model = model.replace(/^(claude-(?:haiku|sonnet|opus)-\d+)-(\d+)$/, "$1.$2");
           }
@@ -768,16 +782,11 @@ engine:
           PATH: `${localBin}:${process.env.PATH || ""}`,
           AIDER_MODEL: `${isAnthropic ? "anthropic" : "openai"}/${model}`,
         };
-        if (tierSelection) {
+        if (selection) {
           delete env.AIDER_REASONING_EFFORT;
-          if (!tierSelection.mappedEffort) {
-            env.GH_AW_AIDER_OMIT_REASONING_EFFORT = "1";
-          } else {
-            delete env.GH_AW_AIDER_OMIT_REASONING_EFFORT;
-          }
-        } else {
-          delete env.GH_AW_AIDER_OMIT_REASONING_EFFORT;
         }
+        if (selection && !selection.mappedEffort) env.GH_AW_AIDER_OMIT_REASONING_EFFORT = "1";
+        else delete env.GH_AW_AIDER_OMIT_REASONING_EFFORT;
         delete env.GITHUB_COPILOT_TOKEN;
         delete env.COPILOT_GITHUB_TOKEN;
         delete env.CODEX_API_KEY;
@@ -800,9 +809,7 @@ engine:
           delete env.ANTHROPIC_API_KEY;
           delete env.AIDER_ANTHROPIC_API_KEY;
         }
-        if (tierSelection) {
-          tierSelection.publish();
-        }
+        selection?.publish();
         let reportedError = false;
         const observeLine = line => {
           if (/\blitellm\.\w*Error:/.test(line)) reportedError = true;
@@ -960,7 +967,7 @@ imports:
   - shared/aider.md
 ```
 
-`model` must use `provider/model` format. Supported providers are `copilot`,
+Use `provider/model` for non-routed models. Supported providers are `copilot`,
 `anthropic`, `openai`, and `codex` (an alias for `openai`). The sample pins
 `aider-chat==0.86.2`, the latest stable PyPI package (GitHub's latest release
 entry still names 0.86.0).
@@ -974,7 +981,7 @@ model IDs exposed by the proxy, such as `claude-sonnet-4.5`.
 On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
 unshadowed automatic model such as `copilot/auto` (or `copilot/auto?effort=...`)
 uses the shared `selectDeclarativeModelFromAWF` helper (`POST /select-model`)
-with Aider's `/chat/completions` entry in `model_routing_engines.json` and
+with Aider's `/chat/completions` endpoint declared above and
 passes `--model` and `--openai-api-base` explicitly so repository `.env`
 settings cannot override the selected model or proxy endpoint. When AWF selects a reasoning effort, the harness passes
 `--reasoning-effort` with `--no-check-model-accepts-settings` so Aider forwards
@@ -984,6 +991,9 @@ settings cannot reintroduce it. Selection provenance is recorded in
 `usage/aw_session.jsonl`. Concrete pins, shadowed `models.auto` aliases,
 non-Copilot providers, `engine.model-catalog: false`, and older AWF proxies
 without `/select-model` keep their existing passthrough behavior.
+For task-level routing, set `model: router` with both AWF and its API proxy at
+v0.29.22 or newer. The harness applies the Copilot Chat Completions selection
+from `/reflect`, including AWF fallback, without calling `/select-model`.
 Without AWF, OpenAI and Anthropic use their provider API key and optional
 `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`. Copilot requires AWF.
 

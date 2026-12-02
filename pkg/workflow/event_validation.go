@@ -81,6 +81,7 @@ var validGitHubEventTypes = []string{
 // are not standard GitHub Actions event types and should be excluded from event
 // type validation.
 var ghAwOnSectionKeys = map[string]bool{
+	"activation-context":                 true,
 	"allow-bot-authored-trigger-comment": true,
 	"bots":                               true,
 	"command":                            true,

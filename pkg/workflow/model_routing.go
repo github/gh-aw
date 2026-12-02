@@ -269,8 +269,15 @@ func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
 	case "claude", "codex":
 		return strings.HasPrefix(strings.ToLower(candidate), modelRoutingEngineFamilyPrefixes[engineName])
 	default:
-		return false
+		return declarativeTaskRoutingEngines[engineName] != ""
 	}
+}
+
+var declarativeTaskRoutingEngines = map[string]string{
+	"aider":            "Aider",
+	"crush":            "Crush",
+	"deepseek-harness": "DeepSeek Harness",
+	"opencode":         "OpenCode",
 }
 
 // modelRoutingEngineFamilyPrefixes holds the model families that engines with a
@@ -378,16 +385,18 @@ func modelRoutingNamespace(data *WorkflowData, engineName string) string {
 }
 
 func modelRoutingProvider(engineName string, data *WorkflowData) LLMProvider {
-	switch strings.ToLower(engineName) {
-	case "copilot":
+	engineName = strings.ToLower(engineName)
+	switch engineName {
+	case "copilot", "pi":
 		return resolveEngineLLMProvider(data, LLMProviderGitHub)
 	case "claude":
 		return resolveEngineLLMProvider(data, LLMProviderAnthropic)
 	case "codex":
 		return resolveEngineLLMProvider(data, LLMProviderOpenAI)
-	case "pi":
-		return resolveEngineLLMProvider(data, LLMProviderGitHub)
 	default:
+		if declarativeTaskRoutingEngines[engineName] != "" {
+			return resolveEngineLLMProvider(data, LLMProviderGitHub)
+		}
 		return LLMProviderGitHub
 	}
 }
@@ -438,8 +447,18 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	}
 	routing := workflowData.EngineConfig.ModelRouting
 	engineName = strings.ToLower(engineName)
-	if engineName != "copilot" && engineName != "claude" && engineName != "codex" && engineName != "pi" {
-		return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines", "Set engine.id to copilot, claude, codex, or pi, or remove engine.model-routing.")
+	declarativeName := declarativeTaskRoutingEngines[engineName]
+	switch engineName {
+	case "copilot", "claude", "codex", "pi":
+	default:
+		if declarativeName == "" {
+			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, Crush, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
+		}
+		def := workflowData.engineDefinition
+		if routing.requested == "" || def == nil || def.Behaviors == nil || !def.Behaviors.Capabilities.TaskModelRouting || def.Behaviors.HarnessScript == "" {
+			return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires an explicit router model and a routing-capable %s definition", declarativeName, declarativeName),
+				fmt.Sprintf("Import an updated shared/%s.md definition and use model: router, or choose a non-routed model such as copilot/auto.", engineName))
+		}
 	}
 	if !isFirewallEnabled(workflowData) {
 		return NewValidationError("engine.model-routing", "", "task-level model routing requires the AWF firewall", "Enable the AWF firewall for this workflow.")
@@ -450,6 +469,10 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	}
 	if err := validateModelRoutingProviderTarget(workflowData, engineName); err != nil {
 		return err
+	}
+	if declarativeName != "" && !apiProxySupportsRoutingEfforts(workflowData) {
+		return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeName, constants.AWFRoutingSupportedEffortsMinVersion),
+			"Use matching AWF and apiProxy pins that support both routing endpoints and reasoning efforts, or choose a non-routed model.")
 	}
 	if routing.requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModels(workflowData) {
 		return NewValidationError("model-routing.allowed-models", "", "the configured firewall cannot restrict only the router's candidates",

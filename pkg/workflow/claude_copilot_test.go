@@ -138,6 +138,32 @@ func TestCopilotAutoModelCompilation(t *testing.T) {
 	}
 }
 
+func TestClaudeCopilotAuthoredDefaultModelCompilation(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		engineExtra string
+		sandbox     string
+		fallback    string
+	}{
+		{name: "selector-capable AWF"},
+		{name: "older AWF", sandbox: "sandbox:\n  agent:\n    version: v0.29.21\n", fallback: constants.SonnetDefaultModel},
+		{name: "catalogue disabled", engineExtra: "  model-catalog: false\n", fallback: constants.SonnetDefaultModel},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lock, _ := compileModelAliasWorkflow(t, "engine:\n  id: claude\n  model-provider: github\n"+tt.engineExtra+tt.sandbox+
+				"models:\n  \"\": [copilot/claude-haiku-4.5]\nsafe-outputs:\n  noop:\n  threat-detection: false\n")
+			agent := extractJobSection(lock, "agent")
+			require.Contains(t, agent, "GH_AW_LLM_PROVIDER: github")
+			require.Contains(t, agent, "GH_AW_MODEL_AGENT_CLAUDE: ${{ vars.GH_AW_MODEL_AGENT_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || '"+tt.fallback+"' }}")
+			require.Contains(t, agent, `${GH_AW_MODEL_AGENT_CLAUDE:+ --model`)
+			require.NotContains(t, agent, "GH_AW_MODEL_ROUTING:")
+			if tt.fallback == "" {
+				require.Contains(t, agent, `GH_AW_MODEL_ALIASES: '{"":["copilot/claude-haiku-4.5"]}'`)
+			}
+		})
+	}
+}
+
 func TestClaudeCopilotRequiresSandbox(t *testing.T) {
 	data := &WorkflowData{
 		Model:        "copilot/claude-haiku-4.5",

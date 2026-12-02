@@ -162,7 +162,10 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")
 	require.Contains(t, all, "finish_work_queue_claim.cjs")
-	require.Contains(t, all, "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl")
+	intentEnv := "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl"
+	require.Equal(t, 2, strings.Count(all, intentEnv))
+	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
+	require.Contains(t, manager, intentEnv, "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
 	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl"))
 	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
 

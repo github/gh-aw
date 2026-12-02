@@ -543,6 +543,12 @@
           "desc": "Controls whether the activation job creates or updates a notification issue when the workflow is compiled with a bloc...",
           "enum": [true, false],
           "leaf": true
+        },
+        "activation-context": {
+          "type": "string",
+          "desc": "Selects the commit the activation job checks out to load the workflow prompt, runtime imports, skills, and agent conf...",
+          "enum": ["base", "current"],
+          "leaf": true
         }
       }
     },

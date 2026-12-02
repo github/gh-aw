@@ -34,10 +34,13 @@ describe("create_prompt", () => {
     fs.mkdirSync(workflows, { recursive: true });
     fs.writeFileSync(path.join(workflows, "smoke.md"), workflow);
     prepareMarkdownFixtures(workflow);
+    const metadataDir = path.join(tempDir, "metadata");
+    fs.mkdirSync(metadataDir, { recursive: true });
+    fs.writeFileSync(path.join(metadataDir, "aw_info.json"), "{}");
     Object.assign(process.env, {
       RUNNER_TEMP: tempDir,
-      GH_AW_TMP_DIR: path.join(tempDir, "gh-aw"),
       GITHUB_WORKSPACE: tempDir,
+      GH_AW_TMP_DIR: metadataDir,
       GH_AW_PROMPT: path.join(tempDir, "gh-aw/aw-prompts/prompt.txt"),
       GH_AW_ENGINE_ID: "copilot",
       GH_AW_EXPERIMENTS_SUBAGENT_MODEL: model,
