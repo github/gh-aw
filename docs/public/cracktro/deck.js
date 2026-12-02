@@ -4784,6 +4784,29 @@
       genNo.textContent = "G1";
       genLab.textContent = "generation";
     };
+    // cumulative state for step n (generation n/3, phase n%3), so a stalled frame that skips steps still lands complete
+    const show = n => {
+      const gen = Math.floor(n / 3),
+        ph = n % 3;
+      genes.forEach((g, i) => {
+        const mut = i < gen || (i === gen && ph === 2),
+          v = GENES[i][mut ? 2 : 1];
+        if (g.v.textContent !== v) g.v.textContent = v;
+        g.el.classList.toggle("mut", mut);
+        g.el.classList.toggle("now", i === gen && ph === 2);
+      });
+      rows.forEach((r, i) => {
+        r.classList.toggle("done", i < gen || (i === gen && ph === 2));
+        r.classList.toggle("on", i === gen && ph < 2);
+      });
+      nodes.forEach((x, i) => x.classList.toggle("on", i === ph));
+      genNo.textContent = `G${gen + 1}`;
+      // advance the ring forward to the phase node, never more than one full turn
+      turn += ((n - k - 1) % 3) + 1;
+      spin.style.transition = "";
+      spin.style.transform = `rotate(${turn * 120 - 120}deg)`;
+      k = n;
+    };
     slides.push({
       group: "platform",
       id: "workflows-evolve",
@@ -4810,8 +4833,8 @@
         if (gen >= MUT.length) {
           if (e < MUT.length * 3 * PH + HOLD) {
             if (k < MUT.length * 3) {
+              if (k < MUT.length * 3 - 1) show(MUT.length * 3 - 1);
               nodes.forEach(x => x.classList.remove("on"));
-              rows.forEach(r => r.classList.replace("on", "done"));
               mid.classList.add("ok");
               genNo.textContent = "today";
               genLab.textContent = "still evolving";
@@ -4824,23 +4847,10 @@
           reset();
           return;
         }
-        k = n;
-        genes.forEach(g => g.el.classList.remove("now"));
-        spin.style.transition = "";
-        spin.style.transform = `rotate(${++turn * 120 - 120}deg)`;
-        nodes.forEach((x, i) => x.classList.toggle("on", i === ph));
-        if (ph === 0) {
-          rows.forEach((r, i) => r.classList.toggle("on", i === gen));
-          genNo.textContent = `G${gen + 1}`;
-          sfx.pop(gen % 5);
-        } else if (ph === 1) sfx.step();
-        else {
-          const g = genes[gen];
-          g.v.textContent = GENES[gen][2];
-          g.el.classList.add("mut", "now");
-          rows[gen].classList.replace("on", "done");
-          sfx.review();
-        }
+        show(n);
+        if (ph === 0) sfx.pop(gen % 5);
+        else if (ph === 1) sfx.step();
+        else sfx.review();
       },
       el: h(
         "section",

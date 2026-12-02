@@ -11,6 +11,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "agentic-workflows-router":["983e3936",24.492],
   "authoring-loop":["b345f7d3",24.467],
   "persona-optimization":["660f8007",19.207],
+  "workflows-evolve":["e9dde27b",19.915],
   "turn-workflow-to-value":["81203056",21.712],
   "workflows-process-factory":["e50f41d3",39.135],
   "security":["62cb92b6",15.716],
