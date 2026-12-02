@@ -70,14 +70,14 @@ export function isDeferredCallback(funcNode: TSESTree.Node): boolean {
   return false;
 }
 
-export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree.Node): boolean {
+export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree.Node, options: { callbackBoundary?: boolean } = {}): boolean {
   const ancestors = sourceCode.getAncestors(node);
   let crossedDeferredBoundary = false;
 
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const ancestor = ancestors[i];
 
-    if (isDeferredCallback(ancestor)) {
+    if (isDeferredCallback(ancestor) || (options.callbackBoundary && isFunctionExpressionLike(ancestor) && (ancestor.async || (ancestor.parent?.type === AST_NODE_TYPES.NewExpression && ancestor.parent.arguments.includes(ancestor))))) {
       crossedDeferredBoundary = true;
     }
 
@@ -177,6 +177,7 @@ function getFsMethodFromImportBinding(definition: FsBindingDefinition, fsSyncMet
 
 type FsSyncMethodResolverOptions = {
   allowUnboundFsIdentifier?: boolean;
+  allowInlineRequire?: boolean;
 };
 
 export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSyncMethods: ReadonlySet<string>, options: FsSyncMethodResolverOptions = {}): (node: TSESTree.CallExpression) => string | null {
@@ -275,6 +276,7 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
     const callee = node.callee;
 
     if (callee.type === AST_NODE_TYPES.MemberExpression) {
+      if (options.allowInlineRequire && isRequireFsCall(callee.object) && !hasAnyBinding("require", callee.object)) return getFsSyncMethodFromProperty(callee);
       if (callee.object.type !== AST_NODE_TYPES.Identifier) return null;
       const canUseUnboundFsIdentifier = options.allowUnboundFsIdentifier === true && callee.object.name === "fs" && !hasAnyBinding(callee.object.name, callee.object);
       if (!canUseUnboundFsIdentifier && !isIdentifierBoundToFsModule(callee.object.name, callee.object)) return null;
@@ -293,10 +295,11 @@ type TryCatchSuggestionOptions = {
   indent: string;
   todoComment?: string;
   errorPrefix: string;
+  errorPrefixExpression?: string;
 };
 
 export function buildTryCatchSuggestion(stmtText: string, options: TryCatchSuggestionOptions): string {
-  const { indent, todoComment, errorPrefix } = options;
+  const { indent, todoComment, errorPrefix, errorPrefixExpression } = options;
   const lines = stmtText.split("\n");
   const continuationIndent = getCommonContinuationIndent(lines.slice(1));
   const continuationIndentPattern = continuationIndent.length > 0 ? new RegExp(`^${escapeRegex(continuationIndent)}`) : null;
@@ -313,7 +316,7 @@ export function buildTryCatchSuggestion(stmtText: string, options: TryCatchSugge
     `${indent}} catch (err) {`,
     ...(todoComment ? [`${indent}  // ${todoComment}`] : []),
     `${indent}  throw new Error(`,
-    `${indent}    "${errorPrefix}" + (err instanceof Error ? err.message : String(err)),`,
+    `${indent}    ${errorPrefixExpression ?? `"${errorPrefix}"`} + (err instanceof Error ? err.message : String(err)),`,
     `${indent}    { cause: err },`,
     `${indent}  );`,
     `${indent}}`,

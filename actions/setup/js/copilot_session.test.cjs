@@ -125,7 +125,7 @@ describe("Copilot real CI shape projections", () => {
   it("maps native startup, arguments, reasoning and shutdown without dropping native additions", () => {
     const result = parseCopilotLog(native.map(event => JSON.stringify(event)).join("\n"));
     const init = result.logEntries.find(event => event.type === "session.init");
-    expect(init.data).toMatchObject({ sourceEngine: "copilot", model: "claude-sonnet-5.5", sessionId: "sanitized-session", cwd: "/workspace/repo", contextTier: null, remoteSteerable: false });
+    expect(init.data).toMatchObject({ sourceEngine: "copilot", agentVersion: "1.0.87", model: "claude-sonnet-5.5", sessionId: "sanitized-session", cwd: "/workspace/repo", contextTier: null, remoteSteerable: false });
     expect(result.logEntries.find(event => event.type === "session.start").data.context).toEqual(native[0].data.context);
     expect(result.logEntries.find(event => event.type === "tool.execution_start").data.input).toEqual({ command: "  echo sanitized\n" });
     expect(result.logEntries.find(event => event.type === "tool.execution_start").data.arguments).toEqual({ command: "  echo sanitized\n" });
@@ -140,6 +140,33 @@ describe("Copilot real CI shape projections", () => {
     expect(result.markdown).not.toContain("PRIVATE_USER_PROMPT");
     expect(result.markdown).not.toContain("PRIVATE_TRANSFORMED_PROMPT");
     expect(result.markdown).not.toContain("PRIVATE_SYSTEM_INSTRUCTIONS");
+  });
+
+  it("maps string Copilot versions without overriding explicit canonical versions", () => {
+    for (const [data, expected] of [
+      [{ copilotVersion: "1.2.3" }, "1.2.3"],
+      [{ copilotVersion: "1.2.3", agentVersion: "canonical" }, "canonical"],
+      [{ copilotVersion: 123 }, undefined],
+      [{ copilotVersion: null }, undefined],
+    ]) {
+      const input = [{ type: "session.start", id: "start", data }];
+      const original = structuredClone(input);
+      const events = normalizeCopilotSession(input);
+      expect(events.find(event => event.type === "session.start").data.agentVersion).toBe(expected);
+      expect(events.find(event => event.type === "session.init").data.agentVersion).toBe(expected);
+      expect(normalizeCopilotSession(JSON.parse(JSON.stringify(events)))).toEqual(JSON.parse(JSON.stringify(events)));
+      expect(input).toEqual(original);
+    }
+  });
+
+  it("upgrades older persisted projections without duplicating them", () => {
+    const start = { type: "session.start", id: "start", data: { sessionId: "s", copilotVersion: "1.2.3" } };
+    const legacy = normalizeCopilotSession([start]);
+    for (const event of legacy) delete event.data.agentVersion;
+    const upgraded = normalizeCopilotSession(legacy);
+    expect(upgraded.filter(event => event.type === "session.init")).toHaveLength(1);
+    expect(upgraded.find(event => event.type === "session.init").data.agentVersion).toBe("1.2.3");
+    expect(normalizeCopilotSession(JSON.parse(JSON.stringify(upgraded)))).toEqual(JSON.parse(JSON.stringify(upgraded)));
   });
 
   it("preserves native observation order, IDs and opaque extension payloads", () => {

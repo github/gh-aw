@@ -65,6 +65,7 @@ type compileWorkflowFileOptions struct {
 	strict         bool
 	validate       bool
 	failOnWarnings bool
+	validateSBOM   bool
 }
 
 // compileWorkflowFile compiles a single workflow file (not a campaign spec)
@@ -90,6 +91,13 @@ func compileWorkflowFile(
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(resolvedFile)
 	result.lockFile = lockFile
+	if opts.validateSBOM {
+		if err := validateCompileSBOM(lockFile); err != nil {
+			result.validationResult.Valid = false
+			result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "sbom_error", err)
+			return result
+		}
+	}
 
 	// Parse workflow file to get data
 	compileWorkflowProcessorLog.Printf("Parsing workflow file: %s", resolvedFile)
@@ -161,7 +169,15 @@ func compileWorkflowFile(
 		return result
 	}
 
+	if opts.validateSBOM && opts.noEmit {
+		if err := validateCompileSBOMSource(lockFile, workflowData); err != nil {
+			result.validationResult.Valid = false
+			result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "sbom_error", err)
+			return result
+		}
+	}
 	result.success = true
+	result.validationResult.workflowData = workflowData
 	if !opts.noEmit {
 		result.validationResult.CompiledFile = lockFile
 	}

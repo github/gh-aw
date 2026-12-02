@@ -308,6 +308,30 @@ for legacy lineage matching. Both references are captured when the runner writes
 reference remains empty; the caller reference is not substituted for it.
 `workflow.info.workflowRef` (runner-written `aw_info.json.workflow_ref`) repeats
 the executing reference held by `workflowId`; it is never `GITHUB_WORKFLOW_REF`.
+`workflowSha` (`workflow_sha`) retains a lowercase 40- or 64-hex executing
+workflow commit from compiler-wired `job.workflow_sha`, never the top-level
+caller's `GITHUB_WORKFLOW_SHA` or the checkout `sha`. Invalid or absent values
+are omitted. This is runner-reported metadata, not an independently authenticated
+or cryptographic attestation. Optional `executionEnvironment` (`execution_environment`) retains
+only available activation-runner `RUNNER_OS`, `RUNNER_ARCH`, `ImageOS`, and
+`ImageVersion` as `os`, `architecture`, `imageOS`, and `imageVersion`. It excludes
+runner names and arbitrary environment variables; absence means unknown, not
+an inferred host or an engine-host attestation. These fields survive compact
+session projection. Workflow `agentVersion` remains the configured engine
+version from `agent_version`, not an observed installation; native
+`session.init`/`session.start` version evidence remains separate.
+Optional `runtime.container` reports the gateway image after actual readiness:
+`component: "mcp-gateway"`, `imageId` (Docker image **configuration** SHA-256),
+`repoDigests` (recorded registry repository **manifest** digest references, empty
+when unavailable), `runId`, `runAttempt`, and `evidenceIntegrity: "unverified"`.
+Only the known running gateway is inspected; shared runners require a matching
+invocation owner label. Docker environment and diagnostics are never published.
+The collector reads `mcp-logs/runtime-container.json` only for matching run and
+attempt, with provenance component `runtime` and phase `agent`. This mutable
+runner-reported telemetry is **not** an authenticated or cryptographic attestation
+and authorizes no operations. BOM consumers retain
+`gh-aw:evidence-integrity=unverified`. Absent, invalid, or mismatched evidence is
+unknown; an image configuration digest never substitutes for a manifest digest.
 `serverUrl` (`server_url`) is the origin of the runner's GitHub server URL, such
 as `https://github.com`. `engineHarness` (`engine_harness`) is `copilot-cli` or
 `copilot-sdk`, compiled from the workflow's Copilot harness configuration
@@ -579,7 +603,8 @@ preserve encounter order and retain only these event kinds and `data` keys:
 | Event kind | Scalar `data` fields |
 | --- | --- |
 | `session.format` | `version` |
-| `workflow.info` | `engineId`, `agentVersion`, `cliVersion`, `awfVersion`, `mcpgVersion`, `model`, `requestedModel`, `triggerType`, `dryRun`, `workflowId`, `workflowCallId`, `repository`, `runId`, `runAttempt`, `ref`, `sha` |
+| `runtime.container` | `component`, `imageId`, `runId`, `runAttempt`, `evidenceIntegrity`; bounded valid `repoDigests` manifest references |
+| `workflow.info` | `engineId`, `agentVersion`, `cliVersion`, `awfVersion`, `mcpgVersion`, `model`, `requestedModel`, `triggerType`, `dryRun`, `workflowId`, `workflowRef`, `workflowSha`, `workflowCallId`, `repository`, `runId`, `runAttempt`, `ref`, `sha` |
 | `session.result` | `sourceEngine`, `numTurns`, `durationMs`, `totalCostUsd`, `status`, `sourceType`, `sessionId`, `agentId` |
 | `usage.report`, `firewall.token_usage` | `stepIndex`, `provider`, `model`, `purpose`, `status`, `aic`, `totalAic`, `premiumRequests`, `durationMs`, `sessionId`, `agentId` |
 | `guardrail.admission` | `status`, `maxAiCredits`, `threatDetectionMaxAiCredits`, `evalsMaxAiCredits` |
@@ -593,6 +618,8 @@ preserve encounter order and retain only these event kinds and `data` keys:
 | `engine.retry` | `sourceEngine`, `sourceType`, `sessionId`, `agentId`, and validated `attempt`, `maxRetries`, `backoffMs` from Section 6.4 |
 | `grader.result` | `id`, `status`, `value`, `score`, `unit`, `passed`, `direction`, `threshold`, `enabled`, `min`, `max`, `version` |
 
+`workflow.info` MAY additionally retain `data.executionEnvironment`, restricted
+to string `os`, `architecture`, `imageOS`, and `imageVersion` fields.
 `session.result`, `usage.report` and `firewall.token_usage` MAY additionally retain `data.usage`, but only
 its scalar `totalTokens`, `inputTokens`, `outputTokens`, `reasoningOutputTokens`,
 `cacheReadInputTokens`, `cacheCreationInputTokens`, and `inputTokensIncludeCache`

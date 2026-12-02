@@ -62,6 +62,11 @@ let allPassed = true;
 
 console.log("\nRunning tests...\n");
 
+const runnerDescription = output.slice(output.indexOf("# Runner for supported framework jobs"), output.indexOf('runs-on-slim: "example-value"')).replace(/\n# ?/g, " ");
+for (const exception of ["safe-outputs.threat-detection.runs-on", "evals.runs-on", "Custom graders", "drive-memory update jobs"]) {
+  allPassed &= assertContains(runnerDescription, exception, `runs-on-slim documents ${exception}`);
+}
+
 // Test 1: Engine $ref resolution
 allPassed &= assertContains(output, 'engine: "example-value"', "Engine $ref resolved - should show string option");
 

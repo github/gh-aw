@@ -72,6 +72,9 @@ func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) (skip
 		saveAuditRunSummary(cfg.outputDir, run, processedRun, results, cfg.verbose)
 		return true, nil
 	}
+	if err := exportAuditBOM(ctx, cfg); err != nil {
+		return false, renderIncompleteAuditIfTimedOut(cfg, run, results, "report", err)
+	}
 	err = renderAuditReport(ctx, processedRun, results.metrics, results.mcpToolUsage, cfg.auditOptions())
 	if err != nil {
 		return false, renderIncompleteAuditIfTimedOut(cfg, run, results, "report", err)
@@ -337,6 +340,9 @@ func renderCachedAuditIfAvailable(ctx context.Context, cfg auditRunConfig) (done
 		return false, false, nil
 	}
 	processedRun := processedRunFromSummary(summary, cfg.outputDir)
+	if err := exportAuditBOM(ctx, cfg); err != nil {
+		return true, false, err
+	}
 	return true, false, renderAuditReport(ctx, processedRun, summary.Metrics, summary.MCPToolUsage, cfg.auditOptions())
 }
 

@@ -6,12 +6,15 @@ export const noMapParseIntCallbackRule = createRule({
   name: "no-map-parseint-callback",
   meta: {
     type: "problem",
+    hasSuggestions: true,
     docs: {
       description: "Disallow passing parseInt directly as an array callback, because the element index is used as the radix.",
     },
     schema: [],
     messages: {
-      noMapParseInt: 'Do not pass parseInt directly to .map(); the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Use .map(value => parseInt(value, 10)) or .map(Number).',
+      noMapParseInt:
+        'Do not pass parseInt directly to .map(); the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Supply radix 10 in a callback; .map(Number) is not equivalent: Number parses the whole string (12px becomes NaN, an empty string becomes 0, 1.5 stays 1.5) while parseInt(value, 10) reads a leading integer.',
+      wrapWithExplicitRadix: "Wrap parseInt in a callback that supplies radix 10.",
     },
   },
   defaultOptions: [],
@@ -47,7 +50,18 @@ export const noMapParseIntCallbackRule = createRule({
         }
         const arg = node.arguments[0];
         if (arg && isParseInt(arg)) {
-          context.report({ node: arg, messageId: "noMapParseInt" });
+          context.report({
+            node: arg,
+            messageId: "noMapParseInt",
+            suggest: [
+              {
+                messageId: "wrapWithExplicitRadix",
+                fix(fixer) {
+                  return fixer.replaceText(arg, `value => ${sourceCode.getText(arg)}(value, 10)`);
+                },
+              },
+            ],
+          });
         }
       },
     };

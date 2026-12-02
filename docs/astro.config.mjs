@@ -566,6 +566,7 @@ export default defineConfig({
             { label: "Sandbox (Network Access)", link: "/reference/network/" },
             { label: "Self-Hosted Runners", link: "/reference/self-hosted-runners/" },
             { label: "Self-Hosted Runners (ARC DinD)", link: "/reference/arc-dind-copilot-agent/" },
+            { label: "Secure Software Development (SSDF)", link: "/reference/ssdf/" },
             { label: "Threat Detection", link: "/reference/threat-detection/" },
             { label: "Tools", link: "/reference/tools/" },
             { label: "Tools (Cache Memory)", link: "/reference/cache-memory/" },

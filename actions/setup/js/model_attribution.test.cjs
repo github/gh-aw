@@ -40,7 +40,7 @@ describe("observed model attribution", () => {
     const infoPath = path.join(root, "aw_info.json");
     try {
       writeJSONL(path.join(root, "usage/aw_session.jsonl"), [
-        ...["gemini-3.8-flash", "gemini-3.8-flash", "google/gemini-3.8-flash", "Gemini-3.8-Flash", "claude-sonnet-5", "auto", "<script>"].map(model => ({
+        ...["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash", "google/gemini-3.8-flash", "Gemini-3.8-Flash", "claude-sonnet-5", "auto", "<script>"].map(model => ({
           type: "firewall.token_usage",
           data: { model, purpose: "agent" },
           provenance: { component: "firewall", phase: "agent" },
@@ -50,7 +50,8 @@ describe("observed model attribution", () => {
         { type: "firewall.token_usage", data: { model: "detector" }, provenance: { component: "firewall", phase: "detection" } },
         { type: "firewall.token_usage", data: { model: "forged" }, provenance: { component: "agent", phase: "agent" } },
       ]);
-      expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" })).toBe("auto (Gemini 3.8 Flash, Claude Sonnet 5)");
+      expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" })).toBe("auto (Gemini 3.8 Flash, Gemini 3.8 Flash Lite, Claude Sonnet 5)");
+      expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" }, { format: "full" })).toBe("auto (gemini-3.8-flash, gemini-3.8-flash-lite, claude-sonnet-5)");
       expect(getEffectiveModelLabel(infoPath, "detection", { GH_AW_ENGINE_MODEL: "auto" })).toBe("auto");
       expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "gpt-5.4" })).toBe("gpt54");
     } finally {
@@ -77,6 +78,7 @@ describe("observed model attribution", () => {
         fs.writeFileSync(infoPath, JSON.stringify({ requested_model: "auto" }));
         writeJSONL(path.join(root, relativePath), [tokenUsageRecord({})]);
         expect(fs.existsSync(path.join(root, "usage"))).toBe(false);
+        expect(resolveEffectiveModel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" }).hasModelEvidence).toBe(true);
         expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" })).toBe("auto (Claude Sonnet 5.5)");
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
@@ -105,6 +107,7 @@ describe("observed model attribution", () => {
     const infoPath = path.join(root, "aw_info.json");
     try {
       writeJSONL(path.join(root, "usage/aw_session.jsonl"), [{ type: "firewall.token_usage", data: tokenUsageRecord({ purpose: "agent" }), provenance: { component: "firewall", phase: "agent" } }]);
+      expect(resolveEffectiveModel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" }).hasModelEvidence).toBe(true);
       expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" })).toBe("auto (Claude Sonnet 5.5)");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -115,6 +118,7 @@ describe("observed model attribution", () => {
     const root = createRoot();
     const infoPath = path.join(root, "aw_info.json");
     try {
+      expect(resolveEffectiveModel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" }).hasModelEvidence).toBe(false);
       expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "auto" })).toBe("auto");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -202,6 +206,101 @@ describe("observed model attribution", () => {
         })
       );
       expect(getEffectiveModelLabel(infoPath, "agent", {})).toBe("observed: sonnet50 (routed: gem38)");
+      expect(getEffectiveModelLabel(infoPath, "agent", {}, { format: "full" })).toBe("routed: gemini-3.8-flash · observed: claude-sonnet-5");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("uses the recorded fallback and separately labels a substituted observed model", () => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      fs.writeFileSync(
+        infoPath,
+        JSON.stringify({
+          requested_model: "gemini-3.8-flash",
+          fallback_model: "gemini-3.8-flash-lite",
+          model_selection: { status: "substituted", effective_model: "claude-sonnet-5" },
+        })
+      );
+      expect(getEffectiveModelLabel(infoPath, "agent", {}, { format: "full" })).toBe("requested: gemini-3.8-flash · fallback: gemini-3.8-flash-lite · observed: claude-sonnet-5");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves fallback and substituted model labels for auto and routed selections", () => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      fs.writeFileSync(
+        infoPath,
+        JSON.stringify({
+          requested_model: "auto",
+          fallback_model: "gemini-3.8-flash-lite",
+          model_routing: { status: "selected", wire_model: "gemini-3.8-flash" },
+          model_selection: { status: "substituted", effective_model: "claude-sonnet-5" },
+        })
+      );
+      expect(getEffectiveModelLabel(infoPath, "agent", {}, { format: "full" })).toBe("requested: auto · routed: gemini-3.8-flash · fallback: gemini-3.8-flash-lite · observed: claude-sonnet-5");
+      fs.writeFileSync(
+        infoPath,
+        JSON.stringify({
+          requested_model: "auto",
+          fallback_model: "gemini-3.8-flash-lite",
+          model_selection: { status: "substituted", effective_model: "claude-sonnet-5" },
+        })
+      );
+      expect(getEffectiveModelLabel(infoPath, "agent", {}, { format: "full" })).toBe("requested: auto · fallback: gemini-3.8-flash-lite · observed: claude-sonnet-5");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not display an empty requested identifier for unpinned models", () => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      fs.writeFileSync(infoPath, JSON.stringify({ model_selection: { status: "substituted", effective_model: "claude-sonnet-5" } }));
+      expect(getEffectiveModelLabel(infoPath, "agent", { GH_AW_ENGINE_MODEL: "" }, { format: "full" })).toBe("claude-sonnet-5");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("retains full model IDs for auto and distinguishes routed IDs that share an alias", () => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      fs.writeFileSync(
+        infoPath,
+        JSON.stringify({
+          requested_model: "auto",
+          model_routing: { status: "selected", wire_model: "gemini-3.8-flash" },
+          model_selection: { status: "substituted", effective_model: "gemini-3.8-flash-lite" },
+        })
+      );
+      expect(getEffectiveModelLabel(infoPath, "agent", {}, { format: "full" })).toBe("requested: auto · routed: gemini-3.8-flash · observed: gemini-3.8-flash-lite");
+      expect(getEffectiveModelLabel(infoPath, "agent", {})).toBe("observed: gem38 (routed: gem38)");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves the requested and fallback model IDs in publication labels", () => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    try {
+      fs.writeFileSync(
+        infoPath,
+        JSON.stringify({
+          requested_model: "gemini-3.8-flash",
+          fallback_model: "gemini-3.8-flash-lite",
+          model_routing: { status: "selected", wire_model: "gemini-3.8-flash" },
+        })
+      );
+      expect(getEffectiveModelLabel(infoPath, "agent", {}, { format: "full" })).toBe("requested: gemini-3.8-flash · routed: gemini-3.8-flash · fallback: gemini-3.8-flash-lite");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
