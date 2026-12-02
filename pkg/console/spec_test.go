@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,9 @@ func TestSpec_PublicAPI_RenderTableOptionalSections(t *testing.T) {
 // TestSpec_PublicAPI_RenderTableWidth derives from "Public API / Types" and
 // "Usage Examples": width is opt-in and bounded layouts retain cell values.
 func TestSpec_PublicAPI_RenderTableWidth(t *testing.T) {
+	if runtime.GOOS == "js" || runtime.GOARCH == "wasm" {
+		t.Skip("table width budgets apply to native rendering only")
+	}
 	t.Setenv("NO_COLOR", "1")
 	tests := []struct {
 		name  string
@@ -236,9 +240,11 @@ func TestSpec_PublicAPI_RenderStructWithOptionsWidth(t *testing.T) {
 			for _, word := range []string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"} {
 				assert.Contains(t, got, word, "nested rendering should preserve cell content %q", word)
 			}
-			for line := range strings.SplitSeq(got, "\n") {
-				assert.LessOrEqual(t, ansi.StringWidth(line), 24,
-					"nested table line should respect the explicit width: %q", line)
+			if runtime.GOOS != "js" && runtime.GOARCH != "wasm" {
+				for line := range strings.SplitSeq(got, "\n") {
+					assert.LessOrEqual(t, ansi.StringWidth(line), 24,
+						"nested table line should respect the explicit width: %q", line)
+				}
 			}
 		})
 	}

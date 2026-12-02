@@ -69,8 +69,8 @@ func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
 // "Public API / Functions" contract: omitted defaults are allowed, while
 // explicit opt-outs of required development-compile checks are rejected.
 func TestSpec_PublicAPI_ValidateDevelopmentCompileFlags(t *testing.T) {
-	required := cli.DryRunRequiredBoolFlags()
-	require.NotEmpty(t, required, "the documented API should identify required development-compile checks")
+	required := []string{"strict", "staged", "validate", "shellcheck", "models"}
+	assert.ElementsMatch(t, required, cli.DryRunRequiredBoolFlags(), "the required development-compile checks should match the documented set")
 	enabled := make(map[string]bool, len(required))
 	for _, name := range required {
 		enabled[name] = true
