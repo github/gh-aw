@@ -221,6 +221,41 @@ const maxFileCount = parseInt(process.env.MAX_FILE_COUNT, 10);
     });
   });
 
+  it("tracks same-named bindings independently across scopes", () => {
+    cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+      valid: [`function a() { const count = Number(process.env.X); function guard() { if (Number.isNaN(count)) throw new Error(); } }`, `function a() { count = Number(process.env.X); } function b() { if (count) use(count); }`],
+      invalid: [
+        {
+          code: `function a() { const count = Number(process.env.X); } function b() { const count = Number(process.env.Y); }`,
+          errors: [
+            { messageId: "requireNaNCheck", data: { name: "count" }, column: 30 },
+            { messageId: "requireNaNCheck", data: { name: "count" }, column: 84 },
+          ],
+        },
+        {
+          code: `function a() { const count = Number(process.env.X); if (Number.isNaN(count)) throw new Error(); } function b() { const count = Number(process.env.Y); }`,
+          errors: [{ messageId: "requireNaNCheck", data: { name: "count" }, column: 128 }],
+        },
+        {
+          code: `function b(count) { if (Number.isNaN(count)) use(count); } function a() { const count = Number(process.env.X); }`,
+          errors: [{ messageId: "requireNaNCheck", data: { name: "count" } }],
+        },
+        {
+          code: `function a() { const count = Number(process.env.X); } function b() { const count = 1; if (count) use(count); }`,
+          errors: [{ messageId: "requireNaNCheck", data: { name: "count" } }],
+        },
+        {
+          code: `function b() { const count = 1; return count ? 1 : 0; } function a() { const count = Number(process.env.X); }`,
+          errors: [{ messageId: "requireNaNCheck", data: { name: "count" } }],
+        },
+        {
+          code: `function a() { const count = Number(process.env.X); function b(count) { if (count) use(count); } }`,
+          errors: [{ messageId: "requireNaNCheck", data: { name: "count" } }],
+        },
+      ],
+    });
+  });
+
   it("valid: ESM import style — validated with Number.isNaN", () => {
     esmRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
       valid: [`const count = parseInt(process.env.COUNT, 10); if (Number.isNaN(count)) throw new Error();`],
