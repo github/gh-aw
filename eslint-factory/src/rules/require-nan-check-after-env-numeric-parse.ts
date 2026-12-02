@@ -12,7 +12,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
     schema: [],
     messages: {
       requireNaNCheck:
-        "Numeric value '{{name}}' parsed from process.env is never validated. Add a guard such as Number.isNaN({{name}}), isNaN({{name}}), Number.isFinite({{name}}), isFinite({{name}}), or a truthiness check to catch malformed environment input.",
+        "Numeric value '{{name}}' parsed from process.env is never validated. Add a guard such as Number.isNaN({{name}}), isNaN({{name}}), Number.isFinite({{name}}), isFinite({{name}}), Number.isInteger({{name}}), Number.isSafeInteger({{name}}), {{name}} !== {{name}}, a truthiness check, or a logical fallback.",
     },
   },
   defaultOptions: [],
@@ -119,7 +119,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
 
     /**
      * Returns true when the call expression is a NaN-validating global:
-     * isNaN(...), Number.isNaN(...), isFinite(...) or Number.isFinite(...).
+     * isNaN(...), isFinite(...), or a Number validation method.
      */
     function isIsNaNCall(node: TSESTree.CallExpression): boolean {
       const { callee } = node;
@@ -129,14 +129,14 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
         return true;
       }
 
-      // Number.isNaN(x) / Number.isFinite(x)
+      // Number validation methods that reject NaN
       if (
         callee.type === "MemberExpression" &&
         callee.object.type === "Identifier" &&
         callee.object.name === "Number" &&
         !callee.computed &&
         callee.property.type === "Identifier" &&
-        (callee.property.name === "isNaN" || callee.property.name === "isFinite")
+        (callee.property.name === "isNaN" || callee.property.name === "isFinite" || callee.property.name === "isInteger" || callee.property.name === "isSafeInteger")
       ) {
         return true;
       }
@@ -160,8 +160,22 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
 
     function trackParse(target: TSESTree.Identifier, value: TSESTree.Node | null): void {
       if (!value) return;
+      if (value.type === "LogicalExpression") {
+        // Only || replaces a NaN left operand; the right always needs validation.
+        if (value.operator !== "||") trackParse(target, value.left);
+        trackParse(target, value.right);
+        return;
+      }
       if ((value.type === "CallExpression" && isNumericParseCallFromEnv(value)) || (value.type === "UnaryExpression" && value.operator === "+" && containsEnvAccess(value.argument))) {
         unvalidated.push({ name: target.name, binding: findVariable(target) ?? target.name, node: value });
+      }
+    }
+
+    function markValidationArgument(expr: TSESTree.Node): void {
+      if (expr.type === "Identifier") {
+        validated.add(findVariable(expr) ?? expr.name);
+      } else if (expr.type === "CallExpression" && expr.callee.type === "Identifier" && expr.callee.name === "Number" && !findVariable(expr.callee)?.defs.length && expr.arguments.length === 1) {
+        markValidationArgument(expr.arguments[0]);
       }
     }
 
@@ -175,9 +189,30 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       },
 
       CallExpression(node) {
-        // Track any isNaN(x) / Number.isNaN(x) call where x is an identifier
-        if (isIsNaNCall(node) && node.arguments.length === 1 && node.arguments[0].type === "Identifier") {
-          validated.add(findVariable(node.arguments[0]) ?? node.arguments[0].name);
+        if (isIsNaNCall(node) && node.arguments.length === 1) {
+          markValidationArgument(node.arguments[0]);
+        }
+      },
+
+      LogicalExpression(node) {
+        if (node.operator !== "??") markTruthinessGuard(node.left);
+      },
+
+      WhileStatement(node) {
+        markTruthinessGuard(node.test);
+      },
+
+      DoWhileStatement(node) {
+        markTruthinessGuard(node.test);
+      },
+
+      ForStatement(node) {
+        if (node.test) markTruthinessGuard(node.test);
+      },
+
+      BinaryExpression(node) {
+        if (node.operator === "!==" && node.left.type === "Identifier" && node.right.type === "Identifier" && (findVariable(node.left) ?? node.left.name) === (findVariable(node.right) ?? node.right.name)) {
+          validated.add(findVariable(node.left) ?? node.left.name);
         }
       },
 
