@@ -54,7 +54,7 @@ Without an automation goal, start with exactly:
 
 > What do you want to automate today?
 
-With a stated goal, reuse facts; skip the opener. Ask only for missing design
+When a goal is stated, reuse supplied facts; skip the opener. Ask only for missing design
 decisions; be short, iterative and avoid option dumps.
 Follow the [interview](designer.md#interview-framework) for intent, repository survey,
 architecture/trigger, scope, data, guardrails, context/network, engine and
