@@ -1,0 +1,27 @@
+{
+  "analysis_date": "2026-12-02",
+  "window": "2026-11-25 to 2026-12-02 (merged PRs)",
+  "pr_count": 182,
+  "messages_total": 2994,
+  "automation_excluded": 2091,
+  "nlp_messages": 903,
+  "nlp_message_types": {"comment": 327, "review_comment": 444, "pr_body": 132},
+  "roles": {"copilot": 639, "human": 264},
+  "avg_sentiment": 0.026,
+  "median_sentiment": 0.0,
+  "positive_count": 315,
+  "neutral_count": 415,
+  "negative_count": 173,
+  "stage_means": {"early": 0.013, "mid": 0.02, "late": 0.048},
+  "prs_with_discussion": 110,
+  "prs_without_discussion": 72,
+  "integrity_filtered_items": 512,
+  "topics": [
+    {"name": "issue / output / safe / agent", "pct": 18.5},
+    {"name": "conflicts / resolve", "pct": 5.2},
+    {"name": "assignment / merged", "pct": 12.0},
+    {"name": "commit-hash status text (artifact)", "pct": 59.8},
+    {"name": "ci failures", "pct": 4.5}
+  ],
+  "top_keywords": ["copilot", "tests", "main", "test", "passed", "workflow", "fixed", "regression", "coverage", "validation"]
+}
