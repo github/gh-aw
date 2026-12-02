@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData, MAX_HARNESS_ATTEMPTS } = require("./harness_retry_record.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
+const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 
 const COMPACT_UNIFIED_SESSION_VERSION = 1;
 const MAX_COMPACT_SESSION_BYTES = 16 * 1024;
@@ -141,6 +142,13 @@ function projectEvent(event) {
   if (!isRecord(event) || typeof event.type !== "string" || !Object.hasOwn(EVENT_FIELDS, event.type) || !isRecord(event.data)) return undefined;
   /** @type {Record<string, unknown>} */
   const data = projectScalars(event.data, EVENT_FIELDS[event.type]);
+  if (event.type === "workflow.info" && isRecord(event.data.githubEvent)) {
+    const githubEvent = sanitizeGithubEventInfo(event.data.githubEvent);
+    if (githubEvent) {
+      const identity = projectScalars(githubEvent, ["name", "action"]);
+      if (Object.keys(identity).length) data.githubEvent = identity;
+    }
+  }
   if (event.type === "runtime.container") {
     const normalized = normalizeUnifiedSessionEvent({ type: event.type, data: event.data }).data;
     if (!normalized.component || !normalized.imageId || !normalized.runId || !normalized.runAttempt) return undefined;

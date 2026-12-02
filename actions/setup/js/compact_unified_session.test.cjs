@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fs = require("node:fs");
 const path = require("node:path");
 const { collectUnifiedSession } = require("./unified_session.cjs");
+const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 const {
   compactUnifiedSession,
   readCompactUnifiedSession,
@@ -495,6 +496,52 @@ describe("bounded compact session file reader", () => {
     expect(result.omittedEvents).toBe(1);
     expect(result.truncated).toBe(true);
     expect(fs.readFileSync(file)).toEqual(original);
+  });
+
+  it("recovers workflow metadata from an oversized batched webhook record", () => {
+    const workflowInfo = normalizeUnifiedSessionEvent({
+      type: "workflow.info",
+      data: {
+        engine_id: "copilot",
+        event_name: "issues",
+        run_id: "123456",
+        run_attempt: "2",
+        github_event: {
+          name: "issues",
+          action: "opened",
+          webhook: {
+            event: "issues",
+            deliveryIds: Array.from({ length: 60 }, (_, index) => `delivery-${String(index).padStart(3, "0")}-${"d".repeat(90)}`),
+            items: Array.from({ length: 60 }, (_, index) => ({
+              itemType: "project_item",
+              itemNumber: String(index + 1),
+              repo: "org/repo",
+              source: `https://github.com/org/repo/issues/${index + 1}`,
+              url: `https://example.com/${"x".repeat(150)}/${index + 1}`,
+            })),
+          },
+        },
+      },
+    });
+    const sourceLine = `${JSON.stringify(workflowInfo)}\n`;
+    expect(Buffer.byteLength(sourceLine)).toBeGreaterThan(MAX_SOURCE_LINE_BYTES);
+    fs.writeFileSync(file, sourceLine);
+
+    const result = readCompactUnifiedSession(file);
+    expect(parse(result)).toEqual([
+      {
+        type: "workflow.info",
+        data: {
+          engineId: "copilot",
+          triggerType: "issues",
+          runId: "123456",
+          runAttempt: "2",
+          githubEvent: { name: "issues", action: "opened" },
+        },
+      },
+    ]);
+    expect(result.oversizedLines).toBe(0);
+    expect(result.truncated).toBe(false);
   });
 
   it("accepts a record at the byte limit and skips the one-byte overflow", () => {
