@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -407,7 +408,7 @@ func TestSyftJSONFailureClassification(t *testing.T) {
 			}
 		})
 	}
-	require.Equal(t, "scanner_failed", syftFailureCode(fmt.Errorf("scanner says failed to write and empty JSON")))
+	require.Equal(t, "scanner_failed", syftFailureCode(errors.New("scanner says failed to write and empty JSON")))
 }
 
 func TestSyftDigestEvidence(t *testing.T) {
