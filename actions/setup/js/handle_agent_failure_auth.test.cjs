@@ -97,6 +97,29 @@ describe("Copilot inference credential diagnosis", () => {
     expect(execution.data.categories).toContain("copilot_models_authentication_failed");
   });
 
+  it.each(["10000", "10001", "10003"])("does not attribute local proxy port %s to Copilot", port => {
+    const execution = collectAgentExecution({ content: reflect401.replace(":10002", `:${port}`) });
+    expect(execution?.data.categories || []).not.toContain("copilot_authentication_failed");
+  });
+
+  it("does not treat model resolution or assistant activity as catalogue recovery", () => {
+    const execution = collectAgentExecution({
+      content: reflect401,
+      events: [
+        { type: "model.resolution", data: { engine: "copilot", role: "main", status: "resolved" } },
+        { type: "assistant.message", data: { content: "Work started" } },
+      ],
+    });
+    expect(execution.data.categories).toContain("copilot_models_authentication_failed");
+  });
+
+  it("does not suppress a catalogue rejection after an earlier successful catalogue fetch", () => {
+    const execution = collectAgentExecution({
+      content: `${reflect401}\n[copilot-harness] awf-reflect: fetched 5 model(s) from http://api-proxy:10002/models\n${reflect401}`,
+    });
+    expect(execution.data.categories).toContain("copilot_models_authentication_failed");
+  });
+
   it("publishes the specific authentication issue instead of the prior driver-crash classification", async () => {
     syncRuntimePromptTemplates(import.meta.url);
     write("agent-stdio.log", `${reflect401}\n`);
@@ -112,7 +135,7 @@ describe("Copilot inference credential diagnosis", () => {
     vi.stubEnv("GH_AW_AGENT_CONCLUSION", "failure");
     vi.stubEnv("GITHUB_WORKSPACE", root);
     vi.stubEnv("GITHUB_HEAD_REF", "feature/auth");
-    global.context = { repo: { owner: "owner", repo: "repo" }, runId: 123 };
+    global.context = { repo: { owner: "owner", repo: "repo" }, runId: 123, payload: { workflow_run: { head_branch: "triggered/feature" } } };
     global.core = { ...global.core, error: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn().mockResolvedValue(undefined) } };
     const create = vi.fn().mockResolvedValue({ data: { number: 42, html_url: "https://github.com/owner/repo/issues/42" } });
     global.github = {
@@ -133,6 +156,7 @@ describe("Copilot inference credential diagnosis", () => {
     expect(create).toHaveBeenCalledOnce();
     const issue = create.mock.calls[0][0];
     expect(issue.title).toBe("[aw] Example: Copilot authentication failed (HTTP 401)");
+    expect(issue.body).toContain("branch: triggered/feature");
     expect(issue.body).toContain("before agent execution");
     expect(issue.body).toContain(`${runUrl}/job/456#step:7:1`);
     expect(issue.body).toContain("authentication_failed");
@@ -170,7 +194,7 @@ describe("Copilot inference credential diagnosis", () => {
 
   it.each([false, true])("preserves terminal native authentication errors after catalogue recovery and agent work (structured=%s)", structured => {
     write("sandbox/firewall/logs/api-proxy-logs/upstream-errors.jsonl", `${JSON.stringify(upstream())}\n`);
-    write("agent-stdio.log", `${reflect401}\n${structured ? "" : "Error: Authentication failed. API Error: 401 Unauthorized\n"}`);
+    write("agent-stdio.log", `${reflect401}\n[copilot-harness] awf-reflect: fetched 5 model(s) from http://api-proxy:10002/models\n${structured ? "" : "Error: Authentication failed. API Error: 401 Unauthorized\n"}`);
     write(
       "agent-session.jsonl",
       [{ type: "assistant.message", data: { content: "Work started" } }, ...(structured ? [{ type: "session.error", data: { message: "Authentication failed. API Error: 401 Unauthorized", error: "authentication_failed" } }] : [])]
@@ -182,6 +206,25 @@ describe("Copilot inference credential diagnosis", () => {
     expect(execution(session).errorCodes).toContain(401);
     expect(execution(session).categories).not.toContain("copilot_models_authentication_failed");
     expect(buildEmptyOutputOutcome([], root, session).failureCause).toBe("request_rejection");
+  });
+
+  it("preserves a terminal inference 401 after catalogue recovery", () => {
+    write("sandbox/firewall/logs/api-proxy-logs/upstream-errors.jsonl", `${JSON.stringify(upstream())}\n${JSON.stringify(upstream({ request_id: "req-inference", method: "POST", endpoint: "/chat/completions" }))}\n`);
+    write("agent-stdio.log", `${reflect401}\n[copilot-harness] awf-reflect: fetched 5 model(s) from http://api-proxy:10002/models\n`);
+    const session = collect();
+    expect(execution(session).categories).toContain("copilot_authentication_failed");
+    expect(execution(session).categories).not.toContain("copilot_models_authentication_failed");
+    expect(readCopilotAuthenticationFailure()).toEqual({ modelCatalog: false });
+  });
+
+  it("does not classify a recovered inference 401 as terminal after a later successful request", () => {
+    write("sandbox/firewall/logs/api-proxy-logs/upstream-errors.jsonl", `${JSON.stringify(upstream({ method: "POST", endpoint: "/chat/completions", timestamp: "2026-01-01T00:00:00.000Z" }))}\n`);
+    write("agent/awf-routing-outcome.json", `${JSON.stringify({ timestamp: "2026-01-01T00:00:01.000Z", provider: "copilot", method: "POST", pathname: "/chat/completions", outcome: "completed", status: 200 })}\n`);
+    write("agent-stdio.log", "Error: Authentication failed. API Error: 401 Unauthorized\nCAPIError: 503 Service Unavailable\n");
+    const session = collect();
+    expect(execution(session).categories).not.toContain("copilot_authentication_failed");
+    expect(execution(session).errorCodes).not.toContain(401);
+    expect(buildEmptyOutputOutcome([], root, session).failureCause).toBe("engine_outage");
   });
 
   it.each([

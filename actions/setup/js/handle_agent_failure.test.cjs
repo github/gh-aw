@@ -1716,6 +1716,7 @@ describe("handle_agent_failure", () => {
       expect(
         isReusableFailureIssue(body, {
           workflowId: "test-workflow",
+          branch: "",
           failureCategories: ["engine_driver_failure", "report_incomplete", "http_500_response_error"],
           failureCause: "engine_outage",
         })
@@ -1723,6 +1724,7 @@ describe("handle_agent_failure", () => {
       expect(
         isReusableFailureIssue(body, {
           workflowId: "test-workflow",
+          branch: "",
           failureCategories: ["engine_driver_failure", "report_incomplete"],
           failureCause: "request_rejection",
         })
@@ -1737,10 +1739,10 @@ describe("handle_agent_failure", () => {
     ])("reuses incomplete reports when supplemental diagnostics differ: %j", ({ existingCategories, currentCategories }) => {
       const { isReusableFailureIssue } = require("./handle_agent_failure.cjs");
       const body = buildExistingIssueBody({ categories: existingCategories });
-      expect(isReusableFailureIssue(body, { workflowId: "test-workflow", failureCategories: currentCategories })).toBe(true);
-      expect(isReusableFailureIssue(body, { workflowId: "other-workflow", failureCategories: currentCategories })).toBe(false);
-      expect(isReusableFailureIssue(body, { workflowId: "test-workflow", failureCategories: [...currentCategories, "mcp_policy_error"].sort() })).toBe(false);
-      expect(isReusableFailureIssue(body, { workflowId: "test-workflow", failureCategories: ["missing_tool"] })).toBe(false);
+      expect(isReusableFailureIssue(body, { workflowId: "test-workflow", branch: "", failureCategories: currentCategories })).toBe(true);
+      expect(isReusableFailureIssue(body, { workflowId: "other-workflow", branch: "", failureCategories: currentCategories })).toBe(false);
+      expect(isReusableFailureIssue(body, { workflowId: "test-workflow", branch: "", failureCategories: [...currentCategories, "mcp_policy_error"].sort() })).toBe(false);
+      expect(isReusableFailureIssue(body, { workflowId: "test-workflow", branch: "", failureCategories: ["missing_tool"] })).toBe(false);
     });
 
     beforeEach(() => {

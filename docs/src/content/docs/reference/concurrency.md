@@ -110,7 +110,7 @@ This prevents conclusion jobs from colliding when multiple agents run the same w
 
 This concurrency group is set automatically during compilation and requires no manual configuration.
 
-When automatic failure issue reporting is enabled, conclusion jobs keep the workflow-specific group even if `concurrency.job-discriminator` is set. This serializes incident lookup, creation, and recurrence updates. When failure issue reporting is disabled, the discriminator is appended to the conclusion group:
+When automatic failure issue reporting is enabled, conclusion jobs keep the workflow-specific group even if `concurrency.job-discriminator` is set, so incident lookup, creation, and recurrence updates are serialized when the queue is enabled. If `features.group-concurrency-queue: false`, the discriminator is retained even with failure issue reporting enabled; otherwise fan-out conclusions would compete for Actions' single pending slot and a newer run could displace an earlier pending conclusion. When failure issue reporting is disabled, the discriminator is also appended to the conclusion group:
 
 ```yaml wrap
 concurrency:

@@ -202,7 +202,7 @@ describe("durable failure incidents", () => {
   });
 
   it("retains a bounded retry ledger and a single latest report", async () => {
-    const occurrences = Array.from({ length: 256 }, (_, index) => `old-${index}`);
+    const occurrences = Array.from({ length: 256 }, (_, index) => `https%3A%2F%2F${"enterprise-host".repeat(30)}%2Fowner%2Frepo%2Fruns%2F${index}%23attempt%3D1`);
     const managed = { id: 700, user: { login: "reporter", type: "User" }, body: `<!-- gh-aw-failure-recurrence: true, count: 257, occurrences: ${occurrences.join("|")} -->` };
     const updateComment = vi.fn();
     global.github = {
@@ -216,8 +216,8 @@ describe("durable failure incidents", () => {
     const metadata = parseHTMLCommentMetadata(body, "gh-aw-failure-recurrence");
     expect(metadata.count).toBe("258");
     expect(metadata.occurrences.split("|")).toHaveLength(256);
-    expect(metadata.occurrences).not.toContain("old-0|");
-    expect(body.length).toBeLessThanOrEqual(65000);
+    expect(metadata.occurrences.split("|").every(value => /^[a-f0-9]{32}$/.test(value))).toBe(true);
+    expect(body.length).toBeLessThan(12000);
   });
 
   it("does not shorten existing retention or add expiration when disabled", () => {

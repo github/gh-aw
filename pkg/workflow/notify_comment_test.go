@@ -1338,15 +1338,16 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 			features:          map[string]any{"group-concurrency-queue": false},
 			expectConcurrency: true,
 			expectQueue:       false,
-			expectedGroup:     "gh-aw-conclusion-my-workflow",
+			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.run_id }}",
 		},
 		{
 			name:              "queue can be disabled with string false feature flag",
 			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
 			features:          map[string]any{"group-concurrency-queue": "false"},
 			expectConcurrency: true,
 			expectQueue:       false,
-			expectedGroup:     "gh-aw-conclusion-my-workflow",
+			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.run_id }}",
 		},
 		{
 			name:              "empty string feature value keeps queue enabled",

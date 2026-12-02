@@ -929,7 +929,7 @@ func (c *Compiler) buildConclusionJobConcurrency(data *WorkflowData) string {
 	// Expressions may enable reporting at runtime; only known-disabled paths can opt out.
 	serializeFailureReports := data.SafeOutputs != nil && !isWorkQueueParticipant(data) &&
 		!conclusionIssueReportingDisabled(data) && conclusionReportFailureAsIssueEnabled(data)
-	if data.ConcurrencyJobDiscriminator != "" && !serializeFailureReports {
+	if data.ConcurrencyJobDiscriminator != "" && (!serializeFailureReports || !isGroupConcurrencyQueueEnabled(data)) {
 		notifyCommentLog.Printf("Appending job discriminator to conclusion job concurrency group: %s", data.ConcurrencyJobDiscriminator)
 		group = fmt.Sprintf("%s-%s", group, data.ConcurrencyJobDiscriminator)
 	}

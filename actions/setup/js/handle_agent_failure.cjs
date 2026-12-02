@@ -1,6 +1,7 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
+const { createHash } = require("node:crypto");
 const { getIssueLabel, getIssueLabelQuery } = require("./issue_label.cjs");
 const { createReportIssue, renderIssueParameters } = require("./issue_report.cjs");
 const { createAuthenticatedLoginResolver } = require("./handler_auth.cjs");
@@ -218,7 +219,7 @@ function renderPromptTemplate(templateName, context = {}) {
 async function findPullRequestForCurrentBranch() {
   try {
     const { owner, repo } = context.repo;
-    const currentBranch = getCurrentBranch();
+    const currentBranch = getFailureReportBranch();
 
     core.info(`Searching for pull request from branch: ${currentBranch}`);
 
@@ -441,6 +442,20 @@ function readCopilotAuthenticationFailure() {
   } catch {
     return undefined;
   }
+}
+
+function getFailureReportBranch() {
+  const payload = context.payload || {};
+  const candidates = [
+    payload.workflow_run?.head_branch,
+    payload.pull_request?.head?.ref,
+    payload.workflow_run?.pull_requests?.[0]?.head?.ref,
+    process.env.GITHUB_HEAD_REF,
+    process.env.GITHUB_REF_NAME,
+    typeof payload.ref === "string" ? payload.ref.replace(/^refs\/heads\//, "") : undefined,
+    typeof context.ref === "string" ? context.ref.replace(/^refs\/heads\//, "") : undefined,
+  ];
+  return candidates.find(branch => typeof branch === "string" && branch.length > 0) || getCurrentBranch();
 }
 
 /**
@@ -777,7 +792,17 @@ async function findExistingFailureIssue(options) {
 /** Run identifiers are occurrence metadata, never part of the cause identity. */
 function getFailureOccurrenceKey() {
   const runUrl = process.env.GH_AW_RUN_URL || context.payload?.workflow_run?.html_url || `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-  return encodeURIComponent(`${runUrl}#attempt=${process.env.GITHUB_RUN_ATTEMPT || context.payload?.workflow_run?.run_attempt || 1}`);
+  const attempt = process.env.GITHUB_RUN_ATTEMPT || context.payload?.workflow_run?.run_attempt || 1;
+  return createHash("sha256")
+    .update(encodeURIComponent(`${runUrl}#attempt=${attempt}`))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/** @param {string} occurrence */
+function normalizeFailureOccurrenceKey(occurrence) {
+  if (/^[a-f0-9]{32}$/i.test(occurrence)) return occurrence.toLowerCase();
+  return createHash("sha256").update(occurrence).digest("hex").slice(0, 32);
 }
 
 /**
@@ -821,8 +846,8 @@ async function updateFailureIncident(options) {
     if (managed || result.data.length < 100) break;
   }
   const previous = parseHTMLCommentMetadata(managed?.body || "", "gh-aw-failure-recurrence");
-  const seen = (previous?.occurrences || "").split("|").filter(Boolean);
-  const duplicate = occurrence === initial || seen.includes(occurrence);
+  const seen = (previous?.occurrences || "").split("|").filter(Boolean).map(normalizeFailureOccurrenceKey);
+  const duplicate = occurrence === (initial ? normalizeFailureOccurrenceKey(initial) : "") || seen.includes(occurrence);
   if (!duplicate) {
     const count = Math.max(1, Number(previous?.count) || 1) + 1;
     // Retain a bounded retry ledger alongside the bounded latest report.
@@ -5054,7 +5079,7 @@ async function main() {
 
     // Try to find a pull request for the current branch
     const pullRequest = await findPullRequestForCurrentBranch();
-    const currentBranch = getCurrentBranch();
+    const currentBranch = getFailureReportBranch();
 
     // Generate history URL for linking to all failure issues created by this workflow
     const historyUrl = generateHistoryUrl({

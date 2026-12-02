@@ -8,7 +8,7 @@ const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { sessionContext } = require("./agent_session.cjs");
 const { stripVTControlCharacters } = require("node:util");
 const { applyAddMaskRedaction, collectAddMaskedValues } = require("./add_mask_redaction.cjs");
-const { isCopilotModelsAuthDiagnostic } = require("./provider_auth.cjs");
+const { isCopilotModelsAuthDiagnostic, isCopilotModelsCatalogRecoveryDiagnostic } = require("./provider_auth.cjs");
 
 /** @typedef {import("./types/agent_session").AgentExecutionData} AgentExecutionData */
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
@@ -45,11 +45,19 @@ function isAgentExecutionEvent(event) {
   return true;
 }
 
-/** @param {SessionEvent[]} events @returns {boolean} */
-function hasCopilotModelCatalogRecovery(events) {
-  if (events.some(event => ["assistant.message", "assistant.reasoning", "assistant.refusal", "tool.execution_start", "tool.execution_complete"].includes(event.type))) return true;
-  const resolution = events.filter(event => event.type === "model.resolution" && event.data.engine === "copilot" && event.data.role === "main").at(-1)?.data;
-  return typeof resolution?.status === "string" && ["resolved", "exact"].includes(resolution.status);
+/** @param {string} content @returns {boolean} */
+function hasCopilotModelCatalogRecovery(content) {
+  let rejected = false;
+  let recovered = false;
+  for (const line of content.split(/\r?\n/)) {
+    if (isCopilotModelsAuthDiagnostic(line)) {
+      rejected = true;
+      recovered = false;
+    } else if (rejected && isCopilotModelsCatalogRecoveryDiagnostic(line)) {
+      recovered = true;
+    }
+  }
+  return recovered;
 }
 
 /**
@@ -338,13 +346,19 @@ function collectNativeErrorEvidence(errors) {
 /**
  * One observation summarizes all attempts; it is not a claim of final failure.
  * Persisted detector categories are authoritative, including timeout-only evidence.
- * @param {{content?: string, events?: SessionEvent[], categories?: string[], exitCode?: number, observations?: AgentExecutionData[], rawSourceEngine?: string, modelCatalogRecovered?: boolean}} [options]
+ * @param {{content?: string, events?: SessionEvent[], categories?: string[], exitCode?: number, observations?: AgentExecutionData[], rawSourceEngine?: string, suppressCopilotAuthDiagnostics?: boolean}} [options]
  * @returns {import("./types/agent_session").AgentExecutionEvent | undefined}
  */
-function collectAgentExecution({ content = "", events = [], categories = [], exitCode, observations = [], rawSourceEngine, modelCatalogRecovered = false } = {}) {
+function collectAgentExecution({ content = "", events = [], categories = [], exitCode, observations = [], rawSourceEngine, suppressCopilotAuthDiagnostics = false } = {}) {
+  const diagnosticContent = suppressCopilotAuthDiagnostics
+    ? content
+        .split(/\r?\n/)
+        .filter(line => !/\b401\b|unauthorized|authentication failed/i.test(line))
+        .join("\n")
+    : content;
   const categorySet = new Set(categories);
-  const { diagnostics: rawDiagnostics, errors: rawErrors } = collectAgentErrorEvidence(content, events, rawSourceEngine);
-  const catalogRecovered = modelCatalogRecovered || hasCopilotModelCatalogRecovery(events);
+  const { diagnostics: rawDiagnostics, errors: rawErrors } = collectAgentErrorEvidence(diagnosticContent, events, rawSourceEngine);
+  const catalogRecovered = hasCopilotModelCatalogRecovery(diagnosticContent);
   const diagnostics = rawDiagnostics.filter(line => !catalogRecovered || !isCopilotModelsAuthDiagnostic(line));
   const errors = [...events.flatMap(recordErrors), ...rawErrors];
   const { diagnostics: nativeDiagnostics, guardDiagnostics, codes, types } = collectNativeErrorEvidence(errors);
@@ -356,7 +370,8 @@ function collectAgentExecution({ content = "", events = [], categories = [], exi
     const recoveredCatalogAuth = catalogRecovered && data.categories.includes("copilot_models_authentication_failed");
     const nativeAuth = data.errorTypes.includes("authentication_failed");
     for (const category of data.categories) {
-      if (recoveredCatalogAuth && ["copilot_authentication_failed", "copilot_models_authentication_failed", ...(!nativeAuth ? ["authentication_failed"] : [])].includes(category)) continue;
+      if (recoveredCatalogAuth && category === "copilot_models_authentication_failed") continue;
+      if (recoveredCatalogAuth && !nativeAuth && ["copilot_authentication_failed", "authentication_failed"].includes(category)) continue;
       categorySet.add(category);
     }
     for (const code of data.errorCodes) {
@@ -416,7 +431,7 @@ function collectAgentExecution({ content = "", events = [], categories = [], exi
       /^\[copilot-sdk-driver\]\s+unhandled error:/i.test(line) ||
       /^(?:[^\s:]+:\s+.*(?:command not found|Permission denied)|Error: spawn \S+ (?:ENOENT|EACCES)\b)/i.test(line)
   );
-  if (categorySet.has("sandbox_runtime_crash") || fatalDriverDiagnostic || catalogRecovered) {
+  if (categorySet.has("sandbox_runtime_crash") || fatalDriverDiagnostic) {
     categorySet.delete("copilot_authentication_failed");
     categorySet.delete("copilot_models_authentication_failed");
   }
