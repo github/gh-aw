@@ -7,6 +7,7 @@ import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { validateSession } from "./scripts/validate_session.cjs";
 import { compactUnifiedSession } from "./compact_unified_session.cjs";
 import { sendSessionLogs } from "./send_otlp_session_logs.cjs";
+import { createManifestLogger, extractCreatedItemFromResult } from "./safe_output_manifest.cjs";
 
 const req = require;
 const { writeDetectionUsageResult } = req("./generate_usage_activity_summary.cjs");
@@ -309,10 +310,38 @@ describe("Unified conclusion session", () => {
   it("persists published commit attribution in the unified agentic session file", () => {
     const commitSha = "a".repeat(40);
     const headSha = "b".repeat(40);
-    write("safe-output-items.jsonl", [
-      { type: "push_to_pull_request_branch", status: "success", repo: "owner/repo", commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" },
-      { type: "create_pull_request", status: "success", repo: "owner/repo", commit_sha: commitSha, revision_status: "unavailable" },
-    ]);
+    process.env.GITHUB_REPOSITORY = "platform/workflows";
+    write("aw_info.json", { repository: "platform/workflows" });
+    const logResult = createManifestLogger(path.join(root, "safe-output-items.jsonl"));
+    logResult(
+      extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        repo: "product/app",
+        head_repo: "product/app",
+        commit_sha: commitSha,
+        head_sha: headSha,
+        revision_status: "confirmed",
+      })
+    );
+    logResult(
+      extractCreatedItemFromResult("create_pull_request", {
+        success: true,
+        repo: "product/app",
+        head_repo: "automation/app-fork",
+        commit_sha: commitSha,
+        revision_status: "unavailable",
+      })
+    );
+    logResult(
+      extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        repo: "product/app",
+        head_repo: "automation/app-fork",
+        commit_sha: "c".repeat(40),
+        commit_sha_unconfirmed: true,
+        revision_status: "unavailable",
+      })
+    );
 
     const outputPath = path.join(root, "usage/aw_session.jsonl");
     writeUnifiedSession({ rootDir: root, outputPath });
@@ -323,10 +352,13 @@ describe("Unified conclusion session", () => {
       .map(line => JSON.parse(line));
     const results = events.filter(event => event.type === "safe_output.result").map(event => event.data);
 
+    expect(events.find(event => event.type === "workflow.info").data.repository).toBe("platform/workflows");
     expect(results).toEqual([
-      { type: "push_to_pull_request_branch", repo: "owner/repo", status: "success", commitSha, headSha, revisionStatus: "confirmed" },
-      { type: "create_pull_request", repo: "owner/repo", status: "success", commitSha, revisionStatus: "unavailable" },
+      { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "product/app", provider: "github", status: "success", commitSha, headSha, revisionStatus: "confirmed" },
+      { type: "create_pull_request", repo: "product/app", headRepo: "automation/app-fork", provider: "github", status: "success", commitSha, revisionStatus: "unavailable" },
+      { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "automation/app-fork", provider: "github", status: "success", revisionStatus: "unavailable" },
     ]);
+    expect(JSON.stringify(results)).not.toContain("c".repeat(40));
     expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
   });
 

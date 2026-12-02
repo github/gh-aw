@@ -357,6 +357,24 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
     return patchPath;
   }
 
+  function createIsolatedPatchFile() {
+    const patchPath = path.join(tempDir, "local-test.patch");
+    fs.writeFileSync(
+      patchPath,
+      `From ${"a".repeat(40)} Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Test commit
+
+diff --git a/test.txt b/test.txt
+new file mode 100644
+--- /dev/null
++++ b/test.txt
+@@ -0,0 +1 @@
++Hello World
+`
+    );
+    vi.spyOn(require("./resolve_transport_paths.cjs"), "resolveTransportPaths").mockReturnValue({ patchPath, bundlePath: undefined });
+  }
+
   describe("merged base provenance", () => {
     const trustedTip = "a".repeat(40);
     const mergedBase = "b".repeat(40);
@@ -1318,6 +1336,109 @@ index 0000000..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4
         pushSignedSpy.mockRestore();
         updateCommitSpy.mockRestore();
       }
+    });
+
+    it("does not attribute a local HEAD when no pushed commit was returned", async () => {
+      const localHead = "a".repeat(40);
+      createIsolatedPatchFile();
+      vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(undefined);
+      delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      mockExec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"b".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: args[1] === "--merges" ? "0\n" : "1\n", stderr: "" };
+        if (args[0] === "diff") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: `${localHead}\n`, stderr: "" };
+      });
+
+      const module = await loadModule();
+      const handler = await module.main({});
+      const result = await handler({ branch: "local-head-only" }, {});
+      const recorded = require("./safe_output_manifest.cjs").extractCreatedItemFromResult("push_to_pull_request_branch", result);
+
+      expect(result).toMatchObject({ success: true, commit_sha: localHead, commit_sha_unconfirmed: true, revision_status: "unavailable" });
+      expect(result).not.toHaveProperty("head_sha");
+      expect(recorded).toMatchObject({ revision_status: "unavailable" });
+      expect(recorded).not.toHaveProperty("commit_sha");
+      expect(recorded).not.toHaveProperty("head_sha");
+      expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("local HEAD will not be recorded"));
+    });
+
+    it.each([
+      ["is confirmed", { success: true, commit_sha: "b".repeat(40) }, "confirmed", "b".repeat(40)],
+      ["fails", { success: false, error: "CI trigger push failed" }, "unavailable", undefined],
+    ])("records the code commit separately when the final CI-trigger push %s", async (_scenario, ciResult, revisionStatus, headSha) => {
+      const commitSha = "a".repeat(40);
+      createIsolatedPatchFile();
+      vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+      vi.spyOn(require("./extra_empty_commit.cjs"), "pushExtraEmptyCommit").mockResolvedValue(ciResult);
+      mockExec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"c".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: args[1] === "--merges" ? "0\n" : "1\n", stderr: "" };
+        if (args[0] === "diff") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      });
+
+      const module = await loadModule();
+      const handler = await module.main({});
+      const result = await handler({ branch: "ci-trigger-revision" }, {});
+      expect(result).toMatchObject({ success: true, commit_sha: commitSha, revision_status: revisionStatus });
+      if (headSha) expect(result.head_sha).toBe(headSha);
+      else expect(result).not.toHaveProperty("head_sha");
+    });
+
+    it("records the actual fork and target repositories in the unified session", async () => {
+      const commitSha = "a".repeat(40);
+      createIsolatedPatchFile();
+      process.env.GITHUB_REPOSITORY = "platform/workflows";
+      mockContext.repo = { owner: "platform", repo: "workflows" };
+      mockGithub.rest.pulls.get.mockResolvedValue({
+        data: {
+          state: "open",
+          head: { ref: "feature-branch", repo: { full_name: "automation/app-fork", fork: true } },
+          base: { repo: { full_name: "product/app" } },
+          title: "Fork PR",
+          labels: [],
+        },
+      });
+      const pushSignedSpy = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue(commitSha);
+      delete process.env.GH_AW_CI_TRIGGER_TOKEN;
+      mockExec.getExecOutput.mockImplementation(async (_command, args) => {
+        if (args[0] === "ls-remote") return { exitCode: 0, stdout: `${"b".repeat(40)}\trefs/heads/feature-branch\n`, stderr: "" };
+        if (args[0] === "rev-list") return { exitCode: 0, stdout: args[1] === "--merges" ? "0\n" : "1\n", stderr: "" };
+        if (args[0] === "diff") return { exitCode: 0, stdout: "test.txt\n", stderr: "" };
+        return { exitCode: 0, stdout: `${commitSha}\n`, stderr: "" };
+      });
+
+      const module = await loadModule();
+      const handler = await module.main({
+        "target-repo": "product/app",
+        "head-repo": "automation/app-fork",
+        allowed_repos: ["product/app", "automation/app-fork"],
+        checkout_mapping: { "product/app": "." },
+      });
+      const result = await handler({ branch: "cross-repo-provenance" }, {});
+      expect(result).toMatchObject({ success: true, repo: "product/app", head_repo: "automation/app-fork", commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
+      expect(pushSignedSpy).toHaveBeenCalledWith(expect.objectContaining({ owner: "automation", repo: "app-fork" }));
+
+      const { createManifestLogger, extractCreatedItemFromResult } = require("./safe_output_manifest.cjs");
+      const { writeUnifiedSession } = require("./unified_session.cjs");
+      const { validateSession } = require("./scripts/validate_session.cjs");
+      createManifestLogger(path.join(tempDir, "safe-output-items.jsonl"))(extractCreatedItemFromResult("push_to_pull_request_branch", result));
+      const outputPath = path.join(tempDir, "usage", "aw_session.jsonl");
+      writeUnifiedSession({ rootDir: tempDir, outputPath });
+      const session = fs.readFileSync(outputPath, "utf8");
+      const events = session
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      expect(validateSession(session)).toBe(events.length);
+      expect(events.find(event => event.type === "safe_output.result").data).toMatchObject({
+        repo: "product/app",
+        headRepo: "automation/app-fork",
+        commitSha,
+        headSha: commitSha,
+        revisionStatus: "confirmed",
+      });
     });
 
     it("should skip activation comment for empty commits (no file changes)", async () => {

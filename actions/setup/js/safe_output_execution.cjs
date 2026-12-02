@@ -2,6 +2,7 @@
 
 const { ERR_PERMISSION } = require("./error_codes.cjs");
 const { classifySafeOutputResult, pickOutcomeField } = require("./safe_outputs_status.cjs");
+const { parseRepoSlug, isExactRepoSlug } = require("./repo_helpers.cjs");
 const { AsyncLocalStorage } = require("node:async_hooks");
 
 const invocationContext = new AsyncLocalStorage();
@@ -71,6 +72,12 @@ const RESULT_URL_FIELDS = [
   "workflow_run_url",
 ];
 
+/** @param {unknown} value @returns {string|undefined} */
+function canonicalSafeOutputRepo(value) {
+  if (typeof value !== "string" || value.length > 200 || value.trim() !== value) return undefined;
+  return isExactRepoSlug(parseRepoSlug(value)) ? value : undefined;
+}
+
 /**
  * Keep resource identity, never signed query parameters or free-form URL paths.
  * Unknown providers are omitted rather than risking titles or credentials.
@@ -124,12 +131,14 @@ function projectSafeOutputData(source, includeRevision = false) {
   if (typeof source.execution_trace === "string" && source.execution_trace.length <= 1024 && /^[A-Za-z]{4}(?:_[A-Za-z]{4})*$/.test(source.execution_trace)) data.execution_trace = source.execution_trace;
   if (source.operation_outcome === "indeterminate") data.operation_outcome = "indeterminate";
   if (includeRevision) {
+    const headRepo = canonicalSafeOutputRepo(source.head_repo ?? source.headRepo);
     const normalizeFullCommitSHA = value => (typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value) ? value : undefined);
-    const commitSha = normalizeFullCommitSHA(source.commit_sha ?? source.commitSha);
+    const commitSha = source.commit_sha_unconfirmed === true ? undefined : normalizeFullCommitSHA(source.commit_sha ?? source.commitSha);
     const headSha = normalizeFullCommitSHA(source.head_sha ?? source.headSha);
     const rawRevisionStatus = source.revision_status ?? source.revisionStatus;
     const hasRevisionEvidence = rawRevisionStatus !== undefined || source.head_sha !== undefined || source.headSha !== undefined;
     const revisionStatus = rawRevisionStatus === "unavailable" ? "unavailable" : headSha && (rawRevisionStatus === undefined || rawRevisionStatus === "confirmed") ? "confirmed" : hasRevisionEvidence ? "unavailable" : undefined;
+    if (headRepo) data.headRepo = headRepo;
     if (revisionStatus && commitSha) data.commitSha = commitSha;
     if (revisionStatus === "confirmed") data.headSha = headSha;
     if (revisionStatus) data.revisionStatus = revisionStatus;
@@ -208,4 +217,13 @@ function finalizeBufferedReviewExecutions(results, repo, prNumber, review) {
   }
 }
 
-module.exports = { canonicalSafeOutputUrl, projectSafeOutputData, buildSafeOutputExecutions, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, authorizeSafeOutputInvocation, projectAuthorization };
+module.exports = {
+  canonicalSafeOutputUrl,
+  projectSafeOutputData,
+  buildSafeOutputExecutions,
+  finalizeBufferedReviewExecutions,
+  withSafeOutputInvocation,
+  currentSafeOutputInvocation,
+  authorizeSafeOutputInvocation,
+  projectAuthorization,
+};

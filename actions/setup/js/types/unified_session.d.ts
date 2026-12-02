@@ -552,6 +552,12 @@ export interface SafeOutputData {
   output_id?: string;
   messageIndex?: number;
   staged?: boolean;
+  /**
+   * Repository containing the published commits and branch head, as owner/repo.
+   * @pattern ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$
+   * @maxLength 200
+   */
+  headRepo?: string;
   /** Confirmed code commit produced by this safe output, when available. */
   commitSha?: string;
   /** Final remote branch head after all safe-output pushes, when confirmed. */

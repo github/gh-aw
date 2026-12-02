@@ -510,17 +510,21 @@ describe("safe_output_manifest", () => {
       const result = extractCreatedItemFromResult("push_to_pull_request_branch", {
         success: true,
         number: 1,
+        repo: "product/app",
+        head_repo: "automation/app-fork",
         commit_sha: commitSha,
         head_sha: headSha,
         revision_status: "confirmed",
         metadata: { note: "kept" },
       });
       expect(result?.metadata).toEqual({ commit_sha: commitSha, note: "kept" });
-      expect(result).toMatchObject({ commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" });
+      expect(result).toMatchObject({ repo: "product/app", head_repo: "automation/app-fork", commit_sha: commitSha, head_sha: headSha, revision_status: "confirmed" });
 
       const log = createManifestLogger(testManifestFile);
       log(result);
       expect(JSON.parse(fs.readFileSync(testManifestFile, "utf8"))).toMatchObject({
+        repo: "product/app",
+        head_repo: "automation/app-fork",
         commit_sha: commitSha,
         head_sha: headSha,
         revision_status: "confirmed",
@@ -545,6 +549,28 @@ describe("safe_output_manifest", () => {
         })
       ).toMatchObject({ commit_sha: commitSha, revision_status: "unavailable" });
       expect(extractCreatedItemFromResult("push_to_pull_request_branch", { success: true, commit_sha: commitSha })).not.toHaveProperty("commit_sha");
+    });
+
+    it("does not promote a legacy local commit SHA to published revision evidence", () => {
+      const localHead = "a".repeat(40);
+      const remoteHead = "b".repeat(40);
+      const result = extractCreatedItemFromResult("push_to_pull_request_branch", {
+        success: true,
+        commit_sha: localHead,
+        commit_sha_unconfirmed: true,
+        head_sha: remoteHead,
+        revision_status: "confirmed",
+      });
+      expect(result).toMatchObject({ head_sha: remoteHead, revision_status: "confirmed" });
+      expect(result).not.toHaveProperty("commit_sha");
+    });
+
+    it("does not infer an omitted or invalid head repository from the target repository", () => {
+      for (const head_repo of [undefined, "product", "product/app/extra", "product/app\n"]) {
+        const result = extractCreatedItemFromResult("create_pull_request", { success: true, repo: "product/app", head_repo, revision_status: "unavailable" });
+        expect(result).toMatchObject({ repo: "product/app", revision_status: "unavailable" });
+        expect(result).not.toHaveProperty("head_repo");
+      }
     });
 
     it("should create an empty file if the manifest does not exist", () => {
