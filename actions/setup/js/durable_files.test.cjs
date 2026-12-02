@@ -28,6 +28,12 @@ function fixture() {
   return { root, sessions, bundle, core: { info: vi.fn(), setOutput: vi.fn() } };
 }
 
+function isolateEnvironmentSecrets() {
+  for (const name of Object.keys(process.env)) {
+    if (name !== "PWD" && name !== "GH_AW_SECRET_NAMES" && /(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|PWD)/i.test(name)) vi.stubEnv(name, "");
+  }
+}
+
 describe("Copilot durable checkpoint redaction", () => {
   const id = "6f9f1648-1234-4000-8000-000000000001";
   const secret = "fixture-value-only-known-to-host-redaction";
@@ -145,6 +151,7 @@ describe("engine-declared durable files", () => {
 
   it("allows the current working directory in durable session metadata", () => {
     const options = fixture();
+    isolateEnvironmentSecrets();
     vi.stubEnv("PWD", process.cwd());
     fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ cwd: process.cwd() }) + "\n");
     expect(() => stageFiles(options)).not.toThrow();
@@ -152,6 +159,7 @@ describe("engine-declared durable files", () => {
 
   it("refuses a PWD value that is not the current working directory", () => {
     const options = fixture();
+    isolateEnvironmentSecrets();
     const privatePath = "/workspace/private-project";
     vi.stubEnv("PWD", privatePath);
     fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ path: privatePath }) + "\n");
