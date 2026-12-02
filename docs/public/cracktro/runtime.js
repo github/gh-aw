@@ -1053,11 +1053,11 @@
           wx = size / 1.61;
         const p = (a, b) => `${(x1 + ux * a - uy * b).toFixed(1)} ${(y1 + uy * a + ux * b).toFixed(1)}`;
         d = `M${x2.toFixed(1)} ${y2.toFixed(1)}L${p(0, 0)}M${p(size, wx)}L${p(0, 0)}L${p(size, -wx)}`;
-        w = [W / 60, (W / 60) * 0.7];
+        w = [(W / 60) * 0.8, (W / 60) * 0.7 * 0.8];
       } else {
         const [l, t, r, b] = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => v.toFixed(1));
         d = `M${l} ${t}H${r}V${b}H${l}Z`;
-        w = [W / 100 / 0.7, W / 100];
+        w = [(W / 100 / 0.7) * 0.8, (W / 100) * 0.8];
       }
       g.replaceChildren(
         ...[["#ffffff", w[0]], [color, w[1]]].map(([stroke, sw]) => {
