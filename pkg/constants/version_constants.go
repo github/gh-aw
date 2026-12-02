@@ -35,7 +35,7 @@ func (v Version) IsValid() bool {
 type ModelName string
 
 // DefaultClaudeCodeVersion is the default version of the Claude Code CLI.
-const DefaultClaudeCodeVersion Version = "2.1.328"
+const DefaultClaudeCodeVersion Version = "2.1.332"
 
 // DefaultCopilotVersion is the default version of the GitHub Copilot CLI.
 //
@@ -69,7 +69,7 @@ const DefaultCopilotSDKNPMCLIVersion Version = "1.0.113"
 const DefaultCopilotSDKNPMCLIChecksumsSHA256 = "854036b59b745d4f4b44a169327ffc0eab007f39e74b3dc3670f4d609a6c1072"
 
 // DefaultCodexVersion is the default version of the OpenAI Codex CLI
-const DefaultCodexVersion Version = "0.171.0"
+const DefaultCodexVersion Version = "0.172.0"
 
 // DefaultGeminiVersion is the default version of the Google Gemini CLI
 const DefaultGeminiVersion Version = "0.64.0"
