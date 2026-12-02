@@ -1206,7 +1206,7 @@ Some content here.`;
       }
     });
 
-    test("detects ai_credits_rate_limit_error from stderr.log even when rpc-messages.jsonl contains only false-positive-like content", async () => {
+    test.each([true, false])("detects rate limits from stderr.log and safely logs the legacy preview when RPC logs are absent (RPC logs: %s)", async rpcLogs => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-test-"));
       const rpcMessagesPath = path.join(tmpDir, "rpc-messages.jsonl");
       const stderrLogPath = path.join(tmpDir, "stderr.log");
@@ -1226,7 +1226,7 @@ Some content here.`;
           },
         });
         fs.writeFileSync(rpcMessagesPath, rpcPayload);
-        fs.writeFileSync(stderrLogPath, "CAPIError: 429 Too Many Requests");
+        fs.writeFileSync(stderrLogPath, "CAPIError: 429 Too Many Requests\nTool text: ##[error]quoted text");
 
         const mockCore = {
           info: vi.fn(),
@@ -1247,7 +1247,7 @@ Some content here.`;
         };
 
         fs.existsSync = vi.fn(filepath => {
-          if (filepath === "/tmp/gh-aw/mcp-logs/rpc-messages.jsonl") return true;
+          if (filepath === "/tmp/gh-aw/mcp-logs/rpc-messages.jsonl") return rpcLogs;
           if (filepath === "/tmp/gh-aw/mcp-logs/stderr.log") return true;
           if (filepath === "/tmp/gh-aw/mcp-logs/gateway.md") return false;
           if (filepath === "/tmp/gh-aw/mcp-logs/gateway.jsonl") return false;
@@ -1273,6 +1273,10 @@ Some content here.`;
         const rateLimitCall = setOutputCalls.find(([name]) => name === "ai_credits_rate_limit_error");
         expect(rateLimitCall).toBeDefined();
         expect(rateLimitCall[1]).toBe("true");
+        if (!rpcLogs) {
+          expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Tool text: ##\\[error]quoted text"));
+          expect(mockCore.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Tool text: ##[error]quoted text"));
+        }
       } finally {
         fs.existsSync = originalExistsSync;
         fs.readFileSync = originalReadFileSync;

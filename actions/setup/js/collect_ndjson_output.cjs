@@ -14,6 +14,7 @@ const { buildEmptyOutputOutcome, collectOutcomeSession, hasFailedFinalResult } =
 const { normalizeSafeOutputName, normalizeSafeOutputConfig } = require("./safe_output_names.cjs");
 const { isDependencyUnsupportedType, validateSubmissionMetadata } = require("./safe_output_submission.cjs");
 const { routedRequestError } = require("./request_continuation_routes.cjs");
+const { safeInfo } = require("./sanitized_logging.cjs");
 
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 
@@ -173,7 +174,7 @@ async function main() {
         // Sanitize the parsed object to prevent prototype pollution
         return sanitizePrototypePollution(parsed);
       } catch (repairError) {
-        core.info(`invalid input json: ${jsonStr}`);
+        safeInfo(`invalid input json: ${jsonStr}`);
         const originalMsg = getErrorMessage(originalError);
         const repairMsg = getErrorMessage(repairError);
         throw new Error(`${ERR_PARSE}: JSON parsing failed. Original: ${originalMsg}. After attempted repair: ${repairMsg}`);
@@ -187,7 +188,7 @@ async function main() {
     try {
       if (fs.existsSync(configPath)) {
         const configFileContent = fs.readFileSync(configPath, "utf8");
-        core.info(`[INGESTION] Raw config content: ${configFileContent}`);
+        safeInfo(`[INGESTION] Raw config content: ${configFileContent}`);
         safeOutputsConfig = JSON.parse(configFileContent);
         core.info(`[INGESTION] Parsed config keys: ${JSON.stringify(Object.keys(safeOutputsConfig))}`);
       } else {
@@ -220,7 +221,7 @@ async function main() {
       core.info("Output file is empty");
     }
     core.info(`Raw output content length: ${outputContent.length}`);
-    core.info(`[INGESTION] First 500 chars of output: ${outputContent.substring(0, 500)}`);
+    safeInfo(`[INGESTION] First 500 chars of output: ${outputContent.substring(0, 500)}`);
     /** @type {any} */
     let expectedOutputTypes = {};
     if (safeOutputsConfig) {
@@ -230,7 +231,7 @@ async function main() {
         core.info(`[INGESTION] Normalizing config keys (dash -> underscore)`);
         expectedOutputTypes = normalizeSafeOutputConfig(safeOutputsConfig);
         core.info(`[INGESTION] Expected output types after normalization: ${JSON.stringify(Object.keys(expectedOutputTypes))}`);
-        core.info(`[INGESTION] Expected output types full config: ${JSON.stringify(expectedOutputTypes)}`);
+        safeInfo(`[INGESTION] Expected output types full config: ${JSON.stringify(expectedOutputTypes)}`);
         // Extract max-bot-mentions from config (defaults to undefined, using neutralizeBotTriggers default)
         const configuredMaxBotMentions = expectedOutputTypes.max_bot_mentions;
         if (configuredMaxBotMentions !== undefined && configuredMaxBotMentions !== null) {
@@ -240,7 +241,7 @@ async function main() {
         delete expectedOutputTypes.max_bot_mentions;
       } catch (error) {
         const errorMsg = getErrorMessage(error);
-        core.info(`Warning: Could not parse safe-outputs config: ${errorMsg}`);
+        safeInfo(`Warning: Could not parse safe-outputs config: ${errorMsg}`);
       }
     }
     // Parse JSONL (JSON Lines) format: each line is a separate JSON object
@@ -254,7 +255,7 @@ async function main() {
       const i = record.lineNumber - 1;
       const line = record.rawLine.trim();
       if (line === "") continue;
-      core.info(`[INGESTION] Processing line ${i + 1}: ${line.substring(0, 200)}...`);
+      safeInfo(`[INGESTION] Processing line ${i + 1}: ${line.substring(0, 200)}...`);
       let item;
       const rejectItem = (message, code = "claim_scope_invalid") => {
         errors.push(message);
@@ -279,7 +280,7 @@ async function main() {
         // Normalize type to use underscores (convert any dashes to underscores for resilience)
         const originalType = item.type;
         const itemType = normalizeSafeOutputName(item.type.replace(/-/g, "_"));
-        core.info(`[INGESTION] Line ${i + 1}: Original type='${originalType}', Normalized type='${itemType}'`);
+        safeInfo(`[INGESTION] Line ${i + 1}: Original type='${originalType}', Normalized type='${itemType}'`);
         // Update item.type to normalized value
         item.type = itemType;
         if (queueScope) {
@@ -312,7 +313,7 @@ async function main() {
           }
         }
         if (!queueScope && itemType === "noop" && isProbingNoopMessage(item.message)) {
-          core.info(`[INGESTION] Line ${i + 1}: Ignoring probing noop message (does not count against the noop budget): ${JSON.stringify(item.message)}`);
+          safeInfo(`[INGESTION] Line ${i + 1}: Ignoring probing noop message (does not count against the noop budget): ${JSON.stringify(item.message)}`);
           continue;
         }
         // Every accepted queue item belongs to the one assigned Claim; rejected records never count.
@@ -489,7 +490,7 @@ async function main() {
       // Directory cannot be read — ignored, assume no patch is present.
     }
     if (hasPatch) {
-      core.info(`Found ${patchFiles.length} patch/bundle file(s): ${patchFiles.join(", ")}`);
+      safeInfo(`Found ${patchFiles.length} patch/bundle file(s): ${patchFiles.join(", ")}`);
     } else {
       core.info(`No patch or bundle files found in: ${patchDir}`);
     }

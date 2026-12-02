@@ -763,6 +763,38 @@ describe("log_parser_bootstrap.cjs", () => {
             fs.unlinkSync(safeOutputsFile),
             fs.rmdirSync(tmpDir));
         }),
+        it.each([true, false])("neutralizes workflow commands in log previews only (structured transcript: %s)", async structured => {
+          const tmpDir = fs.mkdtempSync(path.join(__dirname, "test-"));
+          const logFile = path.join(tmpDir, "test.log");
+          const safeOutputsFile = path.join(tmpDir, "safe-outputs.jsonl");
+          const body = "Quoted ##[error]comment text";
+          const content = "Quoted ##[error]transcript text";
+          vi.stubEnv("GH_AW_AGENT_OUTPUT", logFile);
+          vi.stubEnv("GH_AW_SAFE_OUTPUTS", safeOutputsFile);
+          try {
+            fs.writeFileSync(logFile, "content");
+            fs.writeFileSync(safeOutputsFile, JSON.stringify({ type: "add_comment", body }));
+            await runLogParser({
+              parseLog: () => ({ markdown: "## Result\n", logEntries: structured ? [{ type: "assistant.message", data: { content } }] : [] }),
+              parserName: "Copilot",
+              rootDir: tmpDir,
+            });
+
+            const log = mockCore.info.mock.calls.flat().join("\n");
+            expect(log).toContain("##\\[error]comment text");
+            expect(log).not.toContain("##[");
+            const summary = mockCore.summary.addRaw.mock.calls[0][0];
+            expect(summary).toContain(body);
+            if (structured) {
+              expect(log).toContain("##\\[error]transcript text");
+              expect(summary).toContain(content);
+            }
+            expect(mockCore.setFailed).not.toHaveBeenCalled();
+          } finally {
+            vi.unstubAllEnvs();
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+          }
+        }),
         it("should handle missing safe outputs file gracefully", () => {
           const tmpDir = fs.mkdtempSync(path.join(__dirname, "test-")),
             logFile = path.join(tmpDir, "test.log");

@@ -16,6 +16,7 @@ const { collectAgentExecution, parseAgentExitCode, isAgentExecutionEvent } = req
 const { hasCopilotConversation, hasMalformedJsonl, deduplicateCopilotFallback } = require("./copilot_session.cjs");
 const { readProtectedCommandOutput, writeVerifiedExitCode, discardUntrustedSessionArtifacts, removeProtectedFallbackFile, writeProtectedFallbackFile } = require("./protected_command_output.cjs");
 const { sessionTimestamp } = require("./unified_session_order.cjs");
+const { safeInfo } = require("./sanitized_logging.cjs");
 const INFERENCE_ACCESS_ERROR_PATTERN = /Access denied by policy settings|invalid access to inference/i;
 const CLAUDE_RATE_LIMIT_PATTERN = /rate_limit_error|429 Too Many Requests|"api_error_status"\s*:\s*429|request rejected \(429\)|rate limit/i;
 const CLAUDE_OVERLOAD_PATTERN = /overloaded_error|"overloaded"/i;
@@ -564,13 +565,13 @@ async function runLogParser(options) {
           model: model === undefined ? undefined : redactPublication(model),
           parserName,
         });
-        core.info(redactPublication(plainTextSummary));
+        safeInfo(redactPublication(plainTextSummary));
 
         // Add safe outputs preview to core.info
         if (safeOutputsContent) {
           const safeOutputsPlainText = formatSafeOutputsPreview(safeOutputsContent, { isPlainText: true });
           if (safeOutputsPlainText) {
-            core.info(redactPublication(safeOutputsPlainText));
+            safeInfo(redactPublication(safeOutputsPlainText));
           }
         }
 
@@ -604,7 +605,7 @@ async function runLogParser(options) {
         if (safeOutputsContent) {
           const safeOutputsPlainText = formatSafeOutputsPreview(safeOutputsContent, { isPlainText: true });
           if (safeOutputsPlainText) {
-            core.info(redactPublication(safeOutputsPlainText));
+            safeInfo(redactPublication(safeOutputsPlainText));
           }
         }
 

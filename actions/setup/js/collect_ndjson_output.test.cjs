@@ -209,6 +209,22 @@ describe("collect_ndjson_output.cjs", () => {
       expect(output.items[0].body.includes("<details>")).toBe(collapseData);
       expect(output.items[0].body.includes("Structured data:")).toBe(!collapseData);
     }),
+    it("neutralizes command markers in ingestion logs without changing the collected comment", async () => {
+      const outputFile = "/tmp/gh-aw/test-ndjson-output.txt";
+      const body = "The quoted text is ##[error]not an annotation.";
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS", outputFile);
+      fs.writeFileSync(outputFile, JSON.stringify({ type: "add_comment", body }));
+      fs.writeFileSync(process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH, JSON.stringify({ add_comment: { max: 1 } }));
+
+      await eval(`(async () => { ${collectScript}; await main(); })()`);
+
+      expect(mockCore.info).toHaveBeenCalledWith(expect.stringMatching(/^\[INGESTION\] First 500 chars of output: .*##\\\[error\]/));
+      expect(mockCore.info).toHaveBeenCalledWith(expect.stringMatching(/^\[INGESTION\] Processing line 1: .*##\\\[error\]/));
+      expect(mockCore.info.mock.calls.flat().join("\n")).not.toContain("##[");
+      const output = JSON.parse(mockCore.setOutput.mock.calls.find(([key]) => key === "output")[1]);
+      expect(output.errors).toEqual([]);
+      expect(output.items[0].body).toBe(body);
+    }),
     it("should handle missing GH_AW_SAFE_OUTPUTS environment variable", async () => {
       (delete process.env.GH_AW_SAFE_OUTPUTS,
         await eval(`(async () => { ${collectScript}; await main(); })()`),
