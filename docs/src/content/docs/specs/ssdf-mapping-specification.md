@@ -8,7 +8,7 @@ sidebar:
 
 # SSDF Mapping Specification
 
-**Version**: 1.2.0\
+**Version**: 1.2.1\
 **Status**: Working Draft\
 **Publication Date**: 2026-12-02\
 **Editor**: GitHub Agentic Workflows Team\
@@ -117,6 +117,10 @@ An SSDF-Aligned gh-aw Deployment declares one level:
 
 **Lock file**: the compiled `.lock.yml` GitHub Actions workflow generated from a workflow markdown source.
 
+**Agentic workflow SBOM**: a CycloneDX 1.7 software bill of materials describing declared toolchain dependencies from a compiled lock file, emitted by `gh aw compile --sbom` as `<workflow>.lock.cdx.json`. It is not an inventory of the product an agent develops.
+
+**Operational BOM (OBOM)**: a run-specific CycloneDX 1.7 inventory emitted by a full single-run `gh aw audit` as `run.obom.cdx.json`, describing recorded execution observations and linking to the historical workflow SBOM when recoverable.
+
 **Safe output**: a declared, validated write operation that a separate job performs on behalf of the read-only agent job. See [Safe Outputs](/gh-aw/reference/safe-outputs/).
 
 **Adopting organization**: the software producer that uses gh-aw within its SDLC and claims SSDF alignment.
@@ -214,7 +218,31 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 | PS.1.1 | Store all code with least privilege and tamper protection | Enforced | Agent jobs receive minimal [`permissions`](/gh-aw/reference/permissions/); agent writes are mediated by [safe outputs](/gh-aw/reference/safe-outputs/); default [protected files](/gh-aw/reference/threat-detection/) guard manifests, CI configuration, and agent instruction files; [safe update](/gh-aw/specs/safe-update-specification/) review of new secrets, actions, and redirects; [frontmatter hash](/gh-aw/specs/frontmatter-hash-specification/) binding lock files to sources | Configure branch protection, rulesets, and CODEOWNERS. |
 | PS.2.1 | Make release integrity verification information available | Supported | SHA-pinned actions and the `github/gh-aw-actions` repository ([compilation process](/gh-aw/reference/compilation-process/)); lock-bound [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`); AWF checksum manifests; AI attribution [footers](/gh-aw/reference/footers/) on agentic changes | Sign and attest the organization's own releases. |
 | PS.3.1 | Archive and protect each release | Organizational | Lock files and `actions-lock.json` are committed with sources, so the workflow revision behind each agentic change is versioned | Archive released software. |
-| PS.3.2 | Collect and share provenance for each release component | Evidence | Deterministic [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom` emitting `<workflow>.lock.cdx.json` bound to lock SHA-256 and workflow body hash) and run-specific [CycloneDX operational BOMs](/gh-aw/reference/audit/#cyclonedx-operational-inventories) (`gh aw audit` emitting `.obom.cdx.json` from Unified Agent Session evidence and linked to the historical lock SBOM via BOM-Link); container image SBOMs via `--syft`; run-to-change linkage through footers and run IDs; [`source:` tracking](/gh-aw/reference/frontmatter/) and [`inlined-imports`](/gh-aw/reference/imports/) for workflow provenance; [Dependabot manifest generation](/gh-aw/reference/dependabot/) for workflow runtime dependencies | Produce SBOMs and attestations for released software. |
+| PS.3.2 | Collect and share provenance for each release component | Evidence | Deterministic [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom` emitting `<workflow>.lock.cdx.json` bound to lock SHA-256 and workflow body hash) and run-specific [CycloneDX operational BOMs](/gh-aw/reference/audit/#cyclonedx-operational-inventories) (full single-run `gh aw audit` emitting `run.obom.cdx.json` from Unified Agent Session evidence and linked to the historical lock SBOM via BOM-Link when recoverable); container image SBOMs via `--syft`; run-to-change linkage through footers and run IDs; [`source:` tracking](/gh-aw/reference/frontmatter/) and [`inlined-imports`](/gh-aw/reference/imports/) for workflow provenance; [Dependabot manifest generation](/gh-aw/reference/dependabot/) for workflow runtime dependencies | Retain and share toolchain inventories; generate product-release SBOMs and signed provenance or attestations separately. |
+
+### 6.1 Agentic Inventory Evidence (Informative)
+
+The workflow SBOM inventories declared actions, containers, runtimes, compiler,
+engines, models, imports, skills, plugins, and MCP servers where lock metadata
+is available. Generation is opt-in; default compilation does not create an
+inventory. Existing companions are validated for stale bindings. `--syft`
+generates container package SBOMs and `--grype` scans container vulnerabilities;
+neither replaces the agentic workflow inventory.
+
+Full single-run audits emit an OBOM, including on cached-report reuse. Job- and
+step-only audits do not provide full-run inventories. Audit observations can
+include engine versions, container digests, inference endpoints, model aliases,
+and execution-environment details. Declared dependencies are not promoted to
+observed dependencies merely because they occur in a lock file.
+
+Historical recovery uses the exact executed workflow lock, not the current
+checkout or current compiler defaults. Missing or stale historical SBOMs are
+regenerated from that lock. Unavailable execution provenance or historical
+artifacts remain explicit limitations rather than a link to a substitute
+revision. Both inventory types mark unresolved dependencies and incomplete
+evidence; runner telemetry is unverified, not cryptographic attestation.
+Agentic inventories support the mapped tasks without establishing complete
+product-release provenance or changing their coverage classes.
 
 ---
 
@@ -345,8 +373,10 @@ An organization claiming alignment MUST state the level, the repositories in sco
 - **T-SSDF-201**: `.github/workflows/aw.json` contains `"strict": true` (Level 2).
 - **T-SSDF-202**: CI runs `gh aw compile --actionlint --zizmor --poutine` and fails on error-severity findings (Level 2).
 - **T-SSDF-203**: A ruleset requires at least one approving review on the default branch (Level 2).
+- **T-SSDF-204**: If the Level 2 workflow-inventory recommendation is adopted, each workflow in scope has a committed `.lock.cdx.json` companion generated by `gh aw compile --sbom`. Validate its binding to the committed lock file and workflow source; recompilation with unchanged inputs leaves the companion unchanged (Level 2, conditional).
 - **T-SSDF-301**: Each writing workflow declares `safe-outputs.authorization` or inherits it from `aw.json` (Level 3).
 - **T-SSDF-302**: Telemetry or artifacts for a sampled run are retrievable after the retention period begins (Level 3).
+- **T-SSDF-303**: If full single-run audits are used for Level 3 evidence review, a sampled `gh aw audit RUN_ID` produces `run.obom.cdx.json`, including on cached-report reuse. Check that recorded observations remain distinct from declarations, that the BOM-Link identifies the historical workflow SBOM when recoverable, and that unavailable evidence or provenance is explicitly incomplete rather than replaced with current-checkout data (Level 3, conditional).
 
 ### 10.3 Compliance Checklist
 
@@ -360,7 +390,9 @@ An organization claiming alignment MUST state the level, the repositories in sco
 | Strict compilation and committed lock files | T-SSDF-101 – T-SSDF-104 | 1 | Required |
 | Repository-wide strict mode and scanners | T-SSDF-201, T-SSDF-202 | 2 | Required |
 | Human review of agentic pull requests | T-SSDF-203 | 2 | Required |
+| Lock-bound workflow SBOMs, when adopted | T-SSDF-204 | 2 | Conditional |
 | External authorization and evidence retention | T-SSDF-301, T-SSDF-302 | 3 | Required |
+| Run-specific OBOM evidence, when full audits are used | T-SSDF-303 | 3 | Conditional |
 
 ---
 
@@ -399,7 +431,7 @@ This appendix is normative. It is maintained according to [Section 4.5](#45-gap-
 | ID | SSDF tasks | Gap | Status | Since |
 |---|---|---|---|---|
 | G-001 | PS.2.1, PS.3.2 | gh-aw does not generate signed provenance or artifact attestations for compiled lock files or for agentic changes. Integrity relies on SHA pinning, checksums, and repository history. | Open | 1.1.0 |
-| G-002 | PS.3.2, PW.4.1 | `gh aw compile --sbom` emits a lock-bound CycloneDX 1.7 workflow SBOM (`.lock.cdx.json`) and `gh aw audit` emits a run-specific CycloneDX 1.7 operational BOM (`.obom.cdx.json`) linked via BOM-Link (with `--syft` for container image contents), but workflow SBOM generation is opt-in, transitive action/script dependencies and dynamic expressions remain unresolved (explicitly marked incomplete), runner container telemetry is unverified rather than attested, and product-release SBOMs remain the organization's responsibility. | Partial | 1.2.0 |
+| G-002 | PS.3.2, PW.4.1 | Agentic inventory generation is supported: `gh aw compile --sbom` emits lock-bound CycloneDX 1.7 workflow SBOMs and full single-run `gh aw audit` emits run OBOMs linked to historical workflow SBOMs when recoverable. Remaining gaps are opt-in workflow SBOM generation; unresolved transitive action/script dependencies, recursive imports, container packages (unless separately scanned with `--syft`), and dynamic expressions; unavailable historical or runtime evidence; unverified runner telemetry; and organization-owned product-release SBOMs. See [Section 6.1](#61-agentic-inventory-evidence-informative). | Partial | 1.2.0 |
 | G-003 | PW.8.2 | Safe outputs do not require tests to pass before creating or pushing a change; merge gating depends on CI and rulesets configured outside gh-aw. | Partial | 1.1.0 |
 | G-004 | PW.7.2 | Threat detection is model-based and not deterministic; in default warning mode (`continue-on-error: true`) reviewable outputs are annotated rather than blocked, and `request-review` on protected-file changes submits a `REQUEST_CHANGES` review without preventing merge unless branch protection or rulesets require approval. | Partial | 1.1.0 |
 | G-005 | PO.3.1, PO.1.1 | No organization-wide allowlist of approved engines, models, or MCP servers is enforced at compile time or runtime. Defaults via `gh aw env` set values but do not prohibit overrides; runtime policy variables cover only pull request creation. | Partial | 1.1.0 |
@@ -478,12 +510,19 @@ gh aw compile --sbom --actionlint --zizmor --poutine
 - [Safe Update Specification](/gh-aw/specs/safe-update-specification/)
 - [Frontmatter Hash Specification](/gh-aw/specs/frontmatter-hash-specification/)
 - [Unified Agent Session Specification](/gh-aw/specs/unified-agent-session-specification/)
+- [CycloneDX Workflow Inventories](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
+- [CycloneDX Operational Inventories](/gh-aw/reference/audit/#cyclonedx-operational-inventories)
 - [Threat Detection](/gh-aw/reference/threat-detection/)
 - [Configuration Governance](/gh-aw/reference/governance/)
 
 ---
 
 ## Change Log
+
+### Version 1.2.1 (Working Draft)
+
+- **Clarified**: Agentic workflow SBOM and audit OBOM scope, declared versus observed dependencies, historical recovery, and remaining `G-002` limitations. Coverage classes and gap statuses are unchanged.
+- **Added**: Conditional evidence checks `T-SSDF-204` and `T-SSDF-303` for deployments that adopt workflow SBOMs or full single-run audits.
 
 ### Version 1.2.0 (Working Draft)
 
