@@ -48,7 +48,7 @@ describe("structured report footer", () => {
     expect(extractExpirationDate(body)?.toISOString()).toBe("2099-01-02T00:00:00.000Z");
     expect(parseHTMLCommentMetadata(body, "gh-aw-agentic-workflow")).toMatchObject({ "gh-aw-agentic-workflow": "Smoke Copilot", workflow_id: "smoke-copilot", id: "123", engine: "copilot" });
     expect(parseHTMLCommentMetadata(body, "gh-aw-failure-issue")).toMatchObject({ workflow_id: "smoke-copilot", branch: "main", failure_categories: "missing_tool|report_incomplete" });
-    expect(isReusableFailureIssue(body, { workflowId: "smoke-copilot", failureCategories: ["missing_tool", "report_incomplete"] })).toBe(true);
+    expect(isReusableFailureIssue(body, { workflowId: "smoke-copilot", branch: "main", failureCategories: ["missing_tool", "report_incomplete"] })).toBe(true);
     expect(body.indexOf("Generated from")).toBeGreaterThan(body.indexOf("What happened"));
     expect(body.indexOf("gh-aw-failure-issue")).toBeGreaterThan(body.indexOf("gh-aw-expires"));
   });

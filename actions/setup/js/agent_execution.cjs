@@ -8,6 +8,7 @@ const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { sessionContext } = require("./agent_session.cjs");
 const { stripVTControlCharacters } = require("node:util");
 const { applyAddMaskRedaction, collectAddMaskedValues } = require("./add_mask_redaction.cjs");
+const { isCopilotModelsAuthDiagnostic, isCopilotModelsCatalogRecoveryDiagnostic } = require("./provider_auth.cjs");
 
 /** @typedef {import("./types/agent_session").AgentExecutionData} AgentExecutionData */
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
@@ -44,6 +45,21 @@ function isAgentExecutionEvent(event) {
   return true;
 }
 
+/** @param {string} content @returns {boolean} */
+function hasCopilotModelCatalogRecovery(content) {
+  let rejected = false;
+  let recovered = false;
+  for (const line of content.split(/\r?\n/)) {
+    if (isCopilotModelsAuthDiagnostic(line)) {
+      rejected = true;
+      recovered = false;
+    } else if (rejected && isCopilotModelsCatalogRecoveryDiagnostic(line)) {
+      recovered = true;
+    }
+  }
+  return recovered;
+}
+
 /**
  * Observe only engine errors, never tool failures or quoted conversation text.
  * @param {any} record
@@ -69,6 +85,7 @@ function recordErrors(record) {
 
 /** @param {string} line @returns {boolean} */
 function isAgentDiagnosticLine(line) {
+  if (isCopilotModelsAuthDiagnostic(line)) return true;
   if (/^(?:(?:Syntax|Type|Reference|Range|URI|Eval)Error:|Error \[(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_INVALID_TYPESCRIPT_SYNTAX)\]:|Error: Cannot find (?:module|package)\b|FATAL ERROR:.*(?:heap|Allocation failed))/.test(line))
     return true;
   if (/^(?:[^\s:]+:\s+.*(?:command not found|Permission denied)|Error: spawn \S+ (?:ENOENT|EACCES)\b)/i.test(line)) return true;
@@ -169,7 +186,7 @@ function collectAgentErrorEvidence(content, events = [], rawSourceEngine) {
     }
     if (conversationLines.has(conversationKey(line))) continue;
     if (entry.type === "invalid") {
-      const runtimeLine = /^\[(?:(?:copilot|claude|codex)-harness|copilot-sdk-driver|sdk-driver|gh-aw\/pi-provider|ERROR)\]/.test(line) || /^\d{4}-\d{2}-\d{2}T\S+\s+ERROR\s+/.test(line);
+      const runtimeLine = /^\[(?:(?:copilot|claude|codex)-harness|copilot-sdk-driver|sdk-driver|gh-aw\/pi-provider|ERROR)\]/.test(line) || isCopilotModelsAuthDiagnostic(line) || /^\d{4}-\d{2}-\d{2}T\S+\s+ERROR\s+/.test(line);
       if (runtimeLine) transcriptBlock = false;
       if (!transcriptBlock && isAgentDiagnosticLine(line)) {
         diagnostics.push(line);
@@ -203,6 +220,8 @@ function agentErrorDiagnosticText(content, eventsOrSourceEngine = [], rawSourceE
 
 const ENGINE_ERROR_SUMMARIES = Object.freeze({
   authentication_failed: "Authentication failed",
+  copilot_authentication_failed: "Copilot authentication failed (HTTP 401)",
+  copilot_models_authentication_failed: "Copilot inference credential rejected during model catalogue discovery (HTTP 401)",
   inference_access_error: "Inference access denied by policy settings",
   mcp_policy_error: "MCP servers were blocked by policy",
   agentic_engine_timeout: "Engine timed out",
@@ -327,23 +346,48 @@ function collectNativeErrorEvidence(errors) {
 /**
  * One observation summarizes all attempts; it is not a claim of final failure.
  * Persisted detector categories are authoritative, including timeout-only evidence.
- * @param {{content?: string, events?: SessionEvent[], categories?: string[], exitCode?: number, observations?: AgentExecutionData[], rawSourceEngine?: string}} [options]
+ * @param {{content?: string, events?: SessionEvent[], categories?: string[], exitCode?: number, observations?: AgentExecutionData[], rawSourceEngine?: string, suppressCopilotAuthDiagnostics?: boolean}} [options]
  * @returns {import("./types/agent_session").AgentExecutionEvent | undefined}
  */
-function collectAgentExecution({ content = "", events = [], categories = [], exitCode, observations = [], rawSourceEngine } = {}) {
+function collectAgentExecution({ content = "", events = [], categories = [], exitCode, observations = [], rawSourceEngine, suppressCopilotAuthDiagnostics = false } = {}) {
+  const diagnosticContent = suppressCopilotAuthDiagnostics
+    ? content
+        .split(/\r?\n/)
+        .filter(line => !/\b401\b|unauthorized|authentication failed/i.test(line))
+        .join("\n")
+    : content;
   const categorySet = new Set(categories);
-  const { diagnostics, errors: rawErrors } = collectAgentErrorEvidence(content, events, rawSourceEngine);
+  const { diagnostics: rawDiagnostics, errors: rawErrors } = collectAgentErrorEvidence(diagnosticContent, events, rawSourceEngine);
+  const catalogRecovered = hasCopilotModelCatalogRecovery(diagnosticContent);
+  const diagnostics = rawDiagnostics.filter(line => !catalogRecovered || !isCopilotModelsAuthDiagnostic(line));
   const errors = [...events.flatMap(recordErrors), ...rawErrors];
   const { diagnostics: nativeDiagnostics, guardDiagnostics, codes, types } = collectNativeErrorEvidence(errors);
   let observedExit = exitCode;
   for (const data of observations) {
     validateAgentExecution(data);
-    for (const category of data.categories) categorySet.add(category);
-    for (const code of data.errorCodes) codes.add(code);
+    // Intermediate parsers can already have summarized stdio. Discard only
+    // catalogue-derived auth; native errors below remain independent evidence.
+    const recoveredCatalogAuth = catalogRecovered && data.categories.includes("copilot_models_authentication_failed");
+    const nativeAuth = data.errorTypes.includes("authentication_failed");
+    for (const category of data.categories) {
+      if (recoveredCatalogAuth && category === "copilot_models_authentication_failed") continue;
+      if (recoveredCatalogAuth && !nativeAuth && ["copilot_authentication_failed", "authentication_failed"].includes(category)) continue;
+      categorySet.add(category);
+    }
+    for (const code of data.errorCodes) {
+      if (recoveredCatalogAuth && !nativeAuth && code === 401) continue;
+      codes.add(code);
+    }
     for (const type of data.errorTypes) types.add(type);
     if (observedExit === undefined) observedExit = data.exitCode;
   }
   for (const line of diagnostics) {
+    if (isCopilotModelsAuthDiagnostic(line)) {
+      categorySet.add("authentication_failed");
+      categorySet.add("copilot_authentication_failed");
+      categorySet.add("copilot_models_authentication_failed");
+      codes.add(401);
+    }
     const harness = line.match(/^\[(?:copilot|claude|codex)-harness\].*?\bfailure_reason=([a-z][a-z0-9_]*)/);
     if (harness) categorySet.add(harness[1]);
     const terminal = line.match(/^\[(?:copilot|claude|codex)-harness\].*?\bdone: exitCode=(\d+)\b/);
@@ -379,6 +423,18 @@ function collectAgentExecution({ content = "", events = [], categories = [], exi
     types.add(crashSignal);
   }
   if (categorySet.has("invocation_cap_exceeded")) categorySet.delete("capi_quota_exceeded_error");
+  // Catalogue discovery can recover. Do not promote historical rejection to a
+  // terminal Copilot diagnosis after the agent has actually started doing work.
+  const fatalDriverDiagnostic = diagnostics.some(
+    line =>
+      /^(?:(?:Syntax|Type|Reference|Range|URI|Eval)Error:|Error \[(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_INVALID_TYPESCRIPT_SYNTAX)\]:|Error: Cannot find (?:module|package)\b|FATAL ERROR:.*(?:heap|Allocation failed))/.test(line) ||
+      /^\[copilot-sdk-driver\]\s+unhandled error:/i.test(line) ||
+      /^(?:[^\s:]+:\s+.*(?:command not found|Permission denied)|Error: spawn \S+ (?:ENOENT|EACCES)\b)/i.test(line)
+  );
+  if (categorySet.has("sandbox_runtime_crash") || fatalDriverDiagnostic) {
+    categorySet.delete("copilot_authentication_failed");
+    categorySet.delete("copilot_models_authentication_failed");
+  }
   if (!categorySet.size && !codes.size && !types.size && observedExit === undefined && !errors.length) return undefined;
   const data = {
     categories: [...categorySet].sort(),
@@ -407,4 +463,5 @@ module.exports = {
   validateAgentExitCode,
   parseAgentExitCode,
   isAgentExecutionEvent,
+  hasCopilotModelCatalogRecovery,
 };

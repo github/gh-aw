@@ -65,6 +65,8 @@ Prose != native error.
 | Codes|Check|Remedy|
 | ---|---|---|
 | `inference_access_error`, `inference_access_denied`, `authentication_failed`|Native 401/403, credential names, permissions/policy/guards.|Fix access/config; budget/policy denial != credential rotation.|
+| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; inspect `agent-stdio.log`, sanitized session evidence and the upstream error artifact for the rejected request.|HTTP 401 confirms credential rejection, not expiry. Verify the configured source (default `COPILOT_GITHUB_TOKEN`, or its explicit override) for expiry/revocation; replace or reauthorize it. Do not change the prompt or `model: auto`, or retry unchanged credentials.|
+| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before agent execution; inspect `agent-stdio.log`, sanitized session evidence and the upstream error artifact.|HTTP 401 confirms the catalogue credential was rejected, not that it expired. Verify the configured source (default `COPILOT_GITHUB_TOKEN`, or its explicit override) for expiry/revocation; replace or reauthorize it. Do not change the prompt or `model: auto`, or retry unchanged credentials.|
 | `mcp_policy_error`|Blocked MCP server; organization policy.|Use approved tool/authorized policy correction; no bypass.|
 | `model_not_supported_error`, `model_endpoint_mismatch_error`, `model_endpoint_mismatch`|Model, API, tool protocol, same-run inventory/routes.|Follow [model/engine guide](debug-model-engine-misconfiguration.md); endpoint change != availability.|
 | `http_400_response_error`|Provider diagnostic, endpoint, feature/schema.|Fix unsupported request; 400 alone != model removal.|

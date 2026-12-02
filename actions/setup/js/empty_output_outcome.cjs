@@ -368,7 +368,9 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
       if (lastEngineErrors.length === 5) break;
     }
   }
-  const engineErrorType = engineSummary.match(/\(([a-z][a-z0-9_]*)\)/)?.[1] || "";
+  const explicitDriverCrash = crashSignalNameForExitCode(driverExitCode) || (driverExitCode === undefined && executionCategories.includes("sandbox_runtime_crash")) || unhandledDriverError || finalDriverCrash;
+  const preAgentCopilotAuth = !explicitDriverCrash && executionCategories.includes("copilot_models_authentication_failed");
+  const engineErrorType = preAgentCopilotAuth ? "authentication_failed" : engineSummary.match(/\(([a-z][a-z0-9_]*)\)/)?.[1] || "";
   const errorCodes = executionErrorCodes.filter(code => Number.isSafeInteger(code) && code >= 400 && code <= 599);
   const engineId = workflowEngineId(events);
   // gh-aw's Copilot driver reserves these codes; other engines may reuse the numbers.
@@ -390,21 +392,25 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
   // Crash categories can be inferred from exit codes alone; they do not establish an outage.
   const isEngineOutage = executionCategories.some(category => ["agentic_engine_timeout", "capi_server_error"].includes(category));
   // Missing completion and nonzero driver exits are observed outcomes, not evidence of budget exhaustion or an outage.
-  const failureCause = agentNotStarted
-    ? "agent_startup_failure"
-    : crashSignalNameForExitCode(driverExitCode) || (driverExitCode === undefined && executionCategories.includes("sandbox_runtime_crash")) || unhandledDriverError || finalDriverCrash
-      ? "driver_crash"
-      : isPromptExhaustion
-        ? "prompt_exhaustion"
-        : isRequestRejection
+  const failureCause = explicitDriverCrash
+    ? "driver_crash"
+    : preAgentCopilotAuth
+      ? "request_rejection"
+      : agentNotStarted
+        ? executionCategories.includes("copilot_authentication_failed")
           ? "request_rejection"
-          : isEngineOutage
-            ? "engine_outage"
-            : reason === "missing_terminal_safe_output"
-              ? "missing_terminal_safe_output"
-              : driverExitCode > 0
-                ? "driver_crash"
-                : "unknown";
+          : "agent_startup_failure"
+        : isPromptExhaustion
+          ? "prompt_exhaustion"
+          : isRequestRejection
+            ? "request_rejection"
+            : isEngineOutage
+              ? "engine_outage"
+              : reason === "missing_terminal_safe_output"
+                ? "missing_terminal_safe_output"
+                : driverExitCode > 0
+                  ? "driver_crash"
+                  : "unknown";
   const retryEvents = events.filter(event => event.type === "claude.api_retry" || (event.type === "system" && event.data.subtype === "api_retry"));
   const harnessRetryLines = stdio.split(/\r?\n/).filter(line => /^\[(?:copilot|claude|codex)-harness\].*\bretrying\b/i.test(line));
   const harnessRetryCount = harnessRetryLines.length;

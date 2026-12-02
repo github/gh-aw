@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1239,6 +1240,10 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 		workflowID        string
 		discriminator     string
 		features          map[string]any
+		reportFailure     *TemplatableBool
+		reportIssues      *bool
+		tools             map[string]any
+		steer             bool
 		expectConcurrency bool
 		expectQueue       bool
 		expectedGroup     string
@@ -1256,36 +1261,93 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 			expectConcurrency: false,
 		},
 		{
-			name:              "job-discriminator appended to conclusion concurrency group",
+			name:              "default failure reporting keeps conclusion workflow scoped",
 			workflowID:        "my-workflow",
 			discriminator:     "${{ github.event.issue.number || github.run_id }}",
 			expectConcurrency: true,
 			expectQueue:       true,
-			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.event.issue.number || github.run_id }}",
+			expectedGroup:     "gh-aw-conclusion-my-workflow",
 		},
 		{
-			name:              "job-discriminator with run_id for universal uniqueness",
+			name:              "disabled failure reporting preserves job discriminator",
 			workflowID:        "pentest-triage",
 			discriminator:     "${{ github.run_id }}",
+			reportFailure:     templatableBoolPtr("false"),
 			expectConcurrency: true,
 			expectQueue:       true,
 			expectedGroup:     "gh-aw-conclusion-pentest-triage-${{ github.run_id }}",
 		},
 		{
+			name:              "enabled failure reporting keeps conclusion workflow scoped",
+			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
+			reportFailure:     templatableBoolPtr("true"),
+			expectConcurrency: true,
+			expectQueue:       true,
+			expectedGroup:     "gh-aw-conclusion-my-workflow",
+		},
+		{
+			name:              "expression failure reporting keeps conclusion workflow scoped",
+			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
+			reportFailure:     templatableBoolPtr("${{ inputs.report-failure-as-issue }}"),
+			expectConcurrency: true,
+			expectQueue:       true,
+			expectedGroup:     "gh-aw-conclusion-my-workflow",
+		},
+		{
+			name:              "disabled issue reporting preserves job discriminator",
+			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
+			reportIssues:      boolPtr(false),
+			expectConcurrency: true,
+			expectQueue:       true,
+			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.run_id }}",
+		},
+		{
+			name:              "work queue worker without failure handler preserves job discriminator",
+			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
+			tools:             map[string]any{"work-queue": map[string]any{"worker": true}},
+			expectConcurrency: true,
+			expectQueue:       true,
+			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.run_id }}",
+		},
+		{
+			name:              "work queue observer with failure handler stays workflow scoped",
+			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
+			tools:             map[string]any{"work-queue": map[string]any{}},
+			expectConcurrency: true,
+			expectQueue:       true,
+			expectedGroup:     "gh-aw-conclusion-my-workflow",
+		},
+		{
+			name:              "steering with failure handler stays workflow scoped",
+			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
+			steer:             true,
+			expectConcurrency: true,
+			expectQueue:       true,
+			expectedGroup:     "gh-aw-conclusion-my-workflow",
+		},
+		{
 			name:              "queue can be disabled with feature flag",
 			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
 			features:          map[string]any{"group-concurrency-queue": false},
 			expectConcurrency: true,
 			expectQueue:       false,
-			expectedGroup:     "gh-aw-conclusion-my-workflow",
+			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.run_id }}",
 		},
 		{
 			name:              "queue can be disabled with string false feature flag",
 			workflowID:        "my-workflow",
+			discriminator:     "${{ github.run_id }}",
 			features:          map[string]any{"group-concurrency-queue": "false"},
 			expectConcurrency: true,
 			expectQueue:       false,
-			expectedGroup:     "gh-aw-conclusion-my-workflow",
+			expectedGroup:     "gh-aw-conclusion-my-workflow-${{ github.run_id }}",
 		},
 		{
 			name:              "empty string feature value keeps queue enabled",
@@ -1305,8 +1367,12 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				WorkflowID:                  tt.workflowID,
 				ConcurrencyJobDiscriminator: tt.discriminator,
 				Features:                    tt.features,
+				Tools:                       tt.tools,
 				SafeOutputs: &SafeOutputsConfig{
-					MissingTool: &MissingToolConfig{},
+					MissingTool:          &MissingToolConfig{},
+					ReportFailureAsIssue: tt.reportFailure,
+					ReportIssues:         tt.reportIssues,
+					Steer:                tt.steer,
 				},
 			}
 
@@ -1322,8 +1388,8 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				if job.Concurrency == "" {
 					t.Error("Expected conclusion job to have a concurrency group, but it was empty")
 				}
-				if !strings.Contains(job.Concurrency, tt.expectedGroup) {
-					t.Errorf("Expected concurrency group to contain %q, got: %s", tt.expectedGroup, job.Concurrency)
+				if !strings.Contains(job.Concurrency, fmt.Sprintf("group: %q\n", tt.expectedGroup)) {
+					t.Errorf("Expected concurrency group %q, got: %s", tt.expectedGroup, job.Concurrency)
 				}
 				if !strings.Contains(job.Concurrency, "cancel-in-progress: false") {
 					t.Errorf("Expected concurrency group to have cancel-in-progress: false, got: %s", job.Concurrency)

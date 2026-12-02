@@ -1697,7 +1697,7 @@ jobs:
       issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.
       pull-requests: write # Create or update pull requests and review comments.
     concurrency:
-      group: "gh-aw-conclusion-slide-deck-maintainer-${{ inputs.focus || github.run_id }}"
+      group: "gh-aw-conclusion-slide-deck-maintainer"
       cancel-in-progress: false
       queue: max
     env:

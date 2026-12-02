@@ -32,7 +32,7 @@ var Analyzer = analyzerutil.New("logfatallibrary", "reports log.Fatal, log.Fatal
 func run(pass *analysis.Pass) (any, error) {
 	pkgPath := pass.Pkg.Path()
 	// Skip packages under cmd/ entry-points — they are allowed to call log.Fatal.
-	if pass.Pkg.Name() == "main" || strings.HasSuffix(pkgPath, "/main") || strings.Contains(pkgPath, "/cmd/") {
+	if astutil.IsCommandPackage(pass) {
 		pkgLog.Printf("skipping cmd/main package %s", pkgPath)
 		return nil, nil
 	}
