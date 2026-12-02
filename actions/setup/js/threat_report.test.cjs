@@ -22,26 +22,39 @@ function run(flags, env = {}) {
 
 describe("v0.5.3 report-result contract", () => {
   it("logs the reporting sequence across an in-session correction without copying sandbox content", async () => {
-    const env = { THREAT_DETECTION_BOUND_RESULT_FILE: sink, THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH: "false" };
+    const env = { THREAT_DETECTION_BOUND_RESULT_FILE: sink, THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH: "false", THREAT_DETECTION_ELIGIBLE_SECRET_LEAK: "false" };
     const reasons = path.join(dir, "reasons");
     const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
       await withReportEvents(sink, 2, () => {
         fs.appendFileSync(sink + ".events", "1234567890123 ::error::private\n");
+        fs.appendFileSync(sink + ".events", "1234567890123 input_invalid reason=missing_required_flag field=private\n");
+        expect(run(["--prompt-injection=false"], env).status).toBe(2);
         expect(run([...cleanFlags, "--reasons-file", reasons], env).status).toBe(2);
+        fs.writeFileSync(reasons, "private malformed JSON");
+        expect(run([...cleanFlags, "--reasons-file", reasons], env).status).toBe(2);
+        expect(run([...cleanFlags, "--secret-leak=true"], env).status).toBe(2);
         fs.writeFileSync(reasons, JSON.stringify(["private"]));
-        expect(run([...cleanFlags, "--malicious-patch=true", "--reasons-file", reasons], env).status).toBe(2);
+        expect(run([...cleanFlags, "--secret-leak=true", "--malicious-patch=true", "--reasons-file", reasons], env).status).toBe(2);
         expect(run(cleanFlags, env).status).toBe(0);
       });
       const lines = log.mock.calls.map(([line]) => line);
       expect(lines.join("")).not.toContain("private");
-      expect(lines.map(line => line.match(/^\[threat_detection_result\] attempt=2 [\d:T.Z-]+ ([a-z_]+)\n$/)?.[1])).toEqual([
+      expect(lines.map(line => line.match(/^\[threat_detection_result\] attempt=2 [\d:T.Z-]+ (.+)\n$/)?.[1])).toEqual([
+        "invoked",
+        "input_invalid reason=missing_required_flag field=secret_leak",
         "invoked",
         "reasons_file_unreadable",
-        "input_invalid",
+        "input_invalid reason=file_missing field=reasons_file",
+        "invoked",
+        "reasons_file_unreadable",
+        "input_invalid reason=invalid_json field=reasons_file",
+        "invoked",
+        "input_invalid reason=finding_requires_reason field=reasons",
         "invoked",
         "reasons_file_read",
-        "input_ineligible",
+        "input_ineligible reason=ineligible_category field=secret_leak",
+        "input_ineligible reason=ineligible_category field=malicious_patch",
         "invoked",
         "recorded",
       ]);

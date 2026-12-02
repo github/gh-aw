@@ -1,7 +1,7 @@
 // @ts-check
 // Entrypoint for the harness's threat_detection_result PATH shim.
-const { CATEGORIES, IneligibleReportError, publishableResult, readBoundedJSON, readSink, recordSink, validateReport } = require("./threat_report_result.cjs");
-const { recordReportEvent } = require("./threat_report_events.cjs");
+const { CATEGORIES, ReportValidationError, IneligibleReportError, publishableResult, readBoundedJSON, readSink, recordSink, validateReport } = require("./threat_report_result.cjs");
+const { recordReportEvent, rejectionDetails } = require("./threat_report_events.cjs");
 
 function parseBoolean(value) {
   if (["1", "t", "T", "true", "True", "TRUE"].includes(value)) return true;
@@ -18,7 +18,7 @@ function parseFlags(argv) {
   const flags = { reasons: [], resultFile: undefined, reasonsFile: undefined };
   for (let i = 0; i < argv.length; i++) {
     const match = /^--?([a-z-]+)(?:=([\s\S]*))?$/.exec(argv[i]);
-    if (!match) throw new Error("Expected report flags, not positional arguments");
+    if (!match) throw new ReportValidationError("unexpected_argument", "arguments", "Expected report flags, not positional arguments");
     const [, flag, inline] = match;
     const key = flag.replaceAll("-", "_");
     if (CATEGORIES.includes(key)) {
@@ -28,19 +28,19 @@ function parseFlags(argv) {
         if (value !== undefined) i++;
         else value = true; // Go FlagSet's bare boolean flag.
       }
-      if (value === undefined) throw new Error(`--${flag} must be true or false`);
+      if (value === undefined) throw new ReportValidationError("invalid_boolean", key, `--${flag} must be true or false`);
       flags[key] = value;
     } else {
-      if (!["reason", "reasons-file", "result-file"].includes(flag)) throw new Error("Unknown report flag");
+      if (!["reason", "reasons-file", "result-file"].includes(flag)) throw new ReportValidationError("unknown_flag", "arguments", "Unknown report flag");
       const value = inline ?? argv[++i];
-      if (value === undefined) throw new Error(`Missing value for --${flag}`);
+      if (value === undefined) throw new ReportValidationError("missing_flag_value", key, `Missing value for --${flag}`);
       if (flag === "reason") flags.reasons.push(value);
       else if (flag === "reasons-file") flags.reasonsFile = value;
       else flags.resultFile = value;
     }
   }
   for (const key of CATEGORIES) {
-    if (!Object.hasOwn(flags, key)) throw new Error(`Missing required flag --${key.replaceAll("_", "-")}`);
+    if (!Object.hasOwn(flags, key)) throw new ReportValidationError("missing_required_flag", key, `Missing required flag --${key.replaceAll("_", "-")}`);
   }
   return flags;
 }
@@ -65,19 +65,21 @@ function runReport(argv, env) {
     if (reasonsFile) {
       let entries;
       try {
-        entries = readBoundedJSON(reasonsFile);
+        entries = readBoundedJSON(reasonsFile, "reasons_file");
         event("reasons_file_read");
-      } catch {
+      } catch (error) {
         event("reasons_file_unreadable");
-        throw new Error("--reasons-file must name a readable regular file containing one JSON array, at most 1 MiB");
+        if (error instanceof ReportValidationError) throw error;
+        throw new ReportValidationError(error.code === "ENOENT" ? "file_missing" : "file_unreadable", "reasons_file", "--reasons-file must name a readable regular file containing one JSON array, at most 1 MiB");
       }
-      if (!Array.isArray(entries)) throw new Error("--reasons-file must contain an array of strings");
+      if (!Array.isArray(entries)) throw new ReportValidationError("expected_array", "reasons_file", "--reasons-file must contain an array of strings");
       fields.reasons = fields.reasons.concat(entries);
     }
-    if (!fields.reasons.length && CATEGORIES.some(key => fields[key])) throw new Error("At least one reason is required when any threat is true; supply --reasons-file or --reason");
+    if (!fields.reasons.length && CATEGORIES.some(key => fields[key])) throw new ReportValidationError("finding_requires_reason", "reasons", "At least one reason is required when any threat is true; supply --reasons-file or --reason");
     report = validateReport(fields, eligibility);
   } catch (error) {
-    event(error instanceof IneligibleReportError ? "input_ineligible" : "input_invalid");
+    const kind = error instanceof IneligibleReportError ? "input_ineligible" : "input_invalid";
+    for (const detail of rejectionDetails(error)) event(kind + detail);
     // Validation messages are fixed text; never echo a path, reason, or JSON parse error.
     return failure(2, error.message);
   }

@@ -6,7 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { parseArgs } = require("node:util");
 const { prepareAssessment } = require("./threat_assessment.cjs");
 const { runHarness } = require("./threat_harness.cjs");
-const { withReportEvents } = require("./threat_report_events.cjs");
+const { rejectionDetails, withReportEvents } = require("./threat_report_events.cjs");
 const { readSink, publishableResult } = require("./threat_report.cjs");
 
 function diagnostic(text) {
@@ -153,7 +153,7 @@ async function detect(opts, signal) {
         result = readSink(sink, eligibility);
       } catch (err) {
         const reason = err.code === "ENOENT" ? "report_missing" : err.code === "ERR_REPORT_INELIGIBLE" ? "report_ineligible" : "report_invalid_or_unreadable";
-        diagnostic(`attempt=${i + 1} ${reason}`);
+        for (const detail of rejectionDetails(err)) diagnostic(`attempt=${i + 1} ${reason}${detail}`);
         correction =
           err.code === "ERR_REPORT_INELIGIBLE"
             ? `\n\nYour previous verdict was rejected as structurally ineligible: ${err.message}\nRe-analyze the artifacts and run threat_detection_result again, keeping any category you can still support.`
