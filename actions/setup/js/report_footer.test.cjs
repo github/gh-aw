@@ -43,7 +43,7 @@ describe("structured report footer", () => {
     const { body } = renderReport(ast);
     expect(normalizeReport(normalizeReport(ast))).toEqual(normalizeReport(ast));
     expect(renderReport(ast).body).toBe(body);
-    expect(body).toContain("> Generated from [Smoke Copilot](https://github.com/github/gh-aw/actions/runs/123) · copilot · sonnet46 · \\~2 AIC · ⊞ 900");
+    expect(body).toContain("> Generated from [Smoke Copilot](https://github.com/github/gh-aw/actions/runs/123) · copilot · claude-sonnet-4.6 · \\~2 AIC · ⊞ 900");
     expect(body).toContain("> - [x] expires <!-- gh-aw-expires: 2099-01-02T00:00:00.000Z -->");
     expect(extractExpirationDate(body)?.toISOString()).toBe("2099-01-02T00:00:00.000Z");
     expect(parseHTMLCommentMetadata(body, "gh-aw-agentic-workflow")).toMatchObject({ "gh-aw-agentic-workflow": "Smoke Copilot", workflow_id: "smoke-copilot", id: "123", engine: "copilot" });

@@ -29,6 +29,36 @@ Container digests come from registry metadata only (`docker buildx imagetools in
 
 `gh aw update --verbose` logs each network operation's start, completion, elapsed time, and status. Request headers, credentials, and response bodies are never logged.
 
+## CycloneDX workflow inventories
+
+`gh aw compile --sbom` writes a deterministic `.lock.cdx.json` companion beside
+each compiled `.lock.yml`. Default compilation does not create an inventory.
+Unlike `--syft`, this inventories the workflow rather than scanning container
+filesystems. It adds no workflow jobs or inference calls.
+Opt-in compilation records allowlisted effective dependency metadata in the lock
+so historical recovery does not substitute current compiler defaults.
+
+The shared Go exporter emits CycloneDX 1.7 JSON and validates it offline against
+the bundled schema. Native components, services, hashes, dependency relationships,
+and compositions describe known dependencies. Proposed ASBOM concepts use
+namespaced properties rather than unratified schema extensions.
+
+Inventories distinguish declared, observed, and unresolved dependencies. Compiler
+metadata identifies imports, actions, containers, runtimes, the compiler, agentic
+engines, skills, plugins, and MCP servers where available. Unresolved expressions,
+mutable references, and unavailable transitive package inventories remain explicit
+limitations; an inventory is not proof of a complete software supply chain.
+
+Each SBOM binds the exact lock-file SHA-256 and the compiler's workflow body hash.
+Changing the lock file invalidates that binding. Regenerate companions with
+`--sbom`; validation checks existing companions for stale bindings.
+`--no-emit` does not write SBOM files. Stable inputs produce stable ordering,
+identifiers, and bytes without adding a wall-clock generation timestamp.
+
+Single-run [audits](/gh-aw/reference/audit/#cyclonedx-operational-inventories) produce an
+operational BOM from recorded execution evidence and link it to the historical
+workflow SBOM.
+
 ## Repository Configuration (`aw.json`)
 
 `.github/workflows/aw.json` stores repository-wide compilation settings.

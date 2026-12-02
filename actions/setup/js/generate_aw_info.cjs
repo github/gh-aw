@@ -251,6 +251,19 @@ async function main(core, ctx, githubClient) {
   if (workflowId) {
     awInfo.workflow_ref = workflowId;
   }
+  // job.workflow_sha identifies the executing workflow, unlike the caller's GITHUB_WORKFLOW_SHA.
+  const workflowSha = process.env.GH_AW_INFO_WORKFLOW_SHA;
+  if (workflowSha && [40, 64].includes(workflowSha.length) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(workflowSha)) {
+    awInfo.workflow_sha = workflowSha;
+  }
+  const executionEnvironment = {};
+  for (const [field, variable] of Object.entries({ os: "RUNNER_OS", architecture: "RUNNER_ARCH", imageOS: "ImageOS", imageVersion: "ImageVersion" })) {
+    const value = process.env[variable];
+    if (value) executionEnvironment[field] = value;
+  }
+  if (Object.keys(executionEnvironment).length) {
+    awInfo.execution_environment = executionEnvironment;
+  }
   const serverUrl = parseServerUrl(ctx.serverUrl || process.env.GITHUB_SERVER_URL);
   if (serverUrl) {
     awInfo.server_url = serverUrl;
