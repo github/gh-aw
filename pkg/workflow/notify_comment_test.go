@@ -1965,6 +1965,20 @@ func TestUsageArtifactDownloadsUseExactNamesWithDownloadArtifactV3(t *testing.T)
 	}
 }
 
+func TestUsageArtifactPublishGenerationIncludesDetectionEnvironment(t *testing.T) {
+	generated := buildUsageArtifactPublishSteps("", true, false, false, func(action string) string { return action })
+	steps := parseGeneratedSteps(t, strings.Join(generated, ""))
+	generation := slices.IndexFunc(steps, func(step map[string]any) bool {
+		return step["name"] == "Generate usage activity summary and unified session"
+	})
+	require.NotEqual(t, -1, generation, "usage artifact publishing must generate the unified session")
+	assert.Subset(t, steps[generation]["env"], map[string]any{
+		"GH_AW_DETECTION_JOB_RESULT": "${{ needs.detection.result }}",
+		"GH_AW_DETECTION_CONCLUSION": "${{ needs.detection.outputs.detection_conclusion }}",
+		"GH_AW_DETECTION_REASON":     "${{ needs.detection.outputs.detection_reason }}",
+	})
+}
+
 func TestUsageArtifactDoesNotReceiveAgentLedgerCompaction(t *testing.T) {
 	steps := strings.Join(buildUsageArtifactUploadSteps("", false, "", false, func(action string) string { return action }), "")
 	if strings.Contains(steps, "GH_AW_LEDGER_COMPACTION") {
