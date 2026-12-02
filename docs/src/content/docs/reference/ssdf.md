@@ -15,8 +15,8 @@ For the full task-by-task mapping, conformance rules, and test IDs, see the
 > [!IMPORTANT]
 > Using gh-aw does not by itself make an organization SSDF-conformant or satisfy
 > an attestation such as the CISA Secure Software Development Attestation Form.
-> gh-aw supplies controls and evidence for some tasks; your organization remains
-> responsible for the rest.
+> gh-aw supplies controls and evidence for some tasks. Your organization remains
+> responsible for meeting each task, including those gh-aw helps with.
 
 ## How coverage is classified
 
@@ -26,34 +26,44 @@ Software (PS), Produce Well-Secured Software (PW), and Respond to Vulnerabilitie
 
 | Class | Meaning | Tasks |
 |---|---|---|
-| Enforced | gh-aw applies the control by default or by configuration; weakening it fails compilation, the run, or the write. | 8 |
+| Enforced | gh-aw applies a control by default or by configuration. A violation can block compilation, a run, or a write. | 8 |
 | Supported | gh-aw has a feature you can use for the task, but does not require it. | 25 |
 | Evidence | gh-aw produces records you can use to show the task was done. | 5 |
 | Organizational | A process or people task with no gh-aw control. | 4 |
 
 ## What gh-aw enforces
 
-These controls are on by default or locked by repository policy:
+The mapping classifies the following tasks as **Enforced**. That classification
+applies to the gh-aw control, not the entire SSDF task.
 
-- **Secure toolchain (PO.3.2, PW.4.4)**: actions are pinned to commit SHAs through
-  committed `actions-lock.json`, revoked or outdated compiler versions are blocked
-  by `compat.json`, and AWF releases are verified by checksum. See
+- **Secure toolchain (PO.3.2, PW.4.4)**: the compiler pins actions to commit
+  SHAs and caches those pins in `actions-lock.json`. At runtime, `compat.json`
+  blocks workflows compiled with a revoked version or one below the minimum.
+  The firewall installer verifies release downloads against a pinned checksum manifest. See
   [Releases and Versioning](/gh-aw/reference/releases/).
-- **Isolated environments (PO.5.1)**: the agent job is read-only, runs inside the
-  [sandbox](/gh-aw/reference/sandbox/) behind a [network allowlist](/gh-aw/reference/network/),
-  and sees untrusted content only through [integrity filtering](/gh-aw/reference/integrity/).
-- **Protected code (PS.1.1)**: writes go through [safe outputs](/gh-aw/reference/safe-outputs/),
-  and changes to dependency manifests, CI configuration, and agent instructions
-  require review through [protected files](/gh-aw/reference/threat-detection/#supply-chain-protection-protected-files).
+- **Isolated environments (PO.5.1)**: the agent can edit its checkout, but
+  its repository token is read-only by default. The [sandbox](/gh-aw/reference/sandbox/)
+  restricts network access through an [allowlist](/gh-aw/reference/network/).
+  [Integrity filtering](/gh-aw/reference/integrity/) limits which GitHub content
+  the agent can read through configured tools; it does not cover every input.
+- **Protected code (PS.1.1)**: separate jobs apply repository writes declared
+  through [safe outputs](/gh-aw/reference/safe-outputs/). By default, creating
+  a pull request that changes [protected files](/gh-aw/reference/safe-outputs-pull-requests/#protected-files)
+  triggers a changes-requested review. Use branch protection or rulesets to
+  require approval before merge.
 - **Secure build settings (PW.6.1, PW.6.2)**: strict mode is on by default and can
-  be locked with `"strict": true` in `aw.json`; built-in and optional
-  [workflow linters](/gh-aw/reference/workflow-linters/) run at compile time.
-- **Review before write (PW.7.2)**: every agentic patch passes
-  [threat detection](/gh-aw/reference/threat-detection/) before it is applied.
-- **Secure defaults (PW.9.1)**: minimal permissions, firewall on, threat detection
-  on, and trigger roles limited to `admin`, `maintainer`, and `write`.
+  be locked with `"strict": true` in `aw.json`. The compiler runs built-in
+  [workflow linters](/gh-aw/reference/workflow-linters/); additional scanners are opt-in.
+- **Review before write (PW.7.2)**: [threat detection](/gh-aw/reference/threat-detection/)
+  runs by default before safe outputs are applied. In the default warning mode,
+  a finding can flag a proposed pull request without preventing its creation.
+  Set `safe-outputs.threat-detection.continue-on-error: false` to block safe
+  outputs when detection finds a threat or fails.
+- **Secure defaults (PW.9.1)**: the agent has minimal permissions, the firewall
+  is enabled, and triggers that check repository roles allow `admin`, `maintainer`,
+  and `write` by default.
 
-## What gh-aw supports and evidences
+## Supported tasks and available evidence
 
 - **Policy and roles**: [Configuration Governance](/gh-aw/reference/governance/)
   sets defaults across enterprise, organization, and repository;
@@ -74,10 +84,12 @@ These controls are on by default or locked by repository policy:
 The specification keeps a [gap register](/gh-aw/specs/ssdf-mapping-specification/#appendix-b-gap-register)
 of SSDF outcomes that gh-aw does not fully cover. Highlights:
 
-- No signed provenance or SBOM for lock files, agentic changes, or the agent toolchain.
+- gh-aw does not sign provenance for lock files or agent-proposed changes, or
+  generate a software bill of materials (SBOM) for the agent toolchain.
 - Tests and human review of every agentic pull request depend on CI and rulesets you configure.
 - No organization-wide allowlist of engines, models, or MCP servers.
-- Run evidence follows artifact retention and is not tamper-evident unless you export it.
+- Run artifacts expire under your retention policy. Exporting evidence does not
+  by itself protect it from tampering.
 - Training, management commitment, release archiving, and endpoint hardening stay with your organization.
 
 ## Configure an SSDF-aligned deployment
@@ -86,9 +98,9 @@ The specification defines three levels. Each includes the one before it.
 
 | Level | What to do |
 |---|---|
-| 1. Baseline | Keep strict mode, the firewall, threat detection, and protected files on. Commit lock files and `actions-lock.json`. Do not use `on.roles: all` with `pull_request_target`. |
-| 2. Governed | Set `"strict": true` in `aw.json`, run `gh aw compile --actionlint --zizmor --poutine` in CI, and require human approval of agentic pull requests with rulesets. |
-| 3. Evidenced | Retain telemetry or artifacts for your evidence period, require [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for writes, and review audit reports regularly. |
+| 1. Baseline | Keep strict mode and the firewall on. Keep threat detection on for write-capable safe outputs and protected-file checks on for pull request creation and branch pushes. Commit workflow lock files and `actions-lock.json`. Do not grant the agent write permissions beyond those the compiler adds. Do not use `on.roles: all` with `pull_request_target`. |
+| 2. Governed | Set `"strict": true` in `aw.json`. Run the scanners shown below in CI and block on new error-severity findings. Require human approval before merging agent-created pull requests through branch protection or rulesets. |
+| 3. Evidenced | Export OpenTelemetry traces or retain run artifacts for your evidence retention period. Configure [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for workflows that write to repositories. Review audit or log reports at a documented interval. |
 
 A Level 2 starting point:
 
