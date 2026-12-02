@@ -99,8 +99,8 @@ const ITEM_FIELDS = { number: positiveInteger, url: httpUrl };
 const PULL_REQUEST_FIELDS = { ...ITEM_FIELDS, headSha: sha, headRef: boundedString, baseRef: boundedString };
 const COMMENT_FIELDS = { id: positiveInteger, url: httpUrl };
 const WORKFLOW_RUN_FIELDS = { id: positiveInteger, conclusion: boundedString, event: boundedString, headSha: sha };
-// Caller identity relayed through validated aw_context; never the caller's payload.
-const ORIGIN_FIELDS = {
+// Caller-supplied claims relayed through aw_context, not authenticated identity.
+const CALLER_METADATA_FIELDS = {
   eventType: nonEmptyBoundedString,
   originEvent: nonEmptyBoundedString,
   repo: nonEmptyBoundedString,
@@ -159,7 +159,7 @@ function sanitizeGithubEventInfo(value) {
   set(result, "before", sha(value.before));
   set(result, "after", sha(value.after));
   set(result, "dispatch", sanitizeDispatch(value.dispatch));
-  set(result, "origin", pick(value.origin, ORIGIN_FIELDS));
+  set(result, "callerMetadata", pick(value.callerMetadata, CALLER_METADATA_FIELDS));
   set(result, "webhook", sanitizeWebhook(value.webhook));
   return Object.keys(result).length ? result : undefined;
 }
@@ -192,11 +192,12 @@ function projectDispatch(eventName, event) {
 }
 
 /**
- * Project the triggering event and the validated inbound aw_context into
- * identifiers only. Raw aw_context and webhook delivery payloads never survive.
+ * Project the triggering event and shape-validated inbound aw_context into
+ * identifiers only. Caller metadata remains an untrusted claim; raw aw_context
+ * and webhook delivery payloads never survive.
  * @param {unknown} eventName
  * @param {unknown} payload
- * @param {unknown} [awContext] aw_context already validated by the caller (aw_info.context)
+ * @param {unknown} [awContext] aw_context checked for an allowed shape by the caller
  * @returns {Record<string, unknown> | undefined}
  */
 function projectGithubEvent(eventName, payload, awContext) {
@@ -219,7 +220,7 @@ function projectGithubEvent(eventName, payload, awContext) {
     before: event.before,
     after: event.after,
     dispatch: projectDispatch(eventName, event),
-    origin: context
+    callerMetadata: context
       ? {
           eventType: context.event_type,
           originEvent: context.origin_event,

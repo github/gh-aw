@@ -331,7 +331,7 @@ async function main(core, ctx, githubClient) {
   }
   core.setOutput("aw_context", expressionAwContext);
 
-  // Only validated aw_context (awInfo.context) contributes caller and webhook identity.
+  // Shape-validated aw_context contributes caller-supplied metadata and webhook context.
   const githubEvent = projectGithubEvent(ctx.eventName, ctx.payload, awInfo.context);
   if (githubEvent) {
     awInfo.github_event = githubEvent;

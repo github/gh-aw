@@ -949,8 +949,8 @@ export interface GithubEventInfo {
     /** True when the invocation relayed an aw_context value. */
     awContext?: boolean;
   };
-  /** Caller identity from validated aw_context; absent when aw_context was missing or rejected. */
-  origin?: {
+  /** Untrusted caller-supplied claims from shape-validated aw_context; not verified identity. */
+  callerMetadata?: {
     eventType?: string;
     originEvent?: string;
     repo?: string;

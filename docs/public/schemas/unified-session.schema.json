@@ -792,7 +792,7 @@
           "additionalProperties": false,
           "description": "workflow_dispatch, workflow_call, or repository_dispatch invocation shape; values are never retained."
         },
-        "origin": {
+        "callerMetadata": {
           "type": "object",
           "properties": {
             "eventType": { "type": "string" },
@@ -806,7 +806,7 @@
             "actor": { "type": "string" }
           },
           "additionalProperties": false,
-          "description": "Caller identity from validated aw_context; absent when aw_context was missing or rejected."
+          "description": "Untrusted caller-supplied claims from shape-validated aw_context; not verified identity."
         },
         "webhook": {
           "type": "object",

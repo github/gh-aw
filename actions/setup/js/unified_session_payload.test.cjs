@@ -1138,7 +1138,7 @@ describe("essential unified session payloads", () => {
       action: "opened",
       pullRequest: { number: 3, url: "https://github.com/o/r/pull/3", headSha: "a".repeat(40), title: "PRIVATE" },
       dispatch: { inputs: ["ok", "bad key"], awContext: true },
-      origin: { repo: "o/p", runId: "not-a-number", payload: "PRIVATE" },
+      callerMetadata: { repo: "o/p", runId: "not-a-number", payload: "PRIVATE" },
       webhook: { event: "slash_command", deliveryIds: ["d1", "d1"], items: [{ itemType: "slash_command", itemNumber: "9", url: "https://github.com/o/r/issues/9?token=PRIVATE" }], deliveries: [{ payload: "PRIVATE" }] },
       body: "PRIVATE",
     };
@@ -1148,7 +1148,7 @@ describe("essential unified session payloads", () => {
       action: "opened",
       pullRequest: { number: 3, url: "https://github.com/o/r/pull/3", headSha: "a".repeat(40) },
       dispatch: { inputs: ["ok"], awContext: true },
-      origin: { repo: "o/p" },
+      callerMetadata: { repo: "o/p" },
       webhook: { event: "slash_command", deliveryIds: ["d1"], items: [{ itemType: "slash_command", itemNumber: "9" }] },
     });
     expect(JSON.stringify(result)).not.toContain("PRIVATE");

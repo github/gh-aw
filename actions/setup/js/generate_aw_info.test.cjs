@@ -760,7 +760,7 @@ describe("generate_aw_info.cjs", () => {
     expect(JSON.stringify(info.github_event)).not.toContain("PRIVATE");
   });
 
-  it("records dispatch shape and validated caller origin from aw_context", async () => {
+  it("records dispatch shape and untrusted caller-supplied metadata from aw_context", async () => {
     const caller = {
       repo: "org/parent",
       run_id: "123",
@@ -770,19 +770,23 @@ describe("generate_aw_info.cjs", () => {
       item_type: "issue",
       item_number: "5",
       comment_id: "",
-      actor: "octocat",
+      actor: "forged-actor",
       secret_note: "PRIVATE",
     };
-    await main(mockCore, { ...mockContext, eventName: "workflow_dispatch", payload: { inputs: { aw_context: JSON.stringify(caller), mode: "PRIVATE-VALUE" } } });
+    await main(mockCore, { ...mockContext, eventName: "workflow_dispatch", payload: { sender: { login: "octocat" }, inputs: { aw_context: JSON.stringify(caller), mode: "PRIVATE-VALUE" } } });
     let info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
     expect(info.github_event).toEqual({
       name: "workflow_dispatch",
+      sender: "octocat",
       dispatch: { inputs: ["mode"], awContext: true },
-      origin: { eventType: "issues", originEvent: "issues", repo: "org/parent", runId: "123", workflowId: caller.workflow_id, itemType: "issue", itemNumber: "5", actor: "octocat" },
+      callerMetadata: { eventType: "issues", originEvent: "issues", repo: "org/parent", runId: "123", workflowId: caller.workflow_id, itemType: "issue", itemNumber: "5", actor: "forged-actor" },
     });
     const { normalizeUnifiedSessionEvent } = await import("./unified_session_payload.cjs");
     const uasEvent = normalizeUnifiedSessionEvent({ type: "workflow.info", data: info });
-    expect(uasEvent.data.githubEvent.origin.runId).toBe("123");
+    expect(uasEvent.data.githubEvent.callerMetadata).toEqual(info.github_event.callerMetadata);
+    expect(uasEvent.data.githubEvent.callerMetadata.actor).not.toBe(uasEvent.data.githubEvent.sender);
+    expect(uasEvent.data.githubEvent.callerMetadata.repo).not.toBe(info.repository);
+    expect(uasEvent.data.githubEvent.callerMetadata.runId).not.toBe(String(info.run_id));
     expect(uasEvent.data.episode.parentRunId).toBe("123");
     expect(JSON.stringify(info.github_event)).not.toContain("PRIVATE");
 
