@@ -36,6 +36,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -104,7 +105,7 @@ func generateMaintenanceWorkflowWrapper(
 		RepoSlug:         compiler.GetRepositorySlug(),
 		NoLogo:           noLogo,
 	}); err != nil {
-		if strict {
+		if strict || errors.Is(err, workflow.ErrWorkQueueDispatchSchedule) {
 			return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 		}
 		// Non-strict mode: just report as warning

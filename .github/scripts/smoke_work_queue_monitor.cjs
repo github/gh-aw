@@ -1,17 +1,16 @@
 "use strict";
 
-// Judges the latest settled smoke dispatcher execution by the Claims it granted.
-// FIFO dispatch means a dispatcher can claim older Work than it submitted, so
-// ownership comes from the dispatcher's own dispatch_next grants, and terminal
-// state from each granted Claim (never from the Work, which a retry can reuse).
+// Judges the latest settled maintenance dispatcher tick for the smoke pool by the Claims it
+// granted. The smoke dispatcher workflow only admits Work; the generated
+// work_queue_dispatch_smoke_work_queue job in agentics-maintenance.yml claims it, FIFO, so
+// ownership comes from that tick's own dispatch_next grant, and terminal state from each
+// granted Claim (never from the Work, which a retry can reuse).
 
 // Same revision as the queue logger, so both apply one request-ID redaction rule.
 const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/work_queue_logging.cjs");
 
 const POOL = "smoke-work-queue";
-const EXPECTED_CLAIMS = 3;
-const DISPATCHER_WORKFLOW_ID = "smoke-work-queue-dispatcher.lock.yml";
-const DISPATCHER_WORKFLOW = `.github/workflows/${DISPATCHER_WORKFLOW_ID}`;
+const DISPATCHER_WORKFLOW = ".github/workflows/agentics-maintenance.yml";
 const WORKER_WORKFLOW = ".github/workflows/smoke-work-queue-worker.lock.yml";
 const ACTIVE_RUN_STATES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 const UNBOUND_DISPATCH_STATES = new Set(["reserved", "started"]);
@@ -86,35 +85,29 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
     recordError(report.errors, "work_queue_snapshot", error);
   }
 
-  let runs = [];
-  try {
-    runs = (await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: DISPATCHER_WORKFLOW_ID, per_page: MAX_CANDIDATES })).data.workflow_runs.slice(0, MAX_CANDIDATES);
-    report.dispatcher_runs = runs.map(({ id, run_attempt, html_url, status, conclusion }) => ({ id, run_attempt, url: html_url, status, conclusion }));
-  } catch (error) {
-    recordError(report.errors, "list_dispatcher_runs", error);
-  }
-
   // Ledger segments, newest first: the activation snapshot, then each log a checkpoint folded.
-  // A segment's `parent` caches its checkpoint's prior Git tip once read; a failed read caches
-  // nothing, so it belongs only to the candidate whose walk needed it.
-  const segments = snapshot ? [{ sha: snapshot.sha, projection: snapshot.projection, parent: null }] : [];
+  const segments = snapshot ? [{ sha: snapshot.sha, projection: snapshot.projection }] : [];
 
-  // Original dispatch_next grants of the listed dispatcher attempts, merged across every walked
-  // segment; each remembers the segment that holds it.
-  const candidates = new Set(runs.map(run => runKey(run.id, run.run_attempt)));
+  // Maintenance ticks that granted smoke Claims, newest first, discovered one segment at a time;
+  // each grant remembers the segment that holds it.
+  const candidates = [];
   const grants = new Map();
   const indexGrants = segment => {
+    const found = [];
     for (const commit of segments[segment].projection.transactions) {
       const { actor, request } = commit;
       if (request.kind !== "dispatch_next" || request.parameters.pool !== POOL) continue;
       if (actor.role !== "dispatcher" || actor.repository !== repository || actor.workflow !== DISPATCHER_WORKFLOW) continue;
-      const key = runKey(actor.run_id, actor.run_attempt);
-      if (!candidates.has(key)) continue;
-      const list = grants.get(key) ?? [];
-      if (list.some(grant => grant.commit_id === commit.id)) continue;
       const claims = commit.operations.filter(operation => operation.kind === "Claim");
-      grants.set(key, [...list, { commit_id: commit.id, request_id: request.id, segment, claims }]);
+      if (claims.length === 0) continue;
+      const key = runKey(actor.run_id, actor.run_attempt);
+      if (!grants.has(key)) {
+        grants.set(key, []);
+        found.push({ run_id: actor.run_id, run_attempt: actor.run_attempt });
+      }
+      grants.get(key).push({ commit_id: commit.id, request_id: request.id, segment, claims });
     }
+    candidates.push(...found.reverse());
   };
   if (snapshot) indexGrants(0);
 
@@ -128,22 +121,20 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   };
 
   // A checkpoint folds earlier grants into Claims that no longer name their actor; walk Git
-  // history from the captured SHA, one archived segment at a time, to recover them. A listed
-  // commit that is not the checkpoint's real parent fails the prior_tip anchor below.
-  const grantsFor = async key => {
-    for (let index = 0; !grants.has(key); index++) {
-      const segment = segments[index];
-      const first = segment.projection.transactions[0];
-      if (!isCheckpoint(first)) return [];
-      if (index + 1 < segments.length) continue;
-      if (segments.length > MAX_ARCHIVED_SEGMENTS) throw evidenceFailure("HISTORY_EXHAUSTED");
-      segment.parent ??= await parentOf(segment);
-      const projection = await readStateAtSHA(segment.parent);
-      if (projection.repository !== snapshot.projection.repository || projection.tip !== first.operations[0].prior_tip) throw evidenceFailure("HISTORY_UNANCHORED");
-      segments.push({ sha: segment.parent, projection, parent: null });
-      indexGrants(segments.length - 1);
-    }
-    return grants.get(key);
+  // history from the captured SHA, one archived segment at a time, to recover older ticks only
+  // when every newer one is still running. A listed commit that is not the checkpoint's real
+  // parent fails the prior_tip anchor below. Returns false at the start of the ledger.
+  const walkHistory = async () => {
+    const segment = segments[segments.length - 1];
+    const first = segment.projection.transactions[0];
+    if (!isCheckpoint(first)) return false;
+    if (segments.length > MAX_ARCHIVED_SEGMENTS) throw evidenceFailure("HISTORY_EXHAUSTED");
+    const parent = await parentOf(segment);
+    const projection = await readStateAtSHA(parent);
+    if (projection.repository !== snapshot.projection.repository || projection.tip !== first.operations[0].prior_tip) throw evidenceFailure("HISTORY_UNANCHORED");
+    segments.push({ sha: parent, projection });
+    indexGrants(segments.length - 1);
+    return true;
   };
 
   // A checkpoint prunes terminal Work with its Claims and Dispatches. The newest segment still
@@ -157,36 +148,30 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
     return { claim: undefined, dispatch: undefined, pruned: false, planned: false };
   };
 
+  // One run attempt as the attempts API reports it; never the run's latest attempt.
   const attempts = new Map();
-  const readAttempt = async ({ run_id, run_attempt }, errors) => {
+  const readAttempt = async ({ run_id, run_attempt }, operation, errors) => {
     const key = runKey(run_id, run_attempt);
     if (!attempts.has(key)) {
       let entry;
       try {
         const { data } = await github.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}", { owner, repo, run_id: Number(run_id), attempt_number: run_attempt });
         if (String(data?.id) !== run_id || data.run_attempt !== run_attempt) throw evidenceFailure("RUN_ATTEMPT_MISMATCH");
-        entry = { worker: { id: run_id, run_attempt, url: data.html_url, status: data.status, conclusion: data.conclusion }, error: null };
+        entry = { run: { id: run_id, run_attempt, url: data.html_url, status: data.status, conclusion: data.conclusion }, error: null };
       } catch (error) {
-        entry = { worker: { id: run_id, run_attempt, url: `${serverUrl}/${repository}/actions/runs/${run_id}/attempts/${run_attempt}`, status: "unavailable", conclusion: null }, error };
+        entry = { run: { id: run_id, run_attempt, url: `${serverUrl}/${repository}/actions/runs/${run_id}/attempts/${run_attempt}`, status: "unavailable", conclusion: null }, error };
       }
       attempts.set(key, entry);
     }
     const entry = attempts.get(key);
-    if (entry.error) recordError(errors, "read_bound_worker_run", entry.error);
-    return entry.worker;
+    if (entry.error) recordError(errors, operation, entry.error);
+    return entry.run;
   };
 
   // Claim states and bindings come from the newest ledger segment holding the granted Claim.
-  const evaluate = async run => {
-    const result = { claims: [], workers: [], errors: [], grantCount: 0, distinct: 0, inFlight: false };
-    if (!snapshot) return result;
-    let granted;
-    try {
-      granted = (await grantsFor(runKey(run.id, run.run_attempt))).flatMap(grant => grant.claims.map(operation => ({ grant, operation })));
-    } catch (error) {
-      recordError(result.errors, "read_claim_history", error);
-      return result;
-    }
+  const evaluate = async (candidate, errors) => {
+    const result = { claims: [], workers: [], errors, grantCount: 0, distinct: 0, inFlight: false };
+    const granted = grants.get(runKey(candidate.run_id, candidate.run_attempt)).flatMap(grant => grant.claims.map(operation => ({ grant, operation })));
     result.grantCount = granted.length;
     const seen = new Set();
     const workers = new Map();
@@ -227,7 +212,7 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
         continue;
       }
       if (dispatch.run) {
-        const worker = await readAttempt(dispatch.run, result.errors);
+        const worker = await readAttempt(dispatch.run, "read_bound_worker_run", result.errors);
         workers.set(runKey(worker.id, worker.run_attempt), worker);
         if (ACTIVE_RUN_STATES.has(worker.status)) result.inFlight = true;
       } else if (claim.state === "open" && UNBOUND_DISPATCH_STATES.has(dispatch.state)) {
@@ -239,33 +224,43 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
     return result;
   };
 
-  // Newest first; a successful dispatcher whose sound evidence shows work still running yields to an older one.
+  // Newest first; a settled tick is selected unless it succeeded with sound evidence of workers
+  // still running, which yields to an older tick. An unreadable tick run is selected as is.
   let selected = null;
   let evidence = null;
-  for (const run of runs) {
-    if (run.status !== "completed") continue;
-    const result = await evaluate(run);
-    const sound = snapshot && result.errors.length === 0 && result.grantCount === EXPECTED_CLAIMS;
-    if (run.conclusion === "success" && sound && result.inFlight) continue;
+  for (let index = 0; snapshot && !selected && index < MAX_CANDIDATES; index++) {
+    try {
+      while (index >= candidates.length && (await walkHistory()));
+    } catch (error) {
+      recordError(report.errors, "read_claim_history", error);
+      break;
+    }
+    if (index >= candidates.length) break;
+    const errors = [];
+    const run = await readAttempt(candidates[index], "read_dispatcher_run", errors);
+    report.dispatcher_runs.push(run);
+    if (errors.length === 0 && run.status !== "completed") continue;
+    const result = await evaluate(candidates[index], errors);
+    if (run.conclusion === "success" && result.errors.length === 0 && result.inFlight) continue;
     selected = run;
     evidence = result;
-    break;
   }
 
   if (selected) {
-    report.dispatcher = { id: selected.id, run_attempt: selected.run_attempt, url: selected.html_url, conclusion: selected.conclusion };
+    report.dispatcher = { id: selected.id, run_attempt: selected.run_attempt, url: selected.url, conclusion: selected.conclusion };
     report.queue.claims = evidence.claims;
     report.workers = evidence.workers;
     report.errors.push(...evidence.errors);
     const workerOf = new Map(evidence.workers.map(worker => [runKey(worker.id, worker.run_attempt), worker]));
     const runIds = new Set(evidence.claims.map(claim => claim.run_id).filter(Boolean));
+    // A tick grants up to the pool concurrency; each Claim needs its own successful worker.
     report.healthy =
       selected.conclusion === "success" &&
       report.queue.available &&
       report.errors.length === 0 &&
-      evidence.grantCount === EXPECTED_CLAIMS &&
-      evidence.distinct === EXPECTED_CLAIMS &&
-      runIds.size === EXPECTED_CLAIMS &&
+      evidence.grantCount > 0 &&
+      evidence.distinct === evidence.grantCount &&
+      runIds.size === evidence.grantCount &&
       evidence.claims.every(claim => {
         const worker = claim.run_id ? workerOf.get(runKey(claim.run_id, claim.run_attempt)) : undefined;
         return (claim.state === "completed" || claim.planned_failure) && worker?.status === "completed" && worker.conclusion === "success";

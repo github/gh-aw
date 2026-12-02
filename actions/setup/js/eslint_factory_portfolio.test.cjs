@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { createRequire } from "node:module";
-import { ESLINT_WORKERS, RULE_WORKERS, RULES_PER_DAY, buildESLintFactoryPlan, parseESLintRuleIds, rulesForDay } from "./eslint_factory_portfolio.cjs";
+import { ESLINT_WORKERS, FACTORY_POOL, RULE_WORKERS, RULES_PER_DAY, buildESLintFactoryPlan, parseESLintRuleIds, rulesForDay } from "./eslint_factory_portfolio.cjs";
 import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
 import { replayTransactions } from "./work_queue_replay.cjs";
 import { frozenResourceScope } from "./work_queue_resource_scope.cjs";
@@ -27,13 +27,12 @@ function admit(log, plan, policy) {
   return fresh.length ? h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) }) : log;
 }
 
-/** Commit the plan's dispatch_next requests with the compiled pool limits. */
-function dispatch(log, plan, policy, runId = "15") {
+/** Commit a maintenance dispatcher dispatch_next for one pool with the compiled pool limits. */
+function dispatch(log, plan, policy, runId = "15", poolName = FACTORY_POOL, maxClaims = plan.nodes.length) {
   const profiles = Object.fromEntries(ESLINT_WORKERS.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
-  return (plan.dispatches ?? [plan.dispatch]).reduce((current, request, index) => {
-    const pool = policy.pools[request.pool];
-    return h.dispatchNext(current, { ...request, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }, { ...h.dispatcher, run_id: String(Number(runId) + index) }).log;
-  }, log);
+  const pool = policy.pools[poolName];
+  const request = { pool: poolName, max_claims: maxClaims, max_dispatches: maxClaims };
+  return h.dispatchNext(log, { ...request, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }, { ...h.dispatcher, run_id: runId }).log;
 }
 
 /** Decoded GH_AW_WORK_QUEUE_POLICY environments (chunked or not) of a compiled lock file. */
@@ -58,9 +57,7 @@ describe("ESLint factory producer and dispatcher", () => {
       expect(node.payload.plan).toContain(node.worker_profile === "eslint-refiner" ? node.payload.rule.source : node.payload.rule.config_id);
     }
     expect(plan.registry_revision).toBe(registryRevision);
-    expect(plan.dispatch).toEqual({ pool: "eslint-factory", max_claims: 21, max_dispatches: 21 });
-    expect(plan.legacy_dispatch).toEqual({ pool: "default", max_claims: 3, max_dispatches: 3 });
-    expect(plan.dispatches).toEqual([plan.dispatch, plan.legacy_dispatch]);
+    expect(Object.keys(plan).sort()).toEqual(["date", "nodes", "registry_revision", "rules", "version"]);
     expect(Buffer.byteLength(JSON.stringify(plan))).toBeLessThan(16384);
     for (const node of plan.nodes) {
       expect(node).toMatchObject({ graph_id: "eslint-factory-cohort:2026-10-08", priority: 3, fairness_key: "", pool: "eslint-factory", depends_on: [] });
@@ -189,7 +186,7 @@ describe("ESLint factory producer and dispatcher", () => {
     );
     const plan = buildESLintFactoryPlan(planOptions);
     let log = h.submit([], legacy, { ...h.producer, run_id: "10" });
-    log = dispatch(log, plan, compiledPolicy, "15");
+    log = dispatch(log, plan, compiledPolicy, "15", "default", 3);
     const state = replayTransactions(log);
     const claimed = [...state.claims.values()].map(claim => state.works.get(claim.work_id)).filter(work => work.pool === "default");
     expect(claimed).toHaveLength(1);

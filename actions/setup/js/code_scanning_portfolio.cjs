@@ -320,7 +320,7 @@ function poolHistory(works) {
  * and after Work for its current fingerprint was cancelled once the queue's retries ran out.
  * Completed Work blocks only through its open pull request, so a closed pull request leaves the
  * alert eligible again. Clusters in one batch never share an alert file. With nothing new, stored
- * Work is resubmitted verbatim so the staged dispatch can still grant retries.
+ * Work is resubmitted verbatim; identical resubmission is idempotent and keeps the plan non-empty.
  * @param {{alerts: any[], pulls: any[], works: any[], repository: string, repositoryId: string}} options
  */
 function buildCodeScanningPlan({ alerts, pulls, works, repository, repositoryId }) {
@@ -372,7 +372,6 @@ function buildCodeScanningPlan({ alerts, pulls, works, repository, repositoryId 
     admitted: fresh.length,
     covered,
     nodes,
-    dispatch: { pool: POOL, max_claims: BATCH, max_dispatches: BATCH },
   };
 }
 

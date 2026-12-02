@@ -165,15 +165,21 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 // binaries auto-detect ActionModeAction, not ActionModeRelease, so checking only
 // IsRelease() would cause ActionModeAction builds to silently use the dev seed.
 func buildAutoUpdateSeed(repoSlug string, actionMode ActionMode) string {
+	return buildScatterSeed(autoUpdateWorkflowIdentifier, repoSlug, actionMode)
+}
+
+// buildScatterSeed returns the fuzzy-schedule seed for a generated workflow identifier:
+// a fixed dev prefix in dev mode, otherwise the repository slug when known.
+func buildScatterSeed(identifier, repoSlug string, actionMode ActionMode) string {
 	if actionMode.IsDev() {
 		// Dev mode: use a fixed prefix that does not depend on git remote detection.
-		return "dev/" + autoUpdateWorkflowIdentifier
+		return "dev/" + identifier
 	}
 	// Release/action/script mode: incorporate repo slug for per-repo scattering.
 	if repoSlug != "" {
-		return repoSlug + "/" + autoUpdateWorkflowIdentifier //nolint:manualpathconcat // Repository slugs are not filesystem paths.
+		return repoSlug + "/" + identifier //nolint:manualpathconcat // Repository slugs are not filesystem paths.
 	}
-	return autoUpdateWorkflowIdentifier
+	return identifier
 }
 
 // buildAutoUpdateWorkflowYAML generates the YAML content for agentic-auto-upgrade.yml.
