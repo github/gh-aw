@@ -25,6 +25,28 @@ function getErrorStatus(error) {
 }
 
 /**
+ * Read the HTTP status from an API error or a withRetry-wrapped API error.
+ * @param {unknown} error
+ * @returns {number | "unknown"}
+ */
+function getApiErrorStatus(error) {
+  let apiError = error;
+  while (apiError && typeof apiError === "object") {
+    if ("status" in apiError && typeof apiError.status === "number") {
+      return apiError.status;
+    }
+    if ("originalError" in apiError) {
+      apiError = apiError.originalError;
+    } else if ("cause" in apiError) {
+      apiError = apiError.cause;
+    } else {
+      break;
+    }
+  }
+  return "unknown";
+}
+
+/**
  * Safely extract an error message from an unknown error value.
  * Handles Error instances, objects with message properties, and other values.
  *
@@ -128,4 +150,4 @@ function isConnectTimeoutError(error) {
   return ("code" in error && error.code === "UND_ERR_CONNECT_TIMEOUT") || ("message" in error && error.message === "Connect Timeout Error");
 }
 
-module.exports = { getErrorMessage, getErrorStatus, isHtmlContent, isLockedError, isCommentLimitError, isRateLimitError, isConnectTimeoutError };
+module.exports = { getErrorMessage, getErrorStatus, getApiErrorStatus, isHtmlContent, isLockedError, isCommentLimitError, isRateLimitError, isConnectTimeoutError };

@@ -51,6 +51,9 @@ func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
 		{name: "format", new: cli.NewFormatCommand},
 		{name: "graders", new: cli.NewGradersCommand},
 		{name: "json-schema", new: cli.NewJSONSchemaCommand},
+		{name: "advisory", new: cli.NewAdvisoryCommand},
+		{name: "parse", new: cli.NewParseCommand},
+		{name: "edit", new: cli.NewEditCommand},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,6 +61,38 @@ func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
 			require.NotNil(t, command, "the constructor should return the documented %s command", tt.name)
 			assert.True(t, command.Name() == tt.name || command.HasAlias(tt.name),
 				"the constructor should expose the README's %s command as a name or alias", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ValidateDevelopmentCompileFlags enforces the README's
+// "Public API / Functions" contract: omitted defaults are allowed, while
+// explicit opt-outs of required development-compile checks are rejected.
+func TestSpec_PublicAPI_ValidateDevelopmentCompileFlags(t *testing.T) {
+	required := []string{"strict", "staged", "validate", "shellcheck", "models"}
+	assert.ElementsMatch(t, required, cli.DryRunRequiredBoolFlags(), "the required development-compile checks should match the documented set")
+	enabled := make(map[string]bool, len(required))
+	for _, name := range required {
+		enabled[name] = true
+	}
+	tests := []struct {
+		name  string
+		flags map[string]bool
+	}{
+		{name: "omitted defaults"},
+		{name: "empty explicit flags", flags: map[string]bool{}},
+		{name: "required checks explicitly enabled", flags: enabled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, cli.ValidateDevelopmentCompileFlags(true, tt.flags),
+				"development compilation should allow %s", tt.name)
+		})
+	}
+	for _, name := range required {
+		t.Run("explicit opt-out/"+name, func(t *testing.T) {
+			assert.Error(t, cli.ValidateDevelopmentCompileFlags(true, map[string]bool{name: false}),
+				"development compilation should reject explicitly disabling required check %q", name)
 		})
 	}
 }

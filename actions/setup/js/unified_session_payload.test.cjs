@@ -1048,6 +1048,38 @@ describe("essential unified session payloads", () => {
     expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
   });
 
+  it.each(["a".repeat(40), "b".repeat(64)])("retains executing workflow provenance and allowlisted environment (%s)", workflowSha => {
+    const workflowRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
+    const metadata = normalizeUnifiedSessionEvent({
+      type: "workflow.info",
+      data: {
+        workflow_ref: workflowRef,
+        workflow_sha: workflowSha,
+        sha: "c".repeat(40),
+        caller_workflow_ref: "org/caller/.github/workflows/main.yml@refs/heads/main",
+        execution_environment: { os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1", RUNNER_NAME: "private-name", token: "private-token" },
+      },
+    });
+    expect(metadata.data).toEqual({
+      workflowRef,
+      workflowSha,
+      sha: "c".repeat(40),
+      callerWorkflowRef: "org/caller/.github/workflows/main.yml@refs/heads/main",
+      executionEnvironment: { os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1" },
+    });
+    expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
+    const validate = createSessionValidator("unified").event;
+    expect(validate({ ...metadata, provenance: { component: "workflow", phase: "activation", path: "aw_info.json", index: 0 } }), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it.each([undefined, "", "a".repeat(39), "A".repeat(40), "a".repeat(40) + "\n", "unresolved", {}, null])("omits malformed or absent workflow SHA %s", workflowSha => {
+    expect(normalizeUnifiedSessionEvent({ type: "workflow.info", data: { workflow_sha: workflowSha, sha: "b".repeat(40) } }).data).toEqual({ sha: "b".repeat(40) });
+  });
+
+  it.each([undefined, null, [], "Linux", {}, { os: null, architecture: 64, imageOS: "", imageVersion: { secret: "private" }, token: "private" }])("leaves missing or invalid execution environment unknown (%j)", executionEnvironment => {
+    expect(normalizeUnifiedSessionEvent({ type: "workflow.info", data: { executionEnvironment } }).data).toEqual({});
+  });
+
   it("preserves caller context alongside recorded episode lineage and round trips canonical fields", () => {
     const source = {
       type: "workflow.info",

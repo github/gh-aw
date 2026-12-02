@@ -32,11 +32,12 @@
  * it only works with the PR from the triggering event.
  */
 
-const { getErrorMessage } = require("./error_helpers.cjs");
+const { getErrorMessage, getApiErrorStatus } = require("./error_helpers.cjs");
 const { redactAndBoundDiagnostics } = require("./diagnostic_sanitization.cjs");
 const { renderTemplateFromFile, getPromptPath } = require("./messages_core.cjs");
 const { detectForkPR } = require("./pr_helpers.cjs");
 const { parseAllowedBots, isAllowedBot, canonicalizeBotIdentifier } = require("./check_permissions_utils.cjs");
+const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { ERR_API, ERR_PERMISSION } = require("./error_codes.cjs");
 const TRUSTED_CHECKOUT_PERMISSIONS = ["write", "maintain", "admin"];
 const TRUSTED_BOT_PR_ACTIONS = ["opened", "synchronize", "ready_for_review", "reopened"];
@@ -336,12 +337,12 @@ function logCheckoutStrategy(eventName, strategy, reason) {
 }
 
 /**
- * Parse a canonical positive decimal pull request number without coercing
+ * Parse a canonical positive decimal GitHub ID or PR number without coercing
  * booleans, exponent notation, hexadecimal, whitespace, or fractional values.
  * @param {unknown} value
- * @returns {number | null}
+ * @returns {number | null} The parsed integer, or null if invalid.
  */
-function parsePullRequestNumber(value) {
+function parsePositiveInteger(value) {
   if (typeof value === "number") {
     return Number.isSafeInteger(value) && value > 0 ? value : null;
   }
@@ -350,6 +351,31 @@ function parsePullRequestNumber(value) {
   }
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/**
+ * Verify the routed comment or review belongs to this PR and to the bot.
+ * The repository-scoped comment endpoints do not bind the ID to a PR.
+ * @param {string} eventType
+ * @param {number} commentId
+ * @param {Awaited<ReturnType<typeof fetchPRDetails>>["pullRequest"]} pullRequest
+ * @param {string} actor
+ */
+async function isCentralizedBotAuthor(eventType, commentId, pullRequest, actor) {
+  const repo = context.repo;
+  const isIssueComment = eventType === "issue_comment";
+  /** @type {{ user?: { type?: string | null; login?: string | null } | null; issue_url?: string; pull_request_url?: string }} */
+  let data;
+  if (isIssueComment) {
+    ({ data } = await withRetry(() => github.rest.issues.getComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType}`));
+  } else if (eventType === "pull_request_review_comment") {
+    ({ data } = await withRetry(() => github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType}`));
+  } else {
+    ({ data } = await withRetry(() => github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType}`));
+  }
+  const parentUrl = isIssueComment ? pullRequest.issue_url : pullRequest.url;
+  const sourceParentUrl = "issue_url" in data ? data.issue_url : data.pull_request_url;
+  return Boolean(parentUrl) && parentUrl === sourceParentUrl && data.user?.type === "Bot" && typeof data.user.login === "string" && canonicalizeBotIdentifier(data.user.login) === canonicalizeBotIdentifier(actor);
 }
 
 /**
@@ -402,7 +428,35 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
       throw new Error(`${ERR_PERMISSION}: ` + "Refusing PR checkout: centralized workflow_dispatch must identify an originating actor");
     }
     actor = propagatedActor;
-    core.info(`Validating centralized workflow_dispatch against originating actor '${actor}'`);
+    core.info("Validating centralized workflow_dispatch against originating actor");
+    const repositoryId = context.payload.repository?.id;
+    const eventType = awContext?.event_type;
+    const commentId = parsePositiveInteger(awContext?.comment_id);
+    if (
+      context.actor === CENTRALIZED_ROUTER_ACTOR &&
+      context.payload.sender?.login === CENTRALIZED_ROUTER_ACTOR &&
+      commandName &&
+      (eventType === "issue_comment" || eventType === "pull_request_review_comment" || eventType === "pull_request_review") &&
+      commentId !== null &&
+      isAllowedBot(actor, parseAllowedBots()) &&
+      Number.isSafeInteger(repositoryId) &&
+      repositoryId > 0
+    ) {
+      let details;
+      let verified = false;
+      try {
+        details = await withRetry(() => fetchPRDetails(pullRequest.number), RATE_LIMIT_RETRY_CONFIG, "verify centralized bot PR metadata");
+        if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId) {
+          verified = await isCentralizedBotAuthor(eventType, commentId, details.pullRequest, actor);
+        }
+      } catch (error) {
+        core.warning(`Unable to verify centralized bot for ${eventType} (API status: ${getApiErrorStatus(error)}); checking collaborator permission`);
+      }
+      if (verified && details) {
+        core.info("Runtime safety check passed for same-repository centralized command bot");
+        return details;
+      }
+    }
   }
   if (!actor) {
     throw new Error(`${ERR_PERMISSION}: ` + "Refusing PR checkout: unable to determine triggering actor");
@@ -437,7 +491,7 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     pullRequest?.head?.repo?.id === context.payload.repository.id &&
     pullRequest?.base?.repo?.id === context.payload.repository.id
   ) {
-    core.info(`Runtime safety check passed for same-repository bot PR actor '${actor}'`);
+    core.info("Runtime safety check passed for same-repository bot PR");
     return undefined;
   }
 
@@ -456,7 +510,7 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
   ) {
     const details = await fetchPRDetails(pullRequest.number);
     if (details.pullRequest.head?.repo?.id === runtimeRepositoryId && details.pullRequest.base?.repo?.id === runtimeRepositoryId) {
-      core.info(`Runtime safety check passed for same-repository allowed bot ${isReview ? "review" : "comment"} actor '${actor}'`);
+      core.info(`Runtime safety check passed for same-repository allowed bot ${isReview ? "review" : "comment"}`);
       return details;
     }
   }
@@ -472,10 +526,10 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     const permission = permissionData?.permission || "none";
     const hasWriteOrHigher = TRUSTED_CHECKOUT_PERMISSIONS.includes(permission);
     if (!hasWriteOrHigher) {
-      throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: actor '${actor}' has '${permission}' permission (requires write or higher)`);
+      throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: originating actor has '${permission}' permission (requires write or higher)`);
     }
 
-    core.info(`Runtime safety check passed for actor '${actor}' with '${permission}' permission`);
+    core.info(`Runtime safety check passed for originating actor with '${permission}' permission`);
   } catch (err) {
     // A 404 here is ambiguous: it can indicate either a non-user app/bot actor
     // or a real user that is not a collaborator. Disambiguate via users API so
@@ -485,11 +539,11 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     if (errAny.status === 404) {
       try {
         await github.rest.users.getByUsername({ username: actor });
-        throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: actor '${actor}' is not a collaborator (requires write or higher)`);
+        throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: originating user is not a collaborator (requires write or higher)`);
       } catch (userErr) {
         const userErrAny = /** @type {any} */ userErr;
         if (userErrAny.status === 404) {
-          throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: bot/app actor '${actor}' repository permission could not be verified (sender type: ${senderType || "unknown"})`);
+          throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: bot/app repository permission could not be verified (sender type: ${senderType || "unknown"})`);
         }
         throw userErr;
       }
@@ -527,7 +581,7 @@ async function main() {
           throw new Error(`${ERR_PERMISSION}: aw_context must be an object, for example {"item_type":"pull_request","item_number":123}`);
         }
         workflowDispatchAwContext = awContext;
-        const prNumber = parsePullRequestNumber(awContext.item_number);
+        const prNumber = parsePositiveInteger(awContext.item_number);
         if (awContext.item_type === "pull_request") {
           if (prNumber === null) {
             throw new Error(`${ERR_PERMISSION}: aw_context must identify a canonical positive PR number, for example {"item_type":"pull_request","item_number":123}`);
@@ -562,13 +616,13 @@ async function main() {
       const checkoutRepo = (process.env.GH_AW_DIRECT_PR_CHECKOUT_REPO || currentRepo).toLowerCase();
       const target = (process.env.GH_AW_DIRECT_PR_TARGET || "").replace(/^#/, "");
       if (target && targetRepo === currentRepo && checkoutRepo === currentRepo && process.env.GH_AW_DIRECT_PR_MULTIPLE_REPOS !== "true") {
-        const prNumber = parsePullRequestNumber(context.payload.inputs.pull_request_number);
+        const prNumber = parsePositiveInteger(context.payload.inputs.pull_request_number);
         if (prNumber === null) {
           core.setOutput("checkout_pr_success", "false");
           core.setFailed(`${ERR_PERMISSION}: Refusing PR checkout: pull_request_number must identify a canonical positive PR number`);
           return;
         }
-        if (parsePullRequestNumber(target) === prNumber) {
+        if (parsePositiveInteger(target) === prNumber) {
           pullRequest = { number: prNumber, state: "open" };
           core.info(`Detected workflow_dispatch event for PR #${prNumber} via pull_request_number, will fetch PR ref`);
         } else {
