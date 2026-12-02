@@ -29,6 +29,13 @@
   const DEFAULT_THEME = { base: [13, 17, 23], pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"], grid: [240, 246, 252, 0.028, 0.07], ang: 0, cell: 32, accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"], prog: [0] };
   /** @type {CracktroDeck.Sound} */
   const SILENT = { cut() {}, techno() {}, slide() {}, touch() {}, step() {}, toggle: () => true, muted: true };
+  // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
+  // Read once at load, before the deck script runs, so a deck can keep its sound silent (CracktroDeck.embed).
+  const EMBED = (() => {
+    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&"),
+      v = new URLSearchParams(pairs).get("embed") ?? new URLSearchParams(location.search).get("embed");
+    return v != null && !/^(0|off|false|no)$/i.test(v);
+  })();
 
   // ---------- runtime styles ----------
   const runtimeCss = (W, H) => `
@@ -377,6 +384,8 @@
   .shr-sel { flex: 1; min-width: 0; cursor: pointer; }
   .shr-l { display: flex; flex-wrap: wrap; gap: 8px; }
   .shr-in { flex: 1; min-width: 200px; font-weight: 500; color: #9198a1; }
+  .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
+  .shr-tl small { font: 500 11px/1.35 var(--mono); letter-spacing: 0; }
   .shr-db { cursor: pointer; }
   .shr-db:hover { color: #f0f6fc; border-color: #9198a1; }
   .shr-db.go { color: #0d1117; background: #4493f8; border-color: #4493f8; }
@@ -391,6 +400,8 @@
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }
   body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
+  /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
+  body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
   .lby-t { margin: 0; max-width: 18ch; font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" 100; }
   .lby-s { margin: 0; font: 500 15px/1.5 var(--mono); color: #9198a1; }
@@ -524,7 +535,7 @@
   /** @param {CracktroDeck.Config} config */
   function create(config = {}) {
     const { width: W = 1920, height: H = 1080, css = "", bands: BANDS = {}, solo: SOLO = {}, prototypes: PROTO = {}, tours: TOURS = {}, last = null } = config;
-    const sfx = config.sound || SILENT;
+    const sfx = (!EMBED && config.sound) || SILENT;
     const services = { h, letters, resetIndex, sound: sfx, current: () => slides[cur] };
     const slides = typeof config.slides === "function" ? config.slides(services) : [...(config.slides || [])];
     if (!slides.length) throw new Error("CracktroDeck.create: no slides");
@@ -689,6 +700,11 @@
       { class: "stage" },
       slides.map(s => s.el)
     );
+    if (EMBED) {
+      // an embedded slide takes no clicks, focus or keys: it is an illustration, not a deck
+      stage.inert = true;
+      document.body.classList.add("embed");
+    }
     const progress = h("div", { class: "progress" });
     // the dots are a mini-map of the table: one row of dots per band
     const dotBtns = slides.map((s, i) =>
@@ -1167,7 +1183,7 @@
       for (let i = slides.length - 1; i >= 0; i--) if (vis(i)) return i;
       return -1;
     };
-    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}`;
+    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? "&embed=1" : ""}`;
 
     // ---------- navigation ----------
     let cur = -1,
@@ -1354,6 +1370,7 @@
     let jumpBuf = "",
       jumpT = null;
     addEventListener("keydown", e => {
+      if (EMBED) return; // an embedded slide never navigates
       /** @type {any} */
       const target = e.target;
       if (lobby) {
@@ -1457,7 +1474,7 @@
       ty = null,
       pinch0 = null,
       ownsPinch = false;
-    const touchIgnored = t => fz.open || smp.open || shr.open || lobby || wizOpen() || !!t.closest?.(".notes, dialog, input, textarea, select, [contenteditable]");
+    const touchIgnored = t => EMBED || fz.open || smp.open || shr.open || lobby || wizOpen() || !!t.closest?.(".notes, dialog, input, textarea, select, [contenteditable]");
     const pageZoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
     const spread = ts => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
     const webkitGestures = "GestureEvent" in window;
@@ -1560,7 +1577,8 @@
     };
     // Shared links carry the same state as query parameters (?slide=<id>&tour=...&kiosk=1): social sites such as
     // LinkedIn drop the #fragment of a posted URL. Without a hash, the last value of each deck key moves into it.
-    const DEEP = ["slide", "tour", "view", ...LAUNCH];
+    // `embed` rides along (hashFor keeps it) but is read once at load, never as a launch option.
+    const DEEP = ["slide", "tour", "view", ...LAUNCH, "embed"];
     const deepLink = parts => {
       const base = location.href.split("#")[0];
       return parts.length ? base + (base.includes("?") ? "&" : "?") + parts.join("&") : base;
@@ -1585,9 +1603,10 @@
       if (n < 0 || !vis(n)) n = firstVis();
       if (n === cur) history.replaceState(null, "", hashFor(n));
       else go(n);
-      if (q.launch) launch(q.launch);
+      if (q.launch && !EMBED) launch(q.launch);
     };
-    addEventListener("hashchange", followHash);
+    // an embedded slide stays on the slide it loaded with
+    addEventListener("hashchange", () => EMBED || followHash());
     // Start, switch or (with null) leave a tour; dots, band-header tiles and the dock show only its slides.
     function setView(v) {
       view = v && { ...v, order: [...v.set].sort((a, b) => a - b) };
@@ -2472,18 +2491,32 @@
       shrVoice = shrOpt("Voice", VOICE ? "Captions read aloud" : "Not supported in this browser");
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
-    const shrCopy = h(
-      "button",
-      {
-        class: "shr-db go",
-        type: "button",
-        onclick: () => {
-          const done = () => ((shrCopy.textContent = "Copied"), setTimeout(() => (shrCopy.textContent = "Copy link"), 1500));
-          navigator.clipboard?.writeText(shrLink.value).then(done, () => shrLink.select()) ?? shrLink.select();
+    const shrCopyBtn = (field, text) => {
+      const b = h(
+        "button",
+        {
+          class: "shr-db go",
+          type: "button",
+          onclick: () => {
+            const done = () => ((b.textContent = "Copied"), setTimeout(() => (b.textContent = text), 1500));
+            navigator.clipboard?.writeText(field.value).then(done, () => field.select()) ?? field.select();
+          },
         },
-      },
-      "Copy link"
-    );
+        text
+      );
+      return b;
+    };
+    const shrCopy = shrCopyBtn(shrLink, "Copy link");
+    // Embed: iframe code for the current slide alone (?slide=<id>&embed=1), e.g. as an illustration in a blog post.
+    // The sandbox keeps the frame from navigating its host page or opening windows; the slide runs no navigation itself.
+    const shrEmbed = h("textarea", { class: "shr-in shr-code", id: "shr-embed", readOnly: true, rows: 3, spellcheck: false, onfocus: e => e.target.select() });
+    const shrEmbedCopy = shrCopyBtn(shrEmbed, "Copy embed code");
+    const shrEsc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const embedCode = n => {
+      const src = `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}&embed=1`,
+        title = [label(slides[n]), document.title].filter(Boolean).join(" · ");
+      return `<iframe src="${shrEsc(src)}" title="${shrEsc(title)}" width="960" height="540" style="width:100%;height:auto;aspect-ratio:16/9;border:0" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>`;
+    };
     // Try it applies the link in place: the hash routes the slide and tour, then the launch options run
     const shrTry = h(
       "button",
@@ -2508,7 +2541,9 @@
         h("div", { class: "shr-bar" }, h("h2", { class: "shr-h", id: "shr-h" }, "Share a link"), h("button", { class: "fz-x", type: "button", "aria-label": "Close (Esc)", title: "Close (Esc)", onclick: () => shr.close() }, "Esc")),
         h("label", { class: "shr-tl", for: "shr-tour" }, "Slides", shrTour),
         h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el),
-        h("div", { class: "shr-l" }, shrLink, shrCopy, shrTry)
+        h("div", { class: "shr-l" }, shrLink, shrCopy, shrTry),
+        h("label", { class: "shr-tl", for: "shr-embed" }, "Embed this slide", h("small", {}, "iframe: plays on its own, no navigation")),
+        h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy)
       )
     );
     document.body.append(shr);
@@ -2526,6 +2561,7 @@
       if (k) parts.push(`cc=${shrCc.input.checked ? 1 : 0}`);
       if (k && VOICE) parts.push(`voice=${shrVoice.input.checked ? 1 : 0}`);
       shrLink.value = deepLink(parts);
+      shrEmbed.value = embedCode(cur);
     }
     function openShare() {
       if (shr.open || lobby) return;
@@ -2622,19 +2658,55 @@
       lby.remove();
       document.body.classList.remove("lobby");
     }
+    // replays the current slide from its entrance (CSS animations and enter state)
+    function replayEntrance() {
+      const el = slides[cur].el;
+      el.classList.remove("active");
+      void el.offsetWidth;
+      el.classList.add("active");
+      slides[cur].enter?.(1);
+    }
     // the Start click: sound, the current slide's entrance replayed from the top, then kiosk mode (fullscreen, CC, voice)
     function startLobby() {
       const o = lobby;
       if (!o) return;
       closeLobby();
       applySound(o.sound);
-      const el = slides[cur].el;
-      el.classList.remove("active");
-      void el.offsetWidth;
-      el.classList.add("active");
-      slides[cur].enter?.(1);
+      replayEntrance();
       setKiosk(true);
       sfx.techno(slides[cur].techno || 0);
+    }
+
+    // ---------- embed ----------
+    // An embed link (?slide=<id>&embed=1; the share dialog writes the iframe code) shows one slide as an illustration:
+    // no chrome, no sound service, no keys, touches, clicks or hash changes. Like kiosk mode it plays on its own: the
+    // slide's steps (onNext) run every quarter kiosk interval; after the last step (or for a slide without steps) the
+    // slide holds, then replays from its entrance. Scrolling back into view replays it; out of view, the timer stops.
+    function embedPlay() {
+      const STEP_MS = Math.max(500, KIOSK_MS / 4),
+        HOLD_MS = Math.max(500, KIOSK_MS - STEP_MS);
+      let t = null,
+        seen = true;
+      const arm = (ms, fn) => {
+        clearTimeout(t);
+        t = setTimeout(fn, ms);
+      };
+      const step = () => {
+        if (slides[cur].onNext?.()) return arm(STEP_MS, step);
+        arm(HOLD_MS, () => {
+          replayEntrance();
+          arm(STEP_MS, step);
+        });
+      };
+      arm(STEP_MS, step);
+      if (!("IntersectionObserver" in window)) return;
+      new IntersectionObserver(([e]) => {
+        if (e.isIntersecting === seen) return;
+        seen = e.isIntersecting;
+        if (!seen) return clearTimeout(t);
+        replayEntrance();
+        arm(STEP_MS, step);
+      }).observe(document.documentElement);
     }
 
     // ---------- closed captioning ----------
@@ -2976,6 +3048,7 @@
     }
 
     followHash();
+    if (EMBED) embedPlay();
     requestAnimationFrame(frame);
     // tour(name) starts a config.tours entry at its first slide; tour(null) shows every slide again
     const tour = name => {
@@ -2987,5 +3060,5 @@
     return { slides, rows, go, next, prev, band, current: () => cur, tour, tours: () => Object.keys(TOURS), kiosk: on => setKiosk(on ?? !kiosk), captions: on => setCap((capPref = on ?? !capOn)), voice: on => setVoice((voicePref = (on ?? !voiceOn) && VOICE)) };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create };
+  window.CracktroDeck = { h, letters, resetIndex, create, embed: EMBED };
 })();

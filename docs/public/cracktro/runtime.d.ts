@@ -122,6 +122,8 @@ declare namespace CracktroDeck {
     letters(text: string, className?: string): HTMLElement;
     resetIndex(): number;
     create(config?: Config): Controller;
+    /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
+    readonly embed: boolean;
   }
 }
 

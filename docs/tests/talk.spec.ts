@@ -1881,6 +1881,38 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("shares iframe code for one embedded slide that plays its steps on its own and never navigates", async ({ page }) => {
+    await page.clock.install();
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?sound#hello");
+    expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(false);
+    await page.keyboard.press("s");
+    const code = await page.locator("dialog.shr textarea[readonly]").inputValue();
+    expect(code).toMatch(/^<iframe src="[^"]+\/tiny\.html\?slide=hello&amp;embed=1" title="Hello · Tiny deck" [^>]*sandbox="allow-scripts allow-same-origin"><\/iframe>$/);
+    const src = code.match(/src="([^"]+)"/)![1].replace(/&amp;/g, "&");
+
+    await page.goto("about:blank");
+    await page.goto(src);
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page).toHaveURL(/#hello&embed=1$/);
+    await expect(page.locator("body")).toHaveClass(/\bembed\b/);
+    expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(true);
+    for (const chrome of [".dots", ".arrows", ".shb", ".ksb", ".progress"]) await expect(page.locator(chrome)).toBeHidden();
+    await expect(page.locator(".stage")).toHaveJSProperty("inert", true);
+    // no key, hash change or dialog moves it: it is an illustration, not a deck
+    for (const key of ["Meta+ArrowRight", "Alt+ArrowRight", "ArrowRight", "End", "g", "s", "k", "/"]) await page.keyboard.press(key);
+    await page.evaluate(() => (location.hash = "#beta"));
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page.locator("dialog[open], .lby")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1"]);
+    // it runs the slide's step, holds, then replays the slide from its entrance
+    await page.clock.runFor(KIOSK_MS / 4);
+    expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1", "step"]);
+    await page.clock.runFor(KIOSK_MS + 100);
+    expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1", "step", "enter:1"]);
+    await expect(heading(page)).toHaveText("Hello");
+    expect(errors).toEqual([]);
+  });
+
   test("starts kiosk mode with closed captions on, toggles them from the CC button or C, and ends them with kiosk mode", async ({ page }) => {
     await page.clock.install();
     await fakeFullscreen(page);

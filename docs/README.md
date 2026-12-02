@@ -137,6 +137,9 @@ into the hash. The launch options apply once and then leave the hash. Sound take
 lobby with a Start button whose click is the gesture browsers require to turn on sound, start the
 animations and go fullscreen in kiosk mode; Escape or "Browse the slides instead" leaves the lobby
 for manual navigation. Clicks never change slides.
+The share dialog also copies an `<iframe>` that embeds the current slide (`?slide=<id>&embed=1`) as an
+illustration in a blog post: no toolbar, keys, clicks, swipes, hash navigation or sound; the slide plays
+its steps, holds, and replays while it is in view.
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no
