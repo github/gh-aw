@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/bom"
@@ -160,7 +161,7 @@ func collectSBOMManifest(input *bom.Input, manifest *GHAWManifest) error {
 	}
 	for _, server := range manifest.MCPServers {
 		properties := map[string]string{
-			"gh-aw:tool-count": fmt.Sprintf("%d", len(server.Tools)),
+			"gh-aw:tool-count": strconv.Itoa(len(server.Tools)),
 		}
 		if len(server.Tools) > 0 {
 			tools, err := redactedMCPTools(server.Tools)
