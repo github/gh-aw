@@ -368,11 +368,11 @@ async function isCentralizedBotAuthor(eventType, commentId, pullRequest, actor) 
   /** @type {{ user?: { type?: string | null; login?: string | null } | null; issue_url?: string; pull_request_url?: string }} */
   let data;
   if (isIssueComment) {
-    ({ data } = await withRetry(() => github.rest.issues.getComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType} ID ${commentId}`));
+    ({ data } = await withRetry(() => github.rest.issues.getComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType}`));
   } else if (eventType === "pull_request_review_comment") {
-    ({ data } = await withRetry(() => github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType} ID ${commentId}`));
+    ({ data } = await withRetry(() => github.rest.pulls.getReviewComment({ ...repo, comment_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType}`));
   } else {
-    ({ data } = await withRetry(() => github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType} ID ${commentId}`));
+    ({ data } = await withRetry(() => github.rest.pulls.getReview({ ...repo, pull_number: pullRequest.number, review_id: commentId }), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot author for ${eventType}`));
   }
   const parentUrl = isIssueComment ? pullRequest.issue_url : pullRequest.url;
   const sourceParentUrl = "issue_url" in data ? data.issue_url : data.pull_request_url;
@@ -429,7 +429,7 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
       throw new Error(`${ERR_PERMISSION}: ` + "Refusing PR checkout: centralized workflow_dispatch must identify an originating actor");
     }
     actor = propagatedActor;
-    core.info(`Validating centralized workflow_dispatch against originating actor '${actor}'`);
+    core.info("Validating centralized workflow_dispatch against originating actor");
     const repositoryId = context.payload.repository?.id;
     const eventType = awContext?.event_type;
     const commentId = parsePositiveInteger(awContext?.comment_id);
@@ -446,15 +446,15 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
       let details;
       let verified = false;
       try {
-        details = await withRetry(() => fetchPRDetails(pullRequest.number), RATE_LIMIT_RETRY_CONFIG, `verify centralized bot PR #${pullRequest.number}`);
+        details = await withRetry(() => fetchPRDetails(pullRequest.number), RATE_LIMIT_RETRY_CONFIG, "verify centralized bot PR metadata");
         if (details.pullRequest.head?.repo?.id === repositoryId && details.pullRequest.base?.repo?.id === repositoryId) {
           verified = await isCentralizedBotAuthor(eventType, commentId, details.pullRequest, actor);
         }
       } catch (error) {
-        core.warning(`Unable to verify centralized bot '${actor}' for ${eventType} ID ${commentId} (API status: ${getApiErrorStatus(error)}); checking collaborator permission`);
+        core.warning(`Unable to verify centralized bot for ${eventType} (API status: ${getApiErrorStatus(error)}); checking collaborator permission`);
       }
       if (verified && details) {
-        core.info(`Runtime safety check passed for same-repository centralized command bot '${actor}'`);
+        core.info("Runtime safety check passed for same-repository centralized command bot");
         return details;
       }
     }
@@ -492,7 +492,7 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     pullRequest?.head?.repo?.id === context.payload.repository.id &&
     pullRequest?.base?.repo?.id === context.payload.repository.id
   ) {
-    core.info(`Runtime safety check passed for same-repository bot PR actor '${actor}'`);
+    core.info("Runtime safety check passed for same-repository bot PR");
     return undefined;
   }
 
@@ -511,7 +511,7 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
   ) {
     const details = await fetchPRDetails(pullRequest.number);
     if (details.pullRequest.head?.repo?.id === runtimeRepositoryId && details.pullRequest.base?.repo?.id === runtimeRepositoryId) {
-      core.info(`Runtime safety check passed for same-repository allowed bot ${isReview ? "review" : "comment"} actor '${actor}'`);
+      core.info(`Runtime safety check passed for same-repository allowed bot ${isReview ? "review" : "comment"}`);
       return details;
     }
   }
@@ -527,10 +527,10 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     const permission = permissionData?.permission || "none";
     const hasWriteOrHigher = TRUSTED_CHECKOUT_PERMISSIONS.includes(permission);
     if (!hasWriteOrHigher) {
-      throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: actor '${actor}' has '${permission}' permission (requires write or higher)`);
+      throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: originating actor has '${permission}' permission (requires write or higher)`);
     }
 
-    core.info(`Runtime safety check passed for actor '${actor}' with '${permission}' permission`);
+    core.info(`Runtime safety check passed for originating actor with '${permission}' permission`);
   } catch (err) {
     // A 404 here is ambiguous: it can indicate either a non-user app/bot actor
     // or a real user that is not a collaborator. Disambiguate via users API so
@@ -540,11 +540,11 @@ async function assertTrustedCheckoutRuntime(awContext, pullRequest) {
     if (errAny.status === 404) {
       try {
         await github.rest.users.getByUsername({ username: actor });
-        throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: actor '${actor}' is not a collaborator (requires write or higher)`);
+        throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: originating user is not a collaborator (requires write or higher)`);
       } catch (userErr) {
         const userErrAny = /** @type {any} */ userErr;
         if (userErrAny.status === 404) {
-          throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: bot/app actor '${actor}' repository permission could not be verified (sender type: ${senderType || "unknown"})`);
+          throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: bot/app repository permission could not be verified (sender type: ${senderType || "unknown"})`);
         }
         throw userErr;
       }

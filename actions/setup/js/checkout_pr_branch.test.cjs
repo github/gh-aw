@@ -686,7 +686,7 @@ If the pull request is still open, verify that:
           username: "Copilot",
         });
         expect(mockGithub.rest.repos.getCollaboratorPermissionLevel.mock.invocationCallOrder[0]).toBeLessThan(mockFetch.mock.invocationCallOrder[0]);
-        expect(mockCore.info).toHaveBeenCalledWith(`Runtime safety check passed for actor 'Copilot' with '${permission}' permission`);
+        expect(mockCore.info).toHaveBeenCalledWith(`Runtime safety check passed for originating actor with '${permission}' permission`);
         expect(mockCore.setFailed).not.toHaveBeenCalled();
         expect(mockExec.getExecOutput).toHaveBeenCalledWith("git", ["fetch", "origin", "+1111111111111111111111111111111111111111:refs/remotes/origin/pr-head", "--depth=2"], { silent: true, ignoreReturnCode: true });
         expect(mockExec.exec).toHaveBeenCalledWith("git", ["checkout", "-B", "feature-branch", "refs/remotes/origin/pr-head"]);
@@ -912,7 +912,7 @@ If the pull request is still open, verify that:
         expect(mockExec.getExecOutput).not.toHaveBeenCalledWith("git", ["fetch", "origin", "+1111111111111111111111111111111111111111:refs/remotes/origin/pr-head", "--depth=2"], expect.anything());
         expect(mockExec.exec).not.toHaveBeenCalledWith("git", ["checkout", "-B", "feature-branch", "refs/remotes/origin/pr-head"]);
         expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "false");
-        expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("bot/app actor 'Copilot' repository permission could not be verified"));
+        expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("bot/app repository permission could not be verified"));
       });
 
       it("should fail when collaborator API returns 404 for a regular non-collaborator user", async () => {
@@ -1243,7 +1243,7 @@ If the pull request is still open, verify that:
 
         await runScript();
 
-        expect(mockCore.info).toHaveBeenCalledWith("Validating centralized workflow_dispatch against originating actor 'trusted-maintainer'");
+        expect(mockCore.info).toHaveBeenCalledWith("Validating centralized workflow_dispatch against originating actor");
         expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith(expect.objectContaining({ username: "trusted-maintainer" }));
         expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalledWith(expect.objectContaining({ username: "github-actions[bot]" }));
         expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "true");
@@ -1350,10 +1350,15 @@ If the pull request is still open, verify that:
           expect(mockCore.setOutput).toHaveBeenCalledWith("checkout_pr_success", "false");
         }
         if (testCase.unavailable) {
-          expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("centralized bot 'my-app' for issue_comment ID 456 (API status: 404)"));
+          expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("centralized bot for issue_comment (API status: 404)"));
           if (!testCase.collaboratorTrusted) {
             expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining(ERR_PERMISSION));
           }
+        }
+        if (testCase.trusted || testCase.unavailable) {
+          const logs = [mockCore.info, mockCore.warning, mockCore.debug, mockCore.error].flatMap(logger => logger.mock.calls.map(([message]) => String(message))).join("\n");
+          expect(logs).not.toContain("my-app");
+          expect(logs).not.toContain("456");
         }
       });
 
