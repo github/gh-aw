@@ -104,24 +104,53 @@
     background: linear-gradient(115deg, transparent 30%, #ffffff14 45%, transparent 60%); background-size: 300% 100%;
     animation: glare 5s ease-in-out infinite; }
   @keyframes glare { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-  /* --- GitHub Actions basics --- */
-  .gha-head { position: absolute; left: 110px; right: 110px; top: 72px; }
+  /* --- GitHub Actions basics: ci.yml beside its run (trigger → jobs on runners → ordered steps → checks); → steps through the five parts --- */
+  .gha-head { position: absolute; left: 110px; right: 110px; top: 64px; }
   .gha-head .kicker { font: 600 18px/1 var(--mono); letter-spacing: .14em; color: #3fb950; text-transform: uppercase; }
   .gha-head h2 { margin: 18px 0 0; font-size: 88px; line-height: 1; font-variation-settings: "wght" 700, "wdth" 100; }
   .gha-head h2 { --lg: #5fed83; }
-  .gha-sub { position: absolute; left: 110px; top: 250px; font: 500 32px/1.3 "Mona Sans"; color: #c9d1d9; }
-  .gha-example { position: absolute; right: 110px; top: 274px; font: 500 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
-  .gha-flow { position: absolute; left: 110px; right: 110px; top: 382px; display: flex; gap: 48px; }
-  .gha-node { position: relative; flex: 1 1 0; min-width: 0; height: 320px; box-sizing: border-box; padding: 28px 24px; border: 1px solid #3d444d; border-radius: 18px; background: #0d1117e8; }
-  .gha-node:not(:last-child)::after { content: "→"; position: absolute; top: 132px; right: -39px; color: #3fb950; font: 600 30px/1 var(--mono); }
-  .gha-n { display: block; font: 600 15px/1 var(--mono); letter-spacing: .1em; color: #3fb950; }
-  .gha-node h3 { margin: 36px 0 16px; font: 700 34px/1.08 "Mona Sans"; color: #f0f6fc; }
-  .gha-node p { margin: 0; font: 500 22px/1.4 "Mona Sans"; color: #c9d1d9; }
-  .gha-node code { color: #79c0ff; font: 500 15px/1.35 var(--mono); overflow-wrap: anywhere; }
-  .gha-node .gha-detail { margin-top: 16px; color: #9198a1; font-size: 18px; }
-  .gha-foot { position: absolute; left: 110px; right: 110px; top: 794px; min-height: 122px; box-sizing: border-box; display: flex; align-items: center; gap: 28px; padding: 24px 32px; border: 1px solid #2ea04366; border-radius: 16px; background: #0f2a1880; }
+  .gha-sub { position: absolute; left: 110px; top: 204px; margin: 0; font: 500 28px/1.3 "Mona Sans"; color: #c9d1d9; }
+  .gha-example { position: absolute; right: 110px; top: 214px; font: 500 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
+  .gha-code { position: absolute; left: 110px; top: 268px; width: 780px; height: 552px; box-sizing: border-box; border: 1px solid #3d444d; border-radius: 16px; background: #010409f0; overflow: hidden; }
+  .gha-tab { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 22px; border-bottom: 1px solid #3d444d; background: #151b23; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .gha-tab b { color: #f0f6fc; font-weight: 600; }
+  .gha-lines { padding: 14px 0; font: 500 19px/29px var(--mono); color: #d1d7e0; }
+  .gha-ln { position: relative; display: flex; padding: 0 22px 0 0; border-left: 3px solid transparent; white-space: pre; transition: background .35s, border-color .35s, opacity .35s; }
+  .gha-ln i { flex: 0 0 52px; padding-right: 18px; box-sizing: border-box; text-align: right; font-style: normal; color: #6e7681; }
+  .gha-ln .k { color: #7ee787; }
+  .gha-ln .p { color: #9198a1; }
+  .gha-ln em { position: absolute; right: 18px; font: 600 14px/29px var(--mono); font-style: normal; letter-spacing: .1em; color: #3fb950; text-transform: uppercase; }
+  .gha-dia { position: absolute; left: 950px; right: 110px; top: 268px; height: 552px; display: flex; flex-direction: column; align-items: stretch; }
+  .gha-box { position: relative; box-sizing: border-box; border: 1px solid #3d444d; border-radius: 14px; background: #0d1117e8; transition: border-color .35s, background .35s, opacity .35s; }
+  .gha-n { display: block; font: 600 14px/1 var(--mono); letter-spacing: .1em; color: #3fb950; text-transform: uppercase; }
+  .gha-trig { display: flex; align-items: center; gap: 22px; height: 66px; padding: 0 22px; }
+  .gha-trig b { font: 600 22px/1 var(--mono); color: #f0f6fc; }
+  .gha-trig span:last-child { margin-left: auto; font: 500 18px/1 "Mona Sans"; color: #9198a1; }
+  .gha-arrow { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; color: #3fb950; font: 600 24px/1 var(--mono); }
+  .gha-run { padding: 18px 20px 14px; }
+  .gha-run > .gha-n b { color: #f0f6fc; font-weight: 600; }
+  .gha-jobs { display: flex; gap: 18px; margin-top: 16px; }
+  .gha-job { flex: 1 1 0; min-width: 0; padding: 16px 18px 18px; }
+  .gha-job h3 { margin: 12px 0 6px; font: 700 30px/1 var(--mono); color: #f0f6fc; }
+  .gha-runner { font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .gha-steps { position: relative; list-style: none; margin: 14px 0 0; padding: 0; border-radius: 10px; transition: background .35s, opacity .35s; }
+  .gha-steps::before { content: ""; position: absolute; left: 13px; top: 18px; bottom: 18px; width: 2px; background: #3d444d; }
+  .gha-steps li { position: relative; display: flex; align-items: center; gap: 14px; height: 40px; font: 500 17px/1 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .gha-steps li span { flex: 0 0 28px; height: 28px; border-radius: 50%; border: 2px solid #3fb950; box-sizing: border-box; background: #0d1117; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #3fb950; }
+  .gha-par { margin-top: 12px; text-align: center; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .gha-res { display: flex; align-items: center; gap: 16px; height: 74px; padding: 0 22px; }
+  .gha-chk { padding: 8px 12px; border: 1px solid #2ea04399; border-radius: 999px; font: 500 17px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .gha-res > span:last-child { margin-left: auto; font: 500 17px/1.2 "Mona Sans"; color: #9198a1; }
+  .gha-foot { position: absolute; left: 110px; right: 110px; top: 846px; height: 60px; box-sizing: border-box; display: flex; align-items: center; gap: 28px; padding: 0 28px; border: 1px solid #2ea04366; border-radius: 14px; background: #0f2a1880; }
   .gha-foot b { flex: 0 0 auto; font: 600 16px/1 var(--mono); letter-spacing: .08em; color: #3fb950; text-transform: uppercase; }
-  .gha-foot span { font: 500 24px/1.35 "Mona Sans"; color: #e6edf3; }
+  .gha-foot span { font: 500 22px/1.2 "Mona Sans"; color: #e6edf3; }
+  .gha-foot code { font: 500 19px/1 var(--mono); color: #7ee787; }
+  .gha :is(.gha-jh, .gha-par, .gha-arrow, .gha-n) { transition: opacity .35s; }
+  .gha.focus :is(.gha-ln, .gha-trig, .gha-res, .gha-arrow, .gha-run > .gha-n, .gha-par, .gha-jh, .gha-steps) { opacity: .35; }
+  .gha.focus :is(.gha-ln.hl, .gha-trig.hl, .gha-res.hl, .gha-run.hl :is(.gha-n, .gha-par, .gha-jh, .gha-steps), .gha-job.hl .gha-jh, .gha-steps.hl) { opacity: 1; }
+  .gha.focus .gha-ln.hl { border-left-color: #3fb950; background: #2ea04326; }
+  .gha.focus .gha-box.hl { border-color: #3fb950; background: #0f2a18e8; }
+  .gha.focus .gha-steps.hl { background: #2ea04320; }
   /* --- Continuous AI (GitHub Next): definition, lineage, eight examples, shared traits --- */
   .cai-head { position: absolute; left: 110px; top: 70px; }
   .cai-head h2 { margin: 18px 0 0; font-size: 120px; line-height: .9; white-space: nowrap; font-variation-settings: "wght" 700, "wdth" 100; }
@@ -3630,43 +3659,110 @@
     });
   }
 
-  // GitHub Actions basics
+  // GitHub Actions basics: an illustrative ci.yml beside the run it produces; → steps through trigger, workflow, jobs, steps and result
   {
     resetIndex();
-    const ghaNodes = [
-      ["01 · TRIGGER", "Pull request", "A repository event starts the run.", "Example: opened or updated"],
-      ["02 · WORKFLOW", "Workflow file", ".github/workflows/ci.yml", "YAML says when and what runs"],
-      ["03 · JOB", "verify", "Runs on ubuntu-latest.", "A runner is the machine doing the work"],
-      ["04 · STEPS", "Get code · test", "Check out the code, then run npm test.", "Commands and prebuilt actions run in order"],
-      ["05 · RESULT", "PR check + logs", "See the status on the pull request.", "Open the run for detailed logs"],
-    ].map(([n, title, detail, note]) =>
+    // [indent, key, value, stages lit by this line, margin label]; stage 5 lights the names that make up the check names
+    const GHA_YAML = [
+      ["", "name", " CI", "2 5", "02 · workflow"],
+      ["", "on", "", "1", "01 · trigger"],
+      ["  ", "pull_request", "", "1"],
+      ["", "jobs", "", "3"],
+      ["  ", "lint", "", "3 5", "03 · jobs"],
+      ["    ", "runs-on", " ubuntu-latest", "3"],
+      ["    ", "steps", "", "4", "04 · steps"],
+      ["      - ", "uses", " actions/checkout@v4", "4"],
+      ["      - ", "run", " npm ci", "4"],
+      ["      - ", "run", " npm run lint", "4"],
+      ["  ", "test", "", "3 5"],
+      ["    ", "runs-on", " ubuntu-latest", "3"],
+      ["    ", "steps", "", "4"],
+      ["      - ", "uses", " actions/checkout@v4", "4"],
+      ["      - ", "run", " npm ci", "4"],
+      ["      - ", "run", " npm test", "4"],
+    ];
+    const ghaCode = h(
+      "div",
+      { class: "gha-code", role: "img", "aria-label": "Illustrative .github/workflows/ci.yml: on pull_request, jobs lint and test run on ubuntu-latest; each checks out the code, runs npm ci, then npm run lint or npm test" },
+      h("div", { class: "gha-tab" }, h("b", {}, ".github/workflows/ci.yml"), "· YAML"),
       h(
-        "article",
-        { class: "gha-node", role: "listitem" },
-        h("span", { class: "gha-n" }, n),
-        h("h3", {}, title),
-        h(
-          "p",
-          {},
-          detail.includes(".github") || detail.includes("npm test") ? detail.split(/(\.github\/workflows\/ci\.yml|npm test)/).map(part => (part === ".github/workflows/ci.yml" || part === "npm test" ? h("code", {}, part) : part)) : detail
-        ),
-        h("p", { class: "gha-detail" }, note)
+        "div",
+        { class: "gha-lines", "aria-hidden": "true" },
+        GHA_YAML.map(([ind, k, v, s, tag], i) =>
+          h("div", { class: "gha-ln", "data-s": s }, h("i", {}, String(i + 1)), h("span", { class: "p" }, ind), h("span", { class: "k" }, k), h("span", { class: "p" }, ":"), v, tag ? h("em", {}, tag) : null)
+        )
       )
     );
+    const ghaJob = (name, last) =>
+      h(
+        "div",
+        { class: "gha-box gha-job", "data-s": "3" },
+        h("div", { class: "gha-jh" }, h("span", { class: "gha-n" }, "03 · job"), h("h3", {}, name), h("div", { class: "gha-runner" }, "runner: ubuntu-latest")),
+        h(
+          "ol",
+          { class: "gha-steps", "data-s": "4", "aria-label": `${name} steps, in order` },
+          ["checkout", "npm ci", last].map((s, i) => h("li", {}, h("span", { "aria-hidden": "true" }, String(i + 1)), s))
+        )
+      );
+    const ghaDia = h(
+      "div",
+      { class: "gha-dia", role: "group", "aria-label": "The run this workflow produces" },
+      h("div", { class: "gha-box gha-trig", "data-s": "1" }, h("span", { class: "gha-n" }, "01 · trigger"), h("b", {}, "⚡ pull_request"), h("span", {}, "opened or updated")),
+      h("div", { class: "gha-arrow", "aria-hidden": "true" }, "↓"),
+      h(
+        "div",
+        { class: "gha-box gha-run", "data-s": "2" },
+        h("span", { class: "gha-n" }, "02 · workflow run · ", h("b", {}, "CI")),
+        h("div", { class: "gha-jobs" }, ghaJob("lint", "npm run lint"), ghaJob("test", "npm test")),
+        h("div", { class: "gha-par" }, "jobs run in parallel · steps run in order")
+      ),
+      h("div", { class: "gha-arrow", "aria-hidden": "true" }, "↓"),
+      h(
+        "div",
+        { class: "gha-box gha-res", "data-s": "5" },
+        h("span", { class: "gha-n" }, "05 · result"),
+        h("span", { class: "gha-chk" }, "✓ CI / lint"),
+        h("span", { class: "gha-chk" }, "✓ CI / test"),
+        h("span", {}, "checks + logs on the PR")
+      )
+    );
+    const ghaEl = h(
+      "section",
+      { class: "slide gha" },
+      h("div", { class: "gha-head" }, h("div", { class: "kicker" }, "GITHUB ACTIONS · THE BASICS"), h("h2", {}, letters("GitHub Actions, in five steps"))),
+      h("p", { class: "gha-sub" }, "A workflow is a YAML file: when it runs, which jobs, and their steps."),
+      h("div", { class: "gha-example" }, "ILLUSTRATIVE · PULL REQUEST"),
+      ghaCode,
+      ghaDia,
+      h("div", { class: "gha-foot" }, h("b", {}, "Where gh-aw fits"), h("span", {}, "gh-aw compiles a Markdown workflow, ", h("code", {}, "triage.md"), ", into Actions YAML like this: ", h("code", {}, "triage.lock.yml"), "."))
+    );
+    const ghaParts = [...ghaEl.querySelectorAll("[data-s]")];
+    let ghaStage = 0;
+    const ghaShow = s => {
+      ghaStage = s;
+      ghaEl.classList.toggle("focus", s > 0);
+      for (const el of ghaParts) el.classList.toggle("hl", el.dataset.s.split(" ").includes(String(s)));
+    };
     slides.push({
       group: "platform",
       id: "actions-basics",
       notes:
-        "What: This illustrative pull-request example follows one run from its trigger to the resulting check; the repository and job are synthetic.\nWhy: A workflow is a YAML file that names triggers and jobs. When an event matches, GitHub starts a run; a runner executes each job's steps, and the Actions page keeps the status and logs.\nWhen: Use this model when you open a failed check or need to find where automation is defined. gh-aw compiles its Markdown workflows into Actions workflow YAML, so its agent steps run in this same system.",
-      el: h(
-        "section",
-        { class: "slide" },
-        h("div", { class: "gha-head" }, h("div", { class: "kicker" }, "GITHUB ACTIONS · THE BASICS"), h("h2", {}, letters("GitHub Actions, in five steps"))),
-        h("p", { class: "gha-sub" }, "A workflow is a YAML file that says when automation runs and what it does."),
-        h("div", { class: "gha-example" }, "ILLUSTRATIVE · PULL REQUEST"),
-        h("div", { class: "gha-flow", role: "list", "aria-label": "Five steps in an illustrative GitHub Actions run" }, ghaNodes),
-        h("div", { class: "gha-foot" }, h("b", {}, "Where gh-aw fits"), h("span", {}, "gh-aw workflows start as Markdown, then compile to the Actions workflow GitHub runs."))
-      ),
+        "What: An illustrative ci.yml beside the run it produces; the repository and jobs are synthetic. Press → to walk the five parts: the pull_request trigger, the workflow, two jobs each on its own runner, their ordered steps, and the checks named workflow / job.\nWhy: A workflow is a YAML file in .github/workflows that names triggers and jobs. When an event matches, GitHub starts a run; jobs run in parallel by default, each on a fresh runner, and its steps run top to bottom. The pull request shows one check per job, with step logs one click away.\nWhen: Use this model when you open a failed check or need to find where automation is defined. gh-aw compiles its Markdown workflows into Actions workflow YAML, so its agent jobs run in this same system.",
+      enter(dir) {
+        ghaShow(dir < 0 ? 5 : 0);
+      },
+      onNext() {
+        if (ghaStage >= 5) return false;
+        ghaShow(ghaStage + 1);
+        sfx.pop(ghaStage * 2);
+        return true;
+      },
+      onPrev() {
+        if (ghaStage <= 0) return false;
+        ghaShow(ghaStage - 1);
+        return true;
+      },
+      el: ghaEl,
     });
   }
 
