@@ -26,7 +26,7 @@ export const requireMkdtempSyncTryCatchRule = createRule({
   defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode;
-    const resolveFsSyncMethod = createFsSyncMethodResolver(sourceCode, FS_SYNC_METHODS, { allowUnboundFsIdentifier: true });
+    const resolveFsSyncMethod = createFsSyncMethodResolver(sourceCode, FS_SYNC_METHODS, { allowUnboundFsIdentifier: true, allowInlineRequire: true });
 
     return {
       CallExpression(node) {
@@ -35,6 +35,7 @@ export const requireMkdtempSyncTryCatchRule = createRule({
         if (isInsideTryBlock(sourceCode, node, { callbackBoundary: true })) return;
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
+        const prefixArg = node.arguments[0];
         const stmt = findEnclosingStatement(sourceCode, node);
         const crossesFunctionBoundary =
           stmt &&
@@ -47,21 +48,27 @@ export const requireMkdtempSyncTryCatchRule = createRule({
           messageId: "requireTryCatch",
           data: { arg: argText },
           suggest:
-            stmt && !crossesFunctionBoundary
+            stmt && !crossesFunctionBoundary && prefixArg && prefixArg.type !== "SpreadElement"
               ? [
                   {
                     messageId: "wrapInTryCatch",
                     fix(fixer) {
-                      const stmtText = sourceCode.getText(stmt);
                       const startLine = stmt.loc?.start.line;
                       const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
                       const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
+                      let prefixName = "_mkdtempPrefix";
+                      while (sourceCode.text.includes(prefixName)) prefixName += "_";
+                      const stmtText = sourceCode.getText(stmt);
+                      const argStart = prefixArg.range[0] - stmt.range[0];
+                      const argEnd = prefixArg.range[1] - stmt.range[0];
+                      const capturedStmt = `${stmtText.slice(0, argStart)}(${prefixName} = ${argText})${stmtText.slice(argEnd)}`;
                       return fixer.replaceText(
                         stmt,
-                        buildTryCatchSuggestion(stmtText, {
-                          indent,
+                        `{\n${indent}  let ${prefixName};\n${indent}  ${buildTryCatchSuggestion(capturedStmt, {
+                          indent: `${indent}  `,
                           errorPrefix: "fs.mkdtempSync failed: ",
-                        })
+                          errorPrefixExpression: `"fs.mkdtempSync failed for prefix " + (typeof ${prefixName} === "string" ? ${prefixName} : "<unavailable>") + ": "`,
+                        })}\n${indent}}`
                       );
                     },
                   },
