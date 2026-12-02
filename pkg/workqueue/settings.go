@@ -27,18 +27,39 @@ type SettingsRetry struct {
 }
 
 // PoolSettings overrides scheduling for one pool. PerAccountLimit 0 means unlimited.
+// Frequency is the schedule expression (fuzzy schedule or cron) of the pool's generated
+// agentics-maintenance dispatcher job. Dispatcher pool names start with an ASCII letter
+// or digit and contain 1..64 ASCII letters, digits, '_' or '-'.
 type PoolSettings struct {
 	Concurrency     int           `json:"concurrency"`
 	PerAccountLimit int           `json:"per_account_limit,omitempty"`
 	Retry           SettingsRetry `json:"retry"`
+	Frequency       string        `json:"frequency,omitempty"`
 }
 
+// DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
+const DefaultFrequency = "every 1h"
+
+// defaultSettings runs one worker at a time and never retries: max_attempts counts the first try.
 func defaultSettings() Settings {
 	return Settings{
-		Concurrency: 16, PendingLimit: 4096,
-		Retry: SettingsRetry{MaxAttempts: 3},
+		Concurrency: 1, PendingLimit: 4096,
+		Retry: SettingsRetry{MaxAttempts: 1},
 		Pools: map[string]PoolSettings{},
 	}
+}
+
+// ResolvedPools returns every scheduling pool, including the implicit "default" pool,
+// which inherits the global settings when aw.json does not declare it.
+func (s Settings) ResolvedPools() map[string]PoolSettings {
+	pools := maps.Clone(s.Pools)
+	if pools == nil {
+		pools = map[string]PoolSettings{}
+	}
+	if _, ok := pools["default"]; !ok {
+		pools["default"] = PoolSettings{Concurrency: s.Concurrency, Retry: s.Retry, Frequency: DefaultFrequency}
+	}
+	return pools
 }
 
 // ParseSettings resolves omitted preferences to the ordinary singleton queue defaults.

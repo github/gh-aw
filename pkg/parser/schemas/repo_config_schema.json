@@ -79,7 +79,7 @@
       "description": "Experimental. Enable nested on.gateway-dispatch triggers delivered through repository_dispatch by an approved gateway server. Disabled unless explicitly true. This setting does not deploy a server or grant dispatch authority."
     },
     "work_queue": {
-      "description": "Global scheduling and backing Issue/label overrides. AW supplies authorization and approved worker routes. Missing settings use one pool, concurrency 16, pending limit 4096 and three attempts. Pool limits take effect on the next run after recompilation.",
+      "description": "Global scheduling and backing Issue/label overrides. AW supplies authorization and approved worker routes. Missing settings use one pool, concurrency 1, pending limit 4096 and one attempt (no retries). Pool limits take effect on the next run after recompilation.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -110,7 +110,14 @@
             "properties": {
               "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
               "per_account_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
-              "retry": { "$ref": "#/definitions/workQueueRetry" }
+              "retry": { "$ref": "#/definitions/workQueueRetry" },
+              "frequency": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9:+*/, -]{1,128}$",
+                "description": "When the generated agentics-maintenance dispatcher job claims and launches this pool's Work, in on.schedule syntax: a fuzzy schedule such as \"every 10m\", \"hourly\", \"daily\", \"daily around 9:00\", or \"weekly on monday\", scattered deterministically per repository, or a 5-field cron expression. Defaults to \"every 1h\". The compiler validates schedule syntax and interval constraints."
+              }
             }
           }
         }

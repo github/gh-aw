@@ -4,7 +4,6 @@ package rawloginlib
 
 import (
 	"go/ast"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -27,7 +26,7 @@ var rawLogFuncs = map[string]bool{
 
 func run(pass *analysis.Pass) (any, error) {
 	pkgPath := pass.Pkg.Path()
-	if pass.Pkg.Name() == "main" || strings.HasSuffix(pkgPath, "/main") || strings.Contains(pkgPath, "/cmd/") {
+	if astutil.IsCommandPackage(pass) {
 		pkgLog.Printf("skipping cmd/main package %s", pkgPath)
 		return nil, nil
 	}
