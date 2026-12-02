@@ -1474,7 +1474,7 @@ jobs:
       issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.
       pull-requests: read # Read pull requests and review comments for workflow context.
     concurrency:
-      group: "gh-aw-conclusion-aw-issue-clustering-${{ github.run_id }}"
+      group: "gh-aw-conclusion-aw-issue-clustering"
       cancel-in-progress: false
       queue: max
     env:

@@ -911,7 +911,62 @@ export interface WorkflowInfoData {
   actor?: JsonValue;
   targetRepo?: JsonValue;
   awContext?: Record<string, JsonValue>;
+  /** Allowlisted identifiers from the triggering GitHub event; never the raw payload, titles, bodies, or inputs. */
+  githubEvent?: GithubEventInfo;
   episode?: EpisodeLineageData | null;
+}
+
+export interface GithubEventItem {
+  number?: number;
+  url?: string;
+}
+
+export interface GithubEventInfo {
+  /** GitHub Actions event name, such as issues or pull_request. */
+  name?: string;
+  action?: string;
+  /** Login of the webhook sender. */
+  sender?: string;
+  /** Cron expression for schedule events. */
+  schedule?: string;
+  issue?: GithubEventItem;
+  pullRequest?: GithubEventItem & { headSha?: string; headRef?: string; baseRef?: string };
+  discussion?: GithubEventItem;
+  comment?: { id?: number; url?: string };
+  review?: { id?: number; url?: string };
+  workflowRun?: { id?: number; conclusion?: string; event?: string; headSha?: string };
+  release?: { tagName?: string };
+  /** Push range start commit. */
+  before?: string;
+  /** Push range end commit. */
+  after?: string;
+  /** workflow_dispatch, workflow_call, or repository_dispatch invocation shape; values are never retained. */
+  dispatch?: {
+    /** repository_dispatch event_type. */
+    eventType?: string;
+    /** Sorted input or client_payload key names, excluding aw_context. */
+    inputs?: string[];
+    /** True when the invocation relayed an aw_context value. */
+    awContext?: boolean;
+  };
+  /** Untrusted caller-supplied claims from shape-validated aw_context; not verified identity. */
+  callerMetadata?: {
+    eventType?: string;
+    originEvent?: string;
+    repo?: string;
+    runId?: string;
+    workflowId?: string;
+    itemType?: string;
+    itemNumber?: string;
+    commentId?: string;
+    actor?: string;
+  };
+  /** Validated webhook-gateway batch; delivery payloads are never retained. */
+  webhook?: {
+    event?: string;
+    deliveryIds?: string[];
+    items?: { itemType?: string; itemNumber?: string; repo?: string; source?: string; url?: string }[];
+  };
 }
 
 /** @pattern ^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}(?![\s\S]) */
