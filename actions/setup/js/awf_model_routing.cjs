@@ -614,7 +614,7 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
  * @param {{
  *   configuredModel: string,
  *   provider: string,
- *   aliasMap?: Record<string, string[]>,
+ *   aliasMap?: Record<string, string[]> | null,
  *   selectorEnabled: boolean,
  *   isMainLaunch: boolean,
  * }} options
