@@ -27,12 +27,17 @@ describe("v0.5.3 report-result contract", () => {
     const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
       await withReportEvents(sink, 2, () => {
+        fs.appendFileSync(sink + ".events", "0000000000000 invoked\n");
         fs.appendFileSync(sink + ".events", "1234567890123 ::error::private\n");
         fs.appendFileSync(sink + ".events", "1234567890123 input_invalid reason=missing_required_flag field=private\n");
         expect(run(["--prompt-injection=false"], env).status).toBe(2);
-        expect(run([...cleanFlags, "--reasons-file", reasons], env).status).toBe(2);
+        const missing = run([...cleanFlags, "--reasons-file", reasons], env);
+        expect(missing.status).toBe(2);
+        expect(missing.stdout).toContain("--reasons-file must name a readable regular file");
         fs.writeFileSync(reasons, "private malformed JSON");
-        expect(run([...cleanFlags, "--reasons-file", reasons], env).status).toBe(2);
+        const malformed = run([...cleanFlags, "--reasons-file", reasons], env);
+        expect(malformed.status).toBe(2);
+        expect(malformed.stdout).toContain("--reasons-file must name a readable regular file");
         expect(run([...cleanFlags, "--secret-leak=true"], env).status).toBe(2);
         fs.writeFileSync(reasons, JSON.stringify(["private"]));
         expect(run([...cleanFlags, "--secret-leak=true", "--malicious-patch=true", "--reasons-file", reasons], env).status).toBe(2);
@@ -40,7 +45,10 @@ describe("v0.5.3 report-result contract", () => {
       });
       const lines = log.mock.calls.map(([line]) => line);
       expect(lines.join("")).not.toContain("private");
-      expect(lines.map(line => line.match(/^\[threat_detection_result\] attempt=2 [\d:T.Z-]+ (.+)\n$/)?.[1])).toEqual([
+      expect(lines.join("")).not.toContain("1970-01-01");
+      const parsed = lines.map(line => line.match(/^\[threat_detection_result\] attempt=2 (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) (.+)\n$/));
+      expect(parsed.every(Boolean)).toBe(true);
+      expect(parsed.map(([, , event]) => event)).toEqual([
         "invoked",
         "input_invalid reason=missing_required_flag field=secret_leak",
         "invoked",

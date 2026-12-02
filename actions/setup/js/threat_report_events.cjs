@@ -50,7 +50,7 @@ function recordReportEvent(sink, event) {
   try {
     fd = fs.openSync(sink + ".events", fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const stat = fs.fstatSync(fd);
-    if (stat.isFile() && stat.size < MAX_BYTES) fs.writeSync(fd, `${Date.now()} ${event}\n`);
+    if (stat.isFile() && stat.size < MAX_BYTES) fs.writeSync(fd, `${event}\n`);
   } catch {
     // Diagnostics are best effort and never change the report result.
   } finally {
@@ -76,9 +76,9 @@ async function withReportEvents(sink, attempt, run) {
       const buf = Buffer.alloc(MAX_BYTES);
       const size = fs.readSync(fd, buf, 0, buf.length, 0);
       let observed = false;
-      for (const match of buf.toString("utf8", 0, size).matchAll(/^(\d{13}) ([a-z_]+(?: reason=[a-z_]+ field=[a-z_]+)?)\n/gm)) {
-        if (!EVENTS.has(match[2])) continue;
-        log(`${new Date(Number(match[1])).toISOString()} ${match[2]}`);
+      for (const match of buf.toString("utf8", 0, size).matchAll(/^([a-z_]+(?: reason=[a-z_]+ field=[a-z_]+)?)\n/gm)) {
+        if (!EVENTS.has(match[1])) continue;
+        log(`${new Date().toISOString()} ${match[1]}`);
         observed = true;
       }
       if (!observed) log("no_events_observed");

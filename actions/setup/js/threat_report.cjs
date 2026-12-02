@@ -69,8 +69,8 @@ function runReport(argv, env) {
         event("reasons_file_read");
       } catch (error) {
         event("reasons_file_unreadable");
-        if (error instanceof ReportValidationError) throw error;
-        throw new ReportValidationError(error.code === "ENOENT" ? "file_missing" : "file_unreadable", "reasons_file", "--reasons-file must name a readable regular file containing one JSON array, at most 1 MiB");
+        const reason = error instanceof ReportValidationError ? error.reason : error?.code === "ENOENT" ? "file_missing" : "file_unreadable";
+        throw new ReportValidationError(reason, "reasons_file", "--reasons-file must name a readable regular file containing one JSON array, at most 1 MiB");
       }
       if (!Array.isArray(entries)) throw new ReportValidationError("expected_array", "reasons_file", "--reasons-file must contain an array of strings");
       fields.reasons = fields.reasons.concat(entries);
