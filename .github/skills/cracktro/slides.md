@@ -73,6 +73,28 @@ platform, basics, what is gh-aw, introduction, why
 - We will cover what agentic workflows are, how teams write them, and why they pay off.
 - If you're new here, the newcomers' guide starts right after this.
 
+### GitHub Actions, in five steps {#actions-basics}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A workflow is a YAML file in .github/workflows that names a trigger and jobs. Each job runs on its own runner, in parallel by default, and runs its steps in order; the pull request shows one check per job, with step logs.
+
+#### Keywords
+
+GitHub Actions, workflow, ci.yml, .github/workflows, trigger, event, on, pull_request, job, jobs, runs-on, runner, ubuntu-latest, steps, uses, run, actions/checkout, YAML, parallel jobs, pull request check, logs
+
+#### Captions
+
+- New to GitHub Actions? A workflow is a YAML file in your repository that automates work.
+- This illustrative file runs on every pull request and defines two jobs, lint and test.
+- Each job gets its own runner; jobs run in parallel, and each job's steps run in order.
+- The pull request shows one check per job, with logs for every step.
+- gh-aw compiles its Markdown workflows into this same Actions YAML.
+
 ### CI/CD meetsContinuous AI {#ci-cd-meets-continuous-ai}
 
 #### Notes
@@ -1489,6 +1511,29 @@ engines, Copilot, Claude, Codex, Gemini, models, providers
 - One Markdown workflow switches its coding agent and model provider with just two front matter lines.
 - And the safety guardrails? Do they survive the switch?
 - They stay exactly the same. Any agent, any provider, one set of guardrails.
+
+### MCP through the gateway {#mcp-through-the-gateway}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Front matter declares MCP servers under tools, mcp-servers and safe-outputs; the sandboxed agent reaches them only through the MCP gateway on the host, which exposes only allowed tools, drops items below min-integrity, adds each server's secret outside the sandbox and logs every call for audit, while writes become safe-output proposals.
+
+#### Keywords
+
+Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist, min-integrity, integrity filtering, safeoutputs, GitHub MCP server, toolsets, container, secrets, gh aw mcp inspect, gh aw audit, MCP tool usage, gateway log
+
+#### Captions
+
+- Let's talk tools. How does an agent in a workflow actually use MCP servers?
+- You declare them in front matter: the GitHub server, a containerized server with an allowed list, and safe outputs.
+- So does the agent connect to each of those servers directly?
+- No. It sees one endpoint, the MCP gateway on the host. The gateway exposes only allowed tools and filters low-integrity items.
+- And the keys for those servers, where do they live?
+- The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
 
 ### Don’t Run the Agent {#dont-run-the-agent}
 
