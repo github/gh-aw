@@ -288,6 +288,45 @@ test("moves through the bands like a cursor, up/down keeping the horizontal posi
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
 });
 
+test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
+  const ink = page.locator(".slide.active .ink g");
+  const clear = page.getByRole("button", { name: "Clear drawings", exact: true });
+  const stage = (await page.locator(".stage").boundingBox())!;
+  const at = (fx: number, fy: number) => [stage.x + stage.width * fx, stage.y + stage.height * fy] as const;
+  const drag = async (from: readonly [number, number], to: readonly [number, number]) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 4 });
+    await page.mouse.up();
+  };
+  await expect(clear).toBeHidden();
+  await page.getByRole("button", { name: "Draw arrows", exact: true }).click();
+  await drag(at(0.3, 0.3), at(0.6, 0.6));
+  await expect(ink).toHaveCount(1);
+  // the arrow's head sits where the drag started (ZoomIt): its path starts at the tail and ends at the press point
+  const [tx, ty, hx, hy] = ((await ink.first().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
+  for (const [got, want] of [[tx, 1152], [ty, 648], [hx, 576], [hy, 324]]) expect(Math.abs(got - want)).toBeLessThan(4);
+  await expect(ink.first().locator("path").last()).toHaveAttribute("stroke", "#ffe135");
+  await expect(clear).toBeVisible();
+  // leaving draw mode, a Ctrl+drag draws a box on any slide
+  await page.keyboard.press("Control+2");
+  await page.keyboard.down("Control");
+  await drag(at(0.1, 0.1), at(0.25, 0.2));
+  await page.keyboard.up("Control");
+  await expect(ink).toHaveCount(2);
+  await expect(ink.last().locator("path").last()).toHaveAttribute("d", /Z$/);
+  // drawings belong to their slide and survive navigation
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(ink).toHaveCount(0);
+  await expect(clear).toBeHidden();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(ink).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(ink).toHaveCount(0);
+  await expect(clear).toBeHidden();
+});
+
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   const count = page.locator(CURRENT);
   await page.goto("/gh-aw/cracktro/#3");
@@ -1878,6 +1917,44 @@ test.describe("reusable runtime", () => {
     await expect(lobby).toBeHidden();
     await expect(page.locator("body")).not.toHaveClass(/\b(kiosk|lobby)\b/);
     await expect(page.locator(".dots")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("shares iframe code for one embedded slide that plays its steps on its own and never navigates", async ({ page }) => {
+    await page.clock.install();
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?sound#hello");
+    expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(false);
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await expect(dialog.locator("textarea[readonly]")).toBeHidden();
+    await dialog.getByRole("radio", { name: "Embed" }).check();
+    await expect(dialog.getByRole("heading", { name: "Embed a slide" })).toBeVisible();
+    await expect(dialog.locator("input[readonly]")).toBeHidden();
+    await expect(dialog.getByRole("button", { name: "Preview" })).toBeVisible();
+    const code = await dialog.locator("textarea[readonly]").inputValue();
+    expect(code).toMatch(/^<iframe src="[^"]+\/tiny\.html\?slide=hello&amp;embed=1" title="Hello · Tiny deck" [^>]*sandbox="allow-scripts allow-same-origin"><\/iframe>$/);
+    const src = code.match(/src="([^"]+)"/)![1].replace(/&amp;/g, "&");
+
+    await page.goto("about:blank");
+    await page.goto(src);
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page).toHaveURL(/#hello&embed=1$/);
+    await expect(page.locator("body")).toHaveClass(/\bembed\b/);
+    expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(true);
+    for (const chrome of [".dots", ".arrows", ".shb", ".ksb", ".progress"]) await expect(page.locator(chrome)).toBeHidden();
+    await expect(page.locator(".stage")).toHaveJSProperty("inert", true);
+    // no key, hash change or dialog moves it: it is an illustration, not a deck
+    for (const key of ["Meta+ArrowRight", "Alt+ArrowRight", "ArrowRight", "End", "g", "s", "k", "/"]) await page.keyboard.press(key);
+    await page.evaluate(() => (location.hash = "#beta"));
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page.locator("dialog[open], .lby")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1"]);
+    // it runs the slide's step, holds, then replays the slide from its entrance
+    await page.clock.runFor(KIOSK_MS / 4);
+    expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1", "step"]);
+    await page.clock.runFor(KIOSK_MS + 100);
+    expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1", "step", "enter:1"]);
+    await expect(heading(page)).toHaveText("Hello");
     expect(errors).toEqual([]);
   });
 

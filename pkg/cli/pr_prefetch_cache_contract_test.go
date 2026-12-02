@@ -295,6 +295,12 @@ func TestMattPocockSkillsReviewerCompletionContract(t *testing.T) {
 	prefix, _, found := strings.Cut(string(content), "<!-- instruction-prefix-end -->")
 	require.True(t, found, "Completion rules must be in the self-contained instruction prefix")
 	require.LessOrEqual(t, len(prefix)+len("<!-- instruction-prefix-end -->"), 7500)
+	guardrail := "Use pre-fetched PR data exclusively; do not call GitHub PR-data tools, including any GitHub MCP tools for PR data, `gh pr diff`, `gh pr view`, or `get_review_comments`."
+	assert.Contains(t, prefix, guardrail)
+	assert.Equal(t, 1, strings.Count(string(content), guardrail))
+	for _, path := range []string{"/tmp/gh-aw/agent/pr-meta.json", "/tmp/gh-aw/agent/pr-diff.patch", "/tmp/gh-aw/agent/pr-review-comments.json"} {
+		assert.Contains(t, string(content), path)
+	}
 	assert.Contains(t, prefix, "A completed review is successful with `APPROVE`, `COMMENT`, or `REQUEST_CHANGES`.")
 	assert.Contains(t, prefix, "Author changes requested by the review are follow-up work, not an incomplete review.")
 	assert.Contains(t, prefix, "After queuing the required inline comments and exactly one overall review, finish normally; no extra terminal signal is needed.")
