@@ -277,7 +277,11 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			names = append(names, NetworkAllowedInputName)
 		}
 		sort.Strings(names)
-		namesJSON, _ := json.Marshal(names)
+		namesJSON, err := json.Marshal(names)
+		if err != nil {
+			compilerYamlStepLifecycleLog.Printf("Failed to marshal workflow input names: %v", err)
+			namesJSON = []byte("[]")
+		}
 		writeFormattedYAML(yaml, "          GH_AW_INFO_CALL_INPUT_NAMES: %q\n", string(namesJSON))
 	}
 	// Include lockdown validation env vars when lockdown is explicitly enabled.

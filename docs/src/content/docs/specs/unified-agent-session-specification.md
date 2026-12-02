@@ -620,7 +620,8 @@ preserve encounter order and retain only these event kinds and `data` keys:
 | `grader.result` | `id`, `status`, `value`, `score`, `unit`, `passed`, `direction`, `threshold`, `enabled`, `min`, `max`, `version` |
 
 `workflow.info` MAY additionally retain `data.executionEnvironment`, restricted
-to string `os`, `architecture`, `imageOS`, and `imageVersion` fields.
+to string `os`, `architecture`, `imageOS`, and `imageVersion` fields, and
+`data.githubEvent`, restricted to validated `name` and `action` strings.
 `session.result`, `usage.report` and `firewall.token_usage` MAY additionally retain `data.usage`, but only
 its scalar `totalTokens`, `inputTokens`, `outputTokens`, `reasoningOutputTokens`,
 `cacheReadInputTokens`, `cacheCreationInputTokens`, and `inputTokensIncludeCache`
