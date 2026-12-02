@@ -8,7 +8,7 @@ sidebar:
 
 # SSDF Mapping Specification
 
-**Version**: 1.0.0  
+**Version**: 1.1.0  
 **Status**: Working Draft  
 **Publication Date**: 2026-12-01  
 **Editor**: GitHub Agentic Workflows Team  
@@ -94,7 +94,7 @@ This specification defines two conformance classes:
 
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [RFC 2119](https://www.ietf.org/rfc/rfc2119.txt).
 
-Mapping tables and examples are informative unless a section states otherwise. Sections 4, 9 and 10 are normative.
+Mapping tables and examples are informative unless a section states otherwise. Sections 4, 9 and 10 and Appendix B are normative.
 
 ### 2.3 Compliance Levels
 
@@ -151,6 +151,16 @@ A Conforming Mapping MUST contain exactly one entry for each of the 42 SSDF v1.1
 ### 4.4 Maintenance
 
 When a gh-aw feature named in a mapping entry is renamed, removed, or changes default, the mapping MUST be updated in the same release that changes the feature. A change that lowers any entry's coverage class is a major-version change to this specification.
+
+### 4.5 Gap Register
+
+A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-register)). A *gap* is a part of an SSDF task's outcome that no gh-aw feature enforces, supports, or evidences.
+
+1. Each gap MUST have a stable identifier `G-NNN` that is never reused, the affected SSDF task identifiers, a description, a status, and the version in which the status last changed.
+2. Status MUST be one of `Open` (no gh-aw feature addresses it), `Partial` (a feature addresses part of it), `Out of scope` (deliberately left to the organization or the GitHub platform), or `Closed` (a feature now addresses it).
+3. Every task classed `Organizational` MUST be referenced by at least one gap.
+4. A gap MUST NOT be deleted. When a feature closes a gap, its status MUST become `Closed`, the closing feature MUST be named, and the affected mapping entries MUST be updated in the same change.
+5. Adding, closing, or reclassifying a gap is a minor-version change; editorial changes to a gap description are patch changes.
 
 ---
 
@@ -306,7 +316,7 @@ A Level 3 deployment MUST satisfy Level 2 and:
 
 ### 9.4 Claims
 
-An organization claiming alignment MUST state the level, the repositories in scope, and every entry in Sections 5–8 classed `Organizational` together with how it is satisfied. A claim MUST NOT describe an `Evidence` or `Supported` entry as enforced by gh-aw.
+An organization claiming alignment MUST state the level, the repositories in scope, every entry in Sections 5–8 classed `Organizational` together with how it is satisfied, and how it addresses each gap in Appendix B with status `Open` or `Partial`. A claim MUST NOT describe an `Evidence` or `Supported` entry as enforced by gh-aw.
 
 ---
 
@@ -320,6 +330,9 @@ An organization claiming alignment MUST state the level, the repositories in sco
 - **T-SSDF-004**: Every non-`Enforced` entry has a residual responsibility statement.
 - **T-SSDF-005**: Every linked gh-aw documentation page resolves during the documentation build.
 - **T-SSDF-006**: For each `Enforced` entry, disabling the named control produces a compile error, compile warning, runtime failure, or blocked write.
+- **T-SSDF-007**: Every gap in Appendix B has a unique `G-NNN` identifier, at least one valid SSDF task, a status from Section 4.5, and a version. Every `Closed` gap names its closing feature.
+- **T-SSDF-008**: Every `Organizational` task appears in at least one gap. Expected: PO.2.2, PO.2.3, PS.3.1, PW.8.1 are referenced.
+- **T-SSDF-009**: No gap identifier present in a previous version is missing from the current version.
 
 ### 10.2 Deployment Tests
 
@@ -341,6 +354,7 @@ An organization claiming alignment MUST state the level, the repositories in sco
 | Valid classes and residuals | T-SSDF-003, T-SSDF-004 | Mapping | Required |
 | Resolvable references | T-SSDF-005 | Mapping | Required |
 | Enforced controls are enforceable | T-SSDF-006 | Mapping | Required |
+| Gap register is complete and append-only | T-SSDF-007 – T-SSDF-009 | Mapping | Required |
 | Strict compilation and committed lock files | T-SSDF-101 – T-SSDF-104 | 1 | Required |
 | Repository-wide strict mode and scanners | T-SSDF-201, T-SSDF-202 | 2 | Required |
 | Human review of agentic pull requests | T-SSDF-203 | 2 | Required |
@@ -376,7 +390,26 @@ An organization claiming alignment MUST state the level, the repositories in sco
 
 Total: 19 practices, 42 tasks.
 
-### Appendix B: Coverage Summary (Informative)
+### Appendix B: Gap Register
+
+This appendix is normative. It is maintained according to [Section 4.5](#45-gap-register).
+
+| ID | SSDF tasks | Gap | Status | Since |
+|---|---|---|---|---|
+| G-001 | PS.2.1, PS.3.2 | gh-aw does not generate signed provenance or artifact attestations for compiled lock files or for agentic changes. Integrity relies on SHA pinning, checksums, and repository history. | Open | 1.1.0 |
+| G-002 | PS.3.2, PW.4.1 | gh-aw does not produce an SBOM of a workflow's agent toolchain (engine CLI, model, MCP servers, AWF and gateway images, APM packages). | Open | 1.1.0 |
+| G-003 | PW.8.2 | Safe outputs do not require tests to pass before creating or pushing a change; merge gating depends on CI and rulesets configured outside gh-aw. | Partial | 1.1.0 |
+| G-004 | PW.7.2 | Threat detection is model-based and not deterministic; gh-aw does not enforce independent human review except for protected-file changes (`request_review`). Required review of all agentic pull requests depends on rulesets. | Partial | 1.1.0 |
+| G-005 | PO.3.1, PO.1.1 | No organization-wide allowlist of approved engines, models, or MCP servers is enforced at compile time or runtime. Defaults via `gh aw env` set values but do not prohibit overrides; runtime policy variables cover only pull request creation. | Partial | 1.1.0 |
+| G-006 | PO.3.3, PO.4.2 | Run evidence is stored as Actions artifacts subject to configurable retention (`artifact_retention_days`) without tamper-evident or long-term storage. OpenTelemetry export moves evidence to an organization-operated backend. | Partial | 1.1.0 |
+| G-007 | PO.1.3 | No machine-readable format communicates security requirements to third parties beyond shared workflow imports. | Open | 1.1.0 |
+| G-008 | PO.5.2 | gh-aw does not verify the hardening of self-hosted runner hosts or developer endpoints. | Out of scope | 1.1.0 |
+| G-009 | PO.2.2, PO.2.3 | Security training and management commitment are not represented in gh-aw. | Out of scope | 1.1.0 |
+| G-010 | PS.3.1 | gh-aw does not archive released software; only workflow sources and lock files are versioned. | Out of scope | 1.1.0 |
+| G-011 | PW.8.1 | Deciding whether executable testing is needed is a policy decision with no gh-aw control. | Out of scope | 1.1.0 |
+| G-012 | RV.1.3 | gh-aw can draft security advisories but does not publish or operate a vulnerability disclosure policy. | Partial | 1.1.0 |
+
+### Appendix C: Coverage Summary (Informative)
 
 | Class | Count | Tasks |
 |---|---|---|
@@ -385,7 +418,7 @@ Total: 19 practices, 42 tasks.
 | Evidence | 5 | PO.3.3, PO.4.2, PS.3.2, PW.1.2, RV.3.2 |
 | Organizational | 4 | PO.2.2, PO.2.3, PS.3.1, PW.8.1 |
 
-### Appendix C: Example Level 2 Workflow (Informative)
+### Appendix D: Example Level 2 Workflow (Informative)
 
 ```aw
 ---
@@ -419,7 +452,7 @@ defects. Report each finding as a review comment with a remediation.
 gh aw compile --actionlint --zizmor --poutine
 ```
 
-### Appendix D: Security Considerations
+### Appendix E: Security Considerations
 
 - An agentic workflow that performs an SSDF task (for example, code review) is itself part of the SDLC toolchain and is in scope of PO.3 and PO.5.
 - `Supported` and `Evidence` entries depend on correct organizational configuration; misconfiguration can produce evidence without the intended control.
@@ -449,6 +482,12 @@ gh aw compile --actionlint --zizmor --poutine
 ---
 
 ## Change Log
+
+### Version 1.1.0 (Working Draft)
+
+- **Added**: Gap register (Section 4.5, Appendix B) with gaps G-001 – G-012.
+- **Added**: Gap register tests T-SSDF-007 – T-SSDF-009.
+- **Changed**: Renumbered appendices C–E.
 
 ### Version 1.0.0 (Working Draft)
 
