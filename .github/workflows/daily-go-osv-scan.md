@@ -58,7 +58,7 @@ safe-outputs:
     allowed-files:
       - go.mod
       - go.sum
-      - docs/go-dependency-advisories.md
+      - specs/go-dependency-advisories.md
     max-patch-files: 3
   noop:
     report-as-issue: false
@@ -137,7 +137,7 @@ fork is vulnerability-free.
    report-only PR. If restoration fails, call `report_incomplete` and stop.
    Skip this step if there are no eligible fixes.
 4. For findings without a verified eligible fix, create or update
-   `docs/go-dependency-advisories.md` with the module and
+   `specs/go-dependency-advisories.md` with the module and
    effective version, OSV IDs and links, reachability evidence or uncertainty,
    available fixes, and the precise blocker. Keep the report stable when the
    findings and status have not changed; remove resolved entries when preparing
