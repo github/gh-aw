@@ -1120,8 +1120,14 @@ safe-outputs:
 
   it("shows a full Copilot model identifier in no-op comments without AI Credits", async () => {
     process.env.GH_AW_ENGINE_ID = "copilot";
-    process.env.GH_AW_ENGINE_MODEL = "gemini-3.8-flash-lite";
+    process.env.GH_AW_ENGINE_MODEL = "auto";
+    process.env.GH_AW_TMP_DIR = tempDir;
     process.env.GH_AW_AGENT_CONCLUSION = "success";
+    delete process.env.GH_AW_AIC;
+    delete process.env.GH_AW_AGENT_AIC;
+    const tokenUsagePath = path.join(tempDir, "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl");
+    fs.mkdirSync(path.dirname(tokenUsagePath), { recursive: true });
+    fs.writeFileSync(tokenUsagePath, JSON.stringify({ _schema: "token-usage/v0.29.6", model: "gemini-3.8-flash-lite", status: 200 }));
     const outputFile = path.join(tempDir, "agent_output.json");
     fs.writeFileSync(outputFile, JSON.stringify({ items: [{ type: "noop", message: "No action needed" }] }));
     process.env.GH_AW_AGENT_OUTPUT = outputFile;
@@ -1134,7 +1140,7 @@ safe-outputs:
     await main();
 
     const commentCall = mockGithub.rest.issues.createComment.mock.calls[0][0];
-    expect(commentCall.body).toContain("copilot · gemini-3.8-flash-lite");
+    expect(commentCall.body).toContain("copilot · auto (gemini-3.8-flash-lite)");
     expect(commentCall.body).not.toContain(" AIC");
   });
 

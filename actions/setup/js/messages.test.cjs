@@ -236,6 +236,26 @@ describe("messages.cjs", () => {
       expect(result).not.toContain(" AIC");
     });
 
+    it("shows auto-model token usage without AI Credits in the default footer", async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-auto-model-footer-"));
+      try {
+        process.env.GH_AW_ENGINE_ID = "copilot";
+        process.env.GH_AW_ENGINE_MODEL = "auto";
+        process.env.GH_AW_TMP_DIR = root;
+        const tokenUsagePath = path.join(root, "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl");
+        fs.mkdirSync(path.dirname(tokenUsagePath), { recursive: true });
+        fs.writeFileSync(tokenUsagePath, JSON.stringify({ _schema: "token-usage/v0.29.6", model: "claude-sonnet-5.5", status: 200 }));
+        const { getFooterMessage } = await import("./messages.cjs");
+
+        const result = getFooterMessage({ workflowName: "Test Workflow", runUrl: "https://github.com/test/test/actions/runs/123" });
+
+        expect(result).toContain(" · copilot · auto (claude-sonnet-5.5)");
+        expect(result).not.toContain(" AIC");
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it("keeps the short model value available to custom footer templates", async () => {
       process.env.GH_AW_ENGINE_ID = "copilot";
       process.env.GH_AW_ENGINE_MODEL = "gemini-3.8-flash-lite";
