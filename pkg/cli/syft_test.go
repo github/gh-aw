@@ -179,10 +179,338 @@ jobs:
 		t.Fatalf("Failed to write test lock file: %v", err)
 	}
 
-	err := runSyftOnLockFiles([]string{lockFile}, false, false)
-	if err != nil {
-		t.Errorf("Expected no error for lock files without images, got: %v", err)
+	for _, strict := range []bool{false, true} {
+		require.NoError(t, runSyftOnLockFiles([]string{lockFile}, false, strict))
 	}
+}
+
+func TestSyftNoImageSourceIssues(t *testing.T) {
+	dir := t.TempDir()
+	missingManifest := filepath.Join(dir, "no-manifest.lock.yml")
+	invalidManifest := filepath.Join(dir, "invalid.lock.yml")
+	unreadable := filepath.Join(dir, "absent.lock.yml")
+	require.NoError(t, os.WriteFile(missingManifest, []byte("jobs: {}\n"), 0o600))
+	require.NoError(t, os.WriteFile(invalidManifest, []byte("# gh-aw-manifest: {invalid json}\n"), 0o600))
+	_, issues := collectContainerImagesFromLockFilesWithIssues([]string{missingManifest, invalidManifest, unreadable})
+	require.Len(t, issues, 3)
+	require.Equal(t, "manifest_missing", issues[0].Code)
+	require.Equal(t, "manifest_invalid", issues[1].Code)
+	require.Equal(t, "lock_file_unreadable", issues[2].Code)
+	for _, strict := range []bool{false, true} {
+		t.Run(fmt.Sprintf("strict-%t", strict), func(t *testing.T) {
+			var reports []error
+			ctx := context.WithValue(context.Background(), compileScannerReporterKey{}, func(_ string, err error) { reports = append(reports, err) })
+			err := runSyftOnLockFilesWithOutputDirContext(ctx, []string{missingManifest}, "", false, strict)
+			require.NoError(t, err)
+			require.Len(t, reports, 1)
+			require.NoError(t, reports[0])
+
+			reports = nil
+			err = runSyftOnLockFilesWithOutputDirContext(ctx, []string{missingManifest, invalidManifest, unreadable}, "", false, strict)
+			if strict {
+				require.ErrorContains(t, err, "2 lock file(s)")
+			} else {
+				require.NoError(t, err)
+			}
+			require.Len(t, reports, 1)
+			require.ErrorContains(t, reports[0], "2 lock file(s)")
+		})
+	}
+}
+
+func TestSyftImageVersionFallback(t *testing.T) {
+	require.Equal(t, "1.57.2", syftImageVersion(SyftImage))
+	require.Equal(t, "1.2.3", syftImageVersion("registry.example:5000/syft:v1.2.3@sha256:"+strings.Repeat("a", 64)))
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv(localScannerTrustEnv, "false")
+	require.Equal(t, "1.57.2", syftScannerVersion(context.Background()))
+}
+
+func TestSyftContextReportsCoverageAndEvidence(t *testing.T) {
+	tests := []struct {
+		name, manifest, status string
+		strict                 bool
+		wantErr, wantRawErr    bool
+	}{
+		{"complete", "# gh-aw-manifest: {\"version\":1,\"containers\":[]}\n", "complete", false, false, false},
+		{"incomplete non-strict", "jobs: {}\n", "incomplete", false, false, true},
+		{"incomplete strict", "jobs: {}\n", "incomplete", true, true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			lockFile := filepath.Join(dir, "workflow.lock.yml")
+			require.NoError(t, os.WriteFile(lockFile, []byte(tt.manifest), 0o600))
+			var reports []error
+			var evidence []SyftEvidence
+			ctx := context.WithValue(context.Background(), compileScannerReporterKey{}, func(tool string, err error) {
+				require.Equal(t, "syft", tool)
+				reports = append(reports, err)
+			})
+			ctx = context.WithValue(ctx, syftEvidenceReporterKey{}, func(result SyftEvidence) {
+				evidence = append(evidence, result)
+			})
+			err := runSyftOnLockFilesWithOutputDirContext(ctx, []string{lockFile}, filepath.Join(dir, "sboms"), false, tt.strict)
+			require.Equal(t, tt.wantErr, err != nil)
+			require.Len(t, reports, 1)
+			require.Equal(t, tt.wantRawErr, reports[0] != nil)
+			require.Len(t, evidence, 1)
+			require.Equal(t, tt.status, evidence[0].ScanStatus)
+			require.FileExists(t, evidence[0].IndexPath)
+			data, err := os.ReadFile(evidence[0].IndexPath)
+			require.NoError(t, err)
+			var index syftIndex
+			require.NoError(t, json.Unmarshal(data, &index))
+			require.Equal(t, evidence[0].ScanStatus, index.ScanStatus)
+		})
+	}
+}
+
+func TestSyftContextWritesEmptyIndex(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	var evidence SyftEvidence
+	var reports []error
+	ctx := context.WithValue(context.Background(), syftEvidenceReporterKey{}, func(result SyftEvidence) { evidence = result })
+	ctx = context.WithValue(ctx, compileScannerReporterKey{}, func(_ string, err error) { reports = append(reports, err) })
+	require.NoError(t, runSyftOnLockFilesWithOutputDirContext(ctx, nil, filepath.Join(dir, "sboms"), false, false))
+	require.Len(t, reports, 1)
+	require.ErrorContains(t, reports[0], "no lock files")
+	require.Equal(t, "incomplete", evidence.ScanStatus)
+	data, err := os.ReadFile(evidence.IndexPath)
+	require.NoError(t, err)
+	var index syftIndex
+	require.NoError(t, json.Unmarshal(data, &index))
+	require.Equal(t, "incomplete", index.ScanStatus)
+	require.Empty(t, index.SourceFiles)
+	require.Empty(t, index.Subjects)
+	require.ErrorContains(t, runSyftOnLockFilesWithOutputDirContext(context.Background(), nil, filepath.Join(dir, "strict"), false, true), "no lock files")
+}
+
+func TestSyftContextReportsPersistenceErrorAndCancellation(t *testing.T) {
+	dir := t.TempDir()
+	lockFile := filepath.Join(dir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("jobs: {}\n"), 0o600))
+	outputFile := filepath.Join(dir, "file")
+	require.NoError(t, os.WriteFile(outputFile, []byte("not a directory"), 0o600))
+	var reports []error
+	var evidence []SyftEvidence
+	ctx := context.WithValue(context.Background(), compileScannerReporterKey{}, func(_ string, err error) {
+		reports = append(reports, err)
+	})
+	ctx = context.WithValue(ctx, syftEvidenceReporterKey{}, func(result SyftEvidence) {
+		evidence = append(evidence, result)
+	})
+	err := runSyftOnLockFilesWithOutputDirContext(ctx, []string{lockFile}, outputFile, false, false)
+	require.Error(t, err)
+	var persistenceErr *syftPersistenceError
+	require.ErrorAs(t, err, &persistenceErr)
+	var fatalErr *fatalFindingError
+	require.ErrorAs(t, err, &fatalErr)
+	require.Len(t, reports, 1)
+	require.Equal(t, err, reports[0])
+	require.Empty(t, evidence)
+
+	reports = nil
+	ctx, cancel := context.WithCancel(ctx)
+	cancel()
+	err = runSyftOnLockFilesWithOutputDirContext(ctx, []string{lockFile}, filepath.Join(dir, "sboms"), false, false)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Len(t, reports, 1)
+	require.ErrorIs(t, reports[0], context.Canceled)
+	require.Empty(t, evidence)
+}
+
+func TestSyftContextReportsPerImagePersistenceFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("colons are not valid in Windows directory names")
+	}
+	dir := t.TempDir()
+	prependFakeDockerToPath(t, `{"artifacts":[]}`)
+	lockFile := filepath.Join(dir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	var rawErr error
+	var indexPath, status string
+	ctx := context.WithValue(context.Background(), compileScannerReporterKey{}, func(_ string, err error) { rawErr = err })
+	ctx = context.WithValue(ctx, syftEvidenceReporterKey{}, func(result SyftEvidence) { indexPath, status = result.IndexPath, result.ScanStatus })
+	err := runSyftOnLockFilesWithOutputDirContext(ctx, []string{lockFile}, filepath.Join(dir, "bad:mount"), false, false)
+	var persistenceErr *syftPersistenceError
+	require.ErrorAs(t, err, &persistenceErr)
+	require.ErrorAs(t, rawErr, &persistenceErr)
+	var fatalErr *fatalFindingError
+	require.ErrorAs(t, err, &fatalErr)
+	require.ErrorAs(t, rawErr, &fatalErr)
+	require.ErrorContains(t, rawErr, "1 image scan failure")
+	require.Equal(t, "incomplete", status)
+	require.FileExists(t, indexPath)
+}
+
+func TestSyftStandardOutputReadFailure(t *testing.T) {
+	dir := t.TempDir()
+	spdx := filepath.Join(dir, "spdx.json")
+	_, _, err := validateStandardSBOM(spdx, dir)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, errSyftOutput)
+	require.NoError(t, os.WriteFile(spdx, []byte(`{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","packages":[]}`), 0o600))
+	_, _, err = validateStandardSBOM(spdx, dir)
+	require.ErrorIs(t, err, errSyftOutput)
+	require.Equal(t, "output_error", syftFailureCode(err))
+}
+
+func TestSyftContextReportsNonStrictScanFailure(t *testing.T) {
+	dir := t.TempDir()
+	prependFakeDockerToPath(t, `not JSON`)
+	lockFile := filepath.Join(dir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	var rawErr error
+	var evidence SyftEvidence
+	ctx := context.WithValue(context.Background(), compileScannerReporterKey{}, func(_ string, err error) { rawErr = err })
+	ctx = context.WithValue(ctx, syftEvidenceReporterKey{}, func(result SyftEvidence) { evidence = result })
+	require.NoError(t, runSyftOnLockFilesWithOutputDirContext(ctx, []string{lockFile}, filepath.Join(dir, "sboms"), false, false))
+	require.ErrorContains(t, rawErr, "1 image scan failure")
+	require.Equal(t, "incomplete", evidence.ScanStatus)
+	require.FileExists(t, evidence.IndexPath)
+}
+
+func TestSyftContextReportsDefaultNonStrictScanFailure(t *testing.T) {
+	dir := t.TempDir()
+	prependFakeDockerToPath(t, `not JSON`)
+	lockFile := filepath.Join(dir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	var rawErr error
+	ctx := context.WithValue(context.Background(), compileScannerReporterKey{}, func(_ string, err error) { rawErr = err })
+	require.NoError(t, runSyftOnLockFilesWithOutputDirContext(ctx, []string{lockFile}, "", false, false))
+	require.ErrorContains(t, rawErr, "1 image scan failure")
+}
+
+func TestSyftJSONFailureClassification(t *testing.T) {
+	tests := []struct {
+		name, output, code string
+	}{
+		{"empty", "", "invalid_syft_json"},
+		{"malformed", `{"artifacts":[`, "invalid_syft_json"},
+		{"missing", `{}`, "invalid_syft_json"},
+		{"null", `{"artifacts":null}`, "invalid_syft_json"},
+		{"wrong type", `{"artifacts":{}}`, "invalid_syft_json"},
+		{"empty array", `{"artifacts":[]}`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prependFakeDockerToPath(t, tt.output)
+			_, err := runSyftOnImage(context.Background(), "alpine:latest", t.TempDir(), false)
+			if tt.code == "" {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+				require.Equal(t, tt.code, syftFailureCode(err))
+			}
+		})
+	}
+	require.Equal(t, "scanner_failed", syftFailureCode(fmt.Errorf("scanner says failed to write and empty JSON")))
+}
+
+func TestSyftDigestEvidence(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	resolved := "sha256:" + strings.Repeat("b", 64)
+	tests := []struct {
+		name, imageRef, output, expected string
+	}{
+		{"embedded pin", "alpine:latest@" + digest, `{"artifacts":[]}`, digest},
+		{"resolved manifest", "alpine:latest", fmt.Sprintf(`{"artifacts":[],"source":{"metadata":{"manifestDigest":%q}}}`, resolved), resolved},
+		{"resolved repo digest", "alpine:latest", fmt.Sprintf(`{"artifacts":[],"source":{"metadata":{"repoDigests":[%q]}}}`, "alpine@"+resolved), resolved},
+		{"pin wins", "alpine:latest@" + digest, fmt.Sprintf(`{"artifacts":[],"source":{"metadata":{"manifestDigest":%q}}}`, resolved), digest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prependFakeDockerToPath(t, tt.output)
+			result, err := runSyftOnImage(context.Background(), tt.imageRef, t.TempDir(), false)
+			require.NoError(t, err)
+			require.Equal(t, tt.expected, result.Digest)
+		})
+	}
+}
+
+func TestSyftFailureRetainsEmbeddedPin(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("c", 64)
+	image := "alpine:latest@" + digest
+	for name, container := range map[string]string{
+		"image":        fmt.Sprintf(`{"image":%q}`, image),
+		"pinned_image": fmt.Sprintf(`{"image":"alpine:latest","pinned_image":%q}`, image),
+	} {
+		t.Run(name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			prependFakeDockerToPath(t, `not JSON`)
+			lockFile := filepath.Join(tempDir, "workflow.lock.yml")
+			require.NoError(t, os.WriteFile(lockFile, []byte(fmt.Sprintf("# gh-aw-manifest: {\"version\":1,\"containers\":[%s]}\n", container)), 0o600))
+			outputDir := filepath.Join(tempDir, "sboms")
+			require.Error(t, runSyftOnLockFilesWithOutputDir([]string{lockFile}, outputDir, false, true))
+			dirs, err := filepath.Glob(filepath.Join(outputDir, "gh-aw-syft-sboms-*"))
+			require.NoError(t, err)
+			require.Len(t, dirs, 1)
+			var index syftIndex
+			data, err := os.ReadFile(filepath.Join(dirs[0], "index.json"))
+			require.NoError(t, err)
+			require.NoError(t, json.Unmarshal(data, &index))
+			require.Len(t, index.Subjects, 1)
+			require.Equal(t, digest, index.Subjects[0].Digest)
+			require.Equal(t, "invalid_syft_json", index.Subjects[0].ErrorCode)
+		})
+	}
+}
+
+func TestSyftIndexRetainsResolvedDigest(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("d", 64)
+	prependFakeDockerToPath(t, fmt.Sprintf(`{"artifacts":[],"source":{"metadata":{"manifestDigest":%q}}}`, digest))
+	t.Setenv("GH_AW_TEST_SCANNER_DOCKER_SPDX_OUTPUT", `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","packages":[]}`)
+	t.Setenv("GH_AW_TEST_SCANNER_DOCKER_CYCLONEDX_OUTPUT", `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}`)
+	dir := t.TempDir()
+	lockFile := filepath.Join(dir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	outputDir := filepath.Join(dir, "sboms")
+	require.NoError(t, runSyftOnLockFilesWithOutputDir([]string{lockFile}, outputDir, false, true))
+	dirs, err := filepath.Glob(filepath.Join(outputDir, "gh-aw-syft-sboms-*"))
+	require.NoError(t, err)
+	require.Len(t, dirs, 1)
+	data, err := os.ReadFile(filepath.Join(dirs[0], "index.json"))
+	require.NoError(t, err)
+	var index syftIndex
+	require.NoError(t, json.Unmarshal(data, &index))
+	require.Len(t, index.Subjects, 1)
+	require.Equal(t, digest, index.Subjects[0].Digest)
+}
+
+func TestSyftDockerStandardOutputs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX output ownership and permissions")
+	}
+	prependFakeDockerToPath(t, `{"artifacts":[]}`)
+	t.Setenv("GH_AW_TEST_SCANNER_DOCKER_LINK_OUTPUTS", "true")
+	t.Setenv("GH_AW_TEST_SCANNER_DOCKER_SPDX_OUTPUT", `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","packages":[]}`)
+	t.Setenv("GH_AW_TEST_SCANNER_DOCKER_CYCLONEDX_OUTPUT", `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}`)
+	result, err := runSyftOnImageWithFormats(context.Background(), "alpine:latest", t.TempDir(), false, true)
+	require.NoError(t, err)
+	for _, path := range []string{result.SPDXPath, result.CycloneDXPath} {
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		require.Equal(t, constants.FilePermSensitive, info.Mode().Perm())
+		original, err := os.Stat(path + ".old")
+		require.NoError(t, err)
+		require.False(t, os.SameFile(info, original))
+	}
+}
+
+func TestSyftDockerRejectsInvalidVolume(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("colons are not valid in Windows directory names")
+	}
+	prependFakeDockerToPath(t, `{"artifacts":[]}`)
+	dir := filepath.Join(t.TempDir(), "bad:mount")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	_, err := runSyftOnImageWithFormats(context.Background(), "alpine:latest", dir, false, true)
+	require.Error(t, err)
+	require.Equal(t, "output_error", syftFailureCode(err))
+	require.NoFileExists(t, os.Getenv("SCANNER_ARGS_FILE"))
 }
 
 func TestRunSyftOnLockFiles_WritesStandardSBOMsAndIndex(t *testing.T) {

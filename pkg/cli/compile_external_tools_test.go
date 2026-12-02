@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -43,6 +45,60 @@ func TestHandleBatchToolErrorPropagatesInStrictMode(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected strict mode to propagate errors, got nil")
 	}
+}
+
+func TestBatchSyftEvidenceAndDiagnostics(t *testing.T) {
+	original := runBatchSyftOnLockFilesWithOutputDir
+	t.Cleanup(func() { runBatchSyftOnLockFilesWithOutputDir = original })
+
+	for _, mode := range []string{"complete", "incomplete", "persistence"} {
+		t.Run(mode, func(t *testing.T) {
+			runBatchSyftOnLockFilesWithOutputDir = func(ctx context.Context, _ []string, _ string, _, _ bool) error {
+				if mode == "persistence" {
+					err := &syftPersistenceError{err: errors.New("cannot write index")}
+					reportCompileScannerResult(ctx, "syft", err)
+					return err
+				}
+				status := "complete"
+				if mode == "incomplete" {
+					status = "incomplete"
+					reportCompileScannerResult(ctx, "syft", errors.New("incomplete coverage"))
+				}
+				ctx.Value(syftEvidenceReporterKey{}).(func(SyftEvidence))(SyftEvidence{IndexPath: "sboms/run/index.json", ScanStatus: status})
+				return nil
+			}
+			var results []ValidationResult
+			_, err := runBatchExternalTools(context.Background(), CompileConfig{Syft: true, SyftOutputDir: "sboms"}, batchToolsOptions{}, &CompilationStats{}, &results)
+			require.Len(t, results, 1)
+			if mode == "persistence" {
+				require.Error(t, err)
+				require.False(t, results[0].Valid)
+				require.NotEmpty(t, results[0].Errors)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, results[0].Syft)
+			require.Equal(t, "sboms/run/index.json", results[0].Syft.IndexPath)
+			require.Equal(t, mode, results[0].Syft.ScanStatus)
+			data, marshalErr := json.Marshal(results[0])
+			require.NoError(t, marshalErr)
+			require.Contains(t, string(data), `"index_path":"sboms/run/index.json"`)
+			require.Contains(t, string(data), `"scan_status":"`+mode+`"`)
+			if mode == "incomplete" {
+				require.NotEmpty(t, results[0].Warnings)
+			}
+		})
+	}
+}
+
+func TestSyftStrictMixedManifestsWithoutDurableOutput(t *testing.T) {
+	dir := t.TempDir()
+	prependFakeDockerToPath(t, `{"artifacts":[]}`)
+	withImage := filepath.Join(dir, "container.lock.yml")
+	withoutManifest := filepath.Join(dir, "plain.lock.yml")
+	require.NoError(t, os.WriteFile(withImage, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	require.NoError(t, os.WriteFile(withoutManifest, []byte("jobs: {}\n"), 0o600))
+	require.NoError(t, runSyftOnLockFilesWithOutputDirContext(context.Background(), []string{withImage, withoutManifest}, "", false, true))
 }
 
 func TestShellcheckCancellationOverridesNonStrictAndEarlierErrors(t *testing.T) {
@@ -139,7 +195,7 @@ func TestRunBatchExternalToolsExecutesSequentialToolsWithoutEarlyAborting(t *tes
 	runBatchRunnerGuardOnDirectory = func(_ string, _ bool, _ bool) error {
 		return scannerResult("runner-guard")
 	}
-	runBatchSyftOnLockFiles = func(_ []string, _ bool, _ bool) error {
+	runBatchSyftOnLockFiles = func(_ context.Context, _ []string, _ bool, _ bool) error {
 		return scannerResult("syft")
 	}
 	runBatchGrypeOnLockFiles = func(_ []string, _ bool, _ bool) error {

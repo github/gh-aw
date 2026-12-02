@@ -212,6 +212,9 @@ func validateCompileConfig(config CompileConfig) error {
 		if config.NoEmit || config.ReadOnly || config.DryRun {
 			return errors.New("--syft-output-dir cannot be used with --no-emit, --read-only, or --dry-run")
 		}
+		if config.Watch {
+			return errors.New("--syft-output-dir cannot be used with --watch")
+		}
 	}
 
 	// Validate dependabot flag usage

@@ -88,7 +88,7 @@ func TestCompileToolPreservesLocalContainerScannersWhenDockerUnavailable(t *test
 	installContainerScanner(t, dir, "grype", minGrypeVersion, "", "", 0)
 	installContainerScanner(t, dir, "grant", minGrantVersion, "", "", 0)
 	mockCommand := installContainerScanner(t, dir, "compilemock", "",
-		`[{"workflow":"test.md","valid":true,"errors":[],"warnings":[]}]`, "", 0)
+		`[{"workflow":"test.md","valid":true,"errors":[],"warnings":[]},{"scope":"batch","workflow":"syft","valid":true,"errors":[],"warnings":[],"syft":{"index_path":"sboms/run/index.json","scan_status":"complete"}}]`, "", 0)
 	t.Setenv("PATH", dir)
 	ResetDockerPullState()
 	SetMockDockerAvailable(false)
@@ -126,9 +126,12 @@ func TestCompileToolPreservesLocalContainerScannersWhenDockerUnavailable(t *test
 
 	var results []ValidationResult
 	require.NoError(t, json.Unmarshal([]byte(extractTextResult(t, result)), &results))
-	require.Len(t, results, 1)
+	require.Len(t, results, 2)
 	require.Len(t, results[0].Warnings, 1)
 	assert.Equal(t, "docker_unavailable", results[0].Warnings[0].Type)
+	require.NotNil(t, results[1].Syft)
+	assert.Equal(t, "sboms/run/index.json", results[1].Syft.IndexPath)
+	assert.Equal(t, "complete", results[1].Syft.ScanStatus)
 
 	t.Setenv("GH_AW_TEST_SCANNER_GRANT_VERSION", "0.7.9")
 	result, err = session.CallTool(context.Background(), params)

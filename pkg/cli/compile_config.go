@@ -91,5 +91,6 @@ type ValidationResult struct {
 	CompiledFile         string                         `json:"compiled_file,omitempty"`
 	Labels               []string                       `json:"labels,omitempty"` // Labels referenced in safe-outputs configurations
 	DryRun               *DryRunCompileReport           `json:"dry_run,omitempty"`
+	Syft                 *SyftEvidence                  `json:"syft,omitempty"`
 	WebhookSubscriptions []workflow.WebhookSubscription `json:"webhook_subscriptions,omitempty"`
 }

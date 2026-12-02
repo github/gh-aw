@@ -14,7 +14,7 @@ import (
 )
 
 func validateMCPWorkspaceOutputDir(outputDir string) error {
-	if outputDir == "" || filepath.IsAbs(outputDir) || strings.HasPrefix(outputDir, "-") {
+	if !filepath.IsLocal(outputDir) || strings.HasPrefix(outputDir, "-") {
 		return errors.New("syft_output_dir must be a relative path under the workspace")
 	}
 	clean := filepath.Clean(outputDir)
@@ -181,6 +181,7 @@ Returns JSON array with validation results for each workflow:
 - warnings: Array of warning objects
 - scope: "batch" for compiler/scanner diagnostics that cannot be attributed to one workflow (omitted for workflow results); development compilation fails if any result is invalid
 - compiled_file: Path to the generated .lock.yml file
+- syft: Index path and scan status for a durable Syft scan, when requested
 
 Uses a 55-second budget when the request has no deadline; otherwise reserves five
 seconds before the caller's deadline. Timeouts return an error envelope with

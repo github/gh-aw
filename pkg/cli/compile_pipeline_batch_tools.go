@@ -18,10 +18,12 @@ var (
 	runBatchDryRunZizmorOnFiles = func(files []string, verbose, strict bool) error {
 		return runZizmorOnFilesWithOptions(files, verbose, strict, zizmorResultOptions{dryRun: true})
 	}
-	runBatchPoutineOnDirectory                = RunPoutineOnDirectory
-	runBatchRunnerGuardOnDirectory            = RunRunnerGuardOnDirectory
-	runBatchSyftOnLockFiles                   = RunSyftOnLockFiles
-	runBatchSyftOnLockFilesWithOutputDir      = runSyftOnLockFilesWithOutputDirBatch
+	runBatchPoutineOnDirectory     = RunPoutineOnDirectory
+	runBatchRunnerGuardOnDirectory = RunRunnerGuardOnDirectory
+	runBatchSyftOnLockFiles        = func(ctx context.Context, files []string, verbose, strict bool) error {
+		return handleBatchToolError("syft", runSyftOnLockFilesWithOutputDirContext(ctx, files, "", verbose, strict), strict, verbose)
+	}
+	runBatchSyftOnLockFilesWithOutputDir      = runSyftOnLockFilesWithOutputDirContext
 	runBatchGrypeOnLockFiles                  = RunGrypeOnLockFiles
 	runBatchGrantOnLockFiles                  = RunGrantOnLockFiles
 	runBatchYamllintOnFiles                   = RunYamllintOnFiles
@@ -145,14 +147,28 @@ func runBatchContainerScanners(
 			return nil, err
 		}
 		var err error
+		var evidence *SyftEvidence
 		if config.SyftOutputDir != "" {
-			err = runBatchSyftOnLockFilesWithOutputDir(opts.lockFilesForSyft, config.SyftOutputDir, config.Verbose && !config.JSONOutput, config.Strict)
+			syftCtx := context.WithValue(ctx, syftEvidenceReporterKey{}, func(result SyftEvidence) {
+				evidence = &result
+			})
+			err = runBatchSyftOnLockFilesWithOutputDir(syftCtx, opts.lockFilesForSyft, config.SyftOutputDir, config.Verbose && !config.JSONOutput, config.Strict)
 		} else {
-			err = runBatchSyftOnLockFiles(opts.lockFilesForSyft, config.Verbose && !config.JSONOutput, config.Strict)
+			err = runBatchSyftOnLockFiles(ctx, opts.lockFilesForSyft, config.Verbose && !config.JSONOutput, config.Strict)
 		}
 		err = opts.recordResult("syft", len(opts.lockFilesForSyft), err)
+		if evidence != nil {
+			results := *validationResults
+			if len(results) > 0 && results[len(results)-1].Scope == "batch" && results[len(results)-1].Workflow == "syft" {
+				results[len(results)-1].Syft = evidence
+			} else {
+				*validationResults = append(results, ValidationResult{Scope: "batch", Workflow: "syft", Valid: true, Errors: []ValidationIssue{}, Warnings: []ValidationIssue{}, Syft: evidence})
+			}
+		}
 		if err != nil {
-			if config.Strict && containerErr == nil {
+			var fatal *fatalFindingError
+			var persistence *syftPersistenceError
+			if (config.Strict || errors.As(err, &fatal) || errors.As(err, &persistence) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && containerErr == nil {
 				containerErr = err
 			}
 		}

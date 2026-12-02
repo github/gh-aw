@@ -101,6 +101,18 @@ func TestValidateMCPWorkspaceOutputDir(t *testing.T) {
 	}
 }
 
+func TestValidateMCPWorkspaceOutputDirWindowsRootedPaths(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows path semantics")
+	}
+	t.Chdir(t.TempDir())
+	for _, path := range []string{`\outside`, `C:outside`, `C:\outside`} {
+		t.Run(path, func(t *testing.T) {
+			require.Error(t, validateMCPWorkspaceOutputDir(path))
+		})
+	}
+}
+
 func TestMCPPositionalArgsRejectFlags(t *testing.T) {
 	t.Setenv("GITHUB_REPOSITORY", "")
 	session, calls := positionalArgsTestSession(t)

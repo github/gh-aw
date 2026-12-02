@@ -14,6 +14,14 @@ var scannerSecretAssignmentPattern = regexp.MustCompile(`(?i)\b[\w.-]*(?:passwor
 
 type compileScannerReporterKey struct{}
 
+type syftEvidenceReporterKey struct{}
+
+// SyftEvidence identifies the index produced by one durable scan.
+type SyftEvidence struct {
+	IndexPath  string `json:"index_path"`
+	ScanStatus string `json:"scan_status"`
+}
+
 // The reporter is scoped to one compilation. Runners report before applying
 // their existing non-strict return policy, without changing their public APIs.
 func reportCompileScannerResult(ctx context.Context, tool string, err error) {
@@ -58,7 +66,8 @@ func appendCompileScannerResult(tool string, err error, strict bool, stats *Comp
 		return
 	}
 	var fatal *fatalFindingError
-	blocking := strict || errors.As(err, &fatal)
+	var persistence *syftPersistenceError
+	blocking := strict || errors.As(err, &fatal) || errors.As(err, &persistence)
 	result := ValidationResult{
 		Scope: "batch", Workflow: tool, Valid: !blocking,
 		Errors: []ValidationIssue{}, Warnings: []ValidationIssue{},

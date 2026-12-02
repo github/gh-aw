@@ -92,6 +92,7 @@ func TestValidateCompileConfig_SyftOutputDirRequirements(t *testing.T) {
 		{name: "rejects no emit", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", NoEmit: true}, wantErr: "cannot be used with --no-emit"},
 		{name: "rejects read only", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", ReadOnly: true}, wantErr: "cannot be used with --no-emit"},
 		{name: "rejects dry run", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", DryRun: true}, wantErr: "cannot be used with --no-emit"},
+		{name: "rejects watch", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", Watch: true}, wantErr: "cannot be used with --watch"},
 		{name: "accepts opt-in output", config: CompileConfig{Syft: true, SyftOutputDir: "sboms"}},
 	}
 	for _, tt := range tests {

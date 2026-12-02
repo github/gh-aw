@@ -43,7 +43,13 @@ func init() {
 			os.Exit(2)
 		}
 	}
-	if name == "syft" {
+	if name == "syft" || name == "docker" {
+		var outputDir string
+		for i, arg := range os.Args[1:] {
+			if name == "docker" && arg == "--volume" && i+2 < len(os.Args) {
+				outputDir = strings.TrimSuffix(os.Args[i+2], ":/output:rw")
+			}
+		}
 		for _, formatArg := range os.Args[1:] {
 			for format, envName := range map[string]string{
 				"spdx-json=":      prefix + "SPDX_OUTPUT",
@@ -51,9 +57,22 @@ func init() {
 			} {
 				if path, found := strings.CutPrefix(formatArg, format); found && path != "" {
 					if content := os.Getenv(envName); content != "" {
-						if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+						if name == "docker" {
+							path = filepath.Join(outputDir, filepath.Base(path))
+						}
+						mode := os.FileMode(0o600)
+						if name == "docker" && runtime.GOOS != "windows" {
+							mode = 0o444
+						}
+						if err := os.WriteFile(path, []byte(content), mode); err != nil {
 							fmt.Fprintln(os.Stderr, err)
 							os.Exit(2)
+						}
+						if name == "docker" && os.Getenv(prefix+"LINK_OUTPUTS") == "true" {
+							if err := os.Link(path, path+".old"); err != nil {
+								fmt.Fprintln(os.Stderr, err)
+								os.Exit(2)
+							}
 						}
 					}
 				}
@@ -174,7 +193,7 @@ func TestLocalContainerScanners(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 1, result.PackageCount)
 		require.FileExists(t, result.SBOMPath)
-		require.Equal(t, []string{"registry:" + image, "-o", "syft-json"}, readScannerArgs(t, argsFile))
+		require.Equal(t, []string{"registry:" + image, "--platform", syftContainerPlatform(), "-o", "syft-json"}, readScannerArgs(t, argsFile))
 	})
 
 	t.Run("grant", func(t *testing.T) {
