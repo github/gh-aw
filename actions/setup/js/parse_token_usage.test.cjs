@@ -22,15 +22,34 @@ const {
   TOKEN_USAGE_PATHS,
   persistAgentAwInfoCopy,
   persistUpstreamErrorFallback,
+  getObservedDetectionModels,
   UPSTREAM_ERROR_FALLBACK_RELATIVE_PATH,
   AGENT_USAGE_PATH,
   AGENT_USAGE_JSONL_PATH,
   COPILOT_SESSION_STATE_DIR,
   DEFAULT_SUMMARY_TITLE,
 } = require("./parse_token_usage.cjs");
+const { parseTokenUsageJsonl } = require("./parse_mcp_gateway_log.cjs");
 const { getEffectiveModelLabel } = require("./model_attribution.cjs");
 
 describe("parse_token_usage", () => {
+  test("excludes failed requests from model attribution without dropping their usage", () => {
+    const summary = parseTokenUsageJsonl(
+      JSON.stringify({
+        event: "token_usage",
+        model: "failed-only-model",
+        provider: "anthropic",
+        status: 503,
+        input_tokens: 999,
+        output_tokens: 17,
+      })
+    );
+
+    expect(summary.entries[0].status).toBe(503);
+    expect(summary.totalInputTokens).toBe(999);
+    expect(getObservedDetectionModels(summary)).toEqual([]);
+  });
+
   const singleEntry = JSON.stringify({
     model: "claude-sonnet-4-6",
     provider: "anthropic",
@@ -478,6 +497,14 @@ describe("parse_token_usage", () => {
             provider: "copilot",
             status: 200,
           },
+          {
+            event: "token_usage",
+            model: "failed-only-model",
+            provider: "anthropic",
+            status: 503,
+            input_tokens: 999,
+            output_tokens: 17,
+          },
           { event: "token_usage", model: "claude-haiku-5.5", provider: "anthropic" },
         ]
           .map(record => JSON.stringify(record))
@@ -487,6 +514,7 @@ describe("parse_token_usage", () => {
       await main(path.join(tmpDir, "missing-session-state"));
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("models", JSON.stringify(["claude-haiku-5.5", "github-copilot/gpt-5.6-luna"]));
+      expect(mockCore.setOutput).toHaveBeenCalledWith("model_names_unavailable", "false");
       expect(mockCore.setOutput).not.toHaveBeenCalledWith("aic", expect.anything());
       expect(mockCore.setOutput).not.toHaveBeenCalledWith("models", expect.stringContaining("main-agent-only-model"));
     });
@@ -1229,6 +1257,27 @@ describe("parse_token_usage", () => {
 
       expect(JSON.parse(originalReadFileSync(agentUsageFile, "utf8"))).toMatchObject({ ai_credits: 1, premium_requests: 2 });
       expect(mockCore.setOutput).toHaveBeenCalledWith("aic", "1");
+    });
+
+    test("marks checkpoint-only Detection usage as observed with unavailable model names", async () => {
+      const sessionStateDir = path.join(tmpDir, "copilot-session-state");
+      const sessionDir = path.join(sessionStateDir, "session-1");
+      fs.mkdirSync(sessionDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(sessionDir, "events.jsonl"),
+        JSON.stringify({
+          type: "session.usage_checkpoint",
+          data: { totalNanoAiu: 1000000000, totalPremiumRequests: 2 },
+          timestamp: "2026-09-11T01:00:00Z",
+        })
+      );
+      process.env.GH_AW_TMP_DIR = tmpDir;
+      process.env.GH_AW_PHASE = "detection";
+
+      await main(sessionStateDir);
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("models", "[]");
+      expect(mockCore.setOutput).toHaveBeenCalledWith("model_names_unavailable", "true");
     });
 
     test("returns the latest valid checkpoint across Copilot sessions", () => {

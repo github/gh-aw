@@ -1798,6 +1798,7 @@ jobs:
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
           GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
           GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
+          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
           GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
@@ -1872,6 +1873,7 @@ jobs:
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
           GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
+          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
           GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
           GH_AW_EVALS_AIC: ${{ needs.evals.outputs.aic }}
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
@@ -1956,6 +1958,7 @@ jobs:
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
           GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
           GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
+          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
           GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}
           GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
           GH_AW_ALLOWED_DOMAINS: "*.githubusercontent.com,127.0.0.1,::1,app.renovatebot.com,appveyor.com,archive.ubuntu.com,azure.archive.ubuntu.com,badgen.net,circleci.com,codacy.com,codeclimate.com,codecov.io,codeload.github.com,coveralls.io,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,deepsource.io,docs.github.com,drone.io,github-cloud.githubusercontent.com,github-cloud.s3.amazonaws.com,github.blog,github.com,github.githubassets.com,img.shields.io,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,lfs.github.com,localhost,objects.githubusercontent.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,patch-diff.githubusercontent.com,patchdiff.githubusercontent.com,raw.githubusercontent.com,readthedocs.io,readthedocs.org,renovatebot.com,s.symcb.com,s.symcd.com,security.ubuntu.com,semaphoreci.com,shields.io,snyk.io,sonarcloud.io,sonarqube.com,travis-ci.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com"
@@ -2116,6 +2119,7 @@ jobs:
     outputs:
       aic: ${{ steps.parse_detection_token_usage.outputs.aic }}
       detection_conclusion: ${{ steps.detection_conclusion.outputs.conclusion }}
+      detection_model_names_unavailable: ${{ steps.parse_detection_token_usage.outputs.model_names_unavailable }}
       detection_models: ${{ steps.parse_detection_token_usage.outputs.models }}
       detection_reason: ${{ steps.detection_conclusion.outputs.reason }}
       detection_success: ${{ steps.detection_conclusion.outputs.success }}
@@ -2195,6 +2199,7 @@ jobs:
         run: |
           rm -rf /tmp/gh-aw/sandbox/firewall/logs
           rm -rf /tmp/gh-aw/sandbox/firewall/audit
+          rm -rf /tmp/gh-aw/sandbox/firewall-audit-logs
       - name: Check if detection needed
         id: detection_guard
         if: always()
@@ -2903,6 +2908,7 @@ jobs:
       GH_AW_COMMANDS: "[\"smoke-drive\"]"
       GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
       GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}
+      GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}
       GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
       GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
       GH_AW_ENGINE_ID: "codex"

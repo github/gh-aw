@@ -86,6 +86,7 @@ function getRunFailureMessage(ctx) {
  * @property {string} [threatKinds] - Schema-defined threat categories
  * @property {string|string[]} [detectionModels] - Models observed in Detection-phase usage evidence
  * @property {string} [runDetection] - Whether Detection inference was enabled
+ * @property {string} [modelNamesUnavailable] - Whether usage was observed without model names
  */
 
 const DETECTION_FAILURE_TEMPLATE = "⚠️ Security scanning failed for [{workflow_name}]({run_url}). {reason_text} Review the logs for details.";
@@ -100,7 +101,7 @@ function detectionMessageContext(ctx) {
 }
 
 /**
- * @param {{detectionModels?: string|string[], runDetection?: string}} [ctx]
+ * @param {{detectionModels?: string|string[], runDetection?: string, modelNamesUnavailable?: string}} [ctx]
  * @returns {import("./report_ast.cjs").ReportBlock[]}
  */
 function getDetectionModelAttributionBlocks(ctx = {}) {
@@ -132,6 +133,7 @@ function getDetectionModelAttributionBlocks(ctx = {}) {
   }
 
   const runDetection = ctx.runDetection ?? process.env.GH_AW_RUN_DETECTION;
+  const modelNamesUnavailable = ctx.modelNamesUnavailable ?? process.env.GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE;
   /** @type {import("./report_ast.cjs").ReportInline[]} */
   const children = [];
   if (models.length) {
@@ -147,7 +149,9 @@ function getDetectionModelAttributionBlocks(ctx = {}) {
         ? "Detection model attribution unavailable: model usage evidence was invalid."
         : runDetection === "false"
           ? "Detection model attribution unavailable: no Detection inference ran for this workflow item."
-          : "Detection model attribution unavailable: no successful inference usage was recorded.",
+          : modelNamesUnavailable === "true"
+            ? "Detection model names unavailable: usage was observed, but model names were not recorded."
+            : "Detection model attribution unavailable: no successful inference usage was recorded.",
       agentTainted: false,
     });
   }
@@ -247,7 +251,7 @@ function buildCreatedMessageBlocks(kind, ctx) {
  * @returns {string} Detection-warning message with admonition
  */
 function getDetectionWarningMessage(ctx) {
-  return renderReport({ type: "report", title: "Detection warning", children: getDetectionWarningBlocks(ctx), agentTainted: false }).body;
+  return renderReport({ type: "report", title: "Detection warning", children: getDetectionWarningBlocks(ctx), agentTainted: false }).body.trimEnd();
 }
 
 /**

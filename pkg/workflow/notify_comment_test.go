@@ -479,6 +479,7 @@ func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
 	require.NoError(t, err)
 	vars := strings.Join(coreVars, "")
 	assert.Contains(t, vars, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}")
+	assert.Contains(t, vars, "GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}")
 	assert.Contains(t, vars, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}")
 }
 

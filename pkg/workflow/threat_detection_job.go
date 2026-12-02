@@ -129,13 +129,14 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 
 	// Build job outputs
 	outputs := map[string]string{
-		"detection_success":      "${{ steps.detection_conclusion.outputs.success }}",
-		"detection_conclusion":   "${{ steps.detection_conclusion.outputs.conclusion }}",
-		"detection_reason":       "${{ steps.detection_conclusion.outputs.reason }}",
-		"detection_threat_kinds": "${{ steps.detection_conclusion.outputs.threat_kinds }}",
-		"detection_models":       "${{ steps.parse_detection_token_usage.outputs.models }}",
-		"run_detection":          "${{ steps.detection_guard.outputs.run_detection }}",
-		"aic":                    "${{ steps.parse_detection_token_usage.outputs.aic }}",
+		"detection_success":                 "${{ steps.detection_conclusion.outputs.success }}",
+		"detection_conclusion":              "${{ steps.detection_conclusion.outputs.conclusion }}",
+		"detection_reason":                  "${{ steps.detection_conclusion.outputs.reason }}",
+		"detection_threat_kinds":            "${{ steps.detection_conclusion.outputs.threat_kinds }}",
+		"detection_models":                  "${{ steps.parse_detection_token_usage.outputs.models }}",
+		"detection_model_names_unavailable": "${{ steps.parse_detection_token_usage.outputs.model_names_unavailable }}",
+		"run_detection":                     "${{ steps.detection_guard.outputs.run_detection }}",
+		"aic":                               "${{ steps.parse_detection_token_usage.outputs.aic }}",
 	}
 
 	// Scan the effective detection engine config for needs.<customJob>.outputs.*

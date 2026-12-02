@@ -34,6 +34,7 @@ describe("messages_run_status", () => {
     delete process.env.GH_AW_DETECTION_THREAT_KINDS;
     delete process.env.GH_AW_DETECTION_MODELS;
     delete process.env.GH_AW_RUN_DETECTION;
+    delete process.env.GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE;
   });
 
   describe("getRunStartedMessage", () => {
@@ -143,6 +144,24 @@ describe("messages_run_status", () => {
 
       expect(disabled).toContain("no Detection inference ran");
       expect(unavailable).toContain("no successful inference usage was recorded");
+    });
+
+    it("distinguishes checkpoint usage with unavailable model names", () => {
+      const body = renderSizedReport({
+        type: "report",
+        title: "Detection",
+        children: getDetectionWarningBlocks({
+          workflowName: WORKFLOW,
+          runUrl: RUN_URL,
+          reason: "agent_failure",
+          detectionModels: "[]",
+          runDetection: "true",
+          modelNamesUnavailable: "true",
+        }),
+      }).body;
+
+      expect(body).toContain("model names unavailable: usage was observed, but model names were not recorded");
+      expect(body).not.toContain("no successful inference usage was recorded");
     });
 
     it("reports invalid model usage evidence as unavailable", () => {

@@ -142,7 +142,7 @@ function parseTokenUsageJsonl(jsonlContent) {
     ambientContextTokens: undefined,
     /** @type {Record<string, any>} */
     byModel: Object.create(null),
-    /** @type {{ model: string, provider: string, inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number, reasoningTokens: number, durationMs: number, timestampMs: number|null, originalIndex: number, inputTokensIncludeCache: boolean|undefined, hasInputTokensIncludeCacheField: boolean, reportedDeltaAIC: number|null, reportedTotalAIC: number|null, hasReportedDeltaField: boolean, hasReportedTotalField: boolean, deltaAIC: number, runningAIC: number }[]} */
+    /** @type {{ model: string, provider: string, status: unknown, inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number, reasoningTokens: number, durationMs: number, timestampMs: number|null, originalIndex: number, inputTokensIncludeCache: boolean|undefined, hasInputTokensIncludeCacheField: boolean, reportedDeltaAIC: number|null, reportedTotalAIC: number|null, hasReportedDeltaField: boolean, hasReportedTotalField: boolean, deltaAIC: number, runningAIC: number }[]} */
     entries: [],
   };
 
@@ -237,6 +237,7 @@ function parseTokenUsageJsonl(jsonlContent) {
       summary.entries.push({
         model,
         provider: m.provider,
+        status: entry.status,
         inputTokens,
         outputTokens,
         cacheReadTokens,

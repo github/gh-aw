@@ -185,6 +185,9 @@ Create outputs.
 		if !strings.Contains(jobSection, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}") {
 			t.Errorf("%s job should receive observed Detection models", job)
 		}
+		if !strings.Contains(jobSection, "GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}") {
+			t.Errorf("%s job should receive the model-name availability status", job)
+		}
 		if !strings.Contains(jobSection, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}") {
 			t.Errorf("%s job should receive Detection inference status", job)
 		}
@@ -248,6 +251,9 @@ Create an issue.
 	}
 	if !strings.Contains(conclusionSection, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}") {
 		t.Error("Detection runs step missing observed model evidence")
+	}
+	if !strings.Contains(conclusionSection, "GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}") {
+		t.Error("Detection runs step missing model-name availability status")
 	}
 	if !strings.Contains(conclusionSection, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}") {
 		t.Error("Detection runs step missing inference-enabled status")
