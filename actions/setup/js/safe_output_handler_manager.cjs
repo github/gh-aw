@@ -439,7 +439,7 @@ const connectorBudgetsByHandlerMap = new WeakMap();
 const localDiagnosticHandlers = new WeakSet();
 const handlerConfigurations = new WeakMap();
 const authorizationBatchContexts = new WeakMap();
-const READ_ONLY_PREVIEW_VALIDATION_TYPES = new Set(["create_issue", "set_issue_status"]);
+const READ_ONLY_PREVIEW_VALIDATION_TYPES = new Set(["create_issue", "set_issue_status", "create_openvex"]);
 
 function trustedDescriptor(config, type, /** @type {any} */ message = null) {
   const descriptor = config[type] || {};
@@ -1405,6 +1405,8 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     }
     const effectiveTargets = getEffectiveTemporaryTargets(type, message, descriptor);
     const preservedTargetFields = new Set();
+    // PURLs are identifiers, not prose containing temporary issue references.
+    if (type === "create_openvex") preservedTargetFields.add("product");
     const numericTargetValues = new Map();
     for (const targetField of effectiveTargets) {
       const target = resolveEffectiveTemporaryTarget(targetField, message, temporaryIdMap, resolvedTemporaryIds);

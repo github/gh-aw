@@ -1427,6 +1427,8 @@ safe-outputs:
 
 The agent supplies a vulnerability identifier, a Package URL (PURL) for the exact product, and one proposed status: `not_affected`, `affected`, `fixed`, or `under_investigation`. `not_affected` requires both a structured justification and an `impact_statement` with supporting evidence. `affected` requires an `action_statement` describing mitigation or remediation. Other optional context can be included in `status_notes`.
 
+`max` accepts values from 1 to 10, `-1` for unlimited, or `null` for the default of 1. Expressions resolving outside that range are rejected.
+
 The handler requires `contents: write` and `pull-requests: write` in the trusted safe-output job. Configure a `github-token` or `github-app` if the default `GITHUB_TOKEN` does not have those permissions. `staged: true` previews the validated document without credentials or GitHub API calls. The generated PR remains a proposal: maintainers must verify the evidence and merge it before the statement becomes available from the repository.
 
 > [!CAUTION]

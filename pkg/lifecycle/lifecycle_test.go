@@ -60,6 +60,9 @@ func TestDeliveryAdoptionRules(t *testing.T) {
 			assert.Equal(t, "unknown", record.Survival.State)
 		})
 	}
+	openVEXRule, ok := RuleFor("create_openvex")
+	require.True(t, ok)
+	assert.Equal(t, "pull_request", openVEXRule.ParentResource)
 }
 
 func TestIsHuman(t *testing.T) {

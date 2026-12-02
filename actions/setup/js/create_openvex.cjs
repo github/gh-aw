@@ -5,7 +5,9 @@ const crypto = require("crypto");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { sanitizeTitle } = require("./sanitize_title.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
-const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
+const { buildIssueBodyReport } = require("./issue_body.cjs");
+const { renderSizedReport } = require("./report_size.cjs");
+const { parseBoolTemplatable } = require("./templatable.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { previewSecurityAdvisory } = require("./security_advisory_preview.cjs");
@@ -19,7 +21,7 @@ if (!tool) throw new Error(`${ERR_CONFIG}: Missing create_openvex tool schema`);
 const inputSchema = tool.inputSchema;
 
 function validatePurl(value) {
-  if (typeof value !== "string" || /[\u0000-\u001f\u007f]/.test(value)) return false;
+  if (typeof value !== "string" || Array.from(value).length > 2048 || /[\s\u0000-\u001f\u007f]/.test(value)) return false;
   const match = /^pkg:[a-z0-9.+-]+\/([^?#]+)(?:\?[^#]*)?(?:#.*)?$/.exec(value);
   if (!match) return false;
   const pathSegments = match[1].split("/");
@@ -28,7 +30,7 @@ function validatePurl(value) {
   const packageName = versionDelimiter < 0 ? packageSegment : packageSegment.slice(0, versionDelimiter);
   if (!packageName || pathSegments.some(segment => !segment) || (versionDelimiter >= 0 && !packageSegment.slice(versionDelimiter + 1))) return false;
   try {
-    decodeURIComponent(match[1]);
+    decodeURIComponent(value);
     return true;
   } catch {
     return false;
@@ -112,86 +114,101 @@ function safeSlug(value) {
     value
       .toLowerCase()
       .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/\.{2,}/g, ".")
       .replace(/^[.-]+|[.-]+$/g, "")
       .slice(0, 80) || "vulnerability"
   );
-}
-
-function validateDocument(document) {
-  if (
-    document["@context"] !== OPENVEX_CONTEXT ||
-    !isAbsoluteHttpsUrl(document["@id"]) ||
-    !isAbsoluteHttpsUrl(document.author) ||
-    !Number.isFinite(Date.parse(document.timestamp)) ||
-    new Date(document.timestamp).toISOString() !== document.timestamp ||
-    !Number.isInteger(document.version) ||
-    document.version < 1 ||
-    typeof document.tooling !== "string" ||
-    !Array.isArray(document.statements) ||
-    document.statements.length !== 1
-  ) {
-    throw new Error(`${ERR_VALIDATION}: generated OpenVEX document does not satisfy the required OpenVEX 0.2.0 document fields`);
-  }
-  const statement = document.statements[0];
-  if (
-    typeof statement.vulnerability?.name !== "string" ||
-    !statement.vulnerability.name.trim() ||
-    !Array.isArray(statement.products) ||
-    statement.products.length !== 1 ||
-    !validatePurl(statement.products[0]?.["@id"]) ||
-    !["not_affected", "affected", "fixed", "under_investigation"].includes(statement.status) ||
-    (statement.status === "not_affected" && (!JUSTIFICATIONS.has(statement.justification) || !statement.impact_statement)) ||
-    (statement.status === "affected" && !statement.action_statement)
-  ) {
-    throw new Error(`${ERR_VALIDATION}: generated OpenVEX statement does not satisfy OpenVEX 0.2.0 requirements`);
-  }
-}
-
-function isAbsoluteHttpsUrl(value) {
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 function statusCode(error) {
   return typeof error === "object" && error !== null && "status" in error ? error.status : "unknown";
 }
 
+function buildProposal(message) {
+  const payload = validateStatement(message);
+  const timestamp = new Date().toISOString();
+  const filePath = `vex/${safeSlug(payload.vulnerability)}-${timestamp.replace(/[-:.]/g, "")}-${crypto.randomBytes(6).toString("hex")}.json`;
+  const serverUrl = process.env.GITHUB_SERVER_URL || "https://github.com";
+  const document = buildDocument(payload, context.repo, serverUrl, filePath, timestamp);
+  return { payload, filePath, document };
+}
+
+function buildPreviewRequest(filePath, document) {
+  return {
+    repository: `${context.repo.owner}/${context.repo.repo}`,
+    base: context.payload.repository?.default_branch || "(repository default branch)",
+    path: filePath,
+    document,
+    draft: true,
+  };
+}
+
+async function previewOpenVEX(filePath, document) {
+  await previewSecurityAdvisory("OpenVEX Draft Pull Request", "This OpenVEX 0.2.0 statement would be submitted in a draft pull request. A maintainer must review and merge it before publication.", buildPreviewRequest(filePath, document));
+  return { success: true, staged: true };
+}
+
+function buildPullRequestBody(filePath, config) {
+  const report = buildIssueBodyReport(
+    "OpenVEX statement proposal",
+    [
+      {
+        type: "heading",
+        level: 2,
+        agentTainted: false,
+        children: [{ type: "text", value: "OpenVEX statement proposal", agentTainted: false }],
+      },
+      {
+        type: "paragraph",
+        agentTainted: false,
+        children: [
+          {
+            type: "text",
+            value: "This draft contains an AI-assisted OpenVEX 0.2.0 statement. A maintainer must verify the supporting evidence and approve the change before merging. The statement is not published until merged.",
+            agentTainted: false,
+          },
+        ],
+      },
+      {
+        type: "paragraph",
+        agentTainted: false,
+        children: [
+          { type: "text", value: "Document: ", agentTainted: false },
+          { type: "code", value: filePath, agentTainted: false },
+        ],
+      },
+    ],
+    {
+      repo: context.repo,
+      footer: parseBoolTemplatable(config.footer, true),
+      bodyFooter: config.body_footer,
+      itemType: "pull_request",
+      workflowIdMarker: false,
+    }
+  );
+  return renderSizedReport(report, 65000).body;
+}
+
 /** @type {import("./types/handler-factory").HandlerFactoryFunction} */
 async function main(config = {}) {
+  const configuredMax = Number(config.max ?? 1);
+  if (!Number.isSafeInteger(configuredMax) || (configuredMax !== -1 && (configuredMax < 1 || configuredMax > 10))) {
+    throw new Error(`${ERR_CONFIG}: create_openvex max must be an integer from 1 to 10 or -1`);
+  }
   const staged = isStagedMode(config);
   const githubClient = staged ? null : await createAuthenticatedGitHubClient(config);
-  const configuredMax = Number(config.max ?? 1);
-  if (!Number.isSafeInteger(configuredMax) || (configuredMax !== -1 && configuredMax < 1)) {
-    throw new Error(`${ERR_CONFIG}: create_openvex max must be a positive integer or -1`);
-  }
   const max = configuredMax === -1 ? Infinity : configuredMax;
   let processedCount = 0;
 
-  return async function handleCreateOpenVEX(message) {
+  const handleCreateOpenVEX = async function (message) {
     if (processedCount >= max) {
       return { success: false, skipped: true, reasonCode: "MAX_COUNT_REACHED", error: `Max count of ${max} reached` };
     }
-    const payload = validateStatement(message);
-    const timestamp = new Date().toISOString();
-    const filePath = `vex/${safeSlug(payload.vulnerability)}-${timestamp.replace(/[-:.]/g, "")}-${crypto.randomBytes(6).toString("hex")}.json`;
-    const serverUrl = process.env.GITHUB_SERVER_URL || "https://github.com";
-    const document = buildDocument(payload, context.repo, serverUrl, filePath, timestamp);
-    validateDocument(document);
-    const request = {
-      repository: `${context.repo.owner}/${context.repo.repo}`,
-      base: context.payload.repository?.default_branch || "(repository default branch)",
-      path: filePath,
-      document,
-      draft: true,
-    };
+    const { payload, filePath, document } = buildProposal(message);
     processedCount++;
 
     if (staged) {
-      await previewSecurityAdvisory("OpenVEX Draft Pull Request", "This OpenVEX 0.2.0 statement would be submitted in a draft pull request. A maintainer must review and merge it before publication.", request);
-      return { success: true, staged: true };
+      return previewOpenVEX(filePath, document);
     }
 
     let branchName;
@@ -233,7 +250,7 @@ async function main(config = {}) {
         owner,
         repo,
         title: sanitizeTitle(`OpenVEX draft: ${payload.vulnerability}`, "", 128),
-        body: `## OpenVEX statement proposal\n\nThis draft contains an AI-assisted OpenVEX 0.2.0 statement. A maintainer must verify the supporting evidence and approve the change before merging. The statement is not published until merged.\n\nDocument: \`${filePath}\`\n\n> AI generated by [workflow run](${buildWorkflowRunUrl(context, context.repo)})`,
+        body: buildPullRequestBody(filePath, config),
         head: branchName,
         base,
         draft: true,
@@ -250,6 +267,15 @@ async function main(config = {}) {
       return { success: false, error: errorMessage };
     }
   };
+  handleCreateOpenVEX.validatePreview = async message => {
+    if (processedCount >= max) {
+      return { success: false, skipped: true, reasonCode: "MAX_COUNT_REACHED", error: `Max count of ${max} reached` };
+    }
+    const { filePath, document } = buildProposal(message);
+    processedCount++;
+    return previewOpenVEX(filePath, document);
+  };
+  return handleCreateOpenVEX;
 }
 
-module.exports = { main, buildDocument, validateDocument, validateStatement };
+module.exports = { main, buildDocument, validateStatement };

@@ -48,9 +48,11 @@ describe("Safe Output Types Validation", () => {
     // Verify core output types exist
     expect(content).toMatch(/interface CreateIssueItem/);
     expect(content).toMatch(/interface CreatePullRequestItem/);
+    expect(content).toMatch(/interface CreateOpenVEXItem/);
     expect(content).toMatch(/interface AddCommentItem/);
     expect(content).toMatch(/type: "create_issue"/);
     expect(content).toMatch(/type: "create_pull_request"/);
+    expect(content).toMatch(/type: "create_openvex"/);
   });
 
   it("safe-outputs-config.d.ts should define configuration interfaces", () => {

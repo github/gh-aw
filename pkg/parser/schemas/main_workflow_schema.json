@@ -12582,6 +12582,12 @@
                   "description": "Maximum number of OpenVEX draft pull requests per run (default: 1).",
                   "oneOf": [
                     { "type": "integer", "minimum": 1, "maximum": 10 },
+                    {
+                      "type": "integer",
+                      "const": -1,
+                      "description": "Allow an unlimited number of OpenVEX draft pull requests."
+                    },
+                    { "type": "null", "description": "Use the default maximum." },
                     { "type": "string", "pattern": "^\\$\\{\\{.*\\}\\}$" }
                   ]
                 },

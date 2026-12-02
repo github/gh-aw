@@ -48,6 +48,17 @@ interface CreateSecurityAdvisoryItem extends BaseSafeOutputItem {
   }>;
 }
 
+interface CreateOpenVEXItem extends BaseSafeOutputItem {
+  type: "create_openvex";
+  vulnerability: string;
+  product: string;
+  status: "not_affected" | "affected" | "fixed" | "under_investigation";
+  justification?: "component_not_present" | "vulnerable_code_not_present" | "vulnerable_code_not_in_execute_path" | "vulnerable_code_cannot_be_controlled_by_adversary" | "inline_mitigations_already_exist";
+  impact_statement?: string;
+  action_statement?: string;
+  status_notes?: string;
+}
+
 interface IssueArtifactMetadata {
   /** Artifact format; defaults to "generic" when omitted. */
   type?: IssueArtifactType;
@@ -590,6 +601,7 @@ type SafeOutputItem =
   | RequestContinuationItem
   | AddSecurityAdvisoryCommentItem
   | CreateSecurityAdvisoryItem
+  | CreateOpenVEXItem
   | CreateIssueItem
   | CreateDiscussionItem
   | UpdateDiscussionItem
@@ -639,6 +651,7 @@ interface SafeOutputItems {
 export {
   AddSecurityAdvisoryCommentItem,
   CreateSecurityAdvisoryItem,
+  CreateOpenVEXItem,
   // JSONL item types
   BaseSafeOutputItem,
   RequestContinuationItem,

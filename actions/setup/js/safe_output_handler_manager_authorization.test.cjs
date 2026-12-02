@@ -836,7 +836,7 @@ describe("remove_labels authorization-to-execution consistency", () => {
     expect(results[0]).toMatchObject({ success: true, staged: true, authorization: { state: "skipped_staged" } });
   });
 
-  it.each(["create_issue", "set_issue_status"])("runs %s read-only validation for protected staged previews", async type => {
+  it.each(["create_issue", "set_issue_status", "create_openvex"])("runs %s read-only validation for protected staged previews", async type => {
     const validatePreview = vi.fn().mockResolvedValue({ success: false, error: "invalid planning status" });
     const handler = vi.fn();
     handler.validatePreview = validatePreview;
@@ -848,5 +848,35 @@ describe("remove_labels authorization-to-execution consistency", () => {
     expect(handler).not.toHaveBeenCalled();
     expect(authorize).not.toHaveBeenCalled();
     expect(results[0]).toMatchObject({ success: false, staged: true, error: "invalid planning status" });
+  });
+
+  it("preserves PURL fragments that resemble temporary IDs during protected OpenVEX authorization", async () => {
+    vi.spyOn(nativeModule, "main").mockResolvedValue(async () => ({
+      success: true,
+      temporaryId: "aw_doc",
+      repo: "org/repo",
+      number: 42,
+    }));
+    const openVexHandler = vi.fn(async message => ({ success: true, observed: message }));
+    vi.spyOn(require("./create_openvex.cjs"), "main").mockResolvedValue(openVexHandler);
+    const authorize = allow();
+    const handlers = await loadHandlers({
+      create_issue: {},
+      create_openvex: { authorization: requirement },
+    });
+
+    const { results } = await processMessages(handlers, [
+      { type: "create_issue", title: "Source issue", body: "Source" },
+      {
+        type: "create_openvex",
+        vulnerability: "CVE-2025-1234",
+        product: "pkg:generic/example@1#aw_doc",
+        status: "under_investigation",
+      },
+    ]);
+
+    expect(openVexHandler).toHaveBeenCalledWith(expect.objectContaining({ product: "pkg:generic/example@1#aw_doc" }), expect.anything(), expect.anything());
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(results[1]).toMatchObject({ success: true, authorization: { state: "allowed" } });
   });
 });

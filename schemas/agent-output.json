@@ -29,6 +29,7 @@
       "oneOf": [
         { "$ref": "#/$defs/AddSecurityAdvisoryCommentOutput" },
         { "$ref": "#/$defs/CreateSecurityAdvisoryOutput" },
+        { "$ref": "#/$defs/CreateOpenVEXOutput" },
         { "$ref": "#/$defs/CreateIssueOutput" },
         { "$ref": "#/$defs/SetIssueStatusOutput" },
         { "$ref": "#/$defs/AddCommentOutput" },
@@ -119,6 +120,34 @@
             "additionalProperties": false
           }
         }
+      },
+      "additionalProperties": false
+    },
+    "CreateOpenVEXOutput": {
+      "title": "Create OpenVEX Output",
+      "description": "Propose an OpenVEX statement in a maintainer-reviewed draft pull request.",
+      "type": "object",
+      "required": ["type", "vulnerability", "product", "status"],
+      "properties": {
+        "type": { "const": "create_openvex" },
+        "vulnerability": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "product": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^pkg:[a-z0-9.+-]+/[^\\s?#]+(?:\\?[^\\s#]*)?(?:#[^\\s]*)?$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["not_affected", "affected", "fixed", "under_investigation"]
+        },
+        "justification": {
+          "type": "string",
+          "enum": ["component_not_present", "vulnerable_code_not_present", "vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary", "inline_mitigations_already_exist"]
+        },
+        "impact_statement": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "action_statement": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "status_notes": { "type": "string", "minLength": 1, "maxLength": 4096 }
       },
       "additionalProperties": false
     },

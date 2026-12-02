@@ -23,6 +23,8 @@ func TestCreateOpenVEXCompile(t *testing.T) {
 	}{
 		{name: "default max", config: "  create-openvex:\n", wantMax: "1", wantWrites: true},
 		{name: "configured max", config: "  create-openvex:\n    max: 2\n", wantMax: "2", wantWrites: true},
+		{name: "unlimited max", config: "  create-openvex:\n    max: -1\n", wantMax: "-1", wantWrites: true},
+		{name: "null max uses default", config: "  create-openvex:\n    max: null\n", wantMax: "1", wantWrites: true},
 		{name: "staged", config: "  create-openvex:\n    staged: true\n", wantMax: "1"},
 		{
 			name:        "per-handler app",
@@ -48,7 +50,11 @@ func TestCreateOpenVEXCompile(t *testing.T) {
 			handlerConfig := handlerRegistry["create_openvex"](data.SafeOutputs)
 			max, err := strconv.Atoi(tt.wantMax)
 			require.NoError(t, err)
-			assert.Equal(t, max, handlerConfig["max"])
+			if max == -1 {
+				assert.Equal(t, "-1", handlerConfig["max"])
+			} else {
+				assert.Equal(t, max, handlerConfig["max"])
+			}
 			lock, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
 			compiled := string(lock)

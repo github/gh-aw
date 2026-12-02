@@ -22,8 +22,13 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			return nil
 		}
 		c := cfg.CreateOpenVEX
-		return newHandlerConfigBuilder().
-			AddTemplatableInt("max", c.Max).
+		builder := newHandlerConfigBuilder()
+		if c.Max != nil && *c.Max == "-1" {
+			builder.AddTemplatableString("max", *c.Max)
+		} else {
+			builder.AddTemplatableInt("max", c.Max)
+		}
+		return builder.
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-openvex", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()

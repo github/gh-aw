@@ -28,7 +28,7 @@ var rules = func() map[string]Rule {
 	}
 	add("proposal", false, true,
 		"create_issue", "create_pull_request", "create_discussion",
-		"create_security_advisory", "create_code_scanning_alert")
+		"create_security_advisory", "create_openvex", "create_code_scanning_alert")
 	add("publication", true, true,
 		"add_comment", "add_security_advisory_comment", "create_check_run",
 		"create_project", "create_project_status_update", "create_pull_request_review_comment",
@@ -64,7 +64,7 @@ func setRuleSignals(result map[string]Rule) {
 	set([]string{"create_issue"}, "issue",
 		[]string{"ISS_CLOSED_OK", "PR_MERGED_CLOSER"}, []string{"ISS_CLOSED_REJ", "ISS_DELETED"},
 		[]string{"ISS_REOPENED", "ISS_DELETED"})
-	set([]string{"create_pull_request"}, "pull_request",
+	set([]string{"create_pull_request", "create_openvex"}, "pull_request",
 		[]string{"PR_MERGED", "PR_AUTOMERGE_ENABLED", "PR_REVIEW_APPROVED"}, []string{"PR_CLOSED_REJ"},
 		[]string{"PR_REVERT", "PR_REOPENED", "PR_HEAD_REWRITE"})
 	set([]string{"create_discussion"}, "discussion",

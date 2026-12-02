@@ -71,6 +71,35 @@ func TestValidateMainWorkflowFrontmatter_CheckoutMaxRepos(t *testing.T) {
 	}
 }
 
+func TestValidateMainWorkflowFrontmatter_CreateOpenVEXMax(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		value   any
+		wantErr bool
+	}{
+		{name: "positive", value: 3},
+		{name: "unlimited", value: -1},
+		{name: "default", value: nil},
+		{name: "expression", value: "${{ inputs.max }}"},
+		{name: "zero", value: 0, wantErr: true},
+		{name: "other negative", value: -2, wantErr: true},
+		{name: "above handler limit", value: 11, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(map[string]any{
+				"on":     "workflow_dispatch",
+				"engine": "copilot",
+				"safe-outputs": map[string]any{
+					"create-openvex": map[string]any{"max": tt.value},
+				},
+			}, "workflow.md")
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validation error = %v, wantErr %t", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidateIncludedFileFrontmatter_InternalMCPInfrastructureCapability(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
