@@ -259,6 +259,27 @@ Agent Persona Explorer, personas, evaluation, scoring, prefix probe, 8000 bytes,
 - What happens when an answer falls short?
 - It checks what fits in the first eight thousand bytes, files the gaps, and an agent fixes the guidance.
 
+### Workflows evolve. Runs select. {#workflows-evolve}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows evolve like organisms: a prompt becomes a simple first workflow, and each run is a fitness test whose audit findings drive small mutations to the Markdown. Go Fan's lineage shows selection, strict-mode immunity, shared imports, repairs, fallbacks, experimental A/B variants with graders and evals, and cheaper model routing.
+
+#### Keywords
+
+workflow evolution, natural selection, mutation, fitness, lineage, iteration, refinement, optimization, Go Fan, go-fan, prompt to workflow, audit, gh aw audit, graders, evals, A/B experiment, experiments, model routing, router/economy, strict mode, shared imports, cache-memory, measured data, git history
+
+#### Captions
+
+- Here is how a workflow grows up: it starts as a single prompt.
+- That prompt becomes a small Markdown workflow, and every run becomes a fitness test.
+- So what decides the next change?
+- Audits, graders and evals of real runs pick each small mutation, and Go Fan has evolved through dozens of them.
+
 ### Turn Workflows to Value {#turn-workflow-to-value}
 
 #### Notes
@@ -660,6 +681,28 @@ labels, states, transitions, replace-label, triage, workflow states
 - Labels become the states of a process. Replace-label swaps one state for the next.
 - Can an agent just jump straight to whatever label it likes along the way?
 - No. Allowed-transitions limits agents to declared edges, and people with triage role drive the human steps without push access.
+
+### Issue statuses {#issue-statuses}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Native issue statuses give each issue one status, from Backlog to Done, that GitHub advances on assignment and linked pull requests; create-issue can file into an open status, set-issue-status moves issues only to allowed statuses with closing and reopening opt-in, and the status_changed trigger filters transitions by category before an agent starts.
+
+#### Keywords
+
+issue status, issue statuses, planning status, set-issue-status, planning-status, allowed-statuses, allow-close, allow-reopen, duplicate_of, status_changed, status-categories, status-ids, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate, IssueOps, project status sync, public preview
+
+#### Captions
+
+- Issues now have a native status, from Backlog through Todo, In progress and In review, to Done.
+- And GitHub moves it for you: assign Copilot and it goes to In progress, link a ready pull request and it goes to In review.
+- So where do agents come in, and what stops one from closing everything?
+- Safe outputs. Create-issue can file into an open status, and set-issue-status moves issues only to statuses you allow. Closing or reopening is a separate opt-in.
+- And a workflow can wake up on a status change, filtered by category before the agent even starts.
 
 ### Pull Request Review² {#pull-request-review-squared}
 

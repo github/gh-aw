@@ -17,9 +17,6 @@ import (
 
 const workQueueBranchDescription = "Queue branch holding work-queue.jsonl"
 
-// defaultWorkQueueMaxAttempts applies when no compiled pool configuration is available.
-const defaultWorkQueueMaxAttempts = 3
-
 func NewWorkCommand() *cobra.Command {
 	var root *cobra.Command
 	root = &cobra.Command{
@@ -92,20 +89,17 @@ func workRead(cmd *cobra.Command) (workqueue.Projection, error) {
 // workMaxAttempts resolves each pool's compiled max_attempts from the checkout's
 // .github/workflows/aw.json (the source of the compiled policy environment).
 func workMaxAttempts() func(string) int {
-	settings := workqueue.Settings{}
-	loaded := false
+	settings, _ := workqueue.ParseSettings(nil)
 	if root, err := gitutil.FindGitRoot(); err == nil {
 		if config, err := workflow.LoadRepoConfig(root); err == nil && config != nil {
 			if parsed, err := workqueue.ParseSettings(config.WorkQueue); err == nil {
-				settings, loaded = parsed, true
+				settings = parsed
 			}
 		}
 	}
+	pools := settings.ResolvedPools()
 	return func(pool string) int {
-		if !loaded {
-			return defaultWorkQueueMaxAttempts
-		}
-		if configured, ok := settings.Pools[pool]; ok {
+		if configured, ok := pools[pool]; ok {
 			return configured.Retry.MaxAttempts
 		}
 		return settings.Retry.MaxAttempts
@@ -185,7 +179,7 @@ func workReplayCommand() *cobra.Command {
 	cmd.Flags().String("pool", "", "Predict the next dispatch from the captured ledger without writes or launches")
 	cmd.Flags().Int("max-claims", 1, "Predicted Claim budget")
 	cmd.Flags().Int("max-dispatches", 1, "Predicted dispatch budget")
-	cmd.Flags().Int("concurrency", 16, "Predicted pool concurrency (non-closed dispatches)")
+	cmd.Flags().Int("concurrency", 1, "Predicted pool concurrency (non-closed dispatches)")
 	return cmd
 }
 

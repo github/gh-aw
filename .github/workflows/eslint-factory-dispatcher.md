@@ -1,6 +1,6 @@
 ---
 name: ESLint Factory Dispatcher
-description: Admits daily ESLint factory tasks and dispatches queued work to the corresponding worker
+description: Admits daily ESLint factory tasks into the work queue; the scheduled maintenance dispatcher launches their workers
 on:
   schedule: daily
   workflow_dispatch:
@@ -24,7 +24,7 @@ safe-outputs:
   dispatch-workflow:
     workflows: [eslint-miner, eslint-refiner, eslint-monster]
     target-ref: ${{ github.event.repository.default_branch }}
-    max: 24
+    max: 1
   noop:
 steps:
   - name: Prepare the UTC ESLint factory cohort
@@ -88,9 +88,9 @@ work-queue work_queue_read '{"pool":"default","limit":32}'
 Use the advertised MCP tools directly when wrappers are not available.
 
 The trusted preparation step has already staged the prepared cohort, whether
-the queue is initialized or absent, with `{"nodes": <the plan.nodes array>}`
-before its dispatch requests. Do not call `work_queue_submit` or
-`work_queue_dispatch_next` again; read and explain the snapshot and staged plan
+the queue is initialized or absent, as one submission of
+`{"nodes": <the plan.nodes array>}`. Do not call `work_queue_submit` or
+`work_queue_dispatch_next`; read and explain the snapshot and staged plan
 only. The pinned registry revision and date-keyed graph/node identities make
 same-day preparations idempotent, including manual runs and reruns. Do not
 change stored task payloads on retries or replace admitted Work. AW authorizes
@@ -99,43 +99,28 @@ trusted participants; the compiled queue policy controls scheduling for pool
 not permission to bypass scheduling bounds.
 Submission is a staged intent, not proof of durable admission.
 
-The following request is already staged from `plan.dispatch`:
-
-```json
-{"pool":"eslint-factory","max_claims":21,"max_dispatches":21}
-```
-
-Keep the request within the compiled pool limits and this workflow's dispatch
-budget. Even an empty snapshot or a prediction of no eligible Work can be stale;
-trusted processing refreshes the ledger. A response with `status: "staged"` and
-an `intent_id` is not proof of Claims, native launches, or completed Work. Report
-only that the request was staged, not that workers ran or that the live queue is
-empty.
-
-The prepared plan also stages a `default` pool request capped at three claims to
-drain legacy ESLint Work. Keep both requests within compiled pool limits and this
-workflow's dispatch budget.
+This workflow only admits Work. The scheduled `work_queue_dispatch_eslint_factory`
+job in `agentics-maintenance.yml` claims admitted Work in priority, then FIFO
+order, and launches the compatible worker profile from the compiled policy. The
+`work_queue_dispatch_default` job drains legacy ESLint Work in pool `default`;
+the three ESLint worker workflows accept old payloads without `rule.id` using
+their earlier broad scope. Even an empty snapshot can be stale. Report only
+that the plan was staged, not that workers ran or that the live queue is empty.
 
 Do not select Work IDs, workers, revisions, or targets from a queue snapshot.
-The scheduler selects eligible Work in priority, then FIFO order and launches
-the compatible worker profile from the compiled policy. The legacy request is
-limited to the three ESLint worker workflows, which accept old payloads without
-`rule.id` using their earlier broad scope. This workflow's
-`safe-outputs.dispatch-workflow.workflows` list is the compiler-approved
-worker-name allowlist; it does not replace the compiled profiles or Claim/run
-ownership. Do not call ordinary `dispatch_workflow` or typed per-worker dispatch
-tools.
+This workflow's `safe-outputs.dispatch-workflow.workflows` list is the
+compiler-approved worker-name allowlist; it does not replace the compiled
+profiles or Claim/run ownership. Do not call ordinary `dispatch_workflow` or
+typed per-worker dispatch tools.
 
 Safe-output processing uses only the compiler-generated queue policy; never
 choose or modify it. If admission fails, report the failure; do not bypass it
 with `noop` or ordinary worker dispatch.
 
-Scheduling overrides are shared in `.github/workflows/aw.json` under
-`work_queue`. Trusted `safe-outputs.dispatch-workflow` processing uses the
-built-in Actions token with `actions: write`; no custom launch secret is required.
-Trusted queue admission and safe outputs use the same built-in token, not
-`GH_AW_GITHUB_TOKEN` or another custom secret.
-AW dispatches declared worker routes and binds each worker run to its dispatch.
+Scheduling overrides, including each pool's dispatcher `frequency`, are shared
+in `.github/workflows/aw.json` under `work_queue`. Trusted queue admission and
+safe outputs use the built-in Actions token, not `GH_AW_GITHUB_TOKEN` or
+another custom secret.
 The first accepted submission automatically creates the queue; no
 administrator seed is required. Scheduling changes in `aw.json` take effect on
 the next run after recompilation.

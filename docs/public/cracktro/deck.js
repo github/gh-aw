@@ -439,6 +439,31 @@
   .active .gdp-bar i { animation: gdp-fill 1.2s cubic-bezier(.3,.9,.3,1) both 1s; }
   @keyframes gdp-fill { from { transform: scaleX(0); } }
   .gdp-bl { position: absolute; top: 498px; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  /* guide: workflow evolution (go-fan lineage) */
+  .gde-cell { left: 40px; top: 60px; width: 380px; height: 142px; display: flex; align-items: center; gap: 16px; padding: 0 18px; }
+  .gde-cell svg { width: 86px; height: 86px; flex: none; }
+  .gde-cell q { font-size: 21px; line-height: 1.25; font-style: italic; color: #e6edf3; }
+  .gde-gen { left: 40px; top: 262px; width: 380px; height: 304px; padding: 12px 0; font: 500 20px/34px var(--mono); }
+  .gde-gen div { position: relative; height: 34px; padding-left: 18px; white-space: pre; color: #e6edf3; transition: background .25s; }
+  .gde-gen .k { color: #ff7b72; } .gde-gen .v { color: #a5d6ff; }
+  .gde-gen div.mut { background: #0d2a52; box-shadow: inset 4px 0 #4493f8; } .gde-gen div.mut .v { color: #79c0ff; }
+  .gde-gen div.now { animation: gde-flash .7s ease-out; }
+  @keyframes gde-flash { from { background: #4493f8; } }
+  .gde-row { left: 470px; width: 760px; height: 54px; display: grid; grid-template-columns: 104px 172px 1fr; align-items: center; padding: 0 18px; border-radius: 12px; opacity: .32; transition: opacity .25s, border-color .25s, background .25s; }
+  .gde-row.done, .gde-row.on { opacity: 1; }
+  .gde-row time { font: 500 18px/1 var(--mono); color: #9198a1; }
+  .gde-row b { font: 700 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; transition: color .25s; }
+  .gde-row.on b, .gde-row.done b { color: #4493f8; }
+  .gde-row span { font-size: 22px; font-variation-settings: "wght" 520, "wdth" 100; white-space: nowrap; }
+  .gde-node { width: 170px; height: 62px; display: grid; place-content: center; text-align: center; gap: 4px; font-size: 23px; font-variation-settings: "wght" 620, "wdth" 100; }
+  .gde-node span { font: 500 14px/1 var(--mono); letter-spacing: .06em; color: #9198a1; }
+  .gde-mid { position: absolute; left: 1385px; top: 160px; width: 160px; text-align: center; }
+  .gde-mid b { display: block; font: 700 50px/1 var(--mono); color: #f0f6fc; }
+  .gde-mid span { display: block; margin-top: 8px; font: 500 15px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #9198a1; }
+  .gde-mid.ok b { color: #4493f8; }
+  .gde-spin { transform-origin: 1465px 230px; transition: transform .6s cubic-bezier(.4,0,.2,1); }
+  .gde-fit { left: 1276px; top: 414px; width: 384px; height: 152px; padding: 14px 18px; font: 500 18px/30px var(--mono); color: #9198a1; }
+  .gde-fit b { color: #f0f6fc; font-weight: 600; }
   .fm-svg { position: absolute; left: 760px; top: 330px; width: 1100px; height: 640px; overflow: visible; font-family: "Mona Sans"; }
   .fm-cap { position: absolute; left: 762px; top: 272px; font: 500 30px/1 "Mona Sans"; color: #9198a1; }
   .fm-cap b { font-weight: 700; font-stretch: 100%; }
@@ -3650,6 +3675,32 @@
   .lsm-t b { display: block; font-size: 22px; color: #f0f6fc; } .lsm-t span { display: block; font-size: 18px; color: #9198a1; }
   .lsm-wins { top: 962px; grid-template-columns: repeat(3, 1fr); }
   .lsm-wins b { display: inline; } .lsm-wins span { display: inline; margin: 0 0 0 10px; }
+  .ist-n rect { fill: #161b22; stroke: #30363d; stroke-width: 2; transition: fill .35s, stroke .35s; }
+  .ist-n .nm { fill: #c9d1d9; font: 600 20px var(--mono); text-anchor: middle; }
+  .ist-n .ct { fill: #8b949e; font: 500 14px var(--mono); text-anchor: middle; letter-spacing: .04em; }
+  .ist-n .ist-g { color: #8b949e; transition: color .35s; }
+  .ist-n.seen rect { stroke: #8b949e; } .ist-n.seen .ist-g { color: #79c0ff; }
+  .ist-n.on rect { fill: #79c0ff26; stroke: #79c0ff; stroke-width: 3; filter: drop-shadow(0 0 10px #79c0ff55); }
+  .ist-n.on .nm { fill: #f0f6fc; } .ist-n.on .ist-g { color: #79c0ff; }
+  .ist-zone { fill: #8b949e; font: 700 16px var(--mono); letter-spacing: .18em; }
+  .ist-div { fill: none; stroke: #484f58; stroke-width: 2; stroke-dasharray: 6 8; }
+  .ist-note { fill: #8b949e; font: 500 15px var(--mono); text-anchor: middle; }
+  .ist-e { fill: none; stroke-width: 3; opacity: .45; transition: opacity .35s, stroke-width .35s; }
+  .ist-e.a { stroke: #ab7df8; } .ist-e.g { stroke: #4493f8; } .ist-e.x { stroke: #db6d28; stroke-dasharray: 10 8; }
+  .ist-e.seen { opacity: .8; } .ist-e.hot { opacity: 1; stroke-width: 5; }
+  .ist-el { font: 600 19px var(--mono); opacity: .6; transition: opacity .35s; }
+  .ist-el.a { fill: #d2a8ff; } .ist-el.g { fill: #79c0ff; } .ist-el.x { fill: #ffa657; }
+  .ist-el.hot, .ist-el.seen { opacity: 1; }
+  .ist-no, .ist-trg { opacity: 0; transition: opacity .3s; }
+  .ist-no.on, .ist-trg.on { opacity: 1; }
+  .ist-no circle { fill: #db6d2833; stroke: #db6d28; stroke-width: 3; } .ist-no path { stroke: #ffa657; stroke-width: 4; stroke-linecap: round; }
+  .ist-no text { fill: #ffa657; font: 600 18px var(--mono); text-anchor: end; }
+  .ist-trg rect { fill: #0d1117; stroke: #ab7df8; stroke-width: 2; } .ist-trg text { fill: #d2a8ff; font: 600 16px var(--mono); text-anchor: middle; }
+  .ist-who { opacity: 0; transition: opacity .3s; }
+  .ist-who > g { display: none; } .ist-who.a > .a, .ist-who.g > .g, .ist-who.m > .m { display: inline; }
+  .ist-who .ring { fill: #0d1117; stroke: #4493f8; stroke-width: 3; }
+  .ist-o { margin-top: 14px; }
+  .ist-o b { display: block; font: 600 19px var(--mono); color: #79c0ff; } .ist-o span { display: block; margin-top: 2px; font-size: 18px; color: #9198a1; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   `;
 
@@ -4676,6 +4727,169 @@
         links,
         tags,
         cards
+      ),
+    });
+  }
+
+  // Workflows evolve. Runs select.: go-fan grows from a prompt to a workflow, then mutates through audited runs (guide style, biology metaphor, measured git history; main line after Turn Intent to Workflows)
+  {
+    resetIndex();
+    const GENES = [
+      ["deps", "any", "recent first"],
+      ["strict", "false", "true"],
+      ["imports", "reporting", "go-source-analysis"],
+      ["cache", "implicit", "state.json"],
+      ["output", "discussion", "issue"],
+      ["network", "required", "fallback"],
+      ["experiment", "\u2014", "A/B + graders"],
+      ["model", "default", "router/economy"],
+    ];
+    const genes = GENES.map(([k, a]) => {
+      const v = h("span", { class: "v" }, a);
+      return { el: h("div", {}, h("span", { class: "k" }, k + ": "), v), v };
+    });
+    const MUT = [
+      ["Dec 2025", "Selection", "Review recently updated deps first"],
+      ["Dec 2025", "Immunity", "Strict mode and firewall"],
+      ["Apr 2026", "Gene transfer", "Shared Go analysis import"],
+      ["May 2026", "Repair", "Explicit cache path, no false alerts"],
+      ["May 2026", "Mutation", "Report as an issue, not a discussion"],
+      ["Aug 2026", "Adaptation", "Fall back when network tools are blocked"],
+      ["Oct 2026", "Variants", "A/B experiment, graders and an eval"],
+      ["Nov 2026", "Metabolism", "Economy model routing"],
+    ];
+    const rows = MUT.map(([d, b, s], i) => h("div", { class: "gd-box gde-row", style: { top: `${64 + i * 64}px` } }, h("time", {}, d), h("b", {}, b.toUpperCase()), h("span", {}, s)));
+    const RING = [
+      ["Run", "environment", 1465, 100],
+      ["Audit", "fitness", 1569, 290],
+      ["Mutate", "edit \u00b7 compile", 1361, 290],
+    ];
+    const nodes = RING.map(([a, b, x, y]) => h("div", { class: "gd-box gde-node", style: { left: `${x - 85}px`, top: `${y - 31}px` } }, a, h("span", {}, b.toUpperCase())));
+    const genNo = h("b", {}, "G1"),
+      genLab = h("span", {}, "generation"),
+      mid = h("div", { class: "gde-mid" }, genNo, genLab);
+    const board = h(
+      "div",
+      { class: "gd-board" },
+      h("div", { class: "gd-lab", style: { left: "40px", top: "26px" } }, "G0 \u00b7 prompt"),
+      h("div", { class: "gd-box gde-cell" }, h("q", {}, "Every weekday, review one Go dependency and suggest improvements.")),
+      h("div", { class: "gd-lab", style: { left: "40px", top: "228px" } }, "G1 \u2192 genome \u00b7 go-fan.md"),
+      h("div", { class: "gd-box gde-gen" }, genes.map(g => g.el)),
+      h("div", { class: "gd-lab", style: { left: "470px", top: "26px" } }, "Lineage \u00b7 8 of 42 commits"),
+      rows,
+      h("div", { class: "gd-lab", style: { left: "1276px", top: "26px" } }, "Selection"),
+      nodes,
+      mid,
+      h("div", { class: "gd-lab", style: { left: "1276px", top: "382px" } }, "Fitness today"),
+      h("div", { class: "gd-box gde-fit" }, h("div", {}, h("b", {}, "graders"), " steps \u00b7 tool failures"), h("div", {}, h("b", {}, "eval"), " review completeness"), h("div", {}, h("b", {}, "A/B"), " control vs candidate"), h("div", {}, h("b", {}, "min"), " 20 runs per variant"))
+    );
+    board.querySelector(".gde-cell").insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 86 86"><ellipse cx="43" cy="43" rx="38" ry="34" fill="#0d2a52" stroke="#4493f8" stroke-width="3"/><circle cx="50" cy="38" r="12" fill="#4493f8" opacity=".85"/><circle cx="24" cy="52" r="4" fill="#79c0ff"/><circle cx="34" cy="64" r="3" fill="#79c0ff"/><circle cx="62" cy="62" r="3.5" fill="#79c0ff"/></svg>`
+    );
+    board.insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 1700 600"><line x1="452" y1="91" x2="452" y2="539" class="gd-wire"/><circle cx="1465" cy="230" r="120" class="gd-wire"/><g class="gde-spin"><circle cx="1465" cy="110" r="11" class="gdl-dot"/></g></svg>`
+    );
+    const spin = board.querySelector(".gde-spin");
+    const PH = 760,
+      HOLD = 3400;
+    let t0 = 0,
+      last = 0,
+      k = -1,
+      turn = 0;
+    const reset = () => {
+      k = -1;
+      rows.forEach(r => r.classList.remove("on", "done"));
+      genes.forEach((g, i) => {
+        g.el.classList.remove("mut", "now");
+        g.v.textContent = GENES[i][1];
+      });
+      nodes.forEach(n => n.classList.remove("on"));
+      mid.classList.remove("ok");
+      genNo.textContent = "G1";
+      genLab.textContent = "generation";
+    };
+    // cumulative state for step n (generation n/3, phase n%3), so a stalled frame that skips steps still lands complete
+    const show = n => {
+      const gen = Math.floor(n / 3),
+        ph = n % 3;
+      genes.forEach((g, i) => {
+        const mut = i < gen || (i === gen && ph === 2),
+          v = GENES[i][mut ? 2 : 1];
+        if (g.v.textContent !== v) g.v.textContent = v;
+        g.el.classList.toggle("mut", mut);
+        g.el.classList.toggle("now", i === gen && ph === 2);
+      });
+      rows.forEach((r, i) => {
+        r.classList.toggle("done", i < gen || (i === gen && ph === 2));
+        r.classList.toggle("on", i === gen && ph < 2);
+      });
+      nodes.forEach((x, i) => x.classList.toggle("on", i === ph));
+      genNo.textContent = `G${gen + 1}`;
+      // advance the ring forward to the phase node, never more than one full turn
+      turn += ((n - k - 1) % 3) + 1;
+      spin.style.transition = "";
+      spin.style.transform = `rotate(${turn * 120 - 120}deg)`;
+      k = n;
+    };
+    slides.push({
+      group: "platform",
+      id: "workflows-evolve",
+      experimental: "experiments \u00b7 graders",
+      notes:
+        "What: Go Fan, a daily workflow that reviews one Go dependency, began as a prompt, became a small Markdown workflow in Nov 2025, and changed through 42 commits by 17 Nov 2026; eight are shown. The prompt wording and the loop are an illustrative simplification.\nWhy: The first version only has to run. Each run is a fitness test: audits, graders and evals show what failed or cost too much, and a small Markdown edit fixes it.\nWhen: Ship a simple workflow early, then let audits of real runs choose the next change.",
+      enter() {
+        t0 = last = 0;
+        turn = 0;
+        spin.style.transition = "none";
+        spin.style.transform = "rotate(0deg)";
+        reset();
+      },
+      tick(t) {
+        if (!t0) t0 = t + 1000;
+        if (t - last < 110) return;
+        last = t;
+        const e = t - t0;
+        if (e < 0) return;
+        const n = Math.floor(e / PH);
+        if (n === k) return;
+        const gen = Math.floor(n / 3),
+          ph = n % 3;
+        if (gen >= MUT.length) {
+          if (e < MUT.length * 3 * PH + HOLD) {
+            if (k < MUT.length * 3) {
+              if (k < MUT.length * 3 - 1) show(MUT.length * 3 - 1);
+              nodes.forEach(x => x.classList.remove("on"));
+              mid.classList.add("ok");
+              genNo.textContent = "today";
+              genLab.textContent = "still evolving";
+              sfx.compile();
+            }
+            k = n;
+            return;
+          }
+          t0 = t + 600;
+          reset();
+          return;
+        }
+        show(n);
+        if (ph === 0) sfx.pop(gen % 5);
+        else if (ph === 1) sfx.step();
+        else sfx.review();
+      },
+      el: h(
+        "section",
+        { class: "slide gd gde" },
+        h(
+          "div",
+          { class: "gd-head" },
+          h("div", { class: "kicker" }, "Go Fan \u00b7 evolving an agentic workflow"),
+          h("h2", {}, "Workflows evolve. ", h("em", {}, "Runs select.")),
+          h("p", {}, "A prompt is the first cell, the first workflow a simple organism. Every run is a fitness test; every audit finding becomes a small mutation to the Markdown.")
+        ),
+        board,
+        h("div", { class: "gd-cap" }, "MEASURED · go-fan.md git history 29 Nov 2025\u201317 Nov 2026 (8 of 42 commits) · snapshot 2 Dec 2026 · prompt and loop illustrative")
       ),
     });
   }
@@ -8260,6 +8474,229 @@
           h("div", { class: "lsm-board" }, svg, cap),
           fm,
           triage,
+          wins
+        ),
+      });
+    }
+
+    // Issue statuses: native statuses are the issue's own state machine; GitHub advances them on assignment and linked
+    // pull requests, agents move them only through create-issue planning-status and set-issue-status, and closing is opt-in
+    {
+      resetIndex();
+      const AG = pickAgent();
+      const VW = 1100,
+        VH = 600,
+        NW = 200,
+        NH = 74;
+      const NODES = {
+        backlog: [140, 150, "Backlog", "backlog"],
+        todo: [410, 150, "Todo", "planned"],
+        progress: [690, 150, "In progress", "started"],
+        review: [960, 150, "In review", "started"],
+        duplicate: [410, 480, "Duplicate", "duplicate"],
+        notplanned: [690, 480, "Not planned", "not_planned"],
+        done: [960, 480, "Done", "completed"],
+      };
+      // Status glyphs, after GitHub's: dashed backlog, empty planned, half and three-quarter started, checked, slashed, doubled
+      const glyph = (cat, x, y) => {
+        const o = `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="currentColor" stroke-width="2.4"`;
+        if (cat === "backlog") return `${o} stroke-dasharray="3.4 3"/>`;
+        if (cat === "planned") return `${o}/>`;
+        if (cat === "started") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 0 1 ${x} ${y + 6.5}Z" fill="currentColor"/>`;
+        if (cat === "review") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 1 1 ${x - 6.5} ${y}L${x} ${y}Z" fill="currentColor"/>`;
+        if (cat === "completed") return `<circle cx="${x}" cy="${y}" r="12" fill="currentColor"/><path d="M${x - 5.5} ${y}l3.8 3.8 7-7.3" fill="none" stroke="#0d1117" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (cat === "not_planned") return `${o}/><path d="M${x - 7.5} ${y + 7.5}L${x + 7.5} ${y - 7.5}" stroke="currentColor" stroke-width="2.4"/>`;
+        return `${o}/><path d="M${x - 5.5} ${y - 3}H${x + 5.5}M${x - 5.5} ${y + 3}H${x + 5.5}" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
+      };
+      // [id, path, kind (a agent safe output · g GitHub automatic · x rejected), label, lx, ly, anchor]
+      const EDGES = [
+        ["e0", `M${140 + NW / 2} 150 H${410 - NW / 2 - 6}`, "a", "set-issue-status", 275, 95, "middle"],
+        ["e1", `M${410 + NW / 2} 150 H${690 - NW / 2 - 6}`, "g", "assign Copilot", 550, 95, "middle"],
+        ["e2", `M${690 + NW / 2} 150 H${960 - NW / 2 - 6}`, "g", "PR ready", 825, 95, "middle"],
+        ["x0", `M920 ${150 + NH / 2} V${480 - NH / 2 - 6}`, "x", "agent: Done", 905, 262, "end"],
+        ["e3", `M1000 ${150 + NH / 2} V${480 - NH / 2 - 6}`, "g", "PR merged", 1016, 320, "start"],
+      ];
+      // [edge, node lit on arrival, who (a agent · g GitHub · m Mona), caption, status_changed trigger]
+      const SEQ = [
+        [null, "backlog", "a", "Research agent · create-issue with planning-status: Backlog"],
+        ["e0", "todo", "a", "Triage agent · set-issue-status Todo · on its allowed list"],
+        ["e1", "progress", "g", "Copilot is assigned · GitHub moves the issue to In progress"],
+        [null, "progress", "a", "status_changed · category started · a planner workflow wakes", 1],
+        ["e2", "review", "g", "A ready pull request is linked · GitHub moves it to In review"],
+        ["x0", null, "a", "An agent asks for Done · closing needs allow-close, rejected"],
+        ["e3", "done", "m", "Mona (maintainer) merges the pull request · the issue closes as Done"],
+      ];
+      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      let g = `<defs>
+        <marker id="istArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+        <marker id="istArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
+        <marker id="istArrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
+        <clipPath id="istClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+      g += `<text class="ist-zone" x="30" y="40">OPEN</text><path class="ist-div" d="M0 330 H1100"/><text class="ist-zone" x="30" y="375">CLOSED</text>`;
+      EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
+        g += `<path class="ist-e ${k}" id="ist_${id}" d="${d}" marker-end="url(#istArr${k === "a" ? "P" : k === "g" ? "B" : "O"})"/>`;
+        g += `<text class="ist-el ${k}" id="ist_${id}t" x="${lx}" y="${ly}" text-anchor="${anchor}">${text}</text>`;
+      });
+      g += `<g class="ist-trg" id="istTrg"><rect x="470" y="232" width="270" height="38" rx="19"/><text x="605" y="257">⚡ status_changed</text></g>`;
+      g += `<g class="ist-no" id="istNo"><circle cx="920" cy="345" r="22"/><path d="M911 336l18 18M929 336l-18 18"/><text x="898" y="410">allow-close: false</text></g>`;
+      Object.entries(NODES).forEach(([k, [x, y, name, cat]]) => {
+        g += `<g class="ist-n" id="ist_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="16"/><g class="ist-g">${glyph(k === "review" ? "review" : cat, x - NW / 2 + 28, y)}</g><text class="nm" x="${x + 14}" y="${y - 2}">${name}</text><text class="ct" x="${x + 14}" y="${y + 22}">${cat}</text></g>`;
+      });
+      g += `<text class="ist-note" x="410" y="545">needs duplicate_of</text>`;
+      g += `<g class="ist-who" id="istWho"><g class="a"><circle r="28" cx="0" cy="0" ${agDisc(AG)}/>${ico(AG, 0, 1, 30, agFg(AG))}</g>`;
+      g += `<g class="g"><circle r="28" cx="0" cy="0" class="ring"/>${ico("github", 0, 0, 32)}</g>`;
+      g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#istClip)"/></g></g>`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "lsm-svg");
+      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+      svg.innerHTML = g;
+      const cap = h("div", { class: "lsm-cap" });
+      const FM = [
+        ["", "on:", ""],
+        ["  ", "issues:", ""],
+        ["    ", "types: ", "[status_changed]"],
+        ["    ", "status-categories: ", "[started]"],
+        ["", "safe-outputs:", ""],
+        ["  ", "set-issue-status:", ""],
+        ["    ", "allowed: ", "[Todo, In progress]"],
+        ["    ", "allow-close: ", "false"],
+      ];
+      const fm = h(
+        "div",
+        { class: "lsm-card", "--c": "#ab7df8", "--i": 0, "--y": "270px" },
+        h("i", {}, "PLANNER.MD · WAKES ON A TRANSITION"),
+        h(
+          "div",
+          { class: "rcm-fm" },
+          FM.map(([ind, key, val]) => h("div", {}, ind, h("span", { class: "k" }, key), val ? h("span", { class: "v" }, val) : null))
+        )
+      );
+      const OUTS = [
+        ["create-issue: planning-status", "files new issues into an open status"],
+        ["set-issue-status: allowed", "moves existing issues only to listed statuses"],
+        ["allow-close · allow-reopen", "crossing open ↔ closed is opt-in"],
+        ["duplicate_of", "Duplicate names the original, verified first"],
+      ];
+      const outs = h(
+        "div",
+        { class: "lsm-card", "--c": "#4493f8", "--i": 1, "--y": "596px" },
+        h("i", {}, "SAFE OUTPUTS FOR STATUS"),
+        OUTS.map(([b, s]) => h("div", { class: "ist-o" }, h("b", {}, b), h("span", {}, s)))
+      );
+      const WINS = [
+        ["One status", "on the issue, in search and synced projects"],
+        ["GitHub moves it", "on assignment and linked PRs"],
+        ["Bounded agents", "only allowed statuses, closing opt-in"],
+      ];
+      const wins = h(
+        "div",
+        { class: "rcm-wins lsm-wins" },
+        WINS.map(([b, s], i) => h("div", { "--i": i }, h("b", {}, b), h("span", {}, s)))
+      );
+      const STEP = 2200,
+        START = 900,
+        CYCLE = START + SEQ.length * STEP + 2600;
+      const who = svg.querySelector("#istWho"),
+        no = svg.querySelector("#istNo"),
+        trg = svg.querySelector("#istTrg");
+      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      let t0 = 0,
+        cyc = -1,
+        seen = -1,
+        skip = false;
+      const reset = () => {
+        svg.querySelectorAll(".on, .hot, .seen").forEach(e => e.classList.remove("on", "hot", "seen"));
+        who.style.opacity = 0;
+        cap.textContent = "";
+        cap.className = "lsm-cap";
+        seen = -1;
+      };
+      const place = (x, y, k) => {
+        who.style.opacity = 1;
+        who.setAttribute("transform", `translate(${x},${y})`);
+        who.setAttribute("class", `ist-who ${k}`);
+      };
+      slides.push({
+        group: "process",
+        under: "commands",
+        notes:
+          "What: An illustrative lifecycle of a synthetic issue; Mona stands in for a maintainer. GitHub's native issue statuses (public preview) give each issue one status in a category: Backlog, Todo, In progress and In review keep it open; Done, Not planned and Duplicate close it. GitHub advances the status itself when a person or Copilot is assigned or a pull request is linked. Agents change it only through safe outputs: create-issue sets an initial open status with planning-status (limited by allowed-statuses), and set-issue-status moves existing issues to statuses on its allowed list. Closing needs allow-close, reopening needs allow-reopen, and Duplicate needs duplicate_of, which is verified. The issues trigger accepts status_changed, filtered by status-categories or status-ids before the agent starts.\nWhy: Status is native to the issue, its search and synced project boards, so people, GitHub and agents share one state machine without label conventions, and an agent cannot close work it was not allowed to close.\nWhen: Use statuses where the repository has the preview; keep LabelOps state machines for custom states. Select explicit issue types, because an unrestricted issues trigger also wakes on every automatic status change.",
+        enter() {
+          t0 = 0;
+          cyc = -1;
+          skip = false;
+          reset();
+        },
+        onNext() {
+          if (seen >= SEQ.length - 1) return false;
+          skip = true;
+          return true;
+        },
+        tick(t) {
+          if (!t0) t0 = t;
+          if (skip) {
+            skip = false;
+            const u = (t - t0) % CYCLE;
+            const k = Math.max(0, Math.floor((u - START) / STEP) + 1);
+            t0 -= Math.max(0, START + k * STEP - u);
+          }
+          const e = t - t0,
+            c = Math.floor(e / CYCLE),
+            u = e % CYCLE;
+          if (c !== cyc) {
+            cyc = c;
+            reset();
+          }
+          const s = Math.min(SEQ.length - 1, Math.floor((u - START) / STEP));
+          if (s < 0) return;
+          const [edge, node, k, text, fires] = SEQ[s],
+            f = (u - START - s * STEP) / STEP;
+          if (s !== seen) {
+            for (let j = seen + 1; j < s; j++) {
+              const [pe, pn] = SEQ[j];
+              if (pe) svg.querySelector(`#ist_${pe}`).classList.add("seen");
+              if (pn) svg.querySelector(`#ist_${pn}`).classList.add("seen");
+            }
+            svg.querySelectorAll(".ist-n.on, .ist-e.hot, .ist-el.hot").forEach(x => {
+              x.classList.remove("on", "hot");
+              x.classList.add("seen");
+            });
+            no.classList.remove("on");
+            trg.classList.toggle("on", !!fires);
+            seen = s;
+            cap.textContent = text;
+            cap.className = `lsm-cap on ${edge && edge[0] === "x" ? "x" : k === "a" ? "a" : "h"}`;
+            if (edge) {
+              svg.querySelector(`#ist_${edge}`).classList.add("hot");
+              svg.querySelector(`#ist_${edge}t`).classList.add("hot");
+            }
+            if (k === "a") sfx.pop(s);
+            else sfx.review();
+          }
+          if (!edge) {
+            svg.querySelector(`#ist_${node}`).classList.add("on");
+            place(NODES[node][0], NODES[node][1] - 72, k);
+            return;
+          }
+          const p = svg.querySelector(`#ist_${edge}`),
+            rej = edge[0] === "x",
+            len = p.getTotalLength(),
+            stop = rej ? len * 0.39 : Math.max(0, len - 34),
+            pt = p.getPointAtLength(stop * ease(Math.min(1, Math.max(0, (f - 0.1) / 0.6))));
+          place(pt.x, pt.y, k);
+          if (f > 0.72) {
+            if (rej) {
+              if (!no.classList.contains("on")) (no.classList.add("on"), sfx.step(-1));
+            } else svg.querySelector(`#ist_${node}`).classList.add("on");
+          }
+        },
+        el: h(
+          "section",
+          { class: "slide ist" },
+          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Native issue statuses · public preview · safe outputs"), h("h2", {}, letters("Issue "), letters("statuses", "l-grad"))),
+          h("div", { class: "lsm-board" }, svg, cap),
+          fm,
+          outs,
           wins
         ),
       });
@@ -26217,7 +26654,8 @@
       master = null,
       out = null,
       dry = null,
-      muted = localStorage.getItem("aw-mute") === "1",
+      // an embedded slide (CracktroDeck.embed) stays silent without touching the saved preference
+      muted = window.CracktroDeck.embed || localStorage.getItem("aw-mute") === "1",
       tr = 0; // semitone shift for tone/bell/pad while a band's music is scheduled
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
     const hz = m => 440 * 2 ** ((m - 69) / 12);

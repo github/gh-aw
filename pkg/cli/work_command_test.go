@@ -312,9 +312,10 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	released := run("", "release", "--dispatch-id", dispatchID)
 	require.Equal(t, true, released["committed"])
 	require.Equal(t, false, released["recovered"])
-	require.InDelta(t, 1, released["operations"], 0)
+	require.InDelta(t, 2, released["operations"], 0, "the default single attempt exhausts the Work")
 	state := workClearRead(t, queue)
-	require.Equal(t, "available", state.Works[id].State)
+	require.Equal(t, "cancelled", state.Works[id].State)
+	require.Equal(t, "attempts_exhausted", state.Works[id].CancellationReason)
 	require.Equal(t, 1, state.Works[id].Attempts)
 	require.Equal(t, "closed", state.Dispatches[dispatchID].State)
 	unchanged(func() {
@@ -325,19 +326,20 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	})
 
 	// Cancellation of exact available Work.
+	distinctID := workqueue.NodeID(rootGraphID, "distinct")
 	reject("", "work_missing", "cancel-work", "--work-id", "missing")
-	reject("", "reason_invalid", "cancel-work", "--work-id", id, "--reason", "abandoned")
-	cancelled := run("", "cancel-work", "--work-id", id+","+id)
+	reject("", "reason_invalid", "cancel-work", "--work-id", distinctID, "--reason", "abandoned")
+	cancelled := run("", "cancel-work", "--work-id", distinctID+","+distinctID)
 	require.Equal(t, true, cancelled["committed"])
 	require.InDelta(t, 1, cancelled["operations"], 0)
 	unchanged(func() {
-		require.Equal(t, true, run("", "cancel-work", "--work-id", id)["recovered"])
+		require.Equal(t, true, run("", "cancel-work", "--work-id", distinctID)["recovered"])
 	})
 	stats := run("", "stats")
 	require.InDelta(t, 3, stats["work"], 0)
-	require.InDelta(t, 2, stats["available"], 0)
-	require.InDelta(t, 1, stats["cancelled"], 0)
-	require.Equal(t, map[string]any{"operator": float64(1)}, stats["work_cancellation_reasons"])
+	require.InDelta(t, 1, stats["available"], 0)
+	require.InDelta(t, 2, stats["cancelled"], 0)
+	require.Equal(t, map[string]any{"attempts_exhausted": float64(1), "operator": float64(1)}, stats["work_cancellation_reasons"])
 	require.Equal(t, map[string]any{"reserved": float64(0), "started": float64(0), "bound": float64(0), "closed": float64(1)}, stats["dispatches_by_state"])
 
 	// Checkpoint: the whole log becomes one commit; Git history keeps the prior log.
@@ -366,14 +368,18 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	// everything else is restored unchanged.
 	require.Equal(t, "cancelled", priorState.Works[id].State)
 	works, claims, dispatches := maps.Clone(priorState.Works), maps.Clone(priorState.Claims), maps.Clone(priorState.Dispatches)
-	delete(works, id)
+	for workID, work := range priorState.Works {
+		if work.State == "cancelled" {
+			delete(works, workID)
+		}
+	}
 	for claimID, claim := range priorState.Claims {
-		if claim.WorkID == id {
+		if _, kept := works[claim.WorkID]; !kept {
 			delete(claims, claimID)
 			delete(dispatches, claim.DispatchID)
 		}
 	}
-	require.Len(t, works, 2)
+	require.Len(t, works, 1)
 	for _, pair := range [][2]any{{works, after.Works}, {claims, after.Claims}, {dispatches, after.Dispatches}} {
 		expected, err := json.Marshal(pair[0])
 		require.NoError(t, err)

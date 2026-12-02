@@ -30,12 +30,12 @@ func TestWorkReleaseUsesConfiguredMaxAttempts(t *testing.T) {
 		name, config string
 		exhausted    bool
 	}{
-		{name: "absent configuration defaults to three attempts"},
-		{name: "work_queue section omitted", config: `{}`},
-		{name: "global retry", config: `{"work_queue":{"retry":{"max_attempts":1}}}`, exhausted: true},
-		{name: "pool inherits global retry", config: `{"work_queue":{"retry":{"max_attempts":1},"pools":{"default":{"concurrency":2}}}}`, exhausted: true},
-		{name: "pool retry overrides global", config: `{"work_queue":{"retry":{"max_attempts":1},"pools":{"default":{"retry":{"max_attempts":2}}}}}`},
-		{name: "other pool retry does not apply", config: `{"work_queue":{"pools":{"other":{"retry":{"max_attempts":1}}}}}`},
+		{name: "absent configuration defaults to one attempt", exhausted: true},
+		{name: "work_queue section omitted", config: `{}`, exhausted: true},
+		{name: "global retry", config: `{"work_queue":{"retry":{"max_attempts":2}}}`},
+		{name: "pool inherits global retry", config: `{"work_queue":{"retry":{"max_attempts":2},"pools":{"default":{"concurrency":2}}}}`},
+		{name: "pool retry overrides global", config: `{"work_queue":{"retry":{"max_attempts":2},"pools":{"default":{"retry":{"max_attempts":1}}}}}`, exhausted: true},
+		{name: "other pool retry does not apply", config: `{"work_queue":{"retry":{"max_attempts":2},"pools":{"other":{"retry":{"max_attempts":1}}}}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("GH_HOST", "github.com")

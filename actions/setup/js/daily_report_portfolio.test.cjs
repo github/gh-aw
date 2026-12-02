@@ -23,11 +23,11 @@ function admit(log, plan, policy) {
   return fresh.length ? h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) }) : log;
 }
 
-/** Commit the plan's dispatch_next with the compiled pool limits, launching only report workers. */
+/** Commit the maintenance dispatcher's dispatch_next with the compiled pool limits, launching only report workers. */
 function dispatch(log, plan, policy, runId = "15") {
-  const pool = policy.pools[plan.dispatch.pool];
+  const pool = policy.pools[REPORT_POOL];
   const profiles = Object.fromEntries(REPORT_PROFILES.map(profile => [profile, { workflow: workerWorkflow(profile) }]));
-  return h.dispatchNext(log, { ...plan.dispatch, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }, { ...h.dispatcher, run_id: runId }).log;
+  return h.dispatchNext(log, { pool: REPORT_POOL, max_claims: REPORTS_PER_DAY, max_dispatches: REPORTS_PER_DAY, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }, { ...h.dispatcher, run_id: runId }).log;
 }
 
 describe("bounded daily and weekly discussion-report portfolio", () => {
@@ -69,7 +69,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
     const plan = buildDailyReportPlan(planOptions);
     expect(buildDailyReportPlan(planOptions)).toEqual(plan);
     expect(plan.nodes).toHaveLength(3);
-    expect(plan.dispatch).toEqual({ pool: REPORT_POOL, max_claims: 3, max_dispatches: 3 });
+    expect(plan).not.toHaveProperty("dispatch");
     expect(Buffer.byteLength(JSON.stringify(plan))).toBeLessThan(8192);
     for (const node of plan.nodes) {
       expect(node).toMatchObject({ graph_id: "daily-report-cohort:2026-10-07", pool: REPORT_POOL, priority: 3, fairness_key: node.worker_profile, node_key: node.worker_profile, depends_on: [] });
@@ -153,7 +153,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
     expect(dispatcher).toContain("shared/work-queue-staged-plan.md");
     expect(fs.readFileSync(new URL("../../../.github/workflows/shared/work-queue-staged-plan.md", import.meta.url), "utf8")).toContain("Do not submit, dispatch, edit intent files");
     expect(dispatcher).not.toMatch(/^\s+workflow_dispatch:/m);
-    expect(dispatcher).toContain("    max: 3");
+    expect(dispatcher).toContain("    max: 1");
     const lock = fs.readFileSync(new URL("../../../.github/workflows/daily-report-dispatcher.lock.yml", import.meta.url), "utf8");
     const document = readDocumentMetadata(lock, { version: "1.2", uniqueKeys: true });
     const activation = document.value.jobs.activation;
