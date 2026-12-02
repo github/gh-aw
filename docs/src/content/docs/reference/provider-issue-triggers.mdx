@@ -5,6 +5,9 @@ sidebar:
   order: 402
 ---
 
+import { Image } from 'astro:assets';
+import providerTriggerPaths from '../../../assets/diagrams/provider-issue-triggers-2026-12-02.svg';
+
 Azure DevOps, Jira, and Linear use shared [connector declarations](/gh-aw/reference/connectors/).
 Their former `on.gateway-dispatch.azure-devops-issue`, `jira-issue`, and
 `linear-issue` aliases are removed and rejected.
@@ -22,6 +25,8 @@ an approved receiver authenticates the provider,
 enforces source and resource grants, and implements the reviewed connector
 event contract. Use `workflow_dispatch` until that integration is approved.
 Imports do not register webhooks or deploy a receiver.
+
+<Image src={providerTriggerPaths} alt="Connector declarations support trigger compilation; live provider events require an approved receiver that authenticates the provider and enforces grants and the event contract." />
 
 ## Lifecycle and filter mapping
 
