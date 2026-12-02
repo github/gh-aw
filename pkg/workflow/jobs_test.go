@@ -203,13 +203,15 @@ func TestJobManager_ValidateDependencies_ReportsDefinedJobsDeterministically(t *
 		}
 	}
 
-	err := jm.ValidateDependencies()
-	if err == nil {
-		t.Fatal("ValidateDependencies() expected an error but got nil")
-	}
 	want := "job 'a-job' depends on non-existent job 'missing-a'; defined job IDs: [a-job, z-job]"
-	if err.Error() != want {
-		t.Errorf("ValidateDependencies() error = %q, want %q", err.Error(), want)
+	for range 50 {
+		err := jm.ValidateDependencies()
+		if err == nil {
+			t.Fatal("ValidateDependencies() expected an error but got nil")
+		}
+		if err.Error() != want {
+			t.Errorf("ValidateDependencies() error = %q, want %q", err.Error(), want)
+		}
 	}
 }
 

@@ -142,13 +142,15 @@ func TestJobManager_ValidateDuplicateSteps_MultipleInvalidJobsDeterministic(t *t
 		}
 	}
 
-	err := jm.ValidateDuplicateSteps()
-	if err == nil {
-		t.Fatal("ValidateDuplicateSteps() expected an error but got nil")
-	}
 	want := "compiler bug: duplicate step 'Duplicate' found in job 'a-job' (positions 0 and 1)"
-	if err.Error() != want {
-		t.Errorf("ValidateDuplicateSteps() error = %q, want %q", err.Error(), want)
+	for range 50 {
+		err := jm.ValidateDuplicateSteps()
+		if err == nil {
+			t.Fatal("ValidateDuplicateSteps() expected an error but got nil")
+		}
+		if err.Error() != want {
+			t.Errorf("ValidateDuplicateSteps() error = %q, want %q", err.Error(), want)
+		}
 	}
 }
 
