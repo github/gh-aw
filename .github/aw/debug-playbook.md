@@ -250,6 +250,7 @@ or bypass profiles/effect scope.
 | `work_queue_intent_invalid`|Staged queue intent shape and tool calls.|Correct the malformed intent; do not replay invalid input.|
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
 | `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile and recompile the workflow.|
+| `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON: pool, parallel, retry, frequency.|Fix dispatcher config and recompile the maintenance workflow.|
 | `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Add the worker to the dispatcher allowlist and recompile.|
 | `work_queue_worker_dispatch_unsupported`|Worker/dispatcher role and requested operation.|Run `dispatch_next` from a dispatcher; workers cannot claim Work.|
 | `work_queue_control_claim_not_authorized`|Open Claim and run binding.|Submit child Work only from the worker's bound, open Claim.|
