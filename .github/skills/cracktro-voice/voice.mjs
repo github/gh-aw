@@ -230,7 +230,7 @@ function voices(o) {
     for (const p of todo) {
       console.log(`designing ${p.ref} from its description (seed ${p.designSeed})`);
       runDesign(o, p, String(p.designSeed), tmp, "flac");
-      const file = join(dirname(CONFIG_FILE), p.ref);
+      const file = REFS[p.id].file; // validated to stay under voices/
       mkdirSync(dirname(file), { recursive: true });
       renameSync(join(tmp, `${p.id}-${p.designSeed}.flac`), file);
       index[p.id] = { design: designKey(p), sha: sha256(readFileSync(file)) };

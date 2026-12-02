@@ -3,12 +3,27 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, extname, isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const VOICE_CONFIG_FILE = new URL("../../../../.github/skills/cracktro-voice/voice.json", import.meta.url);
 
 const sha256 = buf => createHash("sha256").update(buf).digest("hex");
+
+/**
+ * Resolves a persona `ref` to a .flac file inside `<dir>/voices/`, rejecting absolute or traversing paths, since
+ * voice.mjs overwrites this file when it regenerates a voice and hashes it into the published fingerprint.
+ * @param {string} dir directory containing voice.json
+ * @param {string} ref persona `ref` from voice.json
+ */
+export function personaRefFile(dir, ref) {
+  const base = resolve(dir, "voices") + sep;
+  const file = resolve(dir, ref);
+  if (isAbsolute(ref) || !file.startsWith(base) || extname(file) !== ".flac") {
+    throw new Error(`voice.json persona ref ${JSON.stringify(ref)} must be a .flac file under voices/`);
+  }
+  return file;
+}
 
 /**
  * Hashes each persona reference clip (sha "missing" when absent) and the 12-character fingerprint of the parsed
@@ -19,7 +34,7 @@ const sha256 = buf => createHash("sha256").update(buf).digest("hex");
  */
 export function voiceFingerprint(config, dir) {
   const refs = config.personas.map(p => {
-    const file = join(dir, p.ref);
+    const file = personaRefFile(dir, p.ref);
     return [p.id, { file, sha: existsSync(file) ? sha256(readFileSync(file)) : "missing" }];
   });
   const fingerprint = sha256(JSON.stringify([config, refs.map(([, r]) => r.sha)])).slice(0, 12);
