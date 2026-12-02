@@ -6,6 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { parseArgs } = require("node:util");
 const { prepareAssessment } = require("./threat_assessment.cjs");
 const { runHarness } = require("./threat_harness.cjs");
+const { withReportEvents } = require("./threat_report_events.cjs");
 const { readSink, publishableResult } = require("./threat_report.cjs");
 
 function diagnostic(text) {
@@ -145,12 +146,14 @@ async function detect(opts, signal) {
       if (signal.aborted) return { reason: "cancelled", code: 2 };
       // A fresh path for every attempt: no stale or partially written verdict can carry forward.
       const sink = path.join(dir, `attempt-${i}.json`);
-      const run = await runHarness({ launch: opts.launch, artifactsDir: opts.artifactsDir, sink, prompt: prompt + correction, eligibility, maxTurns: opts.maxTurns, timeoutMs: opts.timeoutMs, signal });
+      const run = await withReportEvents(sink, i + 1, () => runHarness({ launch: opts.launch, artifactsDir: opts.artifactsDir, sink, prompt: prompt + correction, eligibility, maxTurns: opts.maxTurns, timeoutMs: opts.timeoutMs, signal }));
       let result;
       try {
         // Always validate in this process, even if the deadline or an engine error just fired.
         result = readSink(sink, eligibility);
       } catch (err) {
+        const reason = err.code === "ENOENT" ? "report_missing" : err.code === "ERR_REPORT_INELIGIBLE" ? "report_ineligible" : "report_invalid_or_unreadable";
+        diagnostic(`attempt=${i + 1} ${reason}`);
         correction =
           err.code === "ERR_REPORT_INELIGIBLE"
             ? `\n\nYour previous verdict was rejected as structurally ineligible: ${err.message}\nRe-analyze the artifacts and run threat_detection_result again, keeping any category you can still support.`

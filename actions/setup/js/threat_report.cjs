@@ -1,6 +1,7 @@
 // @ts-check
 // Entrypoint for the harness's threat_detection_result PATH shim.
 const { CATEGORIES, IneligibleReportError, publishableResult, readBoundedJSON, readSink, recordSink, validateReport } = require("./threat_report_result.cjs");
+const { recordReportEvent } = require("./threat_report_events.cjs");
 
 function parseBoolean(value) {
   if (["1", "t", "T", "true", "True", "TRUE"].includes(value)) return true;
@@ -52,6 +53,8 @@ function failure(code, reason) {
 }
 
 function runReport(argv, env) {
+  const event = name => recordReportEvent(env.THREAT_DETECTION_BOUND_RESULT_FILE, name);
+  event("invoked");
   let sink;
   let report;
   const eligibility = eligibilityFromEnv(env);
@@ -63,7 +66,9 @@ function runReport(argv, env) {
       let entries;
       try {
         entries = readBoundedJSON(reasonsFile);
+        event("reasons_file_read");
       } catch {
+        event("reasons_file_unreadable");
         throw new Error("--reasons-file must name a readable regular file containing one JSON array, at most 1 MiB");
       }
       if (!Array.isArray(entries)) throw new Error("--reasons-file must contain an array of strings");
@@ -72,14 +77,17 @@ function runReport(argv, env) {
     if (!fields.reasons.length && CATEGORIES.some(key => fields[key])) throw new Error("At least one reason is required when any threat is true; supply --reasons-file or --reason");
     report = validateReport(fields, eligibility);
   } catch (error) {
+    event(error instanceof IneligibleReportError ? "input_ineligible" : "input_invalid");
     // Validation messages are fixed text; never echo a path, reason, or JSON parse error.
     return failure(2, error.message);
   }
   try {
     const recorded = recordSink(sink, report, eligibility);
+    event(recorded ? "recorded" : "already_recorded");
     console.log(`THREAT_DETECTION_RESULT_RECORDED: ${recorded ? "" : "result already recorded; "}analysis complete; stop now and produce no further output.`);
     return 0;
   } catch {
+    event("write_failed");
     return failure(3, "Failed to record result in the configured sink");
   }
 }

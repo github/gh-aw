@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { IneligibleReportError, publishableResult, readSink, validateReport } from "./threat_report.cjs";
+import { withReportEvents } from "./threat_report_events.cjs";
 
 const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false };
 const eligible = { prompt_injection: true, secret_leak: true, malicious_patch: true };
@@ -20,6 +21,37 @@ function run(flags, env = {}) {
 }
 
 describe("v0.5.3 report-result contract", () => {
+  it("logs the reporting sequence across an in-session correction without copying sandbox content", async () => {
+    const env = { THREAT_DETECTION_BOUND_RESULT_FILE: sink, THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH: "false" };
+    const reasons = path.join(dir, "reasons");
+    const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await withReportEvents(sink, 2, () => {
+        fs.appendFileSync(sink + ".events", "1234567890123 ::error::private\n");
+        expect(run([...cleanFlags, "--reasons-file", reasons], env).status).toBe(2);
+        fs.writeFileSync(reasons, JSON.stringify(["private"]));
+        expect(run([...cleanFlags, "--malicious-patch=true", "--reasons-file", reasons], env).status).toBe(2);
+        expect(run(cleanFlags, env).status).toBe(0);
+      });
+      const lines = log.mock.calls.map(([line]) => line);
+      expect(lines.join("")).not.toContain("private");
+      expect(lines.map(line => line.match(/^\[threat_detection_result\] attempt=2 [\d:T.Z-]+ ([a-z_]+)\n$/)?.[1])).toEqual([
+        "invoked",
+        "reasons_file_unreadable",
+        "input_invalid",
+        "invoked",
+        "reasons_file_read",
+        "input_ineligible",
+        "invoked",
+        "recorded",
+      ]);
+      await withReportEvents(path.join(dir, "unused"), 3, () => {});
+      expect(log).toHaveBeenLastCalledWith("[threat_detection_result] attempt=3 no_events_observed\n");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("corrects an invalid report in-session, then records the first valid verdict at the bound path", () => {
     const other = path.join(dir, "not-authoritative");
     const env = { THREAT_DETECTION_RESULT_FILE: other, THREAT_DETECTION_BOUND_RESULT_FILE: sink, THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH: "false" };
