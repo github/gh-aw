@@ -247,6 +247,9 @@ jobs:
           GH_AW_INFO_FRONTMATTER_EMOJI: "🧪"
           GH_AW_COMPILED_STRICT: "true"
           GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}
+          GH_AW_INFO_IS_CALL: ${{ job.workflow_ref != github.workflow_ref }}
+          GH_AW_INFO_CALL_CONTEXT: ${{ inputs.aw_context }}
+          GH_AW_INFO_CALL_INPUT_NAMES: "[]"
           GH_AW_INFO_FEATURES: '{"gh-aw-detection":false}'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:

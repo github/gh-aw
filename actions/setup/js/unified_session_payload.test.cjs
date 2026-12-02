@@ -1155,6 +1155,29 @@ describe("essential unified session payloads", () => {
     expect(normalizeUnifiedSessionEvent(result)).toEqual(result);
   });
 
+  it("preserves bounded URL and delivery identities and canonicalizes dispatch keys", () => {
+    const unicodeUrl = `https://example.com/${"é".repeat(60)}`;
+    const github_event = {
+      dispatch: { inputs: ["z", "aw_context", "a", "z", "bad key", { toString: null }] },
+      callerMetadata: { actor: "octocat\n" },
+      webhook: {
+        event: "projects_v2_item",
+        deliveryIds: [" a", "a", "a\n", "  ", " a"],
+        items: [{ source: "https://api.linear.app", url: unicodeUrl }],
+      },
+    };
+    const result = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { github_event } });
+    expect(result.data.githubEvent).toEqual({
+      dispatch: { inputs: ["a", "z"] },
+      webhook: {
+        event: "projects_v2_item",
+        deliveryIds: [" a", "a"],
+        items: [{ source: "https://api.linear.app", url: unicodeUrl }],
+      },
+    });
+    expect(normalizeUnifiedSessionEvent(result)).toEqual(result);
+  });
+
   it("retains webhook batch identities but omits raw payloads from session logs", () => {
     const context = {
       items: [{ item_type: "dependabot_alert", item_number: "1", repo: "org/repo" }],

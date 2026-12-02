@@ -28,7 +28,7 @@ function httpUrl(value) {
   try {
     const url = new URL(text);
     if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.search) return undefined;
-    return url.toString();
+    return text;
   } catch {
     return undefined;
   }
@@ -70,7 +70,7 @@ function numericString(value) {
 
 /** @param {unknown} value @returns {string | undefined} */
 function nonEmptyBoundedString(value) {
-  return typeof value === "string" && value.trim() ? boundedString(value.trim()) : undefined;
+  return typeof value === "string" && value.trim() ? boundedString(value) : undefined;
 }
 
 /**
@@ -119,7 +119,8 @@ function sanitizeDispatch(value) {
   /** @type {Record<string, unknown>} */
   const result = {};
   set(result, "eventType", boundedString(value.eventType));
-  set(result, "inputs", boundedList(value.inputs, identifier));
+  const inputs = boundedList(Array.isArray(value.inputs) ? value.inputs.filter(key => identifier(key) && key !== "aw_context").sort() : value.inputs, identifier);
+  set(result, "inputs", inputs);
   if (value.awContext === true) result.awContext = true;
   return Object.keys(result).length ? result : undefined;
 }
@@ -167,9 +168,19 @@ function sanitizeGithubEventInfo(value) {
 /**
  * @param {unknown} eventName
  * @param {Record<string, any>} event
+ * @param {Record<string, any> | undefined} invocationInputs
  * @returns {Record<string, unknown> | undefined}
  */
-function projectDispatch(eventName, event) {
+function projectDispatch(eventName, event, invocationInputs) {
+  if (invocationInputs) {
+    return {
+      eventType: eventName === "repository_dispatch" ? event.action : undefined,
+      inputs: Object.keys(invocationInputs)
+        .filter(key => key !== "aw_context")
+        .sort(),
+      awContext: invocationInputs.aw_context != null && invocationInputs.aw_context !== "",
+    };
+  }
   if (eventName === "repository_dispatch") {
     const clientPayload = isRecord(event.client_payload) ? event.client_payload : {};
     return {
@@ -198,9 +209,10 @@ function projectDispatch(eventName, event) {
  * @param {unknown} eventName
  * @param {unknown} payload
  * @param {unknown} [awContext] aw_context checked for an allowed shape by the caller
+ * @param {Record<string, any>} [invocationInputs] immediate reusable-workflow inputs
  * @returns {Record<string, unknown> | undefined}
  */
-function projectGithubEvent(eventName, payload, awContext) {
+function projectGithubEvent(eventName, payload, awContext, invocationInputs) {
   const event = isRecord(payload) ? payload : {};
   const context = isRecord(awContext) ? awContext : undefined;
   const webhook = context && isRecord(context.webhook) ? context.webhook : undefined;
@@ -219,7 +231,7 @@ function projectGithubEvent(eventName, payload, awContext) {
     release: isRecord(event.release) ? { tagName: event.release.tag_name } : undefined,
     before: event.before,
     after: event.after,
-    dispatch: projectDispatch(eventName, event),
+    dispatch: projectDispatch(eventName, event, invocationInputs),
     callerMetadata: context
       ? {
           eventType: context.event_type,

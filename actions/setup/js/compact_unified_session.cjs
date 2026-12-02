@@ -11,6 +11,7 @@ const MAX_COMPACT_SESSION_BYTES = 16 * 1024;
 const MAX_COMPACT_SESSION_EVENTS = 128;
 const MAX_COMPACT_STRING_BYTES = 256;
 const MAX_SOURCE_LINE_BYTES = 16 * 1024;
+const MAX_WORKFLOW_INFO_LINE_BYTES = 1024 * 1024;
 const MAX_SOURCE_SCAN_BYTES = 64 * 1024 * 1024;
 
 /** @type {Record<string, readonly string[]>} */
@@ -243,14 +244,14 @@ function compactUnifiedSession(events) {
 }
 
 /**
- * Skip oversized records without retaining or decoding their unbounded content.
+ * Retain bounded oversized workflow metadata while skipping other oversized records.
  * @param {number} fd
  * @param {number} size
  * @param {{oversizedLines: number}} stats
  */
 function* readEvents(fd, size, stats) {
   const chunk = Buffer.alloc(64 * 1024);
-  const line = Buffer.alloc(MAX_SOURCE_LINE_BYTES);
+  const line = Buffer.alloc(MAX_WORKFLOW_INFO_LINE_BYTES);
   let length = 0;
   let oversized = false;
   let read = 0;
@@ -262,8 +263,18 @@ function* readEvents(fd, size, stats) {
     }
     try {
       const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.subarray(0, length));
-      return text.trim() ? JSON.parse(text) : undefined;
+      const event = text.trim() ? JSON.parse(text) : undefined;
+      if (length > MAX_SOURCE_LINE_BYTES) {
+        if (isRecord(event) && event.type === "workflow.info") return projectEvent(event);
+        stats.oversizedLines++;
+        return undefined;
+      }
+      return event;
     } catch {
+      if (length > MAX_SOURCE_LINE_BYTES) {
+        stats.oversizedLines++;
+        return undefined;
+      }
       // Native parser diagnostics can include private source content.
       throw new Error(`${ERR_VALIDATION}: Invalid UTF-8 or JSON in compact unified session source.`);
     }

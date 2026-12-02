@@ -505,6 +505,38 @@ describe("bounded compact session file reader", () => {
     expect(result.oversizedLines).toBe(1);
   });
 
+  it("preserves scalar workflow metadata from a large webhook batch", () => {
+    const items = Array.from({ length: 60 }, (_, i) => ({
+      itemType: "projects_v2_item",
+      itemNumber: String(i + 1),
+      source: `https://api.github.com/orgs/example/projectsV2/${i}`,
+      url: `https://api.github.com/orgs/example/projectsV2/${i}/items/${i}`,
+    }));
+    const info = event("workflow.info", {
+      workflowId: "org/repo/.github/workflows/test.lock.yml@refs/heads/main",
+      runId: "123",
+      githubEvent: { webhook: { event: "projects_v2_item", items } },
+      awContext: { items, webhook: { event: "projects_v2_item", deliveries: items } },
+    });
+    const line = JSON.stringify(info);
+    expect(Buffer.byteLength(line)).toBeGreaterThan(MAX_SOURCE_LINE_BYTES);
+    fs.writeFileSync(file, `${line}\n${JSON.stringify(event("execution.result", { outcome: "success" }))}\n`);
+    const result = readCompactUnifiedSession(file);
+    expect(parse(result).map(item => item.type)).toEqual(["workflow.info", "execution.result"]);
+    expect(parse(result)[0].data).toEqual({ workflowId: info.data.workflowId, runId: "123" });
+    expect(result.oversizedLines).toBe(0);
+    expect(result.session).not.toContain("projects_v2_item");
+  });
+
+  it("skips workflow metadata exceeding the bounded large-record limit", () => {
+    const info = event("workflow.info", { runId: "123", extra: "x".repeat(1024 * 1024) });
+    fs.writeFileSync(file, `${JSON.stringify(info)}\n${JSON.stringify(event("execution.result", { outcome: "success" }))}\n`);
+    const result = readCompactUnifiedSession(file);
+    expect(parse(result).map(item => item.type)).toEqual(["execution.result"]);
+    expect(result.oversizedLines).toBe(1);
+    expect(result.truncated).toBe(true);
+  });
+
   it("continues scanning after compact output fills to retain late failures", () => {
     const events = [...Array.from({ length: 300 }, (_, stepIndex) => ({ type: "usage.report", data: { stepIndex } })), { type: "execution.result", data: { exitCode: 1, outcome: "failure" } }];
     fs.writeFileSync(file, events.map(JSON.stringify).join("\n") + "\n");

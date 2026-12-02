@@ -259,6 +259,20 @@ describe("compact unified session OTLP logs", () => {
     expect(partialWarning).toHaveBeenCalledWith(expect.stringMatching(/^::warning::\[otlp\] Session export is partial/));
   });
 
+  it("exports workflow metadata from an oversized batch record", async () => {
+    const items = Array.from({ length: 60 }, (_, i) => ({
+      itemType: "projects_v2_item",
+      itemNumber: String(i),
+      source: "https://api.github.com/orgs/example/projectsV2/1",
+      url: `https://api.github.com/orgs/example/projectsV2/1/items/${i}`,
+    }));
+    write([{ type: "workflow.info", data: { model: "test-model", triggerType: "repository_dispatch", awContext: { items }, githubEvent: { webhook: { event: "projects_v2_item", items } } } }]);
+    expect(fs.statSync(sessionPath).size).toBeGreaterThan(require("./compact_unified_session.cjs").MAX_SOURCE_LINE_BYTES);
+    await sendSessionLogs({ sessionPath });
+    expect(records().map(record => decode(record.body))).toEqual([{ type: "workflow.info", data: { model: "test-model", triggerType: "repository_dispatch" } }]);
+    expect(fetchMock.mock.calls[0][1].body).not.toContain("projects_v2_item");
+  });
+
   it("retains oversized-line and source-scan quality without guessing omitted population", async () => {
     const { MAX_SOURCE_LINE_BYTES, MAX_SOURCE_SCAN_BYTES } = require("./compact_unified_session.cjs");
     fs.writeFileSync(sessionPath, '{"type":"session.format","data":{"version":1}}\n' + " ".repeat(MAX_SOURCE_LINE_BYTES + 1) + "\n");

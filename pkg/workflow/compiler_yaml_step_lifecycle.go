@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -260,6 +261,24 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
 	if hasWorkflowCallTrigger(data.On) && !data.InlinedImports {
 		yaml.WriteString("          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}\n")
+		yaml.WriteString("          GH_AW_INFO_IS_CALL: ${{ job.workflow_ref != github.workflow_ref }}\n")
+		yaml.WriteString("          GH_AW_INFO_CALL_CONTEXT: ${{ inputs.aw_context }}\n")
+		names := []string{}
+		if on, ok := data.RawFrontmatter["on"].(map[string]any); ok {
+			if call, ok := on["workflow_call"].(map[string]any); ok {
+				if inputs, ok := call["inputs"].(map[string]any); ok {
+					for name := range inputs {
+						names = append(names, name)
+					}
+				}
+			}
+		}
+		if shouldUseWorkflowCallNetworkAllowedInput(data) {
+			names = append(names, NetworkAllowedInputName)
+		}
+		sort.Strings(names)
+		namesJSON, _ := json.Marshal(names)
+		writeFormattedYAML(yaml, "          GH_AW_INFO_CALL_INPUT_NAMES: %q\n", string(namesJSON))
 	}
 	// Include lockdown validation env vars when lockdown is explicitly enabled.
 	// validateLockdownRequirements is called from generate_aw_info.cjs and uses these vars.

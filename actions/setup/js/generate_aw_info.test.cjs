@@ -796,6 +796,48 @@ describe("generate_aw_info.cjs", () => {
     expect(info.github_event).toEqual({ name: "workflow_dispatch", dispatch: { awContext: true } });
   });
 
+  it("uses immediate reusable-workflow inputs instead of the original event inputs", async () => {
+    const caller = { repo: "org/immediate", run_id: "42", workflow_id: "parent" };
+    process.env.GH_AW_INFO_IS_CALL = "true";
+    process.env.GH_AW_INFO_CALL_INPUT_NAMES = JSON.stringify(["zebra", "alpha"]);
+    process.env.GH_AW_INFO_CALL_CONTEXT = JSON.stringify(caller);
+    const payload = {
+      action: "opened",
+      issue: { number: 7, html_url: "https://github.com/org/repo/issues/7" },
+      inputs: { aw_context: JSON.stringify({ repo: "org/old", run_id: "1", workflow_id: "old" }), old: "value" },
+    };
+    await main(mockCore, { ...mockContext, eventName: "issues", payload });
+    const info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info.context).toEqual(caller);
+    expect(info.github_event).toEqual({
+      name: "issues",
+      action: "opened",
+      issue: { number: 7, url: "https://github.com/org/repo/issues/7" },
+      dispatch: { inputs: ["alpha", "zebra"], awContext: true },
+      callerMetadata: { repo: "org/immediate", runId: "42", workflowId: "parent" },
+    });
+    expect(JSON.stringify(info.github_event)).not.toMatch(/PRIVATE|SECRET|org\/old/);
+
+    await main(mockCore, { ...mockContext, eventName: "repository_dispatch", payload: { action: "original-event", client_payload: { old: "PRIVATE" } } });
+    const dispatchInfo = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(dispatchInfo.github_event.dispatch).toEqual({ eventType: "original-event", inputs: ["alpha", "zebra"], awContext: true });
+
+    process.env.GH_AW_INFO_CALL_INPUT_NAMES = "[]";
+    process.env.GH_AW_INFO_CALL_CONTEXT = "";
+    await main(mockCore, { ...mockContext, eventName: "issues", payload });
+    const emptyInfo = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(emptyInfo.context).toBeUndefined();
+    expect(emptyInfo.github_event.dispatch).toBeUndefined();
+    expect(mockCore.warning).not.toHaveBeenCalledWith("Failed to parse aw_context input as JSON.");
+  });
+
+  it.each(["null", "{}", "PRIVATE INVALID JSON"])("rejects invalid reusable-workflow input names without exposing them", async inputs => {
+    process.env.GH_AW_INFO_IS_CALL = "true";
+    process.env.GH_AW_INFO_CALL_INPUT_NAMES = inputs;
+    await expect(main(mockCore, mockContext)).rejects.toThrow("Invalid reusable workflow inputs.");
+    expect(fs.existsSync(awInfoPath)).toBe(false);
+  });
+
   it("records webhook gateway repository_dispatch deliveries and resolved items without payloads", async () => {
     const deliveries = [
       { delivery_id: "first", payload: { url: "https://api.github.com/orgs/org/projectsV2/1/items/1", type: ["edited"] } },

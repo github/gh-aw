@@ -18,7 +18,11 @@ func TestAwInfoExecutingWorkflowIdentity(t *testing.T) {
 	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
 
 	worker := compileAndReadLock(t, filepath.Join(workflowsDir, "worker.md"), `---
-on: workflow_call
+on:
+  workflow_call:
+    inputs:
+      task:
+        type: string
 engine: copilot
 permissions:
   contents: read
@@ -56,6 +60,13 @@ Call the worker.
 					assert.Equal(t, "${{ job.workflow_ref }}", step.Env["GH_AW_INFO_WORKFLOW_ID"],
 						"run metadata must use the executing job's workflow, not github.workflow_ref (the caller)")
 					assert.Equal(t, "${{ job.workflow_sha }}", step.Env["GH_AW_INFO_WORKFLOW_SHA"])
+					if name == "worker" {
+						assert.Equal(t, "${{ job.workflow_ref != github.workflow_ref }}", step.Env["GH_AW_INFO_IS_CALL"])
+						assert.Equal(t, "${{ inputs.aw_context }}", step.Env["GH_AW_INFO_CALL_CONTEXT"])
+						assert.Equal(t, `["task"]`, step.Env["GH_AW_INFO_CALL_INPUT_NAMES"])
+					} else {
+						assert.NotContains(t, step.Env, "GH_AW_INFO_IS_CALL")
+					}
 					return
 				}
 			}
