@@ -70,6 +70,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "inlined-skills-and-agents":["c0c732ac",20.31],
   "audit-and-optimize":["65791225",19.251],
   "agentic-engineering":["57ee9cd9",12.585],
+  "unified-agent-session":["5f62c005",26.115],
   "agents-that-debug-agents":["97b0bf80",21.13],
   "any-agent-any-provider":["9d9d89ff",19.866],
   "mcp-through-the-gateway":["8852031d",36.93],
