@@ -1,1 +1,0 @@
-/Users/peli/.copilot/repos/copilot-worktrees/gh-aw/pelikhan-studious-telegram/actions/setup/js/redact_cli_proxy_diagnostics.cjs

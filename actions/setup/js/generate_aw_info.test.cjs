@@ -780,6 +780,10 @@ describe("generate_aw_info.cjs", () => {
       dispatch: { inputs: ["mode"], awContext: true },
       origin: { eventType: "issues", originEvent: "issues", repo: "org/parent", runId: "123", workflowId: caller.workflow_id, itemType: "issue", itemNumber: "5", actor: "octocat" },
     });
+    const { normalizeUnifiedSessionEvent } = await import("./unified_session_payload.cjs");
+    const uasEvent = normalizeUnifiedSessionEvent({ type: "workflow.info", data: info });
+    expect(uasEvent.data.githubEvent.origin.runId).toBe("123");
+    expect(uasEvent.data.episode.parentRunId).toBe("123");
     expect(JSON.stringify(info.github_event)).not.toContain("PRIVATE");
 
     vi.clearAllMocks();
