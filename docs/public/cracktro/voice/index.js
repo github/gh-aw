@@ -2,6 +2,7 @@
 // Synthetic speech: Qwen3-TTS (Apache-2.0). slides: id -> [caption hash, duration s] of voice/<id>.webm.
 window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-agentic-workflows":["3e634866",23.123],
   "agentic-workflows":["4b30584f",13.865],
+  "actions-basics":["42dece0d",29.42],
   "ci-cd-meets-continuous-ai":["abb52e5f",22.721],
   "continuous-ai":["8ca75417",24.163],
   "anatomy-of-a-workflow":["62083a6a",22.466],
@@ -71,6 +72,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "agentic-engineering":["57ee9cd9",12.585],
   "agents-that-debug-agents":["97b0bf80",21.13],
   "any-agent-any-provider":["9d9d89ff",19.866],
+  "mcp-through-the-gateway":["8852031d",36.93],
   "dont-run-the-agent":["90550149",24.245],
   "its-ok-to-noop":["eca6e979",25.505],
   "fuzzy-schedules":["67ae5434",23.387],

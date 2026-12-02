@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Agentic Workflows Security Architecture Specification
 
-**Version**: 1.1.11<br>
+**Version**: 1.1.12<br>
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/security-architecture-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -24,7 +24,7 @@ The security architecture employs defense-in-depth principles including input sa
 
 This is a Candidate Recommendation specification and represents the current state of the GitHub Agentic Workflows security architecture. This specification is subject to updates based on security research, community feedback, and operational experience. Future versions may introduce additional security controls or refine existing requirements.
 
-**Publication Date**: November 23, 2026  
+**Publication Date**: December 1, 2026
 **Governance**: This specification is maintained by GitHub Next and governed by GitHub's security and research processes.
 
 ## Table of Contents
@@ -1017,7 +1017,7 @@ if: github.event.pull_request.head.repo.id == github.repository_id
    - **Fork-runtime rejection** (`workflow_dispatch` PR replay ONLY): the runtime repository MUST NOT be a fork. This check MUST NOT be evaluated for other PR-capable triggers (`pull_request`, `pull_request_target`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`), because a structurally forked base repository is a legitimate topology for those triggers and rejecting it produces a false positive (see the risk matrix below). The payload MUST contain `repository.fork` as the boolean `false`; missing or malformed fork metadata MUST fail closed rather than be treated as trusted.
    - **Permission floor** (all PR checkout paths except the same-repository bot cases below): the actor MUST hold write-or-higher repository permission. For centralized command or label dispatches where the runtime actor is `github-actions[bot]`, the platform-set `sender.type` MUST be `Bot`, a command/label marker MUST be present, and the originating `aw_context.actor` MUST be a different identity with write-or-higher permission. Missing or inconsistent identity metadata MUST fail closed before permission lookup.
    - **Same-repository bot PR events**: `pull_request` or `pull_request_target` `opened`, `synchronize`, `ready_for_review`, or `reopened` events MAY bypass the collaborator-permission lookup only when `sender.type == "Bot"`, `sender.login` matches the triggering actor, and the positive runtime repository ID, PR head repository ID, and PR base repository ID are equal. `edited` events MAY also use this exception under the same identity and repository checks, but only when the actor is explicitly listed in `on.bots` (the App slug and its `[bot]` form are equivalent) and `changes` contains a non-null object-valued `body` field and no other fields. Missing or malformed `changes`, edits without a body change, and edits that also change the title or base MUST NOT use this exception. `ready_for_review` and `reopened` are lifecycle events, not evidence of a branch push; they are trusted only as explicitly allowed event actions under the same Bot identity and same-repository provenance checks. Missing or inconsistent identity or repository metadata, forked PRs, unlisted actors on `edited` events, and all other event actions, including `labeled`, MUST NOT use this exception and MUST satisfy the permission floor.
-   - **Same-repository allow-listed bot comments and reviews**: `issue_comment`, `pull_request_review_comment`, and `pull_request_review` events MAY bypass the collaborator-permission lookup only when `sender.type == "Bot"`, `sender.login` exactly matches `comment.user.login` or `review.user.login` as appropriate, the sender login is canonically equivalent to the triggering actor (the App slug and its `[bot]` form are equivalent), the actor is explicitly listed in `on.bots`, and the positive runtime repository ID equals both the fetched PR head and base repository IDs. Missing or mismatched identities, an unlisted actor, missing or mismatched repository IDs, and fork PRs MUST NOT use this exception and MUST satisfy the permission floor. Failure to fetch or verify the PR details MUST fail closed.
+   - **Same-repository allow-listed bot comments and reviews**: `issue_comment`, `pull_request_review_comment`, and `pull_request_review` events MAY bypass the collaborator-permission lookup only when `sender.type == "Bot"`, `sender.login` exactly matches `comment.user.login` or `review.user.login` as appropriate, the sender login is canonically equivalent to the triggering actor (the App slug and its `[bot]` form are equivalent), the actor is explicitly listed in `on.bots`, and the positive runtime repository ID equals both the fetched PR head and base repository IDs. A centralized `workflow_dispatch` replay MAY use this same exception only when `context.actor` and `payload.sender.login` are both `github-actions[bot]`, `aw_context.command_name` is present, `aw_context.event_type` is one of `issue_comment`, `pull_request_review_comment`, or `pull_request_review`, `aw_context.comment_id` is a positive canonical integer, `aw_context.actor` is explicitly listed in `on.bots`, the runtime repository ID is positive, the fetched PR head and base repository IDs both equal that runtime repository ID, and the GitHub API confirms that the comment or review identified by `comment_id` belongs to that PR and has `user.type == "Bot"` with a login canonically matching `aw_context.actor`. Missing or mismatched identities, an unlisted actor, missing or mismatched repository IDs, invalid or unavailable comment/review data, and fork PRs MUST NOT use either exception and MUST satisfy the permission floor. Failure to fetch or verify the PR details MUST fail closed.
 3. **Parse resilience** (`workflow_dispatch` PR contexts): Malformed `aw_context` JSON, non-object contexts, and invalid PR item numbers MUST explicitly fail checkout with a diagnostic. Absent context or a valid non-PR context MAY skip PR checkout; invalid supplied context MUST NOT be treated as a successful skip.
 4. **Revision isolation**: The selected revision MUST be a full 40-character hexadecimal commit SHA, fetched from the current repository's `origin` using array-based execution (no shell interpolation). The actual checked-out `HEAD` MUST match that SHA before reporting success or exporting an incremental-patch baseline. A moving `refs/pull/N/head`, an existing local branch, or the previous workspace MUST NOT substitute for the selected commit.
    - Revision-evidence rules below apply by default. A literal `checkout.pull-request-floating-head: true` MAY explicitly select current-head execution instead, workflow-wide if any checkout entry enables it. This opt-in MUST warn that it is not revision approval; it MAY ignore event/review SHA and comment freshness evidence, but MUST resolve and validate the current API head, use its commit count for fetch depth, recheck it after fetch, and verify actual `HEAD`. Actor authorization, fork/bot restrictions, dispatch-context validation, credential constraints, and checkout-disable policies MUST remain enforced. The default MUST be `false`.
@@ -2107,6 +2107,15 @@ roles: [admin, maintainer]  # Restrict to trusted roles
 ---
 
 ## Change Log
+
+### Version 1.1.12 (RS-05a Centralized Router Bot Comment/Review Checkout)
+
+**Published**: December 1, 2026
+
+- Extends the narrowly scoped same-repository allow-listed-bot checkout exception to centralized `workflow_dispatch` replays originating from routed issue comments, pull-request review comments, and pull-request reviews.
+- Requires the `github-actions[bot]` router identity, `aw_context.command_name`, an allowed event type, a positive canonical comment/review ID, an explicitly `on.bots`-allowlisted originating actor, positive matching runtime/PR repository IDs, and API verification that the bot-authored comment or review belongs to the PR.
+- Preserves the collaborator-permission floor for failed or unavailable verification, human or unlisted actors, forks, mismatched repositories, unrelated dispatches, and all other centralized dispatches.
+- Adds no new permission, revision-isolation exception, or compiler threat-detection rule.
 
 ### Version 1.1.11 (Warn-Mode Threat Enforcement Clarification)
 

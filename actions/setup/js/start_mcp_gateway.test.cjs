@@ -15,6 +15,7 @@ import {
   getGatewayStartupMarkerPath,
   redactGatewayDiagnostics,
   writeGatewayStartupMarker,
+  recordGatewayContainerEvidence,
   customGatewayEnvNamesVar,
   customGatewayReservedEnvPrefix,
   customGatewayEnvTransportPrefix,
@@ -44,6 +45,71 @@ import { writeMcpConfiguration } from "./mcp_configuration.cjs";
 import { applyGatewayRuntimeTimeouts } from "./tool_timeouts.cjs";
 
 describe("MCP gateway Docker ownership", () => {
+  const imageId = `sha256:${"a".repeat(64)}`;
+  const digest = `ghcr.io/github/gh-aw-mcpg@sha256:${"b".repeat(64)}`;
+  const env = { GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: "2", RUNNER_ENVIRONMENT: "github-hosted" };
+
+  it("observes only the running gateway image with separate configuration and manifest digests", () => {
+    const inspect = vi
+      .fn()
+      .mockReturnValueOnce(JSON.stringify({ running: true, imageId }))
+      .mockReturnValueOnce(JSON.stringify([digest, "private-token", digest]));
+    const write = vi.fn();
+    recordGatewayContainerEvidence("fixture/mcp-logs", env, inspect, write);
+    expect(inspect.mock.calls.map(call => call[0])).toEqual([
+      ["container", "inspect", "--format", expect.stringContaining('"imageId":{{json .Image}}'), "awmg-mcpg"],
+      ["image", "inspect", "--format", "{{json .RepoDigests}}", imageId],
+    ]);
+    expect(inspect.mock.calls[0][0][3]).not.toContain("json .Config}}");
+    expect(JSON.parse(write.mock.calls[0][1].toString())).toEqual({ component: "mcp-gateway", imageId, repoDigests: [digest], runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" });
+  });
+
+  it.each([
+    { running: false, imageId },
+    { running: true, imageId: "invalid" },
+    { running: true, imageId: `sha256:${"A".repeat(64)}` },
+  ])("omits unobserved or malformed container evidence (%j)", container => {
+    const write = vi.fn();
+    recordGatewayContainerEvidence(
+      "fixture/mcp-logs",
+      env,
+      vi.fn(() => JSON.stringify(container)),
+      write
+    );
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("requires the current invocation owner on shared runners", () => {
+    const inspect = vi.fn().mockReturnValue(JSON.stringify({ running: true, imageId, owner: "b".repeat(64) }));
+    const write = vi.fn();
+    recordGatewayContainerEvidence("fixture/mcp-logs", { ...env, RUNNER_ENVIRONMENT: "self-hosted", GH_AW_DOCKER_OWNER: "a".repeat(64) }, inspect, write);
+    expect(write).not.toHaveBeenCalled();
+    inspect
+      .mockReset()
+      .mockReturnValueOnce(JSON.stringify({ running: true, imageId, owner: "a".repeat(64) }))
+      .mockReturnValueOnce("[]");
+    recordGatewayContainerEvidence("fixture/mcp-logs", { ...env, RUNNER_ENVIRONMENT: "self-hosted", GH_AW_DOCKER_OWNER: "a".repeat(64) }, inspect, write);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  it("keeps image-config evidence when registry digest inspection is unavailable", () => {
+    const inspect = vi
+      .fn()
+      .mockReturnValueOnce(JSON.stringify({ running: true, imageId }))
+      .mockImplementationOnce(() => {
+        throw new Error("private diagnostic");
+      });
+    const write = vi.fn();
+    recordGatewayContainerEvidence("fixture/mcp-logs", env, inspect, write);
+    expect(JSON.parse(write.mock.calls[0][1].toString()).repoDigests).toEqual([]);
+  });
+
+  it("does not inspect containers without execution identity", () => {
+    const inspect = vi.fn();
+    recordGatewayContainerEvidence("fixture/mcp-logs", {}, inspect, vi.fn());
+    expect(inspect).not.toHaveBeenCalled();
+  });
+
   it("adds the current lease label only for self-hosted runs", () => {
     const args = ["run", "--name", "awmg-mcpg", "image"];
     expect(addInvocationLabel(args, { RUNNER_ENVIRONMENT: "self-hosted", GH_AW_DOCKER_OWNER: "a".repeat(64) })).toEqual(["run", "--label", `io.github.gh-aw.invocation=${"a".repeat(64)}`, "--name", "awmg-mcpg", "image"]);
@@ -775,9 +841,9 @@ describe("start_mcp_gateway logging", () => {
     const end = source.indexOf("\n    } else {", start);
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const runSuccessBlock = new AsyncFunction(
-      "{ nowMs, printTiming, waitForSafeOutputsReadiness, core, writeGatewayStartupMarker }",
+      "{ nowMs, printTiming, waitForSafeOutputsReadiness, core, writeGatewayStartupMarker, recordGatewayContainerEvidence }",
       `const succeeded = true, healthCheckStart = 10, gatewayStartupStartedAt = 0;
-       const configObj = {}, gatewayPort = 8080, agentId = "test", healthRetryConfig = {}, gatewayStartupMarker = "marker";
+       const configObj = {}, gatewayPort = 8080, agentId = "test", healthRetryConfig = {}, gatewayStartupMarker = "marker", logDir = "fixture/mcp-logs";
        ${source.slice(start, end)}
        }`
     );
@@ -789,20 +855,24 @@ describe("start_mcp_gateway logging", () => {
       if (fails) throw failure;
     });
     const marker = vi.fn();
+    const record = vi.fn();
     const result = runSuccessBlock({
       nowMs: () => clock,
       printTiming: (startMs, label) => timings.push([label, clock - startMs]),
       waitForSafeOutputsReadiness: readiness,
       core: { info: vi.fn() },
       writeGatewayStartupMarker: marker,
+      recordGatewayContainerEvidence: record,
     });
     if (fails) {
       const rejection = expect(result).rejects.toBe(failure);
       await rejection;
       expect(marker).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
     } else {
       await result;
       expect(marker).toHaveBeenCalledWith("marker");
+      expect(record).toHaveBeenCalledWith("fixture/mcp-logs");
     }
     expect(timings).toEqual([
       ["Health check wait", 20],

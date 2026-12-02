@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -120,6 +123,130 @@ func TestSpec_PublicAPI_RenderTableOptionalSections(t *testing.T) {
 	})
 	for _, expected := range []string{"Name", "Status", "build", "success", "Job Results", "Total"} {
 		assert.Contains(t, got, expected, "rendered table should contain configured value %q", expected)
+	}
+}
+
+// TestSpec_PublicAPI_RenderTableWidth derives from "Public API / Types" and
+// "Usage Examples": width is opt-in and bounded layouts retain cell values.
+func TestSpec_PublicAPI_RenderTableWidth(t *testing.T) {
+	if runtime.GOOS == "js" || runtime.GOARCH == "wasm" {
+		t.Skip("table width budgets apply to native rendering only")
+	}
+	t.Setenv("NO_COLOR", "1")
+	tests := []struct {
+		name  string
+		width int
+	}{
+		{name: "unbounded"},
+		{name: "narrow labeled rows", width: 24},
+		{name: "wrapped table", width: 40},
+		{name: "recommended width", width: console.DefaultTableWidth},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := console.RenderTable(console.TableConfig{
+				Headers: []string{"Workflow", "Status", "Notes"},
+				Rows: [][]string{
+					{"alpha beta gamma delta", "completed", "epsilon zeta eta theta"},
+				},
+				MaxWidth: tt.width,
+				TTYFunc:  func() bool { return false },
+			})
+			for _, value := range []string{
+				"Workflow", "Status", "Notes", "alpha", "beta", "gamma", "delta",
+				"completed", "epsilon", "zeta", "eta", "theta",
+			} {
+				assert.Contains(t, got, value, "width %d should retain header or cell content %q", tt.width, value)
+			}
+			if tt.width > 0 {
+				for line := range strings.SplitSeq(got, "\n") {
+					assert.LessOrEqual(t, ansi.StringWidth(line), tt.width,
+						"rendered line should fit the documented display-column budget: %q", line)
+				}
+			}
+		})
+	}
+	t.Run("positive widths below two use two columns", func(t *testing.T) {
+		config := console.TableConfig{
+			Headers: []string{"Name"}, Rows: [][]string{{"alpha"}},
+			MaxWidth: 1, TTYFunc: func() bool { return false },
+		}
+		got := console.RenderTable(config)
+		config.MaxWidth = 2
+		assert.Equal(t, console.RenderTable(config), got, "a positive width below two should use the two-column layout")
+	})
+}
+
+// TestSpec_DesignDecision_RenderStructCompositeOmitEmpty enforces "Rendering
+// reflected structs and tables": struct and array columns are omitted only
+// when every row contains a zero value.
+func TestSpec_DesignDecision_RenderStructCompositeOmitEmpty(t *testing.T) {
+	type Metadata struct {
+		Value string
+	}
+	type Row struct {
+		Name     string
+		Metadata Metadata  `console:"header:Metadata,omitempty"`
+		Markers  [2]string `console:"header:Markers,omitempty"`
+	}
+	tests := []struct {
+		name        string
+		rows        []Row
+		wantColumns bool
+	}{
+		{name: "all composite values zero", rows: []Row{{Name: "first"}, {Name: "second"}}},
+		{
+			name: "later row has nonzero composite values",
+			rows: []Row{
+				{Name: "first"},
+				{Name: "second", Metadata: Metadata{Value: "visible"}, Markers: [2]string{"marked", ""}},
+			},
+			wantColumns: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := console.RenderStruct(tt.rows)
+			for _, header := range []string{"Metadata", "Markers"} {
+				if tt.wantColumns {
+					assert.Contains(t, got, header, "a nonzero row should retain the %s column", header)
+				} else {
+					assert.NotContains(t, got, header, "all-zero composite values should omit the %s column", header)
+				}
+			}
+			for _, row := range tt.rows {
+				assert.Contains(t, got, row.Name, "omitting composite columns should preserve other row values")
+			}
+		})
+	}
+}
+
+// TestSpec_PublicAPI_RenderStructWithOptionsWidth enforces the documented
+// propagation of an explicit width budget through reflected nested tables.
+func TestSpec_PublicAPI_RenderStructWithOptionsWidth(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	type Item struct {
+		Workflow string
+		Notes    string
+	}
+	type Report struct {
+		Items []Item `console:"title:Results"`
+	}
+	for _, stderr := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stderr=%t", stderr), func(t *testing.T) {
+			got := console.RenderStructWithOptions(Report{
+				Items: []Item{{Workflow: "alpha beta gamma", Notes: "delta epsilon zeta"}},
+			}, console.RenderOptions{Stderr: stderr, MaxWidth: 24})
+			for _, word := range []string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"} {
+				assert.Contains(t, got, word, "nested rendering should preserve cell content %q", word)
+			}
+			if runtime.GOOS != "js" && runtime.GOARCH != "wasm" {
+				for line := range strings.SplitSeq(got, "\n") {
+					assert.LessOrEqual(t, ansi.StringWidth(line), 24,
+						"nested table line should respect the explicit width: %q", line)
+				}
+			}
+		})
 	}
 }
 

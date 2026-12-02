@@ -192,6 +192,18 @@ describe("connector generated footers", () => {
     expect(result.content).not.toContain("\uFFFD");
   });
 
+  it("preserves full model attribution within connector body-size limits", () => {
+    process.env.GH_AW_ENGINE_ID = "copilot";
+    process.env.GH_AW_ENGINE_MODEL = `gemini-${"x".repeat(120)}`;
+    const footer = format({ content: body }, { content: "" }).content;
+    const maximum = Array.from(footer).length + 30;
+    const result = format({ content: { ...body, maxLength: maximum } }, { content: "Agent content ".repeat(1000) });
+
+    expect(result.content).toContain(`copilot · gemini-${"x".repeat(120)}`);
+    expect(result.content.endsWith(footer)).toBe(true);
+    expect(Array.from(result.content).length).toBeLessThanOrEqual(maximum);
+  });
+
   it("retains astral body characters that fit a code-point rather than UTF-16 budget", () => {
     const content = "😀".repeat(30);
     const unlimited = format({ content: body }, { content }).content;

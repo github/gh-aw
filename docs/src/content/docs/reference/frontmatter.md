@@ -498,7 +498,7 @@ runs-on-slim: ubuntu-slim            # Defaults to ubuntu-slim (framework jobs o
 timeout-minutes: 30                  # Agentic step timeout, defaults to 20 minutes
 ```
 
-`runs-on` applies only to the main agent job. `runs-on-slim` applies to all framework and generated jobs (activation, safe-outputs, unlock, and so on), accepts the same string, array, or runner-group forms, and defaults to `ubuntu-slim`. `safe-outputs.runs-on` and `safe-outputs.threat-detection.runs-on` take precedence where applicable.
+`runs-on` applies only to the main agent job. `runs-on-slim` applies to framework jobs such as activation, safe-outputs, and unlock, accepts the same string, array, or runner-group forms, and defaults to `ubuntu-slim`. `safe-outputs.runs-on` takes precedence for safe-output jobs. It does not apply to the detection job (use `safe-outputs.threat-detection.runs-on`) or the main evals job (use `evals.runs-on`), both of which default to `ubuntu-latest`. The custom graders and drive-memory update jobs use fixed `ubuntu-latest` runners without an override. Drive memory also requires the agent job to use `ubuntu-latest` during the private preview.
 
 `ubuntu-slim` supports job timeouts of at most 15 minutes. A literal workflow timeout above 15 minutes moves a compiler-default framework runner to `ubuntu-latest`; an explicit `ubuntu-slim` runner with such a timeout is a compilation error. Safe-output jobs that create or push pull requests default to `ubuntu-latest`; API-only ones can still use `ubuntu-slim`.
 

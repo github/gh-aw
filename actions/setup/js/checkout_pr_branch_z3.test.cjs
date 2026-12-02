@@ -33,6 +33,17 @@ describe("RS-05a checkout validator Z3 proof", () => {
       "allowlisted_same_repo_bot_comment_can_checkout",
       "review_with_mismatched_author_requires_write_permission",
       "allowlisted_same_repo_bot_review_can_checkout",
+      "centralized_command_bot_requires_verified_source",
+      "centralized_issue_comment_wrong_author_rejected",
+      "centralized_review_comment_wrong_author_rejected",
+      "centralized_review_wrong_author_rejected",
+      "centralized_issue_comment_wrong_pr_rejected",
+      "centralized_review_comment_wrong_pr_rejected",
+      "centralized_review_wrong_pr_rejected",
+      "centralized_issue_comment_bot_can_checkout",
+      "centralized_review_comment_bot_can_checkout",
+      "centralized_review_bot_can_checkout",
+      "centralized_trusted_actor_does_not_require_bot_source",
       "centralized_dispatch_requires_platform_bot_identity",
       "centralized_dispatch_requires_command_or_label_marker",
       "centralized_dispatch_requires_originating_actor",
@@ -42,8 +53,8 @@ describe("RS-05a checkout validator Z3 proof", () => {
       "workflow_dispatch_uses_api_head_checkout",
       "non_dispatch_pr_trigger_allows_forked_runtime_after_trust",
     ]);
-    expect(expected.filter(result => result.expected === "unsat")).toHaveLength(11);
-    expect(expected.filter(result => result.expected === "sat")).toHaveLength(3);
+    expect(expected.filter(result => result.expected === "unsat")).toHaveLength(18);
+    expect(expected.filter(result => result.expected === "sat")).toHaveLength(7);
   });
 
   it.runIf(z3Available())("proves every modeled unsafe checkout state is unreachable", () => {

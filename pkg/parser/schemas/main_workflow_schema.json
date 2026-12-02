@@ -3262,7 +3262,7 @@
     },
     "runs-on-slim": {
       "$ref": "#/$defs/github_actions_runs_on",
-      "description": "Runner for all framework/generated jobs (activation, pre-activation, safe-outputs, unlock, APM, etc.). Provides a compile-stable override for generated job runners without requiring a safe-outputs section. Supports the same string, array, and runner-group object forms as runs-on. Overridden by safe-outputs.runs-on when both are set. Defaults to 'ubuntu-slim'. Use this when your infrastructure does not provide the default runner or when you need consistent runner selection across all jobs.",
+      "description": "Runner for supported framework jobs (activation, pre-activation, safe-outputs, unlock, APM, etc.). Supports the same string, array, and runner-group object forms as runs-on. Overridden by safe-outputs.runs-on for safe-output jobs. Defaults to 'ubuntu-slim'. Does not apply to detection (use safe-outputs.threat-detection.runs-on) or the main evals job (use evals.runs-on), which default to 'ubuntu-latest'. Custom graders and drive-memory update jobs use fixed 'ubuntu-latest' runners without an override. Drive memory also requires the agent job to use 'ubuntu-latest' during the private preview.",
       "examples": [
         "self-hosted",
         "ubuntu-latest",
