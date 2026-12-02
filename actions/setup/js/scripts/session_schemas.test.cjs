@@ -144,6 +144,18 @@ describe("Generated session schemas", () => {
     }
   });
 
+  it.each(["safe_output.result", "safe_output.error"])("validates full hexadecimal revision SHAs in %s", type => {
+    const data = { type: "push_to_pull_request_branch", headRepo: "product/app", revisionStatus: "confirmed" };
+    const session = fields => jsonl([header, unified({ type, data: { ...data, ...fields } })]);
+    for (const sha of ["a1".repeat(20), "aB".repeat(32)]) {
+      expect(validateSession(session({ commitSha: sha, headSha: sha }))).toBe(2);
+    }
+    for (const sha of ["a".repeat(7), "a".repeat(41), "g".repeat(40)]) {
+      expect(() => validateSession(session({ commitSha: sha }))).toThrow("Invalid session event");
+      expect(() => validateSession(session({ headSha: sha }))).toThrow("Invalid session event");
+    }
+  });
+
   it("validates dependency job results with required IDs and native Actions outcomes", () => {
     for (const result of ["success", "failure", "cancelled", "skipped"]) {
       expect(validateSession(jsonl([header, unified({ type: "workflow.job_result", data: { jobId: "custom-job", result, durationMs: 0 } })]))).toBe(2);

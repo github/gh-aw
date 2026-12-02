@@ -2342,6 +2342,8 @@ The text output by AI agents is automatically sanitized to prevent injection of 
 
 The domain allowlist also covers scheme-less `www.` autolinks recognized by GitHub-flavored Markdown. Disallowed URLs are replaced with non-linking redaction markers, including when a hostname starts with `www.`. These URLs follow the configured URL policy: `allowed-only` filters code regions too, while `allowed-or-code-region` preserves fenced and inline code examples.
 
+Email autolinks are neutralized by replacing `@` with `(at)`, even for addresses on allowed domains. The same code-region exception applies.
+
 HTML/XML comments (`<!-- ... -->`) are removed from sanitized body fields.
 
 #### Structured Data (`data:`)

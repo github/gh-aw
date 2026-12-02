@@ -144,9 +144,9 @@ describe("sanitize_content.cjs", () => {
       expect(result).toBe("`@user1` and `@user2` are here");
     });
 
-    it("should not neutralize email addresses", () => {
+    it("should neutralize email autolinks separately from mentions", () => {
       const result = sanitizeContent("Contact email@example.com");
-      expect(result).toBe("Contact email@example.com");
+      expect(result).toBe("Contact email(at)example.com");
     });
 
     it("should neutralize @mentions with underscores", () => {
@@ -1549,8 +1549,8 @@ describe("sanitize_content.cjs", () => {
     });
 
     it("should not treat an @ in a protocol-relative query string as userinfo", () => {
-      const result = sanitizeContent("//github.com/repo?u=a@b.com");
-      expect(result).toContain("//github.com/repo?u=a@b.com");
+      const input = "[link](//github.com/repo?u=a@b.com)";
+      expect(sanitizeContent(input)).toBe(input);
     });
 
     it("should not corrupt // path segments inside an allowed absolute URL", () => {

@@ -47,6 +47,92 @@ describe("URL domain allowlist input validation", () => {
   });
 });
 
+describe("email autolink filtering", () => {
+  it.each([{}, { allowedAliases: ["synthetic"] }, { deferMentions: true }])("neutralizes bare emails regardless of domain or mention mode: %j", options => {
+    const output = sanitizeContent("Contact user+tag@outside.invalid or synthetic&#64;github.com.", options);
+    expect(output).toBe("Contact user+tag(at)outside.invalid or synthetic(at)github.com.");
+    expect(sanitizeContent(output, options)).toBe(output);
+  });
+
+  it("neutralizes complete angle-bracketed emails before code-region splitting", () => {
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", "allowed-or-code-region");
+    const input = "Contact <foo`bar`baz@outside.invalid> and `person@outside.invalid`.";
+    const output = sanitizeContent(input);
+    expect(output).toContain("<foo`bar`baz(at)outside.invalid>");
+    expect(output).toContain("`person@outside.invalid`");
+    const html = new HtmlRenderer().render(new Parser().parse(output));
+    expect(html).not.toContain('href="mailto:');
+  });
+
+  it.each(["<user@outside.invalid>", "user@outside.invalid"])("publishes an inert address for %s", input => {
+    const output = sanitizeContent(`Contact ${input}`);
+    const publication = renderReport({ type: "report", title: "Synthetic email regression", agentTainted: true, children: parseReportMarkdown(output, { agentTainted: true }) }).body;
+    const renderer = new HtmlRenderer();
+    const parser = new Parser();
+    expect(renderer.render(parser.parse(`<user@outside.invalid>`))).toContain('href="mailto:');
+    for (const markdown of [output, publication]) {
+      const html = renderer.render(parser.parse(markdown));
+      expect(html).toContain("user(at)outside.invalid");
+      expect(html).not.toContain("<a ");
+    }
+  });
+
+  it.each(["react@18.2.0", "`@pytest.fixture`", "`person@outside.invalid`"])("preserves non-email and code text %s", input => {
+    expect(sanitizeContent(input)).toBe(input);
+  });
+
+  it.each(["<x user@outside.invalid", "<b/x@outside.invalid>", "<b x@outside.invalid>"])("neutralizes emails in malformed tag-like text: %s", input => {
+    const output = sanitizeUrlDomains(input, ["github.com"]);
+    expect(output).toMatch(/\(at\)outside\.invalid/);
+    expect(new HtmlRenderer().render(new Parser().parse(output))).not.toContain('href="mailto:');
+  });
+
+  it("preserves email-like text in Markdown destinations and quoted attributes", () => {
+    const input = '[link](/docs/icon@2x.png)\n\n[ref]: //github.com/path?u=a@example.com\n\n<a title="contact@example.com">Contact</a>';
+    expect(sanitizeUrlDomains(input, ["github.com"])).toBe(input);
+  });
+
+  it("preserves allowed HTTPS URLs containing addresses in their destinations", () => {
+    const input = "[link](https://github.com/path?contact=user@outside.invalid) https://github.com/user@outside.invalid https://github.com/~user@example.com";
+    expect(sanitizeContent(input)).toBe(input);
+    expect(sanitizeUrlDomains("https://github.com/~user@example.com", ["github.com"])).toBe("https://github.com/~user@example.com");
+  });
+
+  it("publishes an allowed HTTPS URL with email-like path text", () => {
+    const input = "[link](https://github.com/~user@example.com)";
+    const publication = renderReport({
+      type: "report",
+      title: "Synthetic URL regression",
+      agentTainted: true,
+      children: parseReportMarkdown(input, { agentTainted: true }),
+    }).body;
+    expect(publication).toContain("https://github.com/~user@example.com");
+  });
+
+  it("does not turn a www. email domain into a separate link", () => {
+    const output = sanitizeContent("user@www.github.com");
+    expect(output).toBe("user(at)www[.]github.com");
+    expect(sanitizeContent(output)).toBe(output);
+  });
+
+  it("routes an @www boundary through www URL filtering", () => {
+    expect(sanitizeUrlDomains("@www.github.com", ["github.com"])).toBe("@www.github.com");
+    expect(sanitizeUrlDomains("@www.outside.invalid", ["github.com"])).toBe("@(www[.]outside.invalid/redacted)");
+  });
+
+  it("preserves email examples in an exempt code region but filters surrounding prose", () => {
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_URLS", "allowed-or-code-region");
+    const code = "`user@outside.invalid`\n\n```suggestion\nuser@outside.invalid\n```";
+    expect(sanitizeContent(`user@outside.invalid\n\n${code}`)).toBe(`user(at)outside.invalid\n\n${code}`);
+  });
+
+  it("stops an HTTPS destination scan before whitespace and following email prose", () => {
+    const output = sanitizeContent("[link](https://github.com/path\\ user@outside.invalid)");
+    expect(output).toContain("user(at)outside.invalid");
+    expect(new HtmlRenderer().render(new Parser().parse(output))).not.toContain('href="mailto:');
+  });
+});
+
 describe("scheme-less www URL filtering", () => {
   it.each([{}, { allowedAliases: ["synthetic"] }, { deferMentions: true }])("redacts the full URL through each sanitization path: %j", options => {
     const input = "See www.outside.invalid/leak?sample=synthetic#fragment";

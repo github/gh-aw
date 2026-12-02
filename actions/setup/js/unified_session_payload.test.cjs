@@ -956,6 +956,12 @@ describe("essential unified session payloads", () => {
       { jobResult: "success", conclusion: "warning", reason: "threat_detected", secretLeak: false, promptInjection: false, maliciousPatch: true },
     ],
     ["safe_output.request", { type: "create_issue", repo: "example/repo", body: "omit", title: "omit" }, { type: "create_issue", repo: "example/repo" }],
+    [
+      "safe_output.result",
+      { type: "push_to_pull_request_branch", repo: "product/app", head_repo: "automation/app-fork", commit_sha: "a".repeat(40), head_sha: "b".repeat(40), revision_status: "confirmed", metadata: { secret: "omit" } },
+      { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "automation/app-fork", commitSha: "a".repeat(40), headSha: "b".repeat(40), revisionStatus: "confirmed" },
+    ],
+    ["safe_output.request", { type: "push_to_pull_request_branch", head_repo: "automation/app-fork", commit_sha: "a".repeat(40), head_sha: "b".repeat(40), revision_status: "confirmed" }, { type: "push_to_pull_request_branch" }],
     ["safe_output.result", { type: "create_issue", number: 0, identifier: null, body: "omit" }, { type: "create_issue", number: 0, identifier: null }],
     ["eval.result", { id: "quality", answer: false, question: "omit", model: "fixture" }, { id: "quality", answer: false, model: "fixture" }],
     ["experiment.assignment", { experiment: "B" }, { assignments: { experiment: "B" } }],
@@ -1425,6 +1431,12 @@ describe("essential unified session payloads", () => {
     expect(output).toContain("ERR_SAFE_OUTPUT");
     expect(output).toContain("ERR_TARGET");
     expect(output).toContain("type=add_comment");
+  });
+
+  it("omits result-only repository and revision evidence from every nested safe-output error", () => {
+    const failure = { type: "push_to_pull_request_branch", head_repo: "automation/app-fork", head_sha: "a".repeat(40), revision_status: "confirmed" };
+    const result = normalizeUnifiedSessionEvent({ type: "safe_output.error", data: { failures: [failure, failure] } });
+    expect(result.data).toEqual({ errors: [{ type: "push_to_pull_request_branch" }, { type: "push_to_pull_request_branch" }] });
   });
 });
 

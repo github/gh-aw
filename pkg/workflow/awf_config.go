@@ -127,7 +127,7 @@ type AWFNetworkConfig struct {
 	// AllowDomains is the list of allowed egress domains.
 	// Supports wildcards (e.g. "*.github.com") and exact matches.
 	// Maps to: --allow-domains <comma-separated>
-	AllowDomains []string `json:"allowDomains,omitempty"`
+	AllowDomains []string `json:"allowDomains,omitzero"`
 
 	// BlockDomains is the list of explicitly blocked egress domains.
 	// Maps to: --block-domains <comma-separated>

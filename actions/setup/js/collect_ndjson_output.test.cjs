@@ -1674,14 +1674,14 @@ describe("collect_ndjson_output.cjs", () => {
         }),
         it("should defer mention filtering for trusted output processing", async () => {
           const testFile = "/tmp/gh-aw/test-ndjson-output.txt",
-            ndjsonContent = '{"type": "create_issue", "title": "@mention Test", "body": "Hey @username and @org/team, check this out! But preserve email@domain.com"}';
+            ndjsonContent = '{"type": "create_issue", "title": "@mention Test", "body": "Hey @username and @org/team, check this out! Contact email@domain.com"}';
           (fs.writeFileSync(testFile, ndjsonContent), (process.env.GH_AW_SAFE_OUTPUTS = testFile));
           const __config = '{"create_issue": true}',
             configPath = "/tmp/gh-aw/safeoutputs/config.json";
           (fs.mkdirSync("/tmp/gh-aw/safeoutputs", { recursive: !0 }), fs.writeFileSync(configPath, __config), await eval(`(async () => { ${collectScript}; await main(); })()`));
           const outputCall = mockCore.setOutput.mock.calls.find(call => "output" === call[0]),
             parsedOutput = JSON.parse(outputCall[1]);
-          expect(parsedOutput.items[0].body).toBe("Hey @username and @org/team, check this out! But preserve email@domain.com");
+          expect(parsedOutput.items[0].body).toBe("Hey @username and @org/team, check this out! Contact email(at)domain.com");
           expect(global.github.rest.repos.listCollaborators).not.toHaveBeenCalled();
         }),
         it("does not query collaborators during untrusted ingestion", async () => {

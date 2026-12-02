@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.121
+**Version**: 1.0.122
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.121` | Unreleased |
+| `1.0.60`–`1.0.122` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -1039,10 +1039,12 @@ This is an existing-behavior supply-chain mapping. No new `CTR-*` rule or compli
 
 ### 7.18 Adaptive Routing History Writer
 
-Setting `model-routing.learning` to `observe` adds a post-conclusion `push_routing_history` job that records routed-run evidence on `memory/adaptive-routing/<workflow>` without changing the model that runs. The compiler MUST keep that history outside agent control:
+Setting `model-routing.learning` to `observe` adds a post-conclusion `push_routing_history` job that records ordinary routed-run picks on `memory/adaptive-routing/<workflow>` without changing the model that runs. Setting it to `true` additionally enables protected live adaptive-routing behavior, including exploration, serving, testing, suspension, and switching, subject to the existing AWF policy, routing eligibility, unified-session evidence, history reconciliation, and writer safeguards. The values do not alter the security boundary or authorize agent-controlled history.
+
+The compiler MUST distinguish these modes: `observe` records ordinary picks only, whereas `true` permits the protected live behavior described above. The compiler MUST keep that history outside agent control:
 
 - Reject any `tools.repo-memory` branch equal to or inside `memory/adaptive-routing`, so the agent can never edit its own record.
-- Grant `contents: write` and `actions: read` only to the writer job, never to the agent or other jobs; the job MUST depend on `activation`, `agent`, and `conclusion` and MUST NOT run when the agent was skipped.
+- Grant `contents: write` only to the writer job, never to the agent or other jobs; the writer job also receives `actions: read`, MUST depend on `activation`, `agent`, and `conclusion`, and MUST NOT run when the agent was skipped. The agent job receives only the read permissions its trusted pre-AWF `prepare_routing_history` step needs: `contents: read`, plus `actions: read` when learning is live or the workflow's concurrency is overlapping. The compiler MUST NOT widen an explicit denial of either.
 - Emit the routing identity fields (workflow ID, definition hash, mode, engine, and goal) only as fixed, quoted compiler-derived values. Other runtime bindings, including a dynamically selected routing level, token/session-file bindings, and sub-agent declarations, are outside this requirement. The verdict MUST come from the unified session artifact, not from agent-written files.
 - Reject explicit use for the tested ineligible cases: a fixed or non-routed primary model, `workflow_call`, and workflows without a `conclusion` job (such as `tools.comment-memory` without `safe-outputs`). A repository default silently skips those ineligible cases. Routing learning does not require `tools.repo-memory`, and workflows that do not opt in compile unchanged.
 - `gh aw compile --dry-run` is an explicit compiler preview mode. It MUST validate `model-routing.learning` and check workflow eligibility without mutating the parsed `WorkflowData`. The emitted dry-run workflow MUST omit the compiler-managed `push_routing_history` job and its associated `contents: write` and `actions: read` permissions. A dry-run compilation MUST NOT charge the run as unsaved.
@@ -1052,8 +1054,8 @@ Setting `model-routing.learning` to `observe` adds a post-conclusion `push_routi
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
 | Reserved history namespace | `pkg/workflow/routing_learning.go`: `validateRepoMemoryBranchesNotReserved` | `TestRepoMemoryCannotWriteTheRoutingHistories` |
-| Writer job permissions, ordering, and environment | `addPushRoutingHistoryJob`, `buildPushRoutingHistorySteps` | `TestRoutingLearningObserveAddsOnlyTheWriterJob`, `TestRoutingLearningObserveWithoutRepoMemory` |
-| Eligibility and opt-in precedence | `resolveRoutingLearningSetting`, `routingLearningIneligibility`, `applyRoutingLearning` | `TestRoutingLearningSettingPrecedence`, `TestRoutingLearningFromAnImport`, `TestRoutingLearningIneligibleWorkflows` (fixed/non-routed models, `workflow_call`, and workflows without a `conclusion` job; default skips for all three), `TestRoutingLearningLiveCompileAndPrepare` (without `tools.repo-memory`) |
+| Writer job permissions, ordering, environment, and live-routing preparation | `addPushRoutingHistoryJob`, `buildPushRoutingHistorySteps`, `prepare_routing_history` | `TestRoutingLearningObserveAddsOnlyTheWriterJob`, `TestRoutingLearningObserveWithoutRepoMemory`, `TestRoutingLearningLiveCompileAndPrepare` |
+| Eligibility, opt-in precedence, and mode distinction | `resolveRoutingLearningSetting`, `routingLearningIneligibility`, `applyRoutingLearning` | `TestRoutingLearningSettingPrecedence`, `TestRoutingLearningFromAnImport`, `TestRoutingLearningIneligibleWorkflows` (fixed/non-routed models, `workflow_call`, and workflows without a `conclusion` job; default skips for all three), `TestRoutingLearningLiveCompileAndPrepare` (without `tools.repo-memory`) |
 | Dry-run validation, omission, and compiler-data isolation | `pkg/workflow/compiler_development.go`, `pkg/workflow/routing_learning.go` | `TestRoutingLearningDryRunOmitsWriterJob` (explicit and repository-default opt-in, compiler reuse without parsed-data mutation, and retained validation) |
 | Real-run unsaved accounting | `actions/setup/js/push_routing_history.cjs` | PR #80804 tests for failed/cancelled runs with an agent started and non-successful writer conclusions, including skipped/cancelled writers |
 

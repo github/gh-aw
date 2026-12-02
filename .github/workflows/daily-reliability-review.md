@@ -17,7 +17,7 @@ sandbox:
 tracker-id: daily-reliability-review
 model: router/economy
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: copilot
   copilot-sdk: true
