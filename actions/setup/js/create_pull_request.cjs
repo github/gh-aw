@@ -3018,11 +3018,12 @@ async function main(config = {}) {
         }
 
         const commitSha = typeof pushedCommitSha === "string" ? pushedCommitSha : "";
-        let headSha = typeof pullRequest.head?.sha === "string" ? pullRequest.head.sha : "";
+        let headSha = "";
         if (ciTriggerResult.success && !ciTriggerResult.skipped) {
           headSha = typeof ciTriggerResult.commit_sha === "string" ? ciTriggerResult.commit_sha : "";
-        } else if (!ciTriggerResult.success) {
-          headSha = "";
+        } else if (ciTriggerResult.success && pullRequest.head?.sha === commitSha) {
+          // The PR response alone does not establish that this run published the head.
+          headSha = commitSha;
         }
         const revisionStatus = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ? "confirmed" : "unavailable";
 

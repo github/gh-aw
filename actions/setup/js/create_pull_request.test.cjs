@@ -509,10 +509,10 @@ describe("create_pull_request - auto-merge configuration", () => {
   });
 
   it.each([
-    ["a different commit", "a".repeat(40)],
-    ["no commit", undefined],
-  ])("does not attribute the observed PR head to this run when the push returned %s", async (_scenario, pushedCommitSha) => {
-    const observedHead = "b".repeat(40);
+    ["the push returned a different commit", "a".repeat(40), "b".repeat(40)],
+    ["the push returned no commit", undefined, "b".repeat(40)],
+    ["the PR response returned no head", "a".repeat(40), undefined],
+  ])("leaves the final head unavailable when %s", async (_scenario, pushedCommitSha, observedHead) => {
     delete process.env.GH_AW_CI_TRIGGER_TOKEN;
     global.github.rest.pulls.create.mockResolvedValue({
       data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: observedHead } },
@@ -522,7 +522,8 @@ describe("create_pull_request - auto-merge configuration", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
       const result = await handler({ title: "Test PR", body: "Test body" }, {});
-      expect(result).toMatchObject({ success: true, head_sha: observedHead, revision_status: "confirmed" });
+      expect(result).toMatchObject({ success: true, revision_status: "unavailable" });
+      expect(result).not.toHaveProperty("head_sha");
       if (pushedCommitSha) expect(result.commit_sha).toBe(pushedCommitSha);
       else expect(result).not.toHaveProperty("commit_sha");
     } finally {
@@ -535,7 +536,6 @@ describe("create_pull_request - auto-merge configuration", () => {
     const patchPath = path.join(root, "change.patch");
     const bundlePath = path.join(root, "change.bundle");
     const commitSha = "a".repeat(40);
-    const observedHead = "b".repeat(40);
     fs.writeFileSync(
       patchPath,
       `From ${commitSha} Mon Sep 17 00:00:00 2001
@@ -552,7 +552,7 @@ new file mode 100644
     if (transport !== "patch") fs.writeFileSync(bundlePath, "mock bundle");
     delete process.env.GH_AW_CI_TRIGGER_TOKEN;
     global.github.rest.pulls.create.mockResolvedValue({
-      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: observedHead } },
+      data: { id: 1, node_id: "PR_node_id", number: 1, html_url: "https://github.com/test/pull/1", head: { sha: commitSha } },
     });
     global.exec.getExecOutput.mockImplementation(async (_command, args) => {
       if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${commitSha} HEAD\n`, stderr: "" };
@@ -567,7 +567,7 @@ new file mode 100644
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({});
       const result = await handler({ title: "Test PR", body: "Test body", branch: "revision-test" }, {});
-      expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: observedHead, revision_status: "confirmed" });
+      expect(result).toMatchObject({ success: true, commit_sha: commitSha, head_sha: commitSha, revision_status: "confirmed" });
       expect(codePush).toHaveBeenCalledTimes(transport === "bundle retry" ? 2 : 1);
     } finally {
       codePush.mockRestore();
