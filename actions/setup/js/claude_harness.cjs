@@ -86,6 +86,7 @@ const {
   recordAWFModelRoutingOutcome,
   getAWFModelRoutingFailureCode,
   canUseAWFMainModelSelector,
+  isAutoAliasShadowed,
   parseAutomaticModelSelector,
   selectModelFromAWF,
 } = require("./awf_model_routing.cjs");
@@ -421,10 +422,19 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
   if (env.GH_AW_MODEL_ROUTING !== "1") {
     const catalogDisabled = isModelCatalogDisabled(env);
     const effectiveModel = String(childEnv.ANTHROPIC_MODEL || "").trim();
-    if (canUseAWFMainModelSelector(reflectData, env)) {
-      const aliasMap = loadModelAliasMap({ reflectData, env });
-      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap, engineProvider: copilotProvider ? "copilot" : provider, allowEmpty: !isDetectionPhase(env.GH_AW_PHASE) });
-      if (autoMatch) {
+    const selectorEnabled = canUseAWFMainModelSelector(reflectData, env);
+    const aliasMap = selectorEnabled ? loadModelAliasMap({ reflectData, env }) : undefined;
+    let authoredAuto = false;
+    if (selectorEnabled) {
+      const mainPhase = !isDetectionPhase(env.GH_AW_PHASE);
+      const explicitMainModel = mainPhase && Boolean(effectiveModel);
+      const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: mainPhase });
+      authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
+      if (authoredAuto && autoMatch?.providerPrefix) {
+        // Resolve the authored alias against the configured endpoint, not the selector prefix.
+        childEnv.ANTHROPIC_MODEL = effectiveModel.slice(effectiveModel.indexOf("/") + 1);
+      }
+      if (autoMatch && !authoredAuto) {
         if (autoMatch.providerPrefix === "copilot" && !copilotProvider && env.GH_AW_LLM_PROVIDER_EXPLICIT !== "1") {
           throw new Error("A copilot/ Claude model requires engine.model-provider: github when the model is selected dynamically; configure the provider and its credentials before running Claude");
         }
@@ -458,9 +468,10 @@ async function buildClaudeChildEnv(reflectData, env = process.env, logger = log,
         role: "main",
         configuredModel: childEnv.ANTHROPIC_MODEL,
         provider,
+        aliasMap,
         reflectData,
         refetchReflectData: options.refetchReflectData,
-        preserveAuto: true,
+        preserveAuto: !authoredAuto,
         normalize: catalogDisabled ? result => result.resolvedModel : result => normalizeClaudeModel(result.resolvedModel, provider, childEnv, { reflectData, logger }),
         logger,
         env,
