@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -293,6 +294,47 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 		}
 		assert.True(t, hasXPIA, "XPIA section should be included when feature flag is explicitly false")
 	})
+}
+
+func TestNonsecretFileAccessPrompt(t *testing.T) {
+	tests := []struct {
+		name        string
+		frontmatter string
+		wantPrompt  bool
+		wantError   string
+	}{
+		{name: "default"},
+		{name: "off", frontmatter: "allow-nonsecret-file-access: false\n"},
+		{name: "on", frontmatter: "allow-nonsecret-file-access: true\n", wantPrompt: true},
+		{name: "not a boolean", frontmatter: "allow-nonsecret-file-access: 'true'\n", wantError: "allow-nonsecret-file-access"},
+		{name: "strict still rejects disabling XPIA", frontmatter: "allow-nonsecret-file-access: true\nfeatures:\n  disable-xpia-prompt: true\n", wantError: "'disable-xpia-prompt: true' is not allowed"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler(WithNoEmit(true))
+			source := "---\non: workflow_dispatch\nengine: copilot\nnetwork: defaults\nstrict: true\n" + tt.frontmatter + "---\n\nDo the assigned work.\n"
+			path := filepath.Join(t.TempDir(), "test.md")
+			data, err := compiler.ParseWorkflowString(source, path)
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+			require.NoError(t, err)
+
+			lock, err := compiler.CompileToYAML(data, path)
+			require.NoError(t, err)
+			assert.Contains(t, lock, `GH_AW_COMPILED_STRICT: "true"`)
+			assert.Contains(t, lock, xpiaPromptFile)
+			const guidance = "a credential-like filename is not by itself evidence"
+			if tt.wantPrompt {
+				assert.Contains(t, lock, guidance)
+				assert.Contains(t, lock, "does not permit credential discovery or access")
+			} else {
+				assert.NotContains(t, lock, guidance)
+			}
+		})
+	}
 }
 
 // TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency is a regression test that
