@@ -72,16 +72,7 @@ const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalize
 const { hasAuthoredDefaultAlias, loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
 const { applyCodexSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
-const {
-  resolveFixedEndpointAWFModelRouting,
-  mapAWFRoutingEffort,
-  recordAWFModelRoutingOutcome,
-  getAWFModelRoutingFailureCode,
-  canUseAWFMainModelSelector,
-  isAutoAliasShadowed,
-  parseAutomaticModelSelector,
-  selectModelFromAWF,
-} = require("./awf_model_routing.cjs");
+const { resolveFixedEndpointAWFModelRouting, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingFailureCode, canUseAWFMainModelSelector, getAWFMainModelIntent, selectModelFromAWF } = require("./awf_model_routing.cjs");
 
 // Pattern to detect OpenAI rate-limit errors.
 // Matches the JSON error type field ("rate_limit_exceeded"), the HTTP status code
@@ -702,41 +693,37 @@ async function resolveCodexNonRoutedModelSelection(options) {
   const overrides = extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
   const effectiveModel = overrides.hasCliModel ? overrides.cliModel : envModel || overrides.tomlModel || "";
   const isMainLaunch = !isDetectionPhase(env.GH_AW_PHASE);
-  const canUseSelector = canUseAWFMainModelSelector(options.reflectData, env);
-  const aliasMap = canUseSelector ? loadModelAliasMap({ reflectData: options.reflectData, env }) : undefined;
+  const selectorEnabled = canUseAWFMainModelSelector(options.reflectData, env);
+  const aliasMap = selectorEnabled ? loadModelAliasMap({ reflectData: options.reflectData, env }) : undefined;
 
-  let authoredAuto = false;
-  if (canUseSelector) {
-    const explicitMainModel = isMainLaunch && Boolean(effectiveModel);
-    const autoMatch = parseAutomaticModelSelector(effectiveModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: isMainLaunch });
-    authoredAuto = explicitMainModel && Boolean(autoMatch) && isAutoAliasShadowed(aliasMap);
-    if (autoMatch && !authoredAuto) {
-      if (effectiveModel) {
-        // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
-        normalizeCodexModel(effectiveModel, provider, { env, logger });
+  const intent = getAWFMainModelIntent({ configuredModel: effectiveModel, provider, aliasMap, selectorEnabled, isMainLaunch });
+  if (intent.kind === "selector") {
+    if (effectiveModel) {
+      // Preserve existing provider-prefix mismatch check (e.g. copilot/auto on native openai).
+      normalizeCodexModel(effectiveModel, provider, { env, logger });
+    }
+    const effortOverride = overrides.cliEffort || overrides.tomlEffort || intent.effortOverride || null;
+    const selected = await selectModelFromAWF({
+      engine: "codex",
+      provider,
+      effortOverride,
+      configuredModel: effectiveModel,
+      reflectData: options.reflectData,
+      env,
+      logger,
+      fetchImpl: options.fetchImpl,
+    });
+    if (selected.status === "selected") {
+      let nextArgs = overrides.hasCliModel ? replaceCodexModelArgInPlace(options.args, selected.selection.wire_model) : injectModelFlagAfterExec(options.args, selected.selection.wire_model);
+      if (!overrides.hasCliEffort && !overrides.tomlEffort && selected.mappedEffort) {
+        nextArgs = applyCodexRoutingEffort(nextArgs, selected.mappedEffort);
       }
-      const effortOverride = overrides.cliEffort || overrides.tomlEffort || autoMatch.effortOverride || null;
-      const selected = await selectModelFromAWF({
-        engine: "codex",
-        provider,
-        effortOverride,
-        configuredModel: effectiveModel,
-        reflectData: options.reflectData,
-        env,
-        logger,
-        fetchImpl: options.fetchImpl,
-      });
-      if (selected.status === "selected") {
-        let nextArgs = overrides.hasCliModel ? replaceCodexModelArgInPlace(options.args, selected.selection.wire_model) : injectModelFlagAfterExec(options.args, selected.selection.wire_model);
-        if (!overrides.hasCliEffort && !overrides.tomlEffort && selected.mappedEffort) {
-          nextArgs = applyCodexRoutingEffort(nextArgs, selected.mappedEffort);
-        }
-        logger(`inference routing: mode=awf-tier-selector model=${selected.selection.wire_model} effort=${selected.selection.effort || "(unset)"} endpoint=${selected.selection.endpoint}`);
-        return { resolvedModel: selected.selection.wire_model, args: nextArgs, tierSelected: true };
-      }
+      logger(`inference routing: mode=awf-tier-selector model=${selected.selection.wire_model} effort=${selected.selection.effort || "(unset)"} endpoint=${selected.selection.endpoint}`);
+      return { resolvedModel: selected.selection.wire_model, args: nextArgs, tierSelected: true };
     }
   }
 
+  const authoredAuto = intent.kind === "authored_auto";
   const useDefaultAlias = isMainLaunch && !effectiveModel && !overrides.hasCliModel && hasAuthoredDefaultAlias(aliasMap);
   let resolvedModel = "";
   if (authoredAuto || envModel || useDefaultAlias) {
