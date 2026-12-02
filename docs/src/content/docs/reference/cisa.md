@@ -56,3 +56,5 @@ Each clause has one status, scoped to the audited run:
 | 4 Vulnerability checks | `observed` only when a code scanning safe output was uploaded by a successful `upload_code_scanning_sarif` job; threat detection is context only |
 
 Context lines identify run signals that relate to a clause but do not evidence the practice. Clauses 1c and 2, clause 4(b) remediation policy, 4(c) vulnerability disclosure, and incident response all require organizational evidence that is outside the run.
+
+The [CISA Evidence Report Specification](/gh-aw/specs/cisa-evidence-report-specification/) defines how these statuses are mined from the run's unified agent session.
