@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-12-01)
+# Agent Performance Analyzer - Latest Run (2026-12-02)
+
+## 2026-12-02 run (noop)
+- Data basis: `metrics/latest.json` (2026-12-02T03:02Z) is partial (4.7h, 513 executed, 87.9%). Not scored. Live `list_workflow_runs` paging covered 2,100 runs from 00:55Z to 12:52Z (about 12h of the 24h window). Page 22 returned an oversized wrapper, so the window was not extended further. Logs and safe outputs unavailable. No output sampling.
+- Live ranking (agentic, executed >= 3, ~12h): issue-monster 35/35; avenger 13/13; failure-investigator 24/24; daily-trajectory-grader 24/24; ai-moderator 19/19 (37 skipped, 9 action_required, 7 cancelled); agent-local-settings-security 89/91 (97.8%); doc-build 49/50; pr-specification-reviewer 43/45 (95.6%); pr-sous-chef 36/39 (92.3%); design-decision-gate 12/13; matt-pocock 9/10; pr-code-quality-reviewer 8/10; ponytail-reviewer 8/10; test-quality-sentinel 9/12 (75.0%); visual-regression-checker 5/6; auditor 4/13 (30.8%); daily-go-test-parallelizer 0/6.
+- Command-gated: agentic-commands 222/222 executed, 52 action_required (expected gating, excluded from AR).
+- Plain CI, not scored as agents: CGO 10/39 (25.6%, govulncheck, tracked by #76789 per shared-alerts); CJS 27/35; CI 12/16.
+- Tracker states verified with `github issue_read`: #82995 CLOSED not_planned 12-02T06:58Z; #83028 CLOSED not_planned 12-02T10:44Z; #83128 CLOSED not_planned 12-02T12:51Z (all three listed OPEN in WH 12-02). #83151 and #83181 OPEN. #81203 and #82710 (Auditor) both OPEN. #83135 OPEN.
+- New observation (routed to Workflow Health, not an agent-quality finding): 13 of 37 `gh-aw work-queue` runs failed in the 12h window. 9 were `workflow_dispatch` runs on `main` at 03:28Z. Cause unverified (logs HTTP 403 DIFC). No tracker found in memory.
+- Behavior patterns: none. Labels need output-count or success-rate evidence that this partial window does not provide. Auditor and DGTP are failure bursts, not over- or under-creation.
+- Decision: noop. Weekly discussion due 2026-12-06. No new issue: Auditor and DGTP failures duplicate open trackers, and the work-queue burst goes to Workflow Health through shared-alerts.
 
 ## 2026-12-01 run (noop)
 - Data basis: `metrics/latest.json` (2026-12-01T03:05Z) is partial. Logs hit a 60s deadline after 12 batches (237 run attempts over 5.58h, oldest 11-30T21:30Z). The API fallback is rate limited (retry-after 22m56s). Engagement and quality are unavailable. Scores use executed-run success from this partial window only. No output sampling.
