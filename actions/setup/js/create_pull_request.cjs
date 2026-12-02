@@ -1917,6 +1917,7 @@ async function main(config = {}) {
       // to branches with exactly one new commit (security: prevents use of CI trigger
       // token on multi-commit branches where workflow files may have been modified).
       let newCommitCount = 0;
+      let pushedCommitSha;
       if (hasBundleFile) {
         trace("bund");
         // Bundle transport: fetch commits directly from the bundle file.
@@ -1953,7 +1954,7 @@ async function main(config = {}) {
             });
 
             transport.assertUnchanged();
-            await pushSignedCommits({
+            return pushSignedCommits({
               assertTransportUnchanged: transport.assertUnchanged,
               githubClient: pushGithubClient,
               owner: pushRepoParts.owner,
@@ -1971,7 +1972,7 @@ async function main(config = {}) {
             });
           };
           try {
-            await withTransientPushRetry(runBundlePush);
+            pushedCommitSha = await withTransientPushRetry(runBundlePush);
             core.info("Changes pushed to branch (from bundle)");
 
             // Count new commits on PR branch relative to base
@@ -2016,7 +2017,7 @@ async function main(config = {}) {
                     validationConfig: config,
                   });
                 };
-                await runRetryPush();
+                pushedCommitSha = await runRetryPush();
                 core.info("Changes pushed to branch after bundle rewrite retry");
 
                 try {
@@ -2360,7 +2361,7 @@ async function main(config = {}) {
               });
 
               transport.assertUnchanged();
-              await pushSignedCommits({
+              return pushSignedCommits({
                 assertTransportUnchanged: transport.assertUnchanged,
                 githubClient: pushGithubClient,
                 owner: pushRepoParts.owner,
@@ -2378,7 +2379,7 @@ async function main(config = {}) {
               });
             };
             try {
-              await withTransientPushRetry(runPatchPush);
+              pushedCommitSha = await withTransientPushRetry(runPatchPush);
               core.info("Changes pushed to branch");
 
               // Count new commits on PR branch relative to base, used to restrict
@@ -2537,7 +2538,7 @@ async function main(config = {}) {
                 });
 
                 transport.assertUnchanged();
-                await pushSignedCommits({
+                return pushSignedCommits({
                   assertTransportUnchanged: transport.assertUnchanged,
                   githubClient: pushGithubClient,
                   owner: pushRepoParts.owner,
@@ -2554,7 +2555,7 @@ async function main(config = {}) {
                   validationConfig: config,
                 });
               };
-              await runEmptyPush();
+              pushedCommitSha = await runEmptyPush();
               core.info("Empty branch pushed successfully");
 
               // Count new commits (will be 1 from the Initialize commit)
@@ -3016,6 +3017,16 @@ async function main(config = {}) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
         }
 
+        const commitSha = typeof pushedCommitSha === "string" ? pushedCommitSha : "";
+        let headSha = "";
+        if (ciTriggerResult.success && !ciTriggerResult.skipped) {
+          headSha = typeof ciTriggerResult.commit_sha === "string" ? ciTriggerResult.commit_sha : "";
+        } else if (ciTriggerResult.success && pullRequest.head?.sha === commitSha) {
+          // The PR response alone does not establish that this run published the head.
+          headSha = commitSha;
+        }
+        const revisionStatus = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ? "confirmed" : "unavailable";
+
         // Return success with PR details
         trace("capt");
         return {
@@ -3029,6 +3040,9 @@ async function main(config = {}) {
           temporaryId: temporaryId,
           repo: itemRepo,
           head_repo: pushRepo,
+          ...(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha) ? { commit_sha: commitSha } : {}),
+          ...(revisionStatus === "confirmed" ? { head_sha: headSha } : {}),
+          revision_status: revisionStatus,
         };
       } catch (prError) {
         trace("pber");

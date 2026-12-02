@@ -158,11 +158,36 @@ export function serializeJsonLd(value) {
   return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+// The talk page's agent guide comment holds the generated slide index between these marker lines.
+const INDEX = /(^[ \t]*@slide-index-begin[^\n]*\n)([\s\S]*?)(^[ \t]*@slide-index-end\b)/gm;
+
+/**
+ * Comment-safe text: no `<`, `>` or `--`, so nothing can close the comment, open markup or form a script tag.
+ * @param {string} text
+ */
+const commentText = text => text.replace(/</g, "\u2039").replace(/>/g, "\u203a").replace(/-{2,}/g, "\u2013");
+
+/**
+ * Plain-text slide index for the page's agent guide comment: one `#<id>  <heading>` line per slide, in deck
+ * order; band header slides are marked `[band: <name>]`.
+ * @param {Slide[]} slides
+ * @param {string} [indent]
+ */
+export function renderSlideIndex(slides, indent = "") {
+  return slides
+    .map((slide, i) => {
+      const band = /^Band header \(([^)]*)\):/.exec(slide.summary)?.[1];
+      return `${indent}${String(i + 1).padStart(3, " ")}. #${slide.id}  ${commentText(slide.heading)}${band ? `  [band: ${commentText(band)}]` : ""}\n`;
+    })
+    .join("");
+}
+
 const JSON_LD = /(<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*>)([\s\S]*?)(<\/script\s*>)/gi;
 
 /**
- * Sets `hasPart` on the page's single PresentationDigitalDocument JSON-LD block. Every other field and every
- * byte outside the block are preserved; running it again on its own output is a no-op.
+ * Sets `hasPart` on the page's single PresentationDigitalDocument JSON-LD block and fills the agent guide's slide
+ * index between its `@slide-index-begin`/`@slide-index-end` lines. Every other field and every other byte are
+ * preserved; running it again on its own output is a no-op.
  * @param {string} html
  * @param {Slide[]} slides
  * @param {string} pageUrl absolute talk URL, which must equal the JSON-LD `url`
@@ -183,7 +208,13 @@ export function injectSlideMetadata(html, slides, pageUrl) {
   if (data.url !== pageUrl) throw new Error(`talk page JSON-LD url "${data.url}" does not match "${pageUrl}"`);
   data.hasPart = slideParts(slides, pageUrl);
   const start = /** @type {number} */ block.index;
-  return html.slice(0, start) + block[1] + serializeJsonLd(data) + block[3] + html.slice(start + block[0].length);
+  const out = html.slice(0, start) + block[1] + serializeJsonLd(data) + block[3] + html.slice(start + block[0].length);
+  const markers = [...out.matchAll(INDEX)];
+  if (markers.length !== 1) throw new Error(`talk page must have exactly one @slide-index-begin/@slide-index-end pair, found ${markers.length}`);
+  const [marker] = markers;
+  const indent = /^[ \t]*/.exec(marker[1])?.[0] ?? "";
+  const at = /** @type {number} */ marker.index + marker[1].length;
+  return out.slice(0, at) + renderSlideIndex(slides, indent) + out.slice(at + marker[2].length);
 }
 
 /**

@@ -5,7 +5,7 @@ const fs = require("fs");
 const nodePath = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
-const { buildSafeOutputExecutions } = require("./safe_output_execution.cjs");
+const { buildSafeOutputExecutions, projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { MANIFEST_FILE_PATH, TEMPORARY_ID_MAP_FILE_PATH, SAFE_OUTPUT_ERRORS_FILE_PATH } = require("./constants.cjs");
 const { redactBuiltInPatterns, redactSecrets, extractMCPGatewayTokens, MCP_GATEWAY_CONFIG_PATHS } = require("./redact_secrets.cjs");
 const { currentClaimHandle, claimArtifactPath, claimIdentity, assertClaimIdentity, assertClaimArtifactDirectory, assertClaimArtifactFile } = require("./work_queue_claim_scope.cjs");
@@ -263,6 +263,10 @@ const NOT_LOGGED_TYPES = new Set(["noop", "report_missing_tool", "report_missing
  * @property {Object} [target] - Entity associated with this operation
  * @property {Array<{name: string, database_id?: number, node_id?: string}>} [labels] - Labels added by this operation
  * @property {string} [temporaryId] - Temporary ID assigned to this item, if any
+ * @property {string} [head_repo] - Repository containing the published branch, if available
+ * @property {string} [commit_sha] - Full commit SHA produced by a code safe output, when available
+ * @property {string} [head_sha] - Full final remote branch head SHA, when confirmed
+ * @property {"confirmed"|"unavailable"} [revision_status] - Whether the final remote branch head was confirmed
  * @property {Record<string, any>} [metadata] - Persisted outcome metadata captured at execution time
  * @property {Object} [before_state] - Execution-time state snapshot captured before mutation
  * @property {Object} [after_state] - Execution-time state snapshot captured after mutation
@@ -305,7 +309,7 @@ function redactManifestValue(value, secretValues) {
  * It is designed to be easily testable by accepting the file path as a parameter.
  *
  * @param {string} [manifestFile] - Path to the manifest file (defaults to MANIFEST_FILE_PATH)
- * @returns {(item: {type: string, status?: "success", url?: string, number?: number, repo?: string, provider?: string, id?: string|number, identifier?: string, target?: Object, labels?: Array<{name: string, database_id?: number, node_id?: string}>, temporaryId?: string, metadata?: Record<string, any>, before_state?: Object, after_state?: Object, labelsAdded?: string[], labelsSuggested?: string[], labelsBefore?: string[]}) => void} Logger function
+ * @returns {(item: {type: string, status?: "success", url?: string, number?: number, repo?: string, provider?: string, id?: string|number, identifier?: string, target?: Object, labels?: Array<{name: string, database_id?: number, node_id?: string}>, temporaryId?: string, head_repo?: string, commit_sha?: string, head_sha?: string, revision_status?: "confirmed"|"unavailable", metadata?: Record<string, any>, before_state?: Object, after_state?: Object, labelsAdded?: string[], labelsSuggested?: string[], labelsBefore?: string[]}) => void} Logger function
  */
 function createManifestLogger(manifestFile = MANIFEST_FILE_PATH) {
   const identity = currentClaimHandle() ? claimIdentity(currentClaimHandle()) : null;
@@ -317,7 +321,7 @@ function createManifestLogger(manifestFile = MANIFEST_FILE_PATH) {
   /**
    * Log an executed safe output item to the manifest file.
    *
-   * @param {{type: string, status?: "success", url?: string, number?: number, repo?: string, provider?: string, id?: string|number, identifier?: string, target?: Object, labels?: Array<{name: string, database_id?: number, node_id?: string}>, temporaryId?: string, metadata?: Record<string, any>, before_state?: Object, after_state?: Object, labelsAdded?: string[], labelsSuggested?: string[], labelsBefore?: string[]}} item - Executed item details
+   * @param {{type: string, status?: "success", url?: string, number?: number, repo?: string, provider?: string, id?: string|number, identifier?: string, target?: Object, labels?: Array<{name: string, database_id?: number, node_id?: string}>, temporaryId?: string, head_repo?: string, commit_sha?: string, head_sha?: string, revision_status?: "confirmed"|"unavailable", metadata?: Record<string, any>, before_state?: Object, after_state?: Object, labelsAdded?: string[], labelsSuggested?: string[], labelsBefore?: string[]}} item - Executed item details
    */
   return function logCreatedItem(item) {
     if (identity) assertClaimIdentity(identity);
@@ -338,6 +342,10 @@ function createManifestLogger(manifestFile = MANIFEST_FILE_PATH) {
       ...(item.target ? { target: item.target } : {}),
       ...(Array.isArray(item.labels) ? { labels: item.labels } : {}),
       ...(item.temporaryId ? { temporaryId: item.temporaryId } : {}),
+      ...(item.head_repo ? { head_repo: item.head_repo } : {}),
+      ...(item.commit_sha ? { commit_sha: item.commit_sha } : {}),
+      ...(item.head_sha ? { head_sha: item.head_sha } : {}),
+      ...(item.revision_status ? { revision_status: item.revision_status } : {}),
       ...(item.metadata && Object.keys(item.metadata).length > 0 ? { metadata: item.metadata } : {}),
       ...(item.before_state ? { before_state: item.before_state } : {}),
       ...(item.after_state ? { after_state: item.after_state } : {}),
@@ -405,7 +413,7 @@ function ensureManifestExists(manifestFile = MANIFEST_FILE_PATH) {
  *
  * @param {string} type - The handler type (e.g., "create_issue")
  * @param {any} result - The handler result object
- * @returns {{type: string, status?: "success", url?: string, number?: number, repo?: string, provider?: string, id?: string|number, identifier?: string, target?: Object, labels?: Array<{name: string, database_id?: number, node_id?: string}>, temporaryId?: string, metadata?: Record<string, any>, before_state?: Object, after_state?: Object, labelsAdded?: string[], labelsSuggested?: string[], labelsBefore?: string[]}|null}
+ * @returns {{type: string, status?: "success", url?: string, number?: number, repo?: string, provider?: string, id?: string|number, identifier?: string, target?: Object, labels?: Array<{name: string, database_id?: number, node_id?: string}>, temporaryId?: string, head_repo?: string, commit_sha?: string, head_sha?: string, revision_status?: "confirmed"|"unavailable", metadata?: Record<string, any>, before_state?: Object, after_state?: Object, labelsAdded?: string[], labelsSuggested?: string[], labelsBefore?: string[]}|null}
  */
 function extractCreatedItemFromResult(type, result) {
   if (!result || typeof result !== "object" || NOT_LOGGED_TYPES.has(normalizeSafeOutputName(type))) return null;
@@ -445,13 +453,15 @@ function extractCreatedItemFromResult(type, result) {
           ...(result.contextType ? { kind: result.contextType } : {}),
         }
       : undefined);
+  const { commitSha, headSha, headRepo, revisionStatus } = projectSafeOutputData(result, true);
   const labels = Array.isArray(result.labels) ? result.labels : Array.isArray(result.labelsAdded) ? result.labelsAdded.map(name => ({ name })) : undefined;
   const metadata = {
     ...(result.metadata || {}),
     ...(type === "dispatch_workflow" && result.run_id != null ? { run_id: result.run_id } : {}),
     ...(type === "assign_milestone" && result.milestone_number != null ? { milestone_number: result.milestone_number } : {}),
-    ...(type === "push_to_pull_request_branch" && result.commit_sha ? { commit_sha: result.commit_sha } : {}),
   };
+  if (result.commit_sha_unconfirmed === true) delete metadata.commit_sha;
+  else if (type === "push_to_pull_request_branch" && result.commit_sha) metadata.commit_sha = result.commit_sha;
 
   return {
     type,
@@ -465,6 +475,10 @@ function extractCreatedItemFromResult(type, result) {
     ...(target ? { target } : {}),
     ...(labels ? { labels } : {}),
     ...(result.temporaryId ? { temporaryId: result.temporaryId } : {}),
+    ...(headRepo ? { head_repo: headRepo } : {}),
+    ...(revisionStatus && commitSha ? { commit_sha: commitSha } : {}),
+    ...(revisionStatus === "confirmed" ? { head_sha: headSha } : {}),
+    ...(revisionStatus ? { revision_status: revisionStatus } : {}),
     ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
     ...(result.before_state ? { before_state: result.before_state } : {}),
     ...(result.after_state ? { after_state: result.after_state } : {}),

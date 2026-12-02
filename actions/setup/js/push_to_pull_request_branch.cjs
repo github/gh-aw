@@ -2014,6 +2014,9 @@ async function main(config = {}) {
         return { success: false, error: "Failed to get commit SHA" };
       }
       commitSha = commitShaRes.stdout.trim();
+      if (hasChanges) {
+        core.warning("The pushed code commit could not be confirmed; local HEAD will not be recorded as published revision evidence");
+      }
     }
 
     // Get repository base URL and construct URLs
@@ -2081,6 +2084,7 @@ async function main(config = {}) {
     // This works around the GITHUB_TOKEN limitation where pushes don't trigger CI events.
     // Restricting to exactly 1 new commit prevents the CI trigger token being used on
     // multi-commit branches where workflow files may have been iteratively modified.
+    let headSha = hasChanges ? pushedCommitSha : "";
     const ciStaleReason = hasChanges ? await getStalePullRequestReason(githubClient, { repo: repoParts, payload: { pull_request: { number: pullNumber, state: "open" } } }) : null;
     if (ciStaleReason) core.info(ciStaleReason);
     if (hasChanges && !ciStaleReason) {
@@ -2095,9 +2099,13 @@ async function main(config = {}) {
       });
       if (ciTriggerResult.success && !ciTriggerResult.skipped) {
         core.info("Extra empty commit pushed - CI checks should start shortly");
+        headSha = typeof ciTriggerResult.commit_sha === "string" ? ciTriggerResult.commit_sha : "";
+      } else if (!ciTriggerResult.success) {
+        headSha = "";
       }
     }
 
+    const revisionStatus = hasChanges ? (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ? "confirmed" : "unavailable") : undefined;
     return attachExecutionState(
       {
         success: true,
@@ -2108,6 +2116,9 @@ async function main(config = {}) {
         branch_name: branchName,
         commit_sha: commitSha,
         commit_url: commitUrl,
+        ...(revisionStatus && !pushedCommitSha ? { commit_sha_unconfirmed: true } : {}),
+        ...(revisionStatus === "confirmed" ? { head_sha: headSha } : {}),
+        ...(revisionStatus ? { revision_status: revisionStatus } : {}),
       },
       branchStateBefore || (remoteHeadBeforePatch ? { head_sha: remoteHeadBeforePatch } : null),
       commitSha ? { head_sha: commitSha } : null

@@ -2425,6 +2425,8 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
   const nativeReflect = { ...legacyNativeReflect, model_selector: selectorReflect.model_selector };
   const nativeSelection = { status: "selected", provider: "anthropic", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: "high", tier: "standard" };
   const workerDefinition = "---\nname: worker\nmodel: worker-model\n---\nWork on a task.\n";
+  const copilotAliasEnv = { GH_AW_LLM_PROVIDER: "github", GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/claude-haiku-4.5"] }) };
+  const copilotReflect = { ...selectorReflect, endpoints: [{ ...selectorReflect.endpoints[0], models: ["claude-sonnet-5", "claude-haiku-4.5"] }] };
 
   it.each([
     {
@@ -2432,6 +2434,7 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       replies: [null, nativeReflect],
       events: ["/reflect", "/reflect", "/select-model", "launch", "/reflect"],
       launch: { model: "claude-sonnet-5", effort: "high", baseUrl: nativeBaseUrl },
+      diagnostic: /awf-reflect: fetching \S+ \(timeout=3000ms\)/,
     },
     {
       scenario: "reuses recovered discovery for a declared sub-agent alias",
@@ -2469,11 +2472,18 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       extraEnv: { GH_AW_MODEL_CATALOG: "false" },
     },
     {
-      scenario: "does not retry discovery for an authored default alias",
-      replies: [null],
-      events: ["/reflect", "launch", "/reflect"],
-      launch: { model: "", effort: "", baseUrl: "" },
+      scenario: "fails clearly when the authored default cannot be resolved after one catalogue retry",
+      replies: [null, null],
+      events: ["/reflect", "/reflect"],
+      diagnostic: "model-catalog retrieval prevented alias resolution",
       extraEnv: { GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-opus-5"] }) },
+    },
+    {
+      scenario: "refuses an implicit Claude model when reflection is disabled after deferring the authored default",
+      replies: [null],
+      events: ["/reflect"],
+      diagnostic: "Claude cannot resolve the authored default model in this launch",
+      extraEnv: { AWF_REFLECT_ENABLED: "", GH_AW_MODEL_AGENT_CLAUDE: "", GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["anthropic/claude-sonnet-5"] }) },
     },
     {
       scenario: "does not retry discovery for threat detection",
@@ -2482,9 +2492,47 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       launch: { model: "", effort: "", baseUrl: "" },
       extraEnv: { GH_AW_PHASE: "detection" },
     },
-  ])("native launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, stagedAgent, extraEnv }) => {
+    {
+      scenario: "uses the authored Copilot default without a selector call",
+      replies: [copilotReflect],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-4.5" },
+      extraEnv: copilotAliasEnv,
+    },
+    {
+      scenario: "resolves the authored Copilot default after the first catalogue read fails",
+      replies: [null, copilotReflect],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-4.5" },
+      extraEnv: copilotAliasEnv,
+    },
+    {
+      scenario: "normalizes the resolved Copilot default against the refreshed catalogue",
+      replies: [null, { ...copilotReflect, endpoints: [{ ...copilotReflect.endpoints[0], models: ["auto", "claude-sonnet-5"] }] }],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-sonnet-5" },
+      extraEnv: { ...copilotAliasEnv, GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/auto"] }) },
+    },
+    {
+      scenario: "shares the catalogue refreshed by the authored default with sub-agents",
+      replies: [selectorReflect, copilotReflect, null],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-4.5", workerModel: "claude-haiku-4.5" },
+      stagedAgent: true,
+      extraEnv: { ...copilotAliasEnv, GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/claude-haiku-4.5"], "worker-model": ["copilot/claude-haiku-4.5"] }) },
+    },
+    {
+      scenario: "keeps a concrete CLI model above the authored Copilot default",
+      replies: [copilotReflect],
+      events: ["/reflect", "launch", "/reflect"],
+      launch: { model: "claude-sonnet-5", modelArg: "--model=claude-sonnet-5" },
+      extraEnv: copilotAliasEnv,
+      extraArgs: ["--model=claude-sonnet-5"],
+    },
+  ])("launch $scenario", ({ replies, events, launch, selection = nativeSelection, diagnostic, stagedAgent, extraEnv, extraArgs }) => {
     if (stagedAgent) prepareMarkdownFixtures(workerDefinition);
     const { result, calls } = runHarnessWithStub({
+      extraArgs,
       extraEnv: {
         AWF_REFLECT_ENABLED: "1",
         GH_AW_SKIP_REFLECT: "false",
@@ -2530,15 +2578,15 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
         const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
         const workerPath = path.join(process.env.GITHUB_WORKSPACE, ".claude", "agents", "worker.md");
         const workerModel = fs.existsSync(workerPath) ? JSON.parse(fs.readFileSync(workerPath, "utf8").split("\\n", 3)[1]).model : undefined;
-        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel }) + "\\n");
+        const modelArg = process.argv.find(arg => arg.startsWith("--model="));
+        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel, modelArg }) + "\\n");
       `,
     });
     expect(result.status, result.stderr).toBe(launch ? 0 : 1);
     expect(calls.map(call => call.event)).toEqual(events);
     if (launch) expect(calls.find(call => call.event === "launch")).toMatchObject(launch);
     if (events.includes("/select-model")) expect(calls.find(call => call.event === "/select-model").body).toMatchObject({ provider: "anthropic", endpoints: ["/v1/messages"] });
-    if (events[1] === "/reflect") expect(result.stderr).toMatch(/awf-reflect: fetching \S+ \(timeout=3000ms\)/);
-    if (diagnostic) expect(result.stderr).toContain(diagnostic);
+    if (diagnostic) expect(result.stderr).toMatch(diagnostic);
   });
 
   it("calls POST /select-model for sandboxed Claude with omitted model or auto and clears effort when null", async () => {
@@ -2593,11 +2641,37 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     }
   });
 
-  it("forwards runtime CLI --effort override as effort_override without overwriting CLAUDE_CODE_EFFORT_LEVEL", async () => {
+  it("selects only omitted effort when Claude's main launch sets CLAUDE_CODE_EFFORT_LEVEL=unset", async () => {
+    const tmpDir = makeHarnessTempDir("claude-select-unset-");
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "agent", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto?effort=high", CLAUDE_CODE_EFFORT_LEVEL: "unset", GH_AW_TMP_DIR: tmpDir };
+      const requests = [];
+      const childEnv = await buildClaudeChildEnv(selectorReflect, env, () => {}, {
+        fetchImpl: async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body)));
+          return Response.json({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard" });
+        },
+      });
+
+      expect(requests).toEqual([{ provider: "copilot", endpoints: ["/v1/messages"], candidate_models: ["claude-*"], supported_efforts: [] }]);
+      expect(childEnv).toMatchObject({ ANTHROPIC_MODEL: "claude-sonnet-5", CLAUDE_CODE_EFFORT_LEVEL: "unset" });
+      expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "model-resolution.json"), "utf8"))).toMatchObject([
+        { engine: "claude", role: "main", status: "resolved", resolved_model: "claude-sonnet-5", effort: null, selection_source: "tier_fallback" },
+      ]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["no environment effort", {}],
+    ["an unset environment effort", { CLAUDE_CODE_EFFORT_LEVEL: "unset" }],
+  ])("forwards runtime CLI --effort as effort_override with %s", async (_scenario, effortEnv) => {
     const tmpDir = makeHarnessTempDir("claude-select-effort-");
     try {
       let body = null;
-      const childEnv = await buildClaudeChildEnv(selectorReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {}, {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir, ...effortEnv };
+      const childEnv = await buildClaudeChildEnv(selectorReflect, env, () => {}, {
         cliEffort: "high",
         fetchImpl: async (_url, init) => {
           body = JSON.parse(String(init?.body || "{}"));
@@ -2608,9 +2682,52 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
           };
         },
       });
-      expect(body.effort_override).toBe("high");
+      expect(body).toMatchObject({ effort_override: "high", supported_efforts: expect.arrayContaining(["high"]) });
       expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
-      expect(childEnv.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+      expect(childEnv.CLAUDE_CODE_EFFORT_LEVEL).toBe(effortEnv.CLAUDE_CODE_EFFORT_LEVEL);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["auto", ["copilot/claude-haiku-4.5"], "claude-haiku-4.5", 0],
+    ["github-copilot/auto", ["copilot/claude-haiku-4.5"], "claude-haiku-4.5", 0],
+    ["auto", ["copilot/auto", "large"], "claude-sonnet-5", 1],
+  ])("launches Claude with %s and models.auto=%j as %s", async (model, aliases, expectedModel, selectorCalls) => {
+    const tmpDir = makeHarnessTempDir("claude-auto-alias-");
+    try {
+      const reflectData = { ...selectorReflect, endpoints: [{ ...selectorReflect.endpoints[0], models: ["claude-sonnet-5", "claude-haiku-4.5"] }] };
+      const fetchImpl = vi.fn(async () => Response.json({ status: "selected", provider: "copilot", wire_model: "claude-sonnet-5", endpoint: "/v1/messages", effort: null, tier: "standard", selection_source: "tier_fallback" }));
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_PHASE: "agent", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: model, GH_AW_MODEL_ALIASES: JSON.stringify({ auto: aliases }), GH_AW_TMP_DIR: tmpDir };
+      const childEnv = await buildClaudeChildEnv(reflectData, env, () => {}, { fetchImpl });
+      expect(fetchImpl).toHaveBeenCalledTimes(selectorCalls);
+      expect(childEnv.ANTHROPIC_MODEL).toBe(expectedModel);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["github/auto", "1"],
+    ["copilot/auto", undefined],
+  ])("resolves a qualified Claude auto alias %s on Anthropic with explicit provider marker %s", async (model, explicitProvider) => {
+    const tmpDir = makeHarnessTempDir("claude-auto-alias-provider-");
+    try {
+      const fetchImpl = vi.fn();
+      const reflectData = { ...selectorReflect, endpoints: [...selectorReflect.endpoints, { ...legacyNativeReflect.endpoints[0], models: ["claude-haiku-4-5"] }] };
+      const env = {
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_PHASE: "agent",
+        GH_AW_LLM_PROVIDER: "anthropic",
+        GH_AW_LLM_PROVIDER_EXPLICIT: explicitProvider,
+        ANTHROPIC_MODEL: model,
+        GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["copilot/claude-sonnet-5", "anthropic/claude-haiku-4-5"] }),
+        GH_AW_TMP_DIR: tmpDir,
+      };
+      const childEnv = await buildClaudeChildEnv(reflectData, env, () => {}, { fetchImpl });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(childEnv).toMatchObject({ ANTHROPIC_MODEL: "claude-haiku-4-5", ANTHROPIC_BASE_URL: nativeBaseUrl });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -2632,7 +2749,11 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
     const tmpDir = makeHarnessTempDir("claude-compat-");
     try {
       const oldReflect = { endpoints: selectorReflect.endpoints };
-      const childEnv = await buildClaudeChildEnv(oldReflect, { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_TMP_DIR: tmpDir }, () => {});
+      const childEnv = await buildClaudeChildEnv(
+        oldReflect,
+        { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "auto", GH_AW_MODEL_ALIASES: JSON.stringify({ auto: ["copilot/claude-haiku-4.5"] }), GH_AW_TMP_DIR: tmpDir },
+        () => {}
+      );
       expect(childEnv.ANTHROPIC_MODEL).toBe("claude-sonnet-5");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
