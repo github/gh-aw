@@ -192,6 +192,27 @@ func TestJobManager_ValidateDependencies(t *testing.T) {
 	}
 }
 
+func TestJobManager_ValidateDependencies_ReportsDefinedJobsDeterministically(t *testing.T) {
+	jm := NewJobManager()
+	for _, job := range []*Job{
+		{Name: "z-job", RunsOn: "ubuntu-latest", Needs: []string{"missing-z"}},
+		{Name: "a-job", RunsOn: "ubuntu-latest", Needs: []string{"missing-a"}},
+	} {
+		if err := jm.AddJob(job); err != nil {
+			t.Fatalf("Failed to add job %s: %v", job.Name, err)
+		}
+	}
+
+	err := jm.ValidateDependencies()
+	if err == nil {
+		t.Fatal("ValidateDependencies() expected an error but got nil")
+	}
+	want := "job 'a-job' depends on non-existent job 'missing-a'; defined job IDs: [a-job, z-job]"
+	if err.Error() != want {
+		t.Errorf("ValidateDependencies() error = %q, want %q", err.Error(), want)
+	}
+}
+
 // TestJobManager_WriteJobsYAML verifies that WriteJobsYAML correctly appends
 // the jobs section to an already-populated builder (mimicking generateWorkflowBody).
 func TestJobManager_WriteJobsYAML(t *testing.T) {

@@ -110,9 +110,7 @@ function buildESLintFactoryPlan({ date, repository, repositoryId, registryRevisi
     const rule = { id, source: `eslint-factory/src/rules/${id}.ts`, test: `eslint-factory/src/rules/${id}.test.ts`, config_id: `gh-aw-custom/${id}` };
     for (const profile of RULE_WORKERS) nodes.push(node(`${profile}:${id}`, profile, { plan: rulePlan(profile, rule), rule }));
   }
-  const dispatch = { pool: FACTORY_POOL, max_claims: 21, max_dispatches: 21 };
-  const legacyDispatch = { pool: "default", max_claims: 3, max_dispatches: 3 };
-  return { version: 1, date, registry_revision: registryRevision, rules: cohort, nodes, dispatch, legacy_dispatch: legacyDispatch, dispatches: [dispatch, legacyDispatch] };
+  return { version: 1, date, registry_revision: registryRevision, rules: cohort, nodes };
 }
 
 module.exports = { ESLINT_WORKERS, RULE_WORKERS, FACTORY_POOL, RULES_PER_DAY, parseESLintRuleIds, rulesForDay, buildESLintFactoryPlan };

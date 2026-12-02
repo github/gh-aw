@@ -117,6 +117,41 @@ func TestJobManager_ValidateDuplicateSteps_MultipleJobs(t *testing.T) {
 	}
 }
 
+func TestJobManager_ValidateDuplicateSteps_MultipleInvalidJobsDeterministic(t *testing.T) {
+	jm := NewJobManager()
+	for _, job := range []*Job{
+		{
+			Name:   "z-job",
+			RunsOn: "ubuntu-latest",
+			Steps: []string{
+				`      - name: Duplicate`,
+				`      - name: Duplicate`,
+			},
+		},
+		{
+			Name:   "a-job",
+			RunsOn: "ubuntu-latest",
+			Steps: []string{
+				`      - name: Duplicate`,
+				`      - name: Duplicate`,
+			},
+		},
+	} {
+		if err := jm.AddJob(job); err != nil {
+			t.Fatalf("Failed to add job %s: %v", job.Name, err)
+		}
+	}
+
+	err := jm.ValidateDuplicateSteps()
+	if err == nil {
+		t.Fatal("ValidateDuplicateSteps() expected an error but got nil")
+	}
+	want := "compiler bug: duplicate step 'Duplicate' found in job 'a-job' (positions 0 and 1)"
+	if err.Error() != want {
+		t.Errorf("ValidateDuplicateSteps() error = %q, want %q", err.Error(), want)
+	}
+}
+
 func TestJobManager_ValidateDuplicateSteps_EmptyJobs(t *testing.T) {
 	jm := NewJobManager()
 

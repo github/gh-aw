@@ -69,14 +69,13 @@ describe("staged control intents", () => {
     expect(batch.errors).toEqual([expect.objectContaining({ line: 2, reason: "work_queue_intent_invalid" })]);
   });
 
-  it.each([buildESLintFactoryPlan, buildDailyReportPlan, buildEngineConformancePlan])("stages the exact portfolio submission before dispatch", buildPlan => {
+  it.each([buildESLintFactoryPlan, buildDailyReportPlan, buildEngineConformancePlan])("stages exactly the portfolio submission", buildPlan => {
     const file = filename();
     const plan = buildPlan(planOptions);
     const staged = stagePlanIntents(file, plan);
-    expect(staged.map(intent => [intent.version, intent.kind])).toEqual([[4, "submit"], ...Array((plan.dispatches ?? [plan.dispatch]).length).fill([4, "dispatch_next"])]);
+    expect(staged.map(intent => [intent.version, intent.kind])).toEqual([[4, "submit"]]);
     expect(staged[0].parameters).toEqual({ nodes: plan.nodes });
-    expect(staged[1].parameters).toEqual(plan.dispatch);
-    if (plan.dispatches) expect(staged.slice(1).map(intent => intent.parameters)).toEqual(plan.dispatches);
+    expect(staged[0].intent_id).toMatch(/^plan:[^:]+:submit$/);
     expect(readStagedIntents(file)).toEqual(staged);
     expect(validatePreparedPlanIntentBatch(staged, [])).toBeNull();
     const original = fs.readFileSync(file, "utf8");
@@ -94,16 +93,19 @@ describe("staged control intents", () => {
       { ...plan, nodes: [] },
       { ...plan, nodes: [{ ...plan.nodes[0], payload: null }] },
       { ...plan, nodes: [{ ...plan.nodes[0], expires_at: 1 }] },
-      { ...plan, dispatches: [{ ...plan.dispatch, max_claims: 0 }] },
-      { ...plan, dispatches: [{ ...plan.dispatch, pool: "other" }] },
-      { ...plan, dispatches: [] },
+      { ...plan, nodes: [{ ...plan.nodes[0], pool: "" }] },
     ]) {
       expect(() => stagePlanIntents(file, invalid)).toThrow();
       expect(fs.existsSync(file)).toBe(false);
     }
     const staged = stagePlanIntents(file, plan);
     expect(() => stagePlanIntents(file, { ...plan, nodes: plan.nodes.slice(0, 1) })).toThrow(/conflict/);
-    expect(validatePreparedPlanIntentBatch(staged.slice(0, 1), [])).toBe("work_queue_plan_intent_batch_invalid");
+    expect(validatePreparedPlanIntentBatch(staged, [])).toBeNull();
+    const dispatchNext = { version: 4, intent_id: "agent", kind: "dispatch_next", parameters: { pool: "default", max_claims: 1, max_dispatches: 1 } };
+    expect(validatePreparedPlanIntentBatch([...staged, dispatchNext], [])).toBe("work_queue_plan_intent_batch_invalid");
+    expect(validatePreparedPlanIntentBatch([{ ...staged[0], intent_id: "plan:tampered:submit" }], [])).toBe("work_queue_plan_intent_batch_invalid");
+    expect(validatePreparedPlanIntentBatch([{ ...staged[0], parameters: { nodes: plan.nodes.slice(0, 1) } }], [])).toBe("work_queue_plan_intent_batch_invalid");
+    expect(validatePreparedPlanIntentBatch(staged, [{ intent_id: "x", line: 2 }])).toBe("work_queue_plan_intent_batch_invalid");
   });
 
   it("collects prepared intents from the same directory as the queue MCP server", () => {

@@ -94,6 +94,10 @@ keyboard with the shortcut keys lit and combos joined by arcs, a phone that loop
 and when to use it for technical audiences new to AW; notes written as `Label: text` lines
 show each labelled cue as its own block, and other notes stay plain text. They stay open as you navigate;
 Escape hides them, and long notes scroll without advancing the slide.
+The dock's arrow and box tools (or Ctrl+2) draw ZoomIt-style annotations on the slide: an arrow's head sits where
+you press and the drag pulls its tail. Without draw mode, Ctrl+drag draws a box and Ctrl+Shift+drag an arrow. In draw
+mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erases. Drawings stay on their slide as you
+navigate; the eraser button or Esc clears them.
 The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides, not in a private presenter view.
@@ -137,6 +141,9 @@ into the hash. The launch options apply once and then leave the hash. Sound take
 lobby with a Start button whose click is the gesture browsers require to turn on sound, start the
 animations and go fullscreen in kiosk mode; Escape or "Browse the slides instead" leaves the lobby
 for manual navigation. Clicks never change slides.
+The share dialog's Link | Embed switch also copies an `<iframe>` that embeds the current slide
+(`?slide=<id>&embed=1`; Preview opens it in a new tab) as an illustration in a blog post: no toolbar, keys, clicks, swipes, hash navigation or sound; the slide plays
+its steps, holds, and replays while it is in view.
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no

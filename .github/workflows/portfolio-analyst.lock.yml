@@ -1,4 +1,4 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"4c22cbd99297dfe7b6d2afb0710944be784d27574eb2e60aa5651e8b33cca002","body_hash":"692bc2c42750e2b85f47a386d5d0fb3c169419ec8c0fc0988e01eb9764d521a9","strict":true,"agent_id":"claude","engine_versions":{"claude":"2.1.328"}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"4c22cbd99297dfe7b6d2afb0710944be784d27574eb2e60aa5651e8b33cca002","body_hash":"692bc2c42750e2b85f47a386d5d0fb3c169419ec8c0fc0988e01eb9764d521a9","strict":true,"agent_id":"claude","engine_versions":{"claude":"2.1.332"}}
 # gh-aw-manifest: {"version":1,"secrets":["ANTHROPIC_API_KEY","COPILOT_GITHUB_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","GRAFANA_SERVICE_ACCOUNT_TOKEN","GRAFANA_URL","SENTRY_ACCESS_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/setup-python","sha":"6d4fd22b20465ccc0f7354476588e8df7c9ca0e0","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"astral-sh/setup-uv","sha":"1db35dd8eee11c5894872e0b383ae6c406cf738d","version":"v10.4.0"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.22","digest":"sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.22@sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22","digest":"sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22@sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.22","digest":"sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.22@sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.16","digest":"sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.16@sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"},{"image":"grafana/mcp-grafana:2.4.0-alpine","digest":"sha256:313da2651139151bbfd9f5b575b2d81b074282b9ad8c71b5f71fb71b4966ce3f","pinned_image":"grafana/mcp-grafana:2.4.0-alpine@sha256:313da2651139151bbfd9f5b575b2d81b074282b9ad8c71b5f71fb71b4966ce3f"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"grafana","tools":["get_datasource","get_tempo_trace","get_tempo_traceql_docs","list_datasources","list_tempo_attribute_names","list_tempo_attribute_values","search_tempo_traces"]},{"name":"safeoutputs","tools":["create_discussion","noop","report_incomplete","report_missing_data","report_missing_tool","upload_asset"]},{"name":"sentry","tools":["find_dsns","find_organizations","find_projects","find_releases","find_teams","get_doc","get_event_attachment","get_issue_details","get_trace_details","search_docs","search_errors","search_issues","search_logs","search_traces","whoami"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"14ba41178a91b10b7de6":{"name":"Agentic Workflows"},"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
 # This file was automatically generated by gh-aw. DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
@@ -153,7 +153,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
@@ -180,8 +180,8 @@ jobs:
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_INFO_ENGINE_NAME: "Claude Code"
           GH_AW_INFO_MODEL: ${{ vars.GH_AW_MODEL_AGENT_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'agent' }}
-          GH_AW_INFO_VERSION: "2.1.328"
-          GH_AW_INFO_AGENT_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
+          GH_AW_INFO_AGENT_VERSION: "2.1.332"
           GH_AW_INFO_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}
@@ -616,7 +616,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
@@ -730,7 +730,7 @@ jobs:
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.22 --rootless
       - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code@2.1.328
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
         env:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
       - name: Determine automatic lockdown mode for GitHub MCP Server
@@ -1725,7 +1725,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
@@ -2136,7 +2136,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
@@ -2232,7 +2232,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code@2.1.328
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
         env:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
       - name: Execute threat detection with AWF
@@ -2503,7 +2503,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
@@ -2611,7 +2611,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
@@ -2675,7 +2675,7 @@ jobs:
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Workflow Portfolio Analyst"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/portfolio-analyst.lock.yml@${{ github.ref }}
-          GH_AW_INFO_VERSION: "2.1.328"
+          GH_AW_INFO_VERSION: "2.1.332"
           GH_AW_INFO_AWF_VERSION: "v0.29.22"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}

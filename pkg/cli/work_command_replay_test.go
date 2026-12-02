@@ -83,8 +83,9 @@ func TestWorkQueueArtifactReplayLocalPredictsWithoutPublishingOrExposingPayloads
 		works  []string
 		reason string
 	}{
-		{[]string{"--max-claims", "2", "--max-dispatches", "2"}, ids, "prefix_complete"},
-		{[]string{"--max-claims", "2"}, ids[:1], "claim_budget_reached"},
+		{[]string{"--max-claims", "2", "--max-dispatches", "2", "--concurrency", "2"}, ids, "prefix_complete"},
+		{[]string{"--max-claims", "2", "--concurrency", "2"}, ids[:1], "claim_budget_reached"},
+		{[]string{"--max-claims", "2", "--max-dispatches", "2"}, ids[:1], "capacity_blocked"},
 		{[]string{"--max-claims", "2", "--max-dispatches", "2", "--concurrency", "1"}, ids[:1], "capacity_blocked"},
 	} {
 		command := NewWorkCommand()
@@ -115,7 +116,7 @@ func TestWorkQueueArtifactReplayLocalPredictsWithoutPublishingOrExposingPayloads
 	command.SetArgs([]string{"--repo", "owner/repo", "replay", "--file", file, "--pool", "default"})
 	require.NoError(t, command.Execute())
 	require.Contains(t, output.String(), "no writes or launches")
-	require.Contains(t, output.String(), "Captured scheduling prediction: claim_budget_reached, 1 dispatches")
+	require.Contains(t, output.String(), "Captured scheduling prediction: capacity_blocked, 1 dispatches")
 	after, err := os.ReadFile(file)
 	require.NoError(t, err)
 	require.Equal(t, data, after)
