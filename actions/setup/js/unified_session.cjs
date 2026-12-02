@@ -474,6 +474,14 @@ function collectUnifiedSession({
       currentRunAttempt = info.run_attempt !== undefined && info.run_attempt !== null ? String(info.run_attempt) : undefined;
     }
   }
+  const containerEvidence = choose(["mcp-logs/runtime-container.json"]);
+  if (containerEvidence) {
+    for (const record of records(containerEvidence)) {
+      if (!currentRunId || !currentRunAttempt || record?.runId !== String(currentRunId) || record?.runAttempt !== String(currentRunAttempt)) continue;
+      const { data } = normalizeUnifiedSessionEvent({ type: "runtime.container", data: record }, "agent");
+      if (data.component === "mcp-gateway" && data.imageId) sources.push({ component: "runtime", phase: "agent", path: path.relative(rootDir, containerEvidence), events: [{ type: "runtime.container", data }] });
+    }
+  }
   const durableFile = choose(["agent/durable-session.jsonl", "usage/agent/durable-session.jsonl"]);
   if (durableFile) {
     const events = [];
