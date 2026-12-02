@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-02",
+  "run_id": "46906622341",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/engines/agy.md",
+      "docs/src/content/docs/blog/2026-10-27-activation-gate.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/smoke-agent-scoped-approved.md",
+      ".github/workflows/refactoring-cadence.md"
+    ],
+    "validation": [
+      "pkg/workflow/jobs_validation.go"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "gh aw run help: --repeat states total runs (4 for --repeat 3); --dry-run lists what still runs (compile, enable, push)",
+    "Using Agy how-to (engines/agy.md line 9): experimental status and unsupported auth methods appear in a WARNING callout before setup",
+    "activation-gate blog: the 'A cooperative gate, not a hard cap' section states limits plainly",
+    "compiler_yaml.go:144: the needs error wrapper includes an example (needs: build)"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/engines/agy.md",
+      "priority": "high",
+      "issue": "No experimental status in intro (line 6). Lines 28-29 say an API key alone does not select the auth profile, without saying whether extra setup is needed. Line 80 'Missing credentials fail activation' names no secret or fix. AWF (lines 32, 44, 80, 82) and WIF (line 86) are never expanded on the page. Proposed as Task 1 in the 2026-12-02 report"
+    },
+    {
+      "file": "pkg/workflow/jobs_validation.go",
+      "priority": "medium",
+      "issue": "ValidateDependencies (line 61) and ValidateDuplicateSteps (line 79) range over the jm.jobs map, so the job named in the error changes between compiles when several jobs are broken. jm.jobOrder is already sorted (jobs.go:117-119). Line 65 error does not list defined job IDs. Test at jobs_test.go:137 asserts a substring and stays compatible. Proposed as Task 2 in the 2026-12-02 report"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": ".github/workflows/refactoring-cadence.md",
+      "note": "Line 43 run-failure reads 'failed! ... {status}.' and renders 'failed.' because getRunFailureStatusText defaults to 'failed' (notify_comment_error.cjs:114). Same pattern as existing pending entries"
+    },
+    {
+      "file": ".github/workflows/smoke-agent-scoped-approved.md",
+      "note": "Line 54 run-success 'completed guard policy test.' does not say whether expected outcomes matched"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-10-27-activation-gate.md",
+      "note": "CAO appears in description (line 3), seoDescription (line 8) and sections (lines 63-69) and is never expanded"
+    },
+    {
+      "file": "pkg/workflow/compiler_yaml.go",
+      "note": "Line 169 wrapper says ensure each step name is unique per job, but the inner 'compiler bug' error (jobs_validation.go:106) is for compiler-generated steps. Cross-file fix: test pins 'compiler bug' at jobs_duplicate_steps_test.go:67"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "note": "Jargon not in pending list: --approve 'safe update changes', --allow-experimental 'added actionable findings', root help work-queue 'priority-FIFO' and value 'longitudinal operational value'"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/reference/engines/agy.md",
+    "pkg/workflow/jobs_validation.go"
+  ],
+  "caveats": "No repository files edited; no tests run; no workflows compiled or dispatched. Agy remedy text needs confirmation against the actual error strings and harness settings behavior before editing."
+}

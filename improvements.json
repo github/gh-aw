@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-01",
+  "last_updated": "2026-12-02",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/engines/agy.md",
+      "created": "2026-12-02",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-02 report. No experimental status in intro (line 6). Lines 28-29 leave unclear whether extra setup is needed after GEMINI_API_KEY. Line 80 'Missing credentials fail activation' names no secret or fix. AWF and WIF not expanded on page. Docs-only change; confirm error strings and harness behavior before editing"
+    },
+    {
+      "file": "pkg/workflow/jobs_validation.go",
+      "created": "2026-12-02",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-02 report. ValidateDependencies (line 61) and ValidateDuplicateSteps (line 79) range over the jobs map, so the reported job varies per compile; iterate jm.jobOrder (already sorted at jobs.go:117-119). Line 65 error should list defined job IDs; jobs_test.go:137 substring still matches"
+    },
     {
       "file": "pkg/workflow/strict_mode_env_validation.go",
       "created": "2026-11-29",
