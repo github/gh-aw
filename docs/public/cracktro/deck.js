@@ -26654,7 +26654,8 @@
       master = null,
       out = null,
       dry = null,
-      muted = localStorage.getItem("aw-mute") === "1",
+      // an embedded slide (CracktroDeck.embed) stays silent without touching the saved preference
+      muted = window.CracktroDeck.embed || localStorage.getItem("aw-mute") === "1",
       tr = 0; // semitone shift for tone/bell/pad while a band's music is scheduled
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
     const hz = m => 440 * 2 ** ((m - 69) / 12);
