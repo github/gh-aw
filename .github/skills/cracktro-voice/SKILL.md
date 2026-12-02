@@ -54,7 +54,7 @@ The first build downloads Qwen3-TTS 1.7B Base (Apache-2.0, about 4.2 GB) into th
 A voice is defined by its persona's `description` in `voice.json`, together with `refText` (the sentence the reference clip speaks) and `designSeed`. Never edit `voices/*.flac` by hand. To change a voice:
 
 1. Edit the persona's `description` and update `personas.md` to match.
-2. Optionally audition seeds. This renders one candidate per seed to `$TMPDIR/cracktro-voice-design/<persona>-<seed>.wav` and prints each take's median pitch (Host: under about 150 Hz). It leaves `voices/` untouched:
+2. Optionally audition seeds. This renders one candidate per seed to `$TMPDIR/cracktro-voice-design/<persona>-<seed>.wav` and prints each take's median pitch. It leaves `voices/` untouched:
 
    ```bash
    HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs voices --personas host --seeds 1,2,3,4
