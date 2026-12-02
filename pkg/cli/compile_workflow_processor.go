@@ -177,6 +177,7 @@ func compileWorkflowFile(
 		}
 	}
 	result.success = true
+	result.validationResult.workflowData = workflowData
 	if !opts.noEmit {
 		result.validationResult.CompiledFile = lockFile
 	}

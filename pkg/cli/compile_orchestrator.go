@@ -183,7 +183,7 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 			return workflowDataList, err
 		}
 	}
-	if err := finishCompileSBOM(config, validationResults, workflowDataList...); err != nil {
+	if err := finishCompileSBOM(config, validationResults); err != nil {
 		return workflowDataList, err
 	}
 	return workflowDataList, nil

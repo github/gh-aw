@@ -74,19 +74,41 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData) ([]byte, error) {
 	}
 	slices.Sort(headers)
 	headers = slices.Compact(headers)
+	// Replacing rather than accumulating headers keeps repeated export stable.
+	var clean bytes.Buffer
+	inHeader := true
+	for line := range bytes.SplitAfterSeq(lock, []byte{'\n'}) {
+		if !bytes.HasPrefix(line, []byte("#")) && len(bytes.TrimSpace(line)) != 0 {
+			inHeader = false
+		}
+		if !inHeader || !bytes.HasPrefix(line, []byte(sbomEntryHeader)) {
+			clean.Write(line)
+		}
+	}
+	content := clean.Bytes()
+	offset := 0
+	for line := range bytes.SplitAfterSeq(content, []byte{'\n'}) {
+		if !bytes.HasPrefix(line, []byte("# gh-aw-metadata:")) &&
+			!bytes.HasPrefix(line, []byte("# frontmatter-hash:")) &&
+			!bytes.HasPrefix(line, []byte("# gh-aw-manifest:")) {
+			break
+		}
+		offset += len(line)
+	}
+	if len(headers) == 0 {
+		return content, nil
+	}
 	var output bytes.Buffer
+	output.Write(content[:offset])
+	if offset > 0 && content[offset-1] != '\n' {
+		output.WriteByte('\n')
+	}
 	for _, header := range headers {
 		output.WriteString(header)
 		output.WriteByte('\n')
 	}
-	// Replacing rather than accumulating headers keeps repeated export stable.
-	for line := range bytes.SplitSeq(lock, []byte{'\n'}) {
-		if !bytes.HasPrefix(line, []byte(sbomEntryHeader)) {
-			output.Write(line)
-			output.WriteByte('\n')
-		}
-	}
-	return bytes.TrimSuffix(output.Bytes(), []byte{'\n'}), nil
+	output.Write(content[offset:])
+	return output.Bytes(), nil
 }
 
 func sbomLogicalImport(spec string) string {

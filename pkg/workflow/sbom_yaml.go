@@ -107,8 +107,14 @@ func collectSBOMPackages(input *bom.Input, script string) {
 			if i := strings.LastIndex(spec, "@"); i > 0 {
 				name, version = spec[:i], spec[i+1:]
 			}
-		} else if before, after, ok := strings.Cut(spec, "=="); ok {
-			name, version = before, after
+		} else {
+			if before, after, ok := strings.Cut(spec, "=="); ok {
+				name, version = before, after
+			} else if command == "uvx" {
+				if i := strings.LastIndex(spec, "@"); i > 0 {
+					name, version = spec[:i], spec[i+1:]
+				}
+			}
 		}
 		input.Entries = append(input.Entries, bom.Entry{
 			Type: "library", Name: name, Version: version, Kind: "package", State: sbomVersionState(version),

@@ -71,6 +71,27 @@ describe("Unified conclusion session", () => {
     expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "runtime.container")).toBe(false);
   });
 
+  it("enforces runtime container digest and run identifier formats in the public schema", () => {
+    const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/github/gateway@sha256:${"b".repeat(64)}`], runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" };
+    const validate = createSessionValidator("unified").event;
+    const event = data => ({ type: "runtime.container", data, provenance: { component: "runtime", phase: "agent", path: "mcp-logs/runtime-container.json", index: 0 } });
+    expect(validate(event(data))).toBe(true);
+    for (const invalid of [
+      { imageId: "private-token" },
+      { imageId: `sha256:${"A".repeat(64)}` },
+      { imageId: `${data.imageId}\n` },
+      { repoDigests: ["invalid"] },
+      { repoDigests: [`${data.repoDigests[0]}\n`] },
+      { runId: "0" },
+      { runId: "0123" },
+      { runId: "123\n" },
+      { runAttempt: "2 " },
+      { runAttempt: 2 },
+    ]) {
+      expect(validate(event({ ...data, ...invalid })), JSON.stringify(invalid)).toBe(false);
+    }
+  });
+
   it("collects allowlisted Azure broker events from both phases in chronological order", () => {
     const names = [
       "broker.ready",
@@ -2165,7 +2186,7 @@ describe("Unified conclusion session", () => {
   it("normalizes native Copilot sessions before projecting unified payloads", () => {
     const nativePath = "sandbox/agent/logs/copilot-session-state/uuid/events.jsonl";
     write(nativePath, [
-      { type: "session.start", timestamp: "2026-10-02T00:00:00Z", data: { sessionId: "native", selectedModel: "fixture-model" } },
+      { type: "session.start", timestamp: "2026-10-02T00:00:00Z", data: { sessionId: "native", selectedModel: "fixture-model", copilotVersion: "1.0.98" } },
       { type: "assistant.message_delta", data: { messageId: "message", deltaContent: "Recovered response." } },
       { type: "tool.execution_start", data: { toolCallId: "call", toolName: "bash", arguments: { command: "pwd" } } },
       { type: "tool.execution_complete", data: { toolCallId: "call", success: true, shellExecution: { exitCode: 0 } } },
@@ -2177,7 +2198,8 @@ describe("Unified conclusion session", () => {
       },
     ]);
     const { events } = collectUnifiedSession({ rootDir: root });
-    expect(events.find(event => event.type === "session.init").data).toMatchObject({ sourceEngine: "copilot", model: "fixture-model" });
+    expect(events.find(event => event.type === "session.init").data).toMatchObject({ sourceEngine: "copilot", model: "fixture-model", agentVersion: "1.0.98" });
+    expect(events.find(event => event.type === "session.start").data.agentVersion).toBe("1.0.98");
     expect(events.find(event => event.type === "assistant.message").data.content).toBe("Recovered response.");
     expect(events.find(event => event.type === "tool.execution_complete").data).toMatchObject({ toolName: "bash", success: true, exitCode: 0 });
     expect(events.filter(event => event.type === "session.result").map(event => event.data)).toEqual([

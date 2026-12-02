@@ -22,6 +22,16 @@ describe("compact unified session projection", () => {
     expect(parse(compactUnifiedSession([event("runtime.container", { ...data, token: "private-token" })]))[0].data).toEqual(data);
   });
 
+  it("rejects malformed container identities and filters untrusted optional fields", () => {
+    const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/a@sha256:${"b".repeat(64)}`, "private-token", `ghcr.io/a@sha256:${"b".repeat(64)}\n`], runId: "private-token", runAttempt: 2 };
+    for (const invalid of [{ component: "private-token" }, { imageId: "private-token" }, { imageId: `${data.imageId}\n` }, { component: null }]) {
+      expect(parse(compactUnifiedSession([event("runtime.container", { ...data, ...invalid })]))).toEqual([]);
+    }
+    const result = compactUnifiedSession([event("runtime.container", data)]);
+    expect(parse(result)[0].data).toEqual({ component: data.component, imageId: data.imageId, repoDigests: [data.repoDigests[0]], evidenceIntegrity: "unverified" });
+    expect(result.session).not.toContain("private-token");
+  });
+
   it("retains executing workflow and allowlisted runtime environment without promoting configured versions", () => {
     const workflowRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
     const result = compactUnifiedSession([

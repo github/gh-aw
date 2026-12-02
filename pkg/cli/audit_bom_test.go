@@ -95,7 +95,10 @@ func TestAuditBOMHistoricalCompanion(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			auditBOMTestSession(t, dir, auditBOMTestInfo())
+			info := auditBOMTestInfo()
+			info["cliVersion"] = "v1.2.3"
+			info["version"] = "engine-version"
+			auditBOMTestSession(t, dir, info)
 			var calls []string
 			fetch := func(_ context.Context, endpoint string) ([]byte, error) {
 				calls = append(calls, endpoint)
@@ -119,6 +122,9 @@ func TestAuditBOMHistoricalCompanion(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, string(data), "urn:cdx:"+strings.TrimPrefix(serial, "urn:uuid:")+"/1#")
 			require.Contains(t, string(data), bom.LockHash(lock))
+			require.Contains(t, string(data), `"gh-aw:compiler-version"`)
+			require.Contains(t, string(data), `"v1.2.3"`)
+			require.NotContains(t, string(data), "engine-version")
 			require.Contains(t, string(data), "GitHub Actions API referenced_workflows receipt; not cryptographic attestation")
 			require.NotContains(t, string(data), "historical SBOM unavailable")
 		})
@@ -198,7 +204,7 @@ func TestAuditBOMObservationsAndSecrets(t *testing.T) {
 	info["executionEnvironment"] = map[string]any{"os": "Linux", "architecture": "X64", "imageVersion": "20261201.1", "secret": "environment-secret"}
 	info["token"] = "raw-config-secret"
 	auditBOMTestSession(t, dir, info,
-		auditBOMTestEvent("session.start", "agent", map[string]any{"sourceEngine": "copilot", "copilotVersion": "1.2.3", "model": "actual-alias", "content": "transcript-secret"}),
+		auditBOMTestEvent("session.init", "agent", map[string]any{"sourceEngine": "copilot", "agentVersion": "1.2.3", "model": "actual-alias", "content": "transcript-secret"}),
 		auditBOMTestEvent("firewall.token_usage", "firewall", map[string]any{"model": "wire-alias", "path": "/v1/responses?api_key=query-secret"}),
 		auditBOMTestEvent("firewall.model_routing", "firewall", map[string]any{"stage": "request", "wireModel": "other-alias", "endpoint": "https://" + "user:password-secret@" + "inference.example/v1/messages?key=query-secret"}),
 		auditBOMTestEvent("firewall.model_routing", "firewall", map[string]any{"stage": "selection", "wireModel": "unused-selection"}),

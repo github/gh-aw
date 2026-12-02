@@ -136,7 +136,7 @@ func declaredAuditBOMEntries(data map[string]any) []bom.Entry {
 		entries = append(entries, bom.Entry{Type: "application", Name: engine, Version: auditBOMIdentifierValue(data, "agent_version", "agentVersion"), State: "declared", Kind: "engine"})
 	}
 	for _, field := range []struct{ snake, camel, name string }{
-		{"version", "compilerVersion", "gh-aw"},
+		{"cli_version", "cliVersion", "gh-aw"},
 		{"awf_version", "awfVersion", "agentic-workflows-firewall"},
 		{"awmg_version", "mcpgVersion", "mcp-gateway"},
 	} {

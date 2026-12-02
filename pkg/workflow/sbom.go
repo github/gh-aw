@@ -105,7 +105,7 @@ func mergeSBOMEntries(entries []bom.Entry) []bom.Entry {
 	indexes := make(map[string]int)
 	var merged []bom.Entry
 	for _, entry := range entries {
-		key := entry.Type + "\x00" + entry.Kind + "\x00" + entry.Name + "\x00" + entry.Version + "\x00" + entry.State
+		key := entry.Type + "\x00" + entry.Kind + "\x00" + entry.Name + "\x00" + entry.Version + "\x00" + entry.State + "\x00" + entry.Properties["gh-aw:ecosystem"]
 		if index, exists := indexes[key]; exists {
 			merged[index].Endpoints = append(merged[index].Endpoints, entry.Endpoints...)
 			slices.Sort(merged[index].Endpoints)
@@ -180,9 +180,16 @@ func sbomVersionState(version string) string {
 }
 
 func sbomReference(ref, kind, componentType string) bom.Entry {
+	if strings.HasPrefix(ref, "docker://") {
+		return sbomContainer(ref)
+	}
 	if parsed, err := url.Parse(ref); err == nil && parsed.Scheme != "" && parsed.Host != "" {
 		origin := parsed.Scheme + "://" + parsed.Host
-		return bom.Entry{Type: componentType, Name: origin, Kind: kind, State: "unresolved", Endpoints: []string{origin}}
+		entry := bom.Entry{Type: componentType, Name: origin, Kind: kind, State: "unresolved"}
+		if componentType == "service" && (parsed.Scheme == "http" || parsed.Scheme == "https") {
+			entry.Endpoints = []string{origin}
+		}
+		return entry
 	}
 	name, version, found := ref, "", false
 	if at := strings.LastIndex(ref, "@"); at > 0 {
@@ -197,6 +204,9 @@ func sbomReference(ref, kind, componentType string) bom.Entry {
 
 func sbomContainer(ref string) bom.Entry {
 	ref = strings.TrimPrefix(ref, "docker://")
+	if !sbomContainerReference.MatchString(ref) {
+		return bom.Entry{Type: "container", Name: "unresolved-container-reference", Kind: "container", State: "unresolved"}
+	}
 	name, digest, pinned := strings.Cut(ref, "@sha256:")
 	entry := bom.Entry{Type: "container", Name: name, Kind: "container", State: "unresolved"}
 	if pinned {
@@ -212,6 +222,7 @@ func sbomContainer(ref string) bom.Entry {
 }
 
 var sbomSHA256 = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
+var sbomContainerReference = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*(?:@sha256:[a-fA-F0-9]{64})?$`)
 
 func collectSBOMImports(input *bom.Input, lock string) {
 	kind := ""

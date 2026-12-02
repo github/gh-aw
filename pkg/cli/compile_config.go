@@ -92,4 +92,9 @@ type ValidationResult struct {
 	Labels               []string                       `json:"labels,omitempty"` // Labels referenced in safe-outputs configurations
 	DryRun               *DryRunCompileReport           `json:"dry_run,omitempty"`
 	WebhookSubscriptions []workflow.WebhookSubscription `json:"webhook_subscriptions,omitempty"`
+	workflowData         *workflow.WorkflowData
+}
+
+func (c CompileConfig) validateSBOM() bool {
+	return c.Validate && (c.NoEmit || c.DryRun || c.ExplicitBoolFlags["validate"])
 }

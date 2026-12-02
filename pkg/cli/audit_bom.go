@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -36,7 +37,7 @@ func exportAuditBOM(ctx context.Context, cfg auditRunConfig) error {
 		if strings.Contains(endpoint, "/contents/") {
 			args = append(args, "-H", "Accept: application/vnd.github.raw+json")
 		}
-		output, err := workflow.RunGHCombinedContext(ctx, "Retrieving historical workflow inventory...", args...)
+		output, err := workflow.RunGHContext(ctx, "Retrieving historical workflow inventory...", args...)
 		return auditBOMFetchResult(output, err)
 	}
 	if err := exportAuditBOMWithFetch(ctx, cfg, fetch); err != nil {
@@ -96,7 +97,7 @@ func (e *auditBOMHTTPError) HTTPStatusCode() int { return e.status }
 func (e *auditBOMHTTPError) Unwrap() error       { return e.cause }
 
 // gh process errors carry no status accessor. Convert only gh's structured
-// HTTP diagnostic in combined command output at this boundary, never an
+// HTTP diagnostic on stderr at this boundary, never an
 // arbitrary error message or response body, into a typed status.
 func auditBOMFetchResult(output []byte, err error) ([]byte, error) {
 	if err == nil {
@@ -106,7 +107,11 @@ func auditBOMFetchResult(output []byte, err error) ([]byte, error) {
 	if errors.As(err, &status) {
 		return nil, err
 	}
-	matches := auditBOMHTTPDiagnostic.FindAllSubmatch(output, -1)
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return nil, err
+	}
+	matches := auditBOMHTTPDiagnostic.FindAllSubmatch(exitErr.Stderr, -1)
 	if len(matches) > 0 {
 		code, parseErr := strconv.Atoi(string(matches[len(matches)-1][1]))
 		if parseErr == nil {
@@ -238,7 +243,7 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 	}
 	input.LockSHA256 = bom.LockHash(lock)
 	input.WorkflowHash = workflow.SBOMWorkflowHash(lock)
-	input.CompilerVersion = auditBOMIdentifierValue(info, "version", "compilerVersion")
+	input.CompilerVersion = auditBOMIdentifierValue(info, "cliVersion", "cli_version")
 	sbomPath := strings.TrimSuffix(path, ".yml") + ".cdx.json"
 	sbomData, fetchErr := fetch(ctx, "repos/"+repository+"/contents/"+sbomPath+"?ref="+url.QueryEscape(sha))
 	if fetchErr != nil {

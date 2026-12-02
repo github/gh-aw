@@ -914,14 +914,22 @@ export interface WorkflowInfoData {
   episode?: EpisodeLineageData | null;
 }
 
+/** @pattern ^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}(?![\s\S]) */
+type RuntimeRepoDigest = string;
+
 /** Runner-reported container telemetry, never an authenticated or cryptographic attestation. */
 export interface RuntimeContainerData {
   component?: "mcp-gateway";
-  /** Observed Docker image configuration digest, not a registry manifest digest. */
+  /**
+   * Observed Docker image configuration digest, not a registry manifest digest.
+   * @pattern ^sha256:[0-9a-f]{64}(?![\s\S])
+   */
   imageId?: string;
   /** Observed registry repository manifest digest references; empty when unavailable. */
-  repoDigests?: string[];
+  repoDigests?: RuntimeRepoDigest[];
+  /** @pattern ^[1-9][0-9]*(?![\s\S]) */
   runId?: string;
+  /** @pattern ^[1-9][0-9]*(?![\s\S]) */
   runAttempt?: string;
   evidenceIntegrity?: "unverified";
 }

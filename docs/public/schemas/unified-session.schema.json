@@ -1382,10 +1382,10 @@
       "type": "object",
       "properties": {
         "component": { "type": "string", "const": "mcp-gateway" },
-        "imageId": { "type": "string", "description": "Observed Docker image configuration digest, not a registry manifest digest." },
-        "repoDigests": { "type": "array", "items": { "type": "string" }, "description": "Observed registry repository manifest digest references; empty when unavailable." },
-        "runId": { "type": "string" },
-        "runAttempt": { "type": "string" },
+        "imageId": { "type": "string", "description": "Observed Docker image configuration digest, not a registry manifest digest.", "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])" },
+        "repoDigests": { "type": "array", "items": { "$ref": "#/definitions/RuntimeRepoDigest" }, "description": "Observed registry repository manifest digest references; empty when unavailable." },
+        "runId": { "type": "string", "pattern": "^[1-9][0-9]*(?![\\s\\S])" },
+        "runAttempt": { "type": "string", "pattern": "^[1-9][0-9]*(?![\\s\\S])" },
         "evidenceIntegrity": { "type": "string", "const": "unverified" }
       },
       "additionalProperties": false,
@@ -1404,6 +1404,7 @@
       "additionalProperties": false,
       "description": "Runtime observations retain supplied JSON values, including null and false."
     },
+    "RuntimeRepoDigest": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}(?![\\s\\S])" },
     "SafeOutputData": {
       "type": "object",
       "properties": {

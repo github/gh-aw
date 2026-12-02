@@ -184,3 +184,114 @@ jobs:
 	require.Contains(t, string(exported), "public/db")
 	require.Contains(t, string(exported), "node")
 }
+
+func TestSBOMContainerReferencesDoNotExposeCredentials(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	input := bom.Input{}
+	collectSBOMMCPMetadata(&input, "private", map[string]any{
+		"container": "user:secret@registry.example/img:1",
+		"image":     "user:secret@registry.example/img@sha256:" + digest,
+	})
+	for _, entry := range input.Entries {
+		require.Equal(t, "unresolved", entry.State)
+		require.NotContains(t, entry.Name, "secret")
+		require.NotContains(t, entry.Version, "secret")
+	}
+	require.Len(t, input.Entries, 2)
+	valid := sbomContainer("registry.example:5000/img:1@sha256:" + digest)
+	require.Equal(t, "registry.example:5000/img:1", valid.Name)
+	require.Equal(t, "declared", valid.State)
+	require.Equal(t, digest, valid.Hashes["SHA-256"])
+	data := &WorkflowData{ResolvedMCPServers: map[string]any{"private": map[string]any{
+		"container": "user:secret@registry.example/img:1",
+	}}}
+	lock, err := WithSBOMMetadata([]byte("name: test\njobs: {}\n"), data)
+	require.NoError(t, err)
+	exported, err := ExportSBOM(lock, "test.lock.yml")
+	require.NoError(t, err)
+	require.NotContains(t, string(lock), "secret")
+	require.NotContains(t, string(exported), "secret")
+}
+
+func TestSBOMPackageEcosystemIdentity(t *testing.T) {
+	lock := []byte("name: test\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          npm install shared@1.2.3\n          pip install shared==1.2.3\n")
+	input, err := collectSBOM(lock, "test.lock.yml")
+	require.NoError(t, err)
+	ecosystems := map[string]bool{}
+	for _, entry := range input.Entries {
+		if entry.Kind == "package" && entry.Name == "shared" && entry.Version == "1.2.3" {
+			ecosystems[entry.Properties["gh-aw:ecosystem"]] = true
+		}
+	}
+	require.Equal(t, map[string]bool{"npm": true, "pypi": true}, ecosystems)
+	exported, err := ExportSBOM(lock, "test.lock.yml")
+	require.NoError(t, err)
+	require.Contains(t, string(exported), `"value": "npm"`)
+	require.Contains(t, string(exported), `"value": "pypi"`)
+}
+
+func TestSBOMDockerActionAndReferenceEndpoints(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	lock := []byte(`# gh-aw-manifest: {"version":1,"actions":[{"repo":"docker://registry.example/tool","sha":"sha256:` + digest + `"}],"skills":["https://example.com/path?token=secret"],"plugins":["https://example.com/plugin"]}
+name: test
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker://registry.example/tool@sha256:` + digest + `
+`)
+	input, err := collectSBOM(lock, "test.lock.yml")
+	require.NoError(t, err)
+	var containers int
+	for _, entry := range input.Entries {
+		if entry.Kind == "container" && entry.Name == "registry.example/tool" {
+			containers++
+			require.Equal(t, "sha256:"+digest, entry.Version)
+		}
+		if entry.Type != "service" {
+			require.Empty(t, entry.Endpoints)
+		}
+	}
+	require.Equal(t, 1, containers)
+	exported, err := ExportSBOM(lock, "test.lock.yml")
+	require.NoError(t, err)
+	require.NotContains(t, string(exported), "secret")
+	require.Equal(t, []string{"https://example.com"}, sbomReference("https://example.com/private", "mcp-server", "service").Endpoints)
+	require.Empty(t, sbomReference("ftp://example.com/path", "mcp-server", "service").Endpoints)
+}
+
+func TestSBOMMetadataPreservesCanonicalHeaders(t *testing.T) {
+	lock := []byte("# gh-aw-metadata: {\"schema_version\":\"v4\"}\n# gh-aw-manifest: {\"version\":1}\n# other comment\nname: test\njobs: {}\n")
+	data := &WorkflowData{ImportedFiles: []string{"import.md"}}
+	withMetadata, err := WithSBOMMetadata(lock, data)
+	require.NoError(t, err)
+	lines := strings.Split(string(withMetadata), "\n")
+	require.Equal(t, "# gh-aw-metadata: {\"schema_version\":\"v4\"}", lines[0])
+	require.Equal(t, "# gh-aw-manifest: {\"version\":1}", lines[1])
+	require.True(t, strings.HasPrefix(lines[2], sbomEntryHeader))
+	require.True(t, strings.HasSuffix(string(withMetadata), "# other comment\nname: test\njobs: {}\n"))
+	again, err := WithSBOMMetadata(withMetadata, data)
+	require.NoError(t, err)
+	require.Equal(t, withMetadata, again)
+	without, err := WithSBOMMetadata(withMetadata, &WorkflowData{})
+	require.NoError(t, err)
+	require.Equal(t, lock, without)
+}
+
+func TestSBOMUvxVersions(t *testing.T) {
+	input := bom.Input{}
+	collectSBOMPackages(&input, "uvx ruff@0.1.0\nuvx black==24.1\nuvx unpinned\n")
+	collectSBOMMCPMetadata(&input, "server", map[string]any{
+		"command": "uvx", "args": []string{"server@2.0", "--token", "secret"},
+	})
+	require.Len(t, input.Entries, 4)
+	for i, expected := range []struct{ name, version, state string }{
+		{"ruff", "0.1.0", "declared"}, {"black", "24.1", "declared"},
+		{"unpinned", "", "unresolved"}, {"server", "2.0", "declared"},
+	} {
+		require.Equal(t, expected.name, input.Entries[i].Name)
+		require.Equal(t, expected.version, input.Entries[i].Version)
+		require.Equal(t, expected.state, input.Entries[i].State)
+		require.Equal(t, "pypi", input.Entries[i].Properties["gh-aw:ecosystem"])
+	}
+}

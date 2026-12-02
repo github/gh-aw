@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData, MAX_HARNESS_ATTEMPTS } = require("./harness_retry_record.cjs");
+const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 
 const COMPACT_UNIFIED_SESSION_VERSION = 1;
 const MAX_COMPACT_SESSION_BYTES = 16 * 1024;
@@ -140,11 +141,14 @@ function projectEvent(event) {
   /** @type {Record<string, unknown>} */
   const data = projectScalars(event.data, EVENT_FIELDS[event.type]);
   if (event.type === "runtime.container") {
-    data.evidenceIntegrity = "unverified";
-    if (Array.isArray(event.data.repoDigests))
-      data.repoDigests = [
-        ...new Set(event.data.repoDigests.filter(value => typeof value === "string" && value.trim() === value && Buffer.byteLength(value) <= MAX_COMPACT_STRING_BYTES && /^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$/.test(value))),
-      ].sort();
+    const normalized = normalizeUnifiedSessionEvent({ type: event.type, data: event.data }).data;
+    if (!normalized.component || !normalized.imageId) return undefined;
+    Object.assign(data, projectScalars(normalized, EVENT_FIELDS[event.type]));
+    for (const field of ["runId", "runAttempt"]) {
+      if (!Object.hasOwn(normalized, field)) delete data[field];
+    }
+    data.evidenceIntegrity = normalized.evidenceIntegrity;
+    if (Array.isArray(normalized.repoDigests)) data.repoDigests = normalized.repoDigests.filter(value => typeof value === "string" && Buffer.byteLength(value) <= MAX_COMPACT_STRING_BYTES);
   }
   if (event.type === "workflow.info" && isRecord(event.data.executionEnvironment)) {
     const environment = projectScalars(event.data.executionEnvironment, ["os", "architecture", "imageOS", "imageVersion"]);

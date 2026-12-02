@@ -73,7 +73,7 @@ func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) (skip
 		return true, nil
 	}
 	if err := exportAuditBOM(ctx, cfg); err != nil {
-		return false, err
+		return false, renderIncompleteAuditIfTimedOut(cfg, run, results, "report", err)
 	}
 	err = renderAuditReport(ctx, processedRun, results.metrics, results.mcpToolUsage, cfg.auditOptions())
 	if err != nil {

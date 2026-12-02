@@ -50,6 +50,10 @@ func validateCompileSBOM(lockFile string) error {
 	if err != nil {
 		return fmt.Errorf("read SBOM lock %s: %w", lockFile, err)
 	}
+	return validateCompileSBOMBinding(path, data, lock)
+}
+
+func validateCompileSBOMBinding(path string, data, lock []byte) error {
 	if err := bom.Validate(data); err != nil {
 		return fmt.Errorf("invalid workflow SBOM %s: %w; regenerate with gh aw compile --sbom", path, err)
 	}
@@ -60,7 +64,7 @@ func validateCompileSBOM(lockFile string) error {
 }
 
 // finishCompileSBOM runs after every lock-mutating postprocessor, including actions-lock.
-func finishCompileSBOM(config CompileConfig, results []ValidationResult, workflows ...*workflow.WorkflowData) error {
+func finishCompileSBOM(config CompileConfig, results []ValidationResult) error {
 	for _, result := range results {
 		if !result.Valid || result.CompiledFile == "" {
 			continue
@@ -71,33 +75,58 @@ func finishCompileSBOM(config CompileConfig, results []ValidationResult, workflo
 			if err != nil {
 				return fmt.Errorf("read lock for SBOM: %w", err)
 			}
-			for _, data := range workflows {
-				if data.WorkflowID != strings.TrimSuffix(filepath.Base(lockFile), ".lock.yml") {
-					continue
-				}
-				withMetadata, err := workflow.WithSBOMMetadata(lock, data)
+			if result.workflowData != nil {
+				withMetadata, err := workflow.WithSBOMMetadata(lock, result.workflowData)
 				if err != nil {
 					return err
 				}
 				if !bytes.Equal(withMetadata, lock) {
-					if err := writeSessionFileAtomically(lockFile, withMetadata); err != nil {
+					if err := writeFileAtomically(lockFile, withMetadata); err != nil {
 						return fmt.Errorf("write SBOM lock metadata: %w", err)
 					}
 				}
 				lock = withMetadata
-				break
 			}
 			data, err := workflow.ExportSBOM(lock, filepath.Base(lockFile))
 			if err != nil {
 				return fmt.Errorf("export workflow SBOM %s: %w", lockFile, err)
 			}
-			if err := writeSessionFileAtomically(compileSBOMPath(lockFile), data); err != nil {
+			if err := writeFileAtomically(compileSBOMPath(lockFile), data); err != nil {
 				return fmt.Errorf("write workflow SBOM: %w", err)
 			}
-		} else if config.Validate {
-			if err := validateCompileSBOM(lockFile); err != nil {
+		} else if config.validateSBOM() && !config.DryRun {
+			if err := restoreValidatedCompileSBOMMetadata(lockFile, result.workflowData); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// Restore regenerated headers only when they still bind to the existing companion.
+func restoreValidatedCompileSBOMMetadata(lockFile string, data *workflow.WorkflowData) error {
+	path := compileSBOMPath(lockFile)
+	companion, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read workflow SBOM %s: %w", path, err)
+	}
+	lock, err := os.ReadFile(lockFile)
+	if err != nil {
+		return fmt.Errorf("read SBOM lock %s: %w", lockFile, err)
+	}
+	withMetadata, err := workflow.WithSBOMMetadata(lock, data)
+	if err != nil {
+		return err
+	}
+	if err := validateCompileSBOMBinding(path, companion, withMetadata); err != nil {
+		return err
+	}
+	if !bytes.Equal(lock, withMetadata) {
+		if err := writeFileAtomically(lockFile, withMetadata); err != nil {
+			return fmt.Errorf("restore SBOM lock metadata: %w", err)
 		}
 	}
 	return nil
