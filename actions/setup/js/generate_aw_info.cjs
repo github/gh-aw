@@ -13,6 +13,7 @@ const { genAiServerAddress } = require("./genai_endpoint.cjs");
 const { ERR_CONFIG, ERR_SYSTEM } = require("./error_codes.cjs");
 const { buildWorkflowCallId, normalizeLegacyWorkQueueContext, normalizeWorkQueueContext, resolveWorkQueueRuntime, readInboundAwContext } = require("./aw_context.cjs");
 const { normalizeWebhookContext } = require("./webhook_context.cjs");
+const { projectGithubEvent } = require("./github_event_info.cjs");
 const { isRouterModelValue, normalizeEngineHarness, parseCompiledModelConfig, ROUTER_MODEL_VALUES } = require("./routing_analytics.cjs");
 
 function isIssueStatusRecord(value) {
@@ -329,6 +330,12 @@ async function main(core, ctx, githubClient) {
     }
   }
   core.setOutput("aw_context", expressionAwContext);
+
+  // Only validated aw_context (awInfo.context) contributes caller and webhook identity.
+  const githubEvent = projectGithubEvent(ctx.eventName, ctx.payload, awInfo.context);
+  if (githubEvent) {
+    awInfo.github_event = githubEvent;
+  }
 
   // Write to /tmp/gh-aw directory to avoid inclusion in PR
   try {

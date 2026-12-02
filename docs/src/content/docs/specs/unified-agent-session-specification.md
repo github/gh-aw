@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.17.0"
+version: "2.18.0"
 status: Draft
-publication_date: "2026-11-29"
+publication_date: "2026-11-30"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.17.0<br>
+**Version**: 2.18.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-11-29<br>
+**Publication Date**: 2026-11-30<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.17.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.18.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -259,6 +259,7 @@ opaque because its essential fields are not defined by this specification.
 | Runtime accounting | Provider, model, request ID, status, AIC, cumulative/checkpoint AIC, premium requests, duration, and normalized `usage`; overlapping reports stay separate. Detection and eval usage reports resolve per-observation AIC from known model pricing only when explicit AIC is unavailable; unknown pricing leaves AIC absent, while explicit zero and checkpoints remain authoritative. |
 | Execution, detection, workflow | Observed outcomes, exit code, duration/start/end, detection job result/conclusion/categorical reason and verdict flags, engine ID, requested model, trigger type, workflow/repository/run ID, and available gh-aw, AWF, MCPG, and agent versions. No detector transcript or free-form reasons. |
 | Model routing | `firewall.model_routing` retains its stage, purpose, provider, labels, selection, selection provenance (`selectionSource`, `fallbackReason`, `fallbackTier`), endpoint, router, request, outcome, and deviation fields, plus AWF's ranked choices, pool counts, request endpoints, telemetry availability, HTTP status, and failure phase when supplied. `firewall.routing_learning` retains the AWF host's routing-learning selection receipt (`adaptive-selection.jsonl`, event `adaptive_selection`): version, workflow, run identity, generation, mode, scope, role, `exploreAllowed`, selected/ordinary/would pairs, incumbent before/after, measured or estimated decision costs, concurrency turn/in-flight/capacity fields, and reason. `workflow.info` includes the observed `model`, `requestedModel`, and a compact `modelRouting` object with the same optional selection provenance fields. `model_routing.outcome` records the harness's status, wire model, effective and selected endpoints, effort, applied effort, and failure code. |
+| Triggering GitHub event | `workflow.info.githubEvent` projects the activation event from runner-owned `aw_info.json.github_event`, an allowlisted identifier view computed while the event payload is available: `name`, `action`, `sender`, `schedule`, `before`/`after` SHAs, and numbers, IDs, URLs, SHAs, and refs for `issue`, `pullRequest`, `discussion`, `comment`, `review`, `workflowRun`, and `release`. `dispatch` records the `repository_dispatch` event type, sorted `workflow_dispatch` input or `client_payload` key names (never values, excluding `aw_context`), and whether `aw_context` was supplied. `origin` projects caller identity (event types, repository, run, workflow, item, comment, actor) only from validated `aw_context`. `webhook` records the webhook-gateway event, unique delivery IDs, and resolved affected items, never delivery payloads. Titles, bodies, and input values are never retained. Strings are bounded and control-free, URLs must be credential- and query-free HTTP(S), SHAs must be hexadecimal, and invalid or unknown fields are dropped. |
 | Caller context and episode lineage | `workflow.info.awContext` retains the supplied `aw_context` object from runner-owned `aw_info.json.context`, including original keys and nested work-queue data. For webhook batches, it retains unique affected items and delivery IDs but omits each delivery's raw `payload`; those bodies remain in runner-owned context files. Text and Markdown summaries display the log-safe context as compact JSON alongside the workflow metadata, subject to existing output-size limits. Registered secrets are redacted during artifact serialization and summary rendering. `workflow.info.episode` additionally projects supplied canonical lineage and parent repository, run, attempt, workflow, call identity, and event type. |
 | Skills | Activation inventory records installed skill name, relative source, scope, and SHA-256 content digest, without skill descriptions or content. Exact-name and cross-scope collisions retain names, kinds, and source identifiers: current sources are workspace-relative paths, while overwritten frontmatter installations use ordinal identifiers such as `frontmatter-1`. Observed engine invocations retain the selected skill name, path, source, trigger, model, and turn when supplied; a declared or installed skill is not proof of invocation. |
 
@@ -884,7 +885,7 @@ source for opaque fields.
 | `experiment.state`, `experiment.assignment` | Downloaded state and assignment observations, including historical state retained in the supplied snapshot. |
 | `grader.manifest`, `grader.result` | Essential deterministic grader definitions/results, without scripts; grading does not invent event time. Conclusion publishes built-in results and registers custom IDs. Later custom results remain in the separate `graders` artifact and MUST NOT rewrite the published session. The [grader specification](/gh-aw/specs/graders-specification/#read-only-operational-value-reporting) defines read-only primary-grade reporting; compact notifications are not a complete grader-result transport. |
 | `eval.result` | Evals JSONL observations, preserving answers, IDs, and observed timestamps. |
-| `usage.report`, `execution.result`, `detection.result`, `workflow.info` | Existing accounting, execution evidence, detection verdicts, and run metadata. `workflow.info` retains available `cliVersion` (gh-aw), `awfVersion`, `mcpgVersion`, `engineId`, `agentVersion`, observed `model`, `requestedModel`, compact `modelRouting`, and `triggerType` from `aw_info.json`. `requestedModel` prefers `requested_model` and falls back to `model` for earlier metadata. Unavailable values are not inferred. |
+| `usage.report`, `execution.result`, `detection.result`, `workflow.info` | Existing accounting, execution evidence, detection verdicts, and run metadata. `workflow.info` retains available `cliVersion` (gh-aw), `awfVersion`, `mcpgVersion`, `engineId`, `agentVersion`, observed `model`, `requestedModel`, compact `modelRouting`, `triggerType`, and the allowlisted `githubEvent` projection from `aw_info.json`. `requestedModel` prefers `requested_model` and falls back to `model` for earlier metadata. Unavailable values are not inferred. |
 | `workflow.job_result` | Conclusion's GitHub Actions dependency snapshot from `needs`, passed through `GH_AW_JOB_RESULTS`. Each record contains the stable `jobId` and its observed `result`: `success`, `failure`, `cancelled`, or `skipped`. Optional `durationMs` is the completed Actions job's `completed_at - started_at` in milliseconds, excluding queue time. Outputs and other dependency fields are excluded. Records have workflow component, conclusion phase, and `usage/aw_session.jsonl` provenance, with deterministic job-ID order and no invented timestamp. |
 | `memory.push` | Compiler-projected repo-memory job outputs from `GH_AW_MEMORY_SAVE_RESULTS`. Records contain only the memory ID, trusted job and step outcomes, and persistence status; branch and remote commit are present only for a confirmed saved push. Memory contents and error text are excluded. Records have memory component, conclusion phase, and `usage/aw_session.jsonl` provenance. |
 | `model_routing.outcome` | The harness's observed routing status, wire model, effective endpoint, selected endpoint, effort, applied effort, and failure code from `agent/awf-routing-outcome.json`; free-form detail is excluded. |
@@ -2934,6 +2935,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.18.0 - Draft (2026-11-30)
+
+- Added `workflow.info.githubEvent`, an allowlisted, bounded projection of the triggering GitHub event with `dispatch` shape, validated `aw_context` caller `origin`, and webhook-gateway `webhook` deliveries and items, never retaining payload bodies, titles, or input values.
+- Retained serialization-format version 1.
 
 ### Version 2.17.0 - Draft (2026-11-29)
 

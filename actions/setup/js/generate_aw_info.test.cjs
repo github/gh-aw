@@ -741,6 +741,74 @@ describe("generate_aw_info.cjs", () => {
     }
   });
 
+  it("records allowlisted triggering event identifiers without bodies or raw aw_context", async () => {
+    const payload = {
+      action: "created",
+      sender: { login: "octocat" },
+      issue: { number: 7, html_url: "https://github.com/org/repo/issues/7", title: "PRIVATE-TITLE", body: "PRIVATE-BODY", pull_request: {} },
+      comment: { id: 99, html_url: "https://github.com/org/repo/issues/7#issuecomment-99", body: "PRIVATE-COMMENT" },
+    };
+    await main(mockCore, { ...mockContext, eventName: "issue_comment", payload });
+    const info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info.github_event).toEqual({
+      name: "issue_comment",
+      action: "created",
+      sender: "octocat",
+      issue: { number: 7, url: "https://github.com/org/repo/issues/7" },
+      comment: { id: 99, url: "https://github.com/org/repo/issues/7#issuecomment-99" },
+    });
+    expect(JSON.stringify(info.github_event)).not.toContain("PRIVATE");
+  });
+
+  it("records dispatch shape and validated caller origin from aw_context", async () => {
+    const caller = {
+      repo: "org/parent",
+      run_id: "123",
+      workflow_id: "org/parent/.github/workflows/p.lock.yml@refs/heads/main",
+      event_type: "issues",
+      origin_event: "issues",
+      item_type: "issue",
+      item_number: "5",
+      comment_id: "",
+      actor: "octocat",
+      secret_note: "PRIVATE",
+    };
+    await main(mockCore, { ...mockContext, eventName: "workflow_dispatch", payload: { inputs: { aw_context: JSON.stringify(caller), mode: "PRIVATE-VALUE" } } });
+    let info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info.github_event).toEqual({
+      name: "workflow_dispatch",
+      dispatch: { inputs: ["mode"], awContext: true },
+      origin: { eventType: "issues", originEvent: "issues", repo: "org/parent", runId: "123", workflowId: caller.workflow_id, itemType: "issue", itemNumber: "5", actor: "octocat" },
+    });
+    expect(JSON.stringify(info.github_event)).not.toContain("PRIVATE");
+
+    vi.clearAllMocks();
+    await main(mockCore, { ...mockContext, eventName: "workflow_dispatch", payload: { inputs: { aw_context: JSON.stringify({ ...caller, nested: { bad: true } }) } } });
+    info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info.github_event).toEqual({ name: "workflow_dispatch", dispatch: { awContext: true } });
+  });
+
+  it("records webhook gateway repository_dispatch deliveries and resolved items without payloads", async () => {
+    const deliveries = [
+      { delivery_id: "first", payload: { url: "https://api.github.com/orgs/org/projectsV2/1/items/1", type: ["edited"] } },
+      { delivery_id: "second", payload: { url: "https://api.github.com/orgs/org/projectsV2/1/items/2", type: ["created"] } },
+    ];
+    const clientPayload = { schema_version: 2, aw_context: { webhook: { event: "projects_v2_item", deliveries } } };
+    await main(mockCore, { ...mockContext, eventName: "repository_dispatch", payload: { action: "gh-aw-webhook", client_payload: clientPayload } });
+    const info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info.github_event).toEqual({
+      name: "repository_dispatch",
+      action: "gh-aw-webhook",
+      dispatch: { eventType: "gh-aw-webhook", inputs: ["schema_version"], awContext: true },
+      webhook: {
+        event: "projects_v2_item",
+        deliveryIds: ["first", "second"],
+        items: [1, 2].map(number => ({ itemType: "projects_v2_item", itemNumber: String(number), source: "https://api.github.com/orgs/org/projectsV2/1", url: `https://api.github.com/orgs/org/projectsV2/1/items/${number}` })),
+      },
+    });
+    expect(JSON.stringify(info.github_event)).not.toContain('"type"');
+  });
+
   it("fails malformed webhook arrays instead of returning an empty context", async () => {
     const payload = { client_payload: { aw_context: { webhook: { event: "projects_v2_item", deliveries: [] } } } };
     await expect(main(mockCore, { ...mockContext, payload })).rejects.toThrow(/non-empty array/);
