@@ -599,13 +599,16 @@ try {
 
 Require `fs.mkdtempSync` calls to be wrapped in `try/catch`.
 
-Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. An unhandled throw crashes the action without surfacing a useful diagnostic.
+Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
+
+A catch outside a known deferred callback, an async function, or a constructor callback is not considered protection. Other callbacks are assumed synchronous.
 
 **Detected forms:**
 - `fs.mkdtempSync(prefix)` — direct call on a known `require("fs")` result.
 - `fs["mkdtempSync"](prefix)` — computed string-literal property access.
+- `require("fs").mkdtempSync(prefix)` — direct call on the module.
 - `const { mkdtempSync } = require("fs"); mkdtempSync(prefix)` — destructured binding from `require("fs")` or `require("node:fs")`.
-- ESM namespace imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)`.
+- ESM namespace and default imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)` or `import fs from "node:fs"`.
 - ESM named imports: `import { mkdtempSync } from "fs"; mkdtempSync(prefix)`.
 
 **Out of scope:**
@@ -613,7 +616,7 @@ Why: `mkdtempSync` throws synchronously when the parent directory does not exist
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 
-**Known limitation — no autofix for `VariableDeclaration`:** when the flagged `fs.mkdtempSync(...)` appears as the initializer of a variable declaration (`const tmpDir = fs.mkdtempSync(prefix)`), the rule reports the error but emits no autofix suggestion. Wrapping the declaration in `try { ... } catch { ... }` would move subsequent uses of `tmpDir` outside the `try` block, leaving them referencing an undeclared binding. Only `ExpressionStatement` and `ReturnStatement` positions receive an autofix suggestion.
+**Suggestion limitations:** Variable declarations cannot be wrapped without changing the scope of their bindings. Expression-bodied callbacks, missing arguments, and spread arguments also receive no suggestion. Other `ExpressionStatement` and `ReturnStatement` suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
 
 **Safe alternative:**
 ```js
@@ -621,7 +624,7 @@ try {
   const tmpDir = fs.mkdtempSync(prefix);
   // use tmpDir here
 } catch (err) {
-  throw new Error("fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)), { cause: err });
+  throw new Error(`fs.mkdtempSync failed for prefix ${prefix}`, { cause: err });
 }
 ```
 
