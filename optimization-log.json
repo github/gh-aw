@@ -1,17 +1,7 @@
 [
   {
-    "date": "2026-10-20",
-    "workflow_name": "Package Specification Enforcer",
-    "workflow_file": "spec-enforcer",
-    "total_aic_analyzed": 102.206,
-    "runs_audited": 1,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 60
-  },
-  {
     "date": "2026-10-21",
-    "workflow_name": "Design Decision Gate 🏗️",
+    "workflow_name": "Design Decision Gate \ud83c\udfd7\ufe0f",
     "workflow_file": "design-decision-gate",
     "total_aic_analyzed": 121.7,
     "runs_audited": 5,
@@ -121,7 +111,7 @@
   },
   {
     "date": "2026-11-06",
-    "workflow_name": "Design Decision Gate 🏗️",
+    "workflow_name": "Design Decision Gate \ud83c\udfd7\ufe0f",
     "workflow_file": "design-decision-gate",
     "total_aic_analyzed": 45.96,
     "runs_audited": 6,
@@ -299,5 +289,16 @@
     "recommendations_count": 3,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 25
+  },
+  {
+    "date": "2026-12-02",
+    "workflow_name": "Agent Job Health Monitor",
+    "workflow_file": "agent-job-health",
+    "total_aic_analyzed": 860.344,
+    "total_tokens_analyzed": 992394,
+    "runs_audited": 7,
+    "recommendations_count": 5,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 47.6
   }
 ]
