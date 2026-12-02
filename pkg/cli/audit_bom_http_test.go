@@ -39,11 +39,11 @@ func TestAuditBOMFetchHTTPBoundary(t *testing.T) {
 			require.Nil(t, output)
 			var status interface{ HTTPStatusCode() int }
 			if tt.status == 0 {
-				require.False(t, errors.As(err, &status))
+				require.NotErrorAs(t, err, &status)
 				require.ErrorIs(t, auditBOMFetchFailure(err), errAuditBOMHistorical)
 				return
 			}
-			require.True(t, errors.As(err, &status))
+			require.ErrorAs(t, err, &status)
 			require.Equal(t, tt.status, status.HTTPStatusCode())
 			require.ErrorIs(t, err, processErr)
 			if tt.status == 401 || tt.status == 403 {
