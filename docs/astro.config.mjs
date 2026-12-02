@@ -548,6 +548,7 @@ export default defineConfig({
             { label: "Imports (Dependabot)", link: "/reference/dependabot/" },
             { label: "Delivery and adoption", link: "/reference/delivery-adoption/" },
             { label: "Value report", link: "/reference/value/" },
+            { label: "CISA evidence report", link: "/reference/cisa/" },
             { label: "OpenTelemetry", link: "/reference/open-telemetry/" },
             { label: "OpenTelemetry Attributes", link: "/reference/open-telemetry-attributes/" },
             { label: "Package Manifest", link: "/reference/aw-yml-package-manifest/" },

@@ -174,6 +174,7 @@ func newAuditRunConfig(runID int64, opts AuditOptions) (auditRunConfig, error) {
 		models:                 opts.Models,
 		delivery:               opts.Delivery,
 		adoption:               opts.Adoption,
+		cisa:                   opts.CISA,
 		evalsArtifactRequested: isEvalsArtifactRequested(opts.EvalsOnly, opts.ArtifactSets),
 	}, nil
 }
@@ -261,6 +262,7 @@ func (cfg auditRunConfig) auditOptions() AuditOptions {
 		Models:      cfg.models,
 		Delivery:    cfg.delivery,
 		Adoption:    cfg.adoption,
+		CISA:        cfg.cisa,
 	}
 }
 

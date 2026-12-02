@@ -55,6 +55,11 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 			auditData.Outcomes, auditData.OutcomeSummary = report.Items, &report.Summary
 		}
 	}
+	if opts.CISA != nil {
+		cisaOpts := *opts.CISA
+		cisaOpts.HeadSHA = firstNonEmpty(cisaOpts.HeadSHA, processedRun.Run.HeadSha)
+		opts.CISA = &cisaOpts
+	}
 	return renderPreparedAuditReport(ctx, auditData, opts)
 }
 
@@ -110,6 +115,9 @@ func renderPreparedAuditReport(ctx context.Context, auditData AuditData, opts Au
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if opts.CISA != nil {
+		return renderCISAReport(auditData, runOutputDir, *opts.CISA)
 	}
 	if err := renderAuditOutput(auditData, runOutputDir, opts.JSONOutput, opts.Verbose); err != nil {
 		return err

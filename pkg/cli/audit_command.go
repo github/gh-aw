@@ -81,6 +81,7 @@ type auditCommandOptions struct {
 	models           bool
 	delivery         bool
 	adoption         bool
+	cisa             *CISAOptions
 }
 
 // NewAuditCommand creates the audit command
@@ -118,6 +119,8 @@ func registerAuditCommandFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("models", false, "Include the run's model catalog, discovery status, and supported endpoints (single-run only)")
 	cmd.Flags().Bool("delivery", false, "Include verified safe-output delivery evidence (single-run only)")
 	cmd.Flags().Bool("adoption", false, "Refresh safe-output adoption from GitHub; includes delivery (single-run only)")
+	cmd.Flags().Bool("cisa", false, "Export a CISA secure software attestation evidence report instead of the audit report (single-run only; same as the cisa command)")
+	addCISAFlags(cmd)
 	RegisterDirFlagCompletion(cmd, "output")
 }
 
@@ -138,6 +141,9 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 	}
 	if (opts.delivery || opts.adoption) && (len(args) != 1 || opts.group) {
 		return errors.New("--delivery and --adoption require a single run without --group")
+	}
+	if err := validateAuditCISA(opts, len(args)); err != nil {
+		return err
 	}
 	auditCommandLog.Printf("Dispatching audit command: run_count=%d, format=%s, parse=%t, evals_only=%t", len(args), opts.format, opts.parse, opts.evalsOnly)
 	ctx := cmd.Context()
@@ -183,6 +189,12 @@ func getAuditCommandOptions(cmd *cobra.Command) (auditCommandOptions, error) {
 	opts.models, _ = cmd.Flags().GetBool("models")
 	opts.delivery, _ = cmd.Flags().GetBool("delivery")
 	opts.adoption, _ = cmd.Flags().GetBool("adoption")
+	if cisa, _ := cmd.Flags().GetBool("cisa"); cisa {
+		cisaOpts := getCISAOptions(cmd)
+		opts.cisa = &cisaOpts
+	} else if cmd.Flags().Changed("producer") || cmd.Flags().Changed("product") || cmd.Flags().Changed("product-version") || cmd.Flags().Changed("contact") {
+		return auditCommandOptions{}, errors.New("--producer, --product, --product-version, and --contact require --cisa")
+	}
 	if cmd.Flags().Changed("search") || cmd.Flags().Changed("search-limit") {
 		if err := validateAuditSearch(opts.search, opts.searchLimit); err != nil {
 			return auditCommandOptions{}, err
@@ -256,6 +268,15 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 	if opts.models && components.JobID > 0 {
 		return errors.New("--models is not supported with job or step URLs; provide a run ID or run URL")
 	}
+	if opts.cisa != nil && components.JobID > 0 {
+		return errors.New("--cisa is not supported with job or step URLs; provide a run ID or run URL")
+	}
+	var cisaOpts *CISAOptions
+	if opts.cisa != nil {
+		c := *opts.cisa
+		c.Repository = components.Owner + "/" + components.Repo
+		cisaOpts = &c
+	}
 	auditCommandLog.Printf("Running single-run audit: run=%d, owner=%s, repo=%s, job_id=%d", components.Number, components.Owner, components.Repo, components.JobID)
 	_, err = AuditWorkflowRun(ctx, components.Number, AuditOptions{
 		Owner:            components.Owner,
@@ -279,6 +300,7 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		Models:           opts.models,
 		Delivery:         opts.delivery,
 		Adoption:         opts.adoption,
+		CISA:             cisaOpts,
 	})
 	return err
 }
@@ -358,4 +380,17 @@ func runAuditMulti(ctx context.Context, args []string, opts auditCommandOptions)
 		Format:       opts.format,
 		ArtifactSets: opts.artifacts,
 	})
+}
+
+func validateAuditCISA(opts auditCommandOptions, runCount int) error {
+	if opts.cisa == nil {
+		return nil
+	}
+	if runCount != 1 || opts.group || opts.jsonOutput {
+		return errors.New("--cisa requires a single run without --group or --json")
+	}
+	if opts.search != "" || opts.models || opts.delivery || opts.adoption || opts.parse {
+		return errors.New("--cisa cannot be combined with --search, --models, --delivery, --adoption, or --parse")
+	}
+	return nil
 }

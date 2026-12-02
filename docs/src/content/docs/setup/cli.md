@@ -1103,6 +1103,19 @@ gh aw value weekly-research --repo owner/repo --json
 
 See [Value report](/gh-aw/reference/value/) for collection, options and attribution limits.
 
+#### `cisa`
+
+Export run evidence mapped to the CISA Secure Software Development Attestation Form. The report is evidence only, not an attestation.
+
+```bash wrap
+gh aw cisa 1234567890 --producer "Example Corp"
+gh aw audit 1234567890 --cisa   # equivalent
+```
+
+**Options:** `--producer`, `--product`, `--product-version`, `--contact`, `--output/-o`, `--repo/-r`.
+
+See [CISA evidence report](/gh-aw/reference/cisa/) for the clause mapping and status meanings.
+
 #### `graders`
 
 Run one enabled built-in, custom JavaScript, or operational-value grader against

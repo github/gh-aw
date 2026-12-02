@@ -34,6 +34,8 @@ type AuditOptions struct {
 	Models           bool
 	Delivery         bool
 	Adoption         bool
+	// CISA renders the CISA evidence report instead of the standard audit output.
+	CISA *CISAOptions
 }
 
 type auditRunConfig struct {
@@ -60,6 +62,7 @@ type auditRunConfig struct {
 	models           bool
 	delivery         bool
 	adoption         bool
+	cisa             *CISAOptions
 	// evalsArtifactRequested is true when evals were requested via --evals or
 	// explicit --artifacts evals, and is used to trigger legacy dedicated-evals
 	// fallback behavior for older runs.
