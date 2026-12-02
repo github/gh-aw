@@ -213,7 +213,6 @@ const SAFE_OUTPUT_FIELDS = {
   messageIndex: ["messageIndex"],
   staged: ["staged"],
 };
-
 /** @type {Fields} */
 const MESSAGE_FIELDS = {
   sourceEngine: ["sourceEngine"],
@@ -1059,11 +1058,11 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   }
   if (event.type.startsWith("safe_output.")) {
     for (const key of Object.keys(data)) delete data[key];
-    Object.assign(data, projectSafeOutputData(source));
+    Object.assign(data, projectSafeOutputData(source, event.type === "safe_output.result"));
   }
   if (event.type === "safe_output.error") {
     const errors = source.errors ?? source.failures;
-    if (Array.isArray(errors)) data.errors = errors.filter(error => error && typeof error === "object" && !Array.isArray(error)).map(projectSafeOutputData);
+    if (Array.isArray(errors)) data.errors = errors.filter(error => error && typeof error === "object" && !Array.isArray(error)).map(error => projectSafeOutputData(error));
   }
   const metadata = selectFields(event, { id: ["id"], parentId: ["parentId"], timestamp: ["timestamp", "ts", "time", "created_at"], agentId: ["agentId"], ephemeral: ["ephemeral"] });
   const nativeTimestamp = sessionMessageTimestamp(event);

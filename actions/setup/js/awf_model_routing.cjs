@@ -609,6 +609,27 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
 }
 
 /**
+ * Use the same automatic-input decision for selector eligibility and the legacy
+ * `auto` bypass. Only an eligible main launch honors a shadowed `auto` as explicit.
+ * @param {{
+ *   configuredModel: string,
+ *   provider: string,
+ *   aliasMap?: Record<string, string[]> | null,
+ *   selectorEnabled: boolean,
+ *   isMainLaunch: boolean,
+ * }} options
+ * @returns {{ kind: "configured" } | { kind: "authored_auto", providerPrefix: string } | { kind: "selector", providerPrefix: string, effortOverride: string | null }}
+ */
+function getAWFMainModelIntent({ configuredModel, provider, aliasMap, selectorEnabled, isMainLaunch }) {
+  if (!selectorEnabled) return { kind: "configured" };
+  const explicitMainModel = isMainLaunch && Boolean(configuredModel);
+  const auto = parseAutomaticModelSelector(configuredModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: isMainLaunch });
+  if (!auto) return { kind: "configured" };
+  if (explicitMainModel && isAutoAliasShadowed(aliasMap)) return { kind: "authored_auto", providerPrefix: auto.providerPrefix };
+  return { kind: "selector", providerPrefix: auto.providerPrefix, effortOverride: auto.effortOverride };
+}
+
+/**
  * Shared static + runtime launch-constraint builder for built-in engines,
  * reading static defaults from `model_routing_engines.json` and narrowing with
  * runtime inputs (matching Go's `modelRoutingEngineEndpointsForWorkflow` and
@@ -1229,6 +1250,7 @@ module.exports = {
   hasAuthoredDefaultAlias,
   isAutoAliasShadowed,
   parseAutomaticModelSelector,
+  getAWFMainModelIntent,
   getAWFSelectorConstraints,
   selectModelFromAWF,
   selectSubagentModelFromAWF,
