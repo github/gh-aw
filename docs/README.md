@@ -47,6 +47,20 @@ All commands are run from the root of the project, from a terminal:
 | `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
 | `npm run astro -- --help` | Get help using the Astro CLI                     |
 
+### Build locally
+
+The site embeds workflows from `githubnext/agentics`. From the repository root,
+check out those sources and point the build at their `workflows` directory:
+
+```sh
+git clone --depth 1 https://github.com/githubnext/agentics.git "$TMPDIR/gh-aw-docs-agentics"
+npm --prefix docs ci
+AGENTICS_WORKFLOWS_DIR="$TMPDIR/gh-aw-docs-agentics/workflows" npm --prefix docs run build
+```
+
+An existing checkout can be used instead. Set the same environment variable
+when starting the development server.
+
 ### Install through the 1ES feed
 
 If access to npmjs is blocked, run this from `docs/`:

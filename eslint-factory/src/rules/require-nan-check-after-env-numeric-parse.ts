@@ -17,12 +17,12 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
   },
   defaultOptions: [],
   create(context) {
-    const unvalidated: { name: string; binding: NonNullable<ReturnType<typeof ASTUtils.findVariable>> | string; node: TSESTree.Node }[] = [];
-    const validated = new Set<NonNullable<ReturnType<typeof ASTUtils.findVariable>> | string>();
-
     function findVariable(node: TSESTree.Identifier) {
       return ASTUtils.findVariable(context.sourceCode.getScope(node), node);
     }
+
+    const unvalidated: { name: string; binding: ReturnType<typeof findVariable> | string; node: TSESTree.Node }[] = [];
+    const validated = new Set<ReturnType<typeof findVariable> | string>();
 
     function isProcessEnv(node: TSESTree.Node): boolean {
       return node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "process" && node.property.type === "Identifier" && node.property.name === "env";

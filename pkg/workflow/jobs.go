@@ -164,12 +164,12 @@ func (jm *JobManager) detectCycles() error {
 	visitState := make(map[string]int)
 
 	// Initialize all jobs as unvisited
-	for jobName := range jm.jobs {
+	for _, jobName := range jm.jobOrder {
 		visitState[jobName] = 0
 	}
 
 	// Run DFS from each unvisited job
-	for jobName := range jm.jobs {
+	for _, jobName := range jm.jobOrder {
 		if visitState[jobName] == 0 {
 			if err := jm.dfsVisit(jobName, visitState); err != nil {
 				return err

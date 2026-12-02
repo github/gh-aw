@@ -61,9 +61,9 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 			require.Equal(t, 4096, policy.PendingLimit)
 			require.Nil(t, policy.Issues)
 			pool := policy.Pools["default"]
-			require.Equal(t, 16, pool.Concurrency)
+			require.Equal(t, 1, pool.Concurrency)
 			require.Equal(t, 0, pool.PerAccountLimit)
-			require.Equal(t, 3, pool.MaxAttempts)
+			require.Equal(t, 1, pool.MaxAttempts)
 			require.Equal(t, []string{"alpha", "beta"}, policy.Workers)
 			require.Equal(t, "owner/repo", policy.EffectScope)
 			require.Contains(t, data.WorkQueuePolicy.PolicyJSON, `"effect_scope":"${{ github.repository }}"`)
@@ -109,9 +109,10 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 		doc          string
 		concurrency  int
 		pendingLimit int
+		maxAttempts  int
 	}{
-		{doc: "patterns/workqueue-ops.md", concurrency: 1, pendingLimit: 4096},
-		{doc: "reference/work-queue.md", concurrency: 3, pendingLimit: 30},
+		{doc: "patterns/workqueue-ops.md", concurrency: 1, pendingLimit: 4096, maxAttempts: 1},
+		{doc: "reference/work-queue.md", concurrency: 3, pendingLimit: 30, maxAttempts: 3},
 	} {
 		t.Run(tc.doc, func(t *testing.T) {
 			source, err := os.ReadFile(filepath.Join("..", "..", "docs", "src", "content", "docs", filepath.FromSlash(tc.doc)))
@@ -122,7 +123,7 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 			policy := compileAWQueuePolicy(t, c, awQueueDispatcherFixture(), path)
 			require.Equal(t, tc.pendingLimit, policy.PendingLimit)
 			require.Nil(t, policy.Issues)
-			require.Equal(t, map[string]workqueue.PoolEnv{"default": {Concurrency: tc.concurrency, PerAccountLimit: 0, MaxAttempts: 3}}, policy.Pools)
+			require.Equal(t, map[string]workqueue.PoolEnv{"default": {Concurrency: tc.concurrency, PerAccountLimit: 0, MaxAttempts: tc.maxAttempts}}, policy.Pools)
 		})
 	}
 }

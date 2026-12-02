@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,10 @@ import (
 
 var maintenanceLog = logger.New("workflow:maintenance_workflow")
 var actionFailureIssueExpiryLineRegex = regexp.MustCompile(`(?m)^(\s*GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS:\s*")[1-9]\d*(")\s*$`)
+
+// ErrWorkQueueDispatchSchedule marks dispatcher configuration failures that must
+// fail compilation even when optional maintenance generation is non-strict.
+var ErrWorkQueueDispatchSchedule = errors.New("invalid work queue dispatcher schedule")
 
 // generateInstallCLISteps generates YAML steps to install or build the gh-aw CLI.
 // In dev mode: builds from source using Setup Go + Build gh-aw (./gh-aw binary available)
@@ -162,9 +167,17 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	}
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, version, actionTag, resolver)
 	githubScriptPin := getCachedActionPinFromResolver("actions/github-script", resolver)
+	workQueuePolicy := workQueueRepositoryPolicyJSON(workflowDataList)
+	dispatchers, err := collectWorkQueueDispatchers(repoConfig, workQueuePolicy)
+	if err != nil {
+		return err
+	}
 
 	// Respect explicit opt-out from aw.json: maintenance: false
 	if repoConfig != nil && repoConfig.MaintenanceDisabled {
+		for _, dispatcher := range dispatchers {
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Work queue pool '%s' sets frequency but maintenance is disabled in aw.json. Its dispatcher will not run until maintenance is re-enabled.", dispatcher.pool)))
+		}
 		if err := handleMaintenanceDisabled(workflowDataList, workflowDir); err != nil {
 			return err
 		}
@@ -297,6 +310,9 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	}
 	cronSchedule, scheduleDesc := generateMaintenanceCron(cronDays)
 	maintenanceLog.Printf("Maintenance schedule: %s (%s)", cronSchedule, scheduleDesc)
+	if err := scheduleWorkQueueDispatchers(dispatchers, buildScatterSeed(workQueueDispatchScheduleIdentifier, repoSlug, actionMode), cronSchedule); err != nil {
+		return fmt.Errorf("%w: %w", ErrWorkQueueDispatchSchedule, err)
+	}
 
 	// Fetch the default branch for the push trigger (dev mode only)
 	// Resolved here to avoid passing it through multiple layers; empty slug falls back to "main"
@@ -321,28 +337,29 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		}
 	}
 	content, err := buildMaintenanceWorkflowYAML(ctx, buildMaintenanceWorkflowYAMLOptions{
-		cronSchedule:        cronSchedule,
-		scheduleDesc:        scheduleDesc,
-		minExpiresDays:      minExpiresDays,
-		runsOnValue:         runsOnValue,
-		actionMode:          actionMode,
-		version:             version,
-		actionTag:           actionTag,
-		resolver:            resolver,
-		configuredRunsOn:    configuredRunsOn,
-		defaultBranch:       defaultBranch,
-		disableLabelTrigger: disableLabelTrigger,
-		maintenanceConfig:   maintenanceConfig,
-		compileGitHubToken:  getEffectiveMaintenanceGitHubToken(compileGitHubTokenSecret),
-		createCompilePR:     enableCompileCreatePullRequest,
-		copilotOrgBilling:   copilotOrgBilling,
-		compactionLedgers:   compactionLedgers,
-		hasWorkQueue:        hasWorkQueue,
-		workQueuePolicy:     workQueueRepositoryPolicyJSON(workflowDataList),
-		hasCacheMemory:      hasCacheMemory,
-		hasSteering:         hasSteering,
-		noLogo:              !shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
-		issueLabel:          issueLabel,
+		cronSchedule:         cronSchedule,
+		scheduleDesc:         scheduleDesc,
+		minExpiresDays:       minExpiresDays,
+		runsOnValue:          runsOnValue,
+		actionMode:           actionMode,
+		version:              version,
+		actionTag:            actionTag,
+		resolver:             resolver,
+		configuredRunsOn:     configuredRunsOn,
+		defaultBranch:        defaultBranch,
+		disableLabelTrigger:  disableLabelTrigger,
+		maintenanceConfig:    maintenanceConfig,
+		compileGitHubToken:   getEffectiveMaintenanceGitHubToken(compileGitHubTokenSecret),
+		createCompilePR:      enableCompileCreatePullRequest,
+		copilotOrgBilling:    copilotOrgBilling,
+		compactionLedgers:    compactionLedgers,
+		hasWorkQueue:         hasWorkQueue,
+		workQueuePolicy:      workQueuePolicy,
+		hasCacheMemory:       hasCacheMemory,
+		hasSteering:          hasSteering,
+		noLogo:               !shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
+		issueLabel:           issueLabel,
+		workQueueDispatchers: dispatchers,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to finalize maintenance workflow YAML: %w", err)
