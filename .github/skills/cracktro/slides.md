@@ -661,6 +661,28 @@ labels, states, transitions, replace-label, triage, workflow states
 - Can an agent just jump straight to whatever label it likes along the way?
 - No. Allowed-transitions limits agents to declared edges, and people with triage role drive the human steps without push access.
 
+### Issue statuses {#issue-statuses}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Native issue statuses give each issue one status, from Backlog to Done, that GitHub advances on assignment and linked pull requests; create-issue can file into an open status, set-issue-status moves issues only to allowed statuses with closing and reopening opt-in, and the status_changed trigger filters transitions by category before an agent starts.
+
+#### Keywords
+
+issue status, issue statuses, planning status, set-issue-status, planning-status, allowed-statuses, allow-close, allow-reopen, duplicate_of, status_changed, status-categories, status-ids, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate, IssueOps, project status sync, public preview
+
+#### Captions
+
+- Issues now have a native status, from Backlog through Todo, In progress and In review, to Done.
+- And GitHub moves it for you: assign Copilot and it goes to In progress, link a ready pull request and it goes to In review.
+- So where do agents come in, and what stops one from closing everything?
+- Safe outputs. Create-issue can file into an open status, and set-issue-status moves issues only to statuses you allow. Closing or reopening is a separate opt-in.
+- And a workflow can wake up on a status change, filtered by category before the agent even starts.
+
 ### Pull Request Review² {#pull-request-review-squared}
 
 #### Notes
