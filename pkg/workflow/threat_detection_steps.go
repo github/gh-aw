@@ -138,7 +138,10 @@ func buildNpmLockfileMetadataStep(data *WorkflowData) string {
 	const registry = "registry.npmjs.org"
 	network := data.NetworkPermissions
 	allowed := network != nil && (slices.Contains(network.Allowed, registry) || slices.Contains(network.Allowed, "node"))
-	if firewall := getFirewallConfig(data); firewall != nil && (firewall.SSLBump || len(firewall.AllowURLs) > 0 || len(firewall.Args) > 0) {
+	if len(customAWFArgs(data)) > 0 {
+		allowed = false
+	}
+	if firewall := getFirewallConfig(data); firewall != nil && (firewall.SSLBump || len(firewall.AllowURLs) > 0) {
 		allowed = false
 	}
 	for _, rule := range GetBlockedDomains(network) {
@@ -150,6 +153,7 @@ func buildNpmLockfileMetadataStep(data *WorkflowData) string {
 	}
 	return "      - name: Stage public npm metadata for lockfile verification\n" +
 		"        if: " + detectionPreparedCondition + " && needs.agent.outputs.has_patch == 'true'\n" +
+		"        continue-on-error: true\n" +
 		"        env:\n" +
 		"          NPM_LOCKFILE_PACKAGES: " + strconv.Quote(strings.Join(data.SafeOutputs.ThreatDetection.NpmLockfilePackages, " ")) + "\n" +
 		"          NPM_METADATA_ALLOWED: '" + strconv.FormatBool(allowed) + "'\n" +

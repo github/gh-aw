@@ -38,9 +38,20 @@ func TestNpmLockfileEvidence(t *testing.T) {
 			assert.Equal(t, tt.requests, strings.Contains(job, "NPM_METADATA_ALLOWED: 'true'"))
 			if tt.step {
 				assert.Contains(t, job, "NPM_LOCKFILE_PACKAGES: \"semver\"")
+				step := extractWorkflowStepByName(t, job, "Stage public npm metadata for lockfile verification")
+				assert.Contains(t, step, "continue-on-error: true")
 			}
 		})
 	}
+
+	data := &WorkflowData{
+		AI:                 "copilot",
+		NetworkPermissions: &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}},
+		SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}},
+		SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
+	}
+	job := strings.Join(c.buildDetectionJobSteps(data), "")
+	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
 }
 
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {

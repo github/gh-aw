@@ -3074,6 +3074,10 @@ sandbox:
         # (optional)
         auth-header: "example-value"
 
+        # Optional HTTP authentication scheme for static credentials, for example Bearer.
+        # (optional)
+        auth-scheme: "example-value"
+
       # AWF API proxy target configuration for a single LLM provider.
       # (optional)
       anthropic:
@@ -3082,6 +3086,10 @@ sandbox:
         # "x-api-key" for Anthropic). Example: "api-key" for Azure OpenAI gateways.
         # (optional)
         auth-header: "example-value"
+
+        # Optional HTTP authentication scheme for static credentials, for example Bearer.
+        # (optional)
+        auth-scheme: "example-value"
 
       # AWF API proxy target configuration for the Copilot BYOK provider. Supports
       # injecting additional headers, body fields, and an optional session ID on
@@ -3534,9 +3542,19 @@ engine:
     azure-cloud: "example-value"
 
     # Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic',
-    # 'gcp', and 'openai'.
+    # 'databricks' (experimental), 'gcp', and 'openai'.
     # (optional)
     provider: "azure"
+
+    # Databricks workspace HTTPS origin, without credentials, path, query, or
+    # fragment.
+    # (optional)
+    databricks-host: "example-value"
+
+    # Optional Databricks service principal client ID; omit for account-wide
+    # federation policies.
+    # (optional)
+    databricks-client-id: "example-value"
 
     # Anthropic WIF federation rule ID (e.g., fdrl_...).
     # (optional)
@@ -4045,6 +4063,11 @@ engine:
 
     # (optional)
     capabilities:
+      # The Aider harness can bind AWF's routed main-agent model, endpoint, and effort
+      # on GitHub Copilot.
+      # (optional)
+      task-model-routing: true
+
       # (optional)
       tools-allowlist: true
 
@@ -11240,6 +11263,12 @@ safe-outputs:
     # runtime. Use in reusable workflow_call workflows to parameterize the transport
     # format per caller.
     patch-format: "example-value"
+
+    # API used for the initial signed commit on a new pull request branch. "graphql"
+    # (default) creates the branch before committing with GraphQL. "rest" creates the
+    # commit with REST before creating the branch ref.
+    # (optional)
+    initial-commit: "graphql"
 
     # When true (default), signed commits are required and pushes use GitHub's
     # createCommitOnBranch GraphQL mutation so GitHub signs them. Set to false to use
@@ -22959,9 +22988,19 @@ safe-outputs:
         azure-cloud: "example-value"
 
         # Optional WIF provider discriminator. Recognized values are 'azure', 'anthropic',
-        # 'gcp', and 'openai'.
+        # 'databricks' (experimental), 'gcp', and 'openai'.
         # (optional)
         provider: "azure"
+
+        # Databricks workspace HTTPS origin, without credentials, path, query, or
+        # fragment.
+        # (optional)
+        databricks-host: "example-value"
+
+        # Optional Databricks service principal client ID; omit for account-wide
+        # federation policies.
+        # (optional)
+        databricks-client-id: "example-value"
 
         # Anthropic WIF federation rule ID (e.g., fdrl_...).
         # (optional)
@@ -23470,6 +23509,11 @@ safe-outputs:
 
         # (optional)
         capabilities:
+          # The Aider harness can bind AWF's routed main-agent model, endpoint, and effort
+          # on GitHub Copilot.
+          # (optional)
+          task-model-routing: true
+
           # (optional)
           tools-allowlist: true
 
@@ -24013,6 +24057,13 @@ safe-outputs:
     # (optional)
     environment: "example-value"
 
+    # Public npm packages whose lockfile updates the bundled detector should compare
+    # with registry metadata. Requires explicit network.allowed access to node or
+    # registry.npmjs.org.
+    # (optional)
+    npm-lockfile-packages: []
+      # Array of strings
+
     # Absolute host path to an additional CA certificate for the detection job's API
     # proxy upstream TLS verification. Defaults to sandbox.agent.ca-cert when unset or
     # empty and the detection engine matches the agent engine; set to false to disable
@@ -24487,6 +24538,12 @@ safe-outputs:
   # in smaller repositories. Defaults to false.
   # (optional)
   group-reports: true
+
+  # Set to false to disable issue reporting and issues: write in the conclusion job,
+  # overriding other reporting settings. Incompatible conclusion features must be
+  # disabled.
+  # (optional)
+  report-issues: true
 
   # (optional)
   # Accepted formats:

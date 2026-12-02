@@ -37,8 +37,11 @@ async function snapshot(names, allowed, request = fetch) {
       const entries = Object.entries(metadata.versions);
       if (entries.length > 4096) throw new Error("Registry version limit exceeded");
       for (const [v, info] of entries) {
-        if (v.length <= 64 && info?.version === v && typeof info.dist?.tarball === "string" && typeof info.dist?.integrity === "string") {
-          versions[v] = fingerprint(info.dist.tarball, info.dist.integrity);
+        if (v.length <= 64) {
+          versions[v] =
+            info?.version === v && typeof info.dist?.tarball === "string" && info.dist.tarball.length > 0 && typeof info.dist?.integrity === "string" && info.dist.integrity.length > 0
+              ? fingerprint(info.dist.tarball, info.dist.integrity)
+              : null;
         }
       }
       result[name] = versions;

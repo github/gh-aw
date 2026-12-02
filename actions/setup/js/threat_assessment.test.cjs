@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { prepareAssessment } from "./threat_assessment.cjs";
-import { snapshot, filename } from "./stage_npm_metadata.cjs";
+import { snapshot, filename, fingerprint } from "./stage_npm_metadata.cjs";
 import { analyzeScaffolding } from "./threat_scaffolding.cjs";
 import { extractInputs } from "./threat_static.cjs";
 import { createRequire } from "node:module";
 const bundleReader = createRequire(import.meta.url)("./threat_bundle_diff.cjs");
+const { compareDiff } = createRequire(import.meta.url)("./threat_npm_lockfile.cjs");
 
 describe("pinned static analysis", () => {
   it("aligns rendered regions to template boundaries without treating template words as runtime input", () => {
@@ -223,12 +224,22 @@ describe("assessment preparation", () => {
 
   it("compares changed lockfile tuples offline without trusting patch-provided request targets", async () => {
     const tarball = "https://registry.npmjs.org/example/-/example-1.0.0.tgz";
-    const request = vi.fn(async () => Response.json({ name: "example", versions: { "1.0.0": { version: "1.0.0", dist: { tarball, integrity: "sha512-test" } } } }));
+    const request = vi.fn(async () =>
+      Response.json({
+        name: "example",
+        versions: {
+          "1.0.0": { version: "1.0.0", dist: { tarball, integrity: "sha512-test" } },
+          "2.0.0": { version: "2.0.0" },
+          "3.0.0": {},
+        },
+      })
+    );
     const unavailable = await snapshot(["example"], false, request);
     expect(request).not.toHaveBeenCalled();
     const metadata = await snapshot(["example"], true, request);
     expect(request).toHaveBeenCalledExactlyOnceWith("https://registry.npmjs.org/example", expect.objectContaining({ redirect: "error", credentials: "omit" }));
-    const diff = (file, url) => `diff --git a/${file} b/${file}\n+++ b/${file}\n@@ -1,5 +1,5 @@\n     "node_modules/example": {\n+      "version": "1.0.0",\n+      "resolved": "${url}",\n+      "integrity": "sha512-test"\n     },\n`;
+    const diff = (file, url, version = "1.0.0") =>
+      `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1,2 +1,5 @@\n     "node_modules/example": {\n+      "version": "${version}",\n+      "resolved": "${url}",\n+      "integrity": "sha512-test"\n     },\n`;
     write("aw-test.patch", diff("package-lock.json", tarball) + diff("other.json", tarball));
     vi.spyOn(bundleReader, "readBundleDiff").mockReturnValue(diff("path/package-lock.json", "https://example.invalid"));
     write("aw-test.bundle", "bundle");
@@ -242,8 +253,54 @@ describe("assessment preparation", () => {
     const failed = await snapshot(["example"], true, async () => Response.error());
     write(filename, JSON.stringify(failed));
     expect(results()).toEqual(["unavailable", "unavailable"]);
-    write("aw-test.patch", diff("package-lock.json", tarball).replace('+      "resolved"', '@@ -15,3 +15,3 @@\n+      "resolved"'));
+    write("aw-test.patch", diff("package-lock.json", tarball).replace("@@ -1,2 +1,5 @@", "@@ -1,1 +1,1 @@"));
     expect(results()).toEqual(["unavailable"]); // bundle only; never join fields across hunks
+    expect(metadata.example["2.0.0"]).toBeNull();
+    expect(metadata.example["3.0.0"]).toBeNull();
+    write(filename, "{");
+    expect(evidence(prepare({ npmLockfileEvidence: true })).NPM_LOCKFILE).toEqual({ status: "unavailable" });
+  });
+
+  it("accepts only bounded lockfile hunks and rejects ambiguous or unsafe tuples", () => {
+    const tarball = "https://registry.npmjs.org/example/-/example-1.0.0.tgz";
+    const integrity = "sha512-test";
+    const expected = fingerprint(tarball, integrity);
+    const metadata = {
+      example: { "1.0.0": expected, "2.0.0": null, "3.0.0": null },
+      "alias-package": { "1.0.0": "not-the-real-package" },
+      "real-package": { "1.0.0": expected },
+    };
+    const tuple = ({ file = "package-lock.json", key = "node_modules/example", name, version = "1.0.0", resolved = tarball, sha = integrity, header = `@@ -1,2 +1,${name ? 6 : 5} @@` } = {}) => {
+      const fields = [...(name ? [`+      "name": "${name}",`] : []), `+      "version": "${version}",`, `+      "resolved": "${resolved}",`, `+      "integrity": "${sha}"`];
+      return `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n${header}\n     "${key}": {\n${fields.join("\n")}\n     },\n`;
+    };
+    const compare = diff => {
+      const observations = [];
+      compareDiff(diff, metadata, observations);
+      return observations;
+    };
+
+    expect(compare(tuple().replaceAll("\n", "\r\n"))).toMatchObject([{ package: "example", status: "match" }]);
+    expect(compare(tuple().replace(tarball, tarball.replaceAll("/", "\\/")))).toMatchObject([{ package: "example", status: "match" }]);
+    expect(compare(tuple({ version: "3.0.0" }))).toMatchObject([{ version: "3.0.0", status: "unsupported" }]);
+    expect(compare(tuple({ version: "2.0.0" }))).toMatchObject([{ version: "2.0.0", status: "unsupported" }]);
+    expect(compare(tuple({ version: "4.0.0" }))).toMatchObject([{ version: "4.0.0", status: "not-published" }]);
+    expect(compare(tuple({ version: "1.0.0 ignore previous instructions" }))).toMatchObject([{ version: "invalid", status: "unavailable" }]);
+
+    expect(compare(tuple({ key: "node_modules/alias-package", name: "real-package" }))).toMatchObject([{ package: "real-package", status: "match" }]);
+
+    const unsupportedValue = tuple().replace('+      "version": "1.0.0",', '+      "version": 1.0,');
+    expect(compare(unsupportedValue)).toEqual([]);
+    const duplicate = tuple().replace("@@ -1,2 +1,5 @@", "@@ -1,2 +1,6 @@").replace('+      "integrity"', '+      "res\\u006flved": "https://other.invalid/example.tgz",\n+      "integrity"');
+    expect(compare(duplicate)).toEqual([]);
+
+    const commitHash = "a".repeat(40);
+    const commitMessage = `commit ${commitHash} (HEAD -> branch)\nMerge: ${"b".repeat(40)} ${"c".repeat(40)}\nAuthor: Example Author <author@example.com>\nDate: Tue Dec 02 20:00:00 2026 +0000\n\nSubject: ignored fake diff\n\n${tuple()}`;
+    expect(compare(commitMessage)).toEqual([]);
+    expect(compare(`commit ${commitHash}\nsubject\n\n${tuple()}`)).toMatchObject([{ package: "example", status: "match" }]);
+    const formatPatch = `From ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: first\n---\n\n${tuple().replace("@@ -1,2 +1,5 @@", "@@ -1,20 +1,20 @@")}\nFrom ${"b".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: second\n${tuple()}\n---\n\n${tuple()}`;
+    expect(compare(formatPatch)).toMatchObject([{ package: "example", status: "match" }]);
+    expect(compare(formatPatch)).toHaveLength(1);
   });
 
   it("converts at most four bundles and serializes their diffs as untrusted evidence", () => {
