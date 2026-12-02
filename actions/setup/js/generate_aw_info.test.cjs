@@ -263,6 +263,44 @@ describe("generate_aw_info.cjs", () => {
     expect(info.workflow_call_id).not.toBe(info.context.workflow_call_id);
   });
 
+  it("uses reusable workflow inputs for caller metadata while retaining trigger identifiers", async () => {
+    const caller = { event_type: "workflow_dispatch", repo: "caller/repo", run_id: "777", workflow_id: "caller.yml", actor: "caller-actor" };
+    process.env.GH_AW_INFO_WORKFLOW_INPUTS = JSON.stringify({
+      aw_context: JSON.stringify(caller),
+      z: "last",
+      a: "first",
+    });
+    const payload = {
+      action: "opened",
+      issue: { number: 88, html_url: "https://github.com/caller/repo/issues/88" },
+      inputs: { aw_context: JSON.stringify({ event_type: "old-dispatch", repo: "wrong/repo", run_id: "1", workflow_id: "old.yml" }), stale: "value" },
+    };
+
+    await main(mockCore, { ...mockContext, eventName: "workflow_call", payload }, mockGithub);
+
+    const event = JSON.parse(fs.readFileSync(awInfoPath, "utf8")).github_event;
+    expect(event.issue).toEqual({ number: 88, url: "https://github.com/caller/repo/issues/88" });
+    expect(event.dispatch).toEqual({ inputs: ["a", "z"], awContext: true });
+    expect(event.callerMetadata).toEqual({
+      eventType: "workflow_dispatch",
+      repo: "caller/repo",
+      runId: "777",
+      workflowId: "caller.yml",
+      actor: "caller-actor",
+    });
+  });
+
+  it("does not fall back to caller payload aw_context when reusable inputs are invalid", async () => {
+    process.env.GH_AW_INFO_WORKFLOW_INPUTS = JSON.stringify({ aw_context: "not-json" });
+    const payload = {
+      inputs: { aw_context: JSON.stringify({ event_type: "old", repo: "wrong/repo", run_id: "1", workflow_id: "old.yml" }) },
+    };
+
+    await main(mockCore, { ...mockContext, eventName: "workflow_call", payload }, mockGithub);
+
+    expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8")).github_event).not.toHaveProperty("callerMetadata");
+  });
+
   it.each(["a".repeat(40), "b".repeat(64)])("records the executing workflow SHA %s", async workflowSha => {
     process.env.GH_AW_INFO_WORKFLOW_SHA = workflowSha;
     await main(mockCore, mockContext);

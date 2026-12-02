@@ -39,6 +39,19 @@ function isIssueStatusContext(value) {
   });
 }
 
+function readWorkflowInputs(core) {
+  const raw = process.env.GH_AW_INFO_WORKFLOW_INPUTS;
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+  } catch {
+    // The input map is only used as untrusted invocation metadata.
+  }
+  core.warning("GH_AW_INFO_WORKFLOW_INPUTS must be a JSON object; ignoring workflow inputs");
+  return {};
+}
+
 /**
  * Generate aw_info.json with workflow run metadata.
  * Reads compile-time values from environment variables (GH_AW_INFO_*) and
@@ -277,9 +290,11 @@ async function main(core, ctx, githubClient) {
   // Include aw_context when the workflow was triggered by a caller that relayed
   // orchestration context via workflow inputs or repository_dispatch client payload.
   // Validates JSON format and structure before populating the context key in aw_info.json.
-  const queueRuntime = process.env.GH_AW_WORK_QUEUE_ENABLED === "true" ? resolveWorkQueueRuntime(ctx.payload) : null;
-  const webhookContext = normalizeWebhookContext(readInboundAwContext(ctx.payload));
-  const awContextRaw = ctx.payload?.inputs?.aw_context ?? ctx.payload?.client_payload?.aw_context;
+  const workflowInputs = ctx.eventName === "workflow_call" ? readWorkflowInputs(core) : {};
+  const inputPayload = ctx.eventName === "workflow_call" ? { inputs: workflowInputs } : ctx.payload;
+  const queueRuntime = process.env.GH_AW_WORK_QUEUE_ENABLED === "true" ? resolveWorkQueueRuntime(inputPayload) : null;
+  const webhookContext = normalizeWebhookContext(readInboundAwContext(inputPayload));
+  const awContextRaw = inputPayload?.inputs?.aw_context ?? inputPayload?.client_payload?.aw_context;
   let expressionAwContext = "{}";
   if (awContextRaw != null) {
     try {
@@ -299,7 +314,7 @@ async function main(core, ctx, githubClient) {
             parsed = normalizeWorkQueueContext(parsed);
             if (queueRuntime.assignment && !Object.hasOwn(parsed, "work_queue_assignment")) parsed = { ...parsed, work_queue_assignment: queueRuntime.assignment };
           } else if (parsed !== null) {
-            parsed = normalizeLegacyWorkQueueContext(parsed, ctx.payload?.inputs?.work_queue_claim ?? ctx.payload?.client_payload?.work_queue_claim);
+            parsed = normalizeLegacyWorkQueueContext(parsed, inputPayload?.inputs?.work_queue_claim ?? inputPayload?.client_payload?.work_queue_claim);
           }
         } catch (error) {
           core.warning(`${getErrorMessage(error)}. Ignoring aw_context.`);
@@ -332,7 +347,7 @@ async function main(core, ctx, githubClient) {
   core.setOutput("aw_context", expressionAwContext);
 
   // Shape-validated aw_context contributes caller-supplied metadata and webhook context.
-  const githubEvent = projectGithubEvent(ctx.eventName, ctx.payload, awInfo.context);
+  const githubEvent = projectGithubEvent(ctx.eventName, ctx.payload, awInfo.context, workflowInputs);
   if (githubEvent) {
     awInfo.github_event = githubEvent;
   }
