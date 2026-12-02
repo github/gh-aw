@@ -105,6 +105,20 @@ describe("redact_secrets.cjs", () => {
     expect(redactDiagnosticSecrets(["Authorization: ", "Bearer ", "x"].join(""), [], { screening: true }).redactionCount).toBe(0);
   });
 
+  it("redacts Unicode-escaped known values in diagnostic JSON", () => {
+    const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+    const secret = "opaque-value-42";
+    const input = JSON.stringify({ message: secret }).replace("opaque", "\\u006fpaque");
+    const result = redactDiagnosticSecrets(input, [secret]);
+    expect(JSON.parse(result.content)).toEqual({ message: "[REDACTED]" });
+    expect(result.redactionCount).toBe(1);
+    const token = `ghs_${"a".repeat(36)}`;
+    const encodedToken = JSON.stringify({ token }).replace("ghs_", "g\\u0068s_");
+    expect(JSON.parse(redactDiagnosticSecrets(encodedToken).content)).toEqual({ token: "[REDACTED]" });
+    const command = `before\r::add-mask::${secret}\rafter ${secret}`;
+    expect(redactDiagnosticSecrets(command, [secret]).content).toBe("before\rafter [REDACTED]");
+  });
+
   it("removes add-mask commands cleanly from CRLF and CR-delimited diagnostic text", () => {
     const { redactArtifactContent } = require("./redact_secrets.cjs");
     for (const newline of ["\r\n", "\r"]) {

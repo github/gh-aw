@@ -276,13 +276,21 @@ function diagnosticCredentialMatches(content, marker, maskedValues, maskMarker, 
  */
 function redactDiagnosticSecrets(content, maskedValues = [], options = {}) {
   const values = options.screening ? maskedValues.filter(value => value && value.length >= 6) : [...maskedValues, ...collectAddMaskedValues(content)];
-  return redactArtifactContent(content, [], values, {
+  const redacted = redactArtifactContent(content, [], values, {
     decodedText: !options.screening,
     diagnosticPatterns: true,
     screening: options.screening,
     replacement: options.replacement ?? "[REDACTED]",
     includeBuiltIn: options.includeBuiltIn,
   });
+  if (options.screening || !content.includes("\\")) return redacted;
+  // Keep decoded-text command handling, then match credentials hidden by JSON escapes.
+  const escaped = redactArtifactContent(redacted.content, [], values, {
+    diagnosticPatterns: true,
+    replacement: options.replacement ?? "[REDACTED]",
+    includeBuiltIn: options.includeBuiltIn,
+  });
+  return { content: escaped.content, redactionCount: redacted.redactionCount + escaped.redactionCount };
 }
 
 /**
