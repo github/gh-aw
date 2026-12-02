@@ -177,7 +177,7 @@ proxy. Workflows using either engine must opt into its vendor set in
 `network.allowed`. This also allows the harness to download the pinned,
 checksum-verified CLI archive inside the agent sandbox.
 
-Inline Copilot detection no longer automatically allows `registry.npmjs.org`, including through the `threat-detection` alias. To keep npm lockfile metadata validation, set `features.gh-aw-detection: false`, add `node` or `registry.npmjs.org` to `network.allowed`, and recompile the workflow. Inline detection inherits only the registry host from `node`, and runtime configuration alone does not opt it in. The grant is direct host access, not read-only, and explicit `network.blocked` rules still take precedence. Without it, registry verification is unavailable; the bundled detector does not provide this metadata verification.
+Inline Copilot detection no longer automatically allows `registry.npmjs.org`, including through the `threat-detection` alias. With `features.gh-aw-detection: false`, adding `node` or `registry.npmjs.org` to `network.allowed` grants the inline detector direct host access, not read-only access. The default JavaScript detector instead supports [opt-in npm lockfile verification](/gh-aw/reference/threat-detection/#npm-lockfile-verification) without granting the model registry access. Explicit `network.blocked` rules take precedence.
 
 Gemini's default upstream remains available to the AWF API proxy without granting the agent direct access to `generativelanguage.googleapis.com`. Add `gemini-vendor` or that hostname to `network.allowed` for direct access. An explicitly configured `GEMINI_API_BASE_URL` retains custom-target egress; it does not automatically allow the default hostname.
 

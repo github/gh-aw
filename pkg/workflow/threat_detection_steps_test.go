@@ -14,6 +14,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNpmLockfileEvidence(t *testing.T) {
+	c := NewCompiler()
+	for _, tt := range []struct {
+		name                    string
+		packages                []any
+		network                 *NetworkPermissions
+		bundled, step, requests bool
+	}{
+		{"default", nil, &NetworkPermissions{Allowed: []string{"node"}}, true, false, false},
+		{"inline", []any{"semver"}, &NetworkPermissions{Allowed: []string{"node"}}, false, false, false},
+		{"opt-in", []any{"semver"}, &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, true, true, true},
+		{"no grant", []any{"semver"}, nil, true, true, false},
+		{"blocked ecosystem", []any{"semver"}, &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}, Blocked: []string{"node"}}, true, true, false},
+		{"blocked suffix", []any{"semver"}, &NetworkPermissions{Allowed: []string{"node"}, Blocked: []string{"*.npmjs.org"}}, true, true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := c.parseThreatDetectionObjectConfig(map[string]any{"npm-lockfile-packages": tt.packages})
+			data := &WorkflowData{AI: "copilot", NetworkPermissions: tt.network, Features: map[string]any{"gh-aw-detection": tt.bundled}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: config}}
+			job := strings.Join(c.buildDetectionJobSteps(data), "")
+			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
+			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
+			assert.Equal(t, tt.requests, strings.Contains(job, "NPM_METADATA_ALLOWED: 'true'"))
+			if tt.step {
+				assert.Contains(t, job, "NPM_LOCKFILE_PACKAGES: \"semver\"")
+			}
+		})
+	}
+}
+
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		for _, engine := range []string{"copilot", "claude", "codex"} {

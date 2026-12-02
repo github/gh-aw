@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { prepareAssessment } from "./threat_assessment.cjs";
+import { snapshot, filename } from "./stage_npm_metadata.cjs";
 import { analyzeScaffolding } from "./threat_scaffolding.cjs";
 import { extractInputs } from "./threat_static.cjs";
 import { createRequire } from "node:module";
@@ -218,6 +219,31 @@ describe("assessment preparation", () => {
     for (const field of ["prompt_import_tree", "agent_output"]) expect(result.warnings).toContainEqual(expect.objectContaining({ field, message: expect.stringContaining("preparation limit") }));
     expect(evidence(result).AGENT_OUTPUT_FILE).toContain("NOT analyzed");
     expect(result.eligibility.secret_leak).toBe(true);
+  });
+
+  it("compares changed lockfile tuples offline without trusting patch-provided request targets", async () => {
+    const tarball = "https://registry.npmjs.org/example/-/example-1.0.0.tgz";
+    const request = vi.fn(async () => Response.json({ name: "example", versions: { "1.0.0": { version: "1.0.0", dist: { tarball, integrity: "sha512-test" } } } }));
+    const unavailable = await snapshot(["example"], false, request);
+    expect(request).not.toHaveBeenCalled();
+    const metadata = await snapshot(["example"], true, request);
+    expect(request).toHaveBeenCalledExactlyOnceWith("https://registry.npmjs.org/example", expect.objectContaining({ redirect: "error", credentials: "omit" }));
+    const diff = (file, url) => `diff --git a/${file} b/${file}\n+++ b/${file}\n@@ -1,5 +1,5 @@\n     "node_modules/example": {\n+      "version": "1.0.0",\n+      "resolved": "${url}",\n+      "integrity": "sha512-test"\n     },\n`;
+    write("aw-test.patch", diff("package-lock.json", tarball) + diff("other.json", tarball));
+    vi.spyOn(bundleReader, "readBundleDiff").mockReturnValue(diff("path/package-lock.json", "https://example.invalid"));
+    write("aw-test.bundle", "bundle");
+    write(filename, JSON.stringify(metadata));
+    expect(evidence(prepare())).not.toHaveProperty("NPM_LOCKFILE");
+    const results = () => evidence(prepare({ npmLockfileEvidence: true })).NPM_LOCKFILE.observations.map(row => row.status);
+    expect(results()).toEqual(["match", "mismatch"]);
+    write(filename, JSON.stringify(unavailable));
+    expect(results()).toEqual(["unavailable", "unavailable"]);
+    expect(request).toHaveBeenCalledTimes(1);
+    const failed = await snapshot(["example"], true, async () => Response.error());
+    write(filename, JSON.stringify(failed));
+    expect(results()).toEqual(["unavailable", "unavailable"]);
+    write("aw-test.patch", diff("package-lock.json", tarball).replace('+      "resolved"', '@@ -15,3 +15,3 @@\n+      "resolved"'));
+    expect(results()).toEqual(["unavailable"]); // bundle only; never join fields across hunks
   });
 
   it("converts at most four bundles and serializes their diffs as untrusted evidence", () => {

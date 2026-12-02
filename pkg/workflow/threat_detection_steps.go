@@ -4,6 +4,7 @@ package workflow
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,6 +60,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 
 	// Step 4: Prepare files - copies agent output files to expected paths
 	steps = append(steps, c.buildPrepareDetectionFilesStep(data)...)
+	if usingExternalDetector && !data.SafeOutputs.ThreatDetection.EngineDisabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
+		steps = append(steps, buildNpmLockfileMetadataStep(data))
+	}
 
 	// Step 5: Custom pre-steps if configured (run before engine execution)
 	if len(data.SafeOutputs.ThreatDetection.Steps) > 0 {
@@ -129,6 +133,29 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 }
 
 const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run_detection == 'false'"
+
+func buildNpmLockfileMetadataStep(data *WorkflowData) string {
+	const registry = "registry.npmjs.org"
+	network := data.NetworkPermissions
+	allowed := network != nil && (slices.Contains(network.Allowed, registry) || slices.Contains(network.Allowed, "node"))
+	if firewall := getFirewallConfig(data); firewall != nil && (firewall.SSLBump || len(firewall.AllowURLs) > 0 || len(firewall.Args) > 0) {
+		allowed = false
+	}
+	for _, rule := range GetBlockedDomains(network) {
+		suffix := strings.TrimPrefix(strings.ToLower(rule), "*.")
+		// Treat unfamiliar rules as a denial rather than bypassing runner policy.
+		if strings.ContainsAny(suffix, "*:/?$[]") || registry == suffix || strings.HasSuffix(registry, "."+suffix) {
+			allowed = false
+		}
+	}
+	return "      - name: Stage public npm metadata for lockfile verification\n" +
+		"        if: " + detectionPreparedCondition + " && needs.agent.outputs.has_patch == 'true'\n" +
+		"        env:\n" +
+		"          NPM_LOCKFILE_PACKAGES: " + strconv.Quote(strings.Join(data.SafeOutputs.ThreatDetection.NpmLockfilePackages, " ")) + "\n" +
+		"          NPM_METADATA_ALLOWED: '" + strconv.FormatBool(allowed) + "'\n" +
+		"        run: '\"${GH_AW_NODE:-node}\" \"${RUNNER_TEMP}/gh-aw/actions/stage_npm_metadata.cjs\"'\n"
+}
+
 const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.redact_detection_logs.outcome == 'success'"
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
