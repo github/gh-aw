@@ -194,7 +194,7 @@ describe("harness_retry_guard.cjs", () => {
     expect(detail).not.toContain(token);
     expect(detail).not.toContain("arbitrary-credential");
     expect(detail).not.toContain("private-secret-value");
-    expect(detail).toContain("***");
+    expect(detail).toContain("[REDACTED]");
   });
 
   it("redacts an installation token overlapping a registered mask before bounding the detail", () => {

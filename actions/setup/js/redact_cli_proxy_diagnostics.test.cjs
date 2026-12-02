@@ -66,7 +66,7 @@ describe("CLI proxy console diagnostic sanitizer", () => {
     const output = redactCliProxyDiagnostics(`::add-mask::${token}\nRejected ${token}`, {});
     expect(output.split("\n")[0]).toBe("");
     expect(output).not.toContain(token);
-    expect(output).toContain("Rejected ***");
+    expect(output).toContain("Rejected [REDACTED]");
   });
 
   it.each([

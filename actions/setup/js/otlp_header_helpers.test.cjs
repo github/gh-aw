@@ -68,11 +68,12 @@ describe("otlp_header_helpers.cjs", () => {
 
     const values = getOTLPSecretValues();
     const content = JSON.stringify({ values: placeholders });
-    const expected = JSON.stringify({ values: placeholders.map(() => "***") });
+    const expectedArtifact = JSON.stringify({ values: placeholders.map(() => "***") });
+    const expectedSummary = JSON.stringify({ values: placeholders.map(() => "[REDACTED]") });
 
     expect(values.sort()).toEqual([...placeholders].sort());
-    expect(redactArtifactContent(content, [], values).content).toBe(expected);
-    expect(redactStepSummaryContent(content)).toBe(expected);
+    expect(redactArtifactContent(content, [], values).content).toBe(expectedArtifact);
+    expect(redactStepSummaryContent(content)).toBe(expectedSummary);
   });
 
   it("keeps eval verification rejecting unredacted OTLP credentials", () => {

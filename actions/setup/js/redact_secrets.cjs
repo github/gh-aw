@@ -209,7 +209,9 @@ const BUILT_IN_PATTERNS = [
 const DIAGNOSTIC_TOKEN_PATTERNS = [/ghs_[A-Za-z0-9._-]+/gi, /\b(?:gh[pour]_|github_pat_)[A-Za-z0-9._-]+\b/gi, /\bsk-(?:proj-|ant-api03-)?[A-Za-z0-9_-]{20,}\b/gi];
 const DIAGNOSTIC_CONTEXT_PATTERNS = [/(https?:\/\/)([^/\s@?#"'{}\[\],]+)@/gi, /(authorization:\s*(?:bearer|basic)\s+)([^\s,;"'{}\[\]]+)/gi, /(\bBearer\s+)([^\s,;"'{}\[\]]+)/gi];
 
-const REDACTION_MARKERS = new Set(["***", "***REDACTED***", "[REDACTED]"]);
+const ENV_SECRET_NAME_PATTERN = /(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|PWD)/i;
+const ADD_MASK_COMMAND_MARKER = "::add-mask::";
+const REDACTION_MARKERS = new Set(["[REDACTED]", "***", "***REDACTED***"]);
 
 /**
  * @param {string} value
@@ -225,7 +227,7 @@ function isRedactionMarker(value) {
  * @returns {string[]}
  */
 function collectEnvironmentSecretValues(env = process.env) {
-  return Object.entries(env).flatMap(([name, value]) => (name !== "GH_AW_SECRET_NAMES" && /(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL)/i.test(name) && value && value.length >= 6 ? [value] : []));
+  return Object.entries(env).flatMap(([name, value]) => (name !== "GH_AW_SECRET_NAMES" && ENV_SECRET_NAME_PATTERN.test(name) && value && value.length >= 6 ? [value] : []));
 }
 
 /**
@@ -278,7 +280,7 @@ function redactDiagnosticSecrets(content, maskedValues = [], options = {}) {
     decodedText: !options.screening,
     diagnosticPatterns: true,
     screening: options.screening,
-    replacement: options.replacement,
+    replacement: options.replacement ?? "[REDACTED]",
     includeBuiltIn: options.includeBuiltIn,
   });
 }
@@ -474,26 +476,18 @@ function redactArtifactContent(content, secretValues, maskedValues, options = {}
     }
   }
   const values = [...new Set([...configured, ...builtInValues.keys(), ...masks])].sort((a, b) => b.length - a.length);
-  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "***REDACTED***", maskSet, options.replacement ?? "***", options.screening) : [])];
+  const patternMatches = [...(options.patternMatches || []), ...(options.diagnosticPatterns ? diagnosticCredentialMatches(content, options.replacement ?? "[REDACTED]", maskSet, options.replacement ?? "[REDACTED]", options.screening) : [])];
   let screeningRedactionCount;
   if (options.screening) {
-    const withoutCommands = content
-      .split("\n")
-      .filter(line => !isAddMaskCommandLine(line))
-      .join("\n");
-    const screeningMatches = diagnosticCredentialMatches(withoutCommands, options.replacement ?? "***REDACTED***", maskSet, options.replacement ?? "***", true);
+    const withoutCommands = content.replaceAll(ADD_MASK_COMMAND_MARKER, " ".repeat(ADD_MASK_COMMAND_MARKER.length));
+    const screeningMatches = diagnosticCredentialMatches(withoutCommands, options.replacement ?? "[REDACTED]", maskSet, options.replacement ?? "[REDACTED]", true);
     const screeningValues = [...new Set([...configured, ...builtInValues.keys(), ...masks])];
     const screened = redactArtifactMaskedValues(withoutCommands, screeningValues, undefined, () => "", {
       textMode: true,
       patternMatches: screeningMatches,
     });
-    const credentialInCommand = patternMatches.some(match => {
-      const start = content.lastIndexOf("\n", match.start - 1) + 1;
-      const end = content.indexOf("\n", match.start);
-      return isAddMaskCommandLine(content.slice(start, end < 0 ? undefined : end));
-    });
-    const knownCredentialValue = screeningValues.some(value => content.includes(value));
-    screeningRedactionCount = Number(screened !== withoutCommands || credentialInCommand || knownCredentialValue);
+    const knownCredentialValue = screeningValues.some(value => content.includes(value) || content.includes(JSON.stringify(value).slice(1, -1)));
+    screeningRedactionCount = Number(screened !== withoutCommands || knownCredentialValue);
   }
   let redactionCount = 0;
   const replacement = value => {
@@ -529,15 +523,17 @@ function redactDecodedCredentialText(content, values, replacement, patternMatche
   const commands = [];
   let offset = 0;
   if (!literalText) {
-    for (const line of content.split("\n")) {
+    while (offset < content.length) {
+      let lineEnd = offset;
+      while (lineEnd < content.length && content[lineEnd] !== "\r" && content[lineEnd] !== "\n") lineEnd++;
+      let end = lineEnd;
+      if (content[end] === "\r" && content[end + 1] === "\n") end += 2;
+      else if (end < content.length) end++;
+      const line = content.slice(offset, lineEnd);
       if (isAddMaskCommandLine(line)) {
-        let start = offset;
-        let end = offset + line.length;
-        if (content[end] === "\n") end++;
-        else if (start > 0 && content[start - 1] === "\n") start--;
-        commands.push({ start, end });
+        commands.push({ start: offset, end });
       }
-      offset += line.length + 1;
+      offset = end;
     }
   }
   const valueMatches = maskedValueMatches(content, values, undefined, true);
@@ -655,7 +651,7 @@ function redactStepSummaryContent(content, secretValues = [], maskedValues = [])
     return content;
   }
   try {
-    return redactArtifactContent(content, secretValues, [...maskedValues, ...collectAddMaskedValues(content), ...getOTLPSecretValues()]).content;
+    return redactArtifactContent(content, secretValues, [...maskedValues, ...collectAddMaskedValues(content), ...getOTLPSecretValues()], { replacement: "[REDACTED]" }).content;
   } catch {
     core.warning("Failed to redact step summary content; content withheld");
     return "[Content withheld because secret redaction failed]";

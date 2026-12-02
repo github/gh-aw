@@ -43,12 +43,12 @@ describe("diagnostic sanitization", () => {
   it.each(["maskedValues", "secrets"])("redacts the whole %s value before a built-in pattern can consume its prefix", key => {
     const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
     const options = { secrets: [], [key]: [secret] };
-    expect(redactDiagnosticText(`Error: ${secret}`, options)).toBe("Error: ***");
+    expect(redactDiagnosticText(`Error: ${secret}`, options)).toBe("Error: [REDACTED]");
     expect(redactAndBoundDiagnostics(`Error: ${secret}`, options)).not.toContain("b".repeat(16));
   });
 
   it("prefers longer registered secrets over overlapping prefixes", () => {
-    expect(redactDiagnosticText("Error: prefix-suffix", { secrets: ["prefix"], maskedValues: ["prefix-suffix"] })).toBe("Error: ***");
+    expect(redactDiagnosticText("Error: prefix-suffix", { secrets: ["prefix"], maskedValues: ["prefix-suffix"] })).toBe("Error: [REDACTED]");
   });
 
   it("coalesces an installation token with an overlapping registered mask", () => {
@@ -81,7 +81,7 @@ describe("diagnostic sanitization", () => {
   it("redacts secrets exposed by entity normalization", () => {
     const result = redactAndBoundDiagnostics("Error: private&#45;value", { secrets: ["private-value"] });
     expect(result).not.toContain("private");
-    expect(result).toContain("***");
+    expect(result).toContain("[REDACTED]");
   });
 
   it("bounds oversized diagnostics and preserves truncation notice", () => {

@@ -51,7 +51,7 @@ describe("redact_secrets.cjs", () => {
     const { redactStepSummaryContent } = require("./redact_secrets.cjs");
     const segment = "overlapping-segment";
     const token = `ghs_123456_header.${segment}.${"suffix_".repeat(50)}`;
-    expect(redactStepSummaryContent(`Rejected ${token}`, [], [segment])).toBe("Rejected ***REDACTED***");
+    expect(redactStepSummaryContent(`Rejected ${token}`, [], [segment])).toBe("Rejected [REDACTED]");
   });
 
   it("uses mask registrations in step-summary content before removing commands", () => {
@@ -78,6 +78,113 @@ describe("redact_secrets.cjs", () => {
     const mask = "leading\n::add-mask::";
     const result = redactArtifactContent("leading\n::add-mask::runtime-secret", [], [mask], { decodedText: true }).content;
     expect(result).not.toContain("runtime-secret");
+  });
+
+  it("uses a Markdown-safe marker for redacted credentials", () => {
+    const { redactStepSummaryContent } = require("./redact_secrets.cjs");
+    const result = redactStepSummaryContent("credential: runtime-secret", [], ["runtime-secret"]);
+    expect(result).toBe("credential: [REDACTED]");
+    expect(redactStepSummaryContent(result, [], ["runtime-secret"])).toBe(result);
+  });
+
+  it("collects PWD as an environment secret without treating short values as credentials", () => {
+    const { collectEnvironmentSecretValues } = require("./redact_secrets.cjs");
+    expect(collectEnvironmentSecretValues({ PWD: "/workspace/private-project", GH_AW_SECRET_NAMES: "PWD", SECRET_SHORT: "short" })).toEqual(["/workspace/private-project"]);
+  });
+
+  it("screens command-like text without dropping the rest of the line", () => {
+    const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+    const safeText = JSON.stringify("Use ::add-mask:: to hide a value");
+    expect(redactDiagnosticSecrets(safeText, [], { screening: true }).redactionCount).toBe(0);
+
+    const secretText = JSON.stringify(`prefix ::add-mask::runtime-secret suffix`);
+    expect(redactDiagnosticSecrets(secretText, ["runtime-secret"], { screening: true }).redactionCount).toBe(1);
+
+    const escapedSecret = 'runtime-"quoted"\\secret';
+    expect(redactDiagnosticSecrets(JSON.stringify(escapedSecret), [escapedSecret], { screening: true }).redactionCount).toBe(1);
+    expect(redactDiagnosticSecrets(["Authorization: ", "Bearer ", "x"].join(""), [], { screening: true }).redactionCount).toBe(0);
+  });
+
+  it("removes add-mask commands cleanly from CRLF and CR-delimited diagnostic text", () => {
+    const { redactArtifactContent } = require("./redact_secrets.cjs");
+    for (const newline of ["\r\n", "\r"]) {
+      const input = `before${newline}::add-mask::runtime-secret${newline}after`;
+      const result = redactArtifactContent(input, [], ["runtime-secret"], { decodedText: true }).content;
+      expect(result).toBe(`before${newline}after`);
+      expect(result).not.toContain("runtime-secret");
+    }
+  });
+
+  it.each([
+    {
+      name: "GitHub installation token",
+      input: `ghs_${"a".repeat(36)}`,
+      expected: "[REDACTED]",
+    },
+    {
+      name: "GitHub personal access token",
+      input: `ghp_${"b".repeat(36)}`,
+      expected: "[REDACTED]",
+    },
+    {
+      name: "GitHub fine-grained token",
+      input: `github_pat_${"c".repeat(82)}`,
+      expected: "[REDACTED]",
+    },
+    {
+      name: "OpenAI project token",
+      input: `sk-proj-${"d".repeat(24)}`,
+      expected: "[REDACTED]",
+    },
+    {
+      name: "URL userinfo",
+      input: ["https://", "alice:private", "@example.com/repo"].join(""),
+      expected: "https://[REDACTED]@example.com/repo",
+    },
+    {
+      name: "Basic authorization",
+      input: "Authorization: Basic encoded-value",
+      expected: "Authorization: Basic [REDACTED]",
+    },
+  ])("parses and redacts $name credentials", ({ input, expected }) => {
+    const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+    expect(redactDiagnosticSecrets(input).content).toBe(expected);
+  });
+
+  describe("seeded redaction parser fuzz tests", () => {
+    const seeds = [1, 42, 2026, 0xdeadbeef, 0xffffffff];
+    const alphabet = ["a", "z", "0", '"', "\\", "/", "\b", "\f", "\n", "\r", "\t", "\u2028", "🙂"];
+
+    function randomFor(seed) {
+      let state = seed;
+      return max => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return Math.floor((state / 0x100000000) * max);
+      };
+    }
+
+    function randomText(random, length) {
+      return Array.from({ length }, () => alphabet[random(alphabet.length)]).join("");
+    }
+
+    it.each(seeds)("redacts escaped and overlapping credentials across generated JSON records (seed %i)", seed => {
+      const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+      const random = randomFor(seed);
+      for (let iteration = 0; iteration < 150; iteration++) {
+        const base = `fuzz-${seed}-${iteration}-${randomText(random, 8)}`;
+        const secret = `prefix-${base}-suffix`;
+        const before = randomText(random, random(12));
+        const after = randomText(random, random(12));
+        const input = JSON.stringify({ nested: [{ value: before + secret + after + secret }] });
+        const expected = { nested: [{ value: before + "[REDACTED]" + after + "[REDACTED]" }] };
+        const masks = [secret, secret.slice(7), secret.slice(0, 12)];
+        const redacted = redactDiagnosticSecrets(input, masks).content;
+        const context = `seed ${seed}, iteration ${iteration}`;
+
+        expect(JSON.parse(redacted), context).toEqual(expected);
+        expect(redactDiagnosticSecrets(redacted, masks).content, context).toBe(redacted);
+      }
+    });
   });
 
   it("does not redact across JSON field boundaries and leaves redaction markers unchanged", () => {
@@ -383,10 +490,10 @@ describe("redact_secrets.cjs", () => {
 
     await main();
 
-    const assertRedacted = text => {
+    const assertRedacted = (text, marker = "***") => {
       const parsed = JSON.parse(text);
       expect(parsed.safe).toBe("123456");
-      expect(parsed.nested).toEqual({ ids: ["***", { token: "***" }, 42] });
+      expect(parsed.nested).toEqual({ ids: [marker, { token: marker }, 42] });
       for (const password of passwords) expect(parsed.toolOutput).not.toContain(password);
       for (const credential of encoded) expect(text).not.toContain(credential);
       for (const header of headers) expect(text).not.toContain(header);
@@ -403,8 +510,8 @@ describe("redact_secrets.cjs", () => {
     await redactFilesInDir(dir);
     assertRedacted(fs.readFileSync(file, "utf8"));
     expect(JSON.parse(fs.readFileSync(scalarFile, "utf8"))).toBe("***");
-    assertRedacted(redactStepSummaryContent(payload));
-    expect(JSON.parse(redactStepSummaryContent("12345678\n"))).toBe("***");
+    assertRedacted(redactStepSummaryContent(payload), "[REDACTED]");
+    expect(JSON.parse(redactStepSummaryContent("12345678\n"))).toBe("[REDACTED]");
     expect(mockCore.info).not.toHaveBeenCalled();
   });
   it("redacts decoded Grafana Cloud tokens even without an exact-value secret", () => {
