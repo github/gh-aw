@@ -8,12 +8,12 @@ sidebar:
 
 # SSDF Mapping Specification
 
-**Version**: 1.1.0  
-**Status**: Working Draft  
-**Publication Date**: 2026-12-01  
-**Editor**: GitHub Agentic Workflows Team  
-**This Version**: [ssdf-mapping-specification](/gh-aw/specs/ssdf-mapping-specification/)  
-**Latest Published Version**: This document  
+**Version**: 1.2.0\
+**Status**: Working Draft\
+**Publication Date**: 2026-12-02\
+**Editor**: GitHub Agentic Workflows Team\
+**This Version**: [ssdf-mapping-specification](/gh-aw/specs/ssdf-mapping-specification/)\
+**Latest Published Version**: This document\
 **Overview**: [Secure Software Development Framework (SSDF)](/gh-aw/reference/ssdf/)
 
 ---
@@ -189,7 +189,7 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 |---|---|---|---|---|
 | PO.3.1 | Specify tools and tool types required | Supported | Engine selection (`engine:`), explicit [`tools`](/gh-aw/reference/tools/), [MCP servers via MCP Gateway](/gh-aw/reference/mcp-gateway/), pinned [AWF version](/gh-aw/reference/sandbox/) | Approve the list of permitted engines, models, and MCP servers. |
 | PO.3.2 | Securely deploy, operate, and maintain tools | Enforced | Actions pinned to commit SHAs with committed [`actions-lock.json`](/gh-aw/reference/compilation-process/); embedded compiler version checked against `.github/aw/compat.json` (`blockedVersions`, `minimumVersion`) per [Version Enforcement](/gh-aw/reference/releases/); `sandbox.agent.checksums-sha256` release integrity; [`gh aw upgrade`](/gh-aw/reference/releases/) | Keep the CLI and lock files current. |
-| PO.3.3 | Configure tools to generate evidence artifacts | Evidence | Run artifacts (agent output, firewall audit logs, unified session) per [Artifacts](/gh-aw/reference/artifacts/); [OpenTelemetry export](/gh-aw/reference/open-telemetry/); [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/) | Configure retention and evidence storage. |
+| PO.3.3 | Configure tools to generate evidence artifacts | Evidence | Run artifacts (agent output, firewall audit logs, unified session) per [Artifacts](/gh-aw/reference/artifacts/); [CycloneDX workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`) and [audit operational BOMs](/gh-aw/reference/audit/#cyclonedx-operational-inventories) (`gh aw audit`); [OpenTelemetry export](/gh-aw/reference/open-telemetry/); [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/) | Configure retention and evidence storage. |
 
 ### 5.4 PO.4 — Define and Use Criteria for Software Security Checks
 
@@ -212,9 +212,9 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 | Task | Summary | Class | gh-aw features | Residual responsibility |
 |---|---|---|---|---|
 | PS.1.1 | Store all code with least privilege and tamper protection | Enforced | Agent jobs receive minimal [`permissions`](/gh-aw/reference/permissions/); agent writes are mediated by [safe outputs](/gh-aw/reference/safe-outputs/); default [protected files](/gh-aw/reference/threat-detection/) guard manifests, CI configuration, and agent instruction files; [safe update](/gh-aw/specs/safe-update-specification/) review of new secrets, actions, and redirects; [frontmatter hash](/gh-aw/specs/frontmatter-hash-specification/) binding lock files to sources | Configure branch protection, rulesets, and CODEOWNERS. |
-| PS.2.1 | Make release integrity verification information available | Supported | SHA-pinned actions and the `github/gh-aw-actions` repository ([compilation process](/gh-aw/reference/compilation-process/)); AWF checksum manifests; AI attribution [footers](/gh-aw/reference/footers/) on agentic changes | Sign and attest the organization's own releases. |
+| PS.2.1 | Make release integrity verification information available | Supported | SHA-pinned actions and the `github/gh-aw-actions` repository ([compilation process](/gh-aw/reference/compilation-process/)); lock-bound [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`); AWF checksum manifests; AI attribution [footers](/gh-aw/reference/footers/) on agentic changes | Sign and attest the organization's own releases. |
 | PS.3.1 | Archive and protect each release | Organizational | Lock files and `actions-lock.json` are committed with sources, so the workflow revision behind each agentic change is versioned | Archive released software. |
-| PS.3.2 | Collect and share provenance for each release component | Evidence | Run-to-change linkage through footers and run IDs; [`source:` tracking](/gh-aw/reference/frontmatter/) and [`inlined-imports`](/gh-aw/reference/imports/) for workflow provenance; [Dependabot manifest generation](/gh-aw/reference/dependabot/) for workflow runtime dependencies | Produce SBOMs and attestations for released software. |
+| PS.3.2 | Collect and share provenance for each release component | Evidence | Deterministic [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom` emitting `<workflow>.lock.cdx.json` bound to lock SHA-256 and workflow body hash) and run-specific [CycloneDX operational BOMs](/gh-aw/reference/audit/#cyclonedx-operational-inventories) (`gh aw audit` emitting `.obom.cdx.json` from Unified Agent Session evidence and linked to the historical lock SBOM via BOM-Link); container image SBOMs via `--syft`; run-to-change linkage through footers and run IDs; [`source:` tracking](/gh-aw/reference/frontmatter/) and [`inlined-imports`](/gh-aw/reference/imports/) for workflow provenance; [Dependabot manifest generation](/gh-aw/reference/dependabot/) for workflow runtime dependencies | Produce SBOMs and attestations for released software. |
 
 ---
 
@@ -233,9 +233,9 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 
 | Task | Summary | Class | gh-aw features | Residual responsibility |
 |---|---|---|---|---|
-| PW.4.1 | Acquire and maintain well-secured components | Supported | [APM dependencies](/gh-aw/reference/dependencies/) for agent packages; [Dependabot manifests](/gh-aw/reference/dependabot/); `protected-files` requires review of agent edits to dependency manifests | Select and vet components. |
+| PW.4.1 | Acquire and maintain well-secured components | Supported | [APM dependencies](/gh-aw/reference/dependencies/) for agent packages; [Dependabot manifests](/gh-aw/reference/dependabot/); [CycloneDX workflow inventories](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`) and container image scanners (`--syft`, `--grype`); `protected-files` requires review of agent edits to dependency manifests | Select and vet components. |
 | PW.4.2 | Create and maintain in-house components | Supported | Shared workflow components via [`imports`](/gh-aw/reference/imports/) and [sharing workflows](/gh-aw/guides/sharing-workflows/); `gh aw update` refreshes sourced workflows | Govern internal component ownership. |
-| PW.4.4 | Verify acquired components remain conformant | Enforced | Compile-time action SHA pinning; `compat.json` version revocation; AWF checksum verification; [safe update](/gh-aw/specs/safe-update-specification/) diffs of action and secret changes | Monitor product dependencies. |
+| PW.4.4 | Verify acquired components remain conformant | Enforced | Compile-time action SHA pinning; `compat.json` version revocation; AWF checksum verification; stale-binding validation for existing `.lock.cdx.json` [CycloneDX workflow inventories](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories); [safe update](/gh-aw/specs/safe-update-specification/) diffs of action and secret changes | Monitor product dependencies. |
 
 ### 7.3 PW.5 and PW.6 — Secure Coding and Build Configuration
 
@@ -305,6 +305,7 @@ A Level 2 deployment MUST satisfy Level 1 and:
 4. SHOULD manage engine, model, and budget defaults through `gh aw env` at organization or enterprise scope.
 5. SHOULD use `tools.github.min-integrity` at a level other than `none` for workflows that read untrusted content.
 6. SHOULD import shared security policy from a centrally owned workflow.
+7. SHOULD generate and commit CycloneDX workflow inventories (`gh aw compile --sbom`) so lock files have hash-bound `.lock.cdx.json` companions.
 
 ### 9.3 Level 3 (Evidenced)
 
@@ -312,7 +313,7 @@ A Level 3 deployment MUST satisfy Level 2 and:
 
 1. MUST export OpenTelemetry traces or retain run artifacts for at least the organization's evidence retention period.
 2. MUST configure `safe-outputs.authorization` for workflows that perform repository writes.
-3. MUST review `gh aw audit` or `gh aw logs` reports at a documented interval.
+3. MUST review `gh aw audit` (including run-specific `.obom.cdx.json` operational inventories) or `gh aw logs` reports at a documented interval.
 4. SHOULD use `manual-approval` environments for workflows that write to production-relevant targets.
 
 ### 9.4 Claims
@@ -398,7 +399,7 @@ This appendix is normative. It is maintained according to [Section 4.5](#45-gap-
 | ID | SSDF tasks | Gap | Status | Since |
 |---|---|---|---|---|
 | G-001 | PS.2.1, PS.3.2 | gh-aw does not generate signed provenance or artifact attestations for compiled lock files or for agentic changes. Integrity relies on SHA pinning, checksums, and repository history. | Open | 1.1.0 |
-| G-002 | PS.3.2, PW.4.1 | gh-aw does not produce an SBOM of a workflow's agent toolchain (engine CLI, model, MCP servers, AWF and gateway images, APM packages). | Open | 1.1.0 |
+| G-002 | PS.3.2, PW.4.1 | `gh aw compile --sbom` emits a lock-bound CycloneDX 1.7 workflow SBOM (`.lock.cdx.json`) and `gh aw audit` emits a run-specific CycloneDX 1.7 operational BOM (`.obom.cdx.json`) linked via BOM-Link (with `--syft` for container image contents), but workflow SBOM generation is opt-in, transitive action/script dependencies and dynamic expressions remain unresolved (explicitly marked incomplete), runner container telemetry is unverified rather than attested, and product-release SBOMs remain the organization's responsibility. | Partial | 1.2.0 |
 | G-003 | PW.8.2 | Safe outputs do not require tests to pass before creating or pushing a change; merge gating depends on CI and rulesets configured outside gh-aw. | Partial | 1.1.0 |
 | G-004 | PW.7.2 | Threat detection is model-based and not deterministic; in default warning mode (`continue-on-error: true`) reviewable outputs are annotated rather than blocked, and `request-review` on protected-file changes submits a `REQUEST_CHANGES` review without preventing merge unless branch protection or rulesets require approval. | Partial | 1.1.0 |
 | G-005 | PO.3.1, PO.1.1 | No organization-wide allowlist of approved engines, models, or MCP servers is enforced at compile time or runtime. Defaults via `gh aw env` set values but do not prohibit overrides; runtime policy variables cover only pull request creation. | Partial | 1.1.0 |
@@ -450,7 +451,7 @@ defects. Report each finding as a review comment with a remediation.
 ```
 
 ```bash
-gh aw compile --actionlint --zizmor --poutine
+gh aw compile --sbom --actionlint --zizmor --poutine
 ```
 
 ### Appendix E: Security Considerations
@@ -483,6 +484,11 @@ gh aw compile --actionlint --zizmor --poutine
 ---
 
 ## Change Log
+
+### Version 1.2.0 (Working Draft)
+
+- **Changed**: Updated `PO.3.3`, `PS.2.1`, `PS.3.2`, `PW.4.1`, `PW.4.4`, and Section 9 for lock-bound CycloneDX 1.7 workflow SBOMs (`gh aw compile --sbom`) and run-specific operational BOMs (`gh aw audit` `.obom.cdx.json`).
+- **Changed**: Reclassified gap `G-002` from `Open` to `Partial` to reflect CycloneDX workflow SBOM and audit OBOM support alongside remaining completeness and attestation limitations.
 
 ### Version 1.1.0 (Working Draft)
 

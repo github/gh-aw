@@ -83,6 +83,11 @@ applies to the gh-aw control, not the entire SSDF task.
 - **Evidence**: [artifacts](/gh-aw/reference/artifacts/),
   [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/), and
   [OpenTelemetry](/gh-aw/reference/open-telemetry/) record what each run did.
+  [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
+  emits a deterministic CycloneDX 1.7 `.lock.cdx.json` workflow SBOM bound to
+  the lock file, and full single-run [`gh aw audit`](/gh-aw/reference/audit/#cyclonedx-operational-inventories)
+  runs emit a `.obom.cdx.json` operational BOM linked to the historical workflow
+  SBOM (`--syft` and `--grype` scan container images).
   [Human review patterns](/gh-aw/reference/compliance-patterns/) link proposals,
   assignments, and pull requests.
 
@@ -91,8 +96,11 @@ applies to the gh-aw control, not the entire SSDF task.
 The specification keeps a [gap register](/gh-aw/specs/ssdf-mapping-specification/#appendix-b-gap-register)
 of SSDF outcomes that gh-aw does not fully cover. Highlights:
 
-- gh-aw does not sign provenance for lock files or agent-proposed changes, or
-  generate a software bill of materials (SBOM) for the agent toolchain.
+- gh-aw does not generate signed provenance or artifact attestations for lock
+  files or agent-proposed changes. CycloneDX workflow SBOMs (`gh aw compile --sbom`)
+  and run OBOMs (`gh aw audit`) are opt-in, mark transitive action/script
+  dependencies and dynamic expressions as unresolved, and record runner
+  container telemetry as unverified rather than attested.
 - Tests and human review of every agentic pull request depend on CI and rulesets you configure.
 - No organization-wide allowlist of engines, models, or MCP servers.
 - Run artifacts expire under your retention policy. Exporting evidence does not
@@ -106,8 +114,8 @@ The specification defines three levels. Each includes the one before it.
 | Level | What to do |
 |---|---|
 | 1. Baseline | Keep strict mode and the firewall on. Keep threat detection on for write-capable safe outputs and do not set `protected-files: allowed` on `create-pull-request` or `push-to-pull-request-branch`. Commit workflow lock files and `actions-lock.json`. Do not grant the agent write permissions beyond those the compiler adds. Do not use `on.roles: all` with `pull_request_target`. |
-| 2. Governed | Set `"strict": true` in `aw.json`. Run the scanners shown below in CI and block on new error-severity findings. Require human approval before merging agent-created pull requests through branch protection or rulesets. |
-| 3. Evidenced | Export OpenTelemetry traces or retain run artifacts for your evidence retention period. Configure [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for workflows that write to repositories. Review audit or log reports at a documented interval. |
+| 2. Governed | Set `"strict": true` in `aw.json`. Run the scanners shown below in CI and block on new error-severity findings. Generate and commit `.lock.cdx.json` workflow inventories with `--sbom` when tracking toolchain dependencies. Require human approval before merging agent-created pull requests through branch protection or rulesets. |
+| 3. Evidenced | Export OpenTelemetry traces or retain run artifacts for your evidence retention period. Configure [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for workflows that write to repositories. Review `gh aw audit` (including `.obom.cdx.json` operational inventories) or `gh aw logs` reports at a documented interval. |
 
 A Level 2 starting point:
 
@@ -116,7 +124,7 @@ A Level 2 starting point:
 ```
 
 ```bash
-gh aw compile --actionlint --zizmor --poutine
+gh aw compile --sbom --actionlint --zizmor --poutine
 ```
 
 When you claim alignment, state the level, the repositories in scope, how you
