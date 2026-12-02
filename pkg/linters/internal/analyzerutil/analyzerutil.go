@@ -3,6 +3,8 @@ package analyzerutil
 
 import (
 	"go/ast"
+	"go/types"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/inspect"
@@ -58,4 +60,42 @@ func Preorder(pass *analysis.Pass, nodeFilter []ast.Node, fn func(ast.Node)) (an
 		fn(cur.Node())
 	}
 	return nil, nil
+}
+
+// RunLibraryOSCalls runs an analyzer pass that reports calls to the named
+// functions of package os made from library packages. Command entry-point
+// packages, test packages, generated files, and calls suppressed by a nolint
+// directive for linterName are skipped. report is invoked for each remaining
+// call with the resolved os function.
+func RunLibraryOSCalls(pass *analysis.Pass, linterName string, funcNames []string, report func(call *ast.CallExpr, fn *types.Func)) (any, error) {
+	if astutil.IsCommandPackage(pass) {
+		return nil, nil
+	}
+
+	noLintIndex, generatedFiles, err := Indexes(pass)
+	if err != nil {
+		return nil, err
+	}
+
+	isTestPkg := strings.HasSuffix(pass.Pkg.Path(), ".test")
+	return Preorder(pass, []ast.Node{(*ast.CallExpr)(nil)}, func(n ast.Node) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return
+		}
+		position := pass.Fset.PositionFor(call.Pos(), false)
+		if isTestPkg || filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
+			return
+		}
+		// CalledOSFunc sees through parentheses such as (os.Exit)(1) and
+		// resolves dot-imported calls, which a bare SelectorExpr check misses.
+		fn, ok := astutil.CalledOSFunc(pass, call, funcNames...)
+		if !ok {
+			return
+		}
+		if nolint.HasDirectiveForLinter(position, noLintIndex, linterName) {
+			return
+		}
+		report(call, fn)
+	})
 }
