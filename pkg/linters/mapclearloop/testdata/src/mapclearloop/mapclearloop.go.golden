@@ -20,6 +20,18 @@ func bad() {
 		// keep this comment in place by omitting the suggested fix
 		delete(m4, k)
 	}
+
+	m5 := map[string]int{"e": 5}
+	clear(m5)
+
+	m6 := map[string]int{"f": 6}
+	clear(m6)
+
+	m7 := map[string]int{"g": 7}
+	clear(m7)
+
+	m8 := map[string]int{"h": 8}
+	clear(m8)
 }
 
 func good() {

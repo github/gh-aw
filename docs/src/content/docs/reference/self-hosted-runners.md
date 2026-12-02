@@ -238,8 +238,10 @@ safe-outputs:
 ```
 
 > [!NOTE]
-> `runs-on` controls only the main agent job. `runs-on-slim` controls all framework/generated jobs. `safe-outputs.runs-on` still takes precedence over `runs-on-slim` for safe-output jobs specifically.
+> `runs-on` controls only the main agent job. `runs-on-slim` controls the framework jobs listed above, but not every generated job. `safe-outputs.runs-on` takes precedence for safe-output jobs.
 > `runs-on-slim` accepts the same string, array, or runner-group object forms as `runs-on`.
+>
+> The detection job defaults to `ubuntu-latest` and uses `safe-outputs.threat-detection.runs-on`; the main evals job defaults to `ubuntu-latest` and uses `evals.runs-on`. Neither inherits `runs-on-slim`. The custom graders job and drive-memory update job always use `ubuntu-latest` and have no runner override. Drive memory also requires the agent job to use `ubuntu-latest` during the private preview. A self-hosted-only policy cannot be used with these fixed-runner jobs.
 
 Enable `require_self_hosted_runners` to fail compilation if any generated job, including `safe-outputs`, defaults to a GitHub-hosted runner such as `ubuntu-latest`. The check accepts the `self-hosted` label or a runner group; ensure any selected group contains the intended self-hosted runners.
 

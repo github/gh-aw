@@ -105,6 +105,236 @@ const mockCore = {
             const result = sanitizeIncomingTextFunction("Visit https://example.com and https://trusted.org and https://evil.com");
             (expect(result).toContain("https://example.com"), expect(result).toContain("https://trusted.org"), expect(result).toContain("/redacted"));
           }));
+
+        describe("centralized command bot authorization", () => {
+          const repository = { id: 123, fork: false };
+          const repoDetails = { id: 123, full_name: "test-owner/test-repo" };
+          const pr = { head: { repo: { ...repoDetails } }, base: { repo: { ...repoDetails } }, issue_url: "https://api.github.com/repos/test-owner/test-repo/issues/7", url: "https://api.github.com/repos/test-owner/test-repo/pulls/7" };
+          const events = [
+            ["issue_comment", "issues", "getComment", "issue_url", "issues"],
+            ["pull_request_review_comment", "pulls", "getReviewComment", "pull_request_url", "pulls"],
+            ["pull_request_review", "pulls", "getReview", "pull_request_url", "pulls"],
+          ];
+          let aw;
+
+          beforeEach(() => {
+            vi.clearAllMocks();
+            process.env.GH_AW_ALLOWED_BOTS = "my-app";
+            mockContext.actor = "github-actions[bot]";
+            mockContext.eventName = "workflow_dispatch";
+            mockContext.payload = { repository: { ...repository }, sender: { type: "Bot", login: "github-actions[bot]" }, inputs: {} };
+            aw = { repo: "test-owner/test-repo", command_name: "plan", actor: "my-app", item_type: "pull_request", item_number: "7", comment_id: "42" };
+            mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "none" } });
+            mockGithub.rest.pulls = { get: vi.fn().mockResolvedValue({ data: { ...pr } }) };
+            mockGithub.rest.issues = {};
+          });
+          afterEach(() => {
+            delete process.env.GH_AW_ALLOWED_BOTS;
+          });
+
+          async function run(event, mutate = () => {}) {
+            const [eventType, group, method, urlField, collection] = event;
+            aw.event_type = eventType;
+            const item = { body: "/plan keep @user", user: { type: "Bot", login: "my-app[bot]" }, [urlField]: `https://api.github.com/repos/test-owner/test-repo/${collection}/7` };
+            mockGithub.rest[group][method] = vi.fn().mockResolvedValue({ data: item });
+            mutate(item);
+            mockContext.payload.inputs.aw_context = JSON.stringify(aw);
+            await require("./compute_text.cjs").main();
+            return mockGithub.rest[group][method];
+          }
+
+          it.each(events)("retains sanitized %s command for an API-verified bot with no collaborator permission", async (...event) => {
+            const lookup = await run(event);
+            expect(lookup).toHaveBeenCalledTimes(1);
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "/plan keep `@user`");
+            expect(mockCore.setOutput).toHaveBeenCalledWith("body", "/plan keep `@user`");
+            expect(mockCore.setOutput).toHaveBeenCalledWith("title", "");
+          });
+
+          it.each(events)("accepts an enterprise API parent URL for %s", async (...event) => {
+            const parentUrl = `https://github.enterprise.example/api/v3/repos/test-owner/test-repo/${event[4]}/7`;
+            mockGithub.rest.pulls.get.mockResolvedValue({ data: { ...pr, [event[0] === "issue_comment" ? "issue_url" : "url"]: parentUrl } });
+            await run(event, item => {
+              item[event[3]] = parentUrl;
+            });
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "/plan keep `@user`");
+            expect(mockCore.setOutput).toHaveBeenCalledWith("body", "/plan keep `@user`");
+          });
+
+          it.each(events)("rejects %s when authorship or PR binding is invalid", async (...event) => {
+            for (const change of [
+              item => {
+                item.user.login = "other[bot]";
+              },
+              item => {
+                item.user.type = "User";
+              },
+              item => {
+                delete item.user;
+              },
+              item => {
+                item[event[3]] = `https://api.github.com/repos/test-owner/test-repo/${event[4]}/8`;
+              },
+              item => {
+                item[event[3]] = `https://unrelated.example/repos/test-owner/test-repo/${event[4]}/7`;
+              },
+              item => {
+                delete item[event[3]];
+              },
+            ]) {
+              mockCore.setOutput.mockClear();
+              await run(event, change);
+              expect(mockCore.setOutput).toHaveBeenCalledWith("text", "");
+              expect(mockCore.setOutput).toHaveBeenCalledWith("body", "");
+            }
+          });
+
+          it.each(events)("rejects %s when the API PR parent URL is missing", async (...event) => {
+            const missingParent = { ...pr };
+            delete missingParent[event[0] === "issue_comment" ? "issue_url" : "url"];
+            mockGithub.rest.pulls.get.mockResolvedValue({ data: missingParent });
+            await run(event);
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "");
+          });
+
+          it.each([
+            [
+              "not allowlisted",
+              () => {
+                process.env.GH_AW_ALLOWED_BOTS = "other";
+              },
+            ],
+            [
+              "invalid sender",
+              () => {
+                mockContext.payload.sender.type = "User";
+              },
+            ],
+            [
+              "wrong sender login",
+              () => {
+                mockContext.payload.sender.login = "other";
+              },
+            ],
+            [
+              "unknown repository",
+              () => {
+                delete mockContext.payload.repository.id;
+              },
+            ],
+            [
+              "forked repository",
+              () => {
+                mockContext.payload.repository.fork = true;
+              },
+            ],
+            [
+              "different repository",
+              () => {
+                aw.repo = "other/repo";
+              },
+            ],
+            [
+              "not a command",
+              () => {
+                delete aw.command_name;
+                aw.trigger_label = "run";
+              },
+            ],
+            [
+              "invalid comment ID",
+              () => {
+                aw.comment_id = "42x";
+              },
+            ],
+            [
+              "invalid PR number",
+              () => {
+                aw.item_number = "7x";
+              },
+            ],
+            [
+              "wrong item type",
+              () => {
+                aw.item_type = "issue";
+              },
+            ],
+            [
+              "release input",
+              () => {
+                mockContext.payload.inputs.release_id = "1";
+              },
+            ],
+            [
+              "different PR repository ID",
+              () => {
+                mockGithub.rest.pulls.get.mockResolvedValue({ data: { head: { repo: { ...repoDetails, id: 456 } }, base: { repo: repoDetails } } });
+              },
+            ],
+            [
+              "fork PR",
+              () => {
+                mockGithub.rest.pulls.get.mockResolvedValue({ data: { head: { repo: { ...repoDetails, full_name: "other/fork" } }, base: { repo: repoDetails } } });
+              },
+            ],
+            [
+              "unavailable PR",
+              () => {
+                mockGithub.rest.pulls.get.mockRejectedValue(new Error("unavailable"));
+              },
+            ],
+            [
+              "unavailable comment",
+              () => {
+                mockGithub.rest.issues.getComment.mockRejectedValue(new Error("unavailable"));
+              },
+            ],
+          ])("fails closed for %s", async (_label, change) => {
+            await run(events[0], change);
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "");
+            expect(mockCore.setOutput).toHaveBeenCalledWith("body", "");
+          });
+
+          it("fails closed on a centralized permission lookup error with an unverified author", async () => {
+            mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(new Error("unavailable"));
+            await run(events[0], item => {
+              item.user.login = "other[bot]";
+            });
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "");
+          });
+
+          it("accepts a verified bot if the collaborator lookup fails", async () => {
+            mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(new Error("unavailable"));
+            await run(events[0]);
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "/plan keep `@user`");
+          });
+
+          it("still authorizes an independently writable actor without the bot exception", async () => {
+            mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "write" } });
+            await run(events[0], item => {
+              item.user.login = "other[bot]";
+            });
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "/plan keep `@user`");
+          });
+
+          it("keeps normal authorisation for unsupported routed events", async () => {
+            aw.event_type = "pull_request";
+            delete aw.comment_id;
+            mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "write" } });
+            mockGithub.rest.pulls.get.mockResolvedValue({ data: { head: { repo: repoDetails }, base: { repo: repoDetails }, title: "PR", body: "details" } });
+            mockContext.payload.inputs.aw_context = JSON.stringify(aw);
+            await require("./compute_text.cjs").main();
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "PR\n\ndetails");
+          });
+
+          it("does not grant the exception to a non-centralized event", async () => {
+            mockContext.actor = "my-app";
+            mockContext.eventName = "issue_comment";
+            mockContext.payload = { comment: { body: "/plan keep" } };
+            await require("./compute_text.cjs").main();
+            expect(mockCore.setOutput).toHaveBeenCalledWith("text", "");
+          });
+        });
       }),
       describe("main function", () => {
         let testMain;

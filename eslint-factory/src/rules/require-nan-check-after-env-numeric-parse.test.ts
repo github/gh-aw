@@ -21,6 +21,14 @@ describe("require-nan-check-after-env-numeric-parse", () => {
     expect(requireNanCheckAfterEnvNumericParseRule.meta.docs.url).toBe("https://github.com/github/gh-aw/tree/main/eslint-factory#require-nan-check-after-env-numeric-parse");
   });
 
+  it("lists the accepted validation forms in its diagnostic", () => {
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("Number.isNaN");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain(", isNaN(");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("Number.isFinite");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain(", isFinite(");
+    expect(requireNanCheckAfterEnvNumericParseRule.meta.messages.requireNaNCheck).toContain("truthiness");
+  });
+
   it("valid: parseInt from process.env validated with Number.isNaN", () => {
     cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
       valid: [`const maxRuns = parseInt(process.env.MAX_RUNS, 10); if (Number.isNaN(maxRuns)) throw new Error("invalid MAX_RUNS");`, `const port = parseInt(process.env.PORT, 10); if (!Number.isNaN(port)) startServer(port);`],
@@ -251,6 +259,52 @@ const maxFileCount = parseInt(process.env.MAX_FILE_COUNT, 10);
         `const port = parseInt(process.env.PORT, 10); const value = port ? port : 8080;`,
       ],
       invalid: [],
+    });
+  });
+
+  it("tracks assignments, unary plus, wrappers, and one-level const aliases", () => {
+    cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+      valid: [
+        `const raw = process.env.X; const n = parseInt(raw, 10); if (Number.isNaN(n)) throw new Error();`,
+        `const { X: raw } = process.env; let n; n = +raw; if (!Number.isFinite(n)) throw new Error();`,
+        `let n; n = Number(String(process.env.X)); if (isNaN(n)) throw new Error();`,
+        `n = Number(process.env.X); if (Number.isNaN(n)) throw new Error();`,
+        `n = +process.env.X; if (!n) throw new Error();`,
+        `n = Number(process.env.X); function f(n) { return Number.isNaN(n); } if (isFinite(n)) use(n);`,
+        `const n = Number(\`\${process.env.X}\`); if (n) use(n);`,
+        `const raw = "42"; const n = Number(raw);`,
+        `let raw = process.env.X; const n = Number(raw);`,
+        `const raw = process.env.X; const alias = raw; const n = Number(alias);`,
+        `const raw = process.env.X; raw = "42"; const n = Number(raw);`,
+        `const raw = process.env.X; function f(raw) { const n = Number(raw); }`,
+        `const { X = "42" } = process.env; const n = Number(X);`,
+        `Math.max(1, Number(process.env.X)); const obj = { limit: parseInt(process.env.X) };`,
+        `const { x = Number(process.env.X) } = {}; class C { x = Number(process.env.X); }`,
+      ],
+      invalid: [
+        { code: `const raw = process.env.X; const n = parseInt(raw, 10);`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" }, type: "CallExpression" }] },
+        { code: `const { X } = process.env; const n = Number(X);`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" }, type: "CallExpression" }] },
+        { code: `const { X: raw } = process.env; const n = Number(raw);`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `function f() { const n = Number(raw); } const raw = process.env.X;`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `let n; n = Number(process.env.X);`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" }, type: "CallExpression", column: 12 }] },
+        { code: `let n; n = +process.env.X;`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" }, type: "UnaryExpression" }] },
+        { code: `const n = +process.env.X;`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" }, type: "UnaryExpression" }] },
+        { code: `const n = parseInt(String(process.env.X));`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" }, type: "CallExpression", column: 11 }] },
+        { code: `const n = Number(process.env.X.trim());`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `const n = Number(\`value: \${process.env.X}\`);`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `const n = Number(process.env.X); function f(n) { return Number.isNaN(n); }`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `n = Number(process.env.X);`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `n = Number(process.env.X); function f(n) { return Number.isNaN(n); }`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `if (Number.isNaN(n)) throw new Error(); function f() { const n = Number(process.env.X); }`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        { code: `let n = Number(process.env.X); function f() { let n; if (n) use(n); }`, errors: [{ messageId: "requireNaNCheck", data: { name: "n" } }] },
+        {
+          code: `let n; n = Number(process.env.X); n = Number(process.env.Y);`,
+          errors: [
+            { messageId: "requireNaNCheck", data: { name: "n" } },
+            { messageId: "requireNaNCheck", data: { name: "n" } },
+          ],
+        },
+      ],
     });
   });
 });
