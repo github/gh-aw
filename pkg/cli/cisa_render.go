@@ -5,9 +5,12 @@ package cli
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const cisaDisclaimer = "> [!IMPORTANT]\n" +
@@ -24,9 +27,9 @@ func renderCISAMarkdown(r CISAReport) string {
 
 	w("# CISA Secure Software Development Attestation: Evidence Report\n\n")
 	w("%s\n\n", cisaDisclaimer)
-	w("- **Form:** [%s](%s)\n", r.FormVersion, cisaFormURL)
+	w("- **Form:** [%s](%s)\n", cisaText(r.FormVersion), cisaFormURL)
 	w("- **Workflow run:** %s\n", cisaLink(strconv.FormatInt(r.RunID, 10), r.RunURL))
-	w("- **Generated:** %s by gh-aw %s\n\n", cisaTime(r.GeneratedAt), cisaValue(r.GhAwVersion))
+	w("- **Generated:** %s by gh-aw %s\n\n", cisaTime(r.GeneratedAt), cisaValue(cisaText(r.GhAwVersion)))
 
 	w("## Section I: Type of attestation\n\n")
 	w("- **Attestation:** [ ] New [ ] Revised\n")
@@ -35,9 +38,9 @@ func renderCISAMarkdown(r CISAReport) string {
 	w("| %s | %s | %s |\n\n", cisaCell(r.Product), cisaCell(r.ProductVersion), cisaPlaceholder)
 
 	w("## Section II: Software producer information\n\n")
-	w("- **Company name:** %s\n", cisaValue(r.Producer))
+	w("- **Company name:** %s\n", cisaValue(cisaText(r.Producer)))
 	w("- **Address, website:** %s\n", cisaPlaceholder)
-	w("- **Primary contact:** %s\n\n", cisaValue(r.Contact))
+	w("- **Primary contact:** %s\n\n", cisaValue(cisaText(r.Contact)))
 
 	w("## Section III: Practice evidence\n\n")
 	w("Status reflects only this run: `observed` (supporting evidence found), `not-observed` (data collected, no supporting signal), `unknown` (not observable from this run).\n\n")
@@ -47,15 +50,15 @@ func renderCISAMarkdown(r CISAReport) string {
 	}
 	w("\n")
 	for _, c := range r.Clauses {
-		w("<details>\n<summary>Clause %s: %s (%s)</summary>\n\n", c.ID, c.Title, c.Status)
+		w("<details>\n<summary>Clause %s: %s (%s)</summary>\n\n", c.ID, cisaText(c.Title), c.Status)
 		if len(c.Evidence) == 0 {
 			w("- No supporting evidence in this run.\n")
 		}
 		for _, e := range c.Evidence {
-			w("- %s\n", e)
+			w("- %s\n", cisaText(e))
 		}
 		for _, n := range c.Notes {
-			w("- _Note:_ %s\n", n)
+			w("- _Note:_ %s\n", cisaText(n))
 		}
 		w("\n</details>\n\n")
 	}
@@ -73,7 +76,7 @@ func renderCISAMarkdown(r CISAReport) string {
 	if len(r.Limitations) > 0 {
 		w("## Limitations\n\n")
 		for _, l := range r.Limitations {
-			w("- %s\n", l)
+			w("- %s\n", cisaText(l))
 		}
 		w("\n")
 	}
@@ -88,14 +91,49 @@ func cisaValue(v string) string {
 }
 
 func cisaCell(v string) string {
-	return strings.ReplaceAll(cisaValue(v), "|", "&#124;")
+	return cisaValue(cisaText(v))
 }
 
-func cisaLink(text, url string) string {
-	if url == "" {
+var (
+	cisaMarkdownEscaper = strings.NewReplacer(
+		"&", "&amp;", "<", "&lt;", ">", "&gt;",
+		"\\", "\\\\", "`", "\\`", "*", "\\*", "_", "\\_",
+		"[", "\\[", "]", "\\]", "|", "&#124;",
+	)
+	cisaOrderedListPrefix = regexp.MustCompile(`^(\d+)([.)])(\s|$)`)
+)
+
+// cisaText makes untrusted run or flag text safe to embed inline in the report:
+// it collapses line breaks and control characters to single spaces, HTML-escapes
+// tags and entities, and escapes Markdown that could start a link, code span,
+// emphasis, table cell, heading or nested list.
+func cisaText(v string) string {
+	v = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(v, "\uFFFD"))), " ")
+	v = cisaMarkdownEscaper.Replace(v)
+	if v != "" && strings.ContainsRune("#-+=", rune(v[0])) {
+		v = "\\" + v
+	}
+	return cisaOrderedListPrefix.ReplaceAllString(v, "$1\\$2$3")
+}
+
+// cisaLink renders a Markdown link only for http(s) URLs and otherwise falls
+// back to escaped text.
+func cisaLink(text, rawURL string) string {
+	text = cisaText(text)
+	if rawURL == "" {
 		return text
 	}
-	return fmt.Sprintf("[%s](%s)", text, url)
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return text + " (" + cisaText(rawURL) + ")"
+	}
+	dest := strings.NewReplacer("(", "%28", ")", "%29", " ", "%20", "<", "%3C", ">", "%3E").Replace(u.String())
+	return fmt.Sprintf("[%s](%s)", text, dest)
 }
 
 func cisaTime(t time.Time) string {

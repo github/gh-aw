@@ -11,7 +11,7 @@ sidebar:
 gh aw audit 1234567890 --repo owner/repo --cisa --producer "Example Corp" --product-version 2.3.0
 ```
 
-The run is audited as usual (artifacts are downloaded and cached). The Markdown is printed to stdout and saved as `cisa.md` in the run's output directory (`./logs/run-<id>/` by default).
+The run is audited as usual (artifacts are downloaded and cached). The Markdown is printed to stdout and saved as `cisa.md` in the run's output directory (`.github/aw/logs/run-<id>/` by default).
 
 :::caution[Evidence, not attestation]
 The report never states that a practice is met. The form must be signed by the CEO or a designee who can bind the company, or be backed by an assessment from an approved third-party assessor organization (3PAO). Use the report as supporting evidence for that review.
@@ -27,7 +27,7 @@ The report never states that a practice is met. The form must be signed by the C
 | `--product <name>` | `owner/repo` | Product name in Section I |
 | `--product-version <v>` | run head SHA | Product version in Section I |
 | `--repo/-r <owner/repo>` | current repository | Repository when the argument is a run ID |
-| `-o, --output <dir>` | `./logs` | Directory for downloaded artifacts and `cisa.md` |
+| `-o, --output <dir>` | `.github/aw/logs` | Directory for downloaded artifacts and `cisa.md` |
 
 Blank fields render as `_TBD_`. The Section I and II flags require `--cisa`, and `--cisa` requires a single run without `--group`, `--json`, `--parse`, `--search`, `--models`, `--delivery`, or `--adoption`. Job and step URLs are rejected.
 
@@ -45,14 +45,14 @@ Each clause has one status, scoped to the audited run:
 
 | Clause | Run evidence used |
 |--------|-------------------|
-| 1a Separated build environments | Firewall request counts and network policy |
-| 1b Logged and audited trust relationships | Retained run artifacts and MCP gateway tool-call logs |
+| 1a Separated build environments | `observed` from firewall request counts or network policy |
+| 1b Logged and audited trust relationships | `observed` from MCP gateway or firewall access logs; downloaded artifacts are context only |
 | 1c Multi-factor authentication | Always `unknown`; organization identity settings |
-| 1d Minimized risky products | Allowed network domains and MCP servers used |
-| 1e Protected sensitive data | Output sanitization (redacted domains) |
+| 1d Minimized risky products | Always `unknown`; allowed network domains and MCP servers are context only |
+| 1e Protected sensitive data | `observed` only when output sanitization redacted at least one domain (sanitization, not encryption) |
 | 1f Defensive monitoring | Threat detection job and blocked firewall requests |
 | 2 Trusted source supply chain | Always `unknown`; use Dependabot, dependency review, or an SBOM |
-| 3 Provenance | Head SHA, run URL, and workflow reference |
-| 4 Vulnerability checks | Threat detection job and published code scanning alerts |
+| 3 Provenance | Always `unknown`; head SHA, run URL, and workflow reference are context only |
+| 4 Vulnerability checks | `observed` only from published code scanning alerts; threat detection is context only |
 
-Clauses 1c and 2, clause 4(b) remediation policy, 4(c) vulnerability disclosure, and incident response all require organizational evidence that is outside the run.
+Context lines identify run signals that relate to a clause but do not evidence the practice. Clauses 1c and 2, clause 4(b) remediation policy, 4(c) vulnerability disclosure, and incident response all require organizational evidence that is outside the run.

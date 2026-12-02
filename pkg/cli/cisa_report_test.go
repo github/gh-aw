@@ -33,10 +33,26 @@ func TestBuildCISAReportStatuses(t *testing.T) {
 		{
 			name: "jobs without detection are not observed",
 			data: AuditData{Jobs: []JobData{{Name: "agent", Conclusion: "success"}, {Name: "detection", Conclusion: "skipped"}}},
-			want: map[string]CISAEvidenceStatus{"1f": CISANotObserved, "4": CISANotObserved},
+			want: map[string]CISAEvidenceStatus{"1f": CISANotObserved, "4": CISAUnknown},
 		},
 		{
-			name: "full evidence is observed except organizational clauses",
+			name: "context-only signals do not count as observed",
+			data: AuditData{
+				Jobs:                    []JobData{{Name: "detection", Conclusion: "success"}},
+				FirewallAnalysis:        &FirewallAnalysis{AllowedDomains: []string{"api.github.com"}},
+				RedactedDomainsAnalysis: &RedactedDomainsAnalysis{TotalDomains: 0},
+				DownloadedFiles:         []FileInfo{{Path: "agent-stdio.log"}},
+			},
+			opts: CISAOptions{HeadSHA: "abc123"},
+			want: map[string]CISAEvidenceStatus{"1b": CISAUnknown, "1d": CISAUnknown, "1e": CISAUnknown, "1f": CISAObserved, "3": CISAUnknown, "4": CISAUnknown},
+		},
+		{
+			name: "code scanning item is vulnerability evidence",
+			data: AuditData{CreatedItems: []CreatedItemReport{{Type: "create_code_scanning_alert", URL: "https://example.com/alert"}}},
+			want: map[string]CISAEvidenceStatus{"4": CISAObserved},
+		},
+		{
+			name: "full evidence is observed only where it supports the clause",
 			data: AuditData{
 				Jobs:                    []JobData{{Name: "detection", Conclusion: "success"}},
 				FirewallAnalysis:        &FirewallAnalysis{AnalysisBase: AnalysisBase{TotalRequests: 10, BlockedRequests: 2, AllowedDomains: []string{"api.github.com"}}},
@@ -44,7 +60,7 @@ func TestBuildCISAReportStatuses(t *testing.T) {
 				DownloadedFiles:         []FileInfo{{Path: "agent-stdio.log"}},
 			},
 			opts: CISAOptions{HeadSHA: "abc123"},
-			want: map[string]CISAEvidenceStatus{"1a": CISAObserved, "1b": CISAObserved, "1c": CISAUnknown, "1d": CISAObserved, "1e": CISAObserved, "1f": CISAObserved, "2": CISAUnknown, "3": CISAObserved, "4": CISAObserved},
+			want: map[string]CISAEvidenceStatus{"1a": CISAObserved, "1b": CISAObserved, "1c": CISAUnknown, "1d": CISAUnknown, "1e": CISAObserved, "1f": CISAObserved, "2": CISAUnknown, "3": CISAUnknown, "4": CISAUnknown},
 		},
 	}
 	for _, tt := range tests {
