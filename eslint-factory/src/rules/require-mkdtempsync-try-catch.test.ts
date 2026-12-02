@@ -49,6 +49,60 @@ describe("require-mkdtempsync-try-catch", () => {
     });
   });
 
+  it("resolves aliases and respects shadowing and callback boundaries", () => {
+    cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [
+        `const { mkdtempSync: mk } = require("fs"); try { mk(p); } catch (e) {}`,
+        `try { require("node:fs").mkdtempSync(p); } catch (e) {}`,
+        `function run(fs) { fs.mkdtempSync(p); }`,
+        `const fs = require("fs"); function run(fs) { fs.mkdtempSync(p); }`,
+        `try { arr.forEach(() => { try { fs.mkdtempSync(p); } catch (e) {} }); } catch (e) {}`,
+        `try { (() => fs.mkdtempSync(p))(); } catch (e) {}`,
+        `require("mock-fs").mkdtempSync(p);`,
+      ],
+      invalid: [
+        {
+          code: `const { mkdtempSync: mk } = require("fs"); mk(p);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+        },
+        {
+          code: `require("fs").mkdtempSync(p);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+        },
+        {
+          code: `try { arr.forEach(() => fs.mkdtempSync(p)); } catch (e) {}`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: [] }],
+        },
+        {
+          code: `try { setTimeout(() => { fs.mkdtempSync(p); }, 0); } catch (e) {}`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+        },
+        {
+          code: `const tmpDir = fs.mkdtempSync(prefix); try { use(tmpDir); } finally { fs.rmSync(tmpDir); }`,
+          errors: [
+            {
+              message:
+                "Wrap fs.mkdtempSync(prefix) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
+              suggestions: [],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("resolves default fs imports", () => {
+    esmRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [`import fs from "node:fs"; try { fs.mkdtempSync(p); } catch (e) {}`],
+      invalid: [
+        {
+          code: `import fs from "node:fs"; fs.mkdtempSync(p);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+        },
+      ],
+    });
+  });
+
   it("invalid: bare fs.mkdtempSync is flagged (CommonJS)", () => {
     cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
       valid: [],
@@ -62,7 +116,7 @@ describe("require-mkdtempsync-try-catch", () => {
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `try {\n  fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-"));\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdtempSync call.\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                  output: `try {\n  fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-"));\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
                 },
               ],
             },
@@ -86,7 +140,7 @@ describe("require-mkdtempsync-try-catch", () => {
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `const fs = require("fs"); let tmpDir; try {\n  tmpDir = fs.mkdtempSync(prefix);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdtempSync call.\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                  output: `const fs = require("fs"); let tmpDir; try {\n  tmpDir = fs.mkdtempSync(prefix);\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
                 },
               ],
             },
@@ -101,7 +155,7 @@ describe("require-mkdtempsync-try-catch", () => {
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `const fs = require("fs"); function setup() { try {\n  fs.mkdtempSync(prefix);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdtempSync call.\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} }`,
+                  output: `const fs = require("fs"); function setup() { try {\n  fs.mkdtempSync(prefix);\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} }`,
                 },
               ],
             },
@@ -124,7 +178,7 @@ describe("require-mkdtempsync-try-catch", () => {
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `const { mkdtempSync } = require("fs"); try {\n  mkdtempSync(prefix);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdtempSync call.\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                  output: `const { mkdtempSync } = require("fs"); try {\n  mkdtempSync(prefix);\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
                 },
               ],
             },
@@ -147,7 +201,7 @@ describe("require-mkdtempsync-try-catch", () => {
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `const fs = require("fs"); async function run() { let tempDir; try {\n  tempDir = fs.mkdtempSync(prefix);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdtempSync call.\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} }`,
+                  output: `const fs = require("fs"); async function run() { let tempDir; try {\n  tempDir = fs.mkdtempSync(prefix);\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} }`,
                 },
               ],
             },
@@ -195,7 +249,7 @@ describe("require-mkdtempsync-try-catch", () => {
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `import * as fs from "fs"; try {\n  fs.mkdtempSync(prefix);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdtempSync call.\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                  output: `import * as fs from "fs"; try {\n  fs.mkdtempSync(prefix);\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
                 },
               ],
             },

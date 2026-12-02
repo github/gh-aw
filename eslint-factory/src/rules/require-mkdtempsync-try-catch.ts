@@ -14,13 +14,13 @@ export const requireMkdtempSyncTryCatchRule = createRule({
       description:
         "Require fs.mkdtempSync calls in actions/setup/js scripts to be wrapped in try/catch. " +
         "mkdtempSync throws synchronously when the parent directory does not exist, permissions are denied, " +
-        "or disk space is exhausted; without a call-site try/catch, the entrypoint-level catch produces a generic engine-level stack instead of a specific message that preserves the error as `{ cause }`.",
+        "or disk space is exhausted; a call-site catch can name the failed directory prefix while preserving the original error as `{ cause }`.",
     },
     schema: [],
     messages: {
       requireTryCatch:
-        "Wrap fs.mkdtempSync({{arg}}) in try/catch — mkdtempSync throws on missing parent directory, permission denied, or filesystem errors; without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.",
-      wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err } to preserve context.",
+        "Wrap fs.mkdtempSync({{arg}}) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
+      wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err }; add the failed directory prefix to the message.",
     },
   },
   defaultOptions: [],
@@ -32,36 +32,41 @@ export const requireMkdtempSyncTryCatchRule = createRule({
       CallExpression(node) {
         const methodName = resolveFsSyncMethod(node);
         if (methodName !== "mkdtempSync") return;
-        if (isInsideTryBlock(sourceCode, node)) return;
+        if (isInsideTryBlock(sourceCode, node, { callbackBoundary: true })) return;
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
         const stmt = findEnclosingStatement(sourceCode, node);
+        const crossesFunctionBoundary =
+          stmt &&
+          sourceCode
+            .getAncestors(node)
+            .some(ancestor => (ancestor.type === "ArrowFunctionExpression" || ancestor.type === "FunctionExpression" || ancestor.type === "FunctionDeclaration") && ancestor.range[0] >= stmt.range[0] && ancestor.range[1] <= stmt.range[1]);
 
         context.report({
           node,
           messageId: "requireTryCatch",
           data: { arg: argText },
-          suggest: stmt
-            ? [
-                {
-                  messageId: "wrapInTryCatch",
-                  fix(fixer) {
-                    const stmtText = sourceCode.getText(stmt);
-                    const startLine = stmt.loc?.start.line;
-                    const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
-                    const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
-                    return fixer.replaceText(
-                      stmt,
-                      buildTryCatchSuggestion(stmtText, {
-                        indent,
-                        todoComment: "TODO: handle filesystem failure for this fs.mkdtempSync call.",
-                        errorPrefix: "fs.mkdtempSync failed: ",
-                      })
-                    );
+          suggest:
+            stmt && !crossesFunctionBoundary
+              ? [
+                  {
+                    messageId: "wrapInTryCatch",
+                    fix(fixer) {
+                      const stmtText = sourceCode.getText(stmt);
+                      const startLine = stmt.loc?.start.line;
+                      const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
+                      const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
+                      return fixer.replaceText(
+                        stmt,
+                        buildTryCatchSuggestion(stmtText, {
+                          indent,
+                          errorPrefix: "fs.mkdtempSync failed: ",
+                        })
+                      );
+                    },
                   },
-                },
-              ]
-            : [],
+                ]
+              : [],
         });
       },
     };

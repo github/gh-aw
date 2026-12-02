@@ -594,13 +594,16 @@ try {
 
 Require `fs.mkdtempSync` calls to be wrapped in `try/catch`.
 
-Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. An unhandled throw crashes the action without surfacing a useful diagnostic.
+Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
+
+A catch outside a callback is not considered protection, since the callback receiver may defer execution.
 
 **Detected forms:**
 - `fs.mkdtempSync(prefix)` — direct call on a known `require("fs")` result.
 - `fs["mkdtempSync"](prefix)` — computed string-literal property access.
+- `require("fs").mkdtempSync(prefix)` — direct call on the module.
 - `const { mkdtempSync } = require("fs"); mkdtempSync(prefix)` — destructured binding from `require("fs")` or `require("node:fs")`.
-- ESM namespace imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)`.
+- ESM namespace and default imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)` or `import fs from "node:fs"`.
 - ESM named imports: `import { mkdtempSync } from "fs"; mkdtempSync(prefix)`.
 
 **Out of scope:**
@@ -616,7 +619,7 @@ try {
   const tmpDir = fs.mkdtempSync(prefix);
   // use tmpDir here
 } catch (err) {
-  throw new Error("fs.mkdtempSync failed: " + (err instanceof Error ? err.message : String(err)), { cause: err });
+  throw new Error(`fs.mkdtempSync failed for prefix ${prefix}`, { cause: err });
 }
 ```
 

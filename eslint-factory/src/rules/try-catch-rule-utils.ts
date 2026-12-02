@@ -70,14 +70,14 @@ export function isDeferredCallback(funcNode: TSESTree.Node): boolean {
   return false;
 }
 
-export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree.Node): boolean {
+export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree.Node, options: { callbackBoundary?: boolean } = {}): boolean {
   const ancestors = sourceCode.getAncestors(node);
   let crossedDeferredBoundary = false;
 
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const ancestor = ancestors[i];
 
-    if (isDeferredCallback(ancestor)) {
+    if (isDeferredCallback(ancestor) || (options.callbackBoundary && isFunctionExpressionLike(ancestor) && ancestor.parent?.type === AST_NODE_TYPES.CallExpression && ancestor.parent.arguments.includes(ancestor))) {
       crossedDeferredBoundary = true;
     }
 
@@ -275,6 +275,7 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
     const callee = node.callee;
 
     if (callee.type === AST_NODE_TYPES.MemberExpression) {
+      if (isRequireFsCall(callee.object)) return getFsSyncMethodFromProperty(callee);
       if (callee.object.type !== AST_NODE_TYPES.Identifier) return null;
       const canUseUnboundFsIdentifier = options.allowUnboundFsIdentifier === true && callee.object.name === "fs" && !hasAnyBinding(callee.object.name, callee.object);
       if (!canUseUnboundFsIdentifier && !isIdentifierBoundToFsModule(callee.object.name, callee.object)) return null;
