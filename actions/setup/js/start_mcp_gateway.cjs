@@ -36,7 +36,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { renderLogToStdout } = require("./render_log_to_stdout.cjs");
-const { lstatGuard } = require("./symlink_guard.cjs");
+const { lstatGuard, writeGuardedFile } = require("./symlink_guard.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SAFE_OUTPUTS_GATEWAY_CONFIG } = require("./error_codes.cjs");
 const { getSetupTimeoutMs } = require("./child_process_timeouts.cjs");
@@ -409,6 +409,34 @@ function writeGatewayStartupMarker(markerPath) {
     fs.writeFileSync(markerPath, "", { mode: 0o600 });
   } catch (err) {
     core.warning(`Could not write gateway startup marker ${markerPath}: ${getErrorMessage(err)}`);
+  }
+}
+
+/**
+ * Record runner-reported telemetry, not an attestation. Image IDs identify
+ * configuration blobs; only RepoDigests identify registry manifests.
+ */
+function recordGatewayContainerEvidence(logDir, env = process.env, inspect = args => execFileSync("docker", args, { encoding: "utf8", timeout: 5000, maxBuffer: 64 * 1024, stdio: ["ignore", "pipe", "pipe"] }), write = writeGuardedFile) {
+  try {
+    const runId = env.GITHUB_RUN_ID || "";
+    const runAttempt = env.GITHUB_RUN_ATTEMPT || "";
+    if (!/^[1-9]\d*$/.test(runId) || !/^[1-9]\d*$/.test(runAttempt)) return;
+    if (!["github-hosted", "self-hosted"].includes(env.RUNNER_ENVIRONMENT || "")) return;
+    const container = JSON.parse(inspect(["container", "inspect", "--format", `{"imageId":{{json .Image}},"running":{{json .State.Running}},"owner":{{json (index .Config.Labels "${OWNER_LABEL}")}}}`, "awmg-mcpg"]));
+    if (container?.running !== true || typeof container.imageId !== "string" || container.imageId.length !== 71 || !/^sha256:[0-9a-f]{64}$/.test(container.imageId)) return;
+    if (env.RUNNER_ENVIRONMENT === "self-hosted" && (!/^[0-9a-f]{64}$/.test(env.GH_AW_DOCKER_OWNER || "") || container.owner !== env.GH_AW_DOCKER_OWNER)) return;
+    /** @type {{component: string, imageId: string, repoDigests: string[], runId: string, runAttempt: string, evidenceIntegrity: string}} */
+    const evidence = { component: "mcp-gateway", imageId: container.imageId, repoDigests: [], runId, runAttempt, evidenceIntegrity: "unverified" };
+    try {
+      const digests = JSON.parse(inspect(["image", "inspect", "--format", "{{json .RepoDigests}}", container.imageId]));
+      if (Array.isArray(digests)) evidence.repoDigests = [...new Set(digests.filter(value => typeof value === "string" && value.trim() === value && /^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$/.test(value)))].sort();
+    } catch {
+      // Local images may have an image ID without any registry manifest evidence.
+    }
+    write(path.join(logDir, "runtime-container.json"), Buffer.from(JSON.stringify(evidence)), { mode: 0o600 });
+  } catch {
+    // Optional evidence must not fail startup or expose Docker diagnostics.
+    core.warning("Gateway container runtime evidence is unavailable");
   }
 }
 
@@ -1304,6 +1332,7 @@ async function main() {
       }
       core.info("Gateway is ready!");
       writeGatewayStartupMarker(gatewayStartupMarker);
+      recordGatewayContainerEvidence(logDir);
     } else {
       core.error("");
       core.error("ERROR: Gateway failed to become ready");
@@ -1709,4 +1738,5 @@ module.exports = {
   startGatewayWithRetry,
   httpGet,
   writeGatewayStartupMarker,
+  recordGatewayContainerEvidence,
 };

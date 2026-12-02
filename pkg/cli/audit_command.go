@@ -29,6 +29,8 @@ remaining runs are compared against it, producing a diff report.
 
 Available unified JSONL sessions are retained and automatically exported to
 sibling .atif trajectories, without changing the report format.
+Full single-run audits also export run.obom.cdx.json, a CycloneDX operational
+inventory with explicit evidence gaps and a historical workflow SBOM link when available.
 
 Each argument accepts:
 - A numeric run ID (uses the current repository unless --repo owner/repo is provided, e.g., 1234567890)
