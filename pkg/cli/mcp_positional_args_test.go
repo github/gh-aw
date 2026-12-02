@@ -4,7 +4,10 @@ package cli
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 
@@ -61,6 +64,39 @@ func TestValidateMCPPositionalArgs(t *testing.T) {
 			require.ErrorAs(t, err, &rpcErr)
 			assert.Equal(t, int64(jsonrpc.CodeInvalidParams), rpcErr.Code)
 			assert.Contains(t, rpcErr.Message, "workflows")
+		})
+	}
+}
+
+func TestValidateMCPWorkspaceOutputDir(t *testing.T) {
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	t.Chdir(workspace)
+	if err := os.Symlink(outside, filepath.Join(workspace, "external")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("creating symlinks requires additional Windows privileges")
+		}
+		require.NoError(t, err)
+	}
+	for _, tt := range []struct {
+		name      string
+		path      string
+		wantError bool
+	}{
+		{name: "relative path", path: "sboms"},
+		{name: "nested new path", path: filepath.Join("reports", "sboms")},
+		{name: "absolute path", path: outside, wantError: true},
+		{name: "parent traversal", path: filepath.Join("..", "outside"), wantError: true},
+		{name: "option-looking path", path: "--syft", wantError: true},
+		{name: "symlink escape", path: filepath.Join("external", "sboms"), wantError: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateMCPWorkspaceOutputDir(tt.path)
+			if tt.wantError {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
 		})
 	}
 }

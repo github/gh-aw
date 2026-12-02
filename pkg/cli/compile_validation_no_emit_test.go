@@ -81,3 +81,27 @@ func TestCompileWorkflows_ReadOnlyIgnoresStaleLock(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, staleLock, got)
 }
+
+func TestValidateCompileConfig_SyftOutputDirRequirements(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  CompileConfig
+		wantErr string
+	}{
+		{name: "requires syft", config: CompileConfig{SyftOutputDir: "sboms"}, wantErr: "--syft-output-dir requires --syft"},
+		{name: "rejects no emit", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", NoEmit: true}, wantErr: "cannot be used with --no-emit"},
+		{name: "rejects read only", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", ReadOnly: true}, wantErr: "cannot be used with --no-emit"},
+		{name: "rejects dry run", config: CompileConfig{Syft: true, SyftOutputDir: "sboms", DryRun: true}, wantErr: "cannot be used with --no-emit"},
+		{name: "accepts opt-in output", config: CompileConfig{Syft: true, SyftOutputDir: "sboms"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateCompileConfig(tt.config)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}

@@ -21,6 +21,7 @@ var (
 	runBatchPoutineOnDirectory                = RunPoutineOnDirectory
 	runBatchRunnerGuardOnDirectory            = RunRunnerGuardOnDirectory
 	runBatchSyftOnLockFiles                   = RunSyftOnLockFiles
+	runBatchSyftOnLockFilesWithOutputDir      = runSyftOnLockFilesWithOutputDirBatch
 	runBatchGrypeOnLockFiles                  = RunGrypeOnLockFiles
 	runBatchGrantOnLockFiles                  = RunGrantOnLockFiles
 	runBatchYamllintOnFiles                   = RunYamllintOnFiles
@@ -143,7 +144,12 @@ func runBatchContainerScanners(
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		err := runBatchSyftOnLockFiles(opts.lockFilesForSyft, config.Verbose && !config.JSONOutput, config.Strict)
+		var err error
+		if config.SyftOutputDir != "" {
+			err = runBatchSyftOnLockFilesWithOutputDir(opts.lockFilesForSyft, config.SyftOutputDir, config.Verbose && !config.JSONOutput, config.Strict)
+		} else {
+			err = runBatchSyftOnLockFiles(opts.lockFilesForSyft, config.Verbose && !config.JSONOutput, config.Strict)
+		}
 		err = opts.recordResult("syft", len(opts.lockFilesForSyft), err)
 		if err != nil {
 			if config.Strict && containerErr == nil {

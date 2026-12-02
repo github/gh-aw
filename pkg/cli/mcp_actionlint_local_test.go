@@ -105,11 +105,12 @@ func TestCompileToolPreservesLocalContainerScannersWhenDockerUnavailable(t *test
 	params := &mcp.CallToolParams{
 		Name: "compile",
 		Arguments: map[string]any{
-			"workflows":    []string{"test.md"},
-			"syft":         true,
-			"grype":        true,
-			"grant":        true,
-			"runner-guard": true,
+			"workflows":       []string{"test.md"},
+			"syft":            true,
+			"syft_output_dir": "sboms",
+			"grype":           true,
+			"grant":           true,
+			"runner-guard":    true,
 		},
 	}
 
@@ -119,6 +120,8 @@ func TestCompileToolPreservesLocalContainerScannersWhenDockerUnavailable(t *test
 	for _, flag := range []string{"--syft", "--grype", "--grant"} {
 		assert.Contains(t, capturedArgs, flag)
 	}
+	assert.Contains(t, capturedArgs, "--syft-output-dir")
+	assert.Contains(t, capturedArgs, "sboms")
 	assert.NotContains(t, capturedArgs, "--runner-guard")
 
 	var results []ValidationResult

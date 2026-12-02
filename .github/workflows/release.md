@@ -750,6 +750,7 @@ jobs:
       - name: Generate SBOM (SPDX format)
         uses: anchore/sbom-action@v0.24.3
         with:
+          path: dist/
           artifact-name: sbom.spdx.json
           output-file: sbom.spdx.json
           format: spdx-json
@@ -757,6 +758,7 @@ jobs:
       - name: Generate SBOM (CycloneDX format)
         uses: anchore/sbom-action@v0.24.3
         with:
+          path: dist/
           artifact-name: sbom.cdx.json
           output-file: sbom.cdx.json
           format: cyclonedx-json
@@ -770,6 +772,24 @@ jobs:
           fi
           echo "✓ No secrets detected in SBOM files"
 
+      - name: Attest SPDX SBOM for release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+          sbom-path: sbom.spdx.json
+
+      - name: Attest CycloneDX SBOM for release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+          sbom-path: sbom.cdx.json
+
+      - name: Upload SBOMs to GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.config.outputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" sbom.spdx.json sbom.cdx.json --clobber
+
       - name: Upload SBOM artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -777,7 +797,7 @@ jobs:
           path: |
             sbom.spdx.json
             sbom.cdx.json
-          retention-days: 90  # Long retention since SBOMs are not attached to the release
+          retention-days: 90  # Retain workflow copies in addition to the release assets
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1

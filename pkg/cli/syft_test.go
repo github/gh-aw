@@ -185,6 +185,143 @@ jobs:
 	}
 }
 
+func TestRunSyftOnLockFiles_WritesStandardSBOMsAndIndex(t *testing.T) {
+	tempDir := t.TempDir()
+	binDir := t.TempDir()
+	spdxOutput := `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","packages":[{"name":"test"}]}`
+	cycloneDXOutput := `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"name":"test"}]}`
+	installContainerScanner(t, binDir, "syft", minSyftVersion, `{"artifacts":[{"name":"test","version":"1.0","type":"apk"}]}`, "", 0)
+	t.Setenv("PATH", binDir)
+	t.Setenv("SCANNER_ARGS_FILE", filepath.Join(binDir, "args"))
+	t.Setenv(localScannerTrustEnv, "true")
+	t.Setenv("GH_AW_TEST_SCANNER_SYFT_SPDX_OUTPUT", spdxOutput)
+	t.Setenv("GH_AW_TEST_SCANNER_SYFT_CYCLONEDX_OUTPUT", cycloneDXOutput)
+
+	image := "alpine:latest"
+	digest := "sha256:" + strings.Repeat("a", 64)
+	lockFile := filepath.Join(tempDir, "workflow.lock.yml")
+	manifest := fmt.Sprintf("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":%q,\"digest\":%q,\"pinned_image\":%q}]}\n", image, digest, image+"@"+digest)
+	require.NoError(t, os.WriteFile(lockFile, []byte(manifest), 0o600))
+
+	outputDir := filepath.Join(tempDir, "sboms")
+	require.NoError(t, runSyftOnLockFilesWithOutputDir([]string{lockFile}, outputDir, false, true))
+
+	directories, err := filepath.Glob(filepath.Join(outputDir, "gh-aw-syft-sboms-*"))
+	require.NoError(t, err)
+	require.Len(t, directories, 1)
+	runDir := directories[0]
+	indexPath := filepath.Join(runDir, "index.json")
+	indexData, err := os.ReadFile(indexPath)
+	require.NoError(t, err)
+	var index syftIndex
+	require.NoError(t, json.Unmarshal(indexData, &index))
+	require.Equal(t, "complete", index.ScanStatus)
+	require.Equal(t, "1.57.2", index.ScannerVersion)
+	require.Equal(t, "partial", index.RuntimeCoverage.Status)
+	require.Equal(t, []string{"workflow.lock.yml"}, index.SourceFiles)
+	require.Len(t, index.Subjects, 1)
+	subject := index.Subjects[0]
+	require.Equal(t, image, subject.Image)
+	require.Equal(t, image+"@"+digest, subject.ImageRef)
+	require.Equal(t, digest, subject.Digest)
+	require.Equal(t, "linux/"+runtime.GOARCH, subject.Platform)
+	require.Equal(t, 1, subject.PackageCount)
+	require.Equal(t, "complete", subject.Status)
+	for _, path := range []string{subject.SBOMPath, subject.SPDXPath, subject.CycloneDXPath} {
+		require.False(t, filepath.IsAbs(path))
+		info, err := os.Stat(filepath.Join(runDir, filepath.FromSlash(path)))
+		require.NoError(t, err)
+		require.Equal(t, constants.FilePermSensitive, info.Mode().Perm())
+	}
+	require.JSONEq(t, spdxOutput, readFileString(t, filepath.Join(runDir, filepath.FromSlash(subject.SPDXPath))))
+	require.JSONEq(t, cycloneDXOutput, readFileString(t, filepath.Join(runDir, filepath.FromSlash(subject.CycloneDXPath))))
+	info, err := os.Stat(indexPath)
+	require.NoError(t, err)
+	require.Equal(t, constants.FilePermSensitive, info.Mode().Perm())
+	args := readScannerArgs(t, filepath.Join(binDir, "args"))
+	require.Contains(t, args, "--platform")
+	require.Contains(t, args, "linux/"+runtime.GOARCH)
+	require.Contains(t, args, "spdx-json="+filepath.Join(runDir, filepath.FromSlash(subject.SPDXPath)))
+	require.Contains(t, args, "cyclonedx-json="+filepath.Join(runDir, filepath.FromSlash(subject.CycloneDXPath)))
+}
+
+func TestRunSyftOnLockFilesWithOutputDirUsesAbsoluteDockerVolume(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Chdir(tempDir)
+	prependFakeDockerToPath(t, `{"artifacts":[{"name":"test","version":"1.0","type":"apk"}]}`)
+
+	lockFile := filepath.Join(tempDir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	err := runSyftOnLockFilesWithOutputDir([]string{lockFile}, "sboms", false, true)
+	require.ErrorContains(t, err, "syft coverage incomplete")
+
+	args := readScannerArgs(t, os.Getenv("SCANNER_ARGS_FILE"))
+	require.Contains(t, args, "--volume")
+	volumeIndex := -1
+	for index, arg := range args {
+		if arg == "--volume" {
+			volumeIndex = index
+			break
+		}
+	}
+	require.NotEqual(t, -1, volumeIndex)
+	require.True(t, filepath.IsAbs(strings.TrimSuffix(args[volumeIndex+1], ":/output:rw")))
+	require.Contains(t, args, "linux/"+runtime.GOARCH)
+}
+
+func TestRunSyftOnLockFiles_RecordsIncompleteCoverage(t *testing.T) {
+	tempDir := t.TempDir()
+	lockFile := filepath.Join(tempDir, "missing-manifest.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("jobs: {}\n"), 0o600))
+	outputDir := filepath.Join(tempDir, "sboms")
+
+	err := runSyftOnLockFilesWithOutputDir([]string{lockFile}, outputDir, false, false)
+	require.NoError(t, err)
+	directories, err := filepath.Glob(filepath.Join(outputDir, "gh-aw-syft-sboms-*"))
+	require.NoError(t, err)
+	require.Len(t, directories, 1)
+	indexData, err := os.ReadFile(filepath.Join(directories[0], "index.json"))
+	require.NoError(t, err)
+	var index syftIndex
+	require.NoError(t, json.Unmarshal(indexData, &index))
+	require.Equal(t, "incomplete", index.ScanStatus)
+	require.Equal(t, []string{"missing-manifest.lock.yml"}, index.SourceFiles)
+	require.Equal(t, "manifest_missing", index.SourceIssues[0].Code)
+	require.Equal(t, "missing-manifest.lock.yml", index.SourceIssues[0].LockFile)
+	require.Empty(t, index.Subjects)
+}
+
+func TestRunSyftOnLockFiles_IndexesInvalidStandardOutput(t *testing.T) {
+	tempDir := t.TempDir()
+	binDir := t.TempDir()
+	installContainerScanner(t, binDir, "syft", minSyftVersion, `{"artifacts":[]}`, "", 0)
+	t.Setenv("PATH", binDir)
+	t.Setenv("SCANNER_ARGS_FILE", filepath.Join(binDir, "args"))
+	t.Setenv(localScannerTrustEnv, "true")
+	t.Setenv("GH_AW_TEST_SCANNER_SYFT_SPDX_OUTPUT", `{"spdxVersion":"SPDX-2.3"}`)
+	t.Setenv("GH_AW_TEST_SCANNER_SYFT_CYCLONEDX_OUTPUT", `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}`)
+
+	lockFile := filepath.Join(tempDir, "workflow.lock.yml")
+	require.NoError(t, os.WriteFile(lockFile, []byte("# gh-aw-manifest: {\"version\":1,\"containers\":[{\"image\":\"alpine:latest\"}]}\n"), 0o600))
+	outputDir := filepath.Join(tempDir, "sboms")
+	require.NoError(t, runSyftOnLockFilesWithOutputDir([]string{lockFile}, outputDir, false, false))
+
+	directories, err := filepath.Glob(filepath.Join(outputDir, "gh-aw-syft-sboms-*"))
+	require.NoError(t, err)
+	require.Len(t, directories, 1)
+	indexData, err := os.ReadFile(filepath.Join(directories[0], "index.json"))
+	require.NoError(t, err)
+	var index syftIndex
+	require.NoError(t, json.Unmarshal(indexData, &index))
+	require.Equal(t, "incomplete", index.ScanStatus)
+	require.Len(t, index.Subjects, 1)
+	require.Equal(t, "failed", index.Subjects[0].Status)
+	require.Equal(t, "invalid_standard_sbom", index.Subjects[0].ErrorCode)
+	entries, err := os.ReadDir(directories[0])
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "failed scans must not leave partial SBOM files")
+}
+
 func TestRunSyftOnLockFiles_StrictMode(t *testing.T) {
 	// Test that strict mode propagates errors
 	lockFile := filepath.Join(t.TempDir(), "test.lock.yml")

@@ -100,7 +100,7 @@ func TestExtractUnknownParamsFromSchemaError(t *testing.T) {
 // TestFindSimilarParam verifies the fuzzy matching of parameter names.
 func TestFindSimilarParam(t *testing.T) {
 	t.Parallel()
-	compileParams := []string{"actionlint", "fix", "grype", "max_tokens", "poutine", "runner-guard", "strict", "syft", "workflows", "yamllint", "zizmor"}
+	compileParams := []string{"actionlint", "fix", "grype", "max_tokens", "poutine", "runner-guard", "strict", "syft", "syft_output_dir", "workflows", "yamllint", "zizmor"}
 
 	tests := []struct {
 		name        string
@@ -233,7 +233,7 @@ func TestBuildHelpfulParamError(t *testing.T) {
 func TestArgumentValidationMiddleware_TransformsAdditionalPropertiesError(t *testing.T) {
 	t.Parallel()
 	toolParams := map[string]toolParamEntry{
-		"compile": {"actionlint", "fix", "grype", "max_tokens", "poutine", "runner-guard", "strict", "syft", "workflows", "yamllint", "zizmor"},
+		"compile": {"actionlint", "fix", "grype", "max_tokens", "poutine", "runner-guard", "strict", "syft", "syft_output_dir", "workflows", "yamllint", "zizmor"},
 	}
 
 	middleware := argumentValidationMiddleware(toolParams)

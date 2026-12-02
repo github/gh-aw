@@ -36,9 +36,9 @@ We generate Software Bill of Materials (SBOM) for this project to provide comple
 
 ### SBOM Generation
 
-SBOMs are automatically generated on every release and attached to GitHub releases as downloadable assets.
+SBOMs are generated during the release workflow, uploaded as downloadable GitHub release assets, and retained as workflow artifacts.
 
-Both SPDX and CycloneDX formats are generated to ensure compatibility with different compliance and security tools.
+Both SPDX and CycloneDX formats are generated. The SPDX and CycloneDX SBOM attestations bind the release binaries to their SBOMs; separate build provenance attestations record how the binaries were built. Container images also receive BuildKit SBOM and provenance attestations.
 
 ### Local SBOM Generation
 

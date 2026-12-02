@@ -121,12 +121,23 @@ var grypeScanResultCache = &grypeCache{
 // Images are deduplicated using the pinned image reference (image@digest) as the key
 // when available, falling back to the bare image tag.
 func collectContainerImagesFromLockFiles(lockFiles []string) []workflow.GHAWManifestContainer {
+	images, _ := collectContainerImagesFromLockFilesWithIssues(lockFiles)
+	return images
+}
+
+type containerImageCollectionIssue struct {
+	LockFile string `json:"lock_file"`
+	Code     string `json:"code"`
+}
+
+func collectContainerImagesFromLockFilesWithIssues(lockFiles []string) ([]workflow.GHAWManifestContainer, []containerImageCollectionIssue) {
 	if len(lockFiles) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	seen := make(map[string]struct{})
 	var images []workflow.GHAWManifestContainer
+	var issues []containerImageCollectionIssue
 
 	for _, lockFile := range lockFiles {
 		// #nosec G304 -- lockFile is a path produced by the compiler from trusted markdown
@@ -134,16 +145,19 @@ func collectContainerImagesFromLockFiles(lockFiles []string) []workflow.GHAWMani
 		content, err := os.ReadFile(lockFile)
 		if err != nil {
 			grypeLog.Printf("Skipping %s: failed to read file: %v", lockFile, err)
+			issues = append(issues, containerImageCollectionIssue{LockFile: lockFile, Code: "lock_file_unreadable"})
 			continue
 		}
 
 		manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(content))
 		if err != nil {
 			grypeLog.Printf("Skipping %s: failed to extract manifest: %v", lockFile, err)
+			issues = append(issues, containerImageCollectionIssue{LockFile: lockFile, Code: "manifest_invalid"})
 			continue
 		}
 		if manifest == nil {
 			grypeLog.Printf("Skipping %s: no manifest header", lockFile)
+			issues = append(issues, containerImageCollectionIssue{LockFile: lockFile, Code: "manifest_missing"})
 			continue
 		}
 
@@ -164,7 +178,7 @@ func collectContainerImagesFromLockFiles(lockFiles []string) []workflow.GHAWMani
 		}
 	}
 
-	return images
+	return images, issues
 }
 
 // runGrypeOnLockFiles extracts container image references from the gh-aw-manifest

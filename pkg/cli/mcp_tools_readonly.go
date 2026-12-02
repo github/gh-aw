@@ -4,12 +4,52 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func validateMCPWorkspaceOutputDir(outputDir string) error {
+	if outputDir == "" || filepath.IsAbs(outputDir) || strings.HasPrefix(outputDir, "-") {
+		return errors.New("syft_output_dir must be a relative path under the workspace")
+	}
+	clean := filepath.Clean(outputDir)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return errors.New("syft_output_dir must stay under the workspace")
+	}
+	workingDir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("cannot resolve workspace for syft_output_dir: %w", err)
+	}
+	workspace, err := filepath.EvalSymlinks(workingDir)
+	if err != nil {
+		return fmt.Errorf("cannot resolve workspace for syft_output_dir: %w", err)
+	}
+	candidate := filepath.Join(workspace, clean)
+	probe := candidate
+	for {
+		resolved, resolveErr := filepath.EvalSymlinks(probe)
+		if resolveErr == nil {
+			relative, relErr := filepath.Rel(workspace, resolved)
+			if relErr != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+				return errors.New("syft_output_dir must stay under the workspace")
+			}
+			return nil
+		}
+		if !os.IsNotExist(resolveErr) {
+			return fmt.Errorf("cannot validate syft_output_dir: %w", resolveErr)
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return errors.New("syft_output_dir must stay under the workspace")
+		}
+		probe = parent
+	}
+}
 
 // statusArgs holds the input parameters for the status tool.
 type statusArgs struct {
@@ -80,6 +120,7 @@ type compileArgs struct {
 	SkipLint       bool     `json:"skip_lint,omitempty" jsonschema:"Disable default built-in Actions/AW AST linting without disabling compiler validation; incompatible with dry_run"`
 	RunnerGuard    bool     `json:"runner-guard,omitempty" jsonschema:"Run runner-guard taint analysis scanner on generated .lock.yml files"`
 	Syft           bool     `json:"syft,omitempty" jsonschema:"Run syft SBOM scanner on container images referenced in compiled .lock.yml files"`
+	SyftOutputDir  string   `json:"syft_output_dir,omitempty" jsonschema:"Persist SPDX/CycloneDX SBOMs and a per-subject index in a directory under the workspace; requires syft"`
 	Grype          bool     `json:"grype,omitempty" jsonschema:"Run grype vulnerability scanner on container images referenced in compiled .lock.yml files"`
 	Grant          bool     `json:"grant,omitempty" jsonschema:"Run grant license scanner on container images referenced in compiled .lock.yml files"`
 	Yamllint       bool     `json:"yamllint,omitempty" jsonschema:"Run yamllint YAML linter on generated .lock.yml files"`
@@ -158,6 +199,14 @@ instead of exposing subprocess diagnostics.`,
 		if err := validateMCPPositionalArgs("workflows", args.Workflows...); err != nil {
 			return nil, nil, err
 		}
+		if args.SyftOutputDir != "" {
+			if !args.Syft {
+				return nil, nil, newMCPError(jsonrpc.CodeInvalidParams, "syft_output_dir requires syft=true", nil)
+			}
+			if err := validateMCPWorkspaceOutputDir(args.SyftOutputDir); err != nil {
+				return nil, nil, newMCPError(jsonrpc.CodeInvalidParams, err.Error(), nil)
+			}
+		}
 
 		if !allowWriteTools && args.requiresWriteTools() {
 			return nil, nil, newMCPError(jsonrpc.CodeInvalidParams, "read-only compilation does not support fixes, dry-run compilation, or external scanners; restart gh aw mcp-server with --allow-write-tools for trusted clients and workflow sources", nil)
@@ -233,7 +282,7 @@ instead of exposing subprocess diagnostics.`,
 						args.Actionlint = false
 					}
 					args.RunnerGuard = false
-					if localScannerPath(ctx, "syft") == "" {
+					if localScannerPath(ctx, "syft") == "" && args.SyftOutputDir == "" {
 						args.Syft = false
 					}
 					if localScannerPath(ctx, "grype") == "" {
@@ -309,6 +358,9 @@ instead of exposing subprocess diagnostics.`,
 		}
 		if args.Syft {
 			cmdArgs = append(cmdArgs, "--syft")
+		}
+		if args.SyftOutputDir != "" {
+			cmdArgs = append(cmdArgs, "--syft-output-dir", args.SyftOutputDir)
 		}
 		if args.Grype {
 			cmdArgs = append(cmdArgs, "--grype")

@@ -41,6 +41,7 @@ type CompileConfig struct {
 	Actionlint                bool     // Run actionlint linter on generated .lock.yml files
 	RunnerGuard               bool     // Run runner-guard taint analysis scanner on generated .lock.yml files
 	Syft                      bool     // Run syft SBOM scanner on container images referenced in compiled .lock.yml files
+	SyftOutputDir             string   // Persist SPDX/CycloneDX SBOMs and a per-subject index in this directory
 	Grype                     bool     // Run grype vulnerability scanner on container images referenced in compiled .lock.yml files
 	Grant                     bool     // Run grant license scanner on container images referenced in compiled .lock.yml files
 	Yamllint                  bool     // Run yamllint YAML linter on generated .lock.yml files

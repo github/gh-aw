@@ -43,6 +43,23 @@ func init() {
 			os.Exit(2)
 		}
 	}
+	if name == "syft" {
+		for _, formatArg := range os.Args[1:] {
+			for format, envName := range map[string]string{
+				"spdx-json=":      prefix + "SPDX_OUTPUT",
+				"cyclonedx-json=": prefix + "CYCLONEDX_OUTPUT",
+			} {
+				if path, found := strings.CutPrefix(formatArg, format); found && path != "" {
+					if content := os.Getenv(envName); content != "" {
+						if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+							fmt.Fprintln(os.Stderr, err)
+							os.Exit(2)
+						}
+					}
+				}
+			}
+		}
+	}
 	fmt.Fprint(os.Stdout, os.Getenv(prefix+"OUTPUT"))
 	fmt.Fprint(os.Stderr, os.Getenv(prefix+"STDERR"))
 	code, err := strconv.Atoi(os.Getenv(prefix + "EXIT"))

@@ -205,6 +205,14 @@ func validateCompileConfig(config CompileConfig) error {
 			return errors.New("--actions-lock cannot be used with --watch")
 		}
 	}
+	if config.SyftOutputDir != "" {
+		if !config.Syft {
+			return errors.New("--syft-output-dir requires --syft")
+		}
+		if config.NoEmit || config.ReadOnly || config.DryRun {
+			return errors.New("--syft-output-dir cannot be used with --no-emit, --read-only, or --dry-run")
+		}
+	}
 
 	// Validate dependabot flag usage
 	if config.Dependabot {
