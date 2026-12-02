@@ -45,20 +45,26 @@ applies to the gh-aw control, not the entire SSDF task.
   its repository token is read-only by default. The [sandbox](/gh-aw/reference/sandbox/)
   restricts network access through an [allowlist](/gh-aw/reference/network/).
   [Integrity filtering](/gh-aw/reference/integrity/) limits which GitHub content
-  the agent can read through configured tools; it does not cover every input.
+  the agent can read through configured tools (`min-integrity: approved` by
+  default on public repositories; opt-in on private and internal repositories).
 - **Protected code (PS.1.1)**: separate jobs apply repository writes declared
-  through [safe outputs](/gh-aw/reference/safe-outputs/). By default, creating
-  a pull request that changes [protected files](/gh-aw/reference/safe-outputs-pull-requests/#protected-files)
-  triggers a changes-requested review. Use branch protection or rulesets to
-  require approval before merge.
-- **Secure build settings (PW.6.1, PW.6.2)**: strict mode is on by default and can
-  be locked with `"strict": true` in `aw.json`. The compiler runs built-in
+  through [safe outputs](/gh-aw/reference/safe-outputs/). By default,
+  [protected-file checks](/gh-aw/reference/safe-outputs-pull-requests/#protected-files)
+  submit a changes-requested review (`request-review`) when `create-pull-request`
+  modifies protected files and block `merge-pull-request` when protected files
+  are modified. Use branch protection or rulesets to require approval before merge.
+- **Secure build settings (PW.6.1, PW.6.2)**: strict mode is on by default,
+  cannot be disabled on public repositories at runtime, and can be locked
+  repository-wide with `"strict": true` in `aw.json`. The compiler runs built-in
   [workflow linters](/gh-aw/reference/workflow-linters/); additional scanners are opt-in.
 - **Review before write (PW.7.2)**: [threat detection](/gh-aw/reference/threat-detection/)
-  runs by default before safe outputs are applied. In the default warning mode,
-  a finding can flag a proposed pull request without preventing its creation.
-  Set `safe-outputs.threat-detection.continue-on-error: false` to block safe
-  outputs when detection finds a threat or fails.
+  runs by default before safe outputs are applied. In the default warning mode
+  (`continue-on-error: true`), a detected threat or detection failure aborts
+  non-reviewable outputs, converts `push-to-pull-request-branch` into a review
+  pull request, and annotates reviewable outputs (such as `create-pull-request`)
+  without blocking their creation. Set
+  `safe-outputs.threat-detection.continue-on-error: false` to fail the detection
+  job and block all safe outputs.
 - **Secure defaults (PW.9.1)**: the agent has minimal permissions, the firewall
   is enabled, and triggers that check repository roles allow `admin`, `maintainer`,
   and `write` by default.
@@ -72,7 +78,8 @@ applies to the gh-aw control, not the entire SSDF task.
 - **Security work by agents**: workflows can review code, triage alerts, draft
   security advisories, and propose fixes with
   [`create-code-scanning-alert`](/gh-aw/reference/safe-outputs/),
-  `autofix-code-scanning-alert`, and `create-pull-request`.
+  `create-security-advisory`, `autofix-code-scanning-alert`, and
+  `create-pull-request`.
 - **Evidence**: [artifacts](/gh-aw/reference/artifacts/),
   [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/), and
   [OpenTelemetry](/gh-aw/reference/open-telemetry/) record what each run did.
@@ -98,7 +105,7 @@ The specification defines three levels. Each includes the one before it.
 
 | Level | What to do |
 |---|---|
-| 1. Baseline | Keep strict mode and the firewall on. Keep threat detection on for write-capable safe outputs and protected-file checks on for pull request creation and branch pushes. Commit workflow lock files and `actions-lock.json`. Do not grant the agent write permissions beyond those the compiler adds. Do not use `on.roles: all` with `pull_request_target`. |
+| 1. Baseline | Keep strict mode and the firewall on. Keep threat detection on for write-capable safe outputs and do not set `protected-files: allowed` on `create-pull-request` or `push-to-pull-request-branch`. Commit workflow lock files and `actions-lock.json`. Do not grant the agent write permissions beyond those the compiler adds. Do not use `on.roles: all` with `pull_request_target`. |
 | 2. Governed | Set `"strict": true` in `aw.json`. Run the scanners shown below in CI and block on new error-severity findings. Require human approval before merging agent-created pull requests through branch protection or rulesets. |
 | 3. Evidenced | Export OpenTelemetry traces or retain run artifacts for your evidence retention period. Configure [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for workflows that write to repositories. Review audit or log reports at a documented interval. |
 
