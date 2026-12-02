@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.6.1\
+**Version**: 1.7.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-01\
 **Editor**: GitHub Agentic Workflows Team\
@@ -152,6 +152,8 @@ Precedence is evaluated per role against that role's effective model (for exampl
    - An unshadowed `auto` spelling (`auto`, `copilot/auto`, `github-copilot/auto`, `github/auto`, or `<engineProvider>/auto` for native `openai` or `anthropic`, with optional `?effort=...`) for main agent, threat detection, or supported sub-agents (Sections 7 through 9).
 
 ### 5.2 Non-Routed Selector Compatibility Gate
+
+On a non-routed Claude main launch compiled for selector-capable AWF with the model catalogue enabled, an omitted model MUST resolve an authored `models[""]` without calling `POST /select-model`. An actual override, such as a concrete `--model`, still wins. For example, with `engine.model-provider: github`, `models: { "": [copilot/claude-haiku-4.5] }` launches Claude with `claude-haiku-4.5` if no model is configured. The authored alias uses the shared catalogue resolution and refresh behavior, not selector discovery. If the compiler deferred the default to the harness but the runtime cannot resolve it, the harness MUST report the failure instead of launching Claude with an implicit model. This does not change the detector or eval defaults.
 
 Non-routed `POST /select-model` selection applies only when all required runtime capabilities are present. Implementations MUST keep the engine's compatibility path when any of the following holds:
 
@@ -480,6 +482,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.7.0 (Draft)
+
+- **Added**: On qualifying non-routed Claude main launches, an omitted model uses the authored default alias without a selector call (§5.2). Compiler and launcher tests cover override precedence, catalogue refresh and reuse, and automatic selection when no authored default is present.
 
 ### Version 1.6.1 (Draft)
 

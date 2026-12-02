@@ -820,7 +820,7 @@ function recordModelResolution(record, env = process.env) {
  *   engine: string,
  *   role?: string,
  *   refetchReflectData?: () => Promise<any>,
- *   normalize?: (result: ConfiguredModelResolution) => string,
+ *   normalize?: (result: Awaited<ReturnType<typeof resolveConfiguredModelWithRefresh>>) => string,
  *   env?: NodeJS.ProcessEnv,
  *   record?: boolean,
  * }} options
