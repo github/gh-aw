@@ -207,7 +207,7 @@ func connectorDevelopmentBindings(options *connectorDevelopmentOptions) (map[str
 			return nil, nil, errors.New("--resource-grant requires resource=JSON-array of exact nonempty strings")
 		}
 		if _, duplicate := grants[name]; duplicate {
-			return nil, nil, fmt.Errorf("duplicate --resource-grant %q", name)
+			return nil, nil, fmt.Errorf("duplicate --resource-grant %q (alias: --grant)", name)
 		}
 		var values []string
 		if err := json.Unmarshal([]byte(value), &values); err != nil || len(values) == 0 {

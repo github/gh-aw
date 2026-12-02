@@ -270,12 +270,15 @@ func TestConnectorDevelopmentResourceGrantFlags(t *testing.T) {
 		})
 	}
 	for _, flags := range [][]string{
+		{"--grant", `issues=["ISSUE-1"]`, "--grant", `issues=["ISSUE-2"]`},
+		{"--resource-grant", `issues=["ISSUE-1"]`, "--resource-grant", `issues=["ISSUE-2"]`},
 		{"--grant", `issues=["ISSUE-1"]`, "--resource-grant", `issues=["ISSUE-2"]`},
 		{"--resource-grant", `issues=["ISSUE-1"]`, "--grant", `issues=["ISSUE-2"]`},
 	} {
 		args := append([]string{"demo", "setup", "--root", root}, flags...)
 		_, err := executeDevelopmentCommand(args...)
 		require.ErrorContains(t, err, `duplicate --resource-grant "issues"`)
+		require.ErrorContains(t, err, "--grant")
 	}
 }
 
