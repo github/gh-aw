@@ -1763,6 +1763,69 @@ jobs:
                 },
                 "collapseData": true
               },
+              "create_openvex": {
+                "defaultMax": 1,
+                "fields": {
+                  "action_statement": {
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "rejectIfOversized": true
+                  },
+                  "impact_statement": {
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "rejectIfOversized": true
+                  },
+                  "justification": {
+                    "type": "string",
+                    "enum": [
+                      "component_not_present",
+                      "vulnerable_code_not_present",
+                      "vulnerable_code_not_in_execute_path",
+                      "vulnerable_code_cannot_be_controlled_by_adversary",
+                      "inline_mitigations_already_exist"
+                    ]
+                  },
+                  "product": {
+                    "required": true,
+                    "type": "string",
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "pattern": "^pkg:[a-z0-9.+-]+/[^\\s?#]+(?:\\?[^\\s#]*)?(?:#[^\\s]*)?$",
+                    "patternError": "must be a valid Package URL",
+                    "rejectIfOversized": true
+                  },
+                  "status": {
+                    "required": true,
+                    "type": "string",
+                    "enum": [
+                      "not_affected",
+                      "affected",
+                      "fixed",
+                      "under_investigation"
+                    ]
+                  },
+                  "status_notes": {
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "rejectIfOversized": true
+                  },
+                  "vulnerability": {
+                    "required": true,
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "rejectIfOversized": true
+                  }
+                }
+              },
               "create_project": {
                 "defaultMax": 1,
                 "fields": {
