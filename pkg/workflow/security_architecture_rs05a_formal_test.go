@@ -158,6 +158,7 @@ func TestFormalRS05a_ActorTrustVerifiedBotAllowed(t *testing.T) {
 	assertRS05aCheckoutSucceeded(t, result)
 	assertRS05aFetchedHeadSha(t, result, 123)
 	assert.Len(t, result.PermissionCalls, 1, "RS-05a verified bot/app actor must satisfy the repository permission floor")
+	assert.Equal(t, "copilot-swe-agent[bot]", result.PermissionCalls[0]["username"])
 	assert.Contains(t, result.Info, "Runtime safety check passed for originating actor with 'write' permission")
 }
 

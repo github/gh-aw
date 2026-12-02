@@ -16,6 +16,8 @@ import { sanitizeContent } from "./sanitize_content.cjs";
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
 const { digest } = require("./work_queue_codec.cjs");
+/** The scheduled maintenance dispatcher's request for the code-scanning pool. */
+const maintenanceDispatch = { pool: POOL, max_claims: BATCH, max_dispatches: BATCH };
 const repository = "owner/repo";
 const repositoryId = "7";
 const compiledPolicy = h.compiledDispatcherPolicy("code-scanning-dispatcher", repository);
@@ -130,7 +132,8 @@ describe("code scanning work-queue portfolio", () => {
     const result = plan(backlog);
     expect(plan([...backlog].reverse())).toEqual(result);
     expect(plan([...backlog, ai[3]])).toEqual(result);
-    expect(result).toMatchObject({ version: 1, open_alerts: 10, admitted: 3, covered: [], dispatch: { pool: "code-scanning", max_claims: 3, max_dispatches: 3 } });
+    expect(result).toMatchObject({ version: 1, open_alerts: 10, admitted: 3, covered: [] });
+    expect(result).not.toHaveProperty("dispatch");
     expect(clusters(result)).toEqual([[9], [50, 51, 52, 53, 54], [3]]);
     expect(result.nodes.map(node => node.priority)).toEqual([1, 1, 2]);
     expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(16384);
@@ -218,7 +221,7 @@ describe("code scanning work-queue portfolio", () => {
     expect(queue.works()).toEqual(admitted);
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "code-scanning-plan-"));
     try {
-      expect(stagePlanIntents(path.join(directory, "work-queue.intents.jsonl"), third).map(intent => intent.kind)).toEqual(["submit", "dispatch_next"]);
+      expect(stagePlanIntents(path.join(directory, "work-queue.intents.jsonl"), third).map(intent => intent.kind)).toEqual(["submit"]);
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -280,7 +283,7 @@ describe("code scanning work-queue portfolio", () => {
     expect(hasUncoveredAlert({ alerts: ai, pulls: [legacyPull], repository })).toBe(false);
     expect(hasUncoveredAlert({ alerts: ai, pulls: [{ ...legacyPull, body: `Code scanning cluster: ${legacyKey(ai[0]).slice(0, -4)}` }], repository })).toBe(true);
 
-    queue.dispatch(fresh.dispatch);
+    queue.dispatch(maintenanceDispatch);
     const assignment = [...queue.state().dispatches.values()]
       .map(entry => normalizeAssignment(JSON.parse(JSON.stringify(assignmentForDispatch(queue.state(), entry.dispatch_id)))))
       .find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);
@@ -319,7 +322,7 @@ describe("code scanning work-queue portfolio", () => {
     expect(queue.policy.effect_scope).toBe(repository);
     const first = plan(backlog);
     queue.submit(first.nodes);
-    queue.dispatch(first.dispatch);
+    queue.dispatch(maintenanceDispatch);
     expect(queue.state().claims.size).toBe(3);
     const assignments = [...queue.state().dispatches.values()].map(entry => normalizeAssignment(JSON.parse(JSON.stringify(assignmentForDispatch(queue.state(), entry.dispatch_id)))));
     const assignment = assignments.find(entry => entry.claims[0].work.alerts.length === CLUSTER_SIZE);

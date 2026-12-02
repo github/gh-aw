@@ -4,9 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/github/gh-aw/pkg/parser"
 )
+
+// dispatchPoolName validates pool names before '-' becomes '_' in generated job IDs.
+var dispatchPoolName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // IssuesSettings describes optional Issues projection, not queue authority.
 // Nil Settings.Issues means disabled; true or {} uses the default label and title prefix.
@@ -80,13 +86,19 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 		return nil, settingsError("work_queue.pools", "must contain at most 64 scheduling pools")
 	}
 	pools := map[string]PoolSettings{}
+	names := map[string]string{"default": "default"} // The implicit pool also generates a job.
 	for _, name := range sortedSettingsKeys(values) {
 		property := "work_queue.pools." + name
-		if !validIdentity(name, false, 256) {
-			return nil, settingsError(property, "pool name must be a nonempty identity of at most 256 UTF-8 bytes")
+		if !dispatchPoolName.MatchString(name) {
+			return nil, settingsError(property, "pool name must start with an ASCII letter or digit and contain 1..64 ASCII letters, digits, '_' or '-' because it names the generated dispatcher job")
 		}
+		folded := strings.ToLower(strings.ReplaceAll(name, "-", "_"))
+		if existing, ok := names[folded]; ok && existing != name {
+			return nil, settingsError(property, fmt.Sprintf("pool name collides with %q because dispatcher job IDs are case-insensitive and replace '-' with '_'", existing))
+		}
+		names[folded] = name
 		pool, err := parsePoolSettings(values[name], property, PoolSettings{
-			Concurrency: settings.Concurrency, Retry: settings.Retry,
+			Concurrency: settings.Concurrency, Retry: settings.Retry, Frequency: DefaultFrequency,
 		})
 		if err != nil {
 			return nil, err
@@ -97,7 +109,7 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 }
 
 func parsePoolSettings(data []byte, property string, defaults PoolSettings) (PoolSettings, error) {
-	fields, err := settingsObject(data, property, []string{"concurrency", "per_account_limit", "retry"})
+	fields, err := settingsObject(data, property, []string{"concurrency", "per_account_limit", "retry", "frequency"})
 	if err != nil {
 		return PoolSettings{}, err
 	}
@@ -118,6 +130,16 @@ func parsePoolSettings(data []byte, property string, defaults PoolSettings) (Poo
 		defaults.Retry, err = parseSettingsRetry(raw, property+".retry", defaults.Retry)
 		if err != nil {
 			return PoolSettings{}, err
+		}
+	}
+	if raw, ok := fields["frequency"]; ok {
+		var frequency string
+		if json.Unmarshal(raw, &frequency) != nil {
+			return PoolSettings{}, settingsError(property+".frequency", `must be a schedule expression such as "every 10m", "hourly", "daily around 9:00", or a cron expression`)
+		}
+		defaults.Frequency, err = parser.NormalizeScheduleExpression(frequency)
+		if err != nil {
+			return PoolSettings{}, settingsError(property+".frequency", err.Error())
 		}
 	}
 	return defaults, nil

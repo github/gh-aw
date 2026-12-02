@@ -92,6 +92,7 @@ func workClearFixture(t *testing.T) (*workQueueTestLog, map[string]string) {
 
 func TestWorkClearReleasesDispatchesThenCancelsUnfinishedWork(t *testing.T) {
 	workClearEnvironment(t)
+	workSettingsCheckout(t, `{"work_queue":{"retry":{"max_attempts":3}}}`)
 	log, ids := workClearFixture(t)
 	ledger := log.jsonl()
 	before := log.state()
