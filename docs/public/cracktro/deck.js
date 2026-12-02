@@ -104,6 +104,53 @@
     background: linear-gradient(115deg, transparent 30%, #ffffff14 45%, transparent 60%); background-size: 300% 100%;
     animation: glare 5s ease-in-out infinite; }
   @keyframes glare { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  /* --- GitHub Actions basics: ci.yml beside its run (trigger → jobs on runners → ordered steps → checks); → steps through the five parts --- */
+  .gha-head { position: absolute; left: 110px; right: 110px; top: 64px; }
+  .gha-head .kicker { font: 600 18px/1 var(--mono); letter-spacing: .14em; color: #3fb950; text-transform: uppercase; }
+  .gha-head h2 { margin: 18px 0 0; font-size: 88px; line-height: 1; font-variation-settings: "wght" 700, "wdth" 100; }
+  .gha-head h2 { --lg: #5fed83; }
+  .gha-sub { position: absolute; left: 110px; top: 204px; margin: 0; font: 500 28px/1.3 "Mona Sans"; color: #c9d1d9; }
+  .gha-example { position: absolute; right: 110px; top: 214px; font: 500 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
+  .gha-code { position: absolute; left: 110px; top: 268px; width: 780px; height: 552px; box-sizing: border-box; border: 1px solid #3d444d; border-radius: 16px; background: #010409f0; overflow: hidden; }
+  .gha-tab { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 22px; border-bottom: 1px solid #3d444d; background: #151b23; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .gha-tab b { color: #f0f6fc; font-weight: 600; }
+  .gha-lines { padding: 14px 0; font: 500 19px/29px var(--mono); color: #d1d7e0; }
+  .gha-ln { position: relative; display: flex; padding: 0 22px 0 0; border-left: 3px solid transparent; white-space: pre; transition: background .35s, border-color .35s, opacity .35s; }
+  .gha-ln i { flex: 0 0 52px; padding-right: 18px; box-sizing: border-box; text-align: right; font-style: normal; color: #6e7681; }
+  .gha-ln .k { color: #7ee787; }
+  .gha-ln .p { color: #9198a1; }
+  .gha-ln em { position: absolute; right: 18px; font: 600 14px/29px var(--mono); font-style: normal; letter-spacing: .1em; color: #3fb950; text-transform: uppercase; }
+  .gha-dia { position: absolute; left: 950px; right: 110px; top: 268px; height: 552px; display: flex; flex-direction: column; align-items: stretch; }
+  .gha-box { position: relative; box-sizing: border-box; border: 1px solid #3d444d; border-radius: 14px; background: #0d1117e8; transition: border-color .35s, background .35s, opacity .35s; }
+  .gha-n { display: block; font: 600 14px/1 var(--mono); letter-spacing: .1em; color: #3fb950; text-transform: uppercase; }
+  .gha-trig { display: flex; align-items: center; gap: 22px; height: 66px; padding: 0 22px; }
+  .gha-trig b { font: 600 22px/1 var(--mono); color: #f0f6fc; }
+  .gha-trig span:last-child { margin-left: auto; font: 500 18px/1 "Mona Sans"; color: #9198a1; }
+  .gha-arrow { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; color: #3fb950; font: 600 24px/1 var(--mono); }
+  .gha-run { padding: 18px 20px 14px; }
+  .gha-run > .gha-n b { color: #f0f6fc; font-weight: 600; }
+  .gha-jobs { display: flex; gap: 18px; margin-top: 16px; }
+  .gha-job { flex: 1 1 0; min-width: 0; padding: 16px 18px 18px; }
+  .gha-job h3 { margin: 12px 0 6px; font: 700 30px/1 var(--mono); color: #f0f6fc; }
+  .gha-runner { font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .gha-steps { position: relative; list-style: none; margin: 14px 0 0; padding: 0; border-radius: 10px; transition: background .35s, opacity .35s; }
+  .gha-steps::before { content: ""; position: absolute; left: 13px; top: 18px; bottom: 18px; width: 2px; background: #3d444d; }
+  .gha-steps li { position: relative; display: flex; align-items: center; gap: 14px; height: 40px; font: 500 17px/1 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .gha-steps li span { flex: 0 0 28px; height: 28px; border-radius: 50%; border: 2px solid #3fb950; box-sizing: border-box; background: #0d1117; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #3fb950; }
+  .gha-par { margin-top: 12px; text-align: center; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .gha-res { display: flex; align-items: center; gap: 16px; height: 74px; padding: 0 22px; }
+  .gha-chk { padding: 8px 12px; border: 1px solid #2ea04399; border-radius: 999px; font: 500 17px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .gha-res > span:last-child { margin-left: auto; font: 500 17px/1.2 "Mona Sans"; color: #9198a1; }
+  .gha-foot { position: absolute; left: 110px; right: 110px; top: 846px; height: 60px; box-sizing: border-box; display: flex; align-items: center; gap: 28px; padding: 0 28px; border: 1px solid #2ea04366; border-radius: 14px; background: #0f2a1880; }
+  .gha-foot b { flex: 0 0 auto; font: 600 16px/1 var(--mono); letter-spacing: .08em; color: #3fb950; text-transform: uppercase; }
+  .gha-foot span { font: 500 22px/1.2 "Mona Sans"; color: #e6edf3; }
+  .gha-foot code { font: 500 19px/1 var(--mono); color: #7ee787; }
+  .gha :is(.gha-jh, .gha-par, .gha-arrow, .gha-n) { transition: opacity .35s; }
+  .gha.focus :is(.gha-ln, .gha-trig, .gha-res, .gha-arrow, .gha-run > .gha-n, .gha-par, .gha-jh, .gha-steps) { opacity: .35; }
+  .gha.focus :is(.gha-ln.hl, .gha-trig.hl, .gha-res.hl, .gha-run.hl :is(.gha-n, .gha-par, .gha-jh, .gha-steps), .gha-job.hl .gha-jh, .gha-steps.hl) { opacity: 1; }
+  .gha.focus .gha-ln.hl { border-left-color: #3fb950; background: #2ea04326; }
+  .gha.focus .gha-box.hl { border-color: #3fb950; background: #0f2a18e8; }
+  .gha.focus .gha-steps.hl { background: #2ea04320; }
   /* --- Continuous AI (GitHub Next): definition, lineage, eight examples, shared traits --- */
   .cai-head { position: absolute; left: 110px; top: 70px; }
   .cai-head h2 { margin: 18px 0 0; font-size: 120px; line-height: .9; white-space: nowrap; font-variation-settings: "wght" 700, "wdth" 100; }
@@ -392,6 +439,31 @@
   .active .gdp-bar i { animation: gdp-fill 1.2s cubic-bezier(.3,.9,.3,1) both 1s; }
   @keyframes gdp-fill { from { transform: scaleX(0); } }
   .gdp-bl { position: absolute; top: 498px; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  /* guide: workflow evolution (go-fan lineage) */
+  .gde-cell { left: 40px; top: 60px; width: 380px; height: 142px; display: flex; align-items: center; gap: 16px; padding: 0 18px; }
+  .gde-cell svg { width: 86px; height: 86px; flex: none; }
+  .gde-cell q { font-size: 21px; line-height: 1.25; font-style: italic; color: #e6edf3; }
+  .gde-gen { left: 40px; top: 262px; width: 380px; height: 304px; padding: 12px 0; font: 500 20px/34px var(--mono); }
+  .gde-gen div { position: relative; height: 34px; padding-left: 18px; white-space: pre; color: #e6edf3; transition: background .25s; }
+  .gde-gen .k { color: #ff7b72; } .gde-gen .v { color: #a5d6ff; }
+  .gde-gen div.mut { background: #0d2a52; box-shadow: inset 4px 0 #4493f8; } .gde-gen div.mut .v { color: #79c0ff; }
+  .gde-gen div.now { animation: gde-flash .7s ease-out; }
+  @keyframes gde-flash { from { background: #4493f8; } }
+  .gde-row { left: 470px; width: 760px; height: 54px; display: grid; grid-template-columns: 104px 172px 1fr; align-items: center; padding: 0 18px; border-radius: 12px; opacity: .32; transition: opacity .25s, border-color .25s, background .25s; }
+  .gde-row.done, .gde-row.on { opacity: 1; }
+  .gde-row time { font: 500 18px/1 var(--mono); color: #9198a1; }
+  .gde-row b { font: 700 16px/1 var(--mono); letter-spacing: .08em; color: #9198a1; transition: color .25s; }
+  .gde-row.on b, .gde-row.done b { color: #4493f8; }
+  .gde-row span { font-size: 22px; font-variation-settings: "wght" 520, "wdth" 100; white-space: nowrap; }
+  .gde-node { width: 170px; height: 62px; display: grid; place-content: center; text-align: center; gap: 4px; font-size: 23px; font-variation-settings: "wght" 620, "wdth" 100; }
+  .gde-node span { font: 500 14px/1 var(--mono); letter-spacing: .06em; color: #9198a1; }
+  .gde-mid { position: absolute; left: 1385px; top: 160px; width: 160px; text-align: center; }
+  .gde-mid b { display: block; font: 700 50px/1 var(--mono); color: #f0f6fc; }
+  .gde-mid span { display: block; margin-top: 8px; font: 500 15px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #9198a1; }
+  .gde-mid.ok b { color: #4493f8; }
+  .gde-spin { transform-origin: 1465px 230px; transition: transform .6s cubic-bezier(.4,0,.2,1); }
+  .gde-fit { left: 1276px; top: 414px; width: 384px; height: 152px; padding: 14px 18px; font: 500 18px/30px var(--mono); color: #9198a1; }
+  .gde-fit b { color: #f0f6fc; font-weight: 600; }
   .fm-svg { position: absolute; left: 760px; top: 330px; width: 1100px; height: 640px; overflow: visible; font-family: "Mona Sans"; }
   .fm-cap { position: absolute; left: 762px; top: 272px; font: 500 30px/1 "Mona Sans"; color: #9198a1; }
   .fm-cap b { font-weight: 700; font-stretch: 100%; }
@@ -1980,6 +2052,19 @@
   .ade .ao-bar.seen.x { fill: #db6d28; } .ade .ao-bar.seen.r, .ade .ao-bar.seen.f { fill: #8b949e; }
   .ade .sfl-row .ok { fill: #79c0ff; } .ade .sfl-row .ko { fill: #ffa657; }
   .ade .mc-tag.e2 { fill: #c9d1d9; } .ade .mc-chip.on rect { filter: drop-shadow(0 0 12px #ab7df855); }
+  /* Unified Agent Session: sources feed one ordered JSONL record; audit, graders, search and debugging read it */
+  .uas { --lg: #d2a8ff; }
+  .uas .fm-wire { opacity: .16; } .uas .fm-wire.hot { opacity: 1; }
+  .uas .mc-chip { opacity: .55; transition: opacity .3s; } .uas .mc-chip.on { opacity: 1; }
+  .uas-d { fill: #9198a1; font: 500 14px var(--mono); }
+  .uas-eng { opacity: 0; transition: opacity .4s; } .uas-eng.on { opacity: 1; }
+  .uas-mini { opacity: .3; transition: opacity .4s; } .uas-mini.on { opacity: 1; }
+  .uas-ln { opacity: .18; transition: opacity .3s; } .uas-ln.seen { opacity: 1; }
+  .uas-ln text { font: 500 16px var(--mono); }
+  .uas-ln .src { fill: #9198a1; font-size: 12px; } .uas-r { text-anchor: end; } .uas-ln .ev { fill: #d2a8ff; } .uas-ln .dt { fill: #c9d1d9; }
+  .uas-ln.gr .ev { fill: #79c0ff; } .uas-ln.gr .src { fill: #79c0ff; }
+  .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #8957e533; }
+  .uas .sfl-row.mc-find text { font-size: 16px; } .uas .sfl-row .ok { fill: #79c0ff; } .uas .sfl-row .k { fill: #9198a1; }
   /* Fuzzy schedules: a fixed-cron spike scatters into hashed daily times; All You Can Eat serves one plate at a time */
   .fzs { --lg: #d2a8ff; }
   .fzs-lbl { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .14em; }
@@ -3111,6 +3196,60 @@
   .ae-tag em { font-style: normal; color: var(--ec); }
   .active .ae-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
 
+  /* --- MCP through the gateway --- */
+  .mgw { --a: #d2a8ff; --a2: #ab7df8; --ok: #79c0ff; --no: #ffa657; --lg: #d2a8ff; }
+  .mgw-ed, .mgw-sb, .mgw-gw, .mgw-srv, .mgw-log { opacity: 0; }
+  .active .mgw-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .active .mgw-sb { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
+  .active .mgw-gw { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .active .mgw-srv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.75s + var(--i) * .1s); }
+  .active .mgw-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
+  .mgw-ed { position: absolute; left: 110px; top: 300px; width: 680px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .mgw-tab { display: flex; align-items: center; height: 48px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; }
+  .mgw-tab span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .1em; }
+  .mgw-code { padding: 12px 0 14px; font: 500 20px/30px var(--mono); }
+  .mgw-row { display: flex; white-space: pre; transition: background .3s; }
+  .mgw-row .no { width: 56px; padding-right: 20px; text-align: right; color: #656c76; flex: none; }
+  .mgw-row.hot { background: linear-gradient(90deg, #ab7df838, transparent 85%); }
+  .mgw-row.hot .no { color: var(--a); }
+  .mgw-sb { position: absolute; left: 850px; top: 440px; width: 240px; height: 320px; border-radius: 22px; border: 2px dashed #8b949e; background: #8b949e12; }
+  .mgw-sb > b { position: absolute; left: 20px; top: 16px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
+  .mgw-ag { position: absolute; left: 30px; top: 90px; width: 176px; height: 120px; border-radius: 20px; background: #0d1117; border: 3px solid var(--a); box-shadow: 0 0 40px -10px #ab7df855;
+    display: grid; place-items: center; text-align: center; }
+  .mgw-ag strong { display: block; font: 700 34px/1 "Mona Sans"; color: #f0f6fc; }
+  .mgw-ag small { display: block; margin-top: 8px; font: 500 13px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .mgw-sb > span { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font: 600 17px/1.5 var(--mono); color: #c9d1d9; }
+  .mgw-gw { position: absolute; left: 1140px; top: 300px; width: 290px; height: 560px; border-radius: 24px; border: 2px solid var(--a); background: #ab7df814; box-shadow: 0 0 60px -20px #ab7df855; }
+  .mgw-gw > b { display: block; padding: 22px 24px 6px; font: 600 18px/1 var(--mono); letter-spacing: .14em; color: var(--a); }
+  .mgw-gw > i { display: block; padding: 0 24px 14px; font: normal 500 15px/1.3 var(--mono); color: #9198a1; }
+  .mgw-ly { margin: 12px 16px 0; padding: 14px 16px; border-radius: 14px; border: 1.5px solid #3d444d; background: #0d1117d0; transition: border-color .3s, background .3s, box-shadow .3s; }
+  .mgw-ly b { display: block; font: 700 22px/1.1 "Mona Sans"; color: #e6edf3; }
+  .mgw-ly span { display: block; margin-top: 6px; font: 500 14px/1.3 var(--mono); color: #9198a1; }
+  .mgw-ly.on { border-color: var(--a); background: #ab7df826; box-shadow: 0 0 26px -8px #ab7df855; }
+  .mgw-ly.on b { color: var(--a); }
+  .mgw-slot { position: absolute; left: 16px; right: 16px; top: 482px; height: 64px; border-radius: 14px; border: 1.5px dashed #ab7df880; display: grid; place-items: center;
+    font: 500 14px/1 var(--mono); letter-spacing: .12em; color: #9198a1; transition: color .25s; }
+  .mgw-slot.busy { color: transparent; }
+  .mgw-srv { position: absolute; left: 1590px; width: 240px; height: 150px; padding: 20px 22px; border-radius: 18px; border: 2px solid #3d444d; background: #161b22; transition: border-color .3s, box-shadow .3s; }
+  .mgw-srv i { display: block; font: normal 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
+  .mgw-srv b { display: block; margin-top: 12px; font: 700 30px/1 var(--mono); color: #f0f6fc; }
+  .mgw-srv span { display: block; margin-top: 12px; font: 500 16px/1.3 var(--mono); color: #c9d1d9; }
+  .mgw-srv.on { border-color: var(--a); box-shadow: 0 0 36px -8px #ab7df855; }
+  .mgw-srv.on b { color: var(--a); }
+  .mgw-pk { position: absolute; left: 0; top: 0; padding: 8px 16px; border-radius: 99px; background: var(--a); color: #0d1117; font: 700 18px/1 var(--mono); white-space: nowrap;
+    box-shadow: 0 0 24px -4px #ab7df855; opacity: 0; will-change: transform; }
+  .mgw-pk.res { background: #0d1117; color: var(--ok); border: 2px solid var(--ok); box-shadow: 0 0 24px -4px #79c0ff55; }
+  .mgw-pk.no { background: #0d1117; color: var(--no); border: 2px dashed var(--no); text-decoration: line-through; box-shadow: none; }
+  .mgw-pk em { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); font-style: normal; padding: 4px 10px; border-radius: 99px; border: 1.5px solid var(--a); background: #0d1117; color: var(--a); font-size: 14px; }
+  .mgw-log { position: absolute; left: 110px; top: 890px; width: 1710px; height: 126px; padding: 14px 24px; border-radius: 16px; border: 1px solid #3d444d; background: #0d1117e0; overflow: hidden; }
+  .mgw-log > b { display: block; font: 600 15px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
+  .mgw-ln { margin-top: 9px; font: 500 20px/1.2 var(--mono); color: #e6edf3; white-space: nowrap; animation: mgw-in .4s ease-out both; }
+  .mgw-ln u { display: inline-block; width: 34px; text-decoration: none; font-weight: 800; }
+  .mgw-ln.ok u { color: var(--ok); }
+  .mgw-ln.no u { color: var(--no); }
+  .mgw-ln.no { color: #c9d1d9; }
+  @keyframes mgw-in { from { opacity: 0; transform: translateY(10px); } }
+
   /* --- connectors --- */
   .cn { --r: #79c0ff; --w: #ffa657; --lg: #79c0ff; }
   .cn-col { position: absolute; top: 290px; opacity: 0; }
@@ -3335,7 +3474,7 @@
   .xcap b { color: #f0f6fc; font-weight: 600; margin-right: 4px; }
   .xcap span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font-size: 16px; color: #c9d1d9; white-space: nowrap; }
   .active .xcap { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1.2s; }
-  .dtr, .gap, .otb, .whg { --lg: #79c0ff; }
+  .dtr, .gap, .otb, .whg, .asb { --lg: #79c0ff; }
   .gap .slide-head h2 { font-size: 100px; }
   .xsv .ttl { transform-box: fill-box; transform-origin: left center; }
   .xsv .mrp-c { fill: #e6edf3; font: 500 22px var(--mono); }
@@ -3536,6 +3675,32 @@
   .lsm-t b { display: block; font-size: 22px; color: #f0f6fc; } .lsm-t span { display: block; font-size: 18px; color: #9198a1; }
   .lsm-wins { top: 962px; grid-template-columns: repeat(3, 1fr); }
   .lsm-wins b { display: inline; } .lsm-wins span { display: inline; margin: 0 0 0 10px; }
+  .ist-n rect { fill: #161b22; stroke: #30363d; stroke-width: 2; transition: fill .35s, stroke .35s; }
+  .ist-n .nm { fill: #c9d1d9; font: 600 20px var(--mono); text-anchor: middle; }
+  .ist-n .ct { fill: #8b949e; font: 500 14px var(--mono); text-anchor: middle; letter-spacing: .04em; }
+  .ist-n .ist-g { color: #8b949e; transition: color .35s; }
+  .ist-n.seen rect { stroke: #8b949e; } .ist-n.seen .ist-g { color: #79c0ff; }
+  .ist-n.on rect { fill: #79c0ff26; stroke: #79c0ff; stroke-width: 3; filter: drop-shadow(0 0 10px #79c0ff55); }
+  .ist-n.on .nm { fill: #f0f6fc; } .ist-n.on .ist-g { color: #79c0ff; }
+  .ist-zone { fill: #8b949e; font: 700 16px var(--mono); letter-spacing: .18em; }
+  .ist-div { fill: none; stroke: #484f58; stroke-width: 2; stroke-dasharray: 6 8; }
+  .ist-note { fill: #8b949e; font: 500 15px var(--mono); text-anchor: middle; }
+  .ist-e { fill: none; stroke-width: 3; opacity: .45; transition: opacity .35s, stroke-width .35s; }
+  .ist-e.a { stroke: #ab7df8; } .ist-e.g { stroke: #4493f8; } .ist-e.x { stroke: #db6d28; stroke-dasharray: 10 8; }
+  .ist-e.seen { opacity: .8; } .ist-e.hot { opacity: 1; stroke-width: 5; }
+  .ist-el { font: 600 19px var(--mono); opacity: .6; transition: opacity .35s; }
+  .ist-el.a { fill: #d2a8ff; } .ist-el.g { fill: #79c0ff; } .ist-el.x { fill: #ffa657; }
+  .ist-el.hot, .ist-el.seen { opacity: 1; }
+  .ist-no, .ist-trg { opacity: 0; transition: opacity .3s; }
+  .ist-no.on, .ist-trg.on { opacity: 1; }
+  .ist-no circle { fill: #db6d2833; stroke: #db6d28; stroke-width: 3; } .ist-no path { stroke: #ffa657; stroke-width: 4; stroke-linecap: round; }
+  .ist-no text { fill: #ffa657; font: 600 18px var(--mono); text-anchor: end; }
+  .ist-trg rect { fill: #0d1117; stroke: #ab7df8; stroke-width: 2; } .ist-trg text { fill: #d2a8ff; font: 600 16px var(--mono); text-anchor: middle; }
+  .ist-who { opacity: 0; transition: opacity .3s; }
+  .ist-who > g { display: none; } .ist-who.a > .a, .ist-who.g > .g, .ist-who.m > .m { display: inline; }
+  .ist-who .ring { fill: #0d1117; stroke: #4493f8; stroke-width: 3; }
+  .ist-o { margin-top: 14px; }
+  .ist-o b { display: block; font: 600 19px var(--mono); color: #79c0ff; } .ist-o span { display: block; margin-top: 2px; font-size: 18px; color: #9198a1; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   `;
 
@@ -3609,6 +3774,113 @@
       notes:
         "What: The title slide: GitHub Agentic Workflows (gh-aw), coding agents that run inside GitHub Actions, written as Markdown files and fenced by guardrails.\nWhy: Teams already trust Actions for CI/CD; gh-aw reuses that runner, permission model and audit trail instead of introducing a separate agent platform.\nWhen: Use it as the frame for the talk: everything that follows covers how a workflow is written, how it is kept safe, what it costs and what it delivers.",
       el: h("section", { class: "slide" }, h("div", { class: "title-wrap" }, h("h1", { class: "title" }, letters("GitHub"), letters("Agentic", "l-grad"), letters("Workflows", "l-out")))),
+    });
+  }
+
+  // GitHub Actions basics: an illustrative ci.yml beside the run it produces; → steps through trigger, workflow, jobs, steps and result
+  {
+    resetIndex();
+    // [indent, key, value, stages lit by this line, margin label]; stage 5 lights the names that make up the check names
+    const GHA_YAML = [
+      ["", "name", " CI", "2 5", "02 · workflow"],
+      ["", "on", "", "1", "01 · trigger"],
+      ["  ", "pull_request", "", "1"],
+      ["", "jobs", "", "3"],
+      ["  ", "lint", "", "3 5", "03 · jobs"],
+      ["    ", "runs-on", " ubuntu-latest", "3"],
+      ["    ", "steps", "", "4", "04 · steps"],
+      ["      - ", "uses", " actions/checkout@v4", "4"],
+      ["      - ", "run", " npm ci", "4"],
+      ["      - ", "run", " npm run lint", "4"],
+      ["  ", "test", "", "3 5"],
+      ["    ", "runs-on", " ubuntu-latest", "3"],
+      ["    ", "steps", "", "4"],
+      ["      - ", "uses", " actions/checkout@v4", "4"],
+      ["      - ", "run", " npm ci", "4"],
+      ["      - ", "run", " npm test", "4"],
+    ];
+    const ghaCode = h(
+      "div",
+      { class: "gha-code", role: "img", "aria-label": "Illustrative .github/workflows/ci.yml: on pull_request, jobs lint and test run on ubuntu-latest; each checks out the code, runs npm ci, then npm run lint or npm test" },
+      h("div", { class: "gha-tab" }, h("b", {}, ".github/workflows/ci.yml"), "· YAML"),
+      h(
+        "div",
+        { class: "gha-lines", "aria-hidden": "true" },
+        GHA_YAML.map(([ind, k, v, s, tag], i) =>
+          h("div", { class: "gha-ln", "data-s": s }, h("i", {}, String(i + 1)), h("span", { class: "p" }, ind), h("span", { class: "k" }, k), h("span", { class: "p" }, ":"), v, tag ? h("em", {}, tag) : null)
+        )
+      )
+    );
+    const ghaJob = (name, last) =>
+      h(
+        "div",
+        { class: "gha-box gha-job", "data-s": "3" },
+        h("div", { class: "gha-jh" }, h("span", { class: "gha-n" }, "03 · job"), h("h3", {}, name), h("div", { class: "gha-runner" }, "runner: ubuntu-latest")),
+        h(
+          "ol",
+          { class: "gha-steps", "data-s": "4", "aria-label": `${name} steps, in order` },
+          ["checkout", "npm ci", last].map((s, i) => h("li", {}, h("span", { "aria-hidden": "true" }, String(i + 1)), s))
+        )
+      );
+    const ghaDia = h(
+      "div",
+      { class: "gha-dia", role: "group", "aria-label": "The run this workflow produces" },
+      h("div", { class: "gha-box gha-trig", "data-s": "1" }, h("span", { class: "gha-n" }, "01 · trigger"), h("b", {}, "⚡ pull_request"), h("span", {}, "opened or updated")),
+      h("div", { class: "gha-arrow", "aria-hidden": "true" }, "↓"),
+      h(
+        "div",
+        { class: "gha-box gha-run", "data-s": "2" },
+        h("span", { class: "gha-n" }, "02 · workflow run · ", h("b", {}, "CI")),
+        h("div", { class: "gha-jobs" }, ghaJob("lint", "npm run lint"), ghaJob("test", "npm test")),
+        h("div", { class: "gha-par" }, "jobs run in parallel · steps run in order")
+      ),
+      h("div", { class: "gha-arrow", "aria-hidden": "true" }, "↓"),
+      h(
+        "div",
+        { class: "gha-box gha-res", "data-s": "5" },
+        h("span", { class: "gha-n" }, "05 · result"),
+        h("span", { class: "gha-chk" }, "✓ CI / lint"),
+        h("span", { class: "gha-chk" }, "✓ CI / test"),
+        h("span", {}, "checks + logs on the PR")
+      )
+    );
+    const ghaEl = h(
+      "section",
+      { class: "slide gha" },
+      h("div", { class: "gha-head" }, h("div", { class: "kicker" }, "GITHUB ACTIONS · THE BASICS"), h("h2", {}, letters("GitHub Actions, in five steps"))),
+      h("p", { class: "gha-sub" }, "A workflow is a YAML file: when it runs, which jobs, and their steps."),
+      h("div", { class: "gha-example" }, "ILLUSTRATIVE · PULL REQUEST"),
+      ghaCode,
+      ghaDia,
+      h("div", { class: "gha-foot" }, h("b", {}, "Where gh-aw fits"), h("span", {}, "gh-aw compiles a Markdown workflow, ", h("code", {}, "triage.md"), ", into Actions YAML like this: ", h("code", {}, "triage.lock.yml"), "."))
+    );
+    const ghaParts = [...ghaEl.querySelectorAll("[data-s]")];
+    let ghaStage = 0;
+    const ghaShow = s => {
+      ghaStage = s;
+      ghaEl.classList.toggle("focus", s > 0);
+      for (const el of ghaParts) el.classList.toggle("hl", el.dataset.s.split(" ").includes(String(s)));
+    };
+    slides.push({
+      group: "platform",
+      id: "actions-basics",
+      notes:
+        "What: An illustrative ci.yml beside the run it produces; the repository and jobs are synthetic. Press → to walk the five parts: the pull_request trigger, the workflow, two jobs each on its own runner, their ordered steps, and the checks named workflow / job.\nWhy: A workflow is a YAML file in .github/workflows that names triggers and jobs. When an event matches, GitHub starts a run; jobs run in parallel by default, each on a fresh runner, and its steps run top to bottom. The pull request shows one check per job, with step logs one click away.\nWhen: Use this model when you open a failed check or need to find where automation is defined. gh-aw compiles its Markdown workflows into Actions workflow YAML, so its agent jobs run in this same system.",
+      enter(dir) {
+        ghaShow(dir < 0 ? 5 : 0);
+      },
+      onNext() {
+        if (ghaStage >= 5) return false;
+        ghaShow(ghaStage + 1);
+        sfx.pop(ghaStage * 2);
+        return true;
+      },
+      onPrev() {
+        if (ghaStage <= 0) return false;
+        ghaShow(ghaStage - 1);
+        return true;
+      },
+      el: ghaEl,
     });
   }
 
@@ -4455,6 +4727,169 @@
         links,
         tags,
         cards
+      ),
+    });
+  }
+
+  // Workflows evolve. Runs select.: go-fan grows from a prompt to a workflow, then mutates through audited runs (guide style, biology metaphor, measured git history; main line after Turn Intent to Workflows)
+  {
+    resetIndex();
+    const GENES = [
+      ["deps", "any", "recent first"],
+      ["strict", "false", "true"],
+      ["imports", "reporting", "go-source-analysis"],
+      ["cache", "implicit", "state.json"],
+      ["output", "discussion", "issue"],
+      ["network", "required", "fallback"],
+      ["experiment", "\u2014", "A/B + graders"],
+      ["model", "default", "router/economy"],
+    ];
+    const genes = GENES.map(([k, a]) => {
+      const v = h("span", { class: "v" }, a);
+      return { el: h("div", {}, h("span", { class: "k" }, k + ": "), v), v };
+    });
+    const MUT = [
+      ["Dec 2025", "Selection", "Review recently updated deps first"],
+      ["Dec 2025", "Immunity", "Strict mode and firewall"],
+      ["Apr 2026", "Gene transfer", "Shared Go analysis import"],
+      ["May 2026", "Repair", "Explicit cache path, no false alerts"],
+      ["May 2026", "Mutation", "Report as an issue, not a discussion"],
+      ["Aug 2026", "Adaptation", "Fall back when network tools are blocked"],
+      ["Oct 2026", "Variants", "A/B experiment, graders and an eval"],
+      ["Nov 2026", "Metabolism", "Economy model routing"],
+    ];
+    const rows = MUT.map(([d, b, s], i) => h("div", { class: "gd-box gde-row", style: { top: `${64 + i * 64}px` } }, h("time", {}, d), h("b", {}, b.toUpperCase()), h("span", {}, s)));
+    const RING = [
+      ["Run", "environment", 1465, 100],
+      ["Audit", "fitness", 1569, 290],
+      ["Mutate", "edit \u00b7 compile", 1361, 290],
+    ];
+    const nodes = RING.map(([a, b, x, y]) => h("div", { class: "gd-box gde-node", style: { left: `${x - 85}px`, top: `${y - 31}px` } }, a, h("span", {}, b.toUpperCase())));
+    const genNo = h("b", {}, "G1"),
+      genLab = h("span", {}, "generation"),
+      mid = h("div", { class: "gde-mid" }, genNo, genLab);
+    const board = h(
+      "div",
+      { class: "gd-board" },
+      h("div", { class: "gd-lab", style: { left: "40px", top: "26px" } }, "G0 \u00b7 prompt"),
+      h("div", { class: "gd-box gde-cell" }, h("q", {}, "Every weekday, review one Go dependency and suggest improvements.")),
+      h("div", { class: "gd-lab", style: { left: "40px", top: "228px" } }, "G1 \u2192 genome \u00b7 go-fan.md"),
+      h("div", { class: "gd-box gde-gen" }, genes.map(g => g.el)),
+      h("div", { class: "gd-lab", style: { left: "470px", top: "26px" } }, "Lineage \u00b7 8 of 42 commits"),
+      rows,
+      h("div", { class: "gd-lab", style: { left: "1276px", top: "26px" } }, "Selection"),
+      nodes,
+      mid,
+      h("div", { class: "gd-lab", style: { left: "1276px", top: "382px" } }, "Fitness today"),
+      h("div", { class: "gd-box gde-fit" }, h("div", {}, h("b", {}, "graders"), " steps \u00b7 tool failures"), h("div", {}, h("b", {}, "eval"), " review completeness"), h("div", {}, h("b", {}, "A/B"), " control vs candidate"), h("div", {}, h("b", {}, "min"), " 20 runs per variant"))
+    );
+    board.querySelector(".gde-cell").insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 86 86"><ellipse cx="43" cy="43" rx="38" ry="34" fill="#0d2a52" stroke="#4493f8" stroke-width="3"/><circle cx="50" cy="38" r="12" fill="#4493f8" opacity=".85"/><circle cx="24" cy="52" r="4" fill="#79c0ff"/><circle cx="34" cy="64" r="3" fill="#79c0ff"/><circle cx="62" cy="62" r="3.5" fill="#79c0ff"/></svg>`
+    );
+    board.insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 1700 600"><line x1="452" y1="91" x2="452" y2="539" class="gd-wire"/><circle cx="1465" cy="230" r="120" class="gd-wire"/><g class="gde-spin"><circle cx="1465" cy="110" r="11" class="gdl-dot"/></g></svg>`
+    );
+    const spin = board.querySelector(".gde-spin");
+    const PH = 760,
+      HOLD = 3400;
+    let t0 = 0,
+      last = 0,
+      k = -1,
+      turn = 0;
+    const reset = () => {
+      k = -1;
+      rows.forEach(r => r.classList.remove("on", "done"));
+      genes.forEach((g, i) => {
+        g.el.classList.remove("mut", "now");
+        g.v.textContent = GENES[i][1];
+      });
+      nodes.forEach(n => n.classList.remove("on"));
+      mid.classList.remove("ok");
+      genNo.textContent = "G1";
+      genLab.textContent = "generation";
+    };
+    // cumulative state for step n (generation n/3, phase n%3), so a stalled frame that skips steps still lands complete
+    const show = n => {
+      const gen = Math.floor(n / 3),
+        ph = n % 3;
+      genes.forEach((g, i) => {
+        const mut = i < gen || (i === gen && ph === 2),
+          v = GENES[i][mut ? 2 : 1];
+        if (g.v.textContent !== v) g.v.textContent = v;
+        g.el.classList.toggle("mut", mut);
+        g.el.classList.toggle("now", i === gen && ph === 2);
+      });
+      rows.forEach((r, i) => {
+        r.classList.toggle("done", i < gen || (i === gen && ph === 2));
+        r.classList.toggle("on", i === gen && ph < 2);
+      });
+      nodes.forEach((x, i) => x.classList.toggle("on", i === ph));
+      genNo.textContent = `G${gen + 1}`;
+      // advance the ring forward to the phase node, never more than one full turn
+      turn += ((n - k - 1) % 3) + 1;
+      spin.style.transition = "";
+      spin.style.transform = `rotate(${turn * 120 - 120}deg)`;
+      k = n;
+    };
+    slides.push({
+      group: "platform",
+      id: "workflows-evolve",
+      experimental: "experiments \u00b7 graders",
+      notes:
+        "What: Go Fan, a daily workflow that reviews one Go dependency, began as a prompt, became a small Markdown workflow in Nov 2025, and changed through 42 commits by 17 Nov 2026; eight are shown. The prompt wording and the loop are an illustrative simplification.\nWhy: The first version only has to run. Each run is a fitness test: audits, graders and evals show what failed or cost too much, and a small Markdown edit fixes it.\nWhen: Ship a simple workflow early, then let audits of real runs choose the next change.",
+      enter() {
+        t0 = last = 0;
+        turn = 0;
+        spin.style.transition = "none";
+        spin.style.transform = "rotate(0deg)";
+        reset();
+      },
+      tick(t) {
+        if (!t0) t0 = t + 1000;
+        if (t - last < 110) return;
+        last = t;
+        const e = t - t0;
+        if (e < 0) return;
+        const n = Math.floor(e / PH);
+        if (n === k) return;
+        const gen = Math.floor(n / 3),
+          ph = n % 3;
+        if (gen >= MUT.length) {
+          if (e < MUT.length * 3 * PH + HOLD) {
+            if (k < MUT.length * 3) {
+              if (k < MUT.length * 3 - 1) show(MUT.length * 3 - 1);
+              nodes.forEach(x => x.classList.remove("on"));
+              mid.classList.add("ok");
+              genNo.textContent = "today";
+              genLab.textContent = "still evolving";
+              sfx.compile();
+            }
+            k = n;
+            return;
+          }
+          t0 = t + 600;
+          reset();
+          return;
+        }
+        show(n);
+        if (ph === 0) sfx.pop(gen % 5);
+        else if (ph === 1) sfx.step();
+        else sfx.review();
+      },
+      el: h(
+        "section",
+        { class: "slide gd gde" },
+        h(
+          "div",
+          { class: "gd-head" },
+          h("div", { class: "kicker" }, "Go Fan \u00b7 evolving an agentic workflow"),
+          h("h2", {}, "Workflows evolve. ", h("em", {}, "Runs select.")),
+          h("p", {}, "A prompt is the first cell, the first workflow a simple organism. Every run is a fitness test; every audit finding becomes a small mutation to the Markdown.")
+        ),
+        board,
+        h("div", { class: "gd-cap" }, "MEASURED · go-fan.md git history 29 Nov 2025\u201317 Nov 2026 (8 of 42 commits) · snapshot 2 Dec 2026 · prompt and loop illustrative")
       ),
     });
   }
@@ -6546,7 +6981,20 @@
       ["03 · JOBS", "Safe jobs", "Your own Actions job, with secrets", h("div", { class: "sx-code" }, jLines), ["own runner", "secrets", "any steps"]],
     ];
     const cols = COLS.map(([k, t, sub, body, tags], i) =>
-      h("div", { class: "sx-col", "--i": i, style: { left: `${CX[i]}px` } }, h("i", {}, k), h("h3", {}, t), h("div", { class: "sub" }, sub), body, h("div", { class: "sx-tags" }, tags.map(x => h("span", {}, x))), res[i])
+      h(
+        "div",
+        { class: "sx-col", "--i": i, style: { left: `${CX[i]}px` } },
+        h("i", {}, k),
+        h("h3", {}, t),
+        h("div", { class: "sub" }, sub),
+        body,
+        h(
+          "div",
+          { class: "sx-tags" },
+          tags.map(x => h("span", {}, x))
+        ),
+        res[i]
+      )
     );
     // [tool call typed by the agent, highlighted rows, result line]
     const STEPS = [
@@ -6561,26 +7009,10 @@
       "section",
       { class: "slide sx" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Built in · scripts · jobs"), h("h2", { class: "sx-h" }, letters("Extend "), letters("safe outputs", "l-grad"))),
-      h(
-        "div",
-        { class: "sx-ag" },
-        h("i", {}, "AGENT · SANDBOXED", h("span", {}, "🔒 read-only")),
-        h("div", { class: "sx-term" }, h("span", { class: "p" }, "› "), typed),
-        h("div", { class: "sub" }, "one typed MCP tool per declared write")
-      ),
+      h("div", { class: "sx-ag" }, h("i", {}, "AGENT · SANDBOXED", h("span", {}, "🔒 read-only")), h("div", { class: "sx-term" }, h("span", { class: "p" }, "› "), typed), h("div", { class: "sub" }, "one typed MCP tool per declared write")),
       cols,
       pill,
-      h(
-        "div",
-        { class: "sx-foot" },
-        "One contract for all three: a ",
-        h("b", {}, "typed tool"),
-        " the agent calls, ",
-        h("b", {}, "threat detection"),
-        " on every proposal, and the write applied ",
-        h("b", {}, "outside the sandbox"),
-        "."
-      )
+      h("div", { class: "sx-foot" }, "One contract for all three: a ", h("b", {}, "typed tool"), " the agent calls, ", h("b", {}, "threat detection"), " on every proposal, and the write applied ", h("b", {}, "outside the sandbox"), ".")
     );
     const S0 = 500,
       DT = 4400,
@@ -7169,7 +7601,7 @@
       g += S(
         st,
         `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#rf${c.startsWith("p") ? "P" : "B"})"/>` +
-          `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`,
+          `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`
       );
     // several researchers and reviewers, one dispatcher: each Dreamer pass adds one more card behind each plural role
     const crowd = x => [2, 1].map(i => `<g class="rf-ghost-a rf-crowd" data-n="${i}"><rect x="${x + i * 6}" y="${125 - i * 13}" width="230" height="50" rx="25"/><circle cx="${x + i * 6}" cy="${150 - i * 13}" r="34"/></g>`).join("");
@@ -7289,7 +7721,12 @@
           light(nid);
         }
       },
-      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad"))), svg),
+      el: h(
+        "section",
+        { class: "slide" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad"))),
+        svg
+      ),
     });
   }
   // Repo widget: repo octicon, name and star count. Shows the snapshot default; on the published https page it
@@ -8037,6 +8474,229 @@
           h("div", { class: "lsm-board" }, svg, cap),
           fm,
           triage,
+          wins
+        ),
+      });
+    }
+
+    // Issue statuses: native statuses are the issue's own state machine; GitHub advances them on assignment and linked
+    // pull requests, agents move them only through create-issue planning-status and set-issue-status, and closing is opt-in
+    {
+      resetIndex();
+      const AG = pickAgent();
+      const VW = 1100,
+        VH = 600,
+        NW = 200,
+        NH = 74;
+      const NODES = {
+        backlog: [140, 150, "Backlog", "backlog"],
+        todo: [410, 150, "Todo", "planned"],
+        progress: [690, 150, "In progress", "started"],
+        review: [960, 150, "In review", "started"],
+        duplicate: [410, 480, "Duplicate", "duplicate"],
+        notplanned: [690, 480, "Not planned", "not_planned"],
+        done: [960, 480, "Done", "completed"],
+      };
+      // Status glyphs, after GitHub's: dashed backlog, empty planned, half and three-quarter started, checked, slashed, doubled
+      const glyph = (cat, x, y) => {
+        const o = `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="currentColor" stroke-width="2.4"`;
+        if (cat === "backlog") return `${o} stroke-dasharray="3.4 3"/>`;
+        if (cat === "planned") return `${o}/>`;
+        if (cat === "started") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 0 1 ${x} ${y + 6.5}Z" fill="currentColor"/>`;
+        if (cat === "review") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 1 1 ${x - 6.5} ${y}L${x} ${y}Z" fill="currentColor"/>`;
+        if (cat === "completed") return `<circle cx="${x}" cy="${y}" r="12" fill="currentColor"/><path d="M${x - 5.5} ${y}l3.8 3.8 7-7.3" fill="none" stroke="#0d1117" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (cat === "not_planned") return `${o}/><path d="M${x - 7.5} ${y + 7.5}L${x + 7.5} ${y - 7.5}" stroke="currentColor" stroke-width="2.4"/>`;
+        return `${o}/><path d="M${x - 5.5} ${y - 3}H${x + 5.5}M${x - 5.5} ${y + 3}H${x + 5.5}" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
+      };
+      // [id, path, kind (a agent safe output · g GitHub automatic · x rejected), label, lx, ly, anchor]
+      const EDGES = [
+        ["e0", `M${140 + NW / 2} 150 H${410 - NW / 2 - 6}`, "a", "set-issue-status", 275, 95, "middle"],
+        ["e1", `M${410 + NW / 2} 150 H${690 - NW / 2 - 6}`, "g", "assign Copilot", 550, 95, "middle"],
+        ["e2", `M${690 + NW / 2} 150 H${960 - NW / 2 - 6}`, "g", "PR ready", 825, 95, "middle"],
+        ["x0", `M920 ${150 + NH / 2} V${480 - NH / 2 - 6}`, "x", "agent: Done", 905, 262, "end"],
+        ["e3", `M1000 ${150 + NH / 2} V${480 - NH / 2 - 6}`, "g", "PR merged", 1016, 320, "start"],
+      ];
+      // [edge, node lit on arrival, who (a agent · g GitHub · m Mona), caption, status_changed trigger]
+      const SEQ = [
+        [null, "backlog", "a", "Research agent · create-issue with planning-status: Backlog"],
+        ["e0", "todo", "a", "Triage agent · set-issue-status Todo · on its allowed list"],
+        ["e1", "progress", "g", "Copilot is assigned · GitHub moves the issue to In progress"],
+        [null, "progress", "a", "status_changed · category started · a planner workflow wakes", 1],
+        ["e2", "review", "g", "A ready pull request is linked · GitHub moves it to In review"],
+        ["x0", null, "a", "An agent asks for Done · closing needs allow-close, rejected"],
+        ["e3", "done", "m", "Mona (maintainer) merges the pull request · the issue closes as Done"],
+      ];
+      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      let g = `<defs>
+        <marker id="istArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+        <marker id="istArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
+        <marker id="istArrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
+        <clipPath id="istClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+      g += `<text class="ist-zone" x="30" y="40">OPEN</text><path class="ist-div" d="M0 330 H1100"/><text class="ist-zone" x="30" y="375">CLOSED</text>`;
+      EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
+        g += `<path class="ist-e ${k}" id="ist_${id}" d="${d}" marker-end="url(#istArr${k === "a" ? "P" : k === "g" ? "B" : "O"})"/>`;
+        g += `<text class="ist-el ${k}" id="ist_${id}t" x="${lx}" y="${ly}" text-anchor="${anchor}">${text}</text>`;
+      });
+      g += `<g class="ist-trg" id="istTrg"><rect x="470" y="232" width="270" height="38" rx="19"/><text x="605" y="257">⚡ status_changed</text></g>`;
+      g += `<g class="ist-no" id="istNo"><circle cx="920" cy="345" r="22"/><path d="M911 336l18 18M929 336l-18 18"/><text x="898" y="410">allow-close: false</text></g>`;
+      Object.entries(NODES).forEach(([k, [x, y, name, cat]]) => {
+        g += `<g class="ist-n" id="ist_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="16"/><g class="ist-g">${glyph(k === "review" ? "review" : cat, x - NW / 2 + 28, y)}</g><text class="nm" x="${x + 14}" y="${y - 2}">${name}</text><text class="ct" x="${x + 14}" y="${y + 22}">${cat}</text></g>`;
+      });
+      g += `<text class="ist-note" x="410" y="545">needs duplicate_of</text>`;
+      g += `<g class="ist-who" id="istWho"><g class="a"><circle r="28" cx="0" cy="0" ${agDisc(AG)}/>${ico(AG, 0, 1, 30, agFg(AG))}</g>`;
+      g += `<g class="g"><circle r="28" cx="0" cy="0" class="ring"/>${ico("github", 0, 0, 32)}</g>`;
+      g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#istClip)"/></g></g>`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "lsm-svg");
+      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+      svg.innerHTML = g;
+      const cap = h("div", { class: "lsm-cap" });
+      const FM = [
+        ["", "on:", ""],
+        ["  ", "issues:", ""],
+        ["    ", "types: ", "[status_changed]"],
+        ["    ", "status-categories: ", "[started]"],
+        ["", "safe-outputs:", ""],
+        ["  ", "set-issue-status:", ""],
+        ["    ", "allowed: ", "[Todo, In progress]"],
+        ["    ", "allow-close: ", "false"],
+      ];
+      const fm = h(
+        "div",
+        { class: "lsm-card", "--c": "#ab7df8", "--i": 0, "--y": "270px" },
+        h("i", {}, "PLANNER.MD · WAKES ON A TRANSITION"),
+        h(
+          "div",
+          { class: "rcm-fm" },
+          FM.map(([ind, key, val]) => h("div", {}, ind, h("span", { class: "k" }, key), val ? h("span", { class: "v" }, val) : null))
+        )
+      );
+      const OUTS = [
+        ["create-issue: planning-status", "files new issues into an open status"],
+        ["set-issue-status: allowed", "moves existing issues only to listed statuses"],
+        ["allow-close · allow-reopen", "crossing open ↔ closed is opt-in"],
+        ["duplicate_of", "Duplicate names the original, verified first"],
+      ];
+      const outs = h(
+        "div",
+        { class: "lsm-card", "--c": "#4493f8", "--i": 1, "--y": "596px" },
+        h("i", {}, "SAFE OUTPUTS FOR STATUS"),
+        OUTS.map(([b, s]) => h("div", { class: "ist-o" }, h("b", {}, b), h("span", {}, s)))
+      );
+      const WINS = [
+        ["One status", "on the issue, in search and synced projects"],
+        ["GitHub moves it", "on assignment and linked PRs"],
+        ["Bounded agents", "only allowed statuses, closing opt-in"],
+      ];
+      const wins = h(
+        "div",
+        { class: "rcm-wins lsm-wins" },
+        WINS.map(([b, s], i) => h("div", { "--i": i }, h("b", {}, b), h("span", {}, s)))
+      );
+      const STEP = 2200,
+        START = 900,
+        CYCLE = START + SEQ.length * STEP + 2600;
+      const who = svg.querySelector("#istWho"),
+        no = svg.querySelector("#istNo"),
+        trg = svg.querySelector("#istTrg");
+      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      let t0 = 0,
+        cyc = -1,
+        seen = -1,
+        skip = false;
+      const reset = () => {
+        svg.querySelectorAll(".on, .hot, .seen").forEach(e => e.classList.remove("on", "hot", "seen"));
+        who.style.opacity = 0;
+        cap.textContent = "";
+        cap.className = "lsm-cap";
+        seen = -1;
+      };
+      const place = (x, y, k) => {
+        who.style.opacity = 1;
+        who.setAttribute("transform", `translate(${x},${y})`);
+        who.setAttribute("class", `ist-who ${k}`);
+      };
+      slides.push({
+        group: "process",
+        under: "commands",
+        notes:
+          "What: An illustrative lifecycle of a synthetic issue; Mona stands in for a maintainer. GitHub's native issue statuses (public preview) give each issue one status in a category: Backlog, Todo, In progress and In review keep it open; Done, Not planned and Duplicate close it. GitHub advances the status itself when a person or Copilot is assigned or a pull request is linked. Agents change it only through safe outputs: create-issue sets an initial open status with planning-status (limited by allowed-statuses), and set-issue-status moves existing issues to statuses on its allowed list. Closing needs allow-close, reopening needs allow-reopen, and Duplicate needs duplicate_of, which is verified. The issues trigger accepts status_changed, filtered by status-categories or status-ids before the agent starts.\nWhy: Status is native to the issue, its search and synced project boards, so people, GitHub and agents share one state machine without label conventions, and an agent cannot close work it was not allowed to close.\nWhen: Use statuses where the repository has the preview; keep LabelOps state machines for custom states. Select explicit issue types, because an unrestricted issues trigger also wakes on every automatic status change.",
+        enter() {
+          t0 = 0;
+          cyc = -1;
+          skip = false;
+          reset();
+        },
+        onNext() {
+          if (seen >= SEQ.length - 1) return false;
+          skip = true;
+          return true;
+        },
+        tick(t) {
+          if (!t0) t0 = t;
+          if (skip) {
+            skip = false;
+            const u = (t - t0) % CYCLE;
+            const k = Math.max(0, Math.floor((u - START) / STEP) + 1);
+            t0 -= Math.max(0, START + k * STEP - u);
+          }
+          const e = t - t0,
+            c = Math.floor(e / CYCLE),
+            u = e % CYCLE;
+          if (c !== cyc) {
+            cyc = c;
+            reset();
+          }
+          const s = Math.min(SEQ.length - 1, Math.floor((u - START) / STEP));
+          if (s < 0) return;
+          const [edge, node, k, text, fires] = SEQ[s],
+            f = (u - START - s * STEP) / STEP;
+          if (s !== seen) {
+            for (let j = seen + 1; j < s; j++) {
+              const [pe, pn] = SEQ[j];
+              if (pe) svg.querySelector(`#ist_${pe}`).classList.add("seen");
+              if (pn) svg.querySelector(`#ist_${pn}`).classList.add("seen");
+            }
+            svg.querySelectorAll(".ist-n.on, .ist-e.hot, .ist-el.hot").forEach(x => {
+              x.classList.remove("on", "hot");
+              x.classList.add("seen");
+            });
+            no.classList.remove("on");
+            trg.classList.toggle("on", !!fires);
+            seen = s;
+            cap.textContent = text;
+            cap.className = `lsm-cap on ${edge && edge[0] === "x" ? "x" : k === "a" ? "a" : "h"}`;
+            if (edge) {
+              svg.querySelector(`#ist_${edge}`).classList.add("hot");
+              svg.querySelector(`#ist_${edge}t`).classList.add("hot");
+            }
+            if (k === "a") sfx.pop(s);
+            else sfx.review();
+          }
+          if (!edge) {
+            svg.querySelector(`#ist_${node}`).classList.add("on");
+            place(NODES[node][0], NODES[node][1] - 72, k);
+            return;
+          }
+          const p = svg.querySelector(`#ist_${edge}`),
+            rej = edge[0] === "x",
+            len = p.getTotalLength(),
+            stop = rej ? len * 0.39 : Math.max(0, len - 34),
+            pt = p.getPointAtLength(stop * ease(Math.min(1, Math.max(0, (f - 0.1) / 0.6))));
+          place(pt.x, pt.y, k);
+          if (f > 0.72) {
+            if (rej) {
+              if (!no.classList.contains("on")) (no.classList.add("on"), sfx.step(-1));
+            } else svg.querySelector(`#ist_${node}`).classList.add("on");
+          }
+        },
+        el: h(
+          "section",
+          { class: "slide ist" },
+          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Native issue statuses · public preview · safe outputs"), h("h2", {}, letters("Issue "), letters("statuses", "l-grad"))),
+          h("div", { class: "lsm-board" }, svg, cap),
+          fm,
+          outs,
           wins
         ),
       });
@@ -11602,6 +12262,271 @@
     });
   }
 
+  // Unified Agent Session: engine, gateway, firewall, safe outputs and jobs land in one ordered, provenance-tagged, redacted aw_session.jsonl that audit (OBOM), graders, search and debugging read
+  {
+    resetIndex();
+    const VW = 1700,
+      VH = 680;
+    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    // each loop replays the run with another agent engine: same events, same schema
+    const ENGS = ["copilot", "claude", "codex", "pi"];
+    const SRC = [
+      ["copilot", "agent engine", ""],
+      ["tasklist", "MCP gateway", "tool calls · RPC"],
+      ["shieldCheck", "AWF firewall", "HTTP · tokens"],
+      ["pr", "safe outputs", "request · result"],
+      ["github", "workflow jobs", "versions · results"],
+    ];
+    // synthetic session lines: [source index (-1 collector, -2 graders), provenance tag, event type, detail]
+    const LINES = [
+      [-1, "collector", "session.format", "version 1"],
+      [4, "job", "workflow.info", "engine copilot"],
+      [0, "engine", "assistant.message", "plan the triage"],
+      [0, "engine", "tool.execution_start", "bash · gh issue"],
+      [1, "mcpg", "mcp.tool_call", "issue_read"],
+      [2, "awf", "firewall.http_access", "pypi.org · 200"],
+      [2, "awf", "firewall.token_usage", "in 41k · out 3k"],
+      [0, "engine", "tool.execution_complete", "exit 0"],
+      [3, "safe", "safe_output.request", "add_labels"],
+      [3, "safe", "safe_output.result", "labels added"],
+      [4, "job", "workflow.job_result", "agent · success"],
+      [-2, "graders", "grader.result", "tool-success 0.96"],
+    ];
+    const USES = [
+      [
+        "AUDIT · OBOM",
+        [
+          ["k", "gh aw audit → run.obom.cdx.json"],
+          ["ok", "✓ observed engine · model · digests"],
+          ["ok", "↗ BOM-Link to the compiled SBOM"],
+        ],
+      ],
+      [
+        "GRADERS",
+        [
+          ["k", "tool-success-rate 0.96 · loops 0"],
+          ["k", "context-growth 1.4× · retries 1"],
+          ["ok", "✓ deterministic · no model calls"],
+        ],
+      ],
+      [
+        "SEARCH",
+        [
+          ["k", 'audit --search "blocked domain"'],
+          ["ok", "✓ BM25 over session evidence"],
+          ["ok", "✓ local · no model calls"],
+        ],
+      ],
+      [
+        "DEBUG · COMPARE",
+        [
+          ["k", "logs · audit · audit-diff over MCP"],
+          ["ok", "✓ one schema for every engine"],
+          ["ok", "✓ agents read other agents' runs"],
+        ],
+      ],
+    ];
+    const srcY = s => 140 + s * 100,
+      rowY = i => 138 + i * 37,
+      useY = c => 76 + c * 146,
+      outY = c => 190 + c * 100;
+    let g = `<defs><marker id="uasP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+      <marker id="uasB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    [
+      [0, 370, "SOURCES"],
+      [370, 1010, "UNIFIED SESSION"],
+      [1010, VW, "READERS"],
+    ].forEach(([x0, x1, t], i) => {
+      g += `<text class="fm-lane-t mra-lane" id="uasLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+    });
+    // wires: source → session line, session → reader, graders → published grader.result
+    LINES.forEach(([s], i) => {
+      if (s < 0) return;
+      const y1 = srcY(s),
+        y2 = rowY(i) - 6;
+      g += `<path class="fm-wire p" id="uasI${i}" d="M340 ${y1} C 372 ${y1}, 366 ${y2}, 398 ${y2}" marker-end="url(#uasP)"/>`;
+    });
+    USES.forEach((_, c) => {
+      const y1 = outY(c),
+        y2 = useY(c) + 68;
+      g += `<path class="fm-wire b" id="uasO${c}" d="M982 ${y1} C 1012 ${y1}, 1008 ${y2}, 1036 ${y2}" marker-end="url(#uasB)"/>`;
+    });
+    const gy = rowY(LINES.length - 1) - 6;
+    g += `<path class="fm-wire b" id="uasG" d="M1040 ${useY(1) + 110} C 1004 ${useY(1) + 110}, 1010 ${gy}, 984 ${gy}" marker-end="url(#uasB)"/>`;
+    // sources
+    SRC.forEach(([n, t, d], s) => {
+      const y = srcY(s),
+        mark = s
+          ? ico(n, 56, y, 30)
+          : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}"><circle cx="56" cy="${y}" r="22" ${agDisc(a)}/>${ico(a, 56, y + 1, 26, agFg(a))}</g>`).join(""),
+        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}"><circle cx="${100 + j * 32}" cy="${y + 15}" r="12" ${agDisc(a)}/>${ico(a, 100 + j * 32, y + 15, 15, agFg(a))}</g>`).join("");
+      g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
+    });
+    g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
+    // the unified session record
+    g += `<g class="sfl-box" id="uasRec"><rect class="sfl-card" x="400" y="76" width="580" height="540" rx="14"/><text class="sfl-title" x="418" y="106">usage/aw_session.jsonl</text><text class="mc-cap uas-r" x="962" y="106">1 line = 1 event</text>`;
+    LINES.forEach(([s, src, ev, dt], i) => {
+      const y = rowY(i);
+      g += `<g class="uas-ln${s === -2 ? " gr" : ""}" id="uasL${i}"><rect x="408" y="${y - 24}" width="564" height="34" rx="5"/><text class="src" x="418" y="${y - 1}">${src}</text><text class="ev" x="504" y="${y}">${ev}</text><text class="dt" x="752" y="${y}">${esc(dt)}</text></g>`;
+    });
+    g += `<text class="mc-cap" x="690" y="596">time-ordered · provenance · secrets redacted</text></g>`;
+    // readers
+    USES.forEach(([title, rows], c) => {
+      const y = useY(c);
+      g += `<g class="sfl-box" id="uasUse${c}"><rect class="sfl-card" x="1040" y="${y}" width="652" height="134" rx="12"/><text class="sfl-title" x="1058" y="${y + 28}">${title}</text>`;
+      rows.forEach(([k, t], i) => (g += `<g class="sfl-row mc-find"><text class="${k}" x="1058" y="${y + 60 + i * 28}">${esc(t)}</text></g>`));
+      g += `</g>`;
+    });
+    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg ao-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.style.setProperty("--c", "#ab7df8");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".mra-dot"),
+      lanes = [0, 1, 2].map(i => $("uasLane" + i)),
+      lines = LINES.map((_, i) => $("uasL" + i)),
+      srcs = SRC.map((_, s) => $("uasSrc" + s)),
+      uses = USES.map((_, c) => $("uasUse" + c)),
+      finds = uses.map(u => [...u.querySelectorAll(".mc-find")]),
+      rec = $("uasRec"),
+      engs = ENGS.map((_, j) => [$("uasEng" + j), $("uasMini" + j)]),
+      engTags = LINES.map((l, i) => (l[1] === "engine" ? lines[i].querySelector(".src") : null)).filter(Boolean),
+      infoDt = lines[1].querySelector(".dt");
+    const useEngine = j => {
+      engs.forEach(([big, mini], k) => (big.classList.toggle("on", k === j), mini.classList.toggle("on", k === j)));
+      engTags.forEach(x => (x.textContent = ENGS[j]));
+      infoDt.textContent = "engine " + ENGS[j];
+    };
+    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    // [kind, index, duration]: ROW appears, IN source → line, OUT session → reader, FIND reader rows, BACK graders → line
+    const SEQ = [["ROW", 0, 700]];
+    for (let i = 1; i < LINES.length - 1; i++) SEQ.push(["IN", i, 760]);
+    USES.forEach((_, c) => {
+      SEQ.push(["OUT", c, 900], ["FIND", c, 1500]);
+      if (c === 1) SEQ.push(["BACK", LINES.length - 1, 1000]);
+    });
+    const START = 600,
+      HOLD = 3200,
+      T = [];
+    let END = START;
+    for (const s of SEQ) {
+      T.push(END);
+      END += s[2];
+    }
+    const CYC = END + HOLD;
+    const wire = ([kind, i]) => $(kind === "IN" ? "uasI" + i : kind === "OUT" ? "uasO" + i : "uasG");
+    let t0 = 0,
+      cyc = -1,
+      done = 0,
+      popK = -1,
+      shown = 0,
+      hotWire = null,
+      hotLine = null;
+    const mark = el => {
+      if (hotLine && hotLine !== el) hotLine.classList.remove("hot");
+      hotLine = el;
+      el.classList.add("seen", "hot");
+    };
+    const finish = ([kind, i]) => {
+      if (kind === "ROW" || kind === "IN" || kind === "BACK") {
+        lines[i].classList.add("seen");
+        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
+      } else {
+        uses[i].classList.add("on");
+        lanes[2].classList.add("on");
+        if (kind === "FIND") finds[i].forEach(r => r.classList.add("seen"));
+      }
+    };
+    slides.push({
+      group: "engineering",
+      experimental: "graders",
+      notes:
+        "What: Illustrative, synthetic run, replayed with Copilot, Claude, Codex and Pi. The unified agent session (UAS) is one JSONL file per run, usage/aw_session.jsonl: every engine, the Model Context Protocol (MCP) tool gateway, the Agent Workflow Firewall (AWF), safe outputs and jobs add time-ordered events tagged with their source, secrets redacted.\nWhy: Every reader shares that record. Audit builds an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental graders score it without model calls; search and debugging tools read it.\nWhen: Open it whenever you audit, grade or compare runs.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
+          useEngine(c % ENGS.length);
+          lanes[0].classList.add("on");
+          lanes[1].classList.add("on");
+          rec.classList.add("on");
+          done = 0;
+          popK = -1;
+          shown = 0;
+          hotWire = hotLine = null;
+        }
+        if (u < START || u >= END) {
+          dot.style.opacity = 0;
+          if (hotWire) hotWire.classList.remove("hot"), (hotWire = null);
+          if (u >= END) while (done < SEQ.length) finish(SEQ[done++]);
+          return;
+        }
+        let k = 0;
+        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
+        while (done < k) finish(SEQ[done++]);
+        const step = SEQ[k],
+          [kind, i, dur] = step,
+          f = (u - T[k]) / dur;
+        if (kind === "ROW" || kind === "FIND") {
+          dot.style.opacity = 0;
+          if (hotWire) hotWire.classList.remove("hot"), (hotWire = null);
+          if (kind === "ROW") {
+            mark(lines[i]);
+            if (popK !== k) (popK = k), sfx.key();
+          } else {
+            finish(["OUT", i]);
+            finds[i].forEach((r, j) => r.classList.toggle("seen", f >= (j + 0.3) / finds[i].length));
+            const n = finds[i].filter(r => r.classList.contains("seen")).length;
+            if (n !== shown) {
+              shown = n;
+              if (n) sfx.pop(3 + n);
+            }
+          }
+          return;
+        }
+        shown = 0;
+        const path = wire(step);
+        if (hotWire !== path) {
+          if (hotWire) hotWire.classList.remove("hot");
+          hotWire = path;
+          path.classList.add("hot");
+          sfx.pop(k % 8);
+        }
+        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
+        const n = path.getTotalLength(),
+          q = path.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+        dot.setAttribute("fill", kind === "IN" ? "#ab7df8" : "#4493f8");
+        if (f >= 0.8 && popK !== k) {
+          popK = k;
+          if (kind === "OUT") finish(step);
+          else mark(lines[i]);
+        }
+      },
+      el: h(
+        "section",
+        { class: "slide uas" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "usage/aw_session.jsonl · one record per run · every engine"), h("h2", {}, letters("Unified "), letters("Agent Session", "l-grad"))),
+        svg
+      ),
+    });
+  }
+
   // Agents that debug agents: any agent calls the agentic-workflows MCP server; logs, audit and audit-diff read runs as unified sessions to debug, audit and optimize other agents
   {
     const AG = pickAgent();
@@ -12129,6 +13054,218 @@
     });
   }
 
+  // MCP through the gateway: front matter declares MCP servers; the sandboxed agent reaches them only through the MCP gateway, which exposes only allowed tools,
+  // drops items below min-integrity, injects each server's secret on the host and logs every call for gh aw audit; writes go to the safeoutputs server as proposals
+  {
+    resetIndex();
+    const K = "#79c0ff",
+      G = "#a5d6ff",
+      D = "#656c76";
+    const LINES = [
+      [["---", D]],
+      [["tools:", K]],
+      [["  github:", K]],
+      [
+        ["    toolsets: ", K],
+        ["[issues]", G],
+      ],
+      [
+        ["    min-integrity: ", K],
+        ["approved", G],
+      ],
+      [["mcp-servers:", K]],
+      [["  notion:", K]],
+      [
+        ["    container: ", K],
+        ["mcp/notion", G],
+      ],
+      [["    env:", K]],
+      [
+        ["      NOTION_TOKEN: ", K],
+        ["${{ secrets.NOTION_TOKEN }}", G],
+      ],
+      [
+        ["    allowed: ", K],
+        ["[search_pages]", G],
+      ],
+      [["safe-outputs:", K]],
+      [["  add-comment:", K]],
+      [["---", D]],
+    ];
+    const rows = LINES.map((parts, i) =>
+      h(
+        "div",
+        { class: "mgw-row" },
+        h("span", { class: "no" }, String(i + 1)),
+        h(
+          "span",
+          {},
+          parts.map(p => h("span", { style: { color: p[1] } }, p[0]))
+        )
+      )
+    );
+    const LAYERS = [
+      ["allowed tools", "only listed tools exist"],
+      ["integrity filter", "drops low-integrity data"],
+      ["secrets on host", "adds each server's key"],
+      ["every call logged", "read by gh aw audit"],
+    ];
+    const layers = LAYERS.map(([b, s]) => h("div", { class: "mgw-ly" }, h("b", {}, b), h("span", {}, s)));
+    const SERVERS = [
+      ["READ-ONLY", "github", "issues toolset"],
+      ["CONTAINER", "notion", "1 allowed tool"],
+      ["BUILT-IN", "safeoutputs", "writes → proposals"],
+    ];
+    const SY = [385, 590, 795];
+    const cards = SERVERS.map(([k, n, s], i) => h("div", { class: "mgw-srv", "--i": i, style: { top: `${SY[i] - 75}px` } }, h("i", {}, k), h("b", {}, n), h("span", {}, s)));
+    const pkLabel = h("span");
+    const pkKey = h("em", {}, "+ key");
+    const pk = h("div", { class: "mgw-pk" }, pkLabel);
+    const slot = h("div", { class: "mgw-slot" }, "EVERY CALL STOPS HERE");
+    const logLines = h("div");
+    // Each call: target server, request, response (and the response after the integrity filter), the front-matter rows it relies on and its log line.
+    const CALLS = [
+      { srv: 0, req: "list_issues", res: "12 issues", res2: "10 issues", rows: [2, 3, 4], log: "github · list_issues → 10 issues (2 below approved dropped)" },
+      { srv: 1, req: "search_pages", res: "3 pages", key: true, rows: [6, 7, 8, 9, 10], log: "notion · search_pages → 3 pages (key added by the gateway)" },
+      { srv: 1, req: "delete_page", block: true, rows: [10], log: "notion · delete_page → rejected: not in allowed" },
+      { srv: 2, req: "add_comment", res: "proposal", rows: [11, 12], log: "safeoutputs · add_comment → proposal for the safe-outputs job" },
+    ];
+    const AX = 1000,
+      AY = 590,
+      GX = 1285,
+      GY = 814,
+      SX = 1510;
+    const DUR = c => (c.block ? 2400 : 4100);
+    const ease = u => u * u * (3 - 2 * u);
+    const lerp = (a, b, u) => a + (b - a) * ease(Math.max(0, Math.min(1, u)));
+    const stateOf = (c, e) => {
+      const sy = SY[c.srv];
+      const st = { x: AX, y: AY, op: 1, cls: "", label: c.req, key: false, ly: [], card: -1 };
+      st.y = GY;
+      if (e < 600) [st.x, st.y, st.op] = [lerp(AX, GX, e / 600), lerp(AY, GY, e / 600), Math.min(1, e / 200)];
+      else if (c.block) {
+        st.x = GX;
+        st.ly = [0];
+        if (e >= 1000) {
+          st.cls = "no";
+          st.y = GY + lerp(0, 50, (e - 1000) / 700);
+          st.op = Math.max(0, 1 - (e - 1000) / 700);
+          st.ly = [0, 3];
+        }
+      } else if (e < 1100) [st.x, st.ly, st.key] = [GX, c.key && e > 850 ? [0, 2] : [0], c.key && e > 850];
+      else if (e < 1600) [st.x, st.y, st.key] = [lerp(GX, SX, (e - 1100) / 500), lerp(GY, sy, (e - 1100) / 500), !!c.key];
+      else if (e < 2100) {
+        [st.x, st.y, st.card] = [SX, sy, c.srv];
+        if (e >= 1850) [st.cls, st.label] = ["res", c.res];
+        else st.key = !!c.key;
+      } else {
+        [st.cls, st.label] = ["res", c.res];
+        if (e < 2600) [st.x, st.y] = [lerp(SX, GX, (e - 2100) / 500), lerp(sy, GY, (e - 2100) / 500)];
+        else if (e < 3000) {
+          st.x = GX;
+          if (c.res2) [st.ly, st.label] = [[1], e >= 2800 ? c.res2 : c.res];
+        } else {
+          st.label = c.res2 || c.res;
+          [st.x, st.y] = [lerp(GX, AX, (e - 3000) / 600), lerp(GY, AY, (e - 3000) / 600)];
+          if (e >= 3600) [st.ly, st.op] = [[3], Math.max(0, 1 - (e - 3600) / 300)];
+        }
+      }
+      return st;
+    };
+    let t0 = 0,
+      ci = 0,
+      cs = 0,
+      fired = {},
+      prev = {};
+    const log = c => {
+      if (logLines.children.length >= 2) logLines.firstChild.remove();
+      logLines.append(h("div", { class: `mgw-ln ${c.block ? "no" : "ok"}` }, h("u", {}, c.block ? "✕" : "✓"), c.log));
+    };
+    const apply = st => {
+      pk.style.transform = `translate(${st.x}px, ${st.y}px) translate(-50%, -50%)`;
+      pk.style.opacity = st.op;
+      if (prev.cls !== st.cls) pk.className = "mgw-pk" + (st.cls ? " " + st.cls : "");
+      if (prev.label !== st.label) pkLabel.textContent = st.label;
+      if (prev.key !== st.key) st.key ? pk.append(pkKey) : pkKey.remove();
+      const ly = st.ly.join();
+      if (prev.ly !== ly) layers.forEach((l, i) => l.classList.toggle("on", st.ly.includes(i)));
+      if (prev.card !== st.card) cards.forEach((c, i) => c.classList.toggle("on", i === st.card));
+      const busy = st.op > 0.1 && Math.abs(st.x - GX) < 160 && Math.abs(st.y - GY) < 40;
+      if (prev.busy !== busy) slot.classList.toggle("busy", busy);
+      prev = { cls: st.cls, label: st.label, key: st.key, ly, card: st.card, busy };
+    };
+    const hot = c => rows.forEach((r, i) => r.classList.toggle("hot", c.rows.includes(i)));
+    slides.push({
+      group: "engineering",
+      notes:
+        "What: An illustrative workflow declares three MCP servers in front matter: the built-in GitHub server with the issues toolset and min-integrity, a containerized Notion server with one allowed tool and its secret, and safe outputs, which reach the agent as the safeoutputs server. The calls, counts and log lines are synthetic.\nWhy: The agent never talks to an MCP server directly. It sees one endpoint, the MCP gateway on the host, which exposes only the allowed tools, drops items below the integrity level, adds each server's secret outside the sandbox and logs every call; writes only become proposals that a separate job applies.\nWhen: Add tools under tools: or mcp-servers:, keep custom servers read-only with an allowed list, check them with gh aw mcp inspect, and read MCP tool usage and failures after a run with gh aw audit.",
+      enter() {
+        t0 = ci = cs = 0;
+        fired = {};
+        prev = {};
+        logLines.replaceChildren();
+        pk.style.opacity = 0;
+        hot({ rows: [] });
+        layers.forEach(l => l.classList.remove("on"));
+        cards.forEach(c => c.classList.remove("on"));
+      },
+      tick(t) {
+        if (!t0) t0 = t + 1400;
+        if (t < t0) return;
+        let c = CALLS[ci],
+          e = t - t0 - cs;
+        // after a long pause (hidden tab) skip to the current call instead of replaying every missed one
+        if (e > 3 * DUR(c)) {
+          cs = t - t0;
+          e = 0;
+          fired = {};
+        }
+        if (e >= DUR(c)) {
+          if (!fired.log) log(c);
+          cs += DUR(c);
+          ci = (ci + 1) % CALLS.length;
+          fired = {};
+          c = CALLS[ci];
+          e = t - t0 - cs;
+        }
+        if (!fired.start) {
+          fired.start = 1;
+          hot(c);
+          sfx.key(0.7);
+        }
+        if (!c.block && e >= 1600 && !fired.srv) {
+          fired.srv = 1;
+          sfx.pop(c.srv * 2);
+        }
+        if (c.block && e >= 1000 && !fired.no) {
+          fired.no = 1;
+          sfx.step();
+        }
+        if (e >= (c.block ? 1100 : 3600) && !fired.log) {
+          fired.log = 1;
+          log(c);
+        }
+        apply(stateOf(c, e));
+      },
+      el: h(
+        "section",
+        { class: "slide mgw" },
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Model Context Protocol · every tool call through one gateway"),
+          h("h2", {}, letters("MCP through the "), letters("gateway", "l-grad"))
+        ),
+        h("div", { class: "mgw-ed" }, h("div", { class: "mgw-tab" }, "triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "mgw-code" }, rows)),
+        h("div", { class: "mgw-sb" }, h("b", {}, "SANDBOX"), h("div", { class: "mgw-ag" }, h("div", {}, h("strong", {}, "agent"), h("small", {}, "ONE MCP ENDPOINT"))), h("span", {}, "0 secrets", h("br"), "no direct server access")),
+        h("div", { class: "mgw-gw" }, h("b", {}, "MCP GATEWAY"), h("i", {}, "on the host, outside the sandbox"), layers, slot),
+        cards,
+        pk,
+        h("div", { class: "mgw-log" }, h("b", {}, "GATEWAY LOG → GH AW AUDIT · MCP TOOL USAGE"), logLines)
+      ),
+    });
+  }
+
   // Don’t Run the Agent: a stream of workflow events meets cheap deterministic gates first (triggers, if:, search checks, on.steps, custom jobs, a noop short-circuit) and a model-based skip-if-decision gate last; each gate routes one event to SKIP and one survivor reaches the AI engine
   {
     const AG = pickAgent();
@@ -12303,16 +13440,7 @@
       "section",
       { class: "slide nop" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "noop · report_missing_tool · report_missing_data · report_incomplete"), h("h2", {}, letters("It’s ok to say "), letters("no(op)", "l-grad"))),
-      h(
-        "div",
-        { class: "nop-board", "--c": "#8b949e", "--i": 0 },
-        h("i", {}, "AGENT RUN"),
-        h("div", { class: "nop-step" }, dots),
-        h("div", { class: "nop-task" }, "task: ", task),
-        ctx,
-        bad.el,
-        good.el
-      ),
+      h("div", { class: "nop-board", "--c": "#8b949e", "--i": 0 }, h("i", {}, "AGENT RUN"), h("div", { class: "nop-step" }, dots), h("div", { class: "nop-task" }, "task: ", task), ctx, bad.el, good.el),
       h("div", { class: "nop-side", "--c": "#79c0ff", "--i": 1 }, h("i", {}, "WHERE IT LANDS"), rows),
       h("div", { class: "nop-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "RULE"), h("span", {}, h("b", {}, "Silence is not a noop"), " · finish without a terminal safe output and validation adds report_incomplete")),
       h("div", { class: "nop-cap" }, `MEASURED · gh aw audit · ${M.agent} sampled gh-aw agent runs ${M.start}–${M.end} · snapshot ${M.snap} · runs per type · scenarios illustrative`)
@@ -17021,6 +18149,87 @@
         const e = stage.tick(t),
           u = (e - 7 * EVERY) / (2 * EVERY + 4600);
         bar.style.transform = `scaleX(${u < 0 ? 1 : Math.max(0.04, 1 - u)})`;
+      },
+      el,
+    });
+  }
+
+  // Agentic SBOM: gh aw compile --sbom writes a lock-bound CycloneDX workflow SBOM of declared components (unresolved
+  // ones stay marked), gh aw audit writes a run OBOM of observed ones linked back by BOM-Link, and both supply NIST SSDF evidence
+  {
+    resetIndex();
+    let g = "";
+    const B = "#79c0ff",
+      O = "#ffa657";
+    const card = (x, y, w, ht, s, k, title, c = B) =>
+      `<g data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="${y}" width="${w}" height="${ht}" rx="16" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 24}" y="${y + 38}" style="fill:${c}">${k}</text><text class="t" x="${x + 24}" y="${y + 76}">${xEsc(title)}</text>`;
+    // compile: one workflow, two companions
+    g += card(0, 40, 360, 370, 0, "compile · opt-in", "gh aw compile --sbom");
+    ["workflow.md", "→ scan.lock.yml", "→ scan.lock.cdx.json", "", "CycloneDX 1.7", "same inputs, same bytes"].forEach(
+      (l, j) => (g += `<text class="m" x="24" y="${156 + j * 34}"${j === 2 ? ` style="fill:${B}"` : ""}>${xEsc(l)}</text>`)
+    );
+    g += `</g>`;
+    // workflow SBOM: what the lock declares
+    g += card(440, 20, 620, 410, 1, "workflow SBOM · declared", "scan.lock.cdx.json") + `</g>`;
+    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1036" y="96" text-anchor="end" style="fill:${B}">✓ lock SHA-256 · body hash</text></g>`;
+    [
+      [1, "action", "actions/checkout · pinned SHA"],
+      [1, "container", "MCP gateway · image digest"],
+      [2, "engine", "agent CLI · version"],
+      [2, "skill", "imported skill · ref"],
+      [2, "MCP server", "github · toolsets"],
+      [3, "compiler", "gh-aw · version"],
+    ].forEach(([s, kind, v], j) => {
+      g += `<g class="x" data-s="${s}" style="--hc:${B}"><text class="m" x="464" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="640" y="${136 + j * 38}">${xEsc(v)}</text></g>`;
+    });
+    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="456" y="${136 + 6 * 38 - 26}" width="588" height="44" rx="10" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="8 6"/><text class="m" x="464" y="${136 + 6 * 38}" style="fill:${O}">? unresolved</text><text class="m" x="640" y="${136 + 6 * 38}">${xEsc("${{ inputs.ref }} · transitive deps")}</text></g>`;
+    g += `<g class="x" data-s="4" style="--hc:${O}"><text x="464" y="${136 + 7 * 38}" style="fill:${O}">marked incomplete, never guessed</text></g>`;
+    // run OBOM: what a run actually used
+    g += card(1140, 20, 560, 410, 5, "run OBOM · observed", "gh aw audit · .obom.cdx.json");
+    [
+      ["engine", "version seen"],
+      ["containers", "digests seen"],
+      ["inference", "endpoint · model alias"],
+      ["runner", "environment"],
+    ].forEach(([kind, v], j) => (g += `<text class="m" x="1164" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="1334" y="${136 + j * 38}">${v}</text>`));
+    g += `<text x="1164" y="${136 + 4 * 38}">unverified telemetry, not attested</text></g>`;
+    g += `<g class="x" data-s="6" style="--hc:${B}"><text class="m" x="1164" y="${136 + 6 * 38}" style="fill:${B}">BOM-Link → workflow SBOM</text><text x="1164" y="${136 + 7 * 38}">of the exact lock that ran</text></g>`;
+    g += `<path class="ln" data-s="1" data-p="1" data-c="${B}" d="M360 225 H440" style="stroke:${B}"/>`;
+    g += `<path class="ln" data-s="5" data-p="5" data-c="${B}" d="M1060 150 H1140" style="stroke:${B}"/>`;
+    g += `<text x="1100" y="136" text-anchor="middle" data-s="5" class="x">run</text>`;
+    g += `<path class="ln dash" data-s="6" data-p="6" data-c="${B}" d="M1140 360 H1060" style="stroke:${B}"/>`;
+    // NIST SSDF tasks these files give evidence for
+    g += `<g data-s="7" style="--hc:${B}"><text class="k" x="0" y="470" style="fill:${B}">NIST SSDF · SP 800-218 · what these files evidence</text></g>`;
+    [
+      [7, "PS.3.2 · evidence", "Component provenance", "SBOM + OBOM per run"],
+      [7, "PO.3.3 · evidence", "Tools emit evidence", "compile and audit"],
+      [8, "PW.4.4 · enforced", "Stale binding check", "lock changed → regenerate"],
+      [8, "PW.4.1 · supported", "Know your components", "actions · images · MCP"],
+    ].forEach(([s, k, t, m], j) => {
+      const x = j * 430,
+        c = j === 2 ? "#4493f8" : B;
+      g += `<g class="x" data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="490" width="410" height="120" rx="14" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 22}" y="524" style="fill:${c}">${k}</text><text class="t" x="${x + 22}" y="562">${t}</text><text class="m" x="${x + 22}" y="594">${xEsc(m)}</text></g>`;
+    });
+    g += `<g class="x" data-s="9" style="--hc:${O}"><rect x="0" y="630" width="1700" height="62" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="667" style="fill:${O}">✗ gap</text><text class="m" x="120" y="668">not signed provenance · not an attestation · your release SBOMs and SSDF conformance stay yours</text></g>`;
+    const svg = xSvg(g);
+    const stage = xStage(svg, 10, 900, 4800, k => (k === 9 ? sfx.block(true) : k === 4 ? sfx.block(false) : k <= 3 ? sfx.key(0.8) : sfx.pop(k)));
+    const el = h(
+      "section",
+      { class: "slide asb" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "CycloneDX 1.7 · NIST SSDF (SP 800-218)"), h("h2", {}, letters("Agentic "), letters("SBOM", "l-grad"))),
+      svg,
+      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "commit .lock.cdx.json"), h("span", {}, "evidence, not conformance"))
+    );
+    slides.push({
+      group: "enterprise",
+      id: "agentic-sbom",
+      notes:
+        "What: Illustrative components and run. gh aw compile --sbom writes a CycloneDX 1.7 software bill of materials (SBOM) beside each lock file, listing the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256. Anything it cannot resolve stays marked incomplete. gh aw audit then writes a run's operational BOM (OBOM) of what was observed, linked back by BOM-Link.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence, not signatures, attestations or conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and review audits on a schedule.",
+      enter() {
+        stage.enter();
+      },
+      tick(t) {
+        stage.tick(t);
       },
       el,
     });
@@ -25070,7 +26279,15 @@
 
   // Choose your own workflow: a gamebook cover for the wizard (W): seven chapters on a trail, then a ready-to-run prompt
   {
-    const CH = [["I", "Prologue"], ["II", "Quest"], ["III", "Hour"], ["IV", "Mark"], ["V", "Pack"], ["VI", "Companion"], ["✦", "The end"]];
+    const CH = [
+      ["I", "Prologue"],
+      ["II", "Quest"],
+      ["III", "Hour"],
+      ["IV", "Mark"],
+      ["V", "Pack"],
+      ["VI", "Companion"],
+      ["✦", "The end"],
+    ];
     const pts = CH.map((_, i) => [60 + i * 230, i % 2 ? 120 : 50]);
     let d = `M${pts[0][0]} ${pts[0][1]}`;
     for (let i = 1; i < pts.length; i++) {
@@ -25085,7 +26302,10 @@
     trail.setAttribute("aria-hidden", "true");
     trail.innerHTML =
       `<path d="${d}" pathLength="1"/>` +
-      CH.map(([n, lb], i) => `<g class="n${i === CH.length - 1 ? " end" : ""}" style="--i:${i}"><circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="28"/><text x="${pts[i][0]}" y="${pts[i][1]}">${n}</text><text class="lb" x="${pts[i][0]}" y="${pts[i][1] + (i % 2 ? 58 : -54)}">${lb}</text></g>`).join("") +
+      CH.map(
+        ([n, lb], i) =>
+          `<g class="n${i === CH.length - 1 ? " end" : ""}" style="--i:${i}"><circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="28"/><text x="${pts[i][0]}" y="${pts[i][1]}">${n}</text><text class="lb" x="${pts[i][0]}" y="${pts[i][1] + (i % 2 ? 58 : -54)}">${lb}</text></g>`
+      ).join("") +
       `<circle class="hero" r="11" cx="${pts[0][0]}" cy="${pts[0][1]}"/>`;
     const path = trail.querySelector("path"),
       hero = trail.querySelector(".hero");
@@ -25434,7 +26654,8 @@
       master = null,
       out = null,
       dry = null,
-      muted = localStorage.getItem("aw-mute") === "1",
+      // an embedded slide (CracktroDeck.embed) stays silent without touching the saved preference
+      muted = window.CracktroDeck.embed || localStorage.getItem("aw-mute") === "1",
       tr = 0; // semitone shift for tone/bell/pad while a band's music is scheduled
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
     const hz = m => 440 * 2 ** ((m - 69) / 12);
@@ -26078,5 +27299,20 @@
 
   // ---------- start ----------
   // runtime.js (CracktroDeck) builds the bands, chrome, navigation, search, slide map and background from this content.
-  window.CracktroDeck.create({ width: W, height: H, css, slides, themes: THEME, bands: BANDS, solo: SOLO, prototypes: PROTO, tours: TOURS, last: "finale", sound: sfx, captions: window.CracktroCaptions, voice: window.CracktroVoice, wizard: window.CracktroWizard });
+  window.CracktroDeck.create({
+    width: W,
+    height: H,
+    css,
+    slides,
+    themes: THEME,
+    bands: BANDS,
+    solo: SOLO,
+    prototypes: PROTO,
+    tours: TOURS,
+    last: "finale",
+    sound: sfx,
+    captions: window.CracktroCaptions,
+    voice: window.CracktroVoice,
+    wizard: window.CracktroWizard,
+  });
 })();

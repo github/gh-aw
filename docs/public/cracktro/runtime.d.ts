@@ -23,6 +23,9 @@ declare namespace CracktroDeck {
     band?: number;
     step?: number;
     red?: boolean;
+    /** Runtime-owned drawing layer and its shapes (ZoomIt-style ink), created on first use. */
+    inkEl?: SVGSVGElement;
+    ink?: SVGElement[];
   }
 
   interface Theme {
@@ -122,6 +125,8 @@ declare namespace CracktroDeck {
     letters(text: string, className?: string): HTMLElement;
     resetIndex(): number;
     create(config?: Config): Controller;
+    /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
+    readonly embed: boolean;
   }
 }
 

@@ -27,7 +27,8 @@
       `#<id>` (or `?slide=<id>` when fragments are stripped). Legacy `#<N>`
       (1-based position) still works but is not stable; prefer ids.
       Extra hash parameters: `&tour=<name>` (filtered tour), `&view=<payload>`, `&kiosk=1`,
-      `&cc=1` (captions), `&voice=1`, `&sound=1`.
+      `&cc=1` (captions), `&voice=1`, `&sound=1`, `&embed=1` (one slide as an iframe
+      illustration: no chrome, input, navigation or sound; its steps autoplay and loop).
 
       DOM (after scripts run): `.stage` holds one `section.slide` per slide in
       deck order; the visible one has class `active`. `.dots` holds one
