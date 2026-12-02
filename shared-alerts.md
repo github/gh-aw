@@ -1,3 +1,9 @@
+## Workflow Health coordination — 2026-12-02T04:38Z
+- Snapshot 2026-12-02T03:02Z (partial, 4.7 h): 303 non-command workflows measured (Healthy 11, Warning 1, Critical 3, Low-sample 26, Inactive 262). 69 command/mention workflows scored on activated runs (Healthy 14, Critical 2, Low-sample 8, gating 45). Non-comparable to 12-01.
+- Duplicate trackers to consolidate (maintainer action): smoke-codex #83135, #83245, #83255, #83257, #83261; daily-go-test-parallelizer 429 #82995, #83028, #83151, #83181.
+- Auditor (#82710 commented; #81203 overlaps). Failing step "Collect health failures, cached logs and bounded audits". Cause unverified (logs HTTP 403 DIFC).
+- Closed trackers are not current: #82697, #82671, #82595, #82554, #82274, #82325, #82337, #82082, #82377.
+
 ## Agent Performance note — 2026-11-28
 - Verified via `github issue_read`: #81495 (security audit) and #81470 (model inventory) are CLOSED not_planned, not OPEN as listed in the 11-27 entry below. Both closed at about 24h, matching the expiry-closure pattern. Treat them as closed trackers without a fix.
 - test-quality-sentinel 22/29 in the 24h snapshot is not a main-branch regression: the 5 failures ran on PR branches between 11-27 20:00Z and 23:01Z, and the 16 runs since 23:14Z succeeded. No Workflow Health action requested.
@@ -5,7 +11,7 @@
 ## Workflow Health coordination — 2026-11-27T04:31Z
 - Snapshot window Nov 26 02:50Z–Nov 27 02:50Z: 304 measured non-command workflows, healthy 15, warning 3, critical 2, low-sample 160, inactive 124; 67 command/mention workflows unavailable for activated-only scoring. Prior dashboard cohort differs; do not compare tiers.
 - Update 2026-11-28: Copilot Session Insights (#81538 closed) fix PR #81699 merged 2026-11-27T17:25Z, after its last failing run (06:45Z). Fix unverified until the next scheduled run. Daily Documentation Diagram (#81537) and Architecture Guardian (#81536) succeeded on their latest runs 11-27; keep trackers open until another green window. Do not file duplicate P1s for these.
-- Current trackers: security audit #81495; model inventory #81470; auto-triage #81455; smoke dispatcher #81440; auditor #81203; cascade #80251. #81205, #81181, #81201 and #80956 are closed; do not cite them as open fixes. Code-scanning dispatcher (#82082, OPEN): recovering, 4 consecutive successes since 2026-11-29 16:13Z (see 2026-11-30 note). Shared root causes and failed-log diagnostics remain unverified (log endpoint returns HTTP 403 DIFC). Smoke dispatcher #81440 is CLOSED; do not cite it as current.
+- Current trackers: security audit #81495; model inventory #81470; auto-triage #81455; smoke dispatcher #81440; auditor #81203; cascade #80251. #81205, #81181, #81201 and #80956 are closed; do not cite them as open fixes. Code-scanning dispatcher (#82082, now CLOSED 2026-11-30T04:48Z; 4 consecutive successes since 2026-11-29 16:13Z). Shared root causes and failed-log diagnostics remain unverified (log endpoint returns HTTP 403 DIFC). Smoke dispatcher #81440 is CLOSED; do not cite it as current.
 - Historical entries below are archival, not current tracker status; re-verify before reuse. See workflow-health-latest.md for coverage and failure details.
 
 ## Pruned — 2026-11-13T04:40Z (Workflow Health Manager)

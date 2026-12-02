@@ -1,4 +1,18 @@
-# Workflow Health Manager — 2026-12-01 (metrics snapshot 2026-12-01T03:05:25Z)
+# Workflow Health Manager — 2026-12-02 (metrics snapshot 2026-12-02T03:02:06Z)
+
+- Window: 2026-12-01T03:02Z–2026-12-02T03:02Z. `collection_status: partial` (4.7 of 24 h covered). Run counts from GitHub API fallback; logs (HTTP 403 DIFC), safe outputs, tokens, cost unavailable.
+- Inventory: 372 executable, 372 locks, 0 missing. Compile status unavailable (`compile-validate.txt` is install-only). Metrics holds 399 entries vs 372 inventory; entries outside the inventory (e.g. cgo, ci, dynamic/dependabot/dependabot-updates) are unscored.
+- Non-command cohort 303: Healthy 11, Warning 1, Critical 3, Low-sample 26, Inactive 262 (zero observed runs under partial coverage; not established inactive). Sum 303.
+- Command/mention 69 (activated-run scoring): Healthy 14, Critical 2, Low-sample 8, command gating (no activated runs) 45. Sum 69.
+- Non-comparable to 2026-12-01 (different window and cohort).
+- Critical: auditor 1/4 snapshot. Live scheduled failures 12-01 23:30Z, 12-02 00:59Z, 01:40Z, 02:39Z; success 03:38Z. Failing step "Collect health failures, cached logs and bounded audits". Tracker #82710 commented 12-02. #81203 (open since 11-26) overlaps. changeset 0/2 snapshot. Live pull_request failures 12-02 00:23Z, 01:15Z, 04:16Z, 04:31Z. Tracker #83128 open. daily-go-test-parallelizer 1/3 snapshot. HTTP 429 trackers #82995, #83028, #83151, #83181 open; Codex CLI agent step failures.
+- Command/mention Critical: smoke-codex 0/2 snapshot. Live failures 12-02 04:14Z and 04:16Z at detection step. Five open trackers (#83135, #83245, #83255, #83257, #83261) are duplicates. smoke-gemini 0/2 snapshot. Live "Execute Gemini CLI" failure 04:16Z. Tracker #82975 open.
+- Warning: visual-regression-checker 4/6 snapshot. Latest live run succeeded 02:16Z. #82671 closed 12-01 14:43Z. #83013 and #83034 open.
+- Closed; do not cite as open: #82697, #82671, #82595, #82554, #82274, #82325, #82337, #82082, #82377, #82752 (prior dashboard). smoke-work-queue-worker 3/3 and code-scanning-dispatcher 1/1 in snapshot.
+- Trends: 7-day and 30-day unavailable (all daily snapshots partial).
+- Dashboard: "Workflow Health Dashboard - 2026-12-02" via `create_issue`. Supersedes #82752. Parent group #82753 open.
+
+### Prior run (2026-12-01T03:05Z), superseded
 
 - Window: 2026-11-30T03:05:25Z–2026-12-01T03:05:25Z. `collection_status: partial`; logs, safe outputs, cost, tokens and engagement unavailable.
 - Inventory: 372 executable workflows, 372 locks (no missing). 69 command/mention workflows excluded from tiers ("command gating (expected)"). Compile status unavailable (`compile-validate.txt` reports installation only). `daily-go-osv-scan` absent from snapshot (unavailable, not inactive).
