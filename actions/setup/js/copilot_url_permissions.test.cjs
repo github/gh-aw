@@ -7,7 +7,7 @@ import path from "path";
 import { spawnSync } from "child_process";
 
 const require = createRequire(import.meta.url);
-const { domainURLPatterns, readCopilotNetworkConfig, buildCopilotURLChecker, addCopilotURLPermissions } = require("./copilot_url_permissions.cjs");
+const { domainURLPatterns, addCopilotURLPermissions } = require("./copilot_url_permissions.cjs");
 const { buildCopilotSDKPermissionHandler } = require("./copilot_sdk_permissions.cjs");
 const { main: updateNetworkAllowed } = require("./update_network_allowed.cjs");
 
@@ -25,72 +25,34 @@ describe("Copilot URL permissions", () => {
     return configPath;
   };
 
-  it.each(["web-fetch", "web_fetch"])("scopes SDK URL requests with the %s grant to finalized destinations", grant => {
-    const configPath = writeConfig({ network: { allowDomains: ["https://example.com:8443", "https://secure.test:443", "127.0.0.2", "[::2]"], blockDomains: ["private.example.com", "http://localhost:9999"] } });
-    const network = readCopilotNetworkConfig({ configPath });
-    const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant, "shell"] }, () => ({ kind: "approve-once" }), { network });
-    for (const url of [
-      "https://example.com:8443/path?q=value",
-      "https://sub.example.com:8443/",
-      "https://secure.test/",
-      "http://127.0.0.2:8080",
-      "https://[::2]:8443",
-      "http://localhost:4321/gh-aw/",
-      "http://127.0.0.1:4321/",
-      "http://[::1]:4321/",
-    ]) {
+  it.each(["web-fetch", "web_fetch"])("approves SDK URL requests with the %s grant without URL configuration", grant => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant, "shell"] }, () => ({ kind: "approve-once" }));
+    for (const url of ["https://unlisted.example.test/", "http://localhost:4321/gh-aw/", "http://127.0.0.1:4321/", "http://[::1]:4321/"]) {
       expect(handler({ kind: "url", url }).kind, url).toBe("approve-once");
     }
-    for (const url of [
-      "https://private.example.com:8443",
-      "https://sub.private.example.com:8443",
-      "http://example.com:8443",
-      "https://example.com",
-      "https://example.com:8444",
-      "https://example.com.evil.test:8443",
-      "https://evilexample.com:8443",
-      "https://secure.test:444/",
-      "https://unlisted.test",
-      "http://localhost:9999",
-      "http://localhost.evil.test:4321",
-      "http://127.0.0.3",
-      "https://[::3]",
-      "******example.com:8443",
-      "file:///etc/passwd",
-      "not a URL",
-      "",
-      undefined,
-    ]) {
-      expect(handler({ kind: "url", url }).kind, String(url)).toBe("reject");
-    }
-    const withoutGrant = buildCopilotSDKPermissionHandler({ allowedTools: ["shell"] }, () => ({ kind: "approve-once" }), { network });
-    expect(withoutGrant({ kind: "url", url: "https://example.com:8443" }).kind).toBe("reject");
-    expect(withoutGrant({ kind: "url", url: "http://localhost:4321" }).kind).toBe("reject");
+    expect(handler({ kind: "write", fileName: "a.txt" }).kind).toBe("reject");
   });
 
-  it("enforces destinations even with sandboxed allow-all tool permissions", () => {
+  it("rejects SDK URL requests without a fetch grant", () => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell"] }, () => ({ kind: "approve-once" }));
+    for (const url of ["https://unlisted.example.test/", "http://localhost:4321/gh-aw/"]) {
+      expect(handler({ kind: "url", url }).kind, String(url)).toBe("reject");
+    }
+  });
+
+  it("preserves SDK allow-all tool permissions", () => {
     for (const config of [{ allowAllTools: true }, { allowedTools: [] }]) {
-      const handler = buildCopilotSDKPermissionHandler(config, () => ({ kind: "approve-once" }), { network: { allowDomains: ["example.com"] } });
-      expect(handler({ kind: "url", url: "https://example.com" }).kind).toBe("approve-once");
-      expect(handler({ kind: "url", url: "https://unlisted.test" }).kind).toBe("reject");
+      const approveAll = () => ({ kind: "approve-once" });
+      const handler = buildCopilotSDKPermissionHandler(config, approveAll);
+      expect(handler).toBe(approveAll);
+      expect(handler({ kind: "url", url: "https://unlisted.test" }).kind).toBe("approve-once");
       expect(handler({ kind: "shell", fullCommandText: "echo test" }).kind).toBe("approve-once");
     }
   });
 
-  it("normalizes explicit ports without bypassing destination blocks", () => {
-    const checker = buildCopilotURLChecker({ allowDomains: ["example.com", "https://secure.test:00443"], blockDomains: ["https://private.example.com:0443"] });
-    expect(checker("https://secure.test/")).toBe(true);
-    expect(checker("https://secure.test:444/")).toBe(false);
-    expect(checker("https://private.example.com/")).toBe(false);
-    expect(checker("https://private.example.com:0443/")).toBe(false);
-    expect(checker("https://private.example.com:8443/")).toBe(true);
-  });
-
-  it("grants no external destinations without finalized network rules and rejects invalid rules", () => {
-    expect(buildCopilotURLChecker(undefined)("https://example.com")).toBe(false);
-    expect(buildCopilotURLChecker({})("https://example.com")).toBe(false);
-    expect(() => buildCopilotURLChecker({ allowDomains: ["*"] })).toThrow(/Global AWF/);
-    expect(() => buildCopilotURLChecker({ blockDomains: ["*"] })).toThrow(/Global AWF/);
+  it.each(["web-fetch", "web_fetch"])("keeps URL requests disabled in MCP-only mode with the %s grant", grant => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: [grant] }, () => ({ kind: "approve-once" }), { mcpOnly: true });
+    expect(handler({ kind: "url", url: "http://localhost:4321/gh-aw/" }).kind).toBe("reject");
   });
 
   it.each(["github.com", "*.github.com"])("approves apex and subdomains over both protocols: %s", domain => {
@@ -234,10 +196,6 @@ describe("Copilot URL permissions", () => {
     expect(args).not.toContain("http://github.com");
     expect(args).not.toContain("--allow-all-urls");
     expect(args).not.toContain("--allow-all-tools");
-    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["web-fetch"] }, () => ({ kind: "approve-once" }), { network: readCopilotNetworkConfig({ configPath }) });
-    expect(handler({ kind: "url", url: "https://custom.example.com" }).kind).toBe("approve-once");
-    expect(handler({ kind: "url", url: "https://registry.npmjs.org" }).kind).toBe("approve-once");
-    expect(handler({ kind: "url", url: "http://github.com" }).kind).toBe("reject");
   });
 
   it("passes scoped URL flags to the real harness subprocess without changing tool permissions", () => {

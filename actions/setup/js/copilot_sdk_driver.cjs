@@ -31,8 +31,6 @@
 "use strict";
 
 const fs = require("fs");
-const path = require("path");
-const { readCopilotNetworkConfig } = require("./copilot_url_permissions.cjs");
 const { runWithCopilotSDK, extractPromptFromArgs, isCopilotSDKBareMode, resolveCopilotSDKWorkingDirectory } = require("./copilot_sdk_session.cjs");
 const { parsePermissionConfigFromServerArgs } = require("./copilot_sdk_permissions.cjs");
 const { parseCopilotSDKToolConfig, loadCopilotSDKMCPServers } = require("./copilot_sdk_tool_config.cjs");
@@ -130,13 +128,6 @@ async function main() {
   const toolConfig = parseCopilotSDKToolConfig(process.env.GH_AW_COPILOT_SDK_TOOL_CONFIG);
   const mcpServers = loadCopilotSDKMCPServers(toolConfig);
   const permissionConfig = toolConfig.permissions;
-  const network =
-    process.env.AWF_REFLECT_ENABLED === "1"
-      ? readCopilotNetworkConfig({
-          configPath: process.env.GH_AW_AWF_CONFIG_PATH || "/tmp/gh-aw/awf-config.json",
-          fallbackConfigPath: !process.env.GH_AW_AWF_CONFIG_PATH && process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw", "awf-config.json") : undefined,
-        }) || {}
-      : undefined;
   log(`permission config: ${permissionConfig.allowedTools.length} compiler-owned allow-tool entries`);
 
   // --- Run SDK session -------------------------------------------------
@@ -151,7 +142,6 @@ async function main() {
     providers,
     models: sdkModels,
     permissionConfig,
-    network,
     toolConfig,
     mcpServers,
     workingDirectory: resolveCopilotSDKWorkingDirectory(),

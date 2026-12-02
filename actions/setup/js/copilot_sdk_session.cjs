@@ -177,7 +177,6 @@ function parseSubagentEffortsJson(value) {
  *   toolConfig?: import("./copilot_sdk_tool_config.cjs").CopilotSDKToolConfig,
  *   mcpServers?: Record<string, import("@microsoft/copilot-sdk").MCPServerConfig>,
  *   mcpOnly?: boolean,
- *   network?: {allowDomains?: unknown, blockDomains?: unknown},
  *   webFetchOptions?: {fetchImpl?: typeof fetch, timeoutMs?: number, maxRedirects?: number},
  *   coreLogger?: import("./copilot_sdk_permissions.cjs").CopilotSDKCoreLogger,
  *   sdkModule?: {
@@ -225,7 +224,6 @@ async function runCopilotSDKSession({
   toolConfig,
   mcpServers,
   mcpOnly = false,
-  network,
   webFetchOptions,
   coreLogger,
   sdkModule,
@@ -419,7 +417,6 @@ async function runCopilotSDKSession({
       onDenied: requestSummary => recordToolDenial(`permission denied: ${requestSummary}`),
       workspaceRoot: workingDirectory,
       mcpOnly,
-      network,
     });
     const toolCallBudget = buildCopilotSDKToolCallBudget(toolConfig?.maxToolCalls, event => {
       writeDriverEvent(event.exhausted ? "guard.tool_call_budget_exceeded" : "guard.tool_call_budget_debit", event);

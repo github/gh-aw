@@ -14,7 +14,6 @@
 "use strict";
 
 const path = require("path");
-const { buildCopilotURLChecker } = require("./copilot_url_permissions.cjs");
 const { extractCommandNamesFromPipeline, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
 
 /** @const {number} Default maximum number of permission denials before the session is stopped. */
@@ -216,7 +215,7 @@ function isReadPathAllowedByShellRules(requestedPath, allowedPathPatterns, works
  *
  * @param {CopilotSDKPermissionConfig | undefined} permissionConfig
  * @param {import("@microsoft/copilot-sdk").PermissionHandler} approveAll
- * @param {{coreLogger?: CopilotSDKCoreLogger, logger?: (msg: string) => void, onDenied?: (requestSummary: string) => void, workspaceRoot?: string, mcpOnly?: boolean, network?: {allowDomains?: unknown, blockDomains?: unknown}}=} logOptions
+ * @param {{coreLogger?: CopilotSDKCoreLogger, logger?: (msg: string) => void, onDenied?: (requestSummary: string) => void, workspaceRoot?: string, mcpOnly?: boolean}=} logOptions
  * @returns {import("@microsoft/copilot-sdk").PermissionHandler}
  */
 function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptions) {
@@ -234,10 +233,8 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
     return lower === "read" || lower.startsWith("read(") || lower === "read:*";
   });
 
-  const unrestricted = allowAll || allowedToolEntries.size === 0;
-  const isURLAllowed = buildCopilotURLChecker(logOptions?.network);
-  // Keep unsandboxed allow-all behavior; sandbox URL requests still need destination checks.
-  if (!logOptions?.mcpOnly && !logOptions?.network && unrestricted) {
+  // Keep explicit allow-all behavior when requested by config input.
+  if (!logOptions?.mcpOnly && (allowAll || allowedToolEntries.size === 0)) {
     return approveAll;
   }
 
@@ -333,7 +330,6 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
    */
   function isAllowed(request) {
     if (logOptions?.mcpOnly && request.kind !== "mcp") return false;
-    if (!logOptions?.mcpOnly && unrestricted && request.kind !== "url") return true;
     switch (request.kind) {
       case "shell": {
         if (allowedToolEntries.has("shell")) return true;
@@ -366,7 +362,7 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
         }
         return hasReadGrant || allowedToolEntries.has("shell") || isReadPathAllowedByShellRules(request.path, readablePathPatterns, logOptions?.workspaceRoot);
       case "url":
-        return (unrestricted || allowedToolEntries.has("web_fetch") || allowedToolEntries.has("web-fetch")) && isURLAllowed(request.url);
+        return allowedToolEntries.has("web_fetch") || allowedToolEntries.has("web-fetch");
       case "mcp":
         // Server-only entries (for example: "github") allow all tools from that server.
         // Server+tool entries (for example: "github(get_file_contents)") allow only that tool.

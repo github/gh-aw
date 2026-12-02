@@ -29,7 +29,7 @@ describe("restricted workflow operation contracts", () => {
       .flatMap(job => job.steps || [])
       .find(step => step.env?.GH_AW_PROMPT_CONFIG).env;
     const assembled = renderPrompt(JSON.parse(promptEnv.GH_AW_PROMPT_CONFIG), { ...promptEnv, GITHUB_WORKSPACE: root }, resolve(root, "actions/setup/md"));
-    const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }), { network: { allowDomains: [] } });
+    const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
     const withoutWebFetch = buildCopilotSDKPermissionHandler({ allowedTools: config.permissions.allowedTools.filter(tool => tool !== "web-fetch") }, () => ({ kind: "approve-once" }));
     expect(config.capabilities.webFetch).toBe(false);
     expect(config.permissions.allowedTools).toContain("web-fetch");
@@ -50,7 +50,7 @@ describe("restricted workflow operation contracts", () => {
     }
     expect(assembled).toContain("<playwright-awf-policy>");
     expect(assembled).toContain("start its server **inside this");
-    expect(handler({ kind: "url", url: "https://unlisted.example.test/" }).kind).toBe("reject");
+    expect(handler({ kind: "url", url: "https://unlisted.example.test/" }).kind).toBe("approve-once");
     for (const page of ["", "setup/quick-start/", "setup/cli/"]) {
       const url = `http://localhost:4321/gh-aw/${page}`;
       expect(prompt).toContain(url);

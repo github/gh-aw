@@ -65,10 +65,12 @@ function domainURLPatterns(domains, { block = false } = {}) {
 /**
  * The compiler copies the finalized config after expanding network_allowed.
  * Read it at startup, not at compilation, without changing shell permissions.
- * @param {{configPath: string, fallbackConfigPath?: string}} options
- * @returns {{allowDomains?: unknown, blockDomains?: unknown} | undefined}
+ * @param {string[]} args
+ * @param {{env?: NodeJS.ProcessEnv, sdkMode?: boolean, configPath: string, fallbackConfigPath?: string}} options
+ * @returns {string[]}
  */
-function readCopilotNetworkConfig({ configPath, fallbackConfigPath }) {
+function addCopilotURLPermissions(args, { env = process.env, sdkMode = false, configPath, fallbackConfigPath }) {
+  if (sdkMode || env.AWF_REFLECT_ENABLED !== "1") return args;
   let configContents;
   try {
     configContents = fs.readFileSync(configPath, "utf8");
@@ -94,54 +96,8 @@ function readCopilotNetworkConfig({ configPath, fallbackConfigPath }) {
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Invalid AWF config for Copilot URL approvals");
   const network = config.network;
-  if (network === undefined) return undefined;
-  if (!network || typeof network !== "object" || Array.isArray(network)) throw new Error("Invalid AWF network config for Copilot URL approvals");
-  return network;
-}
-
-/**
- * @param {{allowDomains?: unknown, blockDomains?: unknown} | undefined} network
- * @returns {(url: unknown) => boolean}
- */
-function buildCopilotURLChecker(network) {
-  const allowed = domainURLPatterns(network?.allowDomains);
-  const blocked = domainURLPatterns(network?.blockDomains, { block: true });
-  return value => {
-    if (typeof value !== "string") return false;
-    let url;
-    try {
-      url = new URL(value);
-    } catch {
-      return false;
-    }
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
-    const hostname = url.hostname.replace(/\.$/, "");
-    const matches = /** @param {string} pattern */ pattern => {
-      let rule;
-      try {
-        rule = new URL(pattern);
-      } catch (err) {
-        throw new Error("Invalid AWF domain rule for Copilot URL permissions", { cause: err });
-      }
-      const host = rule.hostname.replace(/^\*\./, "");
-      const hostMatches = rule.hostname.startsWith("*.") ? hostname.endsWith(`.${host}`) : hostname === host;
-      const port = pattern.match(/:(\d+)$/)?.[1];
-      return url.protocol === rule.protocol && hostMatches && (!port || Number(url.port || (url.protocol === "https:" ? "443" : "80")) === Number(port));
-    };
-    if (blocked.some(matches)) return false;
-    return ["localhost", "127.0.0.1", "[::1]"].includes(hostname) || allowed.some(matches);
-  };
-}
-
-/**
- * @param {string[]} args
- * @param {{env?: NodeJS.ProcessEnv, sdkMode?: boolean, configPath: string, fallbackConfigPath?: string}} options
- * @returns {string[]}
- */
-function addCopilotURLPermissions(args, { env = process.env, sdkMode = false, configPath, fallbackConfigPath }) {
-  if (sdkMode || env.AWF_REFLECT_ENABLED !== "1") return args;
-  const network = readCopilotNetworkConfig({ configPath, fallbackConfigPath });
   if (network === undefined) return args;
+  if (!network || typeof network !== "object" || Array.isArray(network)) throw new Error("Invalid AWF network config for Copilot URL approvals");
   const permissions = [];
   for (const pattern of domainURLPatterns(network.allowDomains)) permissions.push("--allow-url", pattern);
   for (const pattern of domainURLPatterns(network.blockDomains, { block: true })) permissions.push("--deny-url", pattern);
@@ -151,4 +107,4 @@ function addCopilotURLPermissions(args, { env = process.env, sdkMode = false, co
   return [...args.slice(0, split), ...permissions, ...args.slice(split)];
 }
 
-module.exports = { domainURLPatterns, readCopilotNetworkConfig, buildCopilotURLChecker, addCopilotURLPermissions };
+module.exports = { domainURLPatterns, addCopilotURLPermissions };
