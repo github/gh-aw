@@ -1458,7 +1458,6 @@ sync-compat:
 update-copilot-version:
 	@test -n "$$COPILOT_VERSION" || { echo "Usage: make update-copilot-version COPILOT_VERSION=VERSION" >&2; exit 1; }
 	@bash scripts/update-copilot-version.sh "$$COPILOT_VERSION"
-	@$(MAKE) sync-compat
 
 # Check that compat.json is in sync with DefaultCopilotVersion (CI gate)
 .PHONY: check-stale-compat

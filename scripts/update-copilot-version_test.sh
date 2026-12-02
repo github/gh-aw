@@ -14,6 +14,8 @@ cp actions/setup/sh/release_integrity.sh "$work/actions/setup/sh/"
 cp actions/setup/sh/install_copilot_cli.sh "$work/actions/setup/sh/"
 cp .github/aw/compat.json "$work/.github/aw/"
 cp pkg/constants/version_constants.go "$work/baseline"
+cp .github/aw/compat.json "$work/compat-baseline"
+cp actions/setup/sh/install_copilot_cli.sh "$work/install-baseline"
 target="$work/pkg/constants/version_constants.go"
 updater="$work/scripts/update-copilot-version.sh"
 cp "$work/baseline" "$target"
@@ -47,6 +49,8 @@ cp "$target" "$work/before"
 bash "$updater" v1.0.103
 cmp "$target" "$work/before"
 cp "$work/baseline" "$target"
+cp "$work/compat-baseline" "$work/.github/aw/compat.json"
+cp "$work/install-baseline" "$work/actions/setup/sh/install_copilot_cli.sh"
 bash "$work/scripts/sync-compat.sh" --check
 sed 's/^const DefaultCopilotVersion Version = "1.0.115"/const DefaultCopilotVersion Version = "1.0.98"/' "$target" > "$work/updated"
 mv "$work/updated" "$target"
@@ -66,6 +70,34 @@ if bash "$work/scripts/sync-compat.sh" > "$work/output" 2>&1; then
 fi
 bash "$updater" 1.0.115
 bash "$work/scripts/sync-compat.sh" --check
+
+# Fail the install-script replacement after compat.json has been updated.
+mkdir "$work/failing-bin"
+real_mv="$(command -v mv)"
+cat > "$work/failing-bin/mv" <<EOF
+#!/usr/bin/env bash
+for destination do :; done
+case "\$destination" in
+  */actions/setup/sh/install_copilot_cli.sh)
+    if [[ ! -e "$work/fail-once" ]]; then
+      touch "$work/fail-once"
+      exit 1
+    fi
+    ;;
+esac
+exec "$real_mv" "\$@"
+EOF
+chmod +x "$work/failing-bin/mv"
+cp "$target" "$work/constants-before-failure"
+cp "$work/.github/aw/compat.json" "$work/compat-before-failure"
+cp "$work/actions/setup/sh/install_copilot_cli.sh" "$work/install-before-failure"
+if PATH="$work/failing-bin:$PATH" bash "$updater" 1.0.98 > "$work/output" 2>&1; then
+  echo "FAIL: update unexpectedly succeeded after install-script replacement failed" >&2
+  exit 1
+fi
+cmp "$target" "$work/constants-before-failure"
+cmp "$work/.github/aw/compat.json" "$work/compat-before-failure"
+cmp "$work/actions/setup/sh/install_copilot_cli.sh" "$work/install-before-failure"
 
 for constant in DefaultCopilotVersion DefaultCopilotChecksumsSHA256; do
   sed "/^const $constant /d" "$work/baseline" > "$target"
