@@ -6,14 +6,18 @@
 //
 // Run from the repository root:
 //   node .github/skills/cracktro-voice/voice.mjs check              # dependency-free sync report; exit 1 when stale
-//   node .github/skills/cracktro-voice/voice.mjs build [--force] [--slides a,b] [--jobs N] [--threads N] [--deps DIR] [--cache DIR] [--ffmpeg PATH]
-// build needs kokoro-js and ffmpeg-static (see SKILL.md for setup); synthesized sentences are cached in --cache.
+//   node .github/skills/cracktro-voice/voice.mjs build [--force] [--slides a,b] [--jobs N] [--threads N] [--device D] [--python PATH] [--deps DIR] [--cache DIR] [--ffmpeg PATH]
+//   node .github/skills/cracktro-voice/voice.mjs voices [--personas a,b] [--force] [--seeds 1,2,3,4 [--out DIR]] [--threads N] [--device D] [--python PATH]
+// build first regenerates any persona reference clip (voices/<id>.flac) whose voice.json description, refText or
+// designSeed changed (voices regenerates only those; --seeds only auditions candidates), then the stale slides.
+// Both run the Qwen3-TTS worker voice.py in a Python venv; build also needs ffmpeg-static (see SKILL.md for setup);
+// synthesized caption turns are cached in --cache.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -23,11 +27,39 @@ const VOICE_DIR = join(PUBLIC, "cracktro/voice");
 const TABLE = join(VOICE_DIR, "index.js");
 const CONFIG_FILE = fileURLToPath(new URL("./voice.json", import.meta.url));
 const { loadSlides, captionHash } = await import(pathToFileURL(join(ROOT, "docs/src/lib/cracktro/slides.js")).href);
+const { voiceFingerprint } = await import(pathToFileURL(join(ROOT, "docs/src/lib/cracktro/voiceFingerprint.js")).href);
 
 const CONFIG_TEXT = readFileSync(CONFIG_FILE, "utf8");
 const CONFIG = JSON.parse(CONFIG_TEXT);
-// Any change to voices, timing, encoding or lexicon invalidates every slide file.
-const FINGERPRINT = createHash("sha256").update(JSON.stringify(CONFIG)).digest("hex").slice(0, 12);
+const VOICES_INDEX = join(dirname(CONFIG_FILE), "voices/index.json");
+const sha256 = buf => createHash("sha256").update(buf).digest("hex");
+// Persona reference clips define the cloned voices, so their bytes are part of every clip's identity.
+// They are regenerated (never hand-edited) from the persona's design inputs; voices/index.json records which.
+let REFS, FINGERPRINT;
+// Any change to voices, reference clips, timing, encoding or lexicon changes FINGERPRINT and invalidates every slide file.
+function loadRefs() {
+  ({ refs: REFS, fingerprint: FINGERPRINT } = voiceFingerprint(CONFIG, dirname(CONFIG_FILE)));
+}
+loadRefs();
+
+// Everything that determines a persona's designed reference clip.
+const designKey = p => {
+  const { runtime, designModel, revisions, dtype, language } = CONFIG.engine;
+  return sha256(JSON.stringify([runtime, designModel, revisions?.[designModel], dtype, language, p.description, p.refText, p.designSeed])).slice(0, 12);
+};
+const readVoicesIndex = () => (existsSync(VOICES_INDEX) ? JSON.parse(readFileSync(VOICES_INDEX, "utf8")) : {});
+
+// Personas whose reference clip is missing, or no longer matches its description, refText, designSeed or design model.
+export function staleVoices() {
+  const index = readVoicesIndex();
+  return CONFIG.personas.flatMap(p => {
+    const e = index[p.id];
+    if (REFS[p.id].sha === "missing") return [[p, `${p.ref}: missing`]];
+    if (!e || e.design !== designKey(p)) return [[p, `${p.ref}: description, refText, designSeed or design model changed since it was designed`]];
+    if (e.sha !== REFS[p.id].sha) return [[p, `${p.ref}: file differs from the designed clip`]];
+    return [];
+  });
+}
 
 export const voiceFile = id => join(VOICE_DIR, `${id}.webm`);
 
@@ -40,7 +72,7 @@ export function readTable(file = TABLE) {
 
 // Sync report: slides missing or stale in the table, entries for removed slides, missing or orphan files.
 export function check(slides = loadSlides(), table = readTable()) {
-  const problems = [];
+  const problems = staleVoices().map(([, why]) => `${why}: regenerate it`);
   if (table.config !== FINGERPRINT) problems.push(`voice.json changed (table ${table.config || "none"}, config ${FINGERPRINT}): rebuild every slide`);
   const ids = new Set(slides.map(s => s.id));
   for (const s of slides) {
@@ -63,7 +95,6 @@ export function spoken(text, lexicon = CONFIG.lexicon) {
   const re = new RegExp(`(?<![\\w-])(?:${keys.map(esc).join("|")})(?![\\w-])`, "g");
   return text.replace(re, m => lexicon[m]);
 }
-const sentences = text => text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g)?.map(s => s.trim()).filter(Boolean) ?? [text];
 
 function wav(samples, rate) {
   const b = Buffer.alloc(44 + samples.length * 2);
@@ -90,98 +121,131 @@ function decodedSeconds(ffmpeg, file) {
   return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : NaN;
 }
 
-function deps(o) {
+function ffmpegPath(o) {
+  if (o.ffmpeg) return o.ffmpeg;
   const dir = resolve(o.deps);
-  const req = createRequire(join(dir, "package.json"));
   try {
-    const kokoroMain = req.resolve("kokoro-js");
-    // transformers as kokoro-js resolves it, so the model class matches
-    const transformers = createRequire(kokoroMain).resolve("@huggingface/transformers");
-    return { kokoro: kokoroMain, transformers, ffmpeg: o.ffmpeg || req("ffmpeg-static") };
+    return createRequire(join(dir, "package.json"))("ffmpeg-static");
   } catch {
-    throw new Error(`missing generator dependencies in ${dir}; run: npm install --prefix "${dir}" ${CONFIG.engine.package} ffmpeg-static@5.3.0`);
+    throw new Error(`missing ffmpeg in ${dir}; run: npm install --prefix "${dir}" ffmpeg-static@5.3.0 (or pass --ffmpeg PATH)`);
   }
 }
 
-const clipKey = (text, p) => createHash("sha256").update(JSON.stringify([CONFIG.engine, p.voice, p.speed, text])).digest("hex");
+// A caption turn is synthesized whole, so the model phrases it as one utterance.
+const clipKey = (text, p) => createHash("sha256").update(JSON.stringify([CONFIG.engine, p, REFS[p.id].sha, text])).digest("hex");
+const clipFile = (o, text, p) => join(resolve(o.cache), `${clipKey(text, p)}.f32`);
 
-// Every [text, persona] clip a slide list needs, in order; the clip cache is keyed by clipKey.
+// Every [text, persona] clip a slide list needs, in order: one per caption turn, anchors alternating.
 function clips(slides) {
-  const out = [];
-  for (const s of slides)
-    for (const [turn, line] of s.captions.entries()) for (const sentence of sentences(spoken(line))) out.push([sentence, CONFIG.personas[turn % CONFIG.personas.length]]);
-  return out;
+  return slides.flatMap(s => s.captions.map((line, turn) => [spoken(line), CONFIG.personas[turn % CONFIG.personas.length]]));
 }
 
-// Loads Kokoro with a bounded ONNX thread pool (so parallel workers don't oversubscribe) and returns a cached say().
-async function loadVoice(o) {
-  const d = deps(o);
-  const load = async f => ((m => m.default ?? m)(await import(pathToFileURL(f).href)));
-  const { KokoroTTS } = await load(d.kokoro);
-  const { StyleTextToSpeech2Model, AutoTokenizer } = await load(d.transformers);
-  const { engine } = CONFIG;
-  const session_options = o.threads ? { intraOpNumThreads: +o.threads, interOpNumThreads: 1 } : undefined;
-  const [model, tokenizer] = await Promise.all([StyleTextToSpeech2Model.from_pretrained(engine.model, { dtype: engine.dtype, device: "cpu", session_options }), AutoTokenizer.from_pretrained(engine.model)]);
-  const tts = new KokoroTTS(model, tokenizer);
+// Fill the clip cache with N Qwen3-TTS worker processes (voice.py), each with its own model and a slice of the cores.
+async function synthesize(o, slides) {
+  const seen = new Set();
+  const todo = clips(slides).filter(([t, p]) => {
+    const k = clipKey(t, p);
+    return !seen.has(k) && seen.add(k) && !existsSync(clipFile(o, t, p));
+  });
+  if (!todo.length) return;
+  const missing = CONFIG.personas.filter(p => REFS[p.id].sha === "missing").map(p => p.ref);
+  if (missing.length) throw new Error(`missing persona reference clips: ${missing.join(", ")}`);
+  const jobs = Math.max(1, Math.min(+o.jobs, todo.length));
+  const threads = o.threads || String(Math.max(1, Math.floor(availableParallelism() / jobs)));
   const cache = resolve(o.cache);
   mkdirSync(cache, { recursive: true });
-  const say = async (text, p) => {
-    const file = join(cache, `${clipKey(text, p)}.f32`);
-    if (existsSync(file)) return new Float32Array(new Uint8Array(readFileSync(file)).buffer);
-    const audio = await tts.generate(text, { voice: p.voice, speed: p.speed });
-    if (audio.sampling_rate !== engine.sampleRate) throw new Error(`model rate ${audio.sampling_rate} != config ${engine.sampleRate}`);
-    const data = Float32Array.from(audio.audio);
-    // atomic write: parallel workers share the cache
-    writeFileSync(`${file}.${process.pid}`, Buffer.from(data.buffer));
-    renameSync(`${file}.${process.pid}`, file);
-    return data;
-  };
-  return { say, ffmpeg: d.ffmpeg };
-}
-
-// Worker: synthesize shard k of N of the uncached clips into the cache.
-async function synth(o) {
-  const ids = o.slides ? new Set(o.slides.split(",")) : null;
-  const all = clips(loadSlides().filter(s => !ids || ids.has(s.id)));
-  const seen = new Set();
-  const todo = all.filter(([t, p]) => {
-    const k = clipKey(t, p);
-    return !seen.has(k) && seen.add(k) && !existsSync(join(resolve(o.cache), `${k}.f32`));
-  });
-  const mine = todo.filter((_, i) => i % +o.jobs === +o.shard);
-  if (!mine.length) return 0;
-  const { say } = await loadVoice(o);
-  for (const [i, [t, p]] of mine.entries()) {
-    await say(t, p);
-    if (i % 10 === 9) console.log(`shard ${o.shard}: ${i + 1}/${mine.length}`);
-  }
-  return 0;
-}
-
-// Fill the clip cache with N worker processes, each with its own model and a slice of the cores.
-async function parallelSynth(o, slides) {
-  const threads = o.threads || String(Math.max(1, Math.floor(availableParallelism() / o.jobs)));
-  const ids = slides.map(s => s.id).join(",");
+  const personas = CONFIG.personas.map(p => ({ id: p.id, ref: REFS[p.id].file, refText: p.refText }));
   const t0 = Date.now();
-  console.log(`synthesizing with ${o.jobs} workers x ${threads} threads`);
-  const runs = Array.from({ length: +o.jobs }, (_, k) =>
-    new Promise((ok, fail) => {
-      const args = [fileURLToPath(import.meta.url), "synth", `--shard=${k}`, `--jobs=${o.jobs}`, `--threads=${threads}`, `--deps=${o.deps}`, `--cache=${o.cache}`, `--slides=${ids}`];
-      const child = spawn(process.execPath, args, { stdio: ["ignore", "inherit", "pipe"] });
+  console.log(`synthesizing ${todo.length} turns with ${jobs} workers x ${threads} threads (${o.device})`);
+  // Job specs go in a private 0700 directory, never the shared cache, so a pre-planted path cannot redirect the write.
+  const dir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "cracktro-voice-jobs-"));
+  const children = [];
+  const runs = [];
+  let failure;
+  // The first failure stops the surviving workers; it is reported only after all of them have exited.
+  const fail = e => {
+    failure ??= e;
+    for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGTERM");
+  };
+  try {
+    for (let k = 0; k < jobs; k++) {
+      const spec = join(dir, `${k}.json`);
+      const mine = todo.filter((_, i) => i % jobs === k).map(([text, p]) => ({ key: clipKey(text, p), text, persona: p.id }));
+      writeFileSync(spec, JSON.stringify({ engine: CONFIG.engine, cache, personas, clips: mine }), { flag: "wx", mode: 0o600 });
+      const child = spawn(o.python, [fileURLToPath(new URL("./voice.py", import.meta.url)), "synth", spec, `--threads=${threads}`, `--device=${o.device}`], { stdio: ["ignore", "inherit", "pipe"] });
+      children.push(child);
       let err = "";
-      child.stderr.on("data", d => (err = (err + d).slice(-2000)));
-      // onnxruntime-node can abort during process teardown after all work is written; the cache is the result
-      child.on("exit", () => ok());
-      child.on("error", fail);
-    })
-  );
-  await Promise.all(runs);
-  const left = clips(slides).filter(([t, p]) => !existsSync(join(resolve(o.cache), `${clipKey(t, p)}.f32`))).length;
-  if (left) throw new Error(`${left} clips still missing after parallel synthesis; rerun build (cached clips are kept)`);
+      child.stderr.on("data", d => {
+        err = (err + d).slice(-4000);
+        for (const line of String(d).split("\n")) if (line.startsWith("warning:")) console.warn(line);
+      });
+      child.on("error", e => fail(new Error(`cannot run ${o.python} (set --python to the Qwen3-TTS venv python): ${e.message}`)));
+      runs.push(
+        new Promise(done =>
+          child.on("close", (code, signal) => {
+            if (code !== 0) fail(new Error(`voice.py worker ${k} ${signal ? `killed by ${signal}` : `exited ${code}`}:\n${err}`));
+            done();
+          })
+        )
+      );
+    }
+  } catch (e) {
+    fail(e);
+  } finally {
+    await Promise.all(runs);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (failure) throw failure;
+  const left = todo.filter(([t, p]) => !existsSync(clipFile(o, t, p))).length;
+  if (left) throw new Error(`${left} clips still missing after synthesis; rerun build (cached clips are kept)`);
   console.log(`synthesized in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 }
 
+const readClip = (o, text, p) => new Float32Array(new Uint8Array(readFileSync(clipFile(o, text, p))).buffer);
+
+function runDesign(o, p, seeds, out, format) {
+  const args = [fileURLToPath(new URL("./voice.py", import.meta.url)), "design", p.id, `--seeds=${seeds}`, `--out=${out}`, `--format=${format}`, `--device=${o.device}`];
+  if (o.threads) args.push(`--threads=${o.threads}`);
+  const r = spawnSync(o.python, args, { stdio: "inherit" });
+  if (r.error) throw new Error(`cannot run ${o.python} (set --python to the Qwen3-TTS venv python): ${r.error.message}`);
+  if (r.status) throw new Error(`voice.py design ${p.id} exited ${r.status}`);
+}
+
+// Regenerate reference clips from voice.json: stale personas by default, or the --personas list with --force.
+// With --seeds, only audition: render one candidate per seed under --out and leave voices/ untouched.
+function voices(o) {
+  const want = o.personas ? new Set(o.personas.split(",").map(id => id.trim())) : null;
+  const unknown = want ? [...want].filter(id => !CONFIG.personas.some(p => p.id === id)) : [];
+  if (unknown.length) throw new Error(`unknown personas: ${unknown.join(", ")}`);
+  if (o.seeds) {
+    for (const p of CONFIG.personas) if (!want || want.has(p.id)) runDesign(o, p, o.seeds, resolve(o.out), "wav");
+    console.log(`auditions in ${resolve(o.out)}; set the chosen designSeed in voice.json, then run build`);
+    return 0;
+  }
+  const todo = o.force ? CONFIG.personas.filter(p => !want || want.has(p.id)) : staleVoices().map(([p]) => p).filter(p => !want || want.has(p.id));
+  if (!todo.length) return 0;
+  const tmp = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "cracktro-voice-design-"));
+  try {
+    const index = readVoicesIndex();
+    for (const p of todo) {
+      console.log(`designing ${p.ref} from its description (seed ${p.designSeed})`);
+      runDesign(o, p, String(p.designSeed), tmp, "flac");
+      const file = REFS[p.id].file; // validated to stay under voices/
+      mkdirSync(dirname(file), { recursive: true });
+      renameSync(join(tmp, `${p.id}-${p.designSeed}.flac`), file);
+      index[p.id] = { design: designKey(p), sha: sha256(readFileSync(file)) };
+    }
+    const ordered = Object.fromEntries(CONFIG.personas.filter(p => index[p.id]).map(p => [p.id, index[p.id]]));
+    writeFileSync(VOICES_INDEX, `${JSON.stringify(ordered, null, 2)}\n`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  loadRefs();
+  return 0;
+}
+
 async function build(o) {
+  voices({ ...o, seeds: undefined, force: false, personas: undefined });
   const slides = loadSlides();
   const old = readTable();
   // A slide is current when the config, its caption hash and its file are unchanged.
@@ -193,8 +257,8 @@ async function build(o) {
 
   if (stale.length) {
     mkdirSync(VOICE_DIR, { recursive: true });
-    if (+o.jobs > 1) await parallelSynth(o, stale);
-    const { say, ffmpeg } = await loadVoice(o);
+    const ffmpeg = ffmpegPath(o);
+    await synthesize(o, stale);
     const { personas, timing, encode } = CONFIG;
     const rate = CONFIG.engine.sampleRate;
     const silence = s => new Float32Array(Math.round(s * rate));
@@ -210,11 +274,7 @@ async function build(o) {
       const parts = [silence(timing.lead)];
       for (const [turn, line] of s.captions.entries()) {
         if (turn) parts.push(silence(timing.turn));
-        const p = personas[turn % personas.length];
-        for (const [k, sentence] of sentences(spoken(line)).entries()) {
-          if (k) parts.push(silence(timing.sentence));
-          parts.push(trim(await say(sentence, p)));
-        }
+        parts.push(trim(readClip(o, spoken(line), personas[turn % personas.length])));
       }
       parts.push(silence(timing.tail));
       const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
@@ -246,7 +306,7 @@ async function build(o) {
   for (const s of slides) if (table.slides[s.id]) ordered.slides[s.id] = table.slides[s.id];
   writeFileSync(
     TABLE,
-    `// Generated by .github/skills/cracktro-voice/voice.mjs from slides.md Captions and voice.json; do not edit.\n// Synthetic speech: Kokoro-82M (Apache-2.0). slides: id -> [caption hash, duration s] of voice/<id>.webm.\nwindow.CracktroVoice = ${JSON.stringify(ordered, null, 0).replace(/\],"/g, '],\n  "')};\n`
+    `// Generated by .github/skills/cracktro-voice/voice.mjs from slides.md Captions and voice.json; do not edit.\n// Synthetic speech: Qwen3-TTS (Apache-2.0). slides: id -> [caption hash, duration s] of voice/<id>.webm.\nwindow.CracktroVoice = ${JSON.stringify(ordered, null, 0).replace(/\],"/g, '],\n  "')};\n`
   );
   const problems = check(slides, ordered);
   problems.forEach(p => console.log(`stale: ${p}`));
@@ -258,17 +318,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     allowPositionals: true,
     options: {
       force: { type: "boolean", default: false },
-      deps: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "cracktro-voice-deps") },
+      deps: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "voicegen") },
+      python: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "qwen-tts-venv/bin/python") },
+      device: { type: "string", default: "cpu" },
       cache: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "cracktro-voice-cache") },
       ffmpeg: { type: "string" },
-      jobs: { type: "string", default: String(Math.max(1, Math.min(6, Math.floor(availableParallelism() / 3)))) },
+      jobs: { type: "string", default: String(Math.max(1, Math.min(3, Math.floor(availableParallelism() / 6)))) },
       threads: { type: "string" },
-      shard: { type: "string", default: "0" },
       slides: { type: "string" },
+      personas: { type: "string" },
+      seeds: { type: "string" },
+      out: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "cracktro-voice-design") },
     },
   });
   const cmd = positionals[0] || "check";
-  // report errors ourselves: the phonemizer's WASM runtime rethrows uncaught errors as a dump of its own source
   try {
   if (cmd === "check") {
     const problems = check();
@@ -276,8 +339,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(problems.length ? `${problems.length} voice problems; run: node .github/skills/cracktro-voice/voice.mjs build` : "voice track in sync");
     process.exitCode = problems.length ? 1 : 0;
   } else if (cmd === "build") process.exitCode = await build(o);
-  else if (cmd === "synth") process.exitCode = await synth(o);
-  else throw new Error(`unknown command ${cmd}: use check, build or synth`);
+  else if (cmd === "voices") process.exitCode = voices(o);
+  else throw new Error(`unknown command ${cmd}: use check, build or voices`);
   } catch (e) {
     console.error(e.stack || e);
     process.exit(1);

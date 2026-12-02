@@ -209,14 +209,14 @@ describe("awf_model_routing.cjs", () => {
     // Reviewed pair: Codex 0.171.0 preserves all seven AWF routing-contract efforts unchanged
     // (openai/codex rust-v0.171.0 codex-rs/protocol/src/openai_models.rs). Its additional parser
     // values remain outside this contract. Both values are hard-coded on purpose; a pin bump must
-    // re-review the Codex entry in pkg/workflow/data/model_routing_engines.json.
+    // re-review the model-selection capabilities in pkg/workflow/data/engines/codex.md.
     const reviewedCodexVersion = "0.171.0";
     const reviewedCodexEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
     const versionConstants = fs.readFileSync(new URL("../../../pkg/constants/version_constants.go", import.meta.url), "utf8");
     const pinned = versionConstants.match(/^const DefaultCodexVersion Version = "([^"]+)"/m)?.[1];
     expect(
       pinned,
-      `Review required: DefaultCodexVersion is ${pinned}, but the Codex routing effort list in model_routing_engines.json was reviewed for ${reviewedCodexVersion}. Check the Codex ReasoningEffort parser, then update the list and this test together.`
+      `Review required: DefaultCodexVersion is ${pinned}, but the supported-efforts list in pkg/workflow/data/engines/codex.md was reviewed for ${reviewedCodexVersion}. Check the Codex ReasoningEffort parser, then update the definition and this test together.`
     ).toBe(reviewedCodexVersion);
     expect(reviewedCodexEfforts.filter(effort => mapAWFRoutingEffort("codex", effort).error === null)).toEqual(reviewedCodexEfforts);
     for (const effort of reviewedCodexEfforts) expect(mapAWFRoutingEffort("codex", effort)).toEqual({ effort, error: null });

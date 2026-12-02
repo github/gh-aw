@@ -1328,8 +1328,9 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 							Env:       map[string]string{},
 						},
 						NetworkPermissions: &NetworkPermissions{
-							Allowed:  tt.allowed,
-							Firewall: &FirewallConfig{Enabled: true},
+							Allowed:           tt.allowed,
+							ExplicitlyDefined: true,
+							Firewall:          &FirewallConfig{Enabled: true},
 						},
 					}
 					if tt.customURL != "" {
@@ -1379,7 +1380,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						assert.Contains(t, allowDomains, "example.com")
 					}
 					if len(allowDomains) == 0 {
-						assert.NotContains(t, stepContent, `\"allowDomains\"`)
+						assert.Contains(t, stepContent, `\"allowDomains\":[]`)
 					} else {
 						encoded, err := json.Marshal(allowDomains)
 						require.NoError(t, err)

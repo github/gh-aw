@@ -96,31 +96,27 @@ const SAMPLE_AWF_CONFIG = {
 
 describe("awf_reflect_summary.cjs", () => {
   let module;
+  let tempDir;
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    fs.mkdirSync("/tmp/gh-aw/sandbox/firewall", { recursive: true });
-    fs.mkdirSync(path.dirname(REFLECT_PATH), { recursive: true });
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-reflect-summary-"));
+    const paths = new Map([REFLECT_PATH, LEGACY_REFLECT_PATH, REFLECT_ARTIFACT_PATH, CONFIG_PATH, MODELS_PATH].map((file, index) => [file, path.join(tempDir, String(index))]));
+    const staged = file => paths.get(file) || file;
+    const existsSync = fs.existsSync;
+    const readFileSync = fs.readFileSync;
+    const writeFileSync = fs.writeFileSync;
+    const copyFileSync = fs.copyFileSync;
+    vi.spyOn(fs, "existsSync").mockImplementation(file => existsSync(staged(file)));
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => readFileSync(staged(file), ...args));
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => writeFileSync(staged(file), ...args));
+    vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, ...args) => copyFileSync(staged(source), staged(destination), ...args));
     module = await import("./awf_reflect_summary.cjs");
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    if (fs.existsSync(CONFIG_PATH)) {
-      fs.unlinkSync(CONFIG_PATH);
-    }
-    if (fs.existsSync(REFLECT_PATH)) {
-      fs.unlinkSync(REFLECT_PATH);
-    }
-    if (fs.existsSync(LEGACY_REFLECT_PATH)) {
-      fs.unlinkSync(LEGACY_REFLECT_PATH);
-    }
-    if (fs.existsSync(REFLECT_ARTIFACT_PATH)) {
-      fs.unlinkSync(REFLECT_ARTIFACT_PATH);
-    }
-    if (fs.existsSync(MODELS_PATH)) {
-      fs.unlinkSync(MODELS_PATH);
-    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   describe("readReflectData", () => {

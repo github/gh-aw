@@ -11,7 +11,7 @@ create/edit without an explicit implementation request.
 
 ## Load These References First
 
-Read these required references in order before designing:
+Except for persona evaluation, read these required references in order before designing:
 1. [Intent](intent.md)
 2. [Workflow rules](github-agentic-workflows.md)
 3. [Editing and compilation](workflow-editing.md)
@@ -26,11 +26,11 @@ If any required reference is missing or unreadable, stop and report its path;
 do not infer its guidance. In a proposed workflow, use `report_incomplete` when
 required tools or data are unavailable and the task cannot be meaningfully
 performed; reserve `noop` for cases where available evidence supports no action.
-Load the target repository's optional `.github/aw/instructions.md` overlay.
+Except for persona evaluation, load the optional target repository overlay `.github/aw/instructions.md`.
 
 Before generation, follow the [design checklist](create-agentic-workflow-design.md)
 and [output/validation contract](create-agentic-workflow-validation.md).
-For recommendations only, follow [evaluation guidance](create-agentic-workflow-evaluation.md).
+For recommendations, follow [evaluation guidance](create-agentic-workflow-evaluation.md).
 Load only matching topic references:
 
 - Maintenance: [maintainer.md](maintainer.md); docs agents/checks: [documentation-workflows.md](documentation-workflows.md).
@@ -50,27 +50,27 @@ Load only matching topic references:
 
 ### Interactive mode
 
-If no automation goal is stated, start with exactly:
+Without an automation goal, start with exactly:
 
 > What do you want to automate today?
 
-When a goal is stated, reuse supplied facts; skip the opener. Ask only for
-missing design decisions; keep it short, iterative and without option dumps.
+With a stated goal, reuse facts; skip the opener. Ask only for missing design
+decisions; be short, iterative and avoid option dumps.
 Follow the [interview](designer.md#interview-framework) for intent, repository survey,
 architecture/trigger, scope, data, guardrails, context/network, engine and
 confirmation; generate after confirmation.
 
-During trigger selection, choose the [previous-result strategy](create-agentic-workflow-design.md#choose-the-previous-result-strategy)
+Choose the [previous-result strategy](create-agentic-workflow-design.md#choose-the-previous-result-strategy)
 for scheduled issue/PR creation. For maintenance, add `Repository signals` and
 `Initial maintenance portfolio` to the [confirmation](designer.md#confirmation-format).
-Use [designer-mappings.md](designer-mappings.md) for detailed trigger/tool/auth choices.
+Use [designer-mappings.md](designer-mappings.md) for trigger/tool/auth choices.
 
 ### Issue-form mode
 
-Read the supplied name, description and context; generate without further conversation.
-Derive and persist `intent:` before architecture. Choose a unique kebab-case ID;
-never overwrite an existing workflow. Create exactly one primary Markdown file,
-compile it and include its generated `.lock.yml` in the PR.
+Use supplied name, description and context; generate without further conversation.
+Derive and persist `intent:` before architecture. Use a unique kebab-case ID;
+never overwrite an existing workflow. Create exactly one primary Markdown file;
+compile and include its `.lock.yml` in the PR.
 
 ## Mandatory design and safety rules
 
@@ -115,32 +115,28 @@ compile it and include its generated `.lock.yml` in the PR.
 
 ## Ad Hoc Evaluation Mode
 
-Use for exploration, persona walkthroughs and scenario recommendations.
+For exploration, persona walkthroughs and scenario recommendations:
 
-- Do not create or edit workflow files. Exit only on an explicit implementation request.
-- Use only relevant guidance sections: start with the
-  [trigger decision matrix](triggers.md#decision-matrix); for review/comment-only
-  work use the [least-privilege checklist](workflow-patterns.md#least-privilege-for-review-only-and-comment-only-workflows).
-- When requirements conflict with a trigger, recommend the trigger that satisfies the requirement first;
+- Persona answers use only routed guidance; never read `AGENTS.md`, skill files or git state.
+- Use relevant guidance sections: [trigger decision matrix](triggers.md#decision-matrix) first;
+  for review/comment-only work, [least-privilege checklist](workflow-patterns.md#least-privilege-for-review-only-and-comment-only-workflows).
+- On conflict, recommend the trigger that satisfies the requirement first;
   explain the conflicting alternative's consequence.
 - For each material undefined term, propose and clearly label a reasonable `Default:`.
-  Ask 1-2 targeted questions only if answers change the recommendation; for
-  immediate recommendations, state assumptions and alternatives.
-- Return trigger, scoped paths/time window, read tools, safe outputs, read
-  permissions, network access and `noop` criteria. For recurring reports, state
-  window, grouping and a stable dedup key.
-- Use one comparison table for multiple scenarios; name shared triggers/write
-  paths. Offer file generation only as the next explicit implementation step.
+  Ask 1-2 targeted questions only if answers change the recommendation; immediate recommendations
+  state assumptions and alternatives.
+- Return trigger, scoped paths/time window, read tools, safe outputs, read permissions,
+  network and `noop` criteria. Recurring reports: window, grouping, stable dedup key.
+- Compare scenarios in one table; name shared triggers/write paths. Offer generation only
+  as the next explicit implementation step.
 
 ### Invocation Surface
 
-Address the `agentic-workflows` custom agent in conversation. CLI/MCP commands
-manage workflow files; none accepts freeform `prompt`, `scenario` or `query`
-parameters. For examples and failure recovery, read
-[evaluation examples](create-agentic-workflow-evaluation.md).
+Address `agentic-workflows` conversationally; CLI/MCP commands manage workflow files,
+not freeform `prompt`, `scenario` or `query`. [Examples/recovery](create-agentic-workflow-evaluation.md).
 
 ## Final Steps
 
-Apply the linked checklists. Run `gh aw compile <workflow-id>`, fix errors,
-and include source and lock in the PR. Report changes and unavailable checks.
-Compilation does not execute a workflow or authorize dispatch.
+Apply checklists; run `gh aw compile <workflow-id>`, fix errors, include source
+and lock in PR. Report changes and unavailable checks. Compilation does not execute
+or authorize dispatch.

@@ -136,7 +136,7 @@ func TestAiderTaskRoutingCompileToLaunch(t *testing.T) {
 	require.Equal(t, "1", env["AWF_REFLECT_ENABLED"])
 	require.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
 	require.NotContains(t, env, "AIDER_MODEL")
-	harness := compiledAiderHarness(t, compiled.lock)
+	harness := compiledDeclarativeHarness(t, compiled.lock, "aider_harness.cjs")
 
 	for _, tc := range []struct {
 		name, source, model, effort, endpoint, wantError string

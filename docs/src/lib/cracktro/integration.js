@@ -1,6 +1,6 @@
-// Astro integration: adds the canonical slide list (slides.md) to the talk page's JSON-LD and generates the deck's
-// closed captions (captions.js) from it, at build time and in dev. public/cracktro/index.html stays the hand-written
-// source; only the served or built copy is enhanced.
+// Astro integration: adds the canonical slide list (slides.md) to the talk page's JSON-LD and agent-guide slide
+// index, and generates the deck's closed captions (captions.js) from it, at build time and in dev.
+// public/cracktro/index.html stays the hand-written source; only the served or built copy is enhanced.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -59,7 +59,7 @@ export default function cracktroMetadata() {
         const file = new URL(`${PAGE}index.html`, dir);
         const slides = loadSlides();
         await writeFile(file, injectSlideMetadata(await readFile(file, "utf8"), slides, pageUrl));
-        logger.info(`added ${slides.length} slides to ${fileURLToPath(file)} JSON-LD`);
+        logger.info(`added ${slides.length} slides to ${fileURLToPath(file)} JSON-LD and slide index`);
         const captions = new URL(CAPTIONS, dir);
         await writeFile(captions, renderCaptions(slides));
         logger.info(`generated ${fileURLToPath(captions)} from slides.md captions`);

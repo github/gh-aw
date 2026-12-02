@@ -3,6 +3,7 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
+const { getErrorMessage } = require("./error_helpers.cjs");
 const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
 const path = require("path");
@@ -163,7 +164,66 @@ function mapAWFRoutingEffort(engine, effort) {
  * @returns {string}
  */
 function getAWFModelRoutingFailureCode(error) {
-  return /none compatible|not supported by this engine|does not advertise endpoint/.test(error || "") ? "unsupported_endpoint" : "invalid_selection";
+  return /none compatible|not supported by this engine|does not advertise endpoint|not configured in apiProxy\.routing\.endpoints/.test(error || "") ? "unsupported_endpoint" : "invalid_selection";
+}
+
+/** @typedef {{engine: string, logger: (message: string) => void, legacyBehavior: string}} AWFRoutingConfigDiagnostics */
+
+/**
+ * Load the runtime copy of the AWF config. Routed launches fail closed on
+ * unreadable configs, but old locks may not have a runtime copy.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {AWFRoutingConfigDiagnostics} [routing]
+ * @returns {any}
+ */
+function loadAWFRuntimeConfig(env, routing) {
+  const configPath = env.GH_AW_AWF_CONFIG_PATH || path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "awf-config.json");
+  try {
+    return JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch (error) {
+    if (!routing) return null;
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      routing.logger(`warning: AWF config not found at ${configPath}; ${routing.legacyBehavior}`);
+      return null;
+    }
+    throw new Error(`Cannot read AWF config for ${routing.engine} model routing at ${configPath}`, { cause: error });
+  }
+}
+
+/**
+ * The compiler only emits endpoint constraints for AWF releases and proxy images that honor them.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {AWFRoutingConfigDiagnostics} routing
+ * @returns {unknown[]|null}
+ */
+function loadAWFRoutingEndpoints(env, routing) {
+  const endpoints = loadAWFRuntimeConfig(env, routing)?.apiProxy?.routing?.endpoints;
+  return Array.isArray(endpoints) && endpoints.length > 0 ? endpoints : null;
+}
+
+/**
+ * Resolve routed launches whose wire API is fixed by the engine.
+ * @param {{engine: "Claude"|"Codex", reflectData: any, env: NodeJS.ProcessEnv, logger: (message: string) => void}} options
+ */
+function resolveFixedEndpointAWFModelRouting({ engine, reflectData, env, logger }) {
+  const provider = resolveAWFRoutingProvider(engine, env.GH_AW_LLM_PROVIDER);
+  if (!provider) return { selection: null, error: `AWF model routing is not supported for ${engine} on provider ${env.GH_AW_LLM_PROVIDER}` };
+
+  if (reflectData?.routing?.status !== "selected") return resolveAWFModelRoutingSelection(reflectData, true);
+
+  const policy = getAWFModelRoutingPolicy(engine);
+  let configuredEndpoints;
+  try {
+    configuredEndpoints = loadAWFRoutingEndpoints(env, { engine, logger, legacyBehavior: "using legacy endpoint reconciliation" });
+  } catch (error) {
+    return { selection: null, error: getErrorMessage(error) };
+  }
+  const result = resolveAWFModelRoutingSelection(reflectData, true, policy.endpoints, !configuredEndpoints && policy.allowEndpointOverride, provider);
+  const endpoint = result.selection?.endpoint;
+  if (configuredEndpoints && endpoint && !configuredEndpoints.includes(endpoint)) {
+    return { selection: null, error: `AWF /reflect selected endpoint ${endpoint}, which is not configured in apiProxy.routing.endpoints` };
+  }
+  return result;
 }
 
 /**
@@ -546,6 +606,27 @@ function parseAutomaticModelSelector(configuredModel, options = {}) {
   const trimmedEffort = typeof rawEffort === "string" ? rawEffort.trim().toLowerCase() : "";
   const effortOverride = trimmedEffort && trimmedEffort !== "auto" ? trimmedEffort : null;
   return { configuredModel: raw, providerPrefix, effortOverride };
+}
+
+/**
+ * Use the same automatic-input decision for selector eligibility and the legacy
+ * `auto` bypass. Only an eligible main launch honors a shadowed `auto` as explicit.
+ * @param {{
+ *   configuredModel: string,
+ *   provider: string,
+ *   aliasMap?: Record<string, string[]> | null,
+ *   selectorEnabled: boolean,
+ *   isMainLaunch: boolean,
+ * }} options
+ * @returns {{ kind: "configured" } | { kind: "authored_auto", providerPrefix: string } | { kind: "selector", providerPrefix: string, effortOverride: string | null }}
+ */
+function getAWFMainModelIntent({ configuredModel, provider, aliasMap, selectorEnabled, isMainLaunch }) {
+  if (!selectorEnabled) return { kind: "configured" };
+  const explicitMainModel = isMainLaunch && Boolean(configuredModel);
+  const auto = parseAutomaticModelSelector(configuredModel, { aliasMap: explicitMainModel ? undefined : aliasMap, engineProvider: provider, allowEmpty: isMainLaunch });
+  if (!auto) return { kind: "configured" };
+  if (explicitMainModel && isAutoAliasShadowed(aliasMap)) return { kind: "authored_auto", providerPrefix: auto.providerPrefix };
+  return { kind: "selector", providerPrefix: auto.providerPrefix, effortOverride: auto.effortOverride };
 }
 
 /**
@@ -1169,6 +1250,7 @@ module.exports = {
   hasAuthoredDefaultAlias,
   isAutoAliasShadowed,
   parseAutomaticModelSelector,
+  getAWFMainModelIntent,
   getAWFSelectorConstraints,
   selectModelFromAWF,
   selectSubagentModelFromAWF,
@@ -1180,6 +1262,9 @@ module.exports = {
   isRoutingReasoningEffort,
   mapAWFRoutingEffort,
   getAWFModelRoutingFailureCode,
+  loadAWFRuntimeConfig,
+  loadAWFRoutingEndpoints,
+  resolveFixedEndpointAWFModelRouting,
   resolveAWFModelRoutingSelection,
   getAWFRoutingModel,
   getAWFRoutingModelAmbiguityError,

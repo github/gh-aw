@@ -605,18 +605,19 @@ func applyClaudeTimeoutEnvVars(env map[string]string, workflowData *WorkflowData
 // applyClaudeModelEnvVars configures ANTHROPIC_MODEL (or fallback env vars) in env.
 // When model is configured, the Claude CLI reads ANTHROPIC_MODEL natively, avoiding
 // template injection issues from embedding the value in shell commands.
-// When model is not configured, fall back to GH_AW_MODEL_AGENT/DETECTION/EVALS_CLAUDE
-// with an explicit Claude Sonnet default so Claude CLI does not choose Opus implicitly.
+// When model is not configured, honor GH_AW_MODEL_AGENT/DETECTION/EVALS_CLAUDE.
+// Modern main launches let the harness choose the default; compatibility paths use Sonnet.
 func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) {
 	phase := workflowRunPhase(workflowData)
 	if workflowData.Model == "" {
+		customHarness := workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != ""
 		if phase == runPhaseEvals {
 			env[constants.EnvVarModelEvalsClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelEvalsClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		} else if phase == runPhaseDetection || isDetectionRun(workflowData) {
 			env[constants.EnvVarModelDetectionClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelDetectionClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		} else if isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
 			(workflowData.EngineConfig == nil || !workflowData.EngineConfig.ModelCatalogDisabled) &&
-			len(workflowData.ModelMappings[""]) == 0 {
+			(!customHarness || len(workflowData.ModelMappings[""]) == 0) {
 			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpressionEmptyFallback(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude)
 		} else {
 			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
