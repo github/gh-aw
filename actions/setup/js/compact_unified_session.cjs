@@ -142,7 +142,7 @@ function projectEvent(event) {
   const data = projectScalars(event.data, EVENT_FIELDS[event.type]);
   if (event.type === "runtime.container") {
     const normalized = normalizeUnifiedSessionEvent({ type: event.type, data: event.data }).data;
-    if (!normalized.component || !normalized.imageId) return undefined;
+    if (!normalized.component || !normalized.imageId || !normalized.runId || !normalized.runAttempt) return undefined;
     Object.assign(data, projectScalars(normalized, EVENT_FIELDS[event.type]));
     for (const field of ["runId", "runAttempt"]) {
       if (!Object.hasOwn(normalized, field)) delete data[field];

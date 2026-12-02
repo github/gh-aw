@@ -77,6 +77,43 @@ func TestAuditBOMExecutionProvenance(t *testing.T) {
 	}
 }
 
+func TestAuditBOMRejectsConflictingRuntimeProvenance(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"path", "workflow_sha"} {
+		t.Run(field, func(t *testing.T) {
+			dir := t.TempDir()
+			info := auditBOMTestInfo()
+			if field == "path" {
+				info[field] = ".github/workflows/other.lock.yml"
+			} else {
+				info[field] = strings.Repeat("a", 40)
+			}
+			auditBOMTestSession(t, dir, info)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, auditSBOMName), []byte("stale-companion"), 0o600))
+
+			calls := 0
+			fetch := func(context.Context, string) ([]byte, error) {
+				calls++
+				return nil, nil
+			}
+			require.NoError(t, exportAuditBOMWithFetch(t.Context(), auditRunConfig{runID: 42, outputDir: dir}, fetch))
+			require.Zero(t, calls)
+
+			data, err := os.ReadFile(filepath.Join(dir, auditOBOMName))
+			require.NoError(t, err)
+			require.Contains(t, string(data), "immutable execution provenance unavailable")
+			_, err = os.Stat(filepath.Join(dir, auditSBOMName))
+			require.ErrorIs(t, err, os.ErrNotExist)
+		})
+	}
+}
+
+func TestAuditBOMInfoMatchesExecutionIgnoresPRHeadSHA(t *testing.T) {
+	info := auditBOMTestInfo()
+	info["head_sha"] = strings.Repeat("a", 40)
+	require.True(t, auditBOMInfoMatchesExecution(info, "other/reusable", ".github/workflows/test.lock.yml", auditBOMTestSHA))
+}
+
 func TestAuditBOMHistoricalCompanion(t *testing.T) {
 	t.Parallel()
 	lock := []byte("name: historical\njobs: {}\n")
@@ -223,11 +260,17 @@ func TestAuditBOMObservationsAndSecrets(t *testing.T) {
 	for _, secret := range []string{"environment-secret", "raw-config-secret", "transcript-secret", "password-secret", "query-secret", "spoofed-model", "tool-output-secret", "unused-selection"} {
 		require.NotContains(t, text, secret)
 	}
+	copilotVersionObserved := false
 	for _, entry := range entries {
 		if entry.Version == "configured-version" || entry.Name == "declared-model" {
 			require.Equal(t, "declared", entry.State)
 		}
+		if entry.Name == "copilot" && entry.Version == "1.2.3" {
+			require.Equal(t, "observed", entry.State)
+			copilotVersionObserved = true
+		}
 	}
+	require.True(t, copilotVersionObserved)
 }
 
 func TestAuditBOMCachedNoSessionAndScope(t *testing.T) {

@@ -142,16 +142,16 @@ func auditBOMFetchFailure(err error) error {
 // Only an executing workflow's immutable identity may select content. In
 // particular, the run's head_sha is not the workflow revision for PR targets.
 func auditBOMExecution(info map[string]any, provenance []byte, runID int64) (repository, path, sha string, err error) {
-	ref := auditBOMString(info, "workflow_ref", "workflowRef")
+	ref := strings.TrimSpace(auditBOMString(info, "workflow_ref", "workflowRef"))
 	if ref == "" {
-		ref = auditBOMString(info, "workflow_id", "workflowId")
+		ref = strings.TrimSpace(auditBOMString(info, "workflow_id", "workflowId"))
 	}
 	match := auditBOMWorkflowRef.FindStringSubmatch(ref)
 	if match == nil {
 		return "", "", "", errAuditBOMProvenance
 	}
 	repository, path = match[1], match[2]
-	sha = auditBOMString(info, "workflow_sha", "workflowSha")
+	sha = strings.TrimSpace(auditBOMString(info, "workflow_sha", "workflowSha"))
 	if !auditBOMSHA.MatchString(sha) {
 		sha = ""
 	}
@@ -202,6 +202,36 @@ func auditBOMExecution(info map[string]any, provenance []byte, runID int64) (rep
 	return repository, path, sha, nil
 }
 
+func auditBOMInfoMatchesExecution(info map[string]any, repository, path, sha string) bool {
+	refKeys := []string{"workflow_ref", "workflowRef"}
+	if auditBOMString(info, refKeys...) == "" {
+		refKeys = []string{"workflow_id", "workflowId"}
+	}
+	for _, key := range refKeys {
+		ref := strings.TrimSpace(auditBOMString(info, key))
+		if ref == "" {
+			continue
+		}
+		match := auditBOMWorkflowRef.FindStringSubmatch(ref)
+		if match == nil || strings.TrimSpace(match[1]) != repository || strings.TrimSpace(match[2]) != path {
+			return false
+		}
+		if auditBOMSHA.MatchString(match[3]) && !strings.EqualFold(strings.TrimSpace(match[3]), sha) {
+			return false
+		}
+	}
+	if candidatePath := strings.TrimSpace(auditBOMString(info, "path")); candidatePath != "" && candidatePath != path {
+		return false
+	}
+	for _, key := range []string{"workflow_sha", "workflowSha"} {
+		candidateSHA := strings.TrimSpace(auditBOMString(info, key))
+		if candidateSHA != "" && (!auditBOMSHA.MatchString(candidateSHA) || !strings.EqualFold(candidateSHA, sha)) {
+			return false
+		}
+	}
+	return true
+}
+
 func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any, input *bom.Input, fetch auditBOMFetch) error {
 	// Never leave a prior successful companion listed beside a new incomplete
 	// export whose provenance or authorization no longer validates.
@@ -214,6 +244,9 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 		// Do not attempt to resolve a mutable branch/tag to its current SHA.
 		return err
 	}
+	if !auditBOMInfoMatchesExecution(info, repository, path, sha) {
+		return errAuditBOMProvenance
+	}
 	if !strings.HasSuffix(path, ".lock.yml") {
 		return errAuditBOMProvenance
 	}
@@ -225,7 +258,7 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 		} `json:"referenced_workflows"`
 	}
 	if json.Unmarshal(provenance, &receipt) == nil {
-		ref := auditBOMString(info, "workflow_ref", "workflowRef", "workflow_id", "workflowId")
+		ref := strings.TrimSpace(auditBOMString(info, "workflow_ref", "workflowRef", "workflow_id", "workflowId"))
 		for _, execution := range receipt.Referenced {
 			if execution.Path == ref && strings.EqualFold(execution.SHA, sha) {
 				source = "GitHub Actions API referenced_workflows receipt; not cryptographic attestation"

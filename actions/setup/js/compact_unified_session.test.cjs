@@ -22,13 +22,30 @@ describe("compact unified session projection", () => {
     expect(parse(compactUnifiedSession([event("runtime.container", { ...data, token: "private-token" })]))[0].data).toEqual(data);
   });
 
-  it("rejects malformed container identities and filters untrusted optional fields", () => {
-    const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/a@sha256:${"b".repeat(64)}`, "private-token", `ghcr.io/a@sha256:${"b".repeat(64)}\n`], runId: "private-token", runAttempt: 2 };
-    for (const invalid of [{ component: "private-token" }, { imageId: "private-token" }, { imageId: `${data.imageId}\n` }, { component: null }]) {
+  it("rejects invalid container identities and filters untrusted repo digests", () => {
+    const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/a@sha256:${"b".repeat(64)}`, "private-token", `ghcr.io/a@sha256:${"b".repeat(64)}\n`], runId: "123", runAttempt: "2" };
+    for (const invalid of [
+      { component: "private-token" },
+      { imageId: "private-token" },
+      { imageId: `${data.imageId}\n` },
+      { component: null },
+      { runId: "private-token" },
+      { runAttempt: "0" },
+      { runAttempt: 2 },
+      { runId: undefined },
+      { runAttempt: undefined },
+    ]) {
       expect(parse(compactUnifiedSession([event("runtime.container", { ...data, ...invalid })]))).toEqual([]);
     }
     const result = compactUnifiedSession([event("runtime.container", data)]);
-    expect(parse(result)[0].data).toEqual({ component: data.component, imageId: data.imageId, repoDigests: [data.repoDigests[0]], evidenceIntegrity: "unverified" });
+    expect(parse(result)[0].data).toEqual({
+      component: data.component,
+      imageId: data.imageId,
+      runId: data.runId,
+      runAttempt: data.runAttempt,
+      repoDigests: [data.repoDigests[0]],
+      evidenceIntegrity: "unverified",
+    });
     expect(result.session).not.toContain("private-token");
   });
 

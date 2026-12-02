@@ -286,6 +286,7 @@ function normalizeCopilotSession(entries) {
         sourceEngine: "copilot",
         model: data.model,
         cwd: data.cwd,
+        ...(typeof data.agentVersion === "string" ? { agentVersion: data.agentVersion } : {}),
       });
     } else if (event.type === "tool.execution_start") {
       if (!Object.hasOwn(data, "input")) {

@@ -85,6 +85,8 @@ describe("Unified conclusion session", () => {
       { runId: "0" },
       { runId: "0123" },
       { runId: "123\n" },
+      { runAttempt: "0" },
+      { runAttempt: "02" },
       { runAttempt: "2 " },
       { runAttempt: 2 },
     ]) {

@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -157,19 +159,45 @@ func collectSBOMManifest(input *bom.Input, manifest *GHAWManifest) error {
 		input.Entries = append(input.Entries, sbomReference(spec, "plugin", "library"))
 	}
 	for _, server := range manifest.MCPServers {
-		properties := map[string]string{}
+		properties := map[string]string{
+			"gh-aw:tool-count": fmt.Sprintf("%d", len(server.Tools)),
+		}
 		if len(server.Tools) > 0 {
-			tools, err := json.Marshal(server.Tools)
+			tools, err := redactedMCPTools(server.Tools)
 			if err != nil {
-				return fmt.Errorf("encode SBOM tools for MCP server %q: %w", server.Name, err)
+				return fmt.Errorf("redact SBOM tools for MCP server: %w", err)
 			}
-			properties["gh-aw:tools"] = string(tools)
+			encodedTools, err := json.Marshal(tools)
+			if err != nil {
+				return fmt.Errorf("encode SBOM tools for MCP server: %w", err)
+			}
+			properties["gh-aw:tools"] = string(encodedTools)
 		}
 		entry := sbomReference(server.Name, "mcp-server", "service")
 		entry.Properties = properties
 		input.Entries = append(input.Entries, entry)
 	}
 	return nil
+}
+
+const maxSBOMMCPToolNameBytes = 256
+
+func redactedMCPTools(tools []string) ([]string, error) {
+	hashes := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		normalized := strings.TrimSpace(tool)
+		if len(normalized) > maxSBOMMCPToolNameBytes {
+			return nil, fmt.Errorf("MCP tool name exceeds %d bytes", maxSBOMMCPToolNameBytes)
+		}
+		hashes = append(hashes, hashToolName(normalized))
+	}
+	slices.Sort(hashes)
+	return hashes, nil
+}
+
+func hashToolName(tool string) string {
+	hash := sha256.Sum256([]byte(tool))
+	return hex.EncodeToString(hash[:])
 }
 
 func sbomVersionState(version string) string {

@@ -1,6 +1,9 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,7 +16,7 @@ func TestSBOMCollector(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	frontmatterHash := strings.Repeat("b", 64)
 	lock := []byte(`# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"` + frontmatterHash + `","body_hash":"` + hash + `","compiler_version":"v1.2.3","agent_id":"copilot","engine_versions":{"copilot":"1.0.0"}}
-# gh-aw-manifest: {"version":1,"actions":[{"repo":"actions/checkout","sha":"abc","version":"v4"}],"containers":[{"image":"example/agent:1","pinned_image":"example/agent:1@sha256:` + hash + `"}],"skills":["org/repo/skill@abc"],"plugins":["org/plugin@def"],"mcp_servers":[{"name":"search","tools":["find"]}]}
+# gh-aw-manifest: {"version":1,"actions":[{"repo":"actions/checkout","sha":"abc","version":"v4"}],"containers":[{"image":"example/agent:1","pinned_image":"example/agent:1@sha256:` + hash + `"}],"skills":["org/repo/skill@abc"],"plugins":["org/plugin@def"],"mcp_servers":[{"name":"search","tools":[" find "," private-tool-name "]}]}
 # Resolved workflow manifest:
 #   Imports:
 #     - shared/direct.md
@@ -58,9 +61,28 @@ jobs:
 	second, err := ExportSBOM(lock, "test.lock.yml")
 	require.NoError(t, err)
 	require.Equal(t, first, second)
+	require.NotContains(t, string(first), "private-tool-name")
+	var tools []string
+	for _, entry := range input.Entries {
+		if entry.Kind != "mcp-server" {
+			continue
+		}
+		require.Equal(t, "2", entry.Properties["gh-aw:tool-count"])
+		require.NoError(t, json.Unmarshal([]byte(entry.Properties["gh-aw:tools"]), &tools))
+	}
+	require.Len(t, tools, 2)
+	privateToolHash := sha256.Sum256([]byte("private-tool-name"))
+	require.Contains(t, tools, hex.EncodeToString(privateToolHash[:]))
+	findToolHash := sha256.Sum256([]byte("find"))
+	require.Contains(t, tools, hex.EncodeToString(findToolHash[:]))
 	require.NoError(t, bom.Validate(first))
 	require.NoError(t, bom.CheckBinding(first, lock, SBOMWorkflowHash(lock)))
 	require.Error(t, bom.CheckBinding(first, append(lock, '\n'), SBOMWorkflowHash(lock)))
+}
+
+func TestRedactedMCPToolsBoundsToolNames(t *testing.T) {
+	_, err := redactedMCPTools([]string{strings.Repeat("x", maxSBOMMCPToolNameBytes+1)})
+	require.Error(t, err)
 }
 
 func TestSBOMCollectorIncompleteLegacyLock(t *testing.T) {
