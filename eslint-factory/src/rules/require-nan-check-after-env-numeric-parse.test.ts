@@ -38,7 +38,6 @@ describe("require-nan-check-after-env-numeric-parse", () => {
       `Number.isInteger(n);`,
       `Number.isSafeInteger(n);`,
       `n || fallback;`,
-      `n ?? fallback;`,
       `n && use(n);`,
       `!n || use(n);`,
       `while (n) { break; }`,
@@ -61,7 +60,7 @@ describe("require-nan-check-after-env-numeric-parse", () => {
           code: `const n = Number(process.env.X); function f(n) { ${guard} }`,
           errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
         })),
-        ...[`n !== other;`, `other !== n;`, `other || n;`, `other ?? n;`, `other && n;`, `isNaN(n.value);`, `Number.isNaN(Number(other));`, `Number.isNaN(transform(n));`, `for (;;) { break; }`].map(guard => ({
+        ...[`n ?? fallback;`, `n !== other;`, `other !== n;`, `other || n;`, `other ?? n;`, `other && n;`, `isNaN(n.value);`, `Number.isNaN(Number(other));`, `Number.isNaN(transform(n));`, `for (;;) { break; }`].map(guard => ({
           code: `const n = Number(process.env.X); ${guard}`,
           errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
         })),
@@ -69,22 +68,57 @@ describe("require-nan-check-after-env-numeric-parse", () => {
     });
   });
 
+  it("only unwraps the global Number in validation arguments", () => {
+    for (const tester of [cjsRuleTester, esmRuleTester]) {
+      tester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+        valid: [
+          `const n = parseInt(process.env.X, 10); if (isNaN(Number(Number(n)))) throw new Error();`,
+          {
+            code: `const n = parseInt(process.env.X, 10); if (isNaN(Number(n))) throw new Error();`,
+            languageOptions: { globals: { Number: "readonly" } },
+          },
+        ],
+        invalid: [
+          `const n = parseInt(process.env.X, 10); { const Number = () => 0; if (isNaN(Number(n))) throw new Error(); }`,
+          `const n = parseInt(process.env.X, 10); function check(Number) { if (isNaN(Number(n))) throw new Error(); }`,
+          `const n = parseInt(process.env.X, 10); { if (isNaN(Number(n))) throw new Error(); const Number = () => 0; }`,
+          `const n = parseInt(process.env.X, 10); { const Number = () => 0; if (isNaN(Number(Number(n)))) throw new Error(); }`,
+        ].map(code => ({
+          code,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        })),
+      });
+    }
+  });
+
   it("tracks logical-wrapped initializers and assignments without guarding the right operand", () => {
     cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
       valid: [
         `const n = parseInt(process.env.X || "", 10) || DEFAULT;`,
-        `const n = Number(process.env.X) ?? DEFAULT;`,
-        `const n = +process.env.X && use();`,
         `let n; n = parseFloat(process.env.X) || DEFAULT;`,
         `const n = enabled && Number(process.env.X); if (Number.isInteger(n)) use(n);`,
         `const n = enabled && (Number(process.env.X) || DEFAULT);`,
+        `const n = (Number(process.env.X) ?? DEFAULT) || DEFAULT;`,
+        `let n; n = (+process.env.X && use()) || DEFAULT;`,
+        `const n = Number(process.env.X) ?? DEFAULT; if (Number.isNaN(n)) throw new Error();`,
+        `let n; n = +process.env.X && use(); if (Number.isNaN(n)) throw new Error();`,
       ],
-      invalid: ["||", "??", "&&"].flatMap(operator =>
-        [`const n = enabled ${operator} Number(process.env.X);`, `let n; n = enabled ${operator} +process.env.X;`, `const n = enabled ${operator} (ready && Number(process.env.X));`].map(code => ({
-          code,
-          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
-        }))
-      ),
+      invalid: [
+        ...["??", "&&"].flatMap(operator =>
+          [`const n = Number(process.env.X) ${operator} DEFAULT;`, `const n = +process.env.X ${operator} use();`, `let n; n = +process.env.X ${operator} use();`, `const n = (Number(process.env.X) ${operator} DEFAULT) ?? DEFAULT;`].map(
+            code => ({
+              code,
+              errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+            })
+          )
+        ),
+        ...["||", "??", "&&"].flatMap(operator =>
+          [`const n = enabled ${operator} Number(process.env.X);`, `let n; n = enabled ${operator} +process.env.X;`, `const n = enabled ${operator} (ready && Number(process.env.X));`].map(code => ({
+            code,
+            errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+          }))
+        ),
+      ],
     });
   });
 

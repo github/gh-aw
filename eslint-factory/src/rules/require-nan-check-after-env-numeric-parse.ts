@@ -161,7 +161,8 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
     function trackParse(target: TSESTree.Identifier, value: TSESTree.Node | null): void {
       if (!value) return;
       if (value.type === "LogicalExpression") {
-        // The left operand is guarded by short-circuiting; the right still needs validation.
+        // Only || replaces a NaN left operand; the right always needs validation.
+        if (value.operator !== "||") trackParse(target, value.left);
         trackParse(target, value.right);
         return;
       }
@@ -173,7 +174,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
     function markValidationArgument(expr: TSESTree.Node): void {
       if (expr.type === "Identifier") {
         validated.add(findVariable(expr) ?? expr.name);
-      } else if (expr.type === "CallExpression" && expr.callee.type === "Identifier" && expr.callee.name === "Number" && expr.arguments.length === 1) {
+      } else if (expr.type === "CallExpression" && expr.callee.type === "Identifier" && expr.callee.name === "Number" && !findVariable(expr.callee)?.defs.length && expr.arguments.length === 1) {
         markValidationArgument(expr.arguments[0]);
       }
     }
@@ -194,7 +195,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       },
 
       LogicalExpression(node) {
-        markTruthinessGuard(node.left);
+        if (node.operator !== "??") markTruthinessGuard(node.left);
       },
 
       WhileStatement(node) {
