@@ -189,16 +189,21 @@ describe("create_openvex", () => {
     expect(github.rest.pulls.create).toHaveBeenCalledOnce();
   });
 
-  it("supports the unlimited max sentinel", async () => {
-    const handler = await main({ max: "-1" });
+  it.each([11, "11", 50, "50"])("rejects a resolved max above 10: %s", async max => {
+    await expect(main({ max })).rejects.toThrow("max must be an integer from 1 to 10");
+    expect(github.rest.pulls.create).not.toHaveBeenCalled();
+  });
+
+  it.each([-1, "-1"])("rejects a resolved max sentinel outside the configured unlimited option: %s", async max => {
+    await expect(main({ max })).rejects.toThrow("max must be an integer from 1 to 10");
+    expect(github.rest.pulls.create).not.toHaveBeenCalled();
+  });
+
+  it("supports the configured unlimited max flag", async () => {
+    const handler = await main({ max_unlimited: true });
     expect(await handler(message)).toMatchObject({ success: true });
     expect(await handler(message)).toMatchObject({ success: true });
     expect(github.rest.pulls.create).toHaveBeenCalledTimes(2);
-  });
-
-  it.each([11, "11", 50, "50"])("rejects a resolved max above 10: %s", async max => {
-    await expect(main({ max })).rejects.toThrow("max must be an integer from 1 to 10 or -1");
-    expect(github.rest.pulls.create).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -236,6 +241,19 @@ describe("create_openvex", () => {
     expect(github.rest.pulls.create).not.toHaveBeenCalled();
     expect(global.core.summary.addRaw.mock.calls[0][0]).toContain("OpenVEX Draft Pull Request");
     expect(global.core.summary.write).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["impact_statement", "The report is embargoed until the coordinated release."],
+    ["action_statement", "Do not disclose this internal-only mitigation."],
+    ["status_notes", "Credentials: ghp_123456789012345678901234"],
+    ["status_notes", "AWS key: AKIAIOSFODNN7EXAMPLE"],
+  ])("rejects sensitive content in %s before publishing", async (field, value) => {
+    const handler = await main();
+    await expect(handler({ ...message, [field]: value })).rejects.toThrow("sensitive disclosure marker or credential-like value");
+    expect(github.rest.git.createBlob).not.toHaveBeenCalled();
+    expect(github.rest.git.createRef).not.toHaveBeenCalled();
+    expect(github.rest.pulls.create).not.toHaveBeenCalled();
   });
 
   it("does not expose API error details in the result", async () => {

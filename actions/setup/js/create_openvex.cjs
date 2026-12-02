@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { sanitizeTitle } = require("./sanitize_title.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
+const { redactDiagnosticText } = require("./diagnostic_sanitization.cjs");
 const { buildIssueBodyReport } = require("./issue_body.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { parseBoolTemplatable } = require("./templatable.cjs");
@@ -16,6 +17,13 @@ const tools = require("./safe_outputs_tools.json");
 
 const OPENVEX_CONTEXT = "https://openvex.dev/ns/v0.2.0";
 const JUSTIFICATIONS = new Set(["component_not_present", "vulnerable_code_not_present", "vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary", "inline_mitigations_already_exist"]);
+const SENSITIVE_CONTENT_PATTERNS = [
+  /\b(?:embargoed|under embargo|confidential|internal[- ]only|do not disclose|not for public release)\b/i,
+  /\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}={0,2}/i,
+];
 const tool = tools.find(tool => tool.name === "create_openvex");
 if (!tool) throw new Error(`${ERR_CONFIG}: Missing create_openvex tool schema`);
 const inputSchema = tool.inputSchema;
@@ -60,6 +68,9 @@ function validateStatement(message) {
       payload[field] = sanitizeContent(payload[field]).trim();
       if (!payload[field] || payload[field].length > 4096) {
         throw new Error(`${ERR_VALIDATION}: create_openvex ${field} is empty or exceeds 4096 characters after sanitization`);
+      }
+      if (SENSITIVE_CONTENT_PATTERNS.some(pattern => pattern.test(payload[field])) || redactDiagnosticText(payload[field]) !== payload[field]) {
+        throw new Error(`${ERR_VALIDATION}: create_openvex statement contains a sensitive disclosure marker or credential-like value`);
       }
     }
   }
@@ -191,13 +202,14 @@ function buildPullRequestBody(filePath, config) {
 
 /** @type {import("./types/handler-factory").HandlerFactoryFunction} */
 async function main(config = {}) {
+  const isUnlimited = config.max_unlimited === true;
   const configuredMax = Number(config.max ?? 1);
-  if (!Number.isSafeInteger(configuredMax) || (configuredMax !== -1 && (configuredMax < 1 || configuredMax > 10))) {
-    throw new Error(`${ERR_CONFIG}: create_openvex max must be an integer from 1 to 10 or -1`);
+  if (!Number.isSafeInteger(configuredMax) || configuredMax < 1 || configuredMax > 10) {
+    throw new Error(`${ERR_CONFIG}: create_openvex max must be an integer from 1 to 10`);
   }
   const staged = isStagedMode(config);
   const githubClient = staged ? null : await createAuthenticatedGitHubClient(config);
-  const max = configuredMax === -1 ? Infinity : configuredMax;
+  const max = isUnlimited ? Infinity : configuredMax;
   let processedCount = 0;
 
   const handleCreateOpenVEX = async function (message) {

@@ -22,11 +22,9 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			return nil
 		}
 		c := cfg.CreateOpenVEX
-		builder := newHandlerConfigBuilder()
+		builder := newHandlerConfigBuilder().AddTemplatableInt("max", c.Max)
 		if c.Max != nil && *c.Max == "-1" {
-			builder.AddTemplatableString("max", *c.Max)
-		} else {
-			builder.AddTemplatableInt("max", c.Max)
+			builder.AddDefault("max_unlimited", true)
 		}
 		return builder.
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-openvex", c.GitHubToken)).

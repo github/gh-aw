@@ -51,7 +51,8 @@ func TestCreateOpenVEXCompile(t *testing.T) {
 			max, err := strconv.Atoi(tt.wantMax)
 			require.NoError(t, err)
 			if max == -1 {
-				assert.Equal(t, "-1", handlerConfig["max"])
+				assert.NotContains(t, handlerConfig, "max")
+				assert.Equal(t, true, handlerConfig["max_unlimited"])
 			} else {
 				assert.Equal(t, max, handlerConfig["max"])
 			}
