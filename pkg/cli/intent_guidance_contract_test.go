@@ -39,7 +39,7 @@ func TestIntentGuidanceContract(t *testing.T) {
 	creatorContent, err := os.ReadFile(filepath.Join(repoRoot, ".github", "aw", "create-agentic-workflow.md"))
 	require.NoError(t, err, "Should read workflow creator")
 	creatorText := string(creatorContent)
-	assert.Contains(t, creatorText, "With a stated goal, reuse facts; skip the opener.")
+	assert.Contains(t, creatorText, "When a goal is stated, reuse supplied facts; skip the opener.")
 
 	for _, name := range []string{
 		"designer.md",
