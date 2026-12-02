@@ -1,0 +1,50 @@
+{
+ "date": "2026-12-02",
+ "window": "2026-11-02..2026-12-02 (dataset as fetched; 879 PRs fetched, 863 created within 30 days)",
+ "total_prs": 863,
+ "merged": 712,
+ "closed": 147,
+ "open": 4,
+ "merge_rate": 0.829,
+ "merge_rate_basis": "completed (merged/(merged+closed)); 859 completed",
+ "categories": {
+  "other": {"total": 521, "merged": 419, "closed": 100, "open": 2, "rate": 0.807},
+  "feature": {"total": 97, "merged": 87, "closed": 10, "open": 0, "rate": 0.897},
+  "security": {"total": 36, "merged": 21, "closed": 14, "open": 1, "rate": 0.6},
+  "testing": {"total": 68, "merged": 63, "closed": 5, "open": 0, "rate": 0.926},
+  "bug_fix": {"total": 62, "merged": 57, "closed": 5, "open": 0, "rate": 0.919},
+  "dependency": {"total": 37, "merged": 34, "closed": 3, "open": 0, "rate": 0.919},
+  "documentation": {"total": 25, "merged": 22, "closed": 2, "open": 1, "rate": 0.917},
+  "refactor": {"total": 17, "merged": 9, "closed": 8, "open": 0, "rate": 0.529}
+ },
+ "negative_titles": {
+  "triage_verify_investigate": {"total": 44, "merged": 6, "closed": 38, "open": 0, "rate": 0.136}
+ },
+ "non_negative_titles_rate": 0.866,
+ "length_buckets_completed": {
+  "0-100": {"total": 539, "merged": 423, "closed": 116, "rate": 0.785},
+  "100-150": {"total": 217, "merged": 196, "closed": 21, "rate": 0.903},
+  "150-250": {"total": 41, "merged": 38, "closed": 3, "rate": 0.927},
+  "250+": {"total": 62, "merged": 55, "closed": 7, "rate": 0.887}
+ },
+ "structural": {
+  "avg_words_merged": 119.8,
+  "avg_words_closed": 104.4,
+  "code_block_merged_pct": 52.1,
+  "code_block_closed_pct": 28.6,
+  "bullet_merged_pct": 99.7,
+  "bullet_closed_pct": 98.0
+ },
+ "within_author": {
+  "app/copilot-swe-agent": {"with_code": 0.939, "without_code": 0.832},
+  "pelikhan": {"with_code": 0.910, "without_code": 0.809},
+  "gh-aw-bot": {"with_code": 0.808, "without_code": 0.579}
+ },
+ "last_7_days": {"total": 228, "merged": 172, "closed": 53, "open": 3, "rate": 0.764},
+ "weekly_completed_rate": {"2026-11-02": 0.917, "2026-11-09": 0.856, "2026-11-16": 0.755, "2026-11-23": 0.808, "2026-11-30": 0.747},
+ "authors_top": [["app/copilot-swe-agent", 345, 0.893], ["pelikhan", 287, 0.849], ["gh-aw-bot", 207, 0.689], ["lpcox", 16, 0.875]],
+ "empty_bodies": 0,
+ "category_rules": "reimplemented from documented rules: strip [tag] and conventional prefix; first-match wins: security, dependency, testing, documentation, refactor, bug_fix, feature, else other; stored v8 rule file not recoverable from repo-memory or cache, so category counts may differ from prior runs; merge_rate, negative-title and length rates are comparable",
+ "negative_title_rule": "\\b(triage|verify|investigate)\\b",
+ "caveat": "PR body used as prompt proxy; bodies are often agent-written summaries. Author batches confound category and length effects; within-author splits are not causal. Closed investigate/triage PRs may reflect no-change outcomes, not bad prompts. Last-7-day window and 2026-11-30 weekly rate cover partial periods."
+}
