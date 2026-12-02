@@ -32,6 +32,7 @@ sed -e "s/0b03f6ea5b638356a799fa541ade4fd7902a6ac8d7c3f0252ee09d8259a4ce8f/$mani
     -e "s/372f0c8d3d50076455cd19ef080dc59dc2a32401d8b2d4f77ce190c8ab13bc59/$copilot_digest/" \
     -e "s/018625eac68670d66ede904b9b82cdcd6ab8f87ba20e6e1fbdf0b62c8295d5be/$copilot_digest/" \
     -e "s/26cd3e4b32cde498e4961fb4d48e7b85d7859fc69af1a645a19201fdd577bdb2/$copilot_digest/" \
+    -e "s/ed34c70ab8194027aae48a728f80952fc10889bf4d81f21313b359acc8a8d034/$copilot_digest/" \
   "$SCRIPT_DIR/release_integrity.sh" >"$TEMP_DIR/scripts/release_integrity.sh"
 
 cat >"$TEMP_DIR/bin/curl" <<'EOF'
@@ -179,7 +180,7 @@ echo "PASS: failed platform-binary downloads cannot install or execute partial f
 
 run_copilot --rootless
 test -x "$COPILOT_INSTALL_DIR/copilot"
-grep -q '/v1.0.103/copilot-linux-x64.tar.gz' "$TEMP_DIR/curl.log"
+grep -q '/v1.0.115/copilot-linux-x64.tar.gz' "$TEMP_DIR/curl.log"
 echo "PASS: default Copilot release installs with its reviewed manifest pin"
 run_copilot 1.0.98 --rootless
 test -x "$COPILOT_INSTALL_DIR/copilot"
@@ -240,23 +241,23 @@ echo "PASS: native UID 12345/GID 31 installs a checksum-verified Copilot archive
 rm -f "$TEMP_DIR/bin/id" "$TEMP_DIR/bin/chown" "$COPILOT_INSTALL_DIR/copilot"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TEMP_DIR/bin/sudo"
 
-printf '%s\n' '{"agent-compat-v1":{"copilot":[{"min-gh-aw":"0.72.0","max-gh-aw":"*","min-agent":"1.0.21","max-agent":"1.0.103"}]}}' >"$TEMP_DIR/compat.json"
+printf '%s\n' '{"agent-compat-v1":{"copilot":[{"min-gh-aw":"0.72.0","max-gh-aw":"*","min-agent":"1.0.21","max-agent":"1.0.115"}]}}' >"$TEMP_DIR/compat.json"
 PIN_TEST_COMPILED_VERSION=v0.93.0 PIN_TEST_MIN_VERSION=1.0.35 run_copilot --rootless
 grep -q 'installation complete' "$TEMP_DIR/output"
 echo "PASS: compat-selected release installs on a runner with an empty toolcache"
 
-sed 's/1.0.103/9.9.9/' "$TEMP_DIR/compat.json" >"$TEMP_DIR/compat-next.json"
+sed 's/1.0.115/9.9.9/' "$TEMP_DIR/compat.json" >"$TEMP_DIR/compat-next.json"
 cp "$TEMP_DIR/compat-next.json" "$TEMP_DIR/compat.json"
 rm -f "$TEMP_DIR/curl.log"
 PIN_TEST_COMPILED_VERSION=v0.93.0 PIN_TEST_MIN_VERSION=1.0.35 run_copilot --rootless
-grep -q 'falling back to reviewed default 1.0.103' "$TEMP_DIR/output"
-grep -q '/v1.0.103/copilot-linux-x64.tar.gz' "$TEMP_DIR/curl.log"
+grep -q 'falling back to reviewed default 1.0.115' "$TEMP_DIR/output"
+grep -q '/v1.0.115/copilot-linux-x64.tar.gz' "$TEMP_DIR/curl.log"
 if grep -q '/v9.9.9/' "$TEMP_DIR/curl.log"; then
   echo "FAIL: downloaded an unreviewed compat target" >&2; exit 1
 fi
 echo "PASS: unpinned compat target falls back to an authenticated in-window default"
 
-for bounds in '1.0.104 9.9.9' '1.0.21 1.0.97'; do
+for bounds in '1.0.116 9.9.9' '1.0.21 1.0.97'; do
   read -r min_agent max_agent <<<"$bounds"
   printf '{"agent-compat-v1":{"copilot":[{"min-gh-aw":"0.72.0","max-gh-aw":"*","min-agent":"%s","max-agent":"%s"}]}}\n' \
     "$min_agent" "$max_agent" >"$TEMP_DIR/compat.json"
@@ -268,7 +269,7 @@ for bounds in '1.0.104 9.9.9' '1.0.21 1.0.97'; do
 done
 cp "$TEMP_DIR/compat-next.json" "$TEMP_DIR/compat.json"
 rm -f "$TEMP_DIR/curl.log"
-if PIN_TEST_COMPILED_VERSION=v0.93.0 PIN_TEST_MIN_VERSION=1.0.104 run_copilot --rootless; then
+if PIN_TEST_COMPILED_VERSION=v0.93.0 PIN_TEST_MIN_VERSION=1.0.116 run_copilot --rootless; then
   echo "FAIL: default fallback bypassed the feature minimum" >&2; exit 1
 fi
 test "$(wc -l <"$TEMP_DIR/curl.log" | tr -d ' ')" = 1

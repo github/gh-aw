@@ -35,20 +35,20 @@ func (v Version) IsValid() bool {
 type ModelName string
 
 // DefaultClaudeCodeVersion is the default version of the Claude Code CLI.
-const DefaultClaudeCodeVersion Version = "2.1.328"
+const DefaultClaudeCodeVersion Version = "2.1.332"
 
 // DefaultCopilotVersion is the default version of the GitHub Copilot CLI.
 //
 // When unpinning or upgrading this version, verify:
 //   - MCPs are not blocked from loading (tools.mcp configuration still works end-to-end)
 //   - /models does not silently fail on PATs (check that model listing works with PAT auth)
-const DefaultCopilotVersion Version = "1.0.103"
+const DefaultCopilotVersion Version = "1.0.115"
 
 // DefaultCopilotChecksumsSHA256 authenticates DefaultCopilotVersion's SHA256SUMS.txt.
 // Update both constants with scripts/update-copilot-version.sh after reviewing the release pin.
-// Reviewed 2026-10-26 against GitHub API metadata for mutable release asset 666400170:
-// https://api.github.com/repos/github/copilot-cli/releases/assets/666400170
-const DefaultCopilotChecksumsSHA256 = "26cd3e4b32cde498e4961fb4d48e7b85d7859fc69af1a645a19201fdd577bdb2"
+// Reviewed 2026-12-02 against GitHub API metadata for mutable release asset 787228237:
+// https://api.github.com/repos/github/copilot-cli/releases/assets/787228237
+const DefaultCopilotChecksumsSHA256 = "ed34c70ab8194027aae48a728f80952fc10889bf4d81f21313b359acc8a8d034"
 
 // CopilotSessionIDMinVersion is the minimum Copilot CLI version that supports
 // the exact session selector injected by the model-verification harness.
@@ -69,7 +69,7 @@ const DefaultCopilotSDKNPMCLIVersion Version = "1.0.113"
 const DefaultCopilotSDKNPMCLIChecksumsSHA256 = "854036b59b745d4f4b44a169327ffc0eab007f39e74b3dc3670f4d609a6c1072"
 
 // DefaultCodexVersion is the default version of the OpenAI Codex CLI
-const DefaultCodexVersion Version = "0.171.0"
+const DefaultCodexVersion Version = "0.172.0"
 
 // DefaultGeminiVersion is the default version of the Google Gemini CLI
 const DefaultGeminiVersion Version = "0.64.0"
