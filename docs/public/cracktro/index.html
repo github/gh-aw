@@ -2,6 +2,48 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <!--
+      AGENT GUIDE: how this talk deck is structured and how to navigate it.
+
+      Start here: the slide index is machine-readable in the head. The single
+      JSON-LD (schema.org) PresentationDigitalDocument block below has a
+      `hasPart` array (added by the docs build): one CreativeWork per slide, in
+      deck order, with `position`, `name` (heading), `description` (summary),
+      `keywords` and `url` ending in `#<id>`. Read it instead of running the deck.
+
+      Layout: a two-dimensional grid of slides, not a linear list.
+      - Band: a horizontal row of slides on one topic (e.g. authoring, safety,
+        costs). Most bands open with a band-header slide that lists the band's
+        slides as numbered tiles.
+      - Slide: one 1920x1080 stage frame. Some slides head a vertical column of
+        example slides hanging below them ("↓ N" on the tile).
+      - Order: bands top to bottom, slides left to right within a band,
+        column examples directly after their parent.
+
+      Addressing: every slide has a stable slug id. Open one with
+      `#<id>` (or `?slide=<id>` when fragments are stripped). Legacy `#<N>`
+      (1-based position) still works but is not stable; prefer ids.
+      Extra hash parameters: `&tour=<name>` (filtered tour), `&view=<payload>`, `&kiosk=1`,
+      `&cc=1` (captions), `&voice=1`, `&sound=1`.
+
+      DOM (after scripts run): `.stage` holds one `section.slide` per slide in
+      deck order; the visible one has class `active`. `.dots` holds one
+      `.drow` per band and one button per slide, `aria-label="Slide <N>"`; the
+      current button has class `on`. Speaker notes: `aside#speaker-notes`.
+      Band-header tiles carry `data-go="<index>"` (0-based).
+
+      Keys (dispatch on window): Cmd/Alt+ArrowRight/Left = next/previous slide;
+      ArrowRight/Space/Enter and ArrowLeft/Backspace = in-slide steps, then
+      slide; ArrowDown/ArrowUp = into/out of a column; Shift+ArrowDown/Up or
+      PageDown/PageUp = next/previous band; Home/End = first/last slide;
+      digits+Enter = jump to slide N; U = up to column head; / = search
+      (matches headings, summaries, keywords, notes); G = slide map;
+      N = speaker notes; C = captions; V = voice; K = kiosk; M = sound.
+
+      Content per slide: heading text in the slide, speaker notes (N), and
+      kiosk captions (captions.js, keyed by slide id). Scripts: runtime.js is
+      the talk-agnostic engine; deck.js holds the slides, bands and themes.
+    -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
