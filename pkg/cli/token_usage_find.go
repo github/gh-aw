@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,7 +48,7 @@ func findTokenUsageFile(runDir string) string {
 
 	// Walk sandbox directory for any token-usage.jsonl
 	var found string
-	if walkErr := filepath.Walk(runDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(runDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			tokenUsageLog.Printf("walk error at %s: %v", path, err)
 			return nil
@@ -88,7 +89,7 @@ func findAgentUsageFile(runDir string) string {
 	}
 
 	var found string
-	if walkErr := filepath.Walk(runDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(runDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			tokenUsageLog.Printf("walk error at %s: %v", path, err)
 			return nil
@@ -134,7 +135,7 @@ func findUsageJSONLFilesInDirs(dirs []string) ([]string, []string) {
 			}
 			continue
 		}
-		if walkErr := filepath.Walk(usageDir, func(path string, info os.FileInfo, err error) error {
+		if walkErr := filepath.WalkDir(usageDir, func(path string, info fs.DirEntry, err error) error {
 			if err != nil {
 				tokenUsageLog.Printf("walk error at %s: %v", path, err)
 				warnings = append(warnings, fmt.Sprintf("Cannot inspect usage directory: %v", err))

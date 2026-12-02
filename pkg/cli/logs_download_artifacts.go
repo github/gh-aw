@@ -8,6 +8,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -37,7 +38,7 @@ func buildRepoFlag(owner, repo, hostname string) string {
 func listArtifacts(outputDir string) ([]string, error) {
 	var artifacts []string
 
-	walkErr := filepath.Walk(outputDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(outputDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -284,7 +285,7 @@ func logVerboseDownloadSummary(opts downloadArtifactsOptions) {
 	var fileCount int
 	var firstFiles []string
 	var walkFailed bool
-	if walkErr := filepath.Walk(opts.outputDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(opts.outputDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			logsDownloadLog.Printf("walk error at %s: %v", path, err)
 			walkFailed = true

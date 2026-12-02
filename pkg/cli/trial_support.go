@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func downloadAllArtifacts(hostRepoSlug, runID string, verbose bool) (*TrialArtif
 	}
 
 	// Walk through all downloaded artifacts
-	walkErr := filepath.Walk(tempDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(tempDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

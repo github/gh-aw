@@ -141,14 +141,18 @@ func (l *logsStorageLimit) usage() (used, maximum int64) {
 
 func logsDirectorySize(path string) (int64, error) {
 	var total int64
-	err := filepath.Walk(path, func(_ string, info os.FileInfo, walkErr error) error {
+	err := filepath.WalkDir(path, func(_ string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if errors.Is(walkErr, fs.ErrNotExist) {
 				return nil
 			}
 			return walkErr
 		}
-		if info == nil || !info.Mode().IsRegular() {
+		info, regular, infoErr := regularFileInfo(entry)
+		if infoErr != nil {
+			return infoErr
+		}
+		if !regular {
 			return nil
 		}
 		if info.Size() > math.MaxInt64-total {
@@ -161,6 +165,20 @@ func logsDirectorySize(path string) (int64, error) {
 		return 0, nil
 	}
 	return total, err
+}
+
+func regularFileInfo(entry fs.DirEntry) (os.FileInfo, bool, error) {
+	if entry.IsDir() {
+		return nil, false, nil
+	}
+	info, err := entry.Info()
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return info, info.Mode().IsRegular(), nil
 }
 
 func compareLogsFolderSizeDesc(a, b logsFolderSize) int {
@@ -194,14 +212,18 @@ func computeLogsCacheStats(path string, fileLimit int) (int64, []logsFolderSize,
 	var totalSize int64
 	var files []logsFileSize
 	fileCount := 0
-	err = filepath.Walk(path, func(filePath string, info os.FileInfo, walkErr error) error {
+	err = filepath.WalkDir(path, func(filePath string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if errors.Is(walkErr, fs.ErrNotExist) {
 				return nil
 			}
 			return walkErr
 		}
-		if info == nil || !info.Mode().IsRegular() {
+		info, regular, infoErr := regularFileInfo(entry)
+		if infoErr != nil {
+			return infoErr
+		}
+		if !regular {
 			return nil
 		}
 		if info.Size() > math.MaxInt64-totalSize {
@@ -229,17 +251,19 @@ func computeLogsCacheStats(path string, fileLimit int) (int64, []logsFolderSize,
 		return 0, nil, nil, 0, err
 	}
 
+	return finalizeLogsCacheStats(totalSize, folderSizes, files, fileCount, fileLimit)
+}
+
+func finalizeLogsCacheStats(totalSize int64, folderSizes map[string]int64, files []logsFileSize, fileCount, fileLimit int) (int64, []logsFolderSize, []logsFileSize, int, error) {
 	folders := make([]logsFolderSize, 0, len(folderSizes))
 	for name, size := range folderSizes {
 		folders = append(folders, logsFolderSize{name: name, size: size})
 	}
 	slices.SortFunc(folders, compareLogsFolderSizeDesc)
-
 	slices.SortFunc(files, compareLogsFileSizeDesc)
 	if len(files) > fileLimit {
 		files = files[:fileLimit]
 	}
-
 	return totalSize, folders, files, fileCount, nil
 }
 
@@ -358,14 +382,14 @@ func (l *logsStorageLimit) initialize() error {
 	}
 	l.reportStartingUsage(size, folders, files, fileCount)
 	l.usedBytes = size
-	err = filepath.Walk(l.outputDir, func(path string, info os.FileInfo, walkErr error) error {
+	err = filepath.WalkDir(l.outputDir, func(path string, info fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if errors.Is(walkErr, fs.ErrNotExist) {
 				return nil
 			}
 			return walkErr
 		}
-		if info != nil && info.IsDir() && strings.HasPrefix(info.Name(), "run-") {
+		if info.IsDir() && strings.HasPrefix(info.Name(), "run-") {
 			l.completed[filepath.Clean(path)] = struct{}{}
 			return filepath.SkipDir
 		}
@@ -572,39 +596,10 @@ func pruneLogsCache(path string, bytesToFree int64, completedPaths map[string]st
 		return 0, nil
 	}
 
-	var candidates []logsPruneCandidate
-	err := filepath.Walk(path, func(candidatePath string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			if errors.Is(walkErr, fs.ErrNotExist) {
-				return nil
-			}
-			return walkErr
-		}
-		if info != nil && info.IsDir() && info.Name() == harborExportDirectory && harborCheckDestination(candidatePath) == nil {
-			return filepath.SkipDir
-		}
-		if info == nil || !info.Mode().IsRegular() {
-			return nil
-		}
-		if !isInCompletedLogsCachePath(candidatePath, completedPaths) {
-			return nil
-		}
-		relativePath, err := filepath.Rel(path, candidatePath)
-		if err != nil {
-			return err
-		}
-		if isPrunableLogsCacheFile(relativePath) {
-			candidates = append(candidates, logsPruneCandidate{path: candidatePath, size: info.Size()})
-		}
-		return nil
-	})
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
+	candidates, err := collectLogsPruneCandidates(path, completedPaths)
 	if err != nil {
 		return 0, err
 	}
-
 	slices.SortFunc(candidates, func(a, b logsPruneCandidate) int {
 		if a.size == b.size {
 			return cmp.Compare(a.path, b.path)
@@ -629,6 +624,60 @@ func pruneLogsCache(path string, bytesToFree int64, completedPaths map[string]st
 		removeEmptyLogsCacheParents(filepath.Dir(candidate.path), path)
 	}
 	return freed, nil
+}
+
+func collectLogsPruneCandidates(path string, completedPaths map[string]struct{}) ([]logsPruneCandidate, error) {
+	var candidates []logsPruneCandidate
+	err := filepath.WalkDir(path, func(candidatePath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if errors.Is(walkErr, fs.ErrNotExist) {
+				return nil
+			}
+			return walkErr
+		}
+		if entry.IsDir() && entry.Name() == harborExportDirectory && harborCheckDestination(candidatePath) == nil {
+			return filepath.SkipDir
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, regular, infoErr := regularFileInfo(entry)
+		if infoErr != nil {
+			return infoErr
+		}
+		if !regular {
+			return nil
+		}
+		candidate, err := logsPruneCandidateForPath(path, candidatePath, info, completedPaths)
+		if err != nil {
+			return err
+		}
+		if candidate != nil {
+			candidates = append(candidates, *candidate)
+		}
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return candidates, nil
+}
+
+func logsPruneCandidateForPath(root, candidatePath string, info os.FileInfo, completedPaths map[string]struct{}) (*logsPruneCandidate, error) {
+	if !isInCompletedLogsCachePath(candidatePath, completedPaths) {
+		return nil, nil
+	}
+	relativePath, err := filepath.Rel(root, candidatePath)
+	if err != nil {
+		return nil, err
+	}
+	if !isPrunableLogsCacheFile(relativePath) {
+		return nil, nil
+	}
+	return &logsPruneCandidate{path: candidatePath, size: info.Size()}, nil
 }
 
 func isInCompletedLogsCachePath(path string, completedPaths map[string]struct{}) bool {

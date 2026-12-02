@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -110,7 +111,7 @@ func (d *CopilotCodingAgentDetector) hasAgentWorkflowPath() bool {
 func (d *CopilotCodingAgentDetector) hasAgentLogPatterns() bool {
 	found := false
 	// Check log files for agent-specific patterns
-	if walkErr := filepath.Walk(d.runDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(d.runDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			copilotCodingAgentLog.Printf("walk error at %s: %v", path, err)
 			return nil
