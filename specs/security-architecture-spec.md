@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Agentic Workflows Security Architecture Specification
 
-**Version**: 1.1.12<br>
+**Version**: 1.1.13<br>
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/security-architecture-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -888,7 +888,26 @@ safe-outputs:
         run: ./scan.sh
 ```
 
-The current parser accepts the following `safe-outputs.threat-detection` option set: `enabled` (boolean or expression; `false` disables the detection job), `prompt`, `steps`, `post-steps`, `engine-timeout`, `max-turns`, `retries`, `max-ai-credits`, `runs-on`, `continue-on-error` (boolean or expression; default `true`), and `engine`. The `engine` field may be a string engine ID, `false` to skip AI-powered detection while retaining custom steps, or an engine configuration object parsed with the same `EngineConfig` rules as the primary workflow engine. Detection engine configuration inherits the primary engine when no detection-specific engine is provided; detection-specific engine fields take precedence, and `max-ai-credits` is resolved independently from the main agent budget.
+The current parser accepts the following `safe-outputs.threat-detection` option
+set: `enabled` (boolean or expression; `false` disables the detection job),
+`prompt`, `steps`, `post-steps`, `engine-timeout`, `max-turns`, `retries`,
+`max-ai-credits`, `runs-on`, `continue-on-error` (boolean or expression; default
+`true`), `engine`, and the opt-in `npm-lockfile-packages` list. The latter MUST
+contain one through eight unique compiler-validated npm package names and is
+available only to the external/default JavaScript detector. It supplies bounded,
+untrusted lockfile corroboration evidence; it does not create a threat verdict,
+grant model network access, or authorize a runner request by itself.
+
+When enabled, runner-side metadata retrieval MUST use only the fixed
+`registry.npmjs.org` HTTPS endpoint under the effective network policy. It MUST
+not receive credentials or patch-derived request values, and it MUST be omitted
+when the policy does not explicitly permit the registry through `node` or an
+equivalent allowance. A metadata match is not a safety determination; a
+mismatch requires investigation; unavailable or incomplete metadata is not a
+threat. Existing threat-detection, network-isolation, safe-output, and
+warn/strict enforcement requirements remain unchanged.
+
+The `engine` field may be a string engine ID, `false` to skip AI-powered detection while retaining custom steps, or an engine configuration object parsed with the same `EngineConfig` rules as the primary workflow engine. Detection engine configuration inherits the primary engine when no detection-specific engine is provided; detection-specific engine fields take precedence, and `max-ai-credits` is resolved independently from the main agent budget.
 
 ---
 
@@ -2107,6 +2126,16 @@ roles: [admin, maintainer]  # Restrict to trusted roles
 ---
 
 ## Change Log
+
+### Version 1.1.13 (Opt-In npm Lockfile Corroboration)
+
+**Published**: December 2, 2026
+
+- Documents `safe-outputs.threat-detection.npm-lockfile-packages` as an opt-in, bounded corroboration input for the external/default JavaScript detector.
+- Distinguishes runner-side fixed-registry metadata retrieval from model access and preserves the existing network-isolation and threat-enforcement guarantees.
+- Clarifies that matches are not safety determinations, mismatches require investigation, and unavailable or incomplete evidence is not a threat.
+- Adds no permission grant, threat verdict authority, `CTR-*` rule, or compiler compliance-test identifier.
+- Evidence: `pkg/workflow/threat_detection_steps_test.go` and `actions/setup/js/threat_assessment.test.cjs`.
 
 ### Version 1.1.12 (RS-05a Centralized Router Bot Comment/Review Checkout)
 

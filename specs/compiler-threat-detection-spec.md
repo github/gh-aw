@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.122
+**Version**: 1.0.123
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.122` | Unreleased |
+| `1.0.60`–`1.0.123` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -62,6 +62,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
 | Compile-time engine release cooldown | `pkg/workflow/engine_release_cooldown.go`, `pkg/workflow/engine_installation_packages.go` | `pkg/workflow/engine_release_cooldown_test.go` | 2026-11-23 |
+| Opt-in npm lockfile corroboration | `pkg/parser/schemas/main_workflow_schema.json`, `pkg/workflow/threat_detection_config.go`, `pkg/workflow/threat_detection_external.go`, `pkg/workflow/threat_detection_steps.go`, `actions/setup/js/stage_npm_metadata.cjs`, `actions/setup/js/threat_npm_lockfile.cjs` | `pkg/workflow/threat_detection_steps_test.go`, `actions/setup/js/threat_assessment.test.cjs` | 2026-12-02 |
 | CTR-040 no-follow host copies | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs` | 2026-12-01 |
 
 ## 3. Threat Model Overview
@@ -1075,6 +1076,65 @@ This is an existing-behavior mapping. The writer's `contents: write` is a delibe
 | Bounded formal model | [`specs/workflow-security/HostArtifactCopy.tla`](workflow-security/HostArtifactCopy.tla): planted leaf, parent, and source links; fail-closed refusal; `actions`-excluding consolidation; trusted module load; diagnostics | `specs/workflow-security/check.py` `check_host_artifact_copy`: exhaustive secure baseline, nine single-guard negative controls that each violate exactly their named invariant, and four reachability witnesses |
 
 These are local filesystem regressions with fake targets and a bounded abstract model. They do not prove AWF mount layout, runner `HOME` sharing, that the implementation refines the model, or the behavior of any particular model.
+
+### 7.20 Opt-In npm Lockfile Corroboration
+
+The compiler MAY accept `safe-outputs.threat-detection.npm-lockfile-packages` as an
+opt-in corroboration input for the external/default JavaScript threat detector.
+This option MUST contain one through eight unique npm package names. Each name
+MUST satisfy the compiler schema's npm package-name pattern and 214-character
+maximum. The compiler MUST validate the names before placing them in generated
+workflow data.
+
+The compiler MUST emit the npm metadata staging step only when all of the
+following hold:
+
+- the external detector is selected;
+- threat detection is not disabled;
+- at least one validated package is configured; and
+- a patch is present.
+
+The staging step MUST use the fixed HTTPS origin
+`https://registry.npmjs.org/`, URL-encode the validated package name, omit
+credentials, reject redirects, use a three-second timeout, and send the
+specified package-metadata `Accept` header. It MUST NOT use patch-derived values
+in a request. The runner-side lookup is not model access, does not grant model
+network permission, and MUST NOT be performed when the effective network policy
+does not permit `registry.npmjs.org` through the `node` ecosystem or an
+equivalent explicit allowance. Firewall SSL interception, custom allow URLs or
+arguments, a blocked registry or suffix, or unfamiliar blocking rules MUST cause
+the metadata permission flag to be false.
+
+The staging implementation MUST stream no more than 4 MiB per response, validate
+the returned package name and versions, cap retained versions at 4096, retain
+only version, tarball, and integrity fingerprints, and write bounded metadata to
+a host staging file. A per-package lookup failure MUST mark that package
+unavailable and MUST NOT itself become a threat finding.
+
+The detector MAY compare staged metadata only with complete
+`version`/`resolved`/`integrity` tuples occurring in a single unified-diff hunk,
+standard `package-lock.json` paths, and configured package names. Inspection MUST
+be bounded to 32 observations, eight patch files, and a one-megabyte inspection
+budget. The staged data MUST remain untrusted comparison evidence: a match is not
+a safety determination, a mismatch requires investigation, and unavailable or
+incomplete evidence is not a threat.
+
+The external detector MUST receive this evidence only when the compiler-generated
+flag enables it. The legacy inline detector MUST remain unchanged. The option
+MUST NOT create a threat verdict, permission grant, model network access, new
+`CTR-*` rule, or new compiler compliance-test identifier.
+
+| Boundary | Implementation | Regression Evidence |
+|---|---|---|
+| Schema, configuration, detector argument, and conditional runner emission | `pkg/parser/schemas/main_workflow_schema.json`, `pkg/workflow/threat_detection_config.go`, `pkg/workflow/threat_detection_external.go`, `pkg/workflow/threat_detection_steps.go` | `pkg/workflow/threat_detection_steps_test.go`: opt-in, external-detector, network-allowance, blocking, disabled-engine, and patch-presence cases |
+| Fixed-endpoint staging and bounded metadata handling | `actions/setup/js/stage_npm_metadata.cjs` | `actions/setup/js/threat_assessment.test.cjs`: no request without grant, fixed endpoint/options, and bounded evidence behavior |
+| Lockfile comparison and evidence semantics | `actions/setup/js/threat_npm_lockfile.cjs`, `actions/setup/js/threat_assessment.cjs` | `actions/setup/js/threat_assessment.test.cjs`: match, mismatch, unavailable evidence, and no cross-hunk joining |
+
+These tests establish compiler wiring and local JavaScript behavior. They do not
+prove registry availability, TLS trustworthiness, correctness of arbitrary
+package metadata, absence of malicious packages, complete lockfile coverage, or
+semantic safety of a matching tuple. Existing network, detector, safe-output,
+and threat-verdict requirements remain authoritative.
 
 ## 8. Compliance Testing
 
