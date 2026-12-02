@@ -584,6 +584,8 @@ Allowlisted bots must be installed on the repository, which is verified through 
 
 For PR branch checkout after an `issue_comment`, `pull_request_review_comment`, or `pull_request_review`, an allowlisted Bot sender may bypass the collaborator check only when it authored the comment or review and the PR head and base are both in the workflow repository. Fork PRs and other actors still require write-or-higher collaborator permission.
 
+This exception also applies to [centralized command routing](/gh-aw/reference/command-triggers/#centralized-trigger-strategy). For a command routed through `workflow_dispatch`, the exception requires an allowlisted bot, a same-repository PR, and GitHub API verification that the bot authored the comment or review on that PR. The propagated actor name alone does not grant checkout access.
+
 ### Filtering by Author Associations (`on.skip-author-associations`)
 
 You can skip workflow execution when a specific event is triggered by an author with a matching event payload `author_association` field (for example `github.event.comment.author_association`, `github.event.issue.author_association`, or `github.event.pull_request.author_association`).
