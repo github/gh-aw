@@ -3449,7 +3449,7 @@
   .xcap b { color: #f0f6fc; font-weight: 600; margin-right: 4px; }
   .xcap span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font-size: 16px; color: #c9d1d9; white-space: nowrap; }
   .active .xcap { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1.2s; }
-  .dtr, .gap, .otb, .whg { --lg: #79c0ff; }
+  .dtr, .gap, .otb, .whg, .asb { --lg: #79c0ff; }
   .gap .slide-head h2 { font-size: 100px; }
   .xsv .ttl { transform-box: fill-box; transform-origin: left center; }
   .xsv .mrp-c { fill: #e6edf3; font: 500 22px var(--mono); }
@@ -17712,6 +17712,87 @@
         const e = stage.tick(t),
           u = (e - 7 * EVERY) / (2 * EVERY + 4600);
         bar.style.transform = `scaleX(${u < 0 ? 1 : Math.max(0.04, 1 - u)})`;
+      },
+      el,
+    });
+  }
+
+  // Agentic SBOM: gh aw compile --sbom writes a lock-bound CycloneDX workflow SBOM of declared components (unresolved
+  // ones stay marked), gh aw audit writes a run OBOM of observed ones linked back by BOM-Link, and both supply NIST SSDF evidence
+  {
+    resetIndex();
+    let g = "";
+    const B = "#79c0ff",
+      O = "#ffa657";
+    const card = (x, y, w, ht, s, k, title, c = B) =>
+      `<g data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="${y}" width="${w}" height="${ht}" rx="16" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 24}" y="${y + 38}" style="fill:${c}">${k}</text><text class="t" x="${x + 24}" y="${y + 76}">${xEsc(title)}</text>`;
+    // compile: one workflow, two companions
+    g += card(0, 40, 360, 370, 0, "compile · opt-in", "gh aw compile --sbom");
+    ["workflow.md", "→ scan.lock.yml", "→ scan.lock.cdx.json", "", "CycloneDX 1.7", "same inputs, same bytes"].forEach(
+      (l, j) => (g += `<text class="m" x="24" y="${156 + j * 34}"${j === 2 ? ` style="fill:${B}"` : ""}>${xEsc(l)}</text>`)
+    );
+    g += `</g>`;
+    // workflow SBOM: what the lock declares
+    g += card(440, 20, 620, 410, 1, "workflow SBOM · declared", "scan.lock.cdx.json") + `</g>`;
+    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1036" y="96" text-anchor="end" style="fill:${B}">✓ lock SHA-256 · body hash</text></g>`;
+    [
+      [1, "action", "actions/checkout · pinned SHA"],
+      [1, "container", "MCP gateway · image digest"],
+      [2, "engine", "agent CLI · version"],
+      [2, "skill", "imported skill · ref"],
+      [2, "MCP server", "github · toolsets"],
+      [3, "compiler", "gh-aw · version"],
+    ].forEach(([s, kind, v], j) => {
+      g += `<g class="x" data-s="${s}" style="--hc:${B}"><text class="m" x="464" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="640" y="${136 + j * 38}">${xEsc(v)}</text></g>`;
+    });
+    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="456" y="${136 + 6 * 38 - 26}" width="588" height="44" rx="10" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="8 6"/><text class="m" x="464" y="${136 + 6 * 38}" style="fill:${O}">? unresolved</text><text class="m" x="640" y="${136 + 6 * 38}">${xEsc("${{ inputs.ref }} · transitive deps")}</text></g>`;
+    g += `<g class="x" data-s="4" style="--hc:${O}"><text x="464" y="${136 + 7 * 38}" style="fill:${O}">marked incomplete, never guessed</text></g>`;
+    // run OBOM: what a run actually used
+    g += card(1140, 20, 560, 410, 5, "run OBOM · observed", "gh aw audit · .obom.cdx.json");
+    [
+      ["engine", "version seen"],
+      ["containers", "digests seen"],
+      ["inference", "endpoint · model alias"],
+      ["runner", "environment"],
+    ].forEach(([kind, v], j) => (g += `<text class="m" x="1164" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="1334" y="${136 + j * 38}">${v}</text>`));
+    g += `<text x="1164" y="${136 + 4 * 38}">unverified telemetry, not attested</text></g>`;
+    g += `<g class="x" data-s="6" style="--hc:${B}"><text class="m" x="1164" y="${136 + 6 * 38}" style="fill:${B}">BOM-Link → workflow SBOM</text><text x="1164" y="${136 + 7 * 38}">of the exact lock that ran</text></g>`;
+    g += `<path class="ln" data-s="1" data-p="1" data-c="${B}" d="M360 225 H440" style="stroke:${B}"/>`;
+    g += `<path class="ln" data-s="5" data-p="5" data-c="${B}" d="M1060 150 H1140" style="stroke:${B}"/>`;
+    g += `<text x="1100" y="136" text-anchor="middle" data-s="5" class="x">run</text>`;
+    g += `<path class="ln dash" data-s="6" data-p="6" data-c="${B}" d="M1140 360 H1060" style="stroke:${B}"/>`;
+    // NIST SSDF tasks these files give evidence for
+    g += `<g data-s="7" style="--hc:${B}"><text class="k" x="0" y="470" style="fill:${B}">NIST SSDF · SP 800-218 · what these files evidence</text></g>`;
+    [
+      [7, "PS.3.2 · evidence", "Component provenance", "SBOM + OBOM per run"],
+      [7, "PO.3.3 · evidence", "Tools emit evidence", "compile and audit"],
+      [8, "PW.4.4 · enforced", "Stale binding check", "lock changed → regenerate"],
+      [8, "PW.4.1 · supported", "Know your components", "actions · images · MCP"],
+    ].forEach(([s, k, t, m], j) => {
+      const x = j * 430,
+        c = j === 2 ? "#4493f8" : B;
+      g += `<g class="x" data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="490" width="410" height="120" rx="14" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 22}" y="524" style="fill:${c}">${k}</text><text class="t" x="${x + 22}" y="562">${t}</text><text class="m" x="${x + 22}" y="594">${xEsc(m)}</text></g>`;
+    });
+    g += `<g class="x" data-s="9" style="--hc:${O}"><rect x="0" y="630" width="1700" height="62" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="667" style="fill:${O}">✗ gap</text><text class="m" x="120" y="668">not signed provenance · not an attestation · your release SBOMs and SSDF conformance stay yours</text></g>`;
+    const svg = xSvg(g);
+    const stage = xStage(svg, 10, 900, 4800, k => (k === 9 ? sfx.block(true) : k === 4 ? sfx.block(false) : k <= 3 ? sfx.key(0.8) : sfx.pop(k)));
+    const el = h(
+      "section",
+      { class: "slide asb" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "CycloneDX 1.7 · NIST SSDF (SP 800-218)"), h("h2", {}, letters("Agentic "), letters("SBOM", "l-grad"))),
+      svg,
+      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "commit .lock.cdx.json"), h("span", {}, "evidence, not conformance"))
+    );
+    slides.push({
+      group: "enterprise",
+      id: "agentic-sbom",
+      notes:
+        "What: Illustrative components and run. gh aw compile --sbom writes a CycloneDX 1.7 software bill of materials (SBOM) beside each lock file, listing the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256. Anything it cannot resolve stays marked incomplete. gh aw audit then writes a run's operational BOM (OBOM) of what was observed, linked back by BOM-Link.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence, not signatures, attestations or conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and review audits on a schedule.",
+      enter() {
+        stage.enter();
+      },
+      tick(t) {
+        stage.tick(t);
       },
       el,
     });

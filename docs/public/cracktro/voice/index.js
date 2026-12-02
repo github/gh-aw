@@ -100,6 +100,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "github-app-permissions":["e5d3485a",20.683],
   "multi-repo-prs":["d18da7bf",21.811],
   "oidc-token-broker":["74d17903",19.547],
+  "agentic-sbom":["7069ba55",32.897],
   "push-sdlc":["bb865b48",19.088],
   "connectors":["f8ab30ba",17.852],
   "webhook-gateway":["f321318c",24.574],

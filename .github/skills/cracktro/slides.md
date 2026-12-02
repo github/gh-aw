@@ -2085,6 +2085,27 @@ OIDC, credentials, broker, short-lived, secrets, identity
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
 
+### Agentic SBOM {#agentic-sbom}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational BOMs inventory the actions, containers, engines, skills and MCP servers agents run with, giving evidence for NIST SSDF provenance tasks without claiming conformance.
+
+#### Keywords
+
+SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation
+
+#### Captions
+
+- Compliance teams keep asking one question: what exactly did the agent run with?
+- Compile with the SBOM flag and you get a CycloneDX bill of materials beside each lock file: actions, containers, engine, skills and MCP servers, bound to that lock's hash.
+- And after a run, can you see what was actually used?
+- Audit writes an operational bill of materials from the run's evidence, linked back to the workflow's. Together they give evidence for the NIST secure development framework, not a conformance claim.
+
 ### Push SDLC {#push-sdlc}
 
 #### Notes
