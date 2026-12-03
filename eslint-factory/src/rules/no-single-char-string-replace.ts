@@ -28,14 +28,14 @@ export const noSingleCharStringReplaceRule = createRule({
           return;
         }
         const pattern = node.arguments[0];
-        if (pattern.type !== "Literal" || typeof pattern.value !== "string" || pattern.value.length !== 1) {
+        const value = pattern.type === "Literal" && typeof pattern.value === "string" ? pattern.value : pattern.type === "TemplateLiteral" && pattern.expressions.length === 0 ? pattern.quasis[0].value.cooked : null;
+        if (value == null || [...value].length !== 1) {
           return;
         }
-        // Chained/known-string receivers only make sense for strings; arrays and other objects have no replace().
         context.report({
           node: callee.property,
           messageId: "singleCharReplace",
-          data: { pattern: pattern.value },
+          data: { pattern: value },
           suggest: [
             {
               messageId: "useReplaceAll",
