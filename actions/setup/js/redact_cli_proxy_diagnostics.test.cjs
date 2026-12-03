@@ -61,6 +61,14 @@ describe("CLI proxy console diagnostic sanitizer", () => {
     expect(output).not.toContain("::add-mask::");
   });
 
+  it("removes mask commands containing recognized tokens without leaving a marker", () => {
+    const token = `ghs_${"a".repeat(40)}`;
+    const output = redactCliProxyDiagnostics(`::add-mask::${token}\nRejected ${token}`, {});
+    expect(output.split("\n")[0]).toBe("");
+    expect(output).not.toContain(token);
+    expect(output).toContain("Rejected [REDACTED]");
+  });
+
   it.each([
     ['synthetic"password', 'token="synthetic"password"'],
     ['synthetic"password', 'token=synthetic\\"password'],

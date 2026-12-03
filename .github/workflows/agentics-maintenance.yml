@@ -40,6 +40,12 @@ name: Agentic Maintenance
 on:
   schedule:
     - cron: "37 */2 * * *"  # Every 2 hours (based on minimum expires: 1 days)
+    - cron: "21 */4 * * *"  # Work queue dispatcher: every 4h (pools: code-scanning)
+    - cron: "46 11 * * *"  # Work queue dispatcher: daily around 12:00 (pools: daily-reports)
+    - cron: "31 */1 * * *"  # Work queue dispatcher: every 1h (pools: default, issue-monster)
+    - cron: "46 8 * * *"  # Work queue dispatcher: daily around 09:00 (pools: engine-conformance)
+    - cron: "54 10 * * *"  # Work queue dispatcher: daily (pools: eslint-factory)
+    - cron: "52 */6 * * *"  # Work queue dispatcher: every 6h (pools: smoke-work-queue)
   push:
     branches:
       - main
@@ -109,13 +115,13 @@ permissions: {}
 
 # Serialize maintenance runs to avoid overlapping writes to repository resources.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.repository }}
+  group: ${{ github.workflow }}-${{ github.repository }}${{ github.event_name == 'schedule' && github.event.schedule != '37 */2 * * *' && format('-work-queue-dispatch-{0}', github.event.schedule) || '' }}
   cancel-in-progress: false
 
 jobs:
   close-expired-discussions:
     name: Close expired discussions
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Closing expired resources requires write access to this resource type only.
     permissions:
@@ -146,7 +152,7 @@ jobs:
             await main();
   close-expired-issues:
     name: Close expired issues
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Closing expired resources requires write access to this resource type only.
     permissions:
@@ -177,7 +183,7 @@ jobs:
             await main();
   close-expired-pull-requests:
     name: Close expired pull requests
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Closing expired resources requires write access to this resource type only.
     permissions:
@@ -209,7 +215,7 @@ jobs:
 
   cleanup-stale-steering-issues:
     name: Cleanup stale steering issues
-    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Reading workflow runs and closing issues requires these permissions.
     permissions:
@@ -243,7 +249,7 @@ jobs:
 
   cleanup-cache-memory:
     name: Cleanup cache memory
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none' || inputs.operation == 'clean_cache_memories') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none' || inputs.operation == 'clean_cache_memories') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Removing obsolete Actions caches requires actions: write.
     permissions:
@@ -929,7 +935,7 @@ jobs:
 
   compile-workflows:
     name: Compile workflows
-    if: ${{ (!(github.event.repository.fork)) && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    if: ${{ (!(github.event.repository.fork)) && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     concurrency:
       group: ${{ github.workflow }}-compile-workflows-${{ github.repository }}
@@ -981,7 +987,7 @@ jobs:
 
   secret-validation:
     name: Validate secrets
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Read repository scripts to check configured integration secrets without write access.
     permissions:
@@ -1039,7 +1045,7 @@ jobs:
 
   ledger_compaction_plan:
     name: Plan ledger compaction
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none' || inputs.operation == 'compact_ledger') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none' || inputs.operation == 'compact_ledger') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     # Planning treats ledger content as untrusted and must remain read-only.
     permissions:
@@ -2255,7 +2261,7 @@ jobs:
 
   work_queue_compaction:
     name: Reconcile and checkpoint work queue
-    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call' || inputs.operation == '' || inputs.operation == 'none') && (github.event_name != 'schedule' || github.event.schedule == '37 */2 * * *') }}
     runs-on: ubuntu-slim
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
@@ -2280,7 +2286,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
         with:
           script: |
             const path = require('path');
@@ -2289,3 +2295,284 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { maintenance } = require(path.join(actionsDir, 'reconcile_work_queue_run.cjs'));
             await maintenance({ projectIssues: true });
+
+  work_queue_dispatch_code_scanning:
+    name: Dispatch work queue pool code-scanning
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '21 */4 * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool code-scanning
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"code-scanning\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 4h\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_daily_reports:
+    name: Dispatch work queue pool daily-reports
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '46 11 * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool daily-reports
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"daily-reports\",\"parallel\":3,\"retry\":3,\"frequency\":\"daily around 12:00\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_default:
+    name: Dispatch work queue pool default
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '31 */1 * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool default
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"default\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 1h\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_engine_conformance:
+    name: Dispatch work queue pool engine-conformance
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '46 8 * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool engine-conformance
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"engine-conformance\",\"parallel\":3,\"retry\":3,\"frequency\":\"daily around 09:00\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_eslint_factory:
+    name: Dispatch work queue pool eslint-factory
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '54 10 * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool eslint-factory
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"eslint-factory\",\"parallel\":21,\"retry\":3,\"frequency\":\"daily\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_issue_monster:
+    needs: work_queue_dispatch_default
+    name: Dispatch work queue pool issue-monster
+    if: ${{ !cancelled() && ((!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '31 */1 * * *') }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool issue-monster
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"issue-monster\",\"parallel\":3,\"retry\":1,\"frequency\":\"every 1h\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_smoke_work_queue:
+    name: Dispatch work queue pool smoke-work-queue
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '52 */6 * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: read # Read issues and comments for workflow context.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool smoke-work-queue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"smoke-work-queue\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 6h\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();

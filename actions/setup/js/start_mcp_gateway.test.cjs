@@ -1444,10 +1444,15 @@ describe("start_mcp_gateway startup diagnostics", () => {
     expect(redacted).not.toContain("beta@proxy.example");
   });
 
-  it("preserves credential keys when an environment value overlaps the key", () => {
-    const redacted = redactGatewayDiagnostics("token=credential-value", { HTTP_PROXY: "token" });
+  it.each([
+    ["token=credential-value", "token", "***=[REDACTED]"],
+    ["token=credential-value", "token=credential", "[REDACTED]"],
+    ['{"token":"credential-value"}', "token", '{"***":"[REDACTED]"}'],
+  ])("redacts masks overlapping gateway credential keys in %s", (message, mask, expected) => {
+    const redacted = redactGatewayDiagnostics(message, { GH_TOKEN: mask });
 
-    expect(redacted).toBe("token=[REDACTED]");
+    expect(redacted).toBe(expected);
+    expect(redacted).not.toContain(mask);
     expect(redacted).not.toContain("credential-value");
   });
 

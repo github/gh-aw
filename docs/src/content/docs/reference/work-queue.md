@@ -32,11 +32,12 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 
 | Field | Default | Accepted values |
 | --- | --- | --- |
-| `concurrency` | 16 | Integer 1–4,096; maximum non-closed Dispatches per pool |
+| `concurrency` | 1 | Integer 1–4,096; maximum non-closed Dispatches per pool |
 | `pending_limit` | 4,096 | Integer 1–4,096; maximum `available` plus `claimed` Work per pool |
-| `retry.max_attempts` | 3 | Integer 1–16; Claims per Work before `attempts_exhausted` |
-| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, and `per_account_limit` |
+| `retry.max_attempts` | 1 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
+| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `per_account_limit`, and `frequency` |
 | `pools.<name>.per_account_limit` | Unlimited | Integer 1–4,096; open Claims per `fairness_key` in the pool |
+| `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Backing Issues](#backing-issues) |
 
 ```json title=".github/workflows/aw.json"
@@ -87,6 +88,23 @@ When listed in `<mcp-clis>`, invoke tools as `work-queue work_queue_read '{}'`. 
 The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while the pool has fewer non-closed Dispatches than `concurrency`, the Work's `fairness_key` is under `per_account_limit`, and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
 
 For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":4,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
+
+### Scheduled dispatchers
+
+Every pool, including the implicit `default` pool, gets a `work_queue_dispatch_<pool>` job in `agentics-maintenance.yml`, scheduled by the pool's `frequency` (`"every 1h"` when omitted). The job runs no agent and creates no Issues. On each scheduled run it claims up to the pool's `concurrency` Work, in the order described above, and launches one worker per Dispatch. A launch that fails counts as an attempt against the pool's `retry.max_attempts`. Pool names must start with a letter or digit and contain only ASCII letters, digits, `_`, and `-` (at most 64 characters). Generated job IDs replace `-` with `_` and must be unique ignoring case.
+
+`frequency` takes the same syntax as `on.schedule`. [Fuzzy schedules](/gh-aw/reference/schedule-syntax/#fuzzy-schedules) such as `"every 10m"`, `"hourly"`, `"daily"`, `"daily around 9:00"`, or `"weekly on monday"` are scattered to a deterministic time per repository; a cron expression is used as written. A dispatcher never fires in the same minute as another schedule in `agentics-maintenance.yml`: fuzzy schedules move to a free time, and a cron expression that coincides with another schedule fails compilation. Pools with the same frequency share one schedule. The dispatcher needs at least one compiled worker and does not run while maintenance is disabled. Dispatcher workflows using `work_queue_dispatch_next` can serve the same pools.
+
+```json title=".github/workflows/aw.json"
+{
+  "work_queue": {
+    "pools": {
+      "reports": { "concurrency": 2, "retry": { "max_attempts": 4 }, "frequency": "every 10m" },
+      "nightly": { "concurrency": 8, "frequency": "daily" }
+    }
+  }
+}
+```
 
 ### Claim-scoped effects
 
@@ -213,7 +231,7 @@ gh aw work-queue --repo OWNER/REPO replay --run-id RUN_ID \
   --pool default --max-claims 3 --max-dispatches 3 --concurrency 3 --json
 ```
 
-`--run-id` downloads the activation snapshot of that run; `--file PATH` reads a downloaded `work-queue.snapshot.json` offline. `--pool`, `--max-claims`, `--max-dispatches`, and `--concurrency` (default 16) predict the next dispatch from the captured ledger. Snapshot replay is read-only: it never writes the ledger or launches workers.
+`--run-id` downloads the activation snapshot of that run; `--file PATH` reads a downloaded `work-queue.snapshot.json` offline. `--pool`, `--max-claims`, `--max-dispatches`, and `--concurrency` (default 1) predict the next dispatch from the captured ledger. Snapshot replay is read-only: it never writes the ledger or launches workers.
 
 ## OpenTelemetry queue health
 

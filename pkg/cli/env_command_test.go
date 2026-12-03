@@ -23,6 +23,7 @@ func TestNewEnvCommand(t *testing.T) {
 	cmd := NewEnvCommand()
 	require.NotNil(t, cmd)
 	assert.Equal(t, "env", cmd.Use)
+	assert.Equal(t, "Manage compiler defaults as GitHub Actions variables and secrets", cmd.Short)
 
 	var getCmd, updateCmd *cobra.Command
 	var hasGet, hasUpdate bool

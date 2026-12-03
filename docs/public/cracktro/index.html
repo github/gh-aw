@@ -27,7 +27,8 @@
       `#<id>` (or `?slide=<id>` when fragments are stripped). Legacy `#<N>`
       (1-based position) still works but is not stable; prefer ids.
       Extra hash parameters: `&tour=<name>` (filtered tour), `&view=<payload>`, `&kiosk=1`,
-      `&cc=1` (captions), `&voice=1`, `&sound=1`.
+      `&cc=1` (captions), `&voice=1`, `&sound=1`, `&embed=1` (one slide as an iframe
+      illustration: no chrome, input, navigation or sound; its steps autoplay and loop).
 
       DOM (after scripts run): `.stage` holds one `section.slide` per slide in
       deck order; the visible one has class `active`. `.dots` holds one
@@ -38,7 +39,7 @@
       Keys (dispatch on window): Cmd/Alt+ArrowRight/Left = next/previous slide;
       ArrowRight/Space/Enter and ArrowLeft/Backspace = in-slide steps, then
       slide; ArrowDown/ArrowUp = into/out of a column; Shift+ArrowDown/Up or
-      PageDown/PageUp = next/previous band; Home/End = first/last slide;
+      PageDown/PageUp = start of next band/previous band; Home/End = first/last slide;
       digits+Enter = jump to slide N; U = up to column head; / = search
       (matches headings, summaries, keywords, notes); G = slide map;
       N = speaker notes; C = captions; V = voice; K = kiosk; M = sound.

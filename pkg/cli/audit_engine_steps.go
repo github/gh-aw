@@ -33,7 +33,7 @@ const ghaProcessExitCodeMarker = "##[error]Process completed with exit code "
 
 var (
 	engineStepURLUserinfoPattern = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^\s/@]+@`)
-	engineStepTokenValuePattern  = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{16,})`)
+	engineStepTokenValuePattern  = regexp.MustCompile(`ghs_[A-Za-z0-9._-]{16,}|\b(?:gh[pour]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{16,})`)
 	engineStepBearerPattern      = regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}`)
 	// evalsArtifactNamePattern matches constants.EvalsArtifactName with an optional
 	// workflow_call artifact prefix computed by compute_artifact_prefix.sh.
@@ -901,10 +901,11 @@ func sanitizeEngineStepErrorLine(line string) string {
 	if line == "" {
 		return line
 	}
-	sanitized := stringutil.SanitizeErrorMessage(line)
-	sanitized = engineStepURLUserinfoPattern.ReplaceAllString(sanitized, "${1}[REDACTED]@")
+	sanitized := engineStepURLUserinfoPattern.ReplaceAllString(line, "${1}[REDACTED]@")
 	sanitized = engineStepTokenValuePattern.ReplaceAllString(sanitized, "[REDACTED]")
 	sanitized = engineStepBearerPattern.ReplaceAllString(sanitized, "${1} [REDACTED]")
+	// Redact token values before secret-name matching can split a JWT segment.
+	sanitized = stringutil.SanitizeErrorMessage(sanitized)
 	sanitized = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '

@@ -1,7 +1,7 @@
 // @ts-check
 
-const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
-const { applyAddMaskRedaction } = require("./add_mask_redaction.cjs");
+const { collectArtifactSecretValues } = require("./safe_output_manifest.cjs");
+const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
 
 /**
@@ -12,14 +12,13 @@ const { sanitizeContent } = require("./sanitize_content.cjs");
  */
 
 /**
- * Exact masks must run before patterns that can consume only a secret's prefix.
+ * Coalesce registered masks and detected credentials before replacing either.
  * @param {string} text
  * @param {DiagnosticOptions} [options]
  * @returns {string}
  */
 function redactDiagnosticText(text, { secrets = collectArtifactSecretValues(), maskedValues = [] } = {}) {
-  const masks = [...secrets, ...maskedValues].sort((a, b) => b.length - a.length);
-  return String(redactManifestValue(applyAddMaskRedaction(text, masks), []));
+  return redactDiagnosticSecrets(text, [...secrets, ...maskedValues]).content;
 }
 
 /**

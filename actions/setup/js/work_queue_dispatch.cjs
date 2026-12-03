@@ -118,7 +118,7 @@ async function resolveAdmissionResources(options, works) {
  * Commit staged Work. Existing Work IDs are idempotent no-ops; the pool's pending
  * Work (available or claimed) may not exceed the policy env pending_limit.
  * @param {ControlOptions} options
- * @returns {Promise<ControlReceipt>}
+ * @returns {Promise<ControlReceipt & {request_id: string, status: "committed"}>}
  */
 async function submitIntent(options, runtime, intent) {
   const policy = requirePolicy(options);
@@ -400,4 +400,4 @@ async function main(options = {}) {
   return result;
 }
 
-module.exports = { allowedWorkerWorkflows, configuredDispatchBudget, dispatchQueueIntent, inheritWorkerSubmission, launchDispatch, main, processParsedWorkQueueIntents, refreshObservations, resolveAdmissionResources };
+module.exports = { allowedWorkerWorkflows, configuredDispatchBudget, dispatchQueueIntent, inheritWorkerSubmission, launchDispatch, main, processParsedWorkQueueIntents, refreshObservations, resolveAdmissionResources, submitIntent };

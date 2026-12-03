@@ -1,0 +1,207 @@
+// @ts-check
+// @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes, not the E/ERR_ catalog codes.
+"use strict";
+
+const log = require("./work_queue_logging.cjs").createWorkQueueLogger("dispatch");
+const { closed, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { poolEnv, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
+const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
+const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
+const { dispatchQueueIntent, submitIntent } = require("./work_queue_dispatch.cjs");
+const { createCompilerDependencyResolver } = require("./work_queue_control_adapter.cjs");
+const { controlResult } = require("./work_queue_control_receipts.cjs");
+
+/**
+ * @typedef {import("./work_queue_policy.cjs").PolicyEnv} PolicyEnv
+ * @typedef {import("./work_queue_control_receipts.cjs").ControlReceipt} ControlReceipt
+ * @typedef {import("./work_queue_control_receipts.cjs").ControlResult} ControlResult
+ * @typedef {{githubClient: any, context: {repo: {owner: string, repo: string}, runId?: unknown, runAttempt?: unknown, payload?: any, ref?: string}, core?: any, branch?: string, policy?: PolicyEnv | null}} QueueTarget
+ * @typedef {"available" | "claimed" | "completed" | "cancelled"} TaskState
+ * @typedef {{work_id: string, graph_id: string, node_key: string, pool: string, priority: number, fairness_key: string, worker_profile: string, payload: Record<string, unknown>, depends_on: Array<Record<string, unknown>>, state: TaskState, attempts: number, cancellation_reason?: string}} Task
+ * @typedef {{payload: Record<string, unknown>, pool?: string, worker_profile?: string, priority?: number, graph_id?: string, node_key?: string, fairness_key?: string, depends_on?: Array<Record<string, unknown>>}} NewTask
+ * @typedef {{sha: string | null, tasks: Task[]}} QueueSnapshot
+ * @typedef {{pool: string, parallel: number, retry: number, frequency: string}} DispatcherConfig
+ */
+
+/** Claims per tick; leaves observationRefreshBudget its full 128 inside the 256-operation commit bound. */
+const MAX_TICK_CLAIMS = 128;
+
+/** @param {QueueTarget} target @returns {PolicyEnv} */
+function requirePolicy(target) {
+  const policy = target.policy ?? readWorkQueuePolicyEnv();
+  if (!policy) throw queueError("policy_missing", "work queue tasks require the compiled policy environment");
+  return policy;
+}
+
+/** @param {QueueTarget} target */
+function branchOption(target) {
+  return target.branch === undefined ? {} : { branch: target.branch };
+}
+
+/** Compiler-scoped resolver for Issue and pull-request dependencies; scopes copied to the mutable shape ControlOptions declares. @param {QueueTarget} target */
+function dependencyResolver(target) {
+  const resolver = createCompilerDependencyResolver({ githubClient: target.githubClient, context: target.context });
+  return { ...resolver, scopes: [...resolver.scopes] };
+}
+
+/**
+ * Parse the compiled GH_AW_WORK_QUEUE_DISPATCHER value of a generated dispatcher job.
+ * @param {string | undefined} raw
+ * @returns {DispatcherConfig}
+ */
+function parseDispatcherConfig(raw) {
+  const invalid = /** @param {string} message */ message => queueError("dispatcher_invalid", message);
+  if (typeof raw !== "string" || !raw) throw invalid("GH_AW_WORK_QUEUE_DISPATCHER is missing; recompile the maintenance workflow");
+  /** @type {unknown} */
+  let value;
+  try {
+    value = parseStrictJSON(raw);
+  } catch {
+    throw invalid("GH_AW_WORK_QUEUE_DISPATCHER must be a JSON object");
+  }
+  closed(value, ["pool", "parallel", "retry", "frequency"], [], "dispatcher config", "dispatcher_invalid");
+  /** @type {Record<string, unknown>} */
+  const fields = Object(value);
+  const { pool, parallel, retry, frequency } = fields;
+  if (typeof pool !== "string" || !pool || Buffer.byteLength(pool, "utf8") > 256) throw invalid("pool must be a nonempty string of at most 256 bytes");
+  if (typeof parallel !== "number" || !Number.isSafeInteger(parallel) || parallel < 1 || parallel > 4096) throw invalid("parallel must be an integer in 1..4096");
+  if (typeof retry !== "number" || !Number.isSafeInteger(retry) || retry < 1 || retry > 16) throw invalid("retry must be an integer in 1..16");
+  if (typeof frequency !== "string" || !/^[A-Za-z0-9:+*/, -]{1,128}$/.test(frequency)) throw invalid("frequency must be a schedule expression of at most 128 letters, digits, spaces, and : + - * / ,");
+  return { pool, parallel, retry, frequency };
+}
+
+/**
+ * Read the queue's Work, optionally filtered by pool and state. Read-only.
+ * @param {QueueTarget} target
+ * @param {{pool?: string, state?: TaskState}} [filter]
+ * @returns {Promise<QueueSnapshot>}
+ */
+async function readTasks(target, filter = {}) {
+  const { sha, state } = await loadQueue({ githubClient: target.githubClient, context: target.context, role: "observer", core: target.core, ...branchOption(target) });
+  /** @type {Task[]} */
+  const tasks = [];
+  for (const work of state.works.values()) {
+    if (filter.pool !== undefined && work.pool !== filter.pool) continue;
+    if (filter.state !== undefined && work.state !== filter.state) continue;
+    tasks.push({
+      work_id: work.work_id,
+      graph_id: work.graph_id,
+      node_key: work.node_key,
+      pool: work.pool,
+      priority: work.priority,
+      fairness_key: work.fairness_key,
+      worker_profile: work.worker_profile,
+      payload: work.payload,
+      depends_on: work.depends_on,
+      state: work.state,
+      attempts: work.attempts,
+      ...(work.cancellation_reason === undefined ? {} : { cancellation_reason: work.cancellation_reason }),
+    });
+  }
+  return { sha, tasks };
+}
+
+/**
+ * Submit Work as a producer. Existing Work IDs are no-ops; the pool's pending_limit applies.
+ * @param {QueueTarget} target
+ * @param {NewTask[]} tasks
+ * @returns {Promise<{work_ids: string[], request_id: string, commit_id?: string}>}
+ */
+async function addTasks(target, tasks) {
+  const policy = requirePolicy(target);
+  const workIds = normalizeSubmitParameters({ nodes: tasks }, policy).map(work => work.work_id);
+  const receipt = await submitIntent({ ...target, policy, dependencyResolver: dependencyResolver(target) }, { role: "producer", assignment: null }, { parameters: { nodes: tasks } });
+  return { work_ids: workIds, request_id: receipt.request_id, ...(receipt.commit_id ? { commit_id: receipt.commit_id } : {}) };
+}
+
+/**
+ * Cancel available Work as an operator. Claimed Work is never released here.
+ * `removed` lists only Work this request cancelled; a request recovered after a
+ * checkpoint dropped its commit reports that Work as skipped.
+ * @param {QueueTarget} target
+ * @param {string[]} workIds
+ * @returns {Promise<{removed: string[], skipped: Array<{work_id: string, state: TaskState | "unknown"}>}>}
+ */
+async function removeTasks(target, workIds) {
+  const queue = { githubClient: target.githubClient, context: target.context, role: "producer", core: target.core, ...branchOption(target) };
+  await loadQueue({ ...queue, ...(target.policy === undefined ? {} : { policy: target.policy }) });
+  /** @type {Array<{kind: string, work_id: string, reason: string}>} */
+  let planned = [];
+  const published = await publishRequest({
+    ...queue,
+    kind: "cancel_work",
+    parameters: { work_ids: workIds, reason: "operator" },
+    operationsFor: state => (planned = workIds.filter(id => state.works.get(id)?.state === "available").map(work_id => ({ kind: "WorkCancellation", work_id, reason: "operator" }))),
+  });
+  /** @type {Array<{kind: string, work_id?: string}>} */
+  const operations = published.commit?.operations ?? planned;
+  const cancelled = new Set(operations.filter(operation => operation.kind === "WorkCancellation").map(operation => operation.work_id));
+  /** @type {string[]} */
+  const removed = [];
+  /** @type {Array<{work_id: string, state: TaskState | "unknown"}>} */
+  const skipped = [];
+  for (const workId of workIds) {
+    if (cancelled.has(workId)) removed.push(workId);
+    else skipped.push({ work_id: workId, state: published.state.works.get(workId)?.state ?? "unknown" });
+  }
+  return { removed, skipped };
+}
+
+/**
+ * One dispatcher tick: claim up to `parallel` Work of the pool (priority, then FIFO)
+ * and launch a worker per Dispatch. `retry` bounds attempts of launch_failed releases.
+ * @param {QueueTarget} target
+ * @param {DispatcherConfig} dispatcher
+ * @returns {Promise<ControlReceipt>}
+ */
+async function dispatchTasks(target, dispatcher) {
+  const policy = requirePolicy(target);
+  const pool = poolEnv(policy, dispatcher.pool);
+  const maxAttempts = Math.min(pool.max_attempts, dispatcher.retry);
+  const effectivePolicy = maxAttempts === pool.max_attempts ? policy : { ...policy, pools: { ...policy.pools, [dispatcher.pool]: { ...pool, max_attempts: maxAttempts } } };
+  const budget = Math.min(dispatcher.parallel, MAX_TICK_CLAIMS);
+  // Every compiled worker is launchable from the generated dispatcher job.
+  const config = { workflows: policy.workers, work_queue_workflows: policy.workers, workflow_files: Object.fromEntries(policy.workers.map(worker => [worker, ".lock.yml"])) };
+  const receipt = await dispatchQueueIntent({
+    githubClient: target.githubClient,
+    context: target.context,
+    core: target.core,
+    ...branchOption(target),
+    policy: effectivePolicy,
+    role: "dispatcher",
+    config,
+    remainingDispatches: budget,
+    dependencyResolver: dependencyResolver(target),
+    message: { pool: dispatcher.pool, max_claims: budget, max_dispatches: budget },
+  });
+  log.debug("dispatcher.tick.complete", { dispatches: receipt.dispatches ?? 0, budget });
+  return receipt;
+}
+
+/**
+ * Entry point of a generated work_queue_dispatch_<pool> maintenance job.
+ * A thrown queue error fails the step; a failed launch returned its Work to the pool.
+ * @param {{core?: any, githubClient?: any, context?: any, branch?: string, policy?: PolicyEnv | null, dispatcher?: DispatcherConfig}} [options]
+ * @returns {Promise<ControlResult>}
+ */
+async function main(options = {}) {
+  const coreApi = options.core || global.core;
+  /** @type {QueueTarget} */
+  const target = {
+    githubClient: options.githubClient || global.github,
+    context: options.context || global.context,
+    core: coreApi,
+    ...(options.branch === undefined ? {} : { branch: options.branch }),
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+  };
+  const dispatcher = options.dispatcher ?? parseDispatcherConfig(process.env.GH_AW_WORK_QUEUE_DISPATCHER);
+  const receipt = await dispatchTasks(target, dispatcher);
+  const dispatches = receipt.dispatches ?? 0;
+  const result = controlResult([receipt], Math.min(dispatcher.parallel, MAX_TICK_CLAIMS) - dispatches);
+  coreApi.setOutput("work_queue_requests", JSON.stringify(result));
+  coreApi.info(`Work queue dispatcher: pool ${dispatcher.pool} (frequency ${dispatcher.frequency}); ${dispatches} dispatches`);
+  if (coreApi.summary?.addRaw && coreApi.summary?.write) await coreApi.summary.addRaw(result.summary).write();
+  return result;
+}
+
+module.exports = { MAX_TICK_CLAIMS, addTasks, dispatchTasks, main, parseDispatcherConfig, readTasks, removeTasks };

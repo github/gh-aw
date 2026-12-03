@@ -2055,7 +2055,11 @@ Controls whether workflow failures are reported as GitHub issues (default: `true
 
 Failure reports keep error diagnostics in fenced code blocks inside collapsed details sections. Raw engine logs and arbitrary log tails are not included because they may contain secrets; inspect the linked workflow run for full logs.
 
+Recurring failures reuse an open issue for the same workflow, branch, and normalized failure cause, including across daily reporting windows. A bounded recurrence summary records the failure count and latest run instead of adding an identical comment for every run. Closing the issue allows a later recurrence to create a new report.
+
 Empty-output reports preserve recognized engine failure categories as concise summaries, without copying raw error payloads. Unrecognized failure formats require inspecting the workflow run logs; reports do not publish a fallback log preview.
+
+When Copilot rejects the inference credential with HTTP 401 while retrieving the model catalogue, the report identifies an authentication failure before agent execution. Check the configured credential for expiry or revocation and replace or reauthorize it as needed. HTTP 401 establishes rejection, not its cause; changing `model: auto`, the prompt, or retrying unchanged credentials does not resolve it.
 
 Cancelled startup failures are suppressed only when check annotations rule out a job timeout and no independent model configuration error is present. If timeout annotations cannot be read, the startup failure remains reportable. The compiler grants the conclusion job and its generated GitHub App reporting tokens `checks: read` when failure issue reporting is enabled. Custom reporting tokens also need this permission.
 
@@ -2130,6 +2134,7 @@ safe-outputs:
 | `missing_tool` | Required functionality is not available |
 | `missing_data` | Required data is not accessible |
 | `inference_access_error` | AI inference endpoint authentication or access failures |
+| `authentication_failed` | Copilot inference credentials were rejected with HTTP 401 |
 | `model_endpoint_mismatch` | The configured model does not support the selected API endpoint |
 | `copilot_org_billing_error` | Copilot authorization failed because organization billing for Copilot CLI is unavailable |
 | `mcp_policy_error` | MCP server policy violations |

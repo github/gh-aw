@@ -14,7 +14,7 @@ const { backfillCommitObjects } = require("./git_helpers.cjs");
 const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
-const { redactSecrets, redactBuiltInPatterns } = require("./redact_secrets.cjs");
+const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
 const { createClaimEffectBatch, withClaimEffectBatch, discardClaimEffectBatch } = require("./work_queue_claim_scope.cjs");
 const ERROR_CODE_PREFIX_RE = /^(?:ERR_[A-Z_]+|E\d{3}):\s*/;
@@ -376,9 +376,7 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
     if (result.exitCode !== 0) {
       const output = `${result.stdout || ""}\n${result.stderr || ""}`.trim();
       const secrets = [pushToken, process.env.GH_TOKEN, process.env.GITHUB_TOKEN, process.env.GITHUB_APP_TOKEN].filter(secret => typeof secret === "string");
-      const detail = redactBuiltInPatterns(redactSecrets(output, secrets).content)
-        .content.replace(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@")
-        .replace(/(authorization:\s*(?:bearer|basic)\s+)\S+/gi, "$1[REDACTED]");
+      const detail = redactDiagnosticSecrets(output, secrets).content;
       throw new Error(`${ERR_SYSTEM}: git push failed (exit code ${result.exitCode}): ${detail}${getWorkflowPermissionHint(detail)}`);
     }
     return resolveLocalHeadSha(cwd);

@@ -14,8 +14,9 @@ import "embed"
 //go:embed js/skill_inventory.cjs js/markdown_metadata.cjs js/error_recovery.cjs js/github_rate_limit_logger.cjs
 //go:embed js/github_api_quota.cjs js/github_api_diagnostics.cjs
 //go:embed js/unified_session_order.cjs js/unified_session_otel.cjs
-//go:embed js/trace_graders.cjs js/grader_session.cjs js/grader_artifacts.cjs js/trajectory_graders.cjs js/builtin_graders.json js/working_set_metrics.cjs
-//go:embed js/custom_graders.cjs js/custom_grader_worker.cjs
+//go:embed js/trace_graders.cjs js/grader_session.cjs js/grader_artifacts.cjs js/trajectory_graders.cjs js/builtin_graders.json js/working_set_metrics.cjs js/working_set_metrics_core.cjs
+//go:embed js/*_evidence_graders.cjs
+//go:embed js/custom_graders.cjs js/custom_graders_runtime.cjs js/custom_grader_worker.cjs
 //go:embed js/workflow_job_durations.cjs
 //go:embed js/mcp_configuration.cjs js/symlink_guard.cjs
 //go:embed js/mcp_rate_limit.cjs
@@ -43,7 +44,7 @@ import "embed"
 //go:embed js/work_queue_host.cjs
 //go:embed js/aw_context.cjs js/experiment_helpers.cjs js/finish_work_queue_claim.cjs
 //go:embed js/work_queue_continuation.cjs js/request_continuation_routes.cjs js/check_permissions_utils.cjs
-//go:embed js/webhook_context.cjs js/provider_issue_webhook.cjs js/webhook_resource.cjs
+//go:embed js/webhook_context.cjs js/provider_issue_webhook.cjs js/webhook_resource.cjs js/github_event_info.cjs
 //go:embed js/connector_webhook.cjs js/event_predicate.cjs
 //go:embed js/gateway_command_webhook.cjs js/slash_command_matcher.cjs
 //go:embed js/github_notification_webhook.cjs js/github_notification_webhooks.json
@@ -75,7 +76,7 @@ import "embed"
 //go:embed js/glob_pattern_helpers.cjs js/handler_auth.cjs js/invocation_context_helpers.cjs
 //go:embed js/read_buffer.cjs js/repo_helpers.cjs js/safe_output_helpers.cjs js/staged_preview.cjs
 //go:embed js/constants.cjs js/error_codes.cjs js/error_helpers.cjs js/model_costs.cjs js/shim.cjs
-//go:embed js/agent_execution.cjs js/agent_error_patterns.cjs js/harness_error_patterns.cjs js/harness_crash_signals.cjs js/harness_retry_record.cjs
+//go:embed js/agent_execution.cjs js/provider_auth.cjs js/agent_error_patterns.cjs js/harness_error_patterns.cjs js/harness_crash_signals.cjs js/harness_retry_record.cjs
 //go:embed js/harness_retry_session.cjs
 //go:embed js/engine_log_parser.cjs
 //go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs js/provider_names.cjs

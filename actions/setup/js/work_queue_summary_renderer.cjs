@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { BUILT_IN_PATTERNS } = require("./redact_secrets.cjs");
+const { redactArtifactContent } = require("./redact_secrets.cjs");
 
 const MAX_SUMMARY_ROWS = 32;
 const MAX_SUMMARY_BYTES = 32 * 1024;
@@ -11,8 +11,7 @@ const updateCounts = new WeakMap();
 /** @typedef {{summary?: {addRaw(content: string): {write(): Promise<unknown>}}, warning?: (message: string) => void}} SummaryCore */
 
 function code(value, limit = 48) {
-  let text = String(value);
-  for (const { pattern } of BUILT_IN_PATTERNS) text = text.replace(pattern, "[redacted]");
+  let text = redactArtifactContent(String(value), [], [], { decodedText: true, replacement: "[redacted]" }).content;
   text = text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, " ");
   const characters = [...text];
   if (characters.length > limit) text = characters.slice(0, limit).join("") + "...";

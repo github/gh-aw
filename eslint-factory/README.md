@@ -558,9 +558,9 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
 - TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
-The rule tracks conversions assigned directly to an identifier in a declaration or an `=` assignment. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
+The rule tracks conversions assigned to an identifier in a declaration or an `=` assignment, including logical expressions. Only `||` replaces a `NaN` left operand; conversions on the left of `??` or `&&`, and on the right of any logical operator, still require validation. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
 
-**Considered validated when** the same variable is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, or `isFinite(...)`, or used as a truthiness condition in an `if` or ternary. Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
+**Considered validated when** the same binding is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, `isFinite(...)`, `Number.isInteger(...)`, or `Number.isSafeInteger(...)`, optionally wrapped in an unshadowed global `Number(...)` conversion. The rule also recognizes `n !== n`, truthiness conditions in `if`, ternary, and loop tests, and identifiers on the left of `||` or `&&` (not `??`). Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
 
 **Safe pattern:**
 ```js
@@ -573,6 +573,8 @@ if (Number.isNaN(maxRuns)) throw new Error("MAX_RUNS must be a valid integer");
 Require `fs.mkdirSync` calls to be wrapped in `try/catch`.
 
 Why: `mkdirSync` throws synchronously on permission errors, invalid paths, or unexpected filesystem state. An unhandled throw crashes the action without surfacing a useful diagnostic.
+
+For known non-recursive calls, the diagnostic and suggestion also note that an existing directory throws `EEXIST` and that the catch should inspect `err.code`. Calls with `{ recursive: true }` do not throw `EEXIST` for an existing directory; calls with unknown options or spreads use the generic diagnostic and suggestion.
 
 **Detected forms:**
 - `fs.mkdirSync(dir)` / `fs.mkdirSync(dir, { recursive: true })` — direct calls on a known `require("fs")` result.
@@ -616,7 +618,7 @@ A catch outside a known deferred callback, an async function, or a constructor c
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 
-**Suggestion limitations:** Variable declarations cannot be wrapped without changing the scope of their bindings. Expression-bodied callbacks, missing arguments, and spread arguments also receive no suggestion. Other `ExpressionStatement` and `ReturnStatement` suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
+**Suggestion limitations:** Single-identifier `const` and `let` declarations can be hoisted when the call is the initializer and the declaration has no comments or self-references. The suggestion changes `const` to `let`, making the binding reassignable; review this change before applying it. Other declarations, expression-bodied callbacks (including synchronous callbacks), missing arguments, and spread arguments receive no suggestion. Suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
 
 **Safe alternative:**
 ```js

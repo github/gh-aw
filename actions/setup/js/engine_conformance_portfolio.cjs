@@ -77,7 +77,6 @@ function buildEngineConformancePlan({ date, repository, repositoryId, changedPat
       },
       depends_on: [],
     })),
-    dispatch: { pool: POOL, max_claims: DAILY_LIMIT, max_dispatches: DAILY_LIMIT },
   };
 }
 

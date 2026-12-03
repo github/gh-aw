@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { createRequire } from "node:module";
-import { ENGINES, SUPPORTED, POOL, changedEngines, buildEngineConformancePlan } from "./engine_conformance_portfolio.cjs";
+import { ENGINES, SUPPORTED, POOL, DAILY_LIMIT, changedEngines, buildEngineConformancePlan } from "./engine_conformance_portfolio.cjs";
 import { policyAllowsWorker, workerWorkflow } from "./work_queue_policy.cjs";
 import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
 import { replayTransactions } from "./work_queue_replay.cjs";
@@ -44,14 +44,14 @@ describe("engine conformance queue portfolio", () => {
     const plan = buildEngineConformancePlan(options);
     for (const worker of workers) expect(policyAllowsWorker(policy, POOL, worker), worker).toBe(true);
     expect(policy.pools[POOL]).toMatchObject({ concurrency: 3, per_account_limit: 1 });
-    expect(plan.dispatch).toEqual({ pool: POOL, max_claims: 3, max_dispatches: 3 });
+    expect(plan).not.toHaveProperty("dispatch");
     expect(plan.nodes.every(node => node.payload.effect_contract.kind === "none" && node.worker_profile === `engine-conformance-${node.payload.engine}`)).toBe(true);
     const works = normalizeSubmitParameters({ nodes: plan.nodes }, policy);
     expect(normalizeSubmitParameters({ nodes: plan.nodes }, policy)).toEqual(works);
     const pool = policy.pools[POOL];
     // The dispatcher may launch only the engine conformance workers.
     const profiles = Object.fromEntries(workers.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
-    const planned = h.dispatchNext(h.submit([], works), { ...plan.dispatch, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles });
+    const planned = h.dispatchNext(h.submit([], works), { pool: POOL, max_claims: DAILY_LIMIT, max_dispatches: DAILY_LIMIT, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles });
     const state = replayTransactions(planned.log);
     expect(state.works.size).toBe(3);
     expect(state.claims.size).toBe(3);

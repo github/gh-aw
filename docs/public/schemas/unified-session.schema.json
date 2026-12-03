@@ -762,6 +762,73 @@
       },
       "additionalProperties": false
     },
+    "GithubEventInfo": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "GitHub Actions event name, such as issues or pull_request." },
+        "action": { "type": "string" },
+        "sender": { "type": "string", "description": "Login of the webhook sender." },
+        "schedule": { "type": "string", "description": "Cron expression for schedule events." },
+        "issue": { "$ref": "#/definitions/GithubEventItem" },
+        "pullRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "headSha": { "type": "string" }, "headRef": { "type": "string" }, "baseRef": { "type": "string" }, "number": { "type": "number" }, "url": { "type": "string" } }
+        },
+        "discussion": { "$ref": "#/definitions/GithubEventItem" },
+        "comment": { "type": "object", "properties": { "id": { "type": "number" }, "url": { "type": "string" } }, "additionalProperties": false },
+        "review": { "type": "object", "properties": { "id": { "type": "number" }, "url": { "type": "string" } }, "additionalProperties": false },
+        "workflowRun": { "type": "object", "properties": { "id": { "type": "number" }, "conclusion": { "type": "string" }, "event": { "type": "string" }, "headSha": { "type": "string" } }, "additionalProperties": false },
+        "release": { "type": "object", "properties": { "tagName": { "type": "string" } }, "additionalProperties": false },
+        "before": { "type": "string", "description": "Push range start commit." },
+        "after": { "type": "string", "description": "Push range end commit." },
+        "dispatch": {
+          "type": "object",
+          "properties": {
+            "eventType": { "type": "string", "description": "repository_dispatch event_type." },
+            "inputs": { "type": "array", "items": { "type": "string" }, "description": "Sorted input or client_payload key names, excluding aw_context." },
+            "awContext": { "type": "boolean", "description": "True when the invocation relayed an aw_context value." }
+          },
+          "additionalProperties": false,
+          "description": "workflow_dispatch, workflow_call, or repository_dispatch invocation shape; values are never retained."
+        },
+        "callerMetadata": {
+          "type": "object",
+          "properties": {
+            "eventType": { "type": "string" },
+            "originEvent": { "type": "string" },
+            "repo": { "type": "string" },
+            "runId": { "type": "string" },
+            "workflowId": { "type": "string" },
+            "itemType": { "type": "string" },
+            "itemNumber": { "type": "string" },
+            "commentId": { "type": "string" },
+            "actor": { "type": "string" }
+          },
+          "additionalProperties": false,
+          "description": "Untrusted caller-supplied claims from shape-validated aw_context; not verified identity."
+        },
+        "webhook": {
+          "type": "object",
+          "properties": {
+            "event": { "type": "string" },
+            "deliveryIds": { "type": "array", "items": { "type": "string" } },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": { "itemType": { "type": "string" }, "itemNumber": { "type": "string" }, "repo": { "type": "string" }, "source": { "type": "string" }, "url": { "type": "string" } },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false,
+          "description": "Validated webhook-gateway batch; delivery payloads are never retained."
+        }
+      },
+      "additionalProperties": false
+    },
+    "GithubEventItem": { "type": "object", "properties": { "number": { "type": "number" }, "url": { "type": "string" } }, "additionalProperties": false },
     "GraderData": {
       "type": "object",
       "properties": {
@@ -1700,6 +1767,7 @@
         "actor": { "$ref": "#/definitions/JsonValue" },
         "targetRepo": { "$ref": "#/definitions/JsonValue" },
         "awContext": { "$ref": "#/definitions/Record%3Cstring%2CJsonValue%3E" },
+        "githubEvent": { "$ref": "#/definitions/GithubEventInfo", "description": "Allowlisted identifiers from the triggering GitHub event; never the raw payload, titles, bodies, or inputs." },
         "episode": { "anyOf": [{ "$ref": "#/definitions/EpisodeLineageData" }, { "type": "null" }] }
       },
       "additionalProperties": false

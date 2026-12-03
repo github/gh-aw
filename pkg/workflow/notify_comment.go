@@ -214,7 +214,8 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 		}
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_SAFE_JOB_NAMES: %q\n", namesJSON), buildUsageSafeJobResultsEnv(safeJobNames, data.SafeOutputs.Jobs))
 	}
-	steps = append(steps, buildUsageArtifactCollectionStep(IsDetectionJobEnabled(data.SafeOutputs))...)
+	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
+	steps = append(steps, buildUsageArtifactCollectionStep()...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), c.getActionPin, usageEnv...)...)
@@ -458,9 +459,10 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
 }
 
-func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, gradersEnv ...string) []string {
-	steps := buildUsageArtifactCollectionStep(hasDetection)
-	steps = append(steps, buildUsageActivityGenerationStep(false, hasDailyAICGuardrail, reuseJobDurations, pinAction, gradersEnv...)...)
+func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {
+	steps := buildUsageArtifactCollectionStep()
+	usageEnv := buildUsageDetectionEnv(hasDetection)
+	steps = append(steps, buildUsageActivityGenerationStep(false, hasDailyAICGuardrail, reuseJobDurations, pinAction, usageEnv...)...)
 	return append(steps, buildUsageArtifactUploadStep(prefix, false, pinAction)...)
 }
 
@@ -534,26 +536,24 @@ func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {
 	return append(lines, "          if-no-files-found: ignore\n")
 }
 
-func buildUsageArtifactCollectionStep(hasDetection bool) []string {
-	collectionStep := []string{
+func buildUsageArtifactCollectionStep() []string {
+	return []string{
 		"      - name: Collect usage artifact files\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
+		fmt.Sprintf("        run: bash \"%s/collect_usage_artifact_files.sh\"\n", SetupActionDestinationShell),
 	}
-	var env []string
-	if hasDetection {
-		env = append(env,
-			"          GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}\n",
-			"          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}\n",
-			"          GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}\n",
-		)
+}
+
+func buildUsageDetectionEnv(hasDetection bool) []string {
+	if !hasDetection {
+		return nil
 	}
-	if len(env) > 0 {
-		collectionStep = append(collectionStep, "        env:\n")
-		collectionStep = append(collectionStep, env...)
+	return []string{
+		"          GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}\n",
+		"          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}\n",
+		"          GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}\n",
 	}
-	collectionStep = append(collectionStep, fmt.Sprintf("        run: bash \"%s/collect_usage_artifact_files.sh\"\n", SetupActionDestinationShell))
-	return collectionStep
 }
 
 func buildUsageSafeJobResultsEnv(safeJobNames []string, jobs map[string]*SafeJobConfig) string {
@@ -580,11 +580,11 @@ func buildUsageSafeJobResultsEnv(safeJobNames []string, jobs map[string]*SafeJob
 	return fmt.Sprintf("          GH_AW_SAFE_JOB_RESULTS: %q\n", "{"+strings.Join(results, ",")+"}")
 }
 
-func buildUsageActivityGenerationStep(hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, gradersEnv ...string) []string {
-	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, pinAction, gradersEnv...)
+func buildUsageActivityGenerationStep(hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
+	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, pinAction, extraEnv...)
 }
 
-func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, gradersEnv ...string) []string {
+func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
 	steps := []string{
 		"      - name: Generate usage activity summary and unified session\n",
 		"        if: " + condition + "\n",
@@ -600,7 +600,7 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 			"          GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS: ${{ needs.activation.outputs.admission-max-ai-credits-evals }}\n",
 		)
 	}
-	env = append(env, gradersEnv...)
+	env = append(env, extraEnv...)
 	if reuseJobDurations {
 		env = append(env, "          GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}\n")
 	}

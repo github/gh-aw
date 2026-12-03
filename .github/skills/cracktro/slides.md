@@ -682,6 +682,28 @@ labels, states, transitions, replace-label, triage, workflow states
 - Can an agent just jump straight to whatever label it likes along the way?
 - No. Allowed-transitions limits agents to declared edges, and people with triage role drive the human steps without push access.
 
+### Issue statuses {#issue-statuses}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Native issue statuses give each issue one status, from Backlog to Done, that GitHub advances on assignment and linked pull requests; create-issue can file into an open status, set-issue-status moves issues only to allowed statuses with closing and reopening opt-in, and the status_changed trigger filters transitions by category before an agent starts.
+
+#### Keywords
+
+issue status, issue statuses, planning status, set-issue-status, planning-status, allowed-statuses, allow-close, allow-reopen, duplicate_of, status_changed, status-categories, status-ids, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate, IssueOps, project status sync, public preview
+
+#### Captions
+
+- Issues now have a native status, from Backlog through Todo, In progress and In review, to Done.
+- And GitHub moves it for you: assign Copilot and it goes to In progress, link a ready pull request and it goes to In review.
+- So where do agents come in, and what stops one from closing everything?
+- Safe outputs. Create-issue can file into an open status, and set-issue-status moves issues only to statuses you allow. Closing or reopening is a separate opt-in.
+- And a workflow can wake up on a status change, filtered by category before the agent even starts.
+
 ### Pull Request Review² {#pull-request-review-squared}
 
 #### Notes
@@ -1474,6 +1496,28 @@ audit, optimization, health, cost, tuning, failing workflow
 - It spots a failing or costly workflow, then audits its unified session through the agentic-workflows skill.
 - A doctor for workflows, then. And what is the treatment?
 - It tunes the workflow, so the next run is cheaper. Diagnosis and cure in one loop.
+
+### Token efficiency is security {#token-efficiency-is-security}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative U-shaped curve shows token waste rising when an agent's privileges are too restrictive or too permissive; the audit-and-optimize loop converges on least privilege, and one measured gh-aw change shows that cutting cost also shrinks the attack surface: routing Auto-Triage Issues off a pinned model cut its weekly AI Credits and removed its OpenAI secrets and egress.
+
+#### Keywords
+
+token efficiency, security, least privilege, token waste, attack surface, agent privileges, overprivileged, underprivileged, U-curve, blocked calls, retries, unused tools, excessive context, toolsets, network allowlist, deterministic pre-step, model right-sizing, model routing, AI Credits, AIC, credentials, API key, Auto-Triage Issues, gh aw logs, lock file, GitHub Next
+
+#### Captions
+
+- Here's a question we hear a lot: is token efficiency only about cost?
+- Not at all. Too few privileges cause blocked calls and retries, too many add unused tools and context. Both waste tokens.
+- So every audit and optimize pass moves the workflow toward least privilege?
+- Exactly. When our triage workflow swapped a pinned model for cost routing, its logged credits fell sharply, and its OpenAI keys and egress disappeared.
+- Optimize cost, and you shrink the attack surface too.
 
 ### Agentic Engineering {#agentic-engineering}
 

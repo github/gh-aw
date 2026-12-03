@@ -1277,6 +1277,44 @@
   .ao .ao-pick.on rect { fill: #db6d2822; stroke: #db6d28; }
   .ao .ao-diff .add rect { fill: #4493f81f; }
   .ao .ao-bar.seen.x { fill: #db6d28; }
+  .tes .slide-head h2 { --lg: #e3b341; }
+  .tes-svg { position: absolute; left: 110px; top: 292px; width: 1700px; height: 660px; overflow: visible; font-family: "Mona Sans"; }
+  .tes-ax { stroke: #3d444d; stroke-width: 2; }
+  .tes-axl { fill: #9198a1; font: 500 15px var(--mono); letter-spacing: .08em; }
+  .tes-ill { fill: #e3b341; font: 600 15px var(--mono); letter-spacing: .08em; }
+  .tes-zone { fill: #db6d2814; stroke: #db6d28; stroke-width: 1.5; stroke-dasharray: 6 6; opacity: 0; transition: opacity .5s; }
+  .tes-zone.ok { fill: #4493f814; stroke: #4493f8; stroke-dasharray: none; }
+  .tes-zt { opacity: 0; transition: opacity .5s; }
+  .tes-zone.on, .tes-zt.on { opacity: 1; }
+  .tes-zh { fill: #ffa657; font: 700 18px var(--mono); letter-spacing: .08em; }
+  .tes-zi { fill: #c9d1d9; font: 500 15px var(--mono); }
+  .tes-zh.ok { fill: #79c0ff; } .tes-zi.ok { fill: #79c0ff; }
+  .tes-curve { fill: none; stroke: #e3b341; stroke-width: 5; stroke-linecap: round; }
+  .tes-ghost { fill: #e3b34155; }
+  .tes-dot { fill: #e3b341; stroke: #0d1117; stroke-width: 4; }
+  .tes-dot.ok { fill: #4493f8; }
+  .tes-ring { fill: none; stroke: #3d444d; stroke-width: 3; stroke-dasharray: 4 8; }
+  .tes-arc { fill: none; stroke: #e3b341; stroke-width: 5; stroke-linecap: round; }
+  .tes-node circle { fill: #0d1117; stroke: #3d444d; stroke-width: 3; transition: stroke .3s, fill .3s; }
+  .tes-node text { fill: #9198a1; font: 600 17px var(--mono); transition: fill .3s; }
+  .tes-node.on circle { stroke: #e3b341; fill: #e3b34133; } .tes-node.on text { fill: #f0f6fc; }
+  .tes-it { fill: #f0f6fc; font: 700 34px var(--mono); text-anchor: middle; }
+  .tes-its { fill: #9198a1; font: 500 12px var(--mono); letter-spacing: .06em; text-anchor: middle; }
+  .tes-f { font: 500 17px var(--mono); text-anchor: middle; fill: #c9d1d9; }
+  .tes-f.a { fill: #ffa657; } .tes-f.ok { fill: #79c0ff; font-weight: 700; }
+  .tes-ex { opacity: 0; transition: opacity .6s; } .tes-ex.on { opacity: 1; }
+  .tes-ex .sfl-card { stroke: #4493f8; }
+  .tes-tag { fill: #79c0ff; font: 600 15px var(--mono); letter-spacing: .08em; }
+  .tes-big { fill: #f0f6fc; font: 800 84px "Mona Sans"; font-variation-settings: "wght" 800, "wdth" 100; }
+  .tes-unit { fill: #79c0ff; font: 600 24px var(--mono); }
+  .tes-d { fill: #e6edf3; font: 500 21px "Mona Sans"; }
+  .tes-s { fill: #9198a1; font: 500 16px var(--mono); }
+  .tes-cut text { fill: #ffa657; font: 600 16px var(--mono); text-decoration: line-through; }
+  .tes-cut rect { fill: #db6d281a; stroke: #db6d28; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .tes-src { fill: #9198a1; font: 500 15px var(--mono); }
+  .tes-msg { position: absolute; left: 110px; right: 110px; bottom: 44px; font: 700 54px/1 "Mona Sans"; font-variation-settings: "wght" 700, "wdth" 100; color: #f0f6fc; opacity: 0; transform: translateY(16px); transition: opacity .6s, transform .6s; }
+  .tes-msg b { color: #79c0ff; font-weight: inherit; }
+  .tes-msg.on { opacity: 1; transform: none; }
   .mc-sub { fill: #f0f6fc; font: 600 20px var(--mono); text-anchor: middle; }
   .mc-eng { fill: #9198a1; font: 500 17px var(--mono); text-anchor: middle; }
   .mc-cap { fill: #9198a1; font: 500 16px var(--mono); text-anchor: middle; }
@@ -3675,6 +3713,32 @@
   .lsm-t b { display: block; font-size: 22px; color: #f0f6fc; } .lsm-t span { display: block; font-size: 18px; color: #9198a1; }
   .lsm-wins { top: 962px; grid-template-columns: repeat(3, 1fr); }
   .lsm-wins b { display: inline; } .lsm-wins span { display: inline; margin: 0 0 0 10px; }
+  .ist-n rect { fill: #161b22; stroke: #30363d; stroke-width: 2; transition: fill .35s, stroke .35s; }
+  .ist-n .nm { fill: #c9d1d9; font: 600 20px var(--mono); text-anchor: middle; }
+  .ist-n .ct { fill: #8b949e; font: 500 14px var(--mono); text-anchor: middle; letter-spacing: .04em; }
+  .ist-n .ist-g { color: #8b949e; transition: color .35s; }
+  .ist-n.seen rect { stroke: #8b949e; } .ist-n.seen .ist-g { color: #79c0ff; }
+  .ist-n.on rect { fill: #79c0ff26; stroke: #79c0ff; stroke-width: 3; filter: drop-shadow(0 0 10px #79c0ff55); }
+  .ist-n.on .nm { fill: #f0f6fc; } .ist-n.on .ist-g { color: #79c0ff; }
+  .ist-zone { fill: #8b949e; font: 700 16px var(--mono); letter-spacing: .18em; }
+  .ist-div { fill: none; stroke: #484f58; stroke-width: 2; stroke-dasharray: 6 8; }
+  .ist-note { fill: #8b949e; font: 500 15px var(--mono); text-anchor: middle; }
+  .ist-e { fill: none; stroke-width: 3; opacity: .45; transition: opacity .35s, stroke-width .35s; }
+  .ist-e.a { stroke: #ab7df8; } .ist-e.g { stroke: #4493f8; } .ist-e.x { stroke: #db6d28; stroke-dasharray: 10 8; }
+  .ist-e.seen { opacity: .8; } .ist-e.hot { opacity: 1; stroke-width: 5; }
+  .ist-el { font: 600 19px var(--mono); opacity: .6; transition: opacity .35s; }
+  .ist-el.a { fill: #d2a8ff; } .ist-el.g { fill: #79c0ff; } .ist-el.x { fill: #ffa657; }
+  .ist-el.hot, .ist-el.seen { opacity: 1; }
+  .ist-no, .ist-trg { opacity: 0; transition: opacity .3s; }
+  .ist-no.on, .ist-trg.on { opacity: 1; }
+  .ist-no circle { fill: #db6d2833; stroke: #db6d28; stroke-width: 3; } .ist-no path { stroke: #ffa657; stroke-width: 4; stroke-linecap: round; }
+  .ist-no text { fill: #ffa657; font: 600 18px var(--mono); text-anchor: end; }
+  .ist-trg rect { fill: #0d1117; stroke: #ab7df8; stroke-width: 2; } .ist-trg text { fill: #d2a8ff; font: 600 16px var(--mono); text-anchor: middle; }
+  .ist-who { opacity: 0; transition: opacity .3s; }
+  .ist-who > g { display: none; } .ist-who.a > .a, .ist-who.g > .g, .ist-who.m > .m { display: inline; }
+  .ist-who .ring { fill: #0d1117; stroke: #4493f8; stroke-width: 3; }
+  .ist-o { margin-top: 14px; }
+  .ist-o b { display: block; font: 600 19px var(--mono); color: #79c0ff; } .ist-o span { display: block; margin-top: 2px; font-size: 18px; color: #9198a1; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   `;
 
@@ -8448,6 +8512,229 @@
           h("div", { class: "lsm-board" }, svg, cap),
           fm,
           triage,
+          wins
+        ),
+      });
+    }
+
+    // Issue statuses: native statuses are the issue's own state machine; GitHub advances them on assignment and linked
+    // pull requests, agents move them only through create-issue planning-status and set-issue-status, and closing is opt-in
+    {
+      resetIndex();
+      const AG = pickAgent();
+      const VW = 1100,
+        VH = 600,
+        NW = 200,
+        NH = 74;
+      const NODES = {
+        backlog: [140, 150, "Backlog", "backlog"],
+        todo: [410, 150, "Todo", "planned"],
+        progress: [690, 150, "In progress", "started"],
+        review: [960, 150, "In review", "started"],
+        duplicate: [410, 480, "Duplicate", "duplicate"],
+        notplanned: [690, 480, "Not planned", "not_planned"],
+        done: [960, 480, "Done", "completed"],
+      };
+      // Status glyphs, after GitHub's: dashed backlog, empty planned, half and three-quarter started, checked, slashed, doubled
+      const glyph = (cat, x, y) => {
+        const o = `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="currentColor" stroke-width="2.4"`;
+        if (cat === "backlog") return `${o} stroke-dasharray="3.4 3"/>`;
+        if (cat === "planned") return `${o}/>`;
+        if (cat === "started") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 0 1 ${x} ${y + 6.5}Z" fill="currentColor"/>`;
+        if (cat === "review") return `${o}/><path d="M${x} ${y - 6.5}A6.5 6.5 0 1 1 ${x - 6.5} ${y}L${x} ${y}Z" fill="currentColor"/>`;
+        if (cat === "completed") return `<circle cx="${x}" cy="${y}" r="12" fill="currentColor"/><path d="M${x - 5.5} ${y}l3.8 3.8 7-7.3" fill="none" stroke="#0d1117" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (cat === "not_planned") return `${o}/><path d="M${x - 7.5} ${y + 7.5}L${x + 7.5} ${y - 7.5}" stroke="currentColor" stroke-width="2.4"/>`;
+        return `${o}/><path d="M${x - 5.5} ${y - 3}H${x + 5.5}M${x - 5.5} ${y + 3}H${x + 5.5}" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
+      };
+      // [id, path, kind (a agent safe output · g GitHub automatic · x rejected), label, lx, ly, anchor]
+      const EDGES = [
+        ["e0", `M${140 + NW / 2} 150 H${410 - NW / 2 - 6}`, "a", "set-issue-status", 275, 95, "middle"],
+        ["e1", `M${410 + NW / 2} 150 H${690 - NW / 2 - 6}`, "g", "assign Copilot", 550, 95, "middle"],
+        ["e2", `M${690 + NW / 2} 150 H${960 - NW / 2 - 6}`, "g", "PR ready", 825, 95, "middle"],
+        ["x0", `M920 ${150 + NH / 2} V${480 - NH / 2 - 6}`, "x", "agent: Done", 905, 262, "end"],
+        ["e3", `M1000 ${150 + NH / 2} V${480 - NH / 2 - 6}`, "g", "PR merged", 1016, 320, "start"],
+      ];
+      // [edge, node lit on arrival, who (a agent · g GitHub · m Mona), caption, status_changed trigger]
+      const SEQ = [
+        [null, "backlog", "a", "Research agent · create-issue with planning-status: Backlog"],
+        ["e0", "todo", "a", "Triage agent · set-issue-status Todo · on its allowed list"],
+        ["e1", "progress", "g", "Copilot is assigned · GitHub moves the issue to In progress"],
+        [null, "progress", "a", "status_changed · category started · a planner workflow wakes", 1],
+        ["e2", "review", "g", "A ready pull request is linked · GitHub moves it to In review"],
+        ["x0", null, "a", "An agent asks for Done · closing needs allow-close, rejected"],
+        ["e3", "done", "m", "Mona (maintainer) merges the pull request · the issue closes as Done"],
+      ];
+      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      let g = `<defs>
+        <marker id="istArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+        <marker id="istArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
+        <marker id="istArrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
+        <clipPath id="istClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+      g += `<text class="ist-zone" x="30" y="40">OPEN</text><path class="ist-div" d="M0 330 H1100"/><text class="ist-zone" x="30" y="375">CLOSED</text>`;
+      EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
+        g += `<path class="ist-e ${k}" id="ist_${id}" d="${d}" marker-end="url(#istArr${k === "a" ? "P" : k === "g" ? "B" : "O"})"/>`;
+        g += `<text class="ist-el ${k}" id="ist_${id}t" x="${lx}" y="${ly}" text-anchor="${anchor}">${text}</text>`;
+      });
+      g += `<g class="ist-trg" id="istTrg"><rect x="470" y="232" width="270" height="38" rx="19"/><text x="605" y="257">⚡ status_changed</text></g>`;
+      g += `<g class="ist-no" id="istNo"><circle cx="920" cy="345" r="22"/><path d="M911 336l18 18M929 336l-18 18"/><text x="898" y="410">allow-close: false</text></g>`;
+      Object.entries(NODES).forEach(([k, [x, y, name, cat]]) => {
+        g += `<g class="ist-n" id="ist_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="16"/><g class="ist-g">${glyph(k === "review" ? "review" : cat, x - NW / 2 + 28, y)}</g><text class="nm" x="${x + 14}" y="${y - 2}">${name}</text><text class="ct" x="${x + 14}" y="${y + 22}">${cat}</text></g>`;
+      });
+      g += `<text class="ist-note" x="410" y="545">needs duplicate_of</text>`;
+      g += `<g class="ist-who" id="istWho"><g class="a"><circle r="28" cx="0" cy="0" ${agDisc(AG)}/>${ico(AG, 0, 1, 30, agFg(AG))}</g>`;
+      g += `<g class="g"><circle r="28" cx="0" cy="0" class="ring"/>${ico("github", 0, 0, 32)}</g>`;
+      g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#istClip)"/></g></g>`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "lsm-svg");
+      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+      svg.innerHTML = g;
+      const cap = h("div", { class: "lsm-cap" });
+      const FM = [
+        ["", "on:", ""],
+        ["  ", "issues:", ""],
+        ["    ", "types: ", "[status_changed]"],
+        ["    ", "status-categories: ", "[started]"],
+        ["", "safe-outputs:", ""],
+        ["  ", "set-issue-status:", ""],
+        ["    ", "allowed: ", "[Todo, In progress]"],
+        ["    ", "allow-close: ", "false"],
+      ];
+      const fm = h(
+        "div",
+        { class: "lsm-card", "--c": "#ab7df8", "--i": 0, "--y": "270px" },
+        h("i", {}, "PLANNER.MD · WAKES ON A TRANSITION"),
+        h(
+          "div",
+          { class: "rcm-fm" },
+          FM.map(([ind, key, val]) => h("div", {}, ind, h("span", { class: "k" }, key), val ? h("span", { class: "v" }, val) : null))
+        )
+      );
+      const OUTS = [
+        ["create-issue: planning-status", "files new issues into an open status"],
+        ["set-issue-status: allowed", "moves existing issues only to listed statuses"],
+        ["allow-close · allow-reopen", "crossing open ↔ closed is opt-in"],
+        ["duplicate_of", "Duplicate names the original, verified first"],
+      ];
+      const outs = h(
+        "div",
+        { class: "lsm-card", "--c": "#4493f8", "--i": 1, "--y": "596px" },
+        h("i", {}, "SAFE OUTPUTS FOR STATUS"),
+        OUTS.map(([b, s]) => h("div", { class: "ist-o" }, h("b", {}, b), h("span", {}, s)))
+      );
+      const WINS = [
+        ["One status", "on the issue, in search and synced projects"],
+        ["GitHub moves it", "on assignment and linked PRs"],
+        ["Bounded agents", "only allowed statuses, closing opt-in"],
+      ];
+      const wins = h(
+        "div",
+        { class: "rcm-wins lsm-wins" },
+        WINS.map(([b, s], i) => h("div", { "--i": i }, h("b", {}, b), h("span", {}, s)))
+      );
+      const STEP = 2200,
+        START = 900,
+        CYCLE = START + SEQ.length * STEP + 2600;
+      const who = svg.querySelector("#istWho"),
+        no = svg.querySelector("#istNo"),
+        trg = svg.querySelector("#istTrg");
+      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      let t0 = 0,
+        cyc = -1,
+        seen = -1,
+        skip = false;
+      const reset = () => {
+        svg.querySelectorAll(".on, .hot, .seen").forEach(e => e.classList.remove("on", "hot", "seen"));
+        who.style.opacity = 0;
+        cap.textContent = "";
+        cap.className = "lsm-cap";
+        seen = -1;
+      };
+      const place = (x, y, k) => {
+        who.style.opacity = 1;
+        who.setAttribute("transform", `translate(${x},${y})`);
+        who.setAttribute("class", `ist-who ${k}`);
+      };
+      slides.push({
+        group: "process",
+        under: "commands",
+        notes:
+          "What: An illustrative lifecycle of a synthetic issue; Mona stands in for a maintainer. GitHub's native issue statuses (public preview) give each issue one status in a category: Backlog, Todo, In progress and In review keep it open; Done, Not planned and Duplicate close it. GitHub advances the status itself when a person or Copilot is assigned or a pull request is linked. Agents change it only through safe outputs: create-issue sets an initial open status with planning-status (limited by allowed-statuses), and set-issue-status moves existing issues to statuses on its allowed list. Closing needs allow-close, reopening needs allow-reopen, and Duplicate needs duplicate_of, which is verified. The issues trigger accepts status_changed, filtered by status-categories or status-ids before the agent starts.\nWhy: Status is native to the issue, its search and synced project boards, so people, GitHub and agents share one state machine without label conventions, and an agent cannot close work it was not allowed to close.\nWhen: Use statuses where the repository has the preview; keep LabelOps state machines for custom states. Select explicit issue types, because an unrestricted issues trigger also wakes on every automatic status change.",
+        enter() {
+          t0 = 0;
+          cyc = -1;
+          skip = false;
+          reset();
+        },
+        onNext() {
+          if (seen >= SEQ.length - 1) return false;
+          skip = true;
+          return true;
+        },
+        tick(t) {
+          if (!t0) t0 = t;
+          if (skip) {
+            skip = false;
+            const u = (t - t0) % CYCLE;
+            const k = Math.max(0, Math.floor((u - START) / STEP) + 1);
+            t0 -= Math.max(0, START + k * STEP - u);
+          }
+          const e = t - t0,
+            c = Math.floor(e / CYCLE),
+            u = e % CYCLE;
+          if (c !== cyc) {
+            cyc = c;
+            reset();
+          }
+          const s = Math.min(SEQ.length - 1, Math.floor((u - START) / STEP));
+          if (s < 0) return;
+          const [edge, node, k, text, fires] = SEQ[s],
+            f = (u - START - s * STEP) / STEP;
+          if (s !== seen) {
+            for (let j = seen + 1; j < s; j++) {
+              const [pe, pn] = SEQ[j];
+              if (pe) svg.querySelector(`#ist_${pe}`).classList.add("seen");
+              if (pn) svg.querySelector(`#ist_${pn}`).classList.add("seen");
+            }
+            svg.querySelectorAll(".ist-n.on, .ist-e.hot, .ist-el.hot").forEach(x => {
+              x.classList.remove("on", "hot");
+              x.classList.add("seen");
+            });
+            no.classList.remove("on");
+            trg.classList.toggle("on", !!fires);
+            seen = s;
+            cap.textContent = text;
+            cap.className = `lsm-cap on ${edge && edge[0] === "x" ? "x" : k === "a" ? "a" : "h"}`;
+            if (edge) {
+              svg.querySelector(`#ist_${edge}`).classList.add("hot");
+              svg.querySelector(`#ist_${edge}t`).classList.add("hot");
+            }
+            if (k === "a") sfx.pop(s);
+            else sfx.review();
+          }
+          if (!edge) {
+            svg.querySelector(`#ist_${node}`).classList.add("on");
+            place(NODES[node][0], NODES[node][1] - 72, k);
+            return;
+          }
+          const p = svg.querySelector(`#ist_${edge}`),
+            rej = edge[0] === "x",
+            len = p.getTotalLength(),
+            stop = rej ? len * 0.39 : Math.max(0, len - 34),
+            pt = p.getPointAtLength(stop * ease(Math.min(1, Math.max(0, (f - 0.1) / 0.6))));
+          place(pt.x, pt.y, k);
+          if (f > 0.72) {
+            if (rej) {
+              if (!no.classList.contains("on")) (no.classList.add("on"), sfx.step(-1));
+            } else svg.querySelector(`#ist_${node}`).classList.add("on");
+          }
+        },
+        el: h(
+          "section",
+          { class: "slide ist" },
+          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Native issue statuses · public preview · safe outputs"), h("h2", {}, letters("Issue "), letters("statuses", "l-grad"))),
+          h("div", { class: "lsm-board" }, svg, cap),
+          fm,
+          outs,
           wins
         ),
       });
@@ -16609,6 +16896,206 @@
     svg.setAttribute("class", "ek-svg");
     svg.setAttribute("viewBox", "0 0 1800 600");
     svg.setAttribute("role", "img");
+  // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two measured results from one gh-aw workflow change appear and the slide closes on "Optimize cost. Shrink the attack surface."
+  {
+    resetIndex();
+    const VW = 1700,
+      VH = 660;
+    // illustrative waste curve: privilege p in [0,1], least privilege at PMIN; steeper on the restrictive side
+    const PMIN = 0.45,
+      X0 = 100,
+      XW = 880,
+      Y0 = 520,
+      YH = 400;
+    const waste = p => 0.06 + 0.64 * (p < PMIN ? ((PMIN - p) / PMIN) ** 2 : ((p - PMIN) / (1 - PMIN)) ** 2);
+    const px = p => X0 + p * XW,
+      py = p => Y0 - waste(p) * YH;
+    let curve = "";
+    for (let i = 0; i <= 80; i++) curve += `${i ? "L" : "M"}${px(i / 80).toFixed(1)} ${py(i / 80).toFixed(1)}`;
+    // the loop's stops on the curve and what each audit finds and optimization changes (illustrative)
+    const P = [0.94, 0.72, 0.28, 0.52, PMIN];
+    const FIX = [
+      ["audit: unused tools · excess context", "optimize: narrow the toolsets"],
+      ["audit: idle domain · oversized model", "optimize: drop domain · right-size model"],
+      ["audit: blocked call · retries · workaround", "optimize: allow the one domain it needs"],
+      ["audit: payloads filtered in context", "optimize: filter in a deterministic step"],
+    ];
+    const RC = [546, 168],
+      RR = 62,
+      RLEN = 2 * Math.PI * RR;
+    const NODES = [
+      ["run", -90, 0, -26, "middle"],
+      ["audit", 20, 18, 30, "start"],
+      ["optimize", 160, -18, 30, "end"],
+    ];
+    const DRAW = 900,
+      L0 = 1700,
+      ITER = 1750,
+      LEND = L0 + FIX.length * ITER,
+      EX1 = LEND + 700,
+      EX2 = EX1 + 1800,
+      MSG = EX2 + 1900,
+      CYC = MSG + 5200;
+    let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
+    g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
+    g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
+    g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
+    g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
+    g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
+    g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
+    g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
+    g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
+    // the feedback loop, drawn in the bowl of the U
+    g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
+    NODES.forEach(([t, a, dx, dy, an], i) => {
+      const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
+        y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
+      g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
+    });
+    g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
+    g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
+    g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
+    g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
+    // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
+    const ex = (id, y, tag, big, unit, d, s, extra = "") =>
+      `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
+    g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
+    const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
+    g += ex(
+      "tesE2",
+      300,
+      "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
+      "16 → 0",
+      "",
+      "OpenAI secret references",
+      [],
+      cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
+    );
+    g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "tes-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id);
+    const path = $("tesCurve"),
+      dot = $("tesDot"),
+      arc = $("tesArc");
+    let plen = 0;
+    const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
+    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const clamp = u => Math.max(0, Math.min(1, u));
+    const fmt = n => Math.round(n).toLocaleString("en-US");
+    const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
+    const text = (el, v) => el.textContent !== v && (el.textContent = v);
+    let t0 = 0,
+      last = 0,
+      cyc = 0,
+      seen = new Set();
+    // one-shot sounds per cycle, keyed by event name
+    const once = (k, fn) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      fn();
+    };
+    const paint = e => {
+      if (!plen) {
+        plen = path.getTotalLength();
+        path.style.strokeDasharray = `${plen} ${plen}`;
+      }
+      path.style.strokeDashoffset = plen * (1 - ease(clamp(e / DRAW)));
+      $("tesZl").classList.toggle("on", e > DRAW - 200);
+      $("tesTl").classList.toggle("on", e > DRAW - 200);
+      $("tesZr").classList.toggle("on", e > DRAW + 200);
+      $("tesTr").classList.toggle("on", e > DRAW + 200);
+      const ok = e >= LEND;
+      $("tesZm").classList.toggle("on", ok);
+      $("tesTm").classList.toggle("on", ok);
+      // loop: i = iteration, u = progress within it; the ring sweeps run → audit → optimize, then the dot hops
+      let p = P[0],
+        lift = 0,
+        i = -1,
+        u = 0;
+      if (e >= L0 && !ok) {
+        i = Math.floor((e - L0) / ITER);
+        u = (e - L0 - i * ITER) / ITER;
+        const hop = ease(clamp((u - 0.55) / 0.4));
+        p = P[i] + (P[i + 1] - P[i]) * hop;
+        lift = Math.sin(Math.PI * hop) * 70;
+        once("i" + i, () => sfx.pop(i * 2));
+      } else if (ok) p = PMIN;
+      set(dot, "opacity", e > DRAW ? 1 : 0);
+      set(dot, "cx", px(p).toFixed(1));
+      set(dot, "cy", (py(p) - lift).toFixed(1));
+      dot.classList.toggle("ok", ok);
+      P.forEach((_, k) => set($("tesG" + k), "opacity", e > DRAW && (k < i || (k === i && u > 0.55) || (ok && k < P.length - 1)) ? 0.8 : 0));
+      const sweep = i >= 0 ? clamp(u / 0.5) : ok ? 1 : 0;
+      set(arc, "stroke-dasharray", `${(RLEN * sweep).toFixed(1)} ${RLEN}`);
+      NODES.forEach((_, k) => $("tesN" + k).classList.toggle("on", ok || (i >= 0 && sweep >= k / 3)));
+      text($("tesIt"), i >= 0 ? `${i + 1}/${FIX.length}` : ok ? "✓" : "");
+      const f0 = $("tesF0"),
+        f1 = $("tesF1");
+      set($("tesFb"), "opacity", (i >= 0 && sweep >= 1 / 3) || ok ? 1 : 0);
+      if (i >= 0) {
+        text(f0, sweep >= 1 / 3 ? FIX[i][0] : "");
+        text(f1, sweep >= 2 / 3 ? FIX[i][1] : "");
+        set(f0, "class", "tes-f a");
+      } else if (ok) {
+        text(f0, "✓ least privilege reached");
+        text(f1, "fewer tokens · tools · secrets");
+        set(f0, "class", "tes-f ok");
+        once("ok", () => sfx.pop(9));
+      } else {
+        text(f0, "");
+        text(f1, "");
+      }
+      // reported results count in
+      const k1 = clamp((e - EX1) / 900),
+        k2 = clamp((e - EX2) / 1100);
+      $("tesE1").classList.toggle("on", e >= EX1);
+      $("tesE2").classList.toggle("on", e >= EX2);
+      text($("tesE1N"), `1,894 → ${fmt(1894 - 1675 * ease(k1))}`);
+      text($("tesE2N"), `16 → ${Math.round(16 * (1 - ease(k2)))}`);
+      if (e >= EX1) once("e1", () => sfx.pop(10));
+      if (e >= EX2) once("e2", () => sfx.pop(12));
+      msg.classList.toggle("on", e >= MSG);
+      if (e >= MSG) once("msg", () => sfx.pop(14));
+    };
+    slides.push({
+      group: "cost",
+      id: "token-efficiency-is-security",
+      notes:
+        "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
+      enter() {
+        t0 = 0;
+        cyc = 0;
+        seen = new Set();
+      },
+      tick(t) {
+        last = t;
+        if (!t0) t0 = t;
+        const c = Math.floor((t - t0) / CYC);
+        if (c !== cyc) {
+          cyc = c;
+          seen = new Set();
+        }
+        paint((t - t0) % CYC);
+      },
+      onNext() {
+        if (!t0 || (last - t0) % CYC >= MSG) return false;
+        t0 = last - cyc * CYC - MSG - 700;
+        seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
+        return true;
+      },
+      el: h(
+        "section",
+        { class: "slide tes" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Measured on gh-aw · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
+        svg,
+        msg
+      ),
+    });
+  }
+
     svg.setAttribute(
       "aria-label",
       "Need-to-know enclaves: a public issue asks whether version 2 is compatible with an internal integration; the primary agent hands the task through a trusted broker to a single-use enclave agent with read access to a private repository; the enclave tries to return a confidential launch date but the output gate drops anything outside the response schema; only compatibility and migrationRequired values reach the public comment, and the enclave is cleaned up"
@@ -26405,7 +26892,8 @@
       master = null,
       out = null,
       dry = null,
-      muted = localStorage.getItem("aw-mute") === "1",
+      // an embedded slide (CracktroDeck.embed) stays silent without touching the saved preference
+      muted = window.CracktroDeck.embed || localStorage.getItem("aw-mute") === "1",
       tr = 0; // semitone shift for tone/bell/pad while a band's music is scheduled
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
     const hz = m => 440 * 2 ** ((m - 69) / 12);

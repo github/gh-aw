@@ -1,6 +1,6 @@
 ---
 name: Daily Discussion Report Dispatcher
-description: Admits a bounded discussion-report cohort with daily rotation and weekly report slots, then requests native queue grants
+description: Admits a bounded discussion-report cohort with daily rotation and weekly report slots for the scheduled daily-reports dispatcher
 on:
   schedule: daily around 12:00
 if: github.run_attempt == 1
@@ -36,7 +36,7 @@ safe-outputs:
       - artifacts-summary
       - repo-tree-map
     target-ref: ${{ github.event.repository.default_branch }}
-    max: 3
+    max: 1
   noop:
 steps:
   - name: Prepare the UTC daily report cohort
@@ -80,20 +80,19 @@ additional candidates or admission identities.
 2. The staged submission contains `{"nodes": <the plan.nodes array>}`.
    Date-keyed graph/node identities make an identical submission idempotent.
    Do not edit payloads on a retry or replace immutable admitted Work.
-3. The staged dispatch request contains the exact `plan.dispatch`:
-   `{"pool":"daily-reports","max_claims":3,"max_dispatches":3}`.
-   Do not select winning Work IDs, workflows or revisions from the snapshot.
-   The trusted scheduler selects eligible Work in priority, then FIFO order
-   against fresh state and records its Claims and dispatches in
-   `work-queue.jsonl`.
+3. This workflow only admits Work. The scheduled `work_queue_dispatch_daily_reports`
+   job in `agentics-maintenance.yml` claims eligible Work in priority, then FIFO
+   order against fresh state, records its Claims and dispatches in
+   `work-queue.jsonl`, and launches one worker per Claim. Do not select
+   winning Work IDs, workflows or revisions from the snapshot.
 
 Use only the advertised work-queue MCP tools (or their `work-queue` CLI wrapper).
 Do not call ordinary `dispatch_workflow` or target-specific dispatch tools.
 The allowlist approves routes; the compiled queue policy pins worker profiles,
 one Claim per dispatch and resource scope. AW handles authorization and binds
 the worker run to each dispatch. Scheduling overrides, including the
-`daily-reports` pool and its per-account limit, live in the shared
-`.github/workflows/aw.json` `work_queue` section.
+`daily-reports` pool, its per-account limit and its dispatcher `frequency`,
+live in the shared `.github/workflows/aw.json` `work_queue` section.
 
 This workflow runs daily around 12:00 UTC, away from the observed 10:00 UTC
 shared API quota exhaustion. This timing reduces contention but does not
@@ -101,20 +100,19 @@ guarantee quota availability; daily credit accounting must still fail closed
 when it cannot verify usage.
 
 This workflow has one daily schedule and no manual-dispatch trigger. Whole-run
-reruns cannot admit another cohort. At most three native launches are permitted
-in its original daily activation; capacity, pauses or uncertain old launches may
-permit fewer, and older eligible cohorts may run before newly admitted reports.
-Do not force-release reservations to make a target count. Three launches are not
-a guarantee of three successfully published discussions. Report only the staged
-request; never label it as a completed report or infer
-that a stale snapshot guarantees no eligible grant.
+reruns cannot admit another cohort. Pool `daily-reports` runs at most three
+workers at once; capacity, pauses or uncertain old launches may permit fewer,
+and older eligible cohorts may run before newly admitted reports. Do not
+force-release reservations to make a target count. Report only the staged
+submission; never label it as a completed report or infer that a stale
+snapshot guarantees no eligible Work.
 
 ## Status report format
 
 Use `###` or lower headings for any status report. Start with a visible summary
-of the staged request, then key counts and dispatch status, collapse lengthy
+of the staged submission, then key counts and admission status, collapse lengthy
 cohort details in `<details><summary><b>...</b></summary>...</details>`, and end
 with next actions or limitations. Keep staging failures and the distinction
-between staged requests and completed reports visible; never imply that a report
+between staged submissions and completed reports visible; never imply that a report
 was published. Format applicable run references as
 `[§12345](https://github.com/${{ github.repository }}/actions/runs/12345)`.

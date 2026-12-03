@@ -21,11 +21,27 @@ var ErrUnsupportedSyntax = errors.New("unsupported schedule syntax")
 // durationPattern matches short duration format: number followed by unit (pre-compiled for performance)
 var durationPattern = regexp.MustCompile(`^(\d+)([hdwm]|mo)$`)
 
+// scheduleExpressionCharacters keeps schedule text safe to embed in generated workflows.
+var scheduleExpressionCharacters = regexp.MustCompile(`^[A-Za-z0-9:+*/, -]{1,128}$`)
+
 // ScheduleParser parses human-friendly schedule expressions into cron expressions
 type ScheduleParser struct {
 	input  string
 	tokens []string
 	pos    int
+}
+
+// NormalizeScheduleExpression validates schedule text and collapses whitespace,
+// preserving the expression rather than replacing it with its compiled cron.
+func NormalizeScheduleExpression(input string) (string, error) {
+	expression := strings.Join(strings.Fields(input), " ")
+	if !scheduleExpressionCharacters.MatchString(expression) {
+		return "", errors.New("must be a schedule expression of at most 128 letters, digits, spaces, and : + - * / ,")
+	}
+	if _, _, err := ParseSchedule(expression); err != nil {
+		return "", fmt.Errorf("invalid schedule expression: %w", err)
+	}
+	return expression, nil
 }
 
 // ParseSchedule converts a human-friendly schedule expression into a cron expression
