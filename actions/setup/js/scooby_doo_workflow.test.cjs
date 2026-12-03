@@ -42,4 +42,15 @@ describe("Scooby Doo work-queue contract", () => {
     const aw = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../.github/workflows/aw.json"), "utf8"));
     expect(aw.work_queue.pools["scooby-doo"]).toEqual({ concurrency: 3, retry: { max_attempts: 1 }, frequency: "every 1h" });
   });
+
+  it("receives domains-audit findings as scooby-snack queue items", () => {
+    const { frontmatter } = readWorkflow("weekly-network-domains-audit");
+    expect(frontmatter).toContain('labels: [scooby-snack, security, "backlog:security"]');
+
+    const lock = readFileSync(resolve(import.meta.dirname, "../../../.github/workflows/weekly-network-domains-audit.lock.yml"), "utf8");
+    const configLine = lock.match(/^\s+GH_AW_SAFE_OUTPUTS_CONFIG:\s+("(?:\\.|[^"])*")$/m);
+    expect(configLine).not.toBeNull();
+    const safeOutputs = JSON.parse(JSON.parse(configLine[1]));
+    expect(safeOutputs.create_issue.labels).toEqual(["scooby-snack", "security", "backlog:security"]);
+  });
 });
