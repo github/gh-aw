@@ -31,6 +31,15 @@ run_with_env() {
     bash "$SCRIPT" -- "$@"
 }
 
+# Detector retries belong to the detector. A failed attempt must pass through
+# tee exactly once, with its unterminated final line inside the protected region.
+stream_status=0
+gh_aw_stop_token=inherited bash "$SCRIPT" --stream-only claude "$WORKDIR/detection.log" bash -c '[[ -z "${gh_aw_stop_token:-}" ]] || exit 90; echo "Fatal error: startup"; printf "::warning::model text" >&2; exit 23' > "$WORKDIR/detection-console" || stream_status=$?
+[[ "$stream_status" == 23 ]] || fail "stream-only lost the detector exit code"
+[[ "$(cat "$WORKDIR/detection.log")" == $'Fatal error: startup\n::warning::model text' ]] || fail "stream-only changed or duplicated output"
+token="$(sed -n '1s/^::stop-commands:://p' "$WORKDIR/detection-console")"
+[[ "${#token}" == 32 && "$(tail -1 "$WORKDIR/detection-console")" == "::$token::" ]] || fail "unprotected detector stream"
+
 ATTEMPT_FILE="$WORKDIR/attempts"
 OUTPUT="$WORKDIR/retry-output.log"
 EVENT='{"type":"tool.execution_complete","data":{"text":"Quoted ##[error] from a job log"}}'

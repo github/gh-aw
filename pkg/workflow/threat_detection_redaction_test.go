@@ -116,7 +116,14 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					}
 				}
 				assert.GreaterOrEqual(t, consumers, 4)
-				order := []string{"Copy detection firewall logs", "Late detection output", "Redact secrets in detection logs", "Parse threat detection token usage for step summary", "Redact secrets in detection artifacts", "Render detection log"}
+				order := []string{"Copy detection firewall logs", "Late detection output", "Redact secrets in detection logs", "Parse threat detection token usage for step summary", "Redact secrets in detection artifacts"}
+				if external {
+					assert.NotContains(t, positions, "Render detection log")
+					assert.Contains(t, content, "--stream-only")
+					assert.Contains(t, content, "--stream-transcript")
+				} else {
+					order = append(order, "Render detection log")
+				}
 				if external && topology == "arc-dind" {
 					order = append([]string{"Collect ARC/DinD threat detection results"}, order...)
 				}

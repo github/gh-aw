@@ -28,6 +28,11 @@ detection job reads the same job outputs the agent received and stages them
 separately as untrusted runtime inputs, so the detector inspects them without
 treating them as workflow intent.
 
+With bundled detection (`features.gh-aw-detection: true`), the execution step streams
+the harness’s stdout and stderr to the live Actions log. GitHub Actions applies its
+registered masks. The gh-aw credential-pattern redactor applies to saved files only.
+The detection artifact excludes the harness transcript.
+
 Detection sanitizes its files after firewall-log collection and custom post-steps,
 before accounting reads or renders them. A second redaction pass covers newly
 generated usage files before log rendering, result publication, and artifact

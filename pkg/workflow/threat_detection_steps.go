@@ -102,8 +102,8 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	var publicationSteps []string
 	if !usingExternalDetector {
 		publicationSteps = append(publicationSteps, c.buildDetectionStepSummaryEchoStep()...)
+		publicationSteps = append(publicationSteps, c.buildRenderDetectionLogStep(data)...)
 	}
-	publicationSteps = append(publicationSteps, c.buildRenderDetectionLogStep(data)...)
 	if usingExternalDetector {
 		publicationSteps = append(publicationSteps, c.buildUploadDetectionArtifactStep(data)...)
 		publicationSteps = append(publicationSteps, c.buildExternalDetectorConcludeStep(data)...)

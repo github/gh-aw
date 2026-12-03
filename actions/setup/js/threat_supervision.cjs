@@ -55,8 +55,7 @@ finally:
 sys.exit(0 if code is None else (code if code >= 0 else 128 - code))
 `;
 
-// Keep independent byte tails: a chatty stdout cannot evict an auth error
-// on stderr. Never interpret a truncated line as a Claude protocol record.
+// Bound the stdout tail used to recognize Claude's final protocol record.
 function capture(stream) {
   const limit = 64 * 1024;
   const ring = Buffer.alloc(limit);
@@ -74,6 +73,27 @@ function capture(stream) {
     const lines = tail.toString("utf8").split("\n");
     if (length > limit) lines.shift();
     return lines;
+  };
+}
+
+// Both pipes feed the same console. Prefix each physical line so harness text
+// cannot become a detector status record, even when a write splits a line.
+function streamTranscript(streams, output) {
+  let lineStart = true;
+  for (const stream of streams) {
+    stream.on("data", chunk => {
+      // latin1 maps bytes one-to-one, preserving split UTF-8 sequences.
+      const bytes = chunk.toString("latin1");
+      const prefixed = (lineStart ? "[engine] " : "") + bytes.replace(/\n(?!$)/g, "\n[engine] ");
+      lineStart = bytes.endsWith("\n");
+      if (!output.write(Buffer.from(prefixed, "latin1"))) {
+        stream.pause();
+        output.once("drain", () => stream.resume());
+      }
+    });
+  }
+  return () => {
+    if (!lineStart) output.write("\n");
   };
 }
 
@@ -108,7 +128,8 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
     const control = child.stdio[3];
     if (!(control instanceof Duplex)) throw new Error("Detector control pipe is unavailable");
     const stdout = capture(child.stdout);
-    child.stderr.resume(); // Drain without publishing model-authored or secret-bearing bytes.
+    const finishTranscript = launch.streamTranscript === true ? streamTranscript([child.stdout, child.stderr], process.stderr) : undefined;
+    if (!finishTranscript) child.stderr.resume();
     let controlBuffer = "";
     let startedSeen = false;
     let spawnError = "";
@@ -146,11 +167,12 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
       clearTimeout(timer);
       clearInterval(poll);
       signal?.removeEventListener("abort", abort);
+      finishTranscript?.();
       const lines = stdout();
       const cancelled = reason === "cancelled";
       const timedOut = reason === "timeout" || (!cancelled && launch.convention === "claude" && maxTurns(lines));
       // Only the trusted subreaper owns fd 3. AWF needs the startup marker
-      // on nonzero exits too (a finding exits 1); never relay engine output.
+      // on nonzero exits too (a finding exits 1).
       if (startedSeen) {
         if (["copilot", "claude", "codex", "imported"].includes(launch.convention)) process.stderr.write(`[${launch.convention}-harness] Detection harness started\n`);
       }
@@ -162,4 +184,4 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
   });
 }
 
-module.exports = { supervise };
+module.exports = { supervise, streamTranscript };
