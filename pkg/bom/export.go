@@ -11,8 +11,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/google/uuid"
 )
+
+var exportLog = logger.New("bom:export")
 
 // Input describes a workflow inventory. LockSHA256 is the SHA-256 of the exact
 // lock bytes. An OBOM may omit it only with an explicit Missing explanation.
@@ -106,6 +109,9 @@ var bomLinkPattern = regexp.MustCompile(`^urn:cdx:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-
 // All compositions remain incomplete: an empty Missing list is not proof of
 // complete inventory. No timestamp, random identifier, or inferred version is added.
 func Export(in Input) ([]byte, error) {
+	// Log only counts and flags: names, endpoints, and property values may be sensitive.
+	exportLog.Printf("Exporting BOM: kind=%s, entries=%d, missing=%d, has_lock_sha=%t, has_workflow_hash=%t",
+		in.Kind, len(in.Entries), len(in.Missing), in.LockSHA256 != "", in.WorkflowHash != "")
 	if in.Kind != "sbom" && in.Kind != "obom" {
 		return nil, errors.New("BOM kind must be sbom or obom; for example, Kind: \"sbom\"")
 	}
@@ -187,6 +193,7 @@ func Export(in Input) ([]byte, error) {
 			ref = s.Ref
 		}
 		if seen[ref] {
+			exportLog.Printf("Skipping duplicate BOM entry %d: type=%s", i, entry.Type)
 			continue
 		}
 		seen[ref] = true
@@ -220,6 +227,7 @@ func Export(in Input) ([]byte, error) {
 	if err := Validate(data); err != nil {
 		return nil, err
 	}
+	exportLog.Printf("Exported BOM: components=%d, services=%d, bytes=%d", len(d.Components), len(d.Services), len(data))
 	return data, nil
 }
 
