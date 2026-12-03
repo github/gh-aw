@@ -18,6 +18,8 @@ const (
 	reachRepo = "octo/action"
 	reachSHA  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	reachRefs = "https://github.com/octo/action/branch_commits/" + reachSHA
+	reachCmp  = "/repos/octo/action/compare/HEAD..." + reachSHA
+	reachGet  = "/repos/octo/action/commits/" + reachSHA
 )
 
 type stubGHAPI struct {
@@ -41,9 +43,8 @@ func (s *stubGHAPI) call(_ context.Context, path, _ string) (string, error) {
 // that neither the default branch nor any other branch or tag contains.
 func impostorResponses() map[string]string {
 	return map[string]string{
-		"/repos/octo/action/commits/" + reachSHA:        reachSHA,
-		"/repos/octo/action":                            "main",
-		"/repos/octo/action/compare/main..." + reachSHA: "diverged",
+		reachCmp:  "diverged",
+		reachGet:  reachSHA,
 		reachRefs: "0",
 	}
 }
@@ -53,50 +54,59 @@ func TestCommitReachability(t *testing.T) {
 		name    string
 		mutate  func(responses map[string]string, errs map[string]error)
 		want    workflowlint.CommitReachability
+		calls   int
 		breaker bool
 	}{
-		{name: "fork-only commit is unreachable", want: workflowlint.CommitReachabilityUnreachable},
+		{name: "fork-only commit is unreachable", want: workflowlint.CommitReachabilityUnreachable, calls: 2},
 		{
-			name: "default branch ancestor is reachable",
+			name: "fork-only commit with unrelated history is unreachable",
 			mutate: func(r map[string]string, _ map[string]error) {
-				r["/repos/octo/action/compare/main..."+reachSHA] = "behind"
+				delete(r, reachCmp)
 			},
-			want: workflowlint.CommitReachabilityReachable,
+			want: workflowlint.CommitReachabilityUnreachable, calls: 3,
+		},
+		{
+			name: "default branch ancestor is reachable in one request",
+			mutate: func(r map[string]string, _ map[string]error) {
+				r[reachCmp] = "behind"
+			},
+			want: workflowlint.CommitReachabilityReachable, calls: 1,
 		},
 		{
 			name: "commit on another branch or tag is reachable",
 			mutate: func(r map[string]string, _ map[string]error) {
 				r[reachRefs] = "2"
 			},
-			want: workflowlint.CommitReachabilityReachable,
+			want: workflowlint.CommitReachabilityReachable, calls: 2,
 		},
 		{
 			name: "nonexistent commit is unknown",
-			mutate: func(_ map[string]string, e map[string]error) {
-				e["/repos/octo/action/commits/"+reachSHA] = errors.New("gh: No commit found for SHA (HTTP 422)")
+			mutate: func(r map[string]string, e map[string]error) {
+				delete(r, reachCmp)
+				e[reachGet] = errors.New("gh: No commit found for SHA (HTTP 422)")
 			},
-			want: workflowlint.CommitReachabilityUnknown,
+			want: workflowlint.CommitReachabilityUnknown, calls: 2,
 		},
 		{
 			name: "auth failure is unknown and disables later checks",
 			mutate: func(_ map[string]string, e map[string]error) {
-				e["/repos/octo/action/commits/"+reachSHA] = errors.New("gh: Bad credentials (HTTP 401)")
+				e[reachCmp] = errors.New("gh: Bad credentials (HTTP 401)")
 			},
-			want: workflowlint.CommitReachabilityUnknown, breaker: true,
+			want: workflowlint.CommitReachabilityUnknown, calls: 1, breaker: true,
 		},
 		{
 			name: "unexpected output is unknown",
 			mutate: func(r map[string]string, _ map[string]error) {
-				r["/repos/octo/action/commits/"+reachSHA] = "gh CLI not available in Wasm"
+				r[reachCmp] = "gh CLI not available in Wasm"
 			},
-			want: workflowlint.CommitReachabilityUnknown, breaker: true,
+			want: workflowlint.CommitReachabilityUnknown, calls: 1, breaker: true,
 		},
 		{
 			name: "unexpected branch_commits shape is unknown",
 			mutate: func(r map[string]string, _ map[string]error) {
 				r[reachRefs] = "invalid"
 			},
-			want: workflowlint.CommitReachabilityUnknown, breaker: true,
+			want: workflowlint.CommitReachabilityUnknown, calls: 2, breaker: true,
 		},
 	}
 	for _, tt := range tests {
@@ -111,6 +121,7 @@ func TestCommitReachability(t *testing.T) {
 			got := resolver.CommitReachability(context.Background(), reachRepo+"/sub", strings.ToUpper(reachSHA))
 			assert.Equal(t, tt.want, got)
 			calls := len(stub.calls)
+			assert.Equal(t, tt.calls, calls, "API calls: %v", stub.calls)
 
 			// Results are memoized per repository and commit.
 			assert.Equal(t, tt.want, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))

@@ -3,7 +3,6 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -29,6 +28,7 @@ func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
 	if strings.HasPrefix(path, "https://github.com/") {
 		args = append(args, "-H", "Accept: application/json")
 	}
+	commitReachabilityLog.Printf("gh api %s", path)
 	cmd := ExecGHContext(callCtx, args...)
 	ForceGHHostEnv(cmd, "github.com")
 	output, err := cmd.Output()
@@ -118,34 +118,42 @@ func (r *ActionResolver) isTrustedCommit(action, baseRepo, sha string) bool {
 // verifyCommitReachability returns Unreachable only when github.com reports
 // that no branch or tag of baseRepo contains an existing commit. unavailable
 // reports failures that should disable further network checks for this run.
+//
+// Most pins sit on the default branch, so one compare request usually settles
+// the result. The existence check runs only when compare cannot find the
+// commit, and the branch and tag lookup only for commits off the default branch.
 func verifyCommitReachability(ctx context.Context, api ghAPIFunc, baseRepo, sha string) (result workflowlint.CommitReachability, unavailable bool) {
 	unknown := workflowlint.CommitReachabilityUnknown
 	failed := func(step string, err error) (workflowlint.CommitReachability, bool) {
 		commitReachabilityLog.Printf("Reachability %s failed for %s: %v", step, baseRepo, err)
-		return unknown, err == nil || !isGHNotFound(err)
+		return unknown, !isGHNotFound(err)
 	}
 
-	// Commits absent from the whole fork network are not impostors; leave them
-	// to action resolution and runtime failures.
-	found, err := api(ctx, fmt.Sprintf("/repos/%s/commits/%s", baseRepo, sha), ".sha")
-	if err != nil {
-		return failed("commit lookup", err)
-	}
-	if !strings.EqualFold(found, sha) {
-		// Unexpected output (for example the WASM gh stub) is not evidence.
-		return failed("commit lookup", nil)
-	}
-
-	defaultBranch, err := api(ctx, "/repos/"+baseRepo, ".default_branch")
-	if err != nil || defaultBranch == "" {
-		return failed("default branch lookup", err)
-	}
-	contained, err := compareContainsCommit(ctx, api, baseRepo, escapeRefPath(defaultBranch), sha)
-	if err != nil {
+	// HEAD resolves to the default branch, including for renamed repositories.
+	status, err := api(ctx, fmt.Sprintf("/repos/%s/compare/HEAD...%s", baseRepo, sha), ".status")
+	switch {
+	case err == nil:
+		switch status {
+		case "behind", "identical":
+			return workflowlint.CommitReachabilityReachable, false
+		case "ahead", "diverged":
+		default:
+			// Unexpected output (for example the WASM gh stub) is not evidence.
+			return failed("default branch compare", fmt.Errorf("unexpected compare status %q", status))
+		}
+	case isGHNotFound(err):
+		// Either the commit does not exist or it shares no history with the
+		// default branch. Commits absent from the whole fork network are not
+		// impostors; leave them to action resolution and runtime failures.
+		found, err := api(ctx, fmt.Sprintf("/repos/%s/commits/%s", baseRepo, sha), ".sha")
+		if err != nil {
+			return failed("commit lookup", err)
+		}
+		if !strings.EqualFold(found, sha) {
+			return failed("commit lookup", fmt.Errorf("unexpected commit lookup output %q", found))
+		}
+	default:
 		return failed("default branch compare", err)
-	}
-	if contained {
-		return workflowlint.CommitReachabilityReachable, false
 	}
 
 	// The REST API cannot list the refs containing a commit, and walking every
@@ -169,31 +177,3 @@ func verifyCommitReachability(ctx context.Context, api ghAPIFunc, baseRepo, sha 
 // branchCommitsJQ counts containing refs and rejects unexpected shapes so a
 // format change never turns into a false impostor finding.
 const branchCommitsJQ = `if (.branches|type) == "array" and (.tags|type) == "array" then ((.branches|length) + (.tags|length)) else "invalid" end`
-
-// compareContainsCommit reports whether sha is an ancestor of (or equal to) base.
-// A 404 means the two commits share no history in this repository.
-func compareContainsCommit(ctx context.Context, api ghAPIFunc, baseRepo, base, sha string) (bool, error) {
-	status, err := api(ctx, fmt.Sprintf("/repos/%s/compare/%s...%s", baseRepo, base, sha), ".status")
-	if err != nil {
-		if isGHNotFound(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	switch status {
-	case "behind", "identical":
-		return true, nil
-	case "ahead", "diverged":
-		return false, nil
-	default:
-		return false, fmt.Errorf("unexpected compare status %q", status)
-	}
-}
-
-func escapeRefPath(ref string) string {
-	segments := strings.Split(ref, "/")
-	for i, segment := range segments {
-		segments[i] = url.PathEscape(segment)
-	}
-	return strings.Join(segments, "/")
-}
