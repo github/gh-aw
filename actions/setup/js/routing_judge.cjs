@@ -96,14 +96,13 @@ function readErrorCategories() {
 
 async function buildEvidence() {
   const prompt = readAgentFile("aw-prompts/prompt.txt");
-  const instructions = (stripFrameworkSystemBlock(prompt) ?? prompt).slice(0, 20_000);
-  const outputs = readAgentFile("agent_output.json").slice(0, 20_000);
+  const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
+  const outputs = readAgentFile("agent_output.json");
   const log = readAgentFile("agent-stdio.log")
     .replace(/\r?\n$/, "")
     .split(/\r?\n/)
     .slice(-100)
-    .join("\n")
-    .slice(-16_000);
+    .join("\n");
   const outcome = JSON.parse(readAgentFile("agent/awf-routing-outcome.json") || "null");
   const runs = await readRecentRuns();
   const labels = modelLabels(

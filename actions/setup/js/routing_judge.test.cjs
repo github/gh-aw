@@ -123,6 +123,20 @@ it("does not ask when the agent never started", async () => {
   expect(cost()).toBe(0);
 });
 
+it("pseudonymizes model names before clipping the evidence", async () => {
+  stage("aw-prompts/prompt.txt", "x".repeat(19_990) + "Alpha.Model-2");
+  stage("agent_output.json", "x".repeat(19_990) + "Alpha.Model-2");
+  stage("agent-stdio.log", "Alpha.Model-2" + "x".repeat(15_995));
+
+  await main();
+
+  const [quality, environment] = inputs();
+  expect(quality.instructions).toBe("x".repeat(19_990) + "the model");
+  expect(quality.proposed_outputs).toBe(quality.instructions);
+  expect(environment.instructions).toBe("x".repeat(19_990) + "Model B");
+  expect(environment.log_tail).toBe(("Model B" + "x".repeat(15_995)).slice(-16_000));
+});
+
 it("does not ask when workflow evals already marked the job not evaluated", async () => {
   const evidence = writeEvalsExecutionEvidence("started");
   writeNotEvaluatedStatus({ model, runID: evidence.run_id, runAttempt: evidence.run_attempt, ...classifyJudgeExecution("failure", evidence) });
