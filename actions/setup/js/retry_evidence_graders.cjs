@@ -167,6 +167,7 @@ function analyzeRetryEvidence(lookups) {
   let untimed = 0;
   let unsigned = 0;
   let censored = 0;
+  let censoredRetries = 0;
   for (const chain of chains.values()) {
     const sequenceError = validateSequence(chain);
     if (sequenceError) return missing(sequenceError);
@@ -188,19 +189,21 @@ function analyzeRetryEvidence(lookups) {
       signatures.add(signature);
     }
     const outcome = chain.at(-1)?.outcome;
-    if (outcome === "cancelled" || outcome === "interrupted") censored++;
-    else if (chain.length > 1) {
+    if (outcome === "cancelled" || outcome === "interrupted") {
+      censored++;
+      if (chain.length > 1) censoredRetries++;
+    } else if (chain.length > 1) {
       retriedChains++;
       if (outcome === "success") recovered++;
     }
   }
   const timing = { chains: chains.size, retries, untimed };
-  const recovery = { recovered, eligible: retriedChains, censored };
+  const recovery = { recovered, eligible: retriedChains, censored: censoredRetries };
   const signatures = { chains: chains.size, failures, unsigned, censored };
   return {
     "retry-duration-overhead": untimed || !Number.isSafeInteger(retryMs) ? unavailable("incomplete or unrepresentable retry duration", timing) : { value: retryMs, diagnostics: timing },
-    "retry-recovery-rate": censored
-      ? unavailable("censored process outcome", recovery)
+    "retry-recovery-rate": censoredRetries
+      ? unavailable("censored retry outcome", recovery)
       : retriedChains
         ? { value: recovered / retriedChains, diagnostics: recovery }
         : unavailable("no failed-first harness chain with a reached retry", recovery),

@@ -131,6 +131,19 @@ it.each([
 });
 
 it.each([
+  [130, "cancelled"],
+  [null, "interrupted"],
+])("only censors recovery when the %s/%s process was a reached retry", (exitCode, outcome) => {
+  const recovered = manifest([attempt(1, 1), attempt(2, 0)]);
+  const other = { ...source, path: "unrelated.json" };
+  const beforeRetry = manifest([attempt(1, exitCode, { outcome })], {}, other);
+  const afterRetry = manifest([attempt(1, 1), attempt(2, exitCode, { outcome })], {}, other);
+  expect(grade([beforeRetry])["retry-recovery-rate"]).toMatchObject({ value: null, message: expect.stringContaining("no failed-first"), diagnostics: { eligible: 0, censored: 0 } });
+  expect(values([beforeRetry, recovered])).toEqual([10, 1, null]);
+  expect(grade([afterRetry, recovered])["retry-recovery-rate"]).toMatchObject({ value: null, message: expect.stringContaining("censored"), diagnostics: { recovered: 1, eligible: 1, censored: 1 } });
+});
+
+it.each([
   ["count mismatch", [manifest([attempt(1, 0)], { attempts: 2 })]],
   ["no process list", [event("harness.retry", { attempts: 0, exitCode: 0 })]],
   ["no invocation path", [manifest([attempt(1, 0)], {}, { ...source, path: "" })]],
