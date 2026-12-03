@@ -16,7 +16,7 @@ function setPlatform(platform) {
 // Renames update pinned descriptor paths, not subsequent absolute-path lookups.
 function simulateLinuxDescriptors() {
   if (process.platform === "linux") return;
-  const originals = { openSync: fs.openSync, lstatSync: fs.lstatSync, mkdirSync: fs.mkdirSync, unlinkSync: fs.unlinkSync, renameSync: fs.renameSync };
+  const originals = { openSync: fs.openSync, lstatSync: fs.lstatSync, mkdirSync: fs.mkdirSync, renameSync: fs.renameSync };
   const pinned = new Map();
   const resolve = filename => {
     if (typeof filename !== "string") return filename;
@@ -30,7 +30,7 @@ function simulateLinuxDescriptors() {
     pinned.set(fd, resolved);
     return fd;
   };
-  for (const method of ["lstatSync", "mkdirSync", "unlinkSync"]) {
+  for (const method of ["lstatSync", "mkdirSync"]) {
     const original = fs[method];
     fs[method] = (filename, ...args) => original(resolve(filename), ...args);
   }
@@ -143,21 +143,6 @@ describe("lstatGuard", () => {
       expect(fs.statSync(target).mode & 0o777).toBe(0o600);
       expect(() => writeGuardedFile(target, Buffer.from("overwrite"))).toThrow("EEXIST");
       expect(fs.readFileSync(target)).toEqual(content);
-    });
-
-    it("replaces an existing destination entry without following a planted symlink", () => {
-      const sentinel = path.join(tmpDir, "sentinel.cjs");
-      const target = path.join(tmpDir, "staging", "payload.json");
-      fs.writeFileSync(sentinel, "unchanged");
-      fs.mkdirSync(path.dirname(target));
-      fs.symlinkSync(sentinel, target);
-      expect(() => writeGuardedFile(target, Buffer.from("payload"))).toThrow("EEXIST");
-      writeGuardedFile(target, Buffer.from("payload"), { replace: true });
-      expect(fs.readFileSync(sentinel, "utf8")).toBe("unchanged");
-      expect(fs.lstatSync(target).isSymbolicLink()).toBe(false);
-      expect(fs.readFileSync(target, "utf8")).toBe("payload");
-      writeGuardedFile(target, Buffer.from("fresh"), { replace: true });
-      expect(fs.readFileSync(target, "utf8")).toBe("fresh");
     });
 
     it("appends only to an isolated regular file", () => {

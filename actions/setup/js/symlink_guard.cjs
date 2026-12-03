@@ -232,13 +232,11 @@ function readGuardedFile(filename, maximumBytes = 10 * 1024 * 1024) {
 
 /**
  * Exclusively create a staged/published file without following destination links.
- * With `replace`, an existing destination entry (including a planted symlink) is
- * unlinked first; the exclusive no-follow create still fails closed on a race.
  * @param {string} filename
  * @param {Buffer} content
- * @param {{mode?: number, directoryMode?: number, replace?: boolean}} [options]
+ * @param {{mode?: number, directoryMode?: number}} [options]
  */
-function writeGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o700, replace = false } = {}) {
+function writeGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o700 } = {}) {
   if (!((mode === 0o600 && directoryMode === 0o700) || (mode === 0o644 && directoryMode === 0o755))) {
     throw assetValidationError("Invalid guarded asset permissions");
   }
@@ -247,13 +245,6 @@ function writeGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o7
     true,
     directory => {
       const target = path.join(directory, path.basename(filename));
-      if (replace) {
-        try {
-          fs.unlinkSync(target);
-        } catch (error) {
-          if (!error || typeof error !== "object" || Reflect.get(error, "code") !== "ENOENT") throw error;
-        }
-      }
       const fd = fs.openSync(target, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
       try {
         fs.writeFileSync(fd, content);
