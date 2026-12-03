@@ -1,8 +1,8 @@
 import { Linter, RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { requireMkdtempSyncTryCatchRule } from "./require-mkdtempsync-try-catch";
 import { requireFsSyncTryCatchRule } from "./require-fs-sync-try-catch";
-import { requireRmSyncTryCatchRule } from "./require-rmsync-try-catch";
 
 const cjsRuleTester = new RuleTester({
   languageOptions: {
@@ -126,11 +126,19 @@ describe("require-mkdtempsync-try-catch", () => {
       invalid: [
         {
           code: `function setup() { const dir = fs.mkdtempSync(prefix); use(dir); }`,
-          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: `function setup() { ${expectedDeclaration("dir", "dir = fs.mkdtempSync((_mkdtempPrefix = prefix));")} use(dir); }` }] }],
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "hoistConstInTryCatch", output: `function setup() { ${expectedDeclaration("dir", "dir = fs.mkdtempSync((_mkdtempPrefix = prefix));")} use(dir); }` }] }],
         },
         {
           code: `it("x", () => { let dir = fs.mkdtempSync(prefix); use(dir); });`,
           errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: `it("x", () => { ${expectedDeclaration("dir", "dir = fs.mkdtempSync((_mkdtempPrefix = prefix));")} use(dir); });` }] }],
+        },
+        {
+          code: `const dir = fs.mkdtempSync((prepare(), prefix));`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "hoistConstInTryCatch", output: expectedDeclaration("dir", "dir = fs.mkdtempSync(((_mkdtempPrefix = (prepare(), prefix))));") }] }],
+        },
+        {
+          code: `fs.mkdtempSync((prepare(), prefix));`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: expectedSuggestion("fs.mkdtempSync(((_mkdtempPrefix = (prepare(), prefix))));") }] }],
         },
         ...[
           `it("x", () => { const { dir } = fs.mkdtempSync(prefix); });`,
@@ -151,7 +159,9 @@ describe("require-mkdtempsync-try-catch", () => {
       invalid: [
         {
           code: `import { mkdtempSync } from "node:fs"; const dir = mkdtempSync(prefix); use(dir);`,
-          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: `import { mkdtempSync } from "node:fs"; ${expectedDeclaration("dir", "dir = mkdtempSync((_mkdtempPrefix = prefix));")} use(dir);` }] }],
+          errors: [
+            { messageId: "requireTryCatch", suggestions: [{ messageId: "hoistConstInTryCatch", output: `import { mkdtempSync } from "node:fs"; ${expectedDeclaration("dir", "dir = mkdtempSync((_mkdtempPrefix = prefix));")} use(dir);` }] },
+          ],
         },
         {
           code: `import { mkdtempSync } from "node:fs"; export const dir = mkdtempSync(prefix);`,
@@ -161,16 +171,16 @@ describe("require-mkdtempsync-try-catch", () => {
     });
   });
 
-  it("stops the shared statement search at function boundaries", () => {
-    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+  it("preserves TypeScript annotations when hoisting", () => {
+    const tsRuleTester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" } });
+    tsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
       valid: [],
       invalid: [
-        `it("x", () => { const result = fs.rmSync(dir); });`,
-        `it("x", function () { const result = fs.rmSync(dir); });`,
-        `it("x", function callback() { const result = fs.rmSync(dir); });`,
-        `it("x", () => { function callback() { const result = fs.rmSync(dir); } });`,
-        `it("x", () => fs.rmSync(dir));`,
-      ].map(code => ({ code, errors: [{ messageId: "requireTryCatch" as const, suggestions: [] }] })),
+        {
+          code: `const dir: string = fs.mkdtempSync(prefix); use(dir);`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "hoistConstInTryCatch", output: `${expectedDeclaration("dir: string", "dir = fs.mkdtempSync((_mkdtempPrefix = prefix));")} use(dir);` }] }],
+        },
+      ],
     });
   });
 
@@ -407,6 +417,31 @@ describe("require-mkdtempsync-try-catch", () => {
     };
     const fs = { mkdtempSync: (prefix: string) => `${prefix}created` };
     expect(new Function("fs", "nextPrefix", output)(fs, nextPrefix)).toBe("/tmp/example-created");
+    expect(evaluations).toBe(1);
+  });
+
+  it("reports the actual prefix from a sequence expression", () => {
+    const source = `const dir = fs.mkdtempSync((prepare(), prefix));`;
+    const [diagnostic] = new Linter().verify(source, {
+      languageOptions: { ecmaVersion: 2022, sourceType: "commonjs" },
+      plugins: { test: { rules: { mkdtemp: requireMkdtempSyncTryCatchRule } } },
+      rules: { "test/mkdtemp": "error" },
+    });
+    const fix = diagnostic.suggestions![0].fix;
+    const output = source.slice(0, fix.range[0]) + fix.text + source.slice(fix.range[1]);
+    const cause = new Error("denied");
+    let evaluations = 0;
+    const prepare = () => {
+      evaluations++;
+      return "wrong";
+    };
+    const fs = {
+      mkdtempSync: (value: string) => {
+        expect(value).toBe("actual");
+        throw cause;
+      },
+    };
+    expect(() => new Function("fs", "prepare", "prefix", output)(fs, prepare, "actual")).toThrow("fs.mkdtempSync failed for prefix actual: denied");
     expect(evaluations).toBe(1);
   });
 });

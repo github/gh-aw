@@ -21,6 +21,7 @@ export const requireMkdtempSyncTryCatchRule = createRule({
       requireTryCatch:
         "Wrap fs.mkdtempSync({{arg}}) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
       wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err }; add the failed directory prefix to the message.",
+      hoistConstInTryCatch: "Wrap in try { ... } catch { ... }, changing const to let; re-throw with { cause: err } and include the failed directory prefix.",
     },
   },
   defaultOptions: [],
@@ -59,22 +60,23 @@ export const requireMkdtempSyncTryCatchRule = createRule({
             stmt && prefixArg && prefixArg.type !== "SpreadElement"
               ? [
                   {
-                    messageId: "wrapInTryCatch",
+                    messageId: canHoist && declaration.kind === "const" ? "hoistConstInTryCatch" : "wrapInTryCatch",
                     fix(fixer) {
                       const startLine = stmt.loc?.start.line;
                       const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
                       const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
                       let prefixName = "_mkdtempPrefix";
                       while (sourceCode.text.includes(prefixName)) prefixName += "_";
-                      const wrappedNode = canHoist && declarator ? declarator : stmt;
+                      const wrappedNode = canHoist && declarator ? node : stmt;
                       const stmtText = sourceCode.getText(wrappedNode);
                       const argStart = prefixArg.range[0] - wrappedNode.range[0];
                       const argEnd = prefixArg.range[1] - wrappedNode.range[0];
-                      const capturedStmt = `${stmtText.slice(0, argStart)}(${prefixName} = ${argText})${stmtText.slice(argEnd)}`;
+                      const capturedArg = prefixArg.type === "SequenceExpression" ? `(${argText})` : argText;
+                      const capturedStmt = `${stmtText.slice(0, argStart)}(${prefixName} = ${capturedArg})${stmtText.slice(argEnd)}`;
                       if (canHoist) {
                         return fixer.replaceText(
                           stmt,
-                          `let ${sourceCode.getText(binding)};\n${indent}let ${prefixName};\n${indent}${buildTryCatchSuggestion(`${capturedStmt};`, {
+                          `let ${sourceCode.getText(binding)};\n${indent}let ${prefixName};\n${indent}${buildTryCatchSuggestion(`${binding.name} = ${capturedStmt};`, {
                             indent,
                             errorPrefix: "fs.mkdtempSync failed: ",
                             errorPrefixExpression: `"fs.mkdtempSync failed for prefix " + (typeof ${prefixName} === "string" ? ${prefixName} : "<unavailable>") + ": "`,
