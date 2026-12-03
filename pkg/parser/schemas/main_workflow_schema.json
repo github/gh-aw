@@ -2447,7 +2447,7 @@
             },
             "bots": {
               "type": "array",
-              "description": "Allow list of bot identifiers that can trigger the workflow even if they don't meet the required role permissions. When the actor is in this list, the bot must be active (installed) on the repository to trigger the workflow.",
+              "description": "Allow list of bot identifiers that can trigger the workflow even if they don't meet the required role permissions. Only actors whose GitHub account type is Bot are matched against this list. When the actor is in this list, the bot must be active (installed) on the repository to trigger the workflow.",
               "items": {
                 "type": "string",
                 "minLength": 1,
@@ -12784,6 +12784,14 @@
                 "environment": {
                   "type": "string",
                   "description": "GitHub Actions environment override for the detection job."
+                },
+                "npm-lockfile-packages": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "maxLength": 214, "pattern": "^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$" },
+                  "description": "Public npm packages whose lockfile updates the bundled detector should compare with registry metadata. Requires explicit network.allowed access to node or registry.npmjs.org."
                 },
                 "ca-cert": {
                   "oneOf": [

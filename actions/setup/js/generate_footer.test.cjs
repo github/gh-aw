@@ -55,6 +55,9 @@ describe("generate_footer.cjs", () => {
     delete process.env.GH_AW_DETECTION_CONCLUSION;
     delete process.env.GH_AW_DETECTION_REASON;
     delete process.env.GH_AW_DETECTION_THREAT_KINDS;
+    delete process.env.GH_AW_DETECTION_MODELS;
+    delete process.env.GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE;
+    delete process.env.GH_AW_RUN_DETECTION;
 
     // Dynamic import to get fresh module state
     const module = await import("./generate_footer.cjs");
@@ -518,31 +521,54 @@ describe("generate_footer.cjs", () => {
         process.env.GH_AW_DETECTION_CONCLUSION = "warning";
         process.env.GH_AW_DETECTION_REASON = "threat_detected";
         process.env.GH_AW_DETECTION_THREAT_KINDS = "secret_leak PRIVATE_TEXT";
+        process.env.GH_AW_DETECTION_MODELS = JSON.stringify(["claude-haiku-5.5"]);
 
         const result = getExpiredEntityCautionAlert("Test Workflow", "https://github.com/test/repo/actions/runs/123");
 
-        expect(result).toContain("> [!CAUTION]");
-        expect(result).toContain("agentic threat detected");
-        expect(result).toContain("<!-- gh-aw-threat-detected -->");
-        expect(result).toContain("Potential security threats were detected");
-        expect(result).toContain("Detected threat types: secret leak.");
-        expect(result).not.toContain("PRIVATE_TEXT");
+        expect(result).toBe(
+          "> [!CAUTION]\n" +
+            "> agentic threat detected\n" +
+            "> Threat detection flagged this output in warn mode. Manual review is REQUIRED before any follow-up automation.\n" +
+            ">\n" +
+            "> <!-- gh-aw-threat-detected -->\n" +
+            ">\n" +
+            "> <details>\n" +
+            "> <summary>Details</summary>\n" +
+            ">\n" +
+            "> Potential security threats were detected in the agent output. Detected threat types: secret leak.\n" +
+            ">\n" +
+            "> Review the [workflow run logs](https://github.com/test/repo/actions/runs/123) for details.\n" +
+            ">\n" +
+            "> </details>\n\n" +
+            "Detection performed by: `claude-haiku-5.5`"
+        );
       });
 
       it("should return warning alert for agent_failure (tooling failure, not security finding)", () => {
         process.env.GH_AW_DETECTION_CONCLUSION = "warning";
         process.env.GH_AW_DETECTION_REASON = "agent_failure";
+        process.env.GH_AW_DETECTION_MODELS = JSON.stringify(["claude-haiku-5.5"]);
 
         const result = getExpiredEntityCautionAlert("Test Workflow", "https://github.com/test/repo/actions/runs/123");
 
-        expect(result).toContain("> [!WARNING]");
-        expect(result).toContain("> **Threat detection engine error**");
-        expect(result).toContain("What happened");
-        expect(result).toContain("<!-- gh-aw-threat-engine-error -->");
-        expect(result).not.toContain("<!-- gh-aw-threat-detected -->");
-        expect(result).not.toContain("> [!CAUTION]");
-        expect(result).not.toContain("agentic threat detected");
-        expect(result).toContain("failed to produce results");
+        expect(result).toBe(
+          "> [!WARNING]\n" +
+            "> **Threat detection engine error**\n" +
+            ">\n" +
+            "> Threat detection could not complete its analysis due to a tooling error. This is not a security finding.\n" +
+            ">\n" +
+            "> <!-- gh-aw-threat-engine-error -->\n" +
+            ">\n" +
+            "> <details>\n" +
+            "> <summary>What happened</summary>\n" +
+            ">\n" +
+            "> The threat detection engine failed to produce results.\n" +
+            ">\n" +
+            "> Review the [workflow run logs](https://github.com/test/repo/actions/runs/123) to troubleshoot the error.\n" +
+            ">\n" +
+            "> </details>\n\n" +
+            "Detection performed by: `claude-haiku-5.5`"
+        );
       });
 
       it.each(["agent_failure", "parse_error"])("should return warning alert for a warn-mode detection engine failure (failure/%s)", reason => {

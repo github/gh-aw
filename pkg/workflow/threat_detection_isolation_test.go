@@ -430,6 +430,15 @@ Test workflow`
 	if !strings.Contains(detectionSection, "id: parse_detection_token_usage") {
 		t.Error("External detector path must contain parse_detection_token_usage step so detection AIC is exported")
 	}
+	if !strings.Contains(detectionSection, "detection_models: ${{ steps.parse_detection_token_usage.outputs.models }}") {
+		t.Error("External detector path must expose observed Detection models")
+	}
+	if !strings.Contains(detectionSection, "detection_model_names_unavailable: ${{ steps.parse_detection_token_usage.outputs.model_names_unavailable }}") {
+		t.Error("External detector path must expose when usage was observed without model names")
+	}
+	if !strings.Contains(detectionSection, "rm -rf /tmp/gh-aw/sandbox/firewall-audit-logs") {
+		t.Error("External detector path must remove inherited legacy firewall audit logs")
+	}
 	parseIdx := strings.Index(detectionSection, "id: parse_detection_token_usage")
 	concludeIdx := strings.Index(detectionSection, "id: detection_conclusion")
 	if concludeIdx == -1 || parseIdx >= concludeIdx {

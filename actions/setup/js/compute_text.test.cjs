@@ -455,13 +455,25 @@ const mockCore = {
               mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(new Error("Copilot is not a user")),
               (mockContext.actor = "Copilot"),
               (mockContext.eventName = "issues"),
-              (mockContext.payload = { issue: { title: "Bot Issue", body: "Bot description" } }),
+              (mockContext.payload = { issue: { title: "Bot Issue", body: "Bot description" }, sender: { login: "Copilot", type: "Bot" } }),
               await testMain(),
               expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("Permission check failed for actor 'Copilot'")),
               expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("allowed bots list")),
               expect(mockCore.setOutput).toHaveBeenCalledWith("text", "Bot Issue\n\nBot description"),
               expect(mockCore.setOutput).toHaveBeenCalledWith("title", "Bot Issue"),
               expect(mockCore.setOutput).toHaveBeenCalledWith("body", "Bot description"));
+          }),
+          it("should not treat a User account matching an allowed bot name as having write access", async () => {
+            ((process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]"),
+              mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(new Error("lookup failed")),
+              (mockContext.actor = "my-app"),
+              (mockContext.eventName = "issues"),
+              (mockContext.payload = { issue: { title: "Issue", body: "Body" }, sender: { login: "my-app", type: "User" } }),
+              await testMain(),
+              expect(mockCore.info).toHaveBeenCalledWith("Actor 'my-app' matched the allowed bots list but is not a Bot account"),
+              expect(mockCore.setOutput).toHaveBeenCalledWith("text", ""),
+              expect(mockCore.setOutput).toHaveBeenCalledWith("title", ""),
+              expect(mockCore.setOutput).toHaveBeenCalledWith("body", ""));
           }),
           it("should sanitize extracted text before output", async () => {
             ((mockContext.eventName = "issues"), (mockContext.payload = { issue: { title: "Test @user fixes #123", body: "Visit https://evil.com" } }), await testMain());

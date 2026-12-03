@@ -8,7 +8,7 @@
  */
 const { sanitizeIncomingText, writeRedactedDomainsLog } = require("./sanitize_incoming_text.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { parseAllowedBots, isAllowedBot, canonicalizeBotIdentifier } = require("./check_permissions_utils.cjs");
+const { parseAllowedBots, isAllowedBot, isBotAccount, canonicalizeBotIdentifier } = require("./check_permissions_utils.cjs");
 const { parseInboundAwContext } = require("./aw_context.cjs");
 
 /**
@@ -100,8 +100,12 @@ async function main() {
     // Check if actor is in the allowed bots list (configured via on.bots in frontmatter)
     const allowedBots = parseAllowedBots();
     if (!isCentralizedDispatch && isAllowedBot(actor, allowedBots)) {
-      core.info(`Actor '${actor}' is in the allowed bots list, treating as 'write' access`);
-      permission = "write";
+      if (await isBotAccount(actor, context.payload)) {
+        core.info(`Actor '${actor}' is in the allowed bots list, treating as 'write' access`);
+        permission = "write";
+      } else {
+        core.info(`Actor '${actor}' matched the allowed bots list but is not a Bot account`);
+      }
     }
   }
 

@@ -4,6 +4,7 @@ package workflow
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,8 +36,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	steps = append(steps, c.buildClearInheritedCopilotSessionStateStep()...)
 
 	// Step 1: Clean stale firewall files left by the agent artifact download.
-	// The agent artifact populates sandbox/firewall/logs and sandbox/firewall/audit
-	// with files that cause the squid container to crash on start-up.
+	// The agent artifact can populate firewall log and audit paths used by Detection.
 	steps = append(steps, c.buildCleanFirewallDirsStep()...)
 
 	// Step 2: Pull AWF container images - the detection engine runs inside AWF (firewall),
@@ -59,6 +59,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 
 	// Step 4: Prepare files - copies agent output files to expected paths
 	steps = append(steps, c.buildPrepareDetectionFilesStep(data)...)
+	if usingExternalDetector && !data.SafeOutputs.ThreatDetection.EngineDisabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
+		steps = append(steps, buildNpmLockfileMetadataStep(data))
+	}
 
 	// Step 5: Custom pre-steps if configured (run before engine execution)
 	if len(data.SafeOutputs.ThreatDetection.Steps) > 0 {
@@ -129,6 +132,33 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 }
 
 const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run_detection == 'false'"
+
+func buildNpmLockfileMetadataStep(data *WorkflowData) string {
+	const registry = "registry.npmjs.org"
+	network := data.NetworkPermissions
+	allowed := network != nil && (slices.Contains(network.Allowed, registry) || slices.Contains(network.Allowed, "node"))
+	if len(customAWFArgs(data)) > 0 {
+		allowed = false
+	}
+	if firewall := getFirewallConfig(data); firewall != nil && (firewall.SSLBump || len(firewall.AllowURLs) > 0) {
+		allowed = false
+	}
+	for _, rule := range GetBlockedDomains(network) {
+		suffix := strings.TrimPrefix(strings.ToLower(rule), "*.")
+		// Treat unfamiliar rules as a denial rather than bypassing runner policy.
+		if strings.ContainsAny(suffix, "*:/?$[]") || registry == suffix || strings.HasSuffix(registry, "."+suffix) {
+			allowed = false
+		}
+	}
+	return "      - name: Stage public npm metadata for lockfile verification\n" +
+		"        if: " + detectionPreparedCondition + " && needs.agent.outputs.has_patch == 'true'\n" +
+		"        continue-on-error: true\n" +
+		"        env:\n" +
+		"          NPM_LOCKFILE_PACKAGES: " + strconv.Quote(strings.Join(data.SafeOutputs.ThreatDetection.NpmLockfilePackages, " ")) + "\n" +
+		"          NPM_METADATA_ALLOWED: '" + strconv.FormatBool(allowed) + "'\n" +
+		"        run: '\"${GH_AW_NODE:-node}\" \"${RUNNER_TEMP}/gh-aw/actions/stage_npm_metadata.cjs\"'\n"
+}
+
 const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.redact_detection_logs.outcome == 'success'"
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
@@ -203,19 +233,15 @@ func (c *Compiler) buildClearInheritedCopilotSessionStateStep() []string {
 	}
 }
 
-// buildCleanFirewallDirsStep creates a step that removes stale firewall files
-// from the directories populated by the agent artifact download. When the agent
-// artifact is extracted to /tmp/gh-aw/, it pre-populates the sandbox/firewall/logs
-// and sandbox/firewall/audit directories with files from the agent job (squid.conf,
-// cache.log, access.log, etc.). If these files are present when AWF starts the
-// squid container in the detection job, squid fails to initialise (exit code 1).
-// Cleaning these directories before pulling containers avoids the crash.
+// buildCleanFirewallDirsStep removes inherited firewall logs before Detection so
+// main-agent usage records cannot be attributed to the detector.
 func (c *Compiler) buildCleanFirewallDirsStep() []string {
 	return []string{
 		"      - name: Clean stale firewall files from agent artifact\n",
 		"        run: |\n",
 		fmt.Sprintf("          rm -rf %s\n", constants.AWFProxyLogsDir),
 		fmt.Sprintf("          rm -rf %s\n", constants.AWFAuditDir),
+		fmt.Sprintf("          rm -rf %s\n", constants.TmpGhAwDirSlash+"sandbox/firewall-audit-logs"),
 	}
 }
 

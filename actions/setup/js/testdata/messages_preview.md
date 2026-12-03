@@ -44,6 +44,7 @@ Commit pushed: [`0123456`](https://example.test/synthetic/repository/commit/0123
 > [!CAUTION]
 > agentic threat detected
 > Threat detection flagged this output in warn mode. Manual review is REQUIRED before any follow-up automation.
+>
 > <!-- gh-aw-threat-detected -->
 >
 > <details>
@@ -52,7 +53,10 @@ Commit pushed: [`0123456`](https://example.test/synthetic/repository/commit/0123
 > Potential security threats were detected in the agent output. Threat types were not reported.
 >
 > Review the [workflow run logs](https://example.test/synthetic/repository/actions/runs/1000) for details.
+>
 > </details>
+
+Detection model attribution unavailable: no successful inference usage was recorded.
 
 ---
 
@@ -62,6 +66,7 @@ Commit pushed: [`0123456`](https://example.test/synthetic/repository/commit/0123
 > **Threat detection engine error**
 >
 > Threat detection could not complete its analysis due to a tooling error. This is not a security finding.
+>
 > <!-- gh-aw-threat-engine-error -->
 >
 > <details>
@@ -70,7 +75,10 @@ Commit pushed: [`0123456`](https://example.test/synthetic/repository/commit/0123
 > The threat detection engine failed to produce results.
 >
 > Review the [workflow run logs](https://example.test/synthetic/repository/actions/runs/1000) to troubleshoot the error.
+>
 > </details>
+
+Detection model attribution unavailable: no successful inference usage was recorded.
 
 ---
 
@@ -80,6 +88,7 @@ Commit pushed: [`0123456`](https://example.test/synthetic/repository/commit/0123
 > **Threat detection engine error**
 >
 > Threat detection could not complete its analysis due to a tooling error. This is not a security finding.
+>
 > <!-- gh-aw-threat-engine-error -->
 >
 > <details>
@@ -88,7 +97,10 @@ Commit pushed: [`0123456`](https://example.test/synthetic/repository/commit/0123
 > The threat detection results could not be parsed.
 >
 > Review the [workflow run logs](https://example.test/synthetic/repository/actions/runs/1000) to troubleshoot the error.
+>
 > </details>
+
+Detection model attribution unavailable: no successful inference usage was recorded.
 
 ---
 

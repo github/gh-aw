@@ -314,4 +314,4 @@ function readHostPrompt(file) {
   return input.content;
 }
 
-module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt };
+module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect };

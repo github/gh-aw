@@ -16,18 +16,18 @@ export const noMathMinMaxArraySpreadRule = createRule({
     type: "problem",
     docs: {
       description:
-        "Disallow spreading an array of unknown size into Math.min(...) / Math.max(...). Spreading a large array into call arguments can throw `RangeError: Maximum call stack size exceeded` once the array exceeds the engine argument limit, so arrays whose size depends on runtime data must be reduced instead.",
+        "Disallow spreading an iterable of unknown size into Math.min(...) / Math.max(...). Spreading a large iterable into call arguments can throw `RangeError: Maximum call stack size exceeded` once it exceeds the engine argument limit.",
     },
     schema: [],
     messages: {
       noMathMinMaxArraySpread:
-        "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `{{arg}}.reduce((a, b) => Math.{{method}}(a, b), {{identity}})` instead — the `{{identity}}` initializer preserves the same result as `{{invocation}}` on an empty array.",
+        "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `{{arg}}.reduce((a, b) => Math.{{method}}(a, b), {{identity}})` instead — the `{{identity}}` initializer preserves the same result as `{{invocation}}` on an empty iterable.",
       spreadWithFixedArguments:
-        "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce the spread array with `Math.{{method}}` using `{{identity}}` as the initializer, then combine the result with the fixed arguments, preserving the original argument evaluation and iteration order.",
+        "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce the spread iterable with `Math.{{method}}` using `{{identity}}` as the initializer, then combine the result with the fixed arguments, preserving the original argument evaluation and iteration order.",
       spreadWithThisArgument:
-        "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce the spread array with `Math.{{method}}` using `{{identity}}` as the initializer, preserving evaluation of the `this` argument and the original argument evaluation and iteration order.",
+        "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce the spread iterable with `Math.{{method}}` using `{{identity}}` as the initializer, preserving evaluation of the `this` argument and the original argument evaluation and iteration order.",
       multipleSpreads:
-        "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce each spread array with `Math.{{method}}` using `{{identity}}` as the initializer, then combine the results and any fixed arguments with `Math.{{method}}`, preserving the original argument evaluation and iteration order.",
+        "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce each spread iterable with `Math.{{method}}` using `{{identity}}` as the initializer, then combine the results and any fixed arguments with `Math.{{method}}`, preserving the original argument evaluation and iteration order.",
     },
   },
   defaultOptions: [],
@@ -70,16 +70,19 @@ export const noMathMinMaxArraySpreadRule = createRule({
      * Returns true unless a const binding starts with a fixed-size array literal
      * and only passes through size-non-increasing array methods.
      */
-    function isBoundedArrayExpression(node: TSESTree.Node, seen = new Set<TSESTree.Node>(), usePosition = node.range[0]): boolean {
+    function isBoundedArrayExpression(node: TSESTree.Node, seen = new Set<TSESTree.Node>(), usePosition = node.range[0], spreadArgument: TSESTree.Node = node): boolean {
       if (node.type === AST_NODE_TYPES.ArrayExpression) {
         return node.elements.every(element => element?.type !== AST_NODE_TYPES.SpreadElement);
       }
+      if (node.type === AST_NODE_TYPES.ConditionalExpression) {
+        return isBoundedArrayExpression(node.consequent, seen, usePosition, spreadArgument) && isBoundedArrayExpression(node.alternate, seen, usePosition, spreadArgument);
+      }
       if (node.type === AST_NODE_TYPES.LogicalExpression) {
-        return isBoundedArrayExpression(node.left, seen, usePosition) && isBoundedArrayExpression(node.right, seen, usePosition);
+        return isBoundedArrayExpression(node.left, seen, usePosition, spreadArgument) && isBoundedArrayExpression(node.right, seen, usePosition, spreadArgument);
       }
       if (node.type === AST_NODE_TYPES.CallExpression && !node.optional && node.callee.type === AST_NODE_TYPES.MemberExpression && !node.callee.optional && !node.callee.computed) {
         const { object, property } = node.callee;
-        return property.type === AST_NODE_TYPES.Identifier && BOUNDED_ARRAY_METHODS.has(property.name) && isBoundedArrayExpression(object, seen, usePosition);
+        return property.type === AST_NODE_TYPES.Identifier && BOUNDED_ARRAY_METHODS.has(property.name) && isBoundedArrayExpression(object, seen, usePosition, spreadArgument);
       }
       if (node.type === AST_NODE_TYPES.Identifier) {
         let scope: SourceCodeScope | null = sourceCode.getScope(node);
@@ -95,6 +98,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
               variable.references.some(ref => {
                 const identifier = ref.identifier;
                 if (ref.init || identifier === node || identifier.range[0] >= usePosition) return false;
+                if (identifier.range[0] >= spreadArgument.range[0] && identifier.range[1] <= spreadArgument.range[1]) return false;
                 const parent = identifier.parent;
                 if (parent.type !== AST_NODE_TYPES.MemberExpression || parent.object !== identifier || parent.computed || parent.property.type !== AST_NODE_TYPES.Identifier || parent.property.name !== "length") return true;
                 const use = parent.parent;
@@ -104,7 +108,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
               return false;
             if (!def.node.init) return false;
             seen.add(def.node);
-            const bounded = isBoundedArrayExpression(def.node.init, seen, usePosition);
+            const bounded = isBoundedArrayExpression(def.node.init, seen, usePosition, spreadArgument);
             seen.delete(def.node);
             return bounded;
           }
@@ -115,11 +119,16 @@ export const noMathMinMaxArraySpreadRule = createRule({
       return false;
     }
 
-    function isUnboundedSpreadArgument(node: TSESTree.Node): boolean {
-      if (node.type === AST_NODE_TYPES.ArrayExpression || node.type === AST_NODE_TYPES.Identifier || node.type === AST_NODE_TYPES.LogicalExpression) {
-        return !isBoundedArrayExpression(node);
+    function isUnboundedSpreadArgument(node: TSESTree.Node, spreadArgument = node): boolean {
+      if (node.type === AST_NODE_TYPES.ArrayExpression || node.type === AST_NODE_TYPES.Identifier || node.type === AST_NODE_TYPES.LogicalExpression || node.type === AST_NODE_TYPES.ConditionalExpression) {
+        return !isBoundedArrayExpression(node, new Set(), node.range[0], spreadArgument);
       }
-      return node.type === AST_NODE_TYPES.MemberExpression || node.type === AST_NODE_TYPES.CallExpression;
+      if (node.type === AST_NODE_TYPES.CallExpression && isBoundedArrayExpression(node, new Set(), node.range[0], spreadArgument)) return false;
+      if (node.type === AST_NODE_TYPES.AwaitExpression) return isUnboundedSpreadArgument(node.argument, spreadArgument);
+      if (node.type === AST_NODE_TYPES.TSAsExpression || node.type === AST_NODE_TYPES.TSTypeAssertion || node.type === AST_NODE_TYPES.TSNonNullExpression || node.type === AST_NODE_TYPES.TSSatisfiesExpression) {
+        return isUnboundedSpreadArgument(node.expression, spreadArgument);
+      }
+      return node.type !== AST_NODE_TYPES.Literal;
     }
 
     return {
@@ -142,12 +151,13 @@ export const noMathMinMaxArraySpreadRule = createRule({
           const argument = node.arguments[1];
           if (!argument || node.arguments[0].type === AST_NODE_TYPES.SpreadElement || argument.type === AST_NODE_TYPES.SpreadElement || !isUnboundedSpreadArgument(argument)) return;
           if (argument.type === AST_NODE_TYPES.Identifier && argument.name === "undefined" && !hasLocalBinding(argument, "undefined")) return;
+          const argText = sourceCode.getText(argument);
           context.report({
             node,
             messageId: "noMathMinMaxArraySpread",
             data: {
               method,
-              arg: `Array.from(${sourceCode.getText(argument)})`,
+              arg: `Array.from(${argument.type === AST_NODE_TYPES.SequenceExpression ? `(${argText})` : argText})`,
               identity: IDENTITY_VALUE[method],
               invocation: sourceCode.getText(node),
             },
@@ -194,7 +204,8 @@ export const noMathMinMaxArraySpreadRule = createRule({
         const { argument } = unboundedSpread;
         const argText = sourceCode.getText(argument);
         const { type } = argument;
-        const arg = type === AST_NODE_TYPES.Identifier || type === AST_NODE_TYPES.MemberExpression || type === AST_NODE_TYPES.CallExpression ? argText : `(${argText})`;
+        const needsArrayFrom = type !== AST_NODE_TYPES.ArrayExpression || argument.elements.some(element => element === null);
+        const arg = needsArrayFrom ? `Array.from(${type === AST_NODE_TYPES.SequenceExpression ? `(${argText})` : argText})` : argText;
         const invocation = sourceCode.getText(node);
 
         context.report({
