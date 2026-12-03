@@ -6,6 +6,9 @@ const { normalizeCopilotSession } = require("./copilot_session.cjs");
 const { parsePrettyPrintFormat } = require("./parse_copilot_log.cjs");
 const { transformPiV3Entries } = require("./pi_session.cjs");
 const { subagents } = require("./fixtures/claude_ci_subagents.cjs");
+const { mergeSessionSources } = require("./unified_session.cjs");
+const { serializeSessionArtifact } = require("./session_artifact.cjs");
+const { createSessionValidator } = require("./scripts/validate_session.cjs");
 
 const source = { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 };
 const event = (type, data, envelope = {}, provenance = {}) => ({ ...envelope, type, data, provenance: { ...source, ...provenance } });
@@ -46,7 +49,71 @@ describe("native invocation evidence", () => {
       value: 4 / 6,
       diagnostics: { numerator: 4, denominator: 6, duplicateStarts: 1, duplicateTerminals: 1, orphanTerminals: 1, unidentifiedStarts: 2, unidentifiedTerminals: 1, missingTerminals: 1, missingResults: 1 },
     });
+
     expect(JSON.stringify(grade)).not.toContain("PRIVATE_FAILURE");
+  });
+
+  describe("root-agent-turns", () => {
+    const sessionStart = id => ({ type: "session.start", data: { sessionId: id } });
+    const turn = (id, fields = {}, metadata = {}) => ({ type: "assistant.turn_end", data: { turnId: id, ...fields }, ...metadata });
+    const copilot = (records, extra = {}) => ({ ...source, ...extra, events: normalizeCopilotSession(records) });
+    const validate = createSessionValidator("unified").event;
+    function fromSources(...sources) {
+      const text = serializeSessionArtifact(mergeSessionSources(sources, "copilot"), [], { secretValues: [] });
+      const events = text
+        .trimEnd()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      for (const e of events) expect(validate(e), JSON.stringify(validate.errors)).toBe(true);
+      return analyze(events)["root-agent-turns"];
+    }
+
+    it("counts distinct finalized root turns from the serialized Copilot producer, not children or aggregates", () => {
+      const end = turn("0", {}, { id: "final-0" });
+      const grade = fromSources(
+        copilot([
+          sessionStart("root"),
+          { type: "assistant.turn_start", data: { turnId: "0" } },
+          end,
+          end,
+          turn("0", {}, { agentId: "child" }),
+          turn("child-only", { parentToolCallId: "launcher" }),
+          turn("1"),
+          { type: "assistant.message", data: { content: "prose", turnId: "not-an-end" } },
+          { type: "session.result", data: { numTurns: 99 } },
+        ])
+      );
+      expect(grade).toMatchObject({ value: 2, diagnostics: { finalizedRootTurns: 2, duplicateEnds: 1, excludedChildEnds: 2 } });
+      expect(fromSources(copilot([sessionStart("root"), turn("child-only", {}, { agentId: "child" })])).value).toBeNull();
+      expect(fromSources(copilot([sessionStart("root"), { type: "session.result", data: { numTurns: 7 } }])).value).toBeNull();
+    });
+
+    it("counts reused turn IDs across independent fresh session/attempt scopes but rejects overlapping sessions", () => {
+      const first = copilot([sessionStart("first"), turn("0")], { attemptId: "harness:1" });
+      expect(fromSources(first, copilot([sessionStart("second"), turn("0")], { attemptId: "harness:2" })).value).toBe(2);
+      expect(fromSources(first, copilot([sessionStart("first"), turn("0")], { attemptId: "harness:2" }))).toMatchObject({ value: null, message: /colliding/ });
+      expect(fromSources(first, copilot([sessionStart("first"), turn("0")], { path: "other.jsonl" }))).toMatchObject({ value: null, message: /colliding/ });
+    });
+
+    it.each([
+      ["no start", [turn("0")]],
+      ["missing turn ID despite an event ID", [sessionStart("s"), turn(undefined, {}, { id: "event-not-turn" })]],
+      ["wrong session ID", [sessionStart("s"), turn("0", { sessionId: "other" })]],
+      ["end before root anchor", [turn("0"), sessionStart("s")]],
+      ["two roots for one source", [sessionStart("s"), sessionStart("other"), turn("0")]],
+      ["resume", [sessionStart("s"), { type: "session.resume", data: { sessionId: "s" } }, turn("0")]],
+      ["conflicting end identities", [sessionStart("s"), turn("0", {}, { id: "one" }), turn("0", {}, { id: "two" })]],
+      ["colliding event identity", [sessionStart("s"), turn("0", {}, { id: "one" }), turn("1", {}, { id: "one" })]],
+      ["conflicting actor", [sessionStart("s"), turn("0"), turn("1", { agentId: "something" }, { agentId: "other" })]],
+      ["partial turn", [sessionStart("s"), turn("0"), { type: "assistant.turn_start", data: { turnId: "1" } }]],
+      ["collector warning", [sessionStart("s"), turn("0"), { type: "session.collection_warning", data: { code: "malformed_jsonl" } }]],
+    ])("returns unavailable rather than a guessed count on %s", (_label, records) => {
+      expect(fromSources(copilot(records))).toMatchObject({ value: null, message: /unavailable/ });
+    });
+
+    it("does not adopt Copilot actor semantics for unknown native producers", () => {
+      expect(fromSources({ ...source, events: [sessionStart("s"), { type: "session.init", data: { sourceEngine: "custom", sessionId: "s" } }, turn("0")] })).toMatchObject({ value: null, message: /not bound/ });
+    });
   });
 
   it("separates parallel sibling calls and a grandchild using real normalized Claude scope", () => {
