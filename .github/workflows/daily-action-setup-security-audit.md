@@ -25,7 +25,7 @@ tools:
 safe-outputs:
   create-issue:
     title-prefix: "[setup-security] "
-    labels: [security, cookie]
+    labels: [security, scooby-snack]
     close-older-issues: false
     max: 3
   noop:

@@ -152,6 +152,13 @@ func (c *Compiler) SetAllowActionRefs(allow bool) {
 	c.allowActionRefs = allow
 }
 
+// SetActionAdvisoryChecker enables the known-vulnerable-actions lint rule by
+// resolving compiled action references against GitHub Security Advisories.
+// A nil checker (default) keeps compilation offline and skips the rule.
+func (c *Compiler) SetActionAdvisoryChecker(checker *ActionAdvisoryChecker) {
+	c.actionAdvisories = checker
+}
+
 // SetGHESCompat enables GHES compatibility mode via the --ghes CLI flag.
 // It overrides the aw.json ghes field for the current compilation run.
 // Artifact actions use versions supported by GHES.

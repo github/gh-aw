@@ -33,7 +33,7 @@ safe-outputs:
     - concurrency
     - thread-safety
     - automated-analysis
-    - cookie
+    - scooby-snack
     max: 5
     title-prefix: "[concurrency] "
 description: Performs deep-dive concurrency analysis on each safe-outputs MCP server tool to ensure thread-safety and detect race conditions
