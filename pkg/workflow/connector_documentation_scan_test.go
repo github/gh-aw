@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 )
@@ -183,5 +184,32 @@ func TestConnectorDocumentationImportScannerRejectsUnsafeContent(t *testing.T) {
 				require.ErrorContains(t, err, "HTML comment contains suspicious content")
 			})
 		}
+	}
+}
+
+func TestScanImportedMarkdownFilesWarningFormatting(t *testing.T) {
+	for name, importPath := range map[string]string{
+		"unresolvable": "missing.md",
+		"unreadable":   "directory.md",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			workflows := filepath.Join(root, ".github", "workflows")
+			require.NoError(t, os.MkdirAll(workflows, 0700))
+			if name == "unreadable" {
+				require.NoError(t, os.Mkdir(filepath.Join(workflows, importPath), 0700))
+			}
+
+			var scanErr error
+			stderr := captureStderrOutput(t, func() {
+				scanErr = scanImportedMarkdownFiles([]string{importPath}, workflows, parser.NewImportCache(root))
+			})
+			require.NoError(t, scanErr)
+
+			line := strings.TrimSpace(stderr)
+			warningPrefix := strings.TrimSuffix(console.FormatWarningMessage("warning"), "warning")
+			require.True(t, strings.HasPrefix(line, warningPrefix), "warning should use the console warning prefix: %q", line)
+			require.NotContains(t, line, "WARNING")
+		})
 	}
 }

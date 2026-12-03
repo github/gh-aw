@@ -71,6 +71,8 @@ func TestWorkflowInfoListFormatting(t *testing.T) {
 		showWorkflowInfo(wf)
 		return nil
 	})
+	assert.Contains(t, stderr, console.FormatSectionHeader("\nWorkflow Inputs:"))
+	assert.NotContains(t, stderr, console.FormatInfoMessage("\nWorkflow Inputs:"))
 	item := "environment (required) - Target [default: dev]"
 	assert.Contains(t, strings.Split(stderr, "\n"), console.FormatListItem(item))
 }
