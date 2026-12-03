@@ -149,6 +149,29 @@ function readLogTail(label) {
   return label(log).slice(-16_000);
 }
 
+/** @param {unknown} items @param {(text: string) => string} label */
+function formatIncompleteReports(items, label) {
+  if (!Array.isArray(items)) return undefined;
+  const entries = [];
+  let length = 2;
+  for (const item of items) {
+    if (item?.type !== "report_incomplete") continue;
+    const reason = typeof item.reason === "string" && item.reason !== "infrastructure_error" ? label(item.reason) : undefined;
+    const details = typeof item.details === "string" ? label(item.details) : undefined;
+    const report = { type: item.type, reason, details };
+    let entry = JSON.stringify(report);
+    if (entry.length + 2 > 4000) {
+      // Even if each character needs six JSON escape characters, this excerpt fits.
+      entry = JSON.stringify({ ...report, reason: reason?.slice(0, 150), details: details?.slice(0, 450) });
+    }
+    const entryLength = entry.length + (entries.length ? 1 : 0);
+    if (length + entryLength > 4000) break;
+    entries.push(entry);
+    length += entryLength;
+  }
+  return entries.length ? `[${entries.join(",")}]` : undefined;
+}
+
 async function buildQuestion() {
   const outcome = JSON.parse(readAgentFile("agent/awf-routing-outcome.json") || "null");
   if (!baseModel(outcome?.wire_model)) {
@@ -177,12 +200,7 @@ async function buildQuestion() {
     runs.map(run => run.pair),
     outcome.wire_model
   );
-  const reports = Array.isArray(output?.items) ? output.items.filter(item => item?.type === "report_incomplete") : [];
-  const incompleteReports = reports.map(item => {
-    if (item.reason !== "infrastructure_error") return item;
-    const { reason, ...report } = item;
-    return report;
-  });
+  const incompleteReports = formatIncompleteReports(output?.items, labels.labeled);
   return {
     id: ENVIRONMENT_ID,
     text: ENVIRONMENT,
@@ -194,7 +212,7 @@ async function buildQuestion() {
       log_tail: readLogTail(labels.labeled),
       this_run_model: labels.current,
       recent_runs: runs.map(run => ({ ...run, pair: run.pair && labels.labeled(run.pair), note: run.note && labels.labeled(run.note), errors: run.errors?.map(labels.labeled) })),
-      ...(incompleteReports.length > 0 ? { incomplete_reports: labels.labeled(JSON.stringify(incompleteReports)).slice(0, 4000) } : {}),
+      ...(incompleteReports === undefined ? {} : { incomplete_reports: incompleteReports }),
     },
   };
 }

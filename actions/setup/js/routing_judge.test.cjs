@@ -256,7 +256,11 @@ it("uses the last 15 usable session events, labeling model names before truncati
 it("falls back to bounded stdio when the session is empty and bounds labeled reports", async () => {
   stage("agent-session.jsonl", "");
   stage("agent_output.json", {
-    items: [{ type: "report_incomplete", reason: "missing_data", details: "Alpha.Model-2 " + "x".repeat(4000) }],
+    items: [
+      { type: "report_incomplete", reason: "missing_data", details: 'Alpha.Model-2 "source"\n' + "\u0001".repeat(4000) },
+      { type: "report_incomplete", reason: "missing_data", details: "Second missing source." },
+      { type: "report_incomplete", reason: "missing_data", details: "x".repeat(1500) },
+    ],
     errors: [],
   });
   stage("agent-stdio.log", "Alpha.Model-2" + "x".repeat(15_995));
@@ -264,8 +268,11 @@ it("falls back to bounded stdio when the session is empty and bounds labeled rep
   await main();
 
   expect(input().log_tail).toBe(("Model B" + "x".repeat(15_995)).slice(-16_000));
-  expect(input().incomplete_reports).toHaveLength(4000);
-  expect(input().incomplete_reports).toContain('"reason":"missing_data","details":"Model B ');
+  expect(input().incomplete_reports.length).toBeLessThanOrEqual(4000);
+  expect(JSON.parse(input().incomplete_reports)).toEqual([
+    { type: "report_incomplete", reason: "missing_data", details: expect.stringMatching(/^Model B "source"\n\u0001+/) },
+    { type: "report_incomplete", reason: "missing_data", details: "Second missing source." },
+  ]);
 });
 
 it("does not ask when workflow evals already marked the job not evaluated", async () => {
