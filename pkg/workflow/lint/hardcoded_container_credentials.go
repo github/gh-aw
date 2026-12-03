@@ -81,20 +81,24 @@ func hardcodedContainerCredentials(raw any, path string) ([]Diagnostic, error) {
 	if !ok {
 		return nil, nil
 	}
+	if expression, ok := credentials.(string); ok && strings.Contains(expression, "${{") {
+		return nil, nil
+	}
 	credentialFields, ok := credentials.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("hardcoded-container-credentials requires a credential map at %s", path+".credentials")
 	}
+	var diagnostics []Diagnostic
 	for _, key := range []string{"username", "password"} {
 		value, exists := credentialFields[key]
 		if exists && isLiteralCredential(value) {
-			return []Diagnostic{{
+			diagnostics = append(diagnostics, Diagnostic{
 				Path:    path + ".credentials." + key,
 				Message: "Container credentials use literal values; reference secrets or environment variables instead",
-			}}, nil
+			})
 		}
 	}
-	return nil, nil
+	return diagnostics, nil
 }
 
 func isLiteralCredential(value any) bool {
@@ -106,7 +110,7 @@ func isLiteralCredential(value any) bool {
 	if trimmed == "" {
 		return false
 	}
-	if strings.Contains(trimmed, "${{") || strings.Contains(trimmed, "${") || strings.Contains(trimmed, "$") {
+	if strings.Contains(trimmed, "${{") {
 		return false
 	}
 	return true
