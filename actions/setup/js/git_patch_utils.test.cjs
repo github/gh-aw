@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { randomBytes } from "crypto";
 import { spawnSync } from "child_process";
 import { execLocalGitSync } from "./git_helpers.cjs";
 
@@ -359,17 +360,26 @@ describe("getPatchDiffSizeBytes", () => {
 
 describe("getStagedPatchDiffSizeBytes", () => {
   it("calls git diff --cached and returns net patch diff size", () => {
-    const diffOutput = ["diff --git a/data.json b/data.json", "index abc..def 100644", "--- a/data.json", "+++ b/data.json", "@@ -1 +1,2 @@", '-{"old":1}', '+{"new":1}', '+{"extra":2}'].join("\n");
+    const repoDir = createTestRepo();
+    try {
+      fs.writeFileSync(path.join(repoDir, "data.json"), '{"old":1}\n');
+      execGit(["add", "data.json"], { cwd: repoDir });
+      execGit(["commit", "-qm", "base"], { cwd: repoDir });
+      fs.writeFileSync(path.join(repoDir, "data.json"), '{"new":1}\n{"extra":2}\n');
+      execGit(["add", "data.json"], { cwd: repoDir });
+      const calls = [];
+      const execGitSyncFn = (args, opts) => {
+        calls.push(args);
+        return execGit(args, { cwd: opts.cwd }).stdout;
+      };
 
-    const execGitSyncFn = (/** @type {string[]} */ args, /** @type {any} */ _opts) => {
-      if (args[0] === "diff" && args[1] === "--cached" && !args.includes("--")) return diffOutput;
-      return "";
-    };
-
-    const result = getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: "/some/dir" });
-    const additions = Buffer.byteLength('+{"new":1}\n', "utf8") + Buffer.byteLength('+{"extra":2}\n', "utf8");
-    const deletions = Buffer.byteLength('-{"old":1}\n', "utf8");
-    expect(result).toBe(Math.max(0, additions - deletions));
+      const additions = Buffer.byteLength('+{"new":1}\n') + Buffer.byteLength('+{"extra":2}\n');
+      const deletions = Buffer.byteLength('-{"old":1}\n');
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBe(Math.max(0, additions - deletions));
+      expect(calls.some(args => args[0] === "diff" && args.includes("--cached"))).toBe(true);
+    } finally {
+      cleanupRepo(repoDir);
+    }
   });
 
   it("passes the cwd option to execGitSyncFn", () => {
@@ -381,7 +391,7 @@ describe("getStagedPatchDiffSizeBytes", () => {
 
     getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: "/memory/dir" });
     expect(calls).toHaveLength(1);
-    expect(calls[0].args).toEqual(["diff", "--cached", "--no-renames", "--binary"]);
+    expect(calls[0].args).toEqual(["diff", "--cached", "--no-renames", "--no-abbrev", "--raw", "-z"]);
     expect(calls[0].opts.cwd).toBe("/memory/dir");
   });
 
@@ -394,7 +404,7 @@ describe("getStagedPatchDiffSizeBytes", () => {
 
     getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: "/memory/dir", pathspecs: [":(literal)state.json"] });
 
-    expect(calls).toEqual([["diff", "--cached", "--no-renames", "--binary", "--", ":(literal)state.json"]]);
+    expect(calls).toEqual([["diff", "--cached", "--no-renames", "--no-abbrev", "--raw", "-z", "--", ":(literal)state.json"]]);
   });
 
   it("returns zero without running git when the pathspec list is empty", () => {
@@ -439,6 +449,95 @@ describe("getStagedPatchDiffSizeBytes", () => {
       expect(deltaMatch).not.toBeNull();
       expect(Number(deltaMatch?.[1])).toBeLessThan(1024);
       expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBe(payload.length);
+    } finally {
+      cleanupRepo(repoDir);
+    }
+  });
+
+  it("ignores forced text and binary diff attributes while preserving text accounting", () => {
+    const repoDir = createTestRepo();
+    try {
+      fs.writeFileSync(path.join(repoDir, ".gitattributes"), "*.bin diff\n*.txt -diff\n");
+      const binary = Buffer.alloc(20_000, 65);
+      binary[0] = 0;
+      binary[15_000] = 0;
+      fs.writeFileSync(path.join(repoDir, "data.bin"), binary);
+      fs.writeFileSync(path.join(repoDir, "data.txt"), "old\n");
+      execGit(["add", "."], { cwd: repoDir });
+      execGit(["commit", "-qm", "base"], { cwd: repoDir });
+      binary[15_001] = 66;
+      fs.writeFileSync(path.join(repoDir, "data.bin"), binary);
+      fs.writeFileSync(path.join(repoDir, "data.txt"), "new\nextra\n");
+      execGit(["add", "."], { cwd: repoDir });
+      const execGitSyncFn = execLocalGitSync;
+
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBe(binary.length + Buffer.byteLength("+extra\n"));
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir, pathspecs: [":(literal)data.txt"] })).toBe(Buffer.byteLength("+extra\n"));
+    } finally {
+      cleanupRepo(repoDir);
+    }
+  });
+
+  it("detects binary content beyond Git's initial probe and uses staged, not worktree, content", () => {
+    const repoDir = createTestRepo();
+    try {
+      const binary = Buffer.alloc(20_000, 65);
+      binary[15_000] = 0;
+      fs.writeFileSync(path.join(repoDir, "data.bin"), binary);
+      execGit(["add", "data.bin"], { cwd: repoDir });
+      fs.writeFileSync(path.join(repoDir, "data.bin"), "not staged\n");
+      const execGitSyncFn = (args, opts) => execGit(args, { cwd: opts.cwd }).stdout;
+
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBe(binary.length);
+    } finally {
+      cleanupRepo(repoDir);
+    }
+  });
+
+  it("does not buffer reverse patches or read deleted blobs", () => {
+    const repoDir = createTestRepo();
+    try {
+      const binary = randomBytes(2 * 1024 * 1024);
+      binary[0] = 0;
+      fs.writeFileSync(path.join(repoDir, "large.bin"), binary);
+      execGit(["add", "large.bin"], { cwd: repoDir });
+      execGit(["commit", "-qm", "base"], { cwd: repoDir });
+      execGit(["rm", "-q", "large.bin"], { cwd: repoDir });
+      fs.writeFileSync(path.join(repoDir, "added.txt"), "added\n");
+      execGit(["add", "added.txt"], { cwd: repoDir });
+      const calls = [];
+      const execGitSyncFn = (args, opts) => {
+        calls.push(args);
+        return execGit(args, { cwd: opts.cwd, maxBuffer: 128 * 1024 }).stdout;
+      };
+
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBe(Buffer.byteLength("+added\n"));
+      expect(calls.every(args => !args.includes("--binary"))).toBe(true);
+    } finally {
+      cleanupRepo(repoDir);
+    }
+  });
+
+  it("propagates Git failures and rejects missing staged objects", () => {
+    expect(() =>
+      getStagedPatchDiffSizeBytes({
+        execGitSyncFn: () => {
+          throw new Error("git failed");
+        },
+      })
+    ).toThrow("git failed");
+    const repoDir = createTestRepo();
+    try {
+      const missing = "a".repeat(40);
+      const raw = `:000000 100644 ${"0".repeat(40)} ${missing} A\0missing.bin\0`;
+      expect(() => getStagedPatchDiffSizeBytes({ execGitSyncFn: () => raw, cwd: repoDir })).toThrow("Unable to inspect staged Git blobs");
+      fs.writeFileSync(path.join(repoDir, "new.txt"), "new\n");
+      execGit(["add", "new.txt"], { cwd: repoDir });
+      const failTextDiff = (args, opts) => {
+        if (args.includes("--text")) throw new Error("text diff failed");
+        return execGit(args, { cwd: opts.cwd }).stdout;
+      };
+      expect(() => getStagedPatchDiffSizeBytes({ execGitSyncFn: failTextDiff, cwd: repoDir })).toThrow("text diff failed");
     } finally {
       cleanupRepo(repoDir);
     }

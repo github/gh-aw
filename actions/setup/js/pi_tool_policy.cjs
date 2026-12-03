@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { splitOnPipelineOperators, extractCommandName, skipRestrictedAssignmentWords, getRestrictedAssignmentNames, isExecutionSensitiveAssignmentName } = require("./bash_command_parser.cjs");
+const { splitOnPipelineOperators, extractCommandName, skipRestrictedAssignmentWords, getRestrictedAssignmentNames, isExecutionSensitiveAssignmentName, hasUnsafePrintfOption } = require("./bash_command_parser.cjs");
 const { parseMaxToolCalls } = require("./copilot_sdk_tool_budget.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -85,6 +85,7 @@ function isPiBashAllowed(command, allowed) {
   return (
     segments.length > 0 &&
     segments.every(segment => {
+      if (hasUnsafePrintfOption(segment)) return false;
       const executable = resolvePiExecutable(segment);
       if (!executable) return false;
       return allowed.some(pattern => {

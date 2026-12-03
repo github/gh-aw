@@ -318,6 +318,7 @@ This prevents unintended notifications and bot trigger abuse.
 #### 4.3.4 URL Filtering and Validation
 
 **IS-07**: Before URL validation, allowlist matching, protocol sanitization, or redaction, the implementation MUST decode ASCII-producing HTML5 named character references in URL-bearing content, including repeatedly encoded or double-encoded forms. The implementation MUST then validate and filter URLs:
+- URL destination checks MUST account for tabs, carriage returns, and newlines ignored by browsers. When the code-region preservation policy is enabled, literal code-region content MUST remain unchanged by this decoding.
 - Only HTTPS URLs SHOULD be allowed (HTTP URLs MAY be permitted for specific allowlisted domains)
 - URLs MUST match the network allowlist configuration
 - Non-compliant URLs MUST be replaced with `(redacted)`

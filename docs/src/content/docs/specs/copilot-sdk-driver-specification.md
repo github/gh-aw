@@ -320,6 +320,8 @@ For scoped `shell(<rule>)` entries:
 - Ordinary pipelines, quoted or escaped literals, comments, parameter expansions, and here-strings MUST remain matchable when restricted parsing accepts them.
 - Execution-sensitive leading assignments MUST be denied under ordinary command-name and prefix matching. This includes PATH-family variables, `BASH_*`, `ENV`, `IFS`, `LD_*`, `DYLD_*`, `GIT_*`, `NODE_OPTIONS`, Python/Perl/Ruby/Java loader variables, pager/editor variables, and related execution-sensitive variables.
 - An execution-sensitive leading assignment MAY be authorized only when the exact assignment is explicitly included in the shell rule, including when an explicitly matching `:*` prefix rule includes that assignment.
+- Exact multiword rules MUST match the complete request; wildcard assignment rules MUST include an executable and preserve quoted or escaped assignment bytes.
+- Scoped shell matching MUST reject `printf -v` and `printf` invocations whose first option cannot be determined safely.
 - Loop variables whose names are execution-sensitive variables MUST be treated as execution-sensitive assignments.
 - Explicit unrestricted shell grants MUST retain unrestricted behavior and MUST NOT apply these scoped-parser restrictions.
 

@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const zlib = require("zlib");
+const { spawnSync } = require("child_process");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
@@ -267,9 +268,8 @@ function getGitBinaryDeltaTargetSize(lines, deltaSize) {
 /**
  * Compute the net patch diff size for staged changes (git diff --cached).
  *
- * Returns the net bytes added by the staged diff: additions minus deletions,
- * clamped to zero.  This is the "diff size" used to enforce max-patch-size on
- * repo-memory pushes.
+ * Text files use per-file net diff accounting. Files containing NUL bytes on
+ * either side count their full staged blob size, independently of attributes.
  *
  * @param {Object} options
  * @param {(args: string[], opts?: Record<string, any>) => string} options.execGitSyncFn
@@ -281,12 +281,116 @@ function getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd, pathspecs }) {
   if (Array.isArray(pathspecs) && pathspecs.length === 0) {
     return 0;
   }
-  const args = ["diff", "--cached", "--no-renames", "--binary"];
+  const args = ["diff", "--cached", "--no-renames", "--no-abbrev", "--raw", "-z"];
   if (Array.isArray(pathspecs)) {
     args.push("--", ...pathspecs);
   }
-  const patchContent = execGitSyncFn(args, { stdio: "pipe", cwd });
-  return getPatchDiffSizeBytes(patchContent);
+  const raw = execGitSyncFn(args, { stdio: "pipe", cwd });
+  if (!raw) return 0;
+  const fields = raw.split("\0");
+  if (fields.pop() !== "" || fields.length % 2 !== 0) throw new Error("Invalid staged diff metadata");
+  const changes = [];
+  const ids = new Set();
+  for (let i = 0; i < fields.length; i += 2) {
+    const match = fields[i].match(/^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])$/);
+    if (!match || !fields[i + 1] || fields[i + 1].includes("\ufffd") || !["A", "M", "D", "T"].includes(match[5])) {
+      throw new Error("Invalid staged diff metadata");
+    }
+    // A deletion contributes zero regardless of its previous content.
+    if (match[5] === "D") continue;
+    const oldBlob = match[1] !== "000000" && match[1] !== "160000" ? match[3] : null;
+    const newBlob = match[2] !== "000000" && match[2] !== "160000" ? match[4] : null;
+    if (oldBlob) ids.add(oldBlob);
+    if (newBlob) ids.add(newBlob);
+    changes.push({ path: fields[i + 1], oldBlob, newBlob });
+  }
+  const blobs = inspectStagedBlobs([...ids], cwd);
+  let total = 0;
+  const textPaths = [];
+  for (const change of changes) {
+    const oldBlob = change.oldBlob && blobs[change.oldBlob];
+    const newBlob = change.newBlob && blobs[change.newBlob];
+    if (oldBlob?.binary || newBlob?.binary) {
+      total += newBlob?.size || 0;
+    } else {
+      textPaths.push(`:(literal)${change.path}`);
+    }
+  }
+  // Keep argument lists bounded on repositories with many staged files.
+  for (let i = 0; i < textPaths.length; i += 100) {
+    const patch = execGitSyncFn(["diff", "--cached", "--no-renames", "--text", "--no-ext-diff", "--no-textconv", "--", ...textPaths.slice(i, i + 100)], { stdio: "pipe", cwd });
+    total += getPatchDiffSizeBytes(patch);
+  }
+  return total;
+}
+
+// Run a streaming cat-file reader in a child because this API is synchronous.
+// The reader never buffers blob contents and never consults diff attributes.
+const STAGED_BLOB_READER = `
+const { spawn } = require("child_process");
+const fs = require("fs");
+const ids = JSON.parse(fs.readFileSync(0, "utf8"));
+const git = spawn("git", ["cat-file", "--batch"], {
+  stdio: ["pipe", "pipe", "ignore"],
+  env: { ...process.env, GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" }
+});
+let index = 0, remaining = -1, header = "", binary = false, size = 0;
+const result = {};
+let failed = false;
+git.on("error", () => { failed = true; });
+git.stdin.on("error", () => { failed = true; });
+git.stdout.on("data", chunk => {
+  let pos = 0;
+  while (pos < chunk.length && !failed) {
+    if (remaining === -1) {
+      const end = chunk.indexOf(10, pos);
+      if (end < 0) {
+        header += chunk.toString("ascii", pos);
+        if (header.length > 200) failed = true;
+        break;
+      }
+      header += chunk.toString("ascii", pos, end);
+      const match = header.match(/^([0-9a-f]+) blob ([0-9]+)$/);
+      if (!match || match[1] !== ids[index] || !Number.isSafeInteger(Number(match[2]))) { failed = true; break; }
+      size = remaining = Number(match[2]);
+      binary = false;
+      header = "";
+      pos = end + 1;
+    } else if (remaining > 0) {
+      const end = Math.min(chunk.length, pos + remaining);
+      if (chunk.subarray(pos, end).includes(0)) binary = true;
+      remaining -= end - pos;
+      pos = end;
+    } else {
+      if (chunk[pos++] !== 10) { failed = true; break; }
+      result[ids[index++]] = { size, binary };
+      remaining = -1;
+    }
+  }
+});
+git.on("close", code => {
+  if (failed || code !== 0 || index !== ids.length || remaining !== -1 || header) process.exitCode = 1;
+  else process.stdout.write(JSON.stringify(result));
+});
+git.stdin.end(ids.join("\\n") + "\\n");
+`;
+
+/**
+ * @param {string[]} ids
+ * @param {string | undefined} cwd
+ * @returns {Record<string, {size: number, binary: boolean}>}
+ */
+function inspectStagedBlobs(ids, cwd) {
+  if (!ids.length) return {};
+  const result = spawnSync(process.execPath, ["-e", STAGED_BLOB_READER], {
+    cwd,
+    input: JSON.stringify(ids),
+    encoding: "utf8",
+    maxBuffer: 100 * 1024 * 1024,
+    timeout: 60_000,
+  });
+  if (result.error || result.status !== 0) throw new Error("Unable to inspect staged Git blobs");
+  return JSON.parse(result.stdout);
 }
 
 /**

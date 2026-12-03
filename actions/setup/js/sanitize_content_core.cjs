@@ -2289,9 +2289,10 @@ const HOMOGLYPH_REGEX = new RegExp("[" + Object.keys(HOMOGLYPH_MAP).join("") + "
  * to ensure consistent text processing and prevent visual spoofing.
  *
  * @param {string} text - Input text to harden
+ * @param {{decodeEntities?: boolean}} [options]
  * @returns {string} Hardened text with Unicode security applied
  */
-function hardenUnicodeText(text) {
+function hardenUnicodeText(text, { decodeEntities = true } = {}) {
   if (!text || typeof text !== "string") {
     return "";
   }
@@ -2305,7 +2306,7 @@ function hardenUnicodeText(text) {
   // Step 2: Decode HTML entities to prevent @mention bypass
   // This MUST happen early, before any other processing, to ensure entities
   // are converted to their actual characters for proper sanitization
-  result = decodeHtmlEntities(result);
+  if (decodeEntities) result = decodeHtmlEntities(result);
 
   // Step 3: Strip invisible zero-width characters that can hide content
   // These include: zero-width space, zero-width non-joiner, zero-width joiner,
@@ -2366,17 +2367,23 @@ function preserveImageAttributeQuotes(text) {
     let position = index + opening[0].length;
     let quote = "";
     let start = position;
-    for (; position < text.length && text[position] !== "\n" && text[position] !== "\r"; position++) {
+    let quoteHasNewline = false;
+    for (; position < text.length; position++) {
       const character = text[position];
       if (quote) {
+        if (character === "\n" || character === "\r") quoteHasNewline = true;
+        if (quoteHasNewline && character === "<" && /^<img\b/i.test(text.slice(position, position + 5))) break;
         if (character !== quote) continue;
-        const value = canonicalizePublicationText(text.slice(start, position)).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+        let value = canonicalizePublicationText(text.slice(start, position));
+        if (/(?:^|\s)src\s*=\s*$/i.test(text.slice(index + opening[0].length, start - 1))) value = stripUrlIgnorableWhitespace(value);
+        value = value.replace(/"/g, "&quot;").replace(/'/g, "&apos;");
         fragments.push(text.slice(written, start), value);
         written = position;
         quote = "";
       } else if (character === '"' || character === "'") {
         quote = character;
         start = position + 1;
+        quoteHasNewline = false;
       } else if (character === "=") {
         let valueStart = position + 1;
         while (/[ \t]/.test(text[valueStart] || "")) valueStart++;
@@ -2385,7 +2392,9 @@ function preserveImageAttributeQuotes(text) {
         while (end < text.length && !/[\s<>]/.test(text[end])) end++;
         const raw = text.slice(valueStart, end);
         if (raw && !/["'`=]/.test(raw)) {
-          const value = canonicalizePublicationText(raw).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+          let value = canonicalizePublicationText(raw);
+          if (/(?:^|\s)src\s*$/i.test(text.slice(index + opening[0].length, position))) value = stripUrlIgnorableWhitespace(value);
+          value = value.replace(/"/g, "&quot;").replace(/'/g, "&apos;");
           if (value !== raw) {
             fragments.push(text.slice(written, valueStart), `"${value}"`);
             written = end;
@@ -2401,6 +2410,65 @@ function preserveImageAttributeQuotes(text) {
 }
 
 /**
+ * Decode reference destinations before encoded whitespace becomes a boundary.
+ * @param {string} text
+ * @returns {string}
+ */
+function normalizeReferenceDestinations(text) {
+  return text.replace(/(^ {0,3}\[[^\]\r\n]+\]:[ \t]*)([^<\s]+)(?=[ \t\r\n]|$)/gm, (match, prefix, destination) => {
+    if (!destination.includes("&")) return match;
+    const decoded = canonicalizePublicationText(destination);
+    const normalized = stripUrlIgnorableWhitespace(decoded);
+    return isExplicitUrlDestination(normalized) ? prefix + normalized : match;
+  });
+}
+
+/**
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isExplicitUrlDestination(text) {
+  return /^(?:[a-z][a-z0-9+.-]*:|[/\\]{2})/i.test(text);
+}
+
+/**
+ * Normalize ignorable URL characters only inside explicit Markdown destinations.
+ * Precompute destination ends so malformed repeated openers stay linear.
+ * @param {string} text
+ * @returns {string}
+ */
+function normalizeMarkdownUrlDestinations(text) {
+  const bareEnds = new Uint32Array(text.length + 1);
+  const angleEnds = new Uint32Array(text.length + 1);
+  bareEnds[text.length] = angleEnds[text.length] = text.length;
+  for (let i = text.length - 1; i >= 0; i--) {
+    bareEnds[i] = /[ <>)]/.test(text[i]) ? i : bareEnds[i + 1];
+    angleEnds[i] = /[<>]/.test(text[i]) ? i : angleEnds[i + 1];
+  }
+
+  const openings = /\]\([ \t]*|^ {0,3}\[[^\]\r\n]+\]:[ \t]*/gm;
+  // The prefix cannot cross another opener, so failed candidates are linear too.
+  const urlPrefix = /(?:[a-z](?:[a-z0-9+.-]|[\t\r\n])*:|[/\\][\t\r\n]*[/\\])/iy;
+  const fragments = [];
+  let written = 0;
+  for (let opening; (opening = openings.exec(text));) {
+    let start = openings.lastIndex;
+    const angle = text[start] === "<";
+    if (angle) start++;
+    else if (!opening[0].startsWith("](")) continue;
+    urlPrefix.lastIndex = start;
+    if (!urlPrefix.test(text)) continue;
+    const end = angle ? angleEnds[start] : bareEnds[start];
+    if (text[end] !== (angle ? ">" : ")")) continue;
+    fragments.push(text.slice(written, start), stripUrlIgnorableWhitespace(text.slice(start, end)));
+    written = end;
+    openings.lastIndex = end + 1;
+  }
+  fragments.push(text.slice(written));
+  return fragments.join("");
+}
+
+/**
  * Stabilize encodings before applying policies that downstream renderers must not bypass.
  * @param {string} text
  * @param {{preserveImageAttributes?: boolean}} [options]
@@ -2408,9 +2476,15 @@ function preserveImageAttributeQuotes(text) {
  */
 function canonicalizePublicationText(text, { preserveImageAttributes = false } = {}) {
   for (let pass = 0; pass < 16; pass++) {
-    const normalized = hardenUnicodeText(preserveImageAttributes ? preserveImageAttributeQuotes(text) : text)
-      .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
-      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+    const preserveCodeEntities = preserveImageAttributes && process.env[SAFE_OUTPUTS_URLS_ENV] === SAFE_OUTPUTS_URLS_ALLOWED_OR_CODE_REGION;
+    const hardened = preserveCodeEntities
+      ? applyToNonCodeRegions(
+          text,
+          segment => hardenUnicodeText(normalizeReferenceDestinations(preserveImageAttributeQuotes(segment))),
+          segment => hardenUnicodeText(segment, { decodeEntities: false })
+        )
+      : hardenUnicodeText(preserveImageAttributes ? normalizeReferenceDestinations(preserveImageAttributeQuotes(text)) : text);
+    const normalized = hardened.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
     if (normalized === text) return normalized;
     text = normalized;
   }
@@ -2509,18 +2583,23 @@ function sanitizeContentCore(content, maxLength, maxBotMentions, maxLines) {
  * @returns {string}
  */
 function applyURLSanitizationPolicy(content, allowedDomains) {
+  // URL parsers discard these characters even within the scheme and slashes.
+  // Limit normalization to explicit Markdown destinations; prose is unchanged.
+  const normalizeDestinations = s =>
+    normalizeMarkdownUrlDestinations(s).replace(/(^ {0,3}\[[^\]\r\n]+\]:[ \t]*)([a-z](?:[a-z0-9+.-]|[\t\r\n])*:[\t\r\n]*\/[\t\r\n]*\/)/gim, (_match, prefix, scheme) => prefix + stripUrlIgnorableWhitespace(scheme));
   const urlPolicy = process.env[SAFE_OUTPUTS_URLS_ENV] || SAFE_OUTPUTS_URLS_ALLOWED_ONLY;
   if (urlPolicy === SAFE_OUTPUTS_URLS_ALLOWED_OR_CODE_REGION) {
     // Preserve fenced/inline code regions (including ```suggestion blocks) verbatim.
     // This avoids corrupting patch payloads while still sanitizing prose.
-    let sanitized = neutralizeCodeDelimitedAngleEmails(content);
+    let sanitized = applyToNonCodeRegions(content, normalizeDestinations);
+    sanitized = neutralizeCodeDelimitedAngleEmails(sanitized);
     sanitized = applyToNonCodeRegions(sanitized, sanitizeUrlProtocols);
     sanitized = applyToNonCodeRegions(sanitized, s => sanitizeUrlDomains(s, allowedDomains));
     return sanitized;
   }
   // Default policy ("allowed-only"): sanitize URLs in all content regions,
   // including fenced and inline code spans.
-  let sanitized = sanitizeUrlProtocols(content);
+  let sanitized = sanitizeUrlProtocols(normalizeDestinations(content));
   sanitized = sanitizeUrlDomains(sanitized, allowedDomains);
   return sanitized;
 }
