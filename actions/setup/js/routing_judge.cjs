@@ -83,9 +83,9 @@ function modelLabels(pairs, wireModel) {
   const labels = new Map(models.map((model, index) => [model, `Model ${String.fromCharCode(65 + index)}`]));
   const pattern = models
     .sort((a, b) => b.length - a.length)
-    .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .map(name => `(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]|\\.[\\w])`)
     .join("|");
-  const matchingNames = pattern ? new RegExp(`(?<![\\w.-])(?:${pattern})(?![\\w-]|\\.[\\w])`, "gi") : null;
+  const matchingNames = pattern ? new RegExp(pattern, "gi") : null;
   return {
     current: labels.get(current) ?? null,
     /** @param {string} text */
