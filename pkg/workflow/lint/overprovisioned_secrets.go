@@ -12,13 +12,13 @@ import (
 	"github.com/rhysd/actionlint"
 )
 
-// OverprovisionedSecretsRule reports authored constructs that expose the whole
-// secrets context instead of the named secrets a job or step actually needs.
+// OverprovisionedSecretsRule reports constructs that expose the whole secrets
+// context or select secrets whose names are not explicit.
 func OverprovisionedSecretsRule() Rule {
 	return Rule{
 		ID:           "overprovisioned-secrets",
 		ThreatRuleID: "CTR-017",
-		Description:  "Detect secrets: inherit and expressions that materialize the whole secrets context",
+		Description:  "Detect secrets: inherit, whole-context exposure, and dynamic secret names",
 		Severity:     Error,
 		Targets:      ActionsAST | AWAST,
 		Check:        checkOverprovisionedSecrets,
@@ -27,6 +27,7 @@ func OverprovisionedSecretsRule() Rule {
 
 const (
 	secretsContextMessage = "Expression exposes the entire secrets context; reference only the named secrets this value needs (for example secrets.NAME)"
+	dynamicSecretMessage  = "Dynamic secret names are not allowed; reference each secret explicitly with secrets.NAME or secrets['NAME']"
 	remoteInheritMessage  = "Reusable workflow outside this repository receives every caller secret via secrets: inherit; pass only the named secrets it declares"
 	localInheritMessage   = "Reusable workflow receives every caller secret via secrets: inherit; pass only the named secrets it declares"
 )
@@ -36,8 +37,8 @@ func checkOverprovisionedSecrets(ctx context.Context, input Input) ([]Diagnostic
 		return nil, err
 	}
 	diagnostics, err := overprovisionedSecretsDiagnostics(ctx, input)
-	// Mirror validateSecretsSerializationExpressions: errors require strict AW
-	// policy; strict: false and Actions-only input without policy report warnings.
+	// Whole-context exposure and inheritance follow strict AW policy. Dynamic
+	// lookups are always errors because the secret names must be statically known.
 	strict := input.Document != nil
 	if strict {
 		if value, ok := input.Document.Frontmatter["strict"].(bool); ok {
@@ -46,7 +47,9 @@ func checkOverprovisionedSecrets(ctx context.Context, input Input) ([]Diagnostic
 	}
 	if !strict {
 		for i := range diagnostics {
-			diagnostics[i].Severity = Warning
+			if diagnostics[i].Severity == "" {
+				diagnostics[i].Severity = Warning
+			}
 		}
 	}
 	return diagnostics, err
@@ -55,17 +58,27 @@ func checkOverprovisionedSecrets(ctx context.Context, input Input) ([]Diagnostic
 func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diagnostic, error) {
 	var diagnostics []Diagnostic
 	visit := func(path, text string) error {
-		reported := false
+		var reportedContext, reportedDynamic bool
 		return taint.VisitInterpolations(ctx, text, path, func(_, _, line int, node actionlint.ExprNode) error {
-			if reported || !materializesSecretsContext(node) {
+			if reportedContext && reportedDynamic {
 				return ctx.Err()
 			}
-			reported = true
-			diagnostic := Diagnostic{Path: path, Message: secretsContextMessage}
+			diagnostic := Diagnostic{Path: path}
 			if strings.HasSuffix(path, ".run") || strings.HasSuffix(path, ".with.script") {
 				diagnostic.Line = line
 			}
-			diagnostics = append(diagnostics, diagnostic)
+			wholeContext, dynamicIndex := inspectSecretAccesses(node)
+			if wholeContext && !reportedContext {
+				diagnostic.Message = secretsContextMessage
+				diagnostics = append(diagnostics, diagnostic)
+				reportedContext = true
+			}
+			if dynamicIndex && !reportedDynamic {
+				diagnostic.Message = dynamicSecretMessage
+				diagnostic.Severity = Error
+				diagnostics = append(diagnostics, diagnostic)
+				reportedDynamic = true
+			}
 			return ctx.Err()
 		})
 	}
@@ -103,7 +116,7 @@ func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diag
 		}
 		// Only runner-interpolated execution fields; prompts and grader code
 		// are covered by other rules.
-		for _, key := range []string{"env", "with", "secrets", "outputs", "container", "services"} {
+		for _, key := range []string{"env", "with", "secrets", "outputs", "container", "services", "checkout"} {
 			failures = append(failures, walkExpressionScalars(ctx, block.Fields[key], block.FieldPath(key), visit))
 		}
 		for _, step := range block.Steps {
@@ -179,13 +192,11 @@ func inheritDiagnostic(path, uses string) Diagnostic {
 	return Diagnostic{Path: path, Message: remoteInheritMessage}
 }
 
-// materializesSecretsContext reports whether node evaluates the secrets
-// context as a whole rather than selecting one property. Dynamic indexes select
-// one secret too, but their expressions are still visited for whole-context use.
-func materializesSecretsContext(node actionlint.ExprNode) bool {
-	found := false
+// inspectSecretAccesses distinguishes whole-context use from computed indexes,
+// including when a selector itself references the secrets context.
+func inspectSecretAccesses(node actionlint.ExprNode) (wholeContext, dynamicIndex bool) {
 	actionlint.VisitExprNode(node, func(child, parent actionlint.ExprNode, entering bool) {
-		if found || !entering {
+		if !entering || (wholeContext && dynamicIndex) {
 			return
 		}
 		variable, ok := child.(*actionlint.VariableNode)
@@ -199,10 +210,13 @@ func materializesSecretsContext(node actionlint.ExprNode) bool {
 			}
 		case *actionlint.IndexAccessNode:
 			if parent.Operand == child {
+				if _, literal := parent.Index.(*actionlint.StringNode); !literal {
+					dynamicIndex = true
+				}
 				return
 			}
 		}
-		found = true
+		wholeContext = true
 	})
-	return found
+	return wholeContext, dynamicIndex
 }

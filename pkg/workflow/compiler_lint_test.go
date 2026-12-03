@@ -125,7 +125,7 @@ jobs:
 	require.NoError(t, compiler.lintCompiledWorkflow(data, safe, "haiku.md"))
 }
 
-func TestCompilerLintDynamicRepositorySecretSelection(t *testing.T) {
+func TestCompilerLintRejectsDynamicRepositorySecretSelection(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dynamic-secret.md")
@@ -154,12 +154,10 @@ Review the repository.
 	compiler.gitRoot = dir
 	compiler.SetReadOnly(true)
 	compiler.SetSkipValidation(true)
-	require.NoError(t, compiler.CompileWorkflow(path))
-	lock, err := os.ReadFile(filepath.Join(dir, "dynamic-secret.lock.yml"))
-	require.NoError(t, err)
-	require.Contains(t, string(lock), "secrets[fromJSON(vars.READ_PAT_REPOSITORIES || '{}')[inputs.target_repo]]")
-	require.Contains(t, string(lock), "secrets[fromJSON(vars.READ_PAT_REPOSITORIES || '{}')[github.repository]]")
-	require.Contains(t, string(lock), "secrets[fromJSON(vars.READ_PAT_REPOSITORIES || '{}')[inputs.target_repo || github.repository]]")
+	err := compiler.CompileWorkflow(path)
+	require.ErrorContains(t, err, "[overprovisioned-secrets] Dynamic secret names are not allowed")
+	_, err = os.Stat(filepath.Join(dir, "dynamic-secret.lock.yml"))
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func TestCompilerLintDangerousTriggers(t *testing.T) {
