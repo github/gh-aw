@@ -919,7 +919,41 @@ describe("upload_artifact.cjs", () => {
       }
     });
 
-    it("does not copy through a source file swapped for a symlink after validation", () => {
+    it.runIf(process.platform === "linux")("does not copy through a source ancestor swapped for a symlink after validation", () => {
+      const sourceDir = path.join(TEST_ROOT, "ancestor-swap-source");
+      const movedDir = path.join(TEST_ROOT, "ancestor-swap-moved");
+      const outsideDir = path.join(TEST_ROOT, "ancestor-swap-outside");
+      const destDir = path.join(TEST_ROOT, "ancestor-swap-destination");
+      const sourcePath = path.join(sourceDir, "nested", "report.txt");
+      fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+      fs.mkdirSync(path.join(outsideDir, "nested"), { recursive: true });
+      fs.mkdirSync(destDir, { recursive: true });
+      fs.writeFileSync(sourcePath, "approved");
+      fs.writeFileSync(path.join(outsideDir, "nested", "report.txt"), "forbidden");
+      fs.renameSync(sourceDir, movedDir);
+      fs.symlinkSync(outsideDir, sourceDir);
+
+      expect(() => copyFileExclusive(sourcePath, path.join(destDir, "report.txt"))).toThrow();
+      expect(fs.existsSync(path.join(destDir, "report.txt"))).toBe(false);
+    });
+
+    it("fails closed when descriptor-relative source copies are unavailable", () => {
+      const sourceDir = path.join(TEST_ROOT, "non-linux-source");
+      const destDir = path.join(TEST_ROOT, "non-linux-destination");
+      fs.mkdirSync(sourceDir, { recursive: true });
+      fs.mkdirSync(destDir, { recursive: true });
+      fs.writeFileSync(path.join(sourceDir, "report.txt"), "approved");
+      const platform = Object.getOwnPropertyDescriptor(process, "platform");
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      try {
+        expect(() => copyFileExclusive(path.join(sourceDir, "report.txt"), path.join(destDir, "report.txt"))).toThrow(/requires Linux/);
+      } finally {
+        Object.defineProperty(process, "platform", platform);
+      }
+      expect(fs.existsSync(path.join(destDir, "report.txt"))).toBe(false);
+    });
+
+    it.runIf(process.platform === "linux")("does not copy through a source file swapped for a symlink after validation", () => {
       const sourceDir = path.join(TEST_ROOT, "swap-source");
       const destDir = path.join(TEST_ROOT, "swap-destination");
       const secretPath = path.join(TEST_ROOT, "swap-secret.txt");

@@ -250,15 +250,11 @@ function copySourceFileNoFollowAt(directory, name, tempPath) {
   }
 }
 
-// Copy without following symlinks: the source is opened with O_NOFOLLOW and pinned via
-// fstat so a symlink swapped in after the caller's lstat/realpath validation is rejected.
+// Copy without following symlinks: every ancestor is pinned through withGuardedDirectory
+// (which fails closed outside Linux) and the leaf is opened with O_NOFOLLOW and checked via
+// fstat, so a symlink swapped in after the caller's lstat/realpath validation is rejected.
 function copySourceFileNoFollow(sourcePath, tempPath) {
-  const name = path.basename(sourcePath);
-  if (process.platform === "linux") {
-    withGuardedDirectory(path.dirname(sourcePath), false, directory => copySourceFileNoFollowAt(directory, name, tempPath));
-    return;
-  }
-  copySourceFileNoFollowAt(path.dirname(sourcePath), name, tempPath);
+  withGuardedDirectory(path.dirname(sourcePath), false, directory => copySourceFileNoFollowAt(directory, path.basename(sourcePath), tempPath));
 }
 
 function copyFileExclusive(sourcePath, destPath) {
