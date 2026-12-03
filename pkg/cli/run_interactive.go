@@ -228,7 +228,7 @@ func showWorkflowInfo(wf *WorkflowOption) {
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Workflow: "+wf.Name))
 
 	if len(wf.Inputs) > 0 {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("\nWorkflow Inputs:"))
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("\nWorkflow Inputs:"))
 		for name, input := range wf.Inputs {
 			required := ""
 			if input.Required {
