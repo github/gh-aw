@@ -91,9 +91,9 @@ module.exports = {
     engine: "pi",
     model: "claude-opus-4-6",
     endpoint: "/chat/completions",
-    selectedEndpoint: "/v1/messages",
     supportedEndpoints: ["/v1/messages", "/responses", "/chat/completions"],
-    api: "openai-completions",
+    api: "anthropic-messages",
+    upstreamEndpoint: "/v1/messages",
   }),
   unsupportedCopilotEndpoint: makeFixture({
     engine: "copilot",

@@ -62,6 +62,52 @@ describe("Unified conclusion session", () => {
     expect(result.maskedValues).toEqual(["private-value"]);
   });
 
+  it.each([
+    ["explicit engine", { engine: "copilot" }],
+    ["canonical Copilot", { canonicalCopilot: true }],
+  ])("finalizes populated sources with %s routing", (_label, routing) => {
+    const persistedWarning = { type: "session.collection_warning", data: { path: "agent-session.jsonl", code: "malformed_jsonl", line: 4 } };
+    const sources = [
+      {
+        component: "agent",
+        phase: "agent",
+        path: "agent-session.jsonl",
+        events: [
+          persistedWarning,
+          {
+            type: "session.shutdown",
+            provenance: { component: "agent", phase: "agent", path: "sandbox/agent/logs/copilot-session-state/native/events.jsonl", index: 1 },
+            data: { totalNanoAiu: 0, accountingSnapshot: { aiCreditsStatus: "complete", totalNanoAiu: 0 } },
+          },
+        ],
+      },
+    ];
+    const warnings = [
+      { type: "session.collection_warning", data: { path: "agent-session.jsonl", code: "malformed_jsonl", line: 4 } },
+      { type: "session.collection_warning", data: { path: "mcp-logs/events.jsonl", code: "malformed_json", line: 2 } },
+    ];
+    const result = finalizeUnifiedSession({
+      sources,
+      warnings,
+      routingEstimates: [],
+      routingObservations: [],
+      masks: new Set(),
+      ...routing,
+    });
+
+    expect(result.events[0]).toMatchObject({ type: "session.format" });
+    const summary = result.events.find(event => event.type === "session.collection");
+    expect(summary.data).toMatchObject({
+      sources: [{ component: "agent", phase: "agent", path: "agent-session.jsonl", events: 2 }],
+      warnings: 2,
+      absentComponents: ["mcp", "firewall", "safe_output", "experiment", "grader", "eval", "workflow"],
+    });
+    expect(result.events.filter(event => event.type === "session.collection_warning" && event.provenance.component === "collector")).toHaveLength(2);
+    expect(result.events.find(event => event.type === "session.shutdown").data).toEqual({ aiCreditsStatus: "complete", totalNanoAiu: 0 });
+    expect(sources).toHaveLength(1);
+    expect(sources[0].events).toHaveLength(2);
+  });
+
   it("collects only matching runner-reported container telemetry with unverified integrity", () => {
     const evidence = {
       component: "mcp-gateway",

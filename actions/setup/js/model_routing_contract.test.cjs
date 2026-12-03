@@ -112,7 +112,7 @@ describe("cross-module model routing contract", () => {
     ["Claude endpoint override", fixtures.claudeEndpointOverride, "claude-opus-4-6", "/v1/messages"],
     ["Codex endpoint override", fixtures.codexEndpointOverride, "gpt-5.6-luna", "/responses"],
     ["Pi Claude pick", fixtures.piClaudePick, "claude-opus-4-6", "/v1/messages"],
-    ["Pi endpoint override", fixtures.piEndpointOverride, "claude-opus-4-6", "/chat/completions"],
+    ["Pi endpoint override", fixtures.piEndpointOverride, "claude-opus-4-6", "/v1/messages"],
   ];
 
   it("resolves Pi's routing selection directly in-process", () => {
