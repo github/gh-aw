@@ -21,22 +21,6 @@ source "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh"
 CACHE_DIR="${GH_AW_CACHE_DIR:-/tmp/gh-aw/cache-memory}"
 RUN_ID="${GITHUB_RUN_ID:-unknown}"
 
-path_has_symlink_component() {
-  local path="$1"
-  case "$path" in
-    /*) ;;
-    *) path="$PWD/$path" ;;
-  esac
-  while [ "$path" != "/" ] && [[ "$path" == */ ]]; do
-    path="${path%/}"
-  done
-  while [ "$path" != "/" ]; do
-    if [ -L "$path" ]; then return 0; fi
-    path="$(dirname "$path")"
-  done
-  return 1
-}
-
 if path_has_symlink_component "$CACHE_DIR"; then
   echo "Refusing to commit through a symlinked cache-memory path: $CACHE_DIR" >&2
   exit 1

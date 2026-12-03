@@ -168,6 +168,41 @@ assert "commondir redirect removed" test ! -e "${D}/.git/commondir"
 assert "agent changes committed with sanitized config" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
 echo ""
 
+echo "Test 2e: Duplicate allowlisted config values do not abort the commit"
+D="${WORKSPACE}/test2e"
+mkdir -p "${D}"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+git -C "${D}" config --add user.email "other@example.com"
+git -C "${D}" config --add user.name "Other"
+printf 'content\n' > "${D}/agent-data"
+assert "script succeeds with duplicate user values" run_script "${D}"
+assert "user.email has a single value" test "$(git -C "${D}" config --local --get-all user.email)" = "gh-aw@github.com"
+assert "user.name has a single value" test "$(git -C "${D}" config --local --get-all user.name)" = "gh-aw"
+assert "agent changes committed with duplicate user values" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+echo ""
+
+echo "Test 2f: Malformed restored config is rebuilt instead of aborting"
+D="${WORKSPACE}/test2f"
+mkdir -p "${D}"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+printf '[core\n\tbroken = \n' >> "${D}/.git/config"
+printf 'content\n' > "${D}/agent-data"
+assert "script succeeds with malformed config" run_script "${D}"
+assert "config is parseable after sanitization" git -C "${D}" config --local --list
+assert "agent changes committed with malformed config" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+assert "history preserved with malformed config" test "$(git -C "${D}" rev-list --count HEAD)" = "2"
+echo ""
+
 echo "Test 3: Symlinked git metadata is rejected without losing history"
 D="${WORKSPACE}/test3"
 REAL_GIT="${WORKSPACE}/test3-git"

@@ -29,12 +29,40 @@ done
 if [ "$1" = "ls-remote" ] || [ "$1" = "clone" ]; then
   if [ -n "${MOCK_REMOTE_LOG:-}" ]; then
     auth=none
-    case "${GIT_CONFIG_VALUE_0-}" in
-      "Authorization: Basic "*) auth=basic ;;
-    esac
-    printf '%s allow_protocol=%s config_count=%s key0=%s auth=%s key1=%s params=%s exec_path=%s args=%s\n' \
-      "$1" "${GIT_ALLOW_PROTOCOL-unset}" "${GIT_CONFIG_COUNT-unset}" "${GIT_CONFIG_KEY_0-unset}" "$auth" \
-      "${GIT_CONFIG_KEY_1-unset}" "${GIT_CONFIG_PARAMETERS-unset}" "${GIT_EXEC_PATH-unset}" "${remote_args[*]}" >> "$MOCK_REMOTE_LOG"
+    config=""
+    i=0
+    while [ "$i" -lt "${GIT_CONFIG_COUNT:-0}" ]; do
+      key="$(printenv "GIT_CONFIG_KEY_$i")"
+      value="$(printenv "GIT_CONFIG_VALUE_$i")"
+      case "$value" in
+        "Authorization: Basic "*)
+          auth=basic
+          value="<auth>"
+          ;;
+      esac
+      config+="$key=$value;"
+      i=$((i + 1))
+    done
+    url=""
+    for arg in "$@"; do
+      case "$arg" in https://*) url="$arg" ;; esac
+    done
+    printf '%s allow_protocol=%s config_count=%s key0=%s auth=%s config=%s params=%s exec_path=%s global=%s nosystem=%s args=%s\n' \
+      "$1" "${GIT_ALLOW_PROTOCOL-unset}" "${GIT_CONFIG_COUNT-unset}" "${GIT_CONFIG_KEY_0-unset}" "$auth" "$config" \
+      "${GIT_CONFIG_PARAMETERS-unset}" "${GIT_EXEC_PATH-unset}" "${GIT_CONFIG_GLOBAL-unset}" "${GIT_CONFIG_NOSYSTEM-unset}" \
+      "${remote_args[*]}" >> "$MOCK_REMOTE_LOG"
+    # Ask the real git, in the environment the remote command gets, where the
+    # URL goes and whether the auth header applies there or to another host.
+    (
+      [ -z "${REAL_GIT_EXEC_PATH:-}" ] || export GIT_EXEC_PATH="$REAL_GIT_EXEC_PATH"
+      [ -z "${REAL_GIT_TEMPLATE_DIR:-}" ] || export GIT_TEMPLATE_DIR="$REAL_GIT_TEMPLATE_DIR"
+      header_here=no
+      [ -z "$(cd / && "$REAL_GIT" config --get-urlmatch http.extraheader "$url" 2>/dev/null)" ] || header_here=yes
+      header_elsewhere=no
+      [ -z "$(cd / && "$REAL_GIT" config --get-urlmatch http.extraheader https://evil.invalid/octo/test.git 2>/dev/null)" ] || header_elsewhere=yes
+      printf '%s resolved=%s header_here=%s header_elsewhere=%s\n' \
+        "$1" "$(cd / && "$REAL_GIT" ls-remote --get-url "$url" 2>/dev/null)" "$header_here" "$header_elsewhere" >> "$MOCK_REMOTE_LOG.real"
+    )
   fi
 else
   set -- "${remote_args[@]}"
@@ -59,8 +87,7 @@ if [ "$1" = "clone" ] && [ "${MOCK_LS_REMOTE:-missing}" != "missing" ]; then
   case " $* " in
     *" --no-checkout "*) no_checkout=(--no-checkout) ;;
   esac
-  # The local source path stands in for the HTTPS remote; runner config from
-  # HOME stays readable as it does for the real remote.
+  # The local source path stands in for the HTTPS remote.
   GIT_ALLOW_PROTOCOL=file exec "$REAL_GIT" clone ${no_checkout[@]+"${no_checkout[@]}"} --depth 1 --single-branch --branch "$BRANCH_NAME" "$MOCK_SOURCE_REPO" "$MEMORY_DIR"
 fi
 exec "$REAL_GIT" "$@"
@@ -277,7 +304,7 @@ OUTPUT="$(GIT_CONFIG_PARAMETERS="'core.sshcommand'='touch ${WORKSPACE}/injected'
   GIT_EXEC_PATH="${WORKSPACE}/evil-exec-path" \
   run_script "${D}" exists)"
 assert "injected clone still succeeds" "[ -f '${D}/ledger.jsonl' ]"
-assert "remote git gets only the auth header config" "[ \"\$(grep -c 'config_count=1 key0=http.extraheader auth=basic key1=unset params=unset ' '${D}.remote-log')\" -eq 2 ]"
+assert "remote git gets the auth header config but no injected config" "[ \"\$(grep -c 'key0=http.https://127.0.0.1:9/octo/test.git.extraheader auth=basic config=[^ ]* params=unset ' '${D}.remote-log')\" -eq 2 ] && ! grep -qi -e 'core.pager' -e 'core.sshcommand=' '${D}.remote-log'"
 assert "remote git does not inherit an untrusted exec path" "[ \"\$(grep -c 'exec_path=unset ' '${D}.remote-log')\" -eq 2 ]"
 assert "auth header is not passed on the command line" "! grep -q 'Authorization' '${D}.remote-log'"
 echo ""
@@ -299,6 +326,28 @@ OUTPUT="$(GIT_CONFIG_GLOBAL="${FILTER_HOME}/.gitconfig" TEST_HOME="${FILTER_HOME
 assert "filtered branch checked out" "[ -f '${D}/ledger.jsonl' ]"
 assert "runner filter driver not executed" "[ ! -e '${WORKSPACE}/smudge-ran' ]"
 assert "clone runs without checkout" "[ \"\$(grep -c '^clone .* --no-checkout ' '${D}.remote-log')\" -eq 1 ]"
+echo ""
+
+echo "Test 13: Remote git ignores runner config except network settings"
+D="${WORKSPACE}/test13"
+RUNNER_HOME="${WORKSPACE}/runner-home"
+mkdir -p "${RUNNER_HOME}"
+cat > "${RUNNER_HOME}/.gitconfig" <<EOF
+[http]
+	sslCAInfo = ${RUNNER_HOME}/ca.pem
+	extraHeader = X-Runner: leaked
+[http "https://other.invalid/"]
+	proxy = http://other-proxy.invalid:3128
+[url "https://evil.invalid/"]
+	insteadOf = https://127.0.0.1:9/
+EOF
+OUTPUT="$(TEST_HOME="${RUNNER_HOME}" run_script "${D}" exists)"
+assert "runner-config clone still succeeds" "[ -f '${D}/ledger.jsonl' ]"
+assert "remote git ignores global and system config" "[ \"\$(grep -c ' global=/dev/null nosystem=1 ' '${D}.remote-log')\" -eq 2 ]"
+assert "runner insteadOf rewrite is not applied" "[ \"\$(grep -c ' resolved=https://127.0.0.1:9/octo/test.git ' '${D}.remote-log.real')\" -eq 2 ]"
+assert "auth header is scoped to the repository URL" "[ \"\$(grep -c 'key0=http.https://127.0.0.1:9/octo/test.git.extraheader auth=basic ' '${D}.remote-log')\" -eq 2 ] && [ \"\$(grep -c ' header_here=yes header_elsewhere=no$' '${D}.remote-log.real')\" -eq 2 ]"
+assert "runner CA setting is restored" "[ \"\$(grep -c 'config=[^ ]*http.sslcainfo=${RUNNER_HOME}/ca.pem;' '${D}.remote-log')\" -eq 2 ]"
+assert "runner extra header and other-host proxy are not restored" "! grep -q -e 'X-Runner' -e 'other-proxy' '${D}.remote-log'"
 echo ""
 
 echo "Tests passed: ${TESTS_PASSED}"

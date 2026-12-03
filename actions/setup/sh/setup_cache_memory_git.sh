@@ -113,6 +113,12 @@ has_symlinked_git_metadata() {
   return 1
 }
 
+# --- Security: a symlinked cache root or parent would redirect every write ---
+if path_has_symlink_component "$CACHE_DIR"; then
+  echo "ERROR: Refusing to set up cache-memory through a symlinked path: $CACHE_DIR" >&2
+  exit 1
+fi
+
 mkdir -p "$CACHE_DIR"
 cd "$CACHE_DIR"
 CACHE_REPO_ROOT="$PWD"

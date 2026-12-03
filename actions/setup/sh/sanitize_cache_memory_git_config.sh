@@ -11,6 +11,25 @@
 # shellcheck source=actions/setup/sh/safe_git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/safe_git.sh"
 
+# path_has_symlink_component <path>
+# Succeeds when <path> or any of its parent directories is a symlink, which
+# would redirect cache-memory writes and cleanup to another location.
+path_has_symlink_component() {
+  local path="$1"
+  case "$path" in
+    /*) ;;
+    *) path="$PWD/$path" ;;
+  esac
+  while [ "$path" != "/" ] && [[ "$path" == */ ]]; do
+    path="${path%/}"
+  done
+  while [ "$path" != "/" ]; do
+    if [ -L "$path" ]; then return 0; fi
+    path="$(dirname "$path")"
+  done
+  return 1
+}
+
 # remove_gitfile_metadata [repo_root]
 # A .git file ("gitdir: <path>") points git at metadata outside the checks in
 # these scripts. Remove it so the repository is treated as missing. Symlinked
@@ -56,6 +75,9 @@ sanitize_cache_memory_git_config() {
   # These files make git read configuration from outside .git/config.
   rm -f "$git_dir/commondir" "$git_dir/config.worktree"
 
+  # The file-only config operations below use --git-dir=/dev/null so git does
+  # not discover the cache repository from the cwd and parse its untrusted
+  # config, which would abort sanitization if that config is malformed.
   sanitized_file="$(mktemp "$git_dir/config.sanitized.XXXXXX")"
   if [ -f "$config_file" ] && [ ! -L "$config_file" ]; then
     while IFS= read -r -d '' entry; do
@@ -66,11 +88,12 @@ sanitize_cache_memory_git_config() {
         value="true"
       fi
       if [[ "$key" =~ $CACHE_MEMORY_GIT_CONFIG_ALLOWLIST ]]; then
-        safe_local_git config --file "$sanitized_file" --add "$key" "$value"
+        # Allowlisted keys are single-valued; keep only the last value.
+        safe_local_git --git-dir=/dev/null config --file "$sanitized_file" --replace-all "$key" "$value"
       fi
-    done < <(safe_local_git config --file "$config_file" --no-includes --list -z 2>/dev/null || true)
+    done < <(safe_local_git --git-dir=/dev/null config --file "$config_file" --no-includes --list -z 2>/dev/null || true)
   fi
-  safe_local_git config --file "$sanitized_file" core.bare false
+  safe_local_git --git-dir=/dev/null config --file "$sanitized_file" core.bare false
   chmod 0644 "$sanitized_file"
   mv -f "$sanitized_file" "$config_file"
 }

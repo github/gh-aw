@@ -146,37 +146,89 @@ safe_local_git() {
     "${SAFE_GIT_CONFIG_OVERRIDES[@]}" ${extra_args[@]+"${extra_args[@]}"} "$@"
 }
 
-# safe_remote_git <command> [args...]
-# Runs a network git command (clone, ls-remote) with the same command-line
-# overrides and HTTPS as the only transport. Inherited GIT_* variables are
-# removed except the TLS trust anchors GIT_SSL_CAINFO and GIT_SSL_CAPATH.
-# System and global config stay readable because runners keep CA bundles and
-# proxies there; program-running keys reachable over HTTPS are overridden on
-# the command line. clone always runs with --no-checkout so filter drivers
-# from that config cannot run; check out afterwards with safe_local_git.
-# The optional HTTP auth header is read from the shell variable
-# SAFE_GIT_REMOTE_AUTH_HEADER and reaches git through the environment only,
-# so it never appears in a process argument list.
-safe_remote_git() {
-  local -a git_command=("$1")
-  shift
-  [ "${git_command[0]}" = clone ] && git_command+=(--no-checkout)
+# Runner network settings that safe_remote_git keeps from system and global
+# config. They only choose TLS trust, client certificates and proxies, and
+# cannot rewrite the URL or run programs.
+SAFE_GIT_REMOTE_NETWORK_KEYS=" http.sslcainfo http.sslcapath http.sslbackend http.sslcert http.sslkey http.proxy http.proxyauthmethod http.proxysslcainfo http.schannelcheckrevoke http.schannelusesslcainfo "
 
-  _safe_git_prepare_env GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_SSL_CAINFO GIT_SSL_CAPATH
-  if [ -n "${SAFE_GIT_REMOTE_AUTH_HEADER:-}" ]; then
-    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="$SAFE_GIT_REMOTE_AUTH_HEADER" \
-      _safe_git_remote_env "${git_command[@]}" "$@"
-  else
-    _SAFE_GIT_ENV_UNSET+=(-u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0)
-    _safe_git_remote_env "${git_command[@]}" "$@"
-  fi
-}
-
-_safe_git_remote_env() {
-  env ${_SAFE_GIT_ENV_UNSET[@]+"${_SAFE_GIT_ENV_UNSET[@]}"} \
+# _safe_git_remote_network_config <url>
+# Fills _SAFE_GIT_REMOTE_CONFIG with key/value pairs of the allowlisted network
+# settings that system and global config apply to <url>. git config only reads
+# files here; it runs from / so no repository config is involved.
+_safe_git_remote_network_config() {
+  local url="$1" entry key
+  _SAFE_GIT_REMOTE_CONFIG=()
+  _safe_git_prepare_env GIT_SSL_CAINFO GIT_SSL_CAPATH
+  while IFS= read -r -d '' entry; do
+    case "$entry" in
+      *$'\n'*) ;;
+      *) continue ;;
+    esac
+    key="${entry%%$'\n'*}"
+    case "$SAFE_GIT_REMOTE_NETWORK_KEYS" in
+      *" $key "*) _SAFE_GIT_REMOTE_CONFIG+=("$key" "${entry#*$'\n'}") ;;
+    esac
+  done < <(cd / && env ${_SAFE_GIT_ENV_UNSET[@]+"${_SAFE_GIT_ENV_UNSET[@]}"} \
     -u SAFE_GIT_REMOTE_AUTH_HEADER \
     ${_SAFE_GIT_ENV_SET[@]+"${_SAFE_GIT_ENV_SET[@]}"} \
-    GIT_ALLOW_PROTOCOL=https \
+    GIT_ALLOW_PROTOCOL= \
     GIT_TERMINAL_PROMPT=0 \
-    git "${SAFE_GIT_CONFIG_OVERRIDES[@]}" -c gc.auto=0 "$@"
+    git config --null --get-urlmatch http "$url" 2>/dev/null || true)
+}
+
+# safe_remote_git <command> [args...]
+# Runs a network git command (clone, ls-remote) against the https:// URL in the
+# shell variable SAFE_GIT_REMOTE_URL with the same command-line overrides and
+# HTTPS as the only transport. Inherited GIT_* variables are removed except the
+# TLS trust anchors GIT_SSL_CAINFO and GIT_SSL_CAPATH, and system and global
+# config are ignored so url.*.insteadOf rewrites and filter drivers there do not
+# apply; only the allowlisted network settings above are carried over. clone
+# always runs with --no-checkout; check out afterwards with safe_local_git.
+# The optional HTTP auth header is read from the shell variable
+# SAFE_GIT_REMOTE_AUTH_HEADER, scoped to SAFE_GIT_REMOTE_URL, and reaches git
+# through the environment only, so it never appears in a process argument list.
+safe_remote_git() {
+  local url="${SAFE_GIT_REMOTE_URL:-}"
+  local -a git_command=("$1")
+  shift
+  case "$url" in
+    https://?*) ;;
+    *)
+      echo "safe_remote_git: SAFE_GIT_REMOTE_URL must be an https:// URL" >&2
+      return 1
+      ;;
+  esac
+  [ "${git_command[0]}" = clone ] && git_command+=(--no-checkout)
+
+  _safe_git_remote_network_config "$url"
+  (
+    local -a keep=(GIT_SSL_CAINFO GIT_SSL_CAPATH)
+    local i=0 j
+    if [ -n "${SAFE_GIT_REMOTE_AUTH_HEADER:-}" ]; then
+      export GIT_CONFIG_KEY_0="http.${url}.extraheader"
+      export GIT_CONFIG_VALUE_0="$SAFE_GIT_REMOTE_AUTH_HEADER"
+      keep+=(GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0)
+      i=1
+    fi
+    for ((j = 0; j < ${#_SAFE_GIT_REMOTE_CONFIG[@]}; j += 2)); do
+      export "GIT_CONFIG_KEY_$i=${_SAFE_GIT_REMOTE_CONFIG[j]}"
+      export "GIT_CONFIG_VALUE_$i=${_SAFE_GIT_REMOTE_CONFIG[j + 1]}"
+      keep+=("GIT_CONFIG_KEY_$i" "GIT_CONFIG_VALUE_$i")
+      i=$((i + 1))
+    done
+    if [ "$i" -gt 0 ]; then
+      export GIT_CONFIG_COUNT="$i"
+      keep+=(GIT_CONFIG_COUNT)
+    fi
+
+    _safe_git_prepare_env "${keep[@]}"
+    env ${_SAFE_GIT_ENV_UNSET[@]+"${_SAFE_GIT_ENV_UNSET[@]}"} \
+      -u SAFE_GIT_REMOTE_AUTH_HEADER \
+      ${_SAFE_GIT_ENV_SET[@]+"${_SAFE_GIT_ENV_SET[@]}"} \
+      GIT_CONFIG_NOSYSTEM=1 \
+      GIT_CONFIG_GLOBAL=/dev/null \
+      GIT_ALLOW_PROTOCOL=https \
+      GIT_TERMINAL_PROMPT=0 \
+      git "${SAFE_GIT_CONFIG_OVERRIDES[@]}" -c gc.auto=0 "${git_command[@]}" "$@"
+  )
 }

@@ -14,7 +14,7 @@ TESTS_PASSED=0
 TESTS_FAILED=0
 
 # Temporary workspace for all tests
-WORKSPACE=$(mktemp -d)
+WORKSPACE=$(cd "$(mktemp -d)" && pwd -P)
 
 cleanup() {
   rm -rf "${WORKSPACE}"
@@ -464,6 +464,27 @@ assert "gitfile symlink replaced by a directory" \
   "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
 assert "redirected repository left untouched" \
   "[ \"\$(git --git-dir='${D}/redirected-git' rev-parse HEAD)\" = '${REDIRECTED_HEAD}' ]"
+echo ""
+
+echo "Test 17: Symlinked cache path is rejected"
+TARGET="${WORKSPACE}/test17-target"
+D="${WORKSPACE}/test17-link"
+make_cache_dir "${TARGET}" "data.json"
+git -C "${TARGET}" config custom.setting value
+printf '#!/bin/sh\n' > "${TARGET}/.git/hooks/post-checkout"
+ln -s "${TARGET}" "${D}"
+set +e
+OUTPUT="$(GH_AW_CACHE_DIR="${D}" GH_AW_MIN_INTEGRITY=none bash "${SCRIPT}" 2>&1)"
+EXIT_CODE=$?
+set -e
+assert "symlinked cache path fails" \
+  "[ '${EXIT_CODE}' -ne 0 ]"
+assert "symlinked cache path error logged" \
+  "printf '%s' \"${OUTPUT}\" | grep -q 'Refusing to set up cache-memory through a symlinked path'"
+assert "target hook preserved" \
+  "[ -f '${TARGET}/.git/hooks/post-checkout' ]"
+assert "target config preserved" \
+  "[ \"\$(git -C '${TARGET}' config custom.setting)\" = 'value' ]"
 echo ""
 
 # ── Summary ──────────────────────────────────────────────────────────────────

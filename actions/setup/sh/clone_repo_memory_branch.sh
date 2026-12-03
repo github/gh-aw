@@ -139,8 +139,9 @@ SAFE_ORIGIN_URL="https://${SERVER_HOST}/${TARGET_REPO}.git"
 
 # Authenticate via a transient HTTP extra header instead of embedding the
 # token in the remote URL, so the credential is never written to .git/config.
-# safe_remote_git passes the header to git through the environment only, so it
-# never appears in the process argument list.
+# safe_remote_git scopes the header to SAFE_GIT_REMOTE_URL and passes it to git
+# through the environment only, so it never appears in the process argument list.
+SAFE_GIT_REMOTE_URL="$SAFE_ORIGIN_URL"
 SAFE_GIT_REMOTE_AUTH_HEADER="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
 
 write_clone_output false
@@ -211,7 +212,7 @@ else
   fi
   write_clone_output true "$CLONED_HEAD"
 fi
-unset SAFE_GIT_REMOTE_AUTH_HEADER
+unset SAFE_GIT_REMOTE_AUTH_HEADER SAFE_GIT_REMOTE_URL
 
 # Ensure memory directory exists
 mkdir -p "$MEMORY_DIR"

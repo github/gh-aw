@@ -9,6 +9,13 @@ source "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh"
 
 CACHE_DIR="${GH_AW_CACHE_DIR:-/tmp/gh-aw/cache-memory}"
 
+# A symlinked cache root or parent could redirect the cleanup below into
+# another checkout on the host.
+if path_has_symlink_component "$CACHE_DIR"; then
+  echo "::warning title=cache-memory git integrity::Skipping git maintenance for symlinked cache-memory path"
+  exit 0
+fi
+
 remove_gitfile_metadata "$CACHE_DIR"
 
 if [ -L "$CACHE_DIR/.git" ] || [ -n "$(find -P "$CACHE_DIR/.git" -type l -print -quit 2>/dev/null)" ]; then
