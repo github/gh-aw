@@ -2325,7 +2325,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: always() && needs.agent.result == 'success'
+    if: always() && (needs.agent.result == 'success' || needs.agent.result == 'failure')
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2389,6 +2389,7 @@ jobs:
           mkdir -p /tmp/gh-aw/evals
           if [ -f /tmp/gh-aw/agent_output.json ]; then cp /tmp/gh-aw/agent_output.json /tmp/gh-aw/evals/agent_output.json; fi
       - name: Execute BinEval Decisions
+        if: needs.agent.result == 'success'
         id: evals_decisions_execution
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -2407,7 +2408,7 @@ jobs:
             const { executeMain } = require(path.join(actionsDir, 'run_evals.cjs'));
             await executeMain();
       - name: Parse BinEval results
-        if: always()
+        if: needs.agent.result == 'success' && (always())
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2423,6 +2424,25 @@ jobs:
             const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'run_evals.cjs'));
+            await main();
+      - name: Ask the routing judge
+        id: routing_judge
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_DECISIONS_BASE_URL: https://api.githubcopilot.com/v1
+          GH_AW_DECISIONS_API_KEY: ${{ github.token }}
+          GH_AW_DECISIONS_PROVIDER: github-copilot
+          GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
+          GH_AW_ROUTING_WORKFLOW: "daily-safe-outputs-conformance"
+          GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'routing_judge.cjs'));
             await main();
       - name: Redact secrets in evals results
         id: redact_evals_results
