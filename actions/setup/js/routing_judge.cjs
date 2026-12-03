@@ -103,6 +103,11 @@ function readErrorCategories() {
 }
 
 async function buildEvidence() {
+  const outcome = JSON.parse(readAgentFile("agent/awf-routing-outcome.json") || "null");
+  if (!baseModel(outcome?.wire_model)) {
+    core.warning("Skipping the routing judge because the current model identity is unavailable for evidence anonymization");
+    return null;
+  }
   const prompt = readAgentFile("aw-prompts/prompt.txt");
   const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
   const outputs = readAgentFile("agent_output.json");
@@ -111,7 +116,6 @@ async function buildEvidence() {
     .split(/\r?\n/)
     .slice(-100)
     .join("\n");
-  const outcome = JSON.parse(readAgentFile("agent/awf-routing-outcome.json") || "null");
   const runs = await readRecentRuns();
   const labels = modelLabels(
     runs.map(run => run.pair),
@@ -140,7 +144,9 @@ async function main() {
       core.info("Skipping the routing judge because the agent did not start");
       return;
     }
-    const { quality, environment } = await buildEvidence();
+    const inputs = await buildEvidence();
+    if (!inputs) return;
+    const { quality, environment } = inputs;
     const questions = [
       { id: QUALITY_ID, text: QUALITY, input: quality, fields: "instructions and proposed_outputs" },
       { id: ENVIRONMENT_ID, text: ENVIRONMENT, input: environment, fields: "instructions, agent_job_result, error_categories, log_tail, this_run_model and recent_runs" },

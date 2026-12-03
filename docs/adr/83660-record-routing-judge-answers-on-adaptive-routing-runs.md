@@ -26,7 +26,7 @@ Forces:
 
 ## Decision
 
-When a workflow sets `model-routing.learning` to `observe` or `true`, gh-aw asks two built-in judge questions after every run in which the agent ran, whether the run passed or failed:
+When a workflow sets `model-routing.learning` to `observe` or `true`, gh-aw asks two built-in judge questions after the agent runs, whether it passed or failed. If the current model identity is unavailable, the judge skips rather than send evidence it cannot anonymize:
 
 - **Quality** (judged on instructions and proposed outputs): did the run do what the instructions asked, correctly and within their rules?
 - **Environment** (judged on instructions, error categories, the redacted log tail, and up to 20 recent routing history rows from the same workflow definition, with model names anonymized): was the failure caused by something no model could get past?

@@ -133,6 +133,17 @@ it("does not ask when the agent never started", async () => {
   expect(cost()).toBe(0);
 });
 
+it("does not send fallback-only evidence when the current model cannot be anonymized", async () => {
+  fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
+  fs.rmSync(path.join(root, "aw-prompts/prompt.txt"));
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("current model identity is unavailable"));
+  expect(read("evals/execution.json").state).toBe("not_started");
+  expect(cost()).toBe(0);
+});
+
 it("pseudonymizes model names before clipping the evidence", async () => {
   stage("aw-prompts/prompt.txt", "x".repeat(19_990) + "Alpha.Model-2");
   stage("agent_output.json", "x".repeat(19_990) + "Alpha.Model-2");
