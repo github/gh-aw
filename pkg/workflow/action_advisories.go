@@ -16,15 +16,15 @@ import (
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/semverutil"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	yamlparser "github.com/goccy/go-yaml/parser"
 )
 
 var actionAdvisoryLog = logger.New("workflow:action_advisories")
-
-// actionAdvisoryUsesPattern matches authored (`uses: owner/repo@v1.2.3`) and
-// compiled (`uses: owner/repo@<sha> # v1.2.3`) action references.
-var actionAdvisoryUsesPattern = regexp.MustCompile(`(?m)\buses:[ \t]*['"]?([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)@([A-Za-z0-9_.+/-]+)['"]?(?:[ \t]+#[ \t]*(\S+))?`)
 
 var actionAdvisoryCommitPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
@@ -59,32 +59,8 @@ type GitHubActionAdvisoryVulnerability struct {
 		Ecosystem string `json:"ecosystem"`
 		Name      string `json:"name"`
 	} `json:"package"`
-	VulnerableVersionRange string               `json:"vulnerable_version_range"`
-	FirstPatchedVersion    advisoryPatchedField `json:"first_patched_version"`
-}
-
-// advisoryPatchedField accepts the global API string form and the
-// {"identifier": "..."} object form used by other advisory endpoints.
-type advisoryPatchedField string
-
-func (f *advisoryPatchedField) UnmarshalJSON(data []byte) error {
-	if string(data) == "null" {
-		*f = ""
-		return nil
-	}
-	var value string
-	if err := json.Unmarshal(data, &value); err == nil {
-		*f = advisoryPatchedField(value)
-		return nil
-	}
-	var object struct {
-		Identifier string `json:"identifier"`
-	}
-	if err := json.Unmarshal(data, &object); err != nil {
-		return err
-	}
-	*f = advisoryPatchedField(object.Identifier)
-	return nil
+	VulnerableVersionRange string `json:"vulnerable_version_range"`
+	FirstPatchedVersion    string `json:"first_patched_version"`
 }
 
 // ActionAdvisoryChecker resolves action references to GitHub Security
@@ -231,15 +207,16 @@ type advisoryActionReference struct {
 	action, ref, comment string
 }
 
-// collectAdvisoryActionReferences deduplicates uses references in first-seen
-// order. A precise version comment on any occurrence of a pin applies to every
-// occurrence, so an uncommented repeat does not hide a resolvable version.
+var actionAdvisoryReferencePattern = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)@([A-Za-z0-9_.+/-]+)$`)
+
+// collectAdvisoryActionReferences reads only action references in execution
+// nodes. A precise version comment on any occurrence applies to every
+// occurrence of the same pin.
 func collectAdvisoryActionReferences(contents []string) []advisoryActionReference {
 	var references []advisoryActionReference
 	positions := make(map[string]int)
 	for _, content := range contents {
-		for _, match := range actionAdvisoryUsesPattern.FindAllStringSubmatch(content, -1) {
-			reference := advisoryActionReference{action: match[1], ref: match[2], comment: match[3]}
+		for _, reference := range collectAdvisoryActionReferencesFromYAML(content) {
 			uses := reference.action + "@" + reference.ref
 			position, seen := positions[uses]
 			if !seen {
@@ -253,6 +230,155 @@ func collectAdvisoryActionReferences(contents []string) []advisoryActionReferenc
 		}
 	}
 	return references
+}
+
+func collectAdvisoryActionReferencesFromYAML(content string) []advisoryActionReference {
+	yamlContent := content
+	isAW := false
+	frontmatter, err := parser.ExtractFrontmatterFromContent(content)
+	if err != nil {
+		return nil
+	}
+	if frontmatter.FrontmatterStart > 0 {
+		yamlContent = strings.Join(frontmatter.FrontmatterLines, "\n")
+		isAW = true
+	}
+	file, err := yamlparser.ParseBytes([]byte(yamlContent), yamlparser.ParseComments)
+	if err != nil {
+		return nil
+	}
+	var root *ast.MappingNode
+	for _, document := range file.Docs {
+		if mapping, ok := document.Body.(*ast.MappingNode); ok {
+			root = mapping
+			break
+		}
+	}
+	if root == nil {
+		return nil
+	}
+	var references []advisoryActionReference
+	if isAW || advisoryYAMLField(root, "jobs") == nil {
+		collectAdvisoryAWReferences(root, &references)
+	} else {
+		collectAdvisoryActionsReferences(root, &references)
+	}
+	return references
+}
+
+func collectAdvisoryActionsReferences(root *ast.MappingNode, references *[]advisoryActionReference) {
+	jobs := advisoryYAMLMappingValue(advisoryYAMLField(root, "jobs"))
+	if jobs == nil {
+		return
+	}
+	for _, entry := range jobs.Values {
+		job := advisoryYAMLMappingValue(entry)
+		if job == nil {
+			continue
+		}
+		appendAdvisoryUse(advisoryYAMLField(job, "uses"), references)
+		collectAdvisoryYAMLStepUses(advisoryYAMLField(job, "steps"), references)
+	}
+}
+
+func collectAdvisoryAWReferences(root *ast.MappingNode, references *[]advisoryActionReference) {
+	for _, section := range []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"} {
+		collectAdvisoryYAMLStepUses(advisoryYAMLField(root, section), references)
+	}
+	for _, section := range []string{"jobs", "safe-jobs"} {
+		collectAdvisoryAWJobReferences(advisoryYAMLField(root, section), references, false)
+	}
+	safeOutputs := advisoryYAMLMappingValue(advisoryYAMLField(root, "safe-outputs"))
+	if safeOutputs != nil {
+		for _, section := range []string{"steps", "post-steps"} {
+			collectAdvisoryYAMLStepUses(advisoryYAMLField(safeOutputs, section), references)
+		}
+		collectAdvisoryAWJobReferences(advisoryYAMLField(safeOutputs, "jobs"), references, true)
+	}
+}
+
+func collectAdvisoryAWJobReferences(field *ast.MappingValueNode, references *[]advisoryActionReference, safe bool) {
+	jobs := advisoryYAMLMappingValue(field)
+	if jobs == nil {
+		return
+	}
+	sections := []string{"setup-steps", "pre-steps", "steps", "post-steps"}
+	if safe {
+		sections = []string{"steps", "post-steps"}
+	}
+	for _, entry := range jobs.Values {
+		job := advisoryYAMLMappingValue(entry)
+		if job == nil {
+			continue
+		}
+		for _, section := range sections {
+			collectAdvisoryYAMLStepUses(advisoryYAMLField(job, section), references)
+		}
+	}
+}
+
+func collectAdvisoryYAMLStepUses(field *ast.MappingValueNode, references *[]advisoryActionReference) {
+	if field == nil {
+		return
+	}
+	sequence, ok := field.Value.(*ast.SequenceNode)
+	if !ok {
+		return
+	}
+	for _, rawStep := range sequence.Values {
+		step, ok := rawStep.(*ast.MappingNode)
+		if !ok {
+			continue
+		}
+		appendAdvisoryUse(advisoryYAMLField(step, "uses"), references)
+	}
+}
+
+func appendAdvisoryUse(field *ast.MappingValueNode, references *[]advisoryActionReference) {
+	if field == nil {
+		return
+	}
+	var uses string
+	if err := yaml.NodeToValue(field.Value, &uses); err != nil {
+		return
+	}
+	match := actionAdvisoryReferencePattern.FindStringSubmatch(strings.TrimSpace(uses))
+	if match == nil {
+		return
+	}
+	comment := ""
+	if commentNode := field.GetComment(); commentNode != nil {
+		comment = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(commentNode.String()), "#"))
+	} else if commentNode := field.Value.GetComment(); commentNode != nil {
+		comment = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(commentNode.String()), "#"))
+	}
+	if comment != "" {
+		if fields := strings.Fields(comment); len(fields) > 0 {
+			comment = fields[0]
+		}
+	}
+	*references = append(*references, advisoryActionReference{action: match[1], ref: match[2], comment: comment})
+}
+
+func advisoryYAMLField(mapping *ast.MappingNode, name string) *ast.MappingValueNode {
+	if mapping == nil {
+		return nil
+	}
+	for _, field := range mapping.Values {
+		var key string
+		if err := yaml.NodeToValue(field.Key, &key); err == nil && key == name {
+			return field
+		}
+	}
+	return nil
+}
+
+func advisoryYAMLMappingValue(field *ast.MappingValueNode) *ast.MappingNode {
+	if field == nil {
+		return nil
+	}
+	mapping, _ := field.Value.(*ast.MappingNode)
+	return mapping
 }
 
 // lookup returns the advisories for action, preferring batched package
@@ -327,16 +453,41 @@ func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCach
 		}
 		return "", "floating ref"
 	}
-	if isPreciseAdvisoryVersion(comment) {
-		return comment, "version comment"
-	}
 	if cache == nil {
+		if isPreciseAdvisoryVersion(comment) {
+			return comment, "version comment"
+		}
 		return "", "imprecise version comment and no " + CacheFileName
 	}
-	for _, repo := range []string{action, gitutil.ExtractBaseRepo(action)} {
-		if entry, found := cache.FindEntryBySHA(repo, ref); found && isPreciseAdvisoryVersion(entry.Version) {
-			return entry.Version, CacheFileName + " entry for " + repo
+	entries := cache.findEntriesBySHA(action, ref)
+	if baseRepo := gitutil.ExtractBaseRepo(action); !strings.EqualFold(action, baseRepo) {
+		entries = append(entries, cache.findEntriesBySHA(baseRepo, ref)...)
+	}
+	var precise []ActionCacheEntry
+	for _, entry := range entries {
+		if isPreciseAdvisoryVersion(entry.Version) {
+			precise = append(precise, entry)
 		}
+	}
+	if isPreciseAdvisoryVersion(comment) {
+		for _, entry := range precise {
+			if strings.EqualFold(comment, entry.Version) {
+				return comment, "verified version comment"
+			}
+		}
+		if len(precise) > 0 {
+			return precise[0].Version, CacheFileName + " entry for " + precise[0].Repo + " (conflicting version comment ignored)"
+		}
+		if len(entries) > 0 {
+			return "", "version comment conflicts with imprecise " + CacheFileName + " entry"
+		}
+		return comment, "version comment"
+	}
+	if len(precise) > 0 {
+		return precise[0].Version, CacheFileName + " entry for " + precise[0].Repo
+	}
+	if len(entries) > 0 {
+		return "", "imprecise " + CacheFileName + " entries do not verify a version comment"
 	}
 	return "", "imprecise version comment and no precise " + CacheFileName + " entry"
 }
@@ -362,7 +513,15 @@ func matchActionAdvisories(action, version string, advisories []GitHubActionAdvi
 				(!strings.EqualFold(name, action) && !strings.EqualFold(name, baseRepo)) {
 				continue
 			}
-			if !advisoryRangeContains(vulnerability.VulnerableVersionRange, version) {
+			affected, supported := advisoryRangeContainsDetailed(vulnerability.VulnerableVersionRange, version)
+			if !supported {
+				matched = append(matched, workflowlint.ActionAdvisory{
+					ID: advisory.GHSAID, Severity: advisory.Severity, Package: name, Version: version,
+					VulnerableRange: vulnerability.VulnerableVersionRange, URL: advisory.HTMLURL, RangeUnsupported: true,
+				})
+				break
+			}
+			if !affected {
 				continue
 			}
 			matched = append(matched, workflowlint.ActionAdvisory{
@@ -371,7 +530,7 @@ func matchActionAdvisories(action, version string, advisories []GitHubActionAdvi
 				Package:         name,
 				Version:         version,
 				VulnerableRange: vulnerability.VulnerableVersionRange,
-				FixedVersion:    string(vulnerability.FirstPatchedVersion),
+				FixedVersion:    vulnerability.FirstPatchedVersion,
 				URL:             advisory.HTMLURL,
 			})
 			break
@@ -383,8 +542,13 @@ func matchActionAdvisories(action, version string, advisories []GitHubActionAdvi
 // advisoryRangeContains reports whether version satisfies every comma-separated
 // GHSA constraint (">= 1.0.0, < 1.2.3"). Unparseable ranges never match.
 func advisoryRangeContains(versionRange, version string) bool {
+	matched, _ := advisoryRangeContainsDetailed(versionRange, version)
+	return matched
+}
+
+func advisoryRangeContainsDetailed(versionRange, version string) (matched, supported bool) {
 	if strings.TrimSpace(versionRange) == "" || !semverutil.IsValid(version) {
-		return false
+		return false, false
 	}
 	for constraint := range strings.SplitSeq(versionRange, ",") {
 		constraint = strings.TrimSpace(constraint)
@@ -397,12 +561,16 @@ func advisoryRangeContains(versionRange, version string) bool {
 		}
 		if operator == "" {
 			actionAdvisoryLog.Printf("Unsupported advisory range constraint %q", constraint)
-			return false
+			return false, false
 		}
 		bound := strings.TrimSpace(strings.TrimPrefix(constraint, operator))
 		if !semverutil.IsValid(bound) {
 			actionAdvisoryLog.Printf("Unparseable advisory range bound %q", bound)
-			return false
+			return false, false
+		}
+		if operator == "=" && !isPreciseAdvisoryVersion(bound) {
+			actionAdvisoryLog.Printf("Imprecise equality advisory range bound %q", bound)
+			return false, false
 		}
 		comparison := semverutil.Compare(version, bound)
 		satisfied := false
@@ -419,16 +587,16 @@ func advisoryRangeContains(versionRange, version string) bool {
 			satisfied = comparison == 0
 		}
 		if !satisfied {
-			return false
+			return false, true
 		}
 	}
-	return true
+	return true, true
 }
 
 func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := ExecGHContext(callCtx, "api", "-X", "GET", "/advisories",
+	cmd := ExecGHContext(callCtx, "api", "--paginate", "--slurp", "-X", "GET", "/advisories",
 		"-f", "ecosystem=actions", "-f", "affects="+repo, "-f", "per_page=100")
 	ForceGitHubComGHEnv(cmd)
 	output, err := cmd.Output()
@@ -441,9 +609,13 @@ func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActi
 		}
 		return nil, fmt.Errorf("query GitHub Security Advisories: %w", err)
 	}
-	var advisories []GitHubActionAdvisory
-	if err := json.Unmarshal(output, &advisories); err != nil {
+	var pages [][]GitHubActionAdvisory
+	if err := json.Unmarshal(output, &pages); err != nil {
 		return nil, fmt.Errorf("parse advisory API response: %w", err)
+	}
+	var advisories []GitHubActionAdvisory
+	for _, page := range pages {
+		advisories = append(advisories, page...)
 	}
 	return advisories, nil
 }

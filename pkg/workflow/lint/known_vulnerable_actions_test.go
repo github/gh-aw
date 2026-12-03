@@ -49,6 +49,20 @@ func TestKnownVulnerableActionsReportsPinnedSHA(t *testing.T) {
 		"See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3", diagnostics[0].Message)
 }
 
+func TestKnownVulnerableActionsWarnsOnUnsupportedAdvisoryRange(t *testing.T) {
+	advisory := knownVulnerableAdvisory("critical", "")
+	advisory.RangeUnsupported = true
+	advisory.VulnerableRange = "~> 45.0.0"
+	diagnostics := runKnownVulnerableActions(t, Input{
+		Workflow:         knownVulnerableWorkflow(t),
+		ActionAdvisories: map[string][]ActionAdvisory{knownVulnerablePin: {advisory}},
+	})
+	require.Len(t, diagnostics, 1)
+	assert.Equal(t, Warning, diagnostics[0].Severity)
+	assert.Contains(t, diagnostics[0].Message, "could not be evaluated")
+	assert.Contains(t, diagnostics[0].Message, "Advisory checking is incomplete")
+}
+
 func TestKnownVulnerableActionsSeverityAndOwnership(t *testing.T) {
 	tests := []struct {
 		name      string

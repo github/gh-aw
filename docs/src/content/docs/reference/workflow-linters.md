@@ -338,6 +338,8 @@ tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (high severi
 
 When several advisories affect one reference, they are combined into one finding that recommends the highest patched version. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are batched into GraphQL queries of up to 100 actions each and cached for the current command. Because GraphQL requires authentication, unauthenticated runs fall back to one REST request per action repository. If a lookup fails (offline, unauthenticated, rate-limited, or WebAssembly builds), the command prints one warning and skips the remaining lookups instead of failing.
 
+Advisory ranges that gh-aw cannot parse are reported as incomplete-check warnings for manual review; they are not treated as a clean match.
+
 #### GitHub Enterprise Cloud with data residency and GitHub Enterprise Server
 
 Advisories for marketplace actions live in the github.com Advisory Database, so lookups always query `api.github.com`, even when `GH_HOST`, `GITHUB_SERVER_URL`, or the origin remote points to a `*.ghe.com` or GitHub Enterprise Server host. On those hosts, `GH_TOKEN` and `GITHUB_TOKEN` belong to the enterprise deployment, so gh-aw does not send them to github.com. Provide github.com credentials in one of these ways:

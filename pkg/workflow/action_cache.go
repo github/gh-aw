@@ -417,14 +417,44 @@ func (c *ActionCache) GetByCacheKey(key string) (string, bool) {
 // FindEntryBySHA finds a cache entry with the given repo and SHA
 // Returns the entry and true if found, or empty entry and false if not found
 func (c *ActionCache) FindEntryBySHA(repo, sha string) (ActionCacheEntry, bool) {
-	for key, entry := range c.Entries {
-		if entry.Repo == repo && entry.SHA == sha {
-			actionCacheLog.Printf("Found cache entry for %s with SHA %s: %s", repo, truncateSHAForLog(sha), key)
-			return entry, true
-		}
+	entries := c.findEntriesBySHA(repo, sha)
+	if len(entries) > 0 {
+		actionCacheLog.Printf("Found cache entry for %s with SHA %s: %s", repo, truncateSHAForLog(sha), entries[0].Version)
+		return entries[0], true
 	}
 	actionCacheLog.Printf("No cache entry for %s with SHA %s (scanned %d entries)", repo, truncateSHAForLog(sha), len(c.Entries))
 	return ActionCacheEntry{}, false
+}
+
+func (c *ActionCache) findEntriesBySHA(repo, sha string) []ActionCacheEntry {
+	var entries []ActionCacheEntry
+	for _, entry := range c.Entries {
+		if strings.EqualFold(entry.Repo, repo) && strings.EqualFold(entry.SHA, sha) {
+			entries = append(entries, entry)
+		}
+	}
+	slices.SortFunc(entries, func(a, b ActionCacheEntry) int {
+		aVersion, bVersion := semverutil.ParseVersion(a.Version), semverutil.ParseVersion(b.Version)
+		aPrecise := aVersion != nil && aVersion.IsPreciseVersion()
+		bPrecise := bVersion != nil && bVersion.IsPreciseVersion()
+		if aPrecise != bPrecise {
+			if aPrecise {
+				return -1
+			}
+			return 1
+		}
+		if comparison := semverutil.Compare(a.Version, b.Version); comparison != 0 {
+			return -comparison
+		}
+		if comparison := strings.Compare(strings.ToLower(a.Version), strings.ToLower(b.Version)); comparison != 0 {
+			return comparison
+		}
+		if comparison := strings.Compare(a.Version, b.Version); comparison != 0 {
+			return comparison
+		}
+		return strings.Compare(a.Repo, b.Repo)
+	})
+	return entries
 }
 
 // FindAnyEntryForRepo finds any cache entry for the given repo,

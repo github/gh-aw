@@ -123,6 +123,7 @@ func runLintCommand(cmd *cobra.Command, args []string) (resultErr error) {
 	debug, _ := cmd.Flags().GetBool("debug")
 	var advisories *workflow.ActionAdvisoryChecker
 	if checkAdvisories, _ := cmd.Flags().GetBool("advisories"); checkAdvisories {
+		configureDefaultGHHostFromOriginRemoteIfUnset()
 		advisories = workflow.NewActionAdvisoryChecker(nil)
 	}
 	javascript, closeJavaScript, err := javascriptLintOptions(cmd)

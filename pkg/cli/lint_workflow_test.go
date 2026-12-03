@@ -651,6 +651,7 @@ func TestWorkflowLintPreservesDiagnosticsOnRuleFailure(t *testing.T) {
 
 func TestWorkflowLintAdvisoriesUsesRepositoryActionCache(t *testing.T) {
 	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git"), 0o700))
 	const sha = "0e58ed8671d6b60d0890c21b07f8835ace038e67"
 	workflowsDir := filepath.Join(root, ".github", "workflows")
 	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
@@ -672,4 +673,22 @@ func TestWorkflowLintAdvisoriesUsesRepositoryActionCache(t *testing.T) {
 	index := workflowLintAdvisories(context.Background(), file, checker, caches)
 	require.Len(t, index["tj-actions/changed-files@"+sha], 1, "uncommented SHA resolves through the repository's actions-lock.json")
 	assert.Len(t, caches, 1, "the repository cache is loaded once and memoized")
+}
+
+func TestWorkflowLintActionCacheFindsRepositoryRootForCustomPath(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git"), 0o700))
+	actionCacheDir := filepath.Join(root, ".github", "aw")
+	require.NoError(t, os.MkdirAll(actionCacheDir, 0o755))
+	cachePath := filepath.Join(actionCacheDir, workflow.CacheFileName)
+	require.NoError(t, os.WriteFile(cachePath, []byte(`{"entries":{"owner/action@v1.2.3":{"repo":"owner/action","version":"v1.2.3","sha":"1111111111111111111111111111111111111111"}}}`), 0o600))
+	customDir := filepath.Join(root, "nested", "custom-workflows")
+	require.NoError(t, os.MkdirAll(customDir, 0o755))
+	file := filepath.Join(customDir, "ci.lock.yml")
+	require.NoError(t, os.WriteFile(file, []byte("jobs: {}\n"), 0o600))
+
+	cache := workflowLintActionCache(file, make(map[string]*workflow.ActionCache))
+	require.NotNil(t, cache)
+	assert.Equal(t, cachePath, cache.GetCachePath())
+	require.Contains(t, cache.Entries, "owner/action@v1.2.3")
 }

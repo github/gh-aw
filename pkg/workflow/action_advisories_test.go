@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,7 +38,7 @@ const tjActionsAdvisoriesJSON = `[
     "vulnerabilities": [{
       "package": {"ecosystem": "actions", "name": "tj-actions/changed-files"},
       "vulnerable_version_range": "< 41",
-      "first_patched_version": {"identifier": "41"}
+      "first_patched_version": "41"
     }]
   },
   {
@@ -129,14 +131,54 @@ func TestActionAdvisoryIndexUsesPreciseCommentFromAnyOccurrence(t *testing.T) {
 	assert.Equal(t, "v45.0.7", advisories[0].Version)
 }
 
+func TestActionAdvisoryIndexUsesExecutionNodesAndAttachedComments(t *testing.T) {
+	content := `---
+jobs:
+  check:
+    steps:
+      - "uses": >- # v45.0.7
+          tj-actions/changed-files@` + tjActionsSHA + `
+---
+
+The following is only an example and must not override the action pin:
+
+` + "```yaml\nuses: tj-actions/changed-files@" + tjActionsSHA + ` # v46.0.1
+` + "```" + `
+`
+	checker := NewActionAdvisoryChecker(mockAdvisoryFetcher(t, new(int)))
+	index, err := checker.Index(context.Background(), nil, content)
+	require.NoError(t, err)
+	advisories := index["tj-actions/changed-files@"+tjActionsSHA]
+	require.Len(t, advisories, 1)
+	assert.Equal(t, "v45.0.7", advisories[0].Version)
+}
+
+func TestResolveAdvisoryActionVersionVerifiesAndSelectsCacheEntries(t *testing.T) {
+	cache := &ActionCache{Entries: map[string]ActionCacheEntry{
+		"tj-actions/changed-files@v45": {
+			Repo: "TJ-Actions/changed-files", Version: "v45", SHA: strings.ToUpper(tjActionsSHA),
+		},
+		"tj-actions/changed-files@v45.0.7": {
+			Repo: "tj-actions/changed-files", Version: "v45.0.7", SHA: tjActionsSHA,
+		},
+	}}
+	version, source := resolveAdvisoryActionVersion("tj-actions/changed-files", tjActionsSHA, "v46.0.1", cache)
+	assert.Equal(t, "v45.0.7", version)
+	assert.Contains(t, source, "conflicting version comment ignored")
+
+	version, source = resolveAdvisoryActionVersion("TJ-ACTIONS/changed-files", tjActionsSHA, "v45.0.7", cache)
+	assert.Equal(t, "v45.0.7", version)
+	assert.Equal(t, "verified version comment", source)
+}
+
 func TestActionAdvisoryIndexDegradesWhenLookupFails(t *testing.T) {
 	calls := 0
 	checker := NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 		calls++
 		return nil, errors.New("gh: authentication required")
 	})
-	content := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n" +
-		"uses: actions/download-artifact@v4.1.0\n"
+	content := "steps:\n  - uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n" +
+		"  - uses: actions/download-artifact@v4.1.0\n"
 
 	index, err := checker.Index(context.Background(), nil, content)
 	require.ErrorContains(t, err, "tj-actions/changed-files: gh: authentication required")
@@ -163,6 +205,7 @@ func TestAdvisoryRangeContains(t *testing.T) {
 		{"> 2.0.0", "v2.0.1", true},
 		{"= 2.3.4", "v2.3.4", true},
 		{"= 2.3.4", "v2.3.5", false},
+		{"= 1", "v1.0.0", false},
 		{"~> 1.0", "v1.0.0", false},
 		{"<= not-a-version", "v1.0.0", false},
 		{"", "v1.0.0", false},
@@ -172,6 +215,45 @@ func TestAdvisoryRangeContains(t *testing.T) {
 			assert.Equal(t, test.want, advisoryRangeContains(test.versionRange, test.version))
 		})
 	}
+}
+
+func TestMatchActionAdvisoriesPreservesUnsupportedRanges(t *testing.T) {
+	advisories := []GitHubActionAdvisory{{
+		GHSAID:   "GHSA-unknown-range",
+		Severity: "high",
+		Vulnerabilities: []GitHubActionAdvisoryVulnerability{{
+			Package: struct {
+				Ecosystem string `json:"ecosystem"`
+				Name      string `json:"name"`
+			}{Ecosystem: "actions", Name: "tj-actions/changed-files"},
+			VulnerableVersionRange: "~> 45.0.0",
+		}},
+	}}
+	matched := matchActionAdvisories("tj-actions/changed-files", "v45.0.7", advisories)
+	require.Len(t, matched, 1)
+	assert.True(t, matched[0].RangeUnsupported)
+}
+
+func TestFetchGitHubActionAdvisoriesPaginates(t *testing.T) {
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	gh := filepath.Join(dir, "gh")
+	require.NoError(t, os.WriteFile(gh, []byte("#!/bin/sh\nprintf '%s' \"$*\" > \"$GH_ADVISORY_ARGS_FILE\"\nprintf '%s' \"$GH_ADVISORY_PAGES\"\n"), 0o700))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GH_ADVISORY_ARGS_FILE", argsFile)
+	t.Setenv("GH_ADVISORY_PAGES", `[[{"ghsa_id":"GHSA-page-one"}],[{"ghsa_id":"GHSA-page-two"}]]`)
+	for _, key := range []string{"GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_ENTERPRISE_HOST", "GITHUB_HOST", GitHubComTokenEnvVar} {
+		t.Setenv(key, "")
+	}
+
+	advisories, err := fetchGitHubActionAdvisories(context.Background(), "owner/repo")
+	require.NoError(t, err)
+	require.Len(t, advisories, 2)
+	assert.Equal(t, []string{"GHSA-page-one", "GHSA-page-two"}, []string{advisories[0].GHSAID, advisories[1].GHSAID})
+	args, err := os.ReadFile(argsFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(args), "--paginate --slurp")
+	assert.Contains(t, string(args), "affects=owner/repo")
 }
 
 func TestCompilerLintKnownVulnerableActions(t *testing.T) {
@@ -243,6 +325,7 @@ func TestFetchActionAdvisoriesGraphQLBatchesPaginatesAndConverts(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(body, &request))
 		assert.NotContains(t, request.Query, "codeql-action", "package names are passed as variables")
+		assert.NotContains(t, request.Query, "classifications:", "malware advisories must not be filtered out")
 		requests = append(requests, request.Variables)
 		data := map[string]any{}
 		for i := 0; request.Variables[fmt.Sprintf("p%d", i)] != nil; i++ {
@@ -255,8 +338,11 @@ func TestFetchActionAdvisoriesGraphQLBatchesPaginatesAndConverts(t *testing.T) {
 			case pkg == "GitHub/CodeQL-Action":
 				connection["nodes"] = []any{graphQLAdvisoryNode("github/codeql-action", "GHSA-vqf5-2xx6-9wfm", "HIGH", ">= 3.26.11, <= 3.28.2", "3.28.3", false)}
 			case pkg == "step-security/harden-runner":
+				malware := graphQLAdvisoryNode("step-security/harden-runner", "GHSA-malware", "HIGH", "< 1.0.0", "1.0.0", false)
+				malware["advisory"].(map[string]any)["classification"] = "MALWARE"
 				connection["nodes"] = []any{
 					graphQLAdvisoryNode("step-security/harden-runner", "GHSA-46g3-37rh-v698", "MODERATE", "<= 2.15.1", "2.16.0", false),
+					malware,
 					graphQLAdvisoryNode("step-security/harden-runner", "GHSA-jj69-4grx-fqj5", "CRITICAL", ">= 0", "", true),
 				}
 			}
@@ -280,15 +366,16 @@ func TestFetchActionAdvisoriesGraphQLBatchesPaginatesAndConverts(t *testing.T) {
 	assert.Equal(t, "https://github.com/advisories/GHSA-vqf5-2xx6-9wfm", codeql[0].HTMLURL)
 	require.Len(t, codeql[0].Vulnerabilities, 2)
 	assert.Equal(t, "actions", codeql[0].Vulnerabilities[0].Package.Ecosystem)
-	assert.Empty(t, string(codeql[0].Vulnerabilities[0].FirstPatchedVersion))
-	assert.Equal(t, "3.28.3", string(codeql[0].Vulnerabilities[1].FirstPatchedVersion))
+	assert.Empty(t, codeql[0].Vulnerabilities[0].FirstPatchedVersion)
+	assert.Equal(t, "3.28.3", codeql[0].Vulnerabilities[1].FirstPatchedVersion)
 
 	harden := results["step-security/harden-runner"]
-	require.Len(t, harden, 2)
+	require.Len(t, harden, 3)
 	assert.Equal(t, "medium", harden[0].Severity, "GraphQL MODERATE maps to REST medium")
 	assert.Nil(t, harden[0].WithdrawnAt)
-	require.NotNil(t, harden[1].WithdrawnAt)
-	assert.Empty(t, matchActionAdvisories("step-security/harden-runner", "v1.0.0", harden[1:]), "withdrawn advisories are ignored")
+	assert.Equal(t, "GHSA-malware", harden[1].GHSAID, "MALWARE-classified advisories are returned")
+	require.NotNil(t, harden[2].WithdrawnAt)
+	assert.Empty(t, matchActionAdvisories("step-security/harden-runner", "v1.0.0", harden[2:]), "withdrawn advisories are ignored")
 }
 
 func TestFetchActionAdvisoriesGraphQLReportsErrors(t *testing.T) {
@@ -322,8 +409,8 @@ func TestActionAdvisoryCheckerBatchesAcrossWorkflows(t *testing.T) {
 		results["super-linter/super-linter/slim"] = groupActionAdvisoryGraphQLNodes(nodes)
 		return results, nil
 	}
-	first := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\nuses: actions/checkout@v4\n"
-	second := "uses: super-linter/super-linter/slim@v5.0.0\nuses: actions/setup-node@v4.0.0\n"
+	first := "steps:\n  - uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n  - uses: actions/checkout@v4\n"
+	second := "steps:\n  - uses: super-linter/super-linter/slim@v5.0.0\n  - uses: actions/setup-node@v4.0.0\n"
 
 	checker.Prefetch(context.Background(), first, second)
 	require.Len(t, batches, 1)
@@ -349,11 +436,11 @@ func TestActionAdvisoryCheckerFallsBackToRESTWhenBatchFails(t *testing.T) {
 		batchCalls++
 		return nil, errors.New("gh: HTTP 401: Bad credentials")
 	}
-	content := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n"
+	content := "steps:\n  - uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n"
 	index, err := checker.Index(context.Background(), nil, content)
 	require.NoError(t, err)
 	assert.Len(t, index["tj-actions/changed-files@"+tjActionsSHA], 1)
-	_, err = checker.Index(context.Background(), nil, "uses: actions/setup-node@v4.0.0\n")
+	_, err = checker.Index(context.Background(), nil, "steps:\n  - uses: actions/setup-node@v4.0.0\n")
 	require.NoError(t, err)
 	assert.Equal(t, 1, batchCalls, "a failed batch fetcher is not retried")
 	assert.Equal(t, 2, restCalls)

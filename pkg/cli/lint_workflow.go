@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
@@ -133,12 +134,15 @@ func workflowLintActionCache(file string, caches map[string]*workflow.ActionCach
 	if err != nil {
 		return nil
 	}
-	workflowsDir := filepath.Dir(absolute)
-	githubDir := filepath.Dir(workflowsDir)
-	if filepath.Base(workflowsDir) != "workflows" || filepath.Base(githubDir) != ".github" {
-		return nil
+	root, err := gitutil.FindGitRootFrom(filepath.Dir(absolute))
+	if err != nil {
+		workflowsDir := filepath.Dir(absolute)
+		githubDir := filepath.Dir(workflowsDir)
+		if filepath.Base(workflowsDir) != "workflows" || filepath.Base(githubDir) != ".github" {
+			return nil
+		}
+		root = filepath.Dir(githubDir)
 	}
-	root := filepath.Dir(githubDir)
 	if cache, loaded := caches[root]; loaded {
 		lintCommandLog.Printf("Reusing %s for %s (loaded=%t)", workflow.CacheFileName, root, cache != nil)
 		return cache

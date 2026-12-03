@@ -143,7 +143,7 @@ func buildActionAdvisoryGraphQLRequest(pages []actionAdvisoryGraphQLPage) ([]byt
 	variables := make(map[string]any, 2*len(pages))
 	for i, page := range pages {
 		fmt.Fprintf(&parameters, "$p%d: String!, $a%d: String, ", i, i)
-		fmt.Fprintf(&fields, "  p%d: securityVulnerabilities(ecosystem: ACTIONS, classifications: [GENERAL], package: $p%d, first: 100, after: $a%d) { ...V }\n", i, i, i)
+		fmt.Fprintf(&fields, "  p%d: securityVulnerabilities(ecosystem: ACTIONS, package: $p%d, first: 100, after: $a%d) { ...V }\n", i, i, i)
 		variables[fmt.Sprintf("p%d", i)] = page.pkg
 		if page.after != "" {
 			variables[fmt.Sprintf("a%d", i)] = page.after
@@ -165,7 +165,7 @@ func groupActionAdvisoryGraphQLNodes(nodes []actionAdvisoryGraphQLNode) []GitHub
 		vulnerability.Package.Ecosystem = strings.ToLower(node.Package.Ecosystem)
 		vulnerability.Package.Name = node.Package.Name
 		if node.FirstPatchedVersion != nil {
-			vulnerability.FirstPatchedVersion = advisoryPatchedField(node.FirstPatchedVersion.Identifier)
+			vulnerability.FirstPatchedVersion = node.FirstPatchedVersion.Identifier
 		}
 		if position, seen := positions[node.Advisory.GHSAID]; seen {
 			advisories[position].Vulnerabilities = append(advisories[position].Vulnerabilities, vulnerability)
