@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,12 +15,17 @@ import (
 
 const portableVenvCommand = "uv venv --python 3.12 --python-preference only-managed --seed /tmp/gh-aw/python/venv"
 
-// Each shared component installs its own packages additively into the shared portable environment.
+const sharedPythonInstallPrefix = "/tmp/gh-aw/python/venv/bin/pip install --quiet --require-hashes --no-deps --only-binary :all: -r /tmp/gh-aw/python/requirements-"
+
+// Each shared component installs its own hash-pinned dependency closure additively into the shared
+// portable environment, so nothing is resolved at run time.
 var sharedPythonPackageInstalls = map[string]string{
-	"python-dataviz.md":         "/tmp/gh-aw/python/venv/bin/pip install --quiet numpy==2.5.4 pandas==3.0.6 matplotlib==3.11.2 seaborn==0.13.2 scipy==1.18.1",
-	"python-nlp.md":             "/tmp/gh-aw/python/venv/bin/pip install --quiet nltk==3.10.3 scikit-learn==1.9.1 textblob==0.20.1 wordcloud==1.9.6",
-	"trending-charts-simple.md": "uv pip install --quiet --python /tmp/gh-aw/python/venv/bin/python contourpy==1.4.0 cycler==0.12.1 fonttools==4.69.0 kiwisolver==1.5.1 matplotlib==3.11.2 numpy==2.5.4 packaging==26.4 pandas==3.0.6 pillow==13.0.0 pyparsing==3.3.3 python-dateutil==4.0.0 scipy==1.18.1 seaborn==0.13.2 tzdata==2026.6",
+	"python-dataviz.md":         sharedPythonInstallPrefix + "dataviz.txt",
+	"python-nlp.md":             sharedPythonInstallPrefix + "nlp.txt",
+	"trending-charts-simple.md": sharedPythonInstallPrefix + "charts.txt",
 }
+
+var sharedRequirementLine = regexp.MustCompile(`(?m)^\s*([a-z0-9-]+)==(\S+)((?: --hash=sha256:[0-9a-f]{64})+)$`)
 
 // Shared Python imports write into the same /tmp/gh-aw/python/venv, so every component that can
 // create it first must provision the same uv-managed CPython. Otherwise a runner-CPython venv
@@ -42,7 +48,31 @@ func TestSharedPythonImportsUsePortableManagedPython(t *testing.T) {
 			require.NotContains(t, workflowContent, "python3 -m venv")
 			// Recreating the shared environment would discard a sibling import's packages.
 			require.NotContains(t, workflowContent, "rm -rf /tmp/gh-aw/python/venv")
+			require.NotContains(t, workflowContent, "uv pip install")
 		})
+	}
+}
+
+// The shared venv receives every component's closure with --no-deps, so a package shared by two
+// components must carry the same pin and hashes in both, or one install would silently replace it.
+func TestSharedPythonRequirementsAreHashPinnedAndConsistent(t *testing.T) {
+	t.Parallel()
+	repoRoot, err := gitutil.FindGitRoot()
+	require.NoError(t, err)
+
+	pins := map[string]string{}
+	for sharedWorkflow := range sharedPythonPackageInstalls {
+		content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "shared", sharedWorkflow))
+		require.NoError(t, err)
+		matches := sharedRequirementLine.FindAllStringSubmatch(string(content), -1)
+		require.NotEmpty(t, matches, "%s has no hash-pinned requirements", sharedWorkflow)
+		for _, m := range matches {
+			pin := m[2] + m[3]
+			if prev, ok := pins[m[1]]; ok {
+				require.Equal(t, prev, pin, "%s pins %s differently from a sibling import", sharedWorkflow, m[1])
+			}
+			pins[m[1]] = pin
+		}
 	}
 }
 
@@ -66,8 +96,7 @@ func TestCompiledConsumersOnlyCreatePortableSharedVenv(t *testing.T) {
 		require.NoError(t, err)
 		lockContent := string(content)
 
-		imported := strings.Contains(lockContent, "/tmp/gh-aw/python/venv/bin/pip install --quiet") ||
-			strings.Contains(lockContent, "uv pip install --quiet --python /tmp/gh-aw/python/venv/bin/python")
+		imported := strings.Contains(lockContent, "/tmp/gh-aw/python/venv/bin/pip install --quiet")
 		if !imported {
 			continue
 		}
@@ -80,16 +109,9 @@ func TestCompiledConsumersOnlyCreatePortableSharedVenv(t *testing.T) {
 			require.GreaterOrEqual(t, strings.Count(lockContent, portableVenvCommand), 1)
 			require.NotContains(t, lockContent, "pip install --quiet numpy pandas")
 			require.NotContains(t, lockContent, "pip install --quiet nltk scikit-learn")
-			require.NotContains(t, lockContent, "uv pip install --quiet --python /tmp/gh-aw/python/venv/bin/python numpy pandas")
-			if strings.Contains(lockContent, "/tmp/gh-aw/python/venv/bin/pip install --quiet numpy") {
-				require.Contains(t, lockContent, sharedPythonPackageInstalls["python-dataviz.md"])
-			}
-			if strings.Contains(lockContent, "/tmp/gh-aw/python/venv/bin/pip install --quiet nltk") {
-				require.Contains(t, lockContent, sharedPythonPackageInstalls["python-nlp.md"])
-			}
-			if strings.Contains(lockContent, "uv pip install --quiet --python /tmp/gh-aw/python/venv/bin/python") {
-				require.Contains(t, lockContent, sharedPythonPackageInstalls["trending-charts-simple.md"])
-			}
+			require.NotContains(t, lockContent, "uv pip install")
+			require.Equal(t, strings.Count(lockContent, "/tmp/gh-aw/python/venv/bin/pip install"),
+				strings.Count(lockContent, sharedPythonInstallPrefix), "shared venv installs must be hash-pinned")
 		})
 	}
 
