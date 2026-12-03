@@ -85,7 +85,7 @@ safe-outputs:
   create-issue:
     expires: 7d
     title-prefix: "[eslint-monster] "
-    labels: [automation, eslint, cookie]
+    labels: [automation, eslint, scooby-snack]
     max: 1
   close-issue:
     max: 10
