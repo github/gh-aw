@@ -127,6 +127,7 @@ func (c *Compiler) buildRoutingJudgeStep(data *WorkflowData) []string {
 	steps = appendEvalsDecisionEnvLines(steps, c.buildEvalsDecisionData(data))
 	return append(steps,
 		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID),
+		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", data.FrontmatterHash+":"+data.BodyHash),
 		"          GH_AW_AGENT_RESULT: ${{ needs.agent.result }}\n",
 		"        with:\n",
 		"          script: |\n",

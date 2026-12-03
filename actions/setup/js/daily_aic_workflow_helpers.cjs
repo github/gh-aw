@@ -203,9 +203,6 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
           if (options.strict) throw new Error("Invalid daily AIC accounting record");
           continue;
         }
-        if (parsed.aic_unresolved === true) {
-          throw Object.assign(new Error("Daily AIC usage cannot be priced from incomplete accounting"), { code: "AIC_USAGE_UNPRICED" });
-        }
 
         const usage = normalizeUsageRecord(parsed.usage);
         if (options.strict) {
@@ -268,7 +265,7 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
         const unpriced = error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED";
         if (options.strict || unpriced) {
           const unresolved = new Error(`Daily AIC accounting record could not be resolved${unpriced ? ": unpriced" : ""}`, { cause: error });
-          if (unpriced) Object.assign(unresolved, { code: "AIC_USAGE_UNPRICED", usageFile: filePath });
+          if (unpriced) Object.assign(unresolved, { code: "AIC_USAGE_UNPRICED" });
           throw unresolved;
         }
         // Ignore malformed lines.

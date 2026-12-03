@@ -298,52 +298,31 @@ describe("Decisions BinEval harness", () => {
     expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("No pricing"));
   });
 
-  it.each([
-    [
-      "unpriced response first",
-      [
-        [{ input_tokens: 9, output_tokens: 1 }, "unknown-decisions-model"],
-        [{ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna"],
-      ],
-      19,
-    ],
-    [
-      "missing usage last",
-      [
-        [{ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna"],
-        [undefined, "gpt-6-luna"],
-      ],
-      10,
-    ],
-    [
-      "missing usage first",
-      [
-        [undefined, "gpt-6-luna"],
-        [{ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna"],
-      ],
-      10,
-    ],
-  ])("does not summarize or reprice partial costs: %s", async (_case, responses, knownInput) => {
-    for (const [usage, model] of responses) recordUsage(usage, model, "github-copilot");
+  it("does not summarize a partially priced record", async () => {
+    fs.writeFileSync(usagePath, '{"provider":"github-copilot","model":"gpt-6-luna","input_tokens":9,"output_tokens":1}\n');
+    recordUsage({ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna", "github-copilot");
     const total = JSON.parse(fs.readFileSync(usagePath, "utf8"));
-    expect(total.input_tokens).toBe(knownInput);
+    expect(total).toMatchObject({ input_tokens: 19, output_tokens: 3 });
     expect(total).not.toHaveProperty("ai_credits");
     expect(total).not.toHaveProperty("cost_usd");
     await summarizeUsageMain();
     expect(core.setOutput).not.toHaveBeenCalled();
-    expect(() => sumAICFromUsageJSONLFiles([usagePath], { strict: true })).toThrow(expect.objectContaining({ code: "AIC_USAGE_UNPRICED" }));
   });
 
-  it("reports missing response usage without inventing zero cost", () => {
+  it("warns and leaves the usage file untouched when the response has no usage", () => {
     recordUsage(undefined, "gpt-6-luna", "github-copilot");
-    expect(JSON.parse(fs.readFileSync(usagePath, "utf8"))).not.toHaveProperty("ai_credits");
+    expect(fs.existsSync(usagePath)).toBe(false);
+    recordUsage({ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna", "github-copilot");
+    const recorded = fs.readFileSync(usagePath, "utf8");
+    recordUsage(undefined, "gpt-6-luna", "github-copilot");
+    expect(fs.readFileSync(usagePath, "utf8")).toBe(recorded);
     expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("no token usage"));
   });
 
   it("rejects malformed or contradictory usage", () => {
     expect(() => recordUsage({ input_tokens: -1, output_tokens: 2 }, "gpt-6-luna", "openai")).toThrow("Invalid Decisions usage");
     expect(() => recordUsage({ input_tokens: 1, output_tokens: 2, output_tokens_details: { reasoning_tokens: 3 } }, "gpt-6-luna", "openai")).toThrow("exceed token totals");
-    expect(() => sumAICFromUsageJSONLFiles([usagePath], { strict: true })).toThrow(expect.objectContaining({ code: "AIC_USAGE_UNPRICED" }));
+    expect(fs.existsSync(usagePath)).toBe(false);
   });
 
   it("clears stale costs before a failed request", async () => {

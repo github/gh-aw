@@ -2520,6 +2520,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "auto-triage-issues"
+          GH_AW_ROUTING_GENERATION: "01f4ed1437623584945ba0016876c279980a2605d45992b4c106cbf5f65ff3a1:8ebbe67031897e5d653615107709b3d9c97347e123c08bc507378f911a0c2709"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |

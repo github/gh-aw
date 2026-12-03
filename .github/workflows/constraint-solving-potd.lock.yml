@@ -2408,6 +2408,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "constraint-solving-potd"
+          GH_AW_ROUTING_GENERATION: "0f78401ae86887583b622dbf000919ad5ce6746315dfb09caf544ee9c2420e75:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |

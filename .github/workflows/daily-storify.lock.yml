@@ -2564,6 +2564,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "daily-storify"
+          GH_AW_ROUTING_GENERATION: "7a909fdab55e365e2889818a1096ed3a9af5949e5d8c3c2d98435998fb9b8856:420fddd479e82437b39f1c53a5556272a1d95d17002da7d1fd94c52606733c86"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |

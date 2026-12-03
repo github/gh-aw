@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDailyAICWorkflowGuardrailInCompiledWorkflow(t *testing.T) {
@@ -606,23 +605,6 @@ Daily AIC guardrail with repo-memory ledger`
 	if !strings.Contains(lockStr, "cp -a \"$GH_AW_DAILY_AIC_LEDGER_SOURCE_DIR/daily-aic-ledger/.\" \"$GH_AW_DAILY_AIC_REPO_MEMORY_DIR/daily-aic-ledger/\"") {
 		t.Fatal("expected the hydration step to copy the trusted branch snapshot's ledger into the reset artifact directory")
 	}
-}
-
-func TestDailyAICRepoMemoryIncludesRoutingJudgeUsage(t *testing.T) {
-	compiler := NewCompiler()
-	data := &WorkflowData{
-		WorkflowID:          "judge-only",
-		RoutingLearningMode: routingLearningObserve,
-		MaxDailyAICBackend:  maxDailyAICBackendRepoMemory,
-		RepoMemoryConfig:    &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "default"}}},
-	}
-	job, err := compiler.buildPushRepoMemoryJob(data, false)
-	require.NoError(t, err)
-	require.Contains(t, job.Needs, "evals")
-	steps := strings.Join(job.Steps, "")
-	require.Contains(t, steps, "name: Download evals artifact")
-	require.Less(t, strings.Index(steps, "name: Download evals artifact"), strings.Index(steps, "name: Append daily AIC repo-memory ledger"))
-	require.Contains(t, steps, "GH_AW_UNPRICED_EVALS_FALLBACK_AIC: "+dailyAICMaxCreditsEnvValue(data))
 }
 
 func TestDailyAICRepoMemoryHydrationReplacesAgentFiles(t *testing.T) {

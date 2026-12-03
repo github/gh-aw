@@ -6,7 +6,6 @@ const fs = require("fs");
 const path = require("path");
 const { findJSONLFiles, isDailyAICUsageJSONLFile, sumAICFromUsageJSONLFiles } = require("./daily_aic_workflow_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { parsePositiveCompactNumber } = require("./numeric_limits.cjs");
 
 const LEDGER_SUBDIR = "daily-aic-ledger";
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -129,21 +128,14 @@ function appendCurrentRunLedgerEntry({ repoMemoryDir, usageRoot = USAGE_STAGING_
   }
   const usageFiles = findJSONLFiles(usageRoot).filter(isDailyAICUsageJSONLFile);
   let aic;
-  let estimated = false;
   try {
     aic = sumAICFromUsageJSONLFiles(usageFiles);
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED")) throw error;
-    const fallbackAIC = parsePositiveCompactNumber(process.env.GH_AW_UNPRICED_EVALS_FALLBACK_AIC);
-    const evalsUsageFile = path.join(usageRoot, "evals", "token_usage.jsonl");
-    if (!fallbackAIC || !("usageFile" in error) || error.usageFile !== evalsUsageFile) {
+    if (error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED") {
       core.warning("[daily-workflow-aic] Skipping repo-memory ledger write: usage is unpriced.");
       return;
     }
-    const knownAIC = sumAICFromUsageJSONLFiles(usageFiles.filter(file => file !== evalsUsageFile));
-    aic = Math.max(fallbackAIC, knownAIC);
-    estimated = true;
-    core.warning(`[daily-workflow-aic] Estimating ${aic} AI Credits for a run with unpriced evals (per-run fallback: ${fallbackAIC}, known usage: ${knownAIC}); this is not measured billing.`);
+    throw error;
   }
   if (!Number.isFinite(aic) || aic < 0) {
     core.warning(`[daily-workflow-aic] Skipping repo-memory ledger write: computed AIC is ${aic}.`);
@@ -158,7 +150,6 @@ function appendCurrentRunLedgerEntry({ repoMemoryDir, usageRoot = USAGE_STAGING_
       run_url: process.env.GH_AW_RUN_URL || "",
       actor: process.env.GITHUB_TRIGGERING_ACTOR || process.env.GITHUB_ACTOR || "",
       aic,
-      ...(estimated ? { source: "estimated" } : {}),
       timestamp: new Date(now).toISOString(),
     },
     repoMemoryDir,

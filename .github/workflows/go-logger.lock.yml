@@ -2578,6 +2578,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "go-logger"
+          GH_AW_ROUTING_GENERATION: "1f68c46989b7f2b6221829eb7466a5443942d347d1cad97a38d05aba1d00600a:8c2cda5c73edd6d4b467962e78b2c2c2c3b2fbf66b383e9f4a4b01a6cad45a36"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |

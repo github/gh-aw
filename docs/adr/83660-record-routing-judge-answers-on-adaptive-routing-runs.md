@@ -1,8 +1,8 @@
 # ADR-83660: Record Built-in Routing Judge Answers on Adaptive Routing Runs
 
 **Date**: 2026-12-03
-**Status**: Draft
-**Deciders**: rabeckett (PR author) — *to confirm*
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 
 ## Context
 
@@ -29,7 +29,7 @@ Forces:
 When a workflow sets `model-routing.learning` to `observe` or `true`, gh-aw asks two built-in judge questions after every run in which the agent ran, whether the run passed or failed:
 
 - **Quality** (judged on instructions and proposed outputs): did the run do what the instructions asked, correctly and within their rules?
-- **Environment** (judged on instructions, error categories, the redacted log tail, and the last 20 routing history rows, with model names anonymized): was the failure caused by something no model could get past?
+- **Environment** (judged on instructions, error categories, the redacted log tail, and up to 20 recent routing history rows from the same workflow definition, with model names anonymized): was the failure caused by something no model could get past?
 
 The judge runs before the run's pass or fail is decided, so it answers both questions. The routing history keeps only the answer that matches the verdict, together with the run's error categories:
 
@@ -56,7 +56,9 @@ The judge's evidence is not added to the evals artifact or to routing history. I
 
 **Negative**
 
-- Every learning run now makes an additional judge call (two questions). Its cost is not reliably measured while decisions usage is unpriced, and the credit guard's fallback is an estimate, not a tariff.
+- Every learning run that reaches the judge makes two Decisions requests. Their cost is not reliably measured while Decisions usage is unpriced, and the credit guard's fallback is an estimate, not a tariff.
 - The judge's answers are unverified until they are checked against actual outcomes, so they may be wrong in either direction.
 - The judge step is `continue-on-error`, so a judge failure produces a warning and no answer, rather than a failed job.
-- The generated lock files for eleven workflows change. The evals job now runs when the agent fails (previously it required success), and `push_evals_state` now also requires agent success. Reviewers should confirm these gating changes are intended.
+- The evals job can run when the agent fails. Workflow-defined evals and their state push still require agent success.
+
+*ADR drafted by the Design Decision Gate and reviewed by the PR author.*

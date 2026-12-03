@@ -2646,6 +2646,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "sergo"
+          GH_AW_ROUTING_GENERATION: "22ae470af0b14d031ae57c49411151291cfe266d1494d99284b03597e5fd4af5:ff833fff27185f06658fd76df50e954e85b2720ad00b19142194ea3c3912c841"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |

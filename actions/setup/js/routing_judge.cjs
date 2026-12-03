@@ -29,6 +29,11 @@ function readAgentFile(relative) {
 }
 
 async function readRecentRuns() {
+  const generation = process.env.GH_AW_ROUTING_GENERATION;
+  if (!generation) {
+    core.warning("Cannot compare routing history without the current workflow generation");
+    return [];
+  }
   try {
     const { data } = await github.rest.repos.getContent({
       ...context.repo,
@@ -37,14 +42,17 @@ async function readRecentRuns() {
     });
     if (!("content" in data) || typeof data.content !== "string") throw new Error("Missing routing history content");
     const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
-    return [...iterateJsonl(text, { strict: true })].slice(-20).map(({ number, pair, outcome, counted, note, errors }) => ({
-      number,
-      pair: typeof pair === "string" ? pair.slice(pair.lastIndexOf("/") + 1) : null,
-      outcome,
-      counted,
-      note: typeof note === "string" ? note : null,
-      errors: Array.isArray(errors) ? errors.filter(isKnownAgentErrorCategory) : undefined,
-    }));
+    return [...iterateJsonl(text, { strict: true })]
+      .filter(row => row.generation === generation)
+      .slice(-20)
+      .map(({ number, pair, outcome, counted, note, errors }) => ({
+        number,
+        pair: typeof pair === "string" ? pair.slice(pair.lastIndexOf("/") + 1) : null,
+        outcome,
+        counted,
+        note: typeof note === "string" ? note : null,
+        errors: Array.isArray(errors) ? errors.filter(isKnownAgentErrorCategory) : undefined,
+      }));
   } catch (error) {
     if (error && typeof error === "object" && "status" in error && error.status === 404) {
       core.info("No prior routing history for the judge");
