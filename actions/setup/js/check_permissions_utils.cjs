@@ -62,6 +62,32 @@ function isAllowedBot(actor, allowedBots) {
 }
 
 /**
+ * Determine whether the actor is a GitHub Bot account.
+ *
+ * Login names alone do not establish identity: the on.bots allowlist must only
+ * apply to accounts of type "Bot". The event sender is used when it identifies the
+ * actor; otherwise the account is looked up via the users API. Fails closed
+ * (returns false) when the account type cannot be determined.
+ * @param {string} actor - The login to verify
+ * @param {any|undefined} payload - The GitHub event payload (context.payload)
+ * @returns {Promise<boolean>}
+ */
+async function isBotAccount(actor, payload) {
+  if (typeof actor !== "string" || actor === "") return false;
+  const sender = payload?.sender;
+  if (sender && typeof sender.login === "string" && sender.login.toLowerCase() === actor.toLowerCase()) {
+    return sender.type === "Bot";
+  }
+  try {
+    const { data } = await github.rest.users.getByUsername({ username: actor });
+    return data?.type === "Bot" && typeof data.login === "string" && data.login.toLowerCase() === actor.toLowerCase();
+  } catch (error) {
+    core.info(`Unable to verify account type for '${actor}': ${getErrorMessage(error)}`);
+    return false;
+  }
+}
+
+/**
  * Read the `allow_bot_authored_trigger_comment` flag from an inbound aw_context
  * that was passed as a workflow input (`inputs.aw_context`) or as a
  * `repository_dispatch` client payload (`client_payload.aw_context`).
@@ -344,6 +370,7 @@ module.exports = {
   parseAllowedBots,
   canonicalizeBotIdentifier,
   isAllowedBot,
+  isBotAccount,
   readAllowBotAuthoredTriggerComment,
   isConfusedDeputyAttack,
   checkRepositoryPermission,

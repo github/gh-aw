@@ -1,7 +1,7 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
-const { parseRequiredPermissions, parseAllowedBots, canonicalizeBotIdentifier, checkRepositoryPermission, checkBotStatus, isAllowedBot, isConfusedDeputyAttack } = require("./check_permissions_utils.cjs");
+const { parseRequiredPermissions, parseAllowedBots, canonicalizeBotIdentifier, checkRepositoryPermission, checkBotStatus, isAllowedBot, isBotAccount, isConfusedDeputyAttack } = require("./check_permissions_utils.cjs");
 const { writeDenialSummary } = require("./pre_activation_summary.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { withRetry, isTransientError } = require("./error_recovery.cjs");
@@ -40,6 +40,11 @@ async function checkBotAllowlistAuthorization(actorToValidate, allowedBots, owne
   }
 
   core.info(`Actor '${actorToValidate}' matched the allowed bots list: ${allowedBots.join(", ")}`);
+
+  if (!(await isBotAccount(actorToValidate, context.payload))) {
+    core.info(`Actor '${actorToValidate}' is not a Bot account; the bots allowlist does not apply`);
+    return { handled: false };
+  }
 
   const botStatus = await checkBotStatus(actorToValidate, owner, repo);
 
