@@ -99,7 +99,8 @@ and Git push behavior are tested separately and are not modeled by
 
 ## Reproduce
 
-With Java and a TLA+ Tools `tla2tools.jar` installed outside the repository:
+Use the [pinned Java and TLA+ Tools v1.7.4](../../.github/aw/formal-methods.md)
+installed outside the repository:
 
 ```sh
 cd specs/ledger
@@ -110,9 +111,14 @@ for kind in raw log set map table counter notes; do
 done
 ```
 
+`-deadlock` disables TLC's deadlock check: bounded executions can reach a
+terminal state after exhausting the record/request bounds. The configurations
+check safety invariants, not liveness or progress.
+
 Each configuration has two keys, two abstract JSON values, and at most two
-durable records. TLC from [TLA+ Tools 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0)
-completed exhaustive exploration without invariant violations (distinct states:
+durable records. A historical run with the rolling TLA+ Tools 1.8.0 completed
+exhaustive exploration without invariant violations; it is not the pinned
+reproduction tool and should not be pinned (distinct states:
 raw **4,637**, log **4,637**, set
 **19,097**, map **19,241**, table **111,795**, counter **26,009**, notes
 **203,331**). The state counts may change with TLC version or model changes.
