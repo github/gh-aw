@@ -336,7 +336,7 @@ A precise `vX.Y.Z` tag is checked directly. A SHA pin is mapped to its version t
 tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (high severity, vulnerable versions <= 45.0.7). Upgrade to v46.0.1 or later, for example: uses: tj-actions/changed-files@v46.0.1, then recompile to refresh the pin. See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
 ```
 
-When several advisories affect one reference, they are combined into one finding that recommends the highest patched version. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are cached per repository for the current command. If a lookup fails (offline, unauthenticated, rate-limited, or WebAssembly builds), the command prints one warning and skips the remaining lookups instead of failing.
+When several advisories affect one reference, they are combined into one finding that recommends the highest patched version. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are batched into GraphQL queries of up to 100 actions each and cached for the current command. Because GraphQL requires authentication, unauthenticated runs fall back to one REST request per action repository. If a lookup fails (offline, unauthenticated, rate-limited, or WebAssembly builds), the command prints one warning and skips the remaining lookups instead of failing.
 
 #### GitHub Enterprise Cloud with data residency and GitHub Enterprise Server
 
