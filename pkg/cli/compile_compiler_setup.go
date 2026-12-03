@@ -143,6 +143,10 @@ func configureCompilerFlags(compiler *workflow.Compiler, config CompileConfig) {
 	// Set strict mode if specified
 	compiler.SetStrictMode(config.Strict)
 	compiler.SetAllowActionRefs(config.AllowActionRefs)
+	if config.Validate {
+		// Advisory lookups use the network, so they share the opt-in --validate gate.
+		compiler.SetActionAdvisoryChecker(workflow.NewActionAdvisoryChecker(nil))
+	}
 	compiler.SetForceStaged(config.Staged)
 	compiler.SetDryRun(config.DryRun)
 	compiler.SetEnvironmentOverride(config.EnvironmentOverride)

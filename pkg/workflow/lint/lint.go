@@ -75,6 +75,10 @@ type Input struct {
 	GeneratedActionRefs map[string]struct{}
 	// SafeOutputJobs includes imported integration jobs resolved by the compiler.
 	SafeOutputJobs []string
+	// ActionAdvisories maps exact uses references (owner/repo[/path]@ref) to
+	// GitHub Security Advisories affecting their resolved versions. Nil disables
+	// known-vulnerable-actions, keeping lint offline by default.
+	ActionAdvisories map[string][]ActionAdvisory
 }
 
 type Diagnostic struct {
@@ -323,5 +327,6 @@ func Default() *Runner {
 		UnsoundContainsRule(),
 		InsecureCommandsRule(),
 		RemoteScriptExecutionRule(),
+		KnownVulnerableActionsRule(),
 	}}
 }

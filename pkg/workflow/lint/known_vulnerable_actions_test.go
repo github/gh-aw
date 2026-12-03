@@ -1,0 +1,83 @@
+package lint
+
+import (
+	"context"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const knownVulnerablePin = "tj-actions/changed-files@0e58ed8671d6b60d0890c21b07f8835ace038e67"
+
+func knownVulnerableAdvisory(severity, fixed string) ActionAdvisory {
+	return ActionAdvisory{
+		ID: "GHSA-mrrh-fwg8-r2c3", Severity: severity, Package: "tj-actions/changed-files",
+		Version: "v45.0.7", VulnerableRange: "<= 45.0.7", FixedVersion: fixed,
+		URL: "https://github.com/advisories/GHSA-mrrh-fwg8-r2c3",
+	}
+}
+
+func runKnownVulnerableActions(t *testing.T, input Input) []Diagnostic {
+	t.Helper()
+	runner, err := New(KnownVulnerableActionsRule())
+	require.NoError(t, err)
+	diagnostics, err := runner.Run(context.Background(), input)
+	require.NoError(t, err)
+	return diagnostics
+}
+
+func knownVulnerableWorkflow(t *testing.T) *actions.Workflow {
+	t.Helper()
+	workflow, err := actions.Parse([]byte("on: push\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: " +
+		knownVulnerablePin + " # v45.0.7\n"))
+	require.NoError(t, err)
+	return workflow
+}
+
+func TestKnownVulnerableActionsReportsPinnedSHA(t *testing.T) {
+	diagnostics := runKnownVulnerableActions(t, Input{
+		Workflow:         knownVulnerableWorkflow(t),
+		ActionAdvisories: map[string][]ActionAdvisory{knownVulnerablePin: {knownVulnerableAdvisory("critical", "46.0.1")}},
+	})
+	require.Len(t, diagnostics, 1)
+	assert.Equal(t, Error, diagnostics[0].Severity)
+	assert.Equal(t, "jobs.check.steps[0].uses", diagnostics[0].Path)
+	assert.Equal(t, "tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (critical severity, vulnerable versions <= 45.0.7). "+
+		"Upgrade to v46.0.1 or later, for example: uses: tj-actions/changed-files@v46.0.1, then recompile to refresh the pin. "+
+		"See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3", diagnostics[0].Message)
+}
+
+func TestKnownVulnerableActionsSeverityAndOwnership(t *testing.T) {
+	tests := []struct {
+		name      string
+		advisory  ActionAdvisory
+		generated bool
+		severity  Severity
+		message   string
+	}{
+		{name: "medium advisory warns", advisory: knownVulnerableAdvisory("medium", "46.0.1"), severity: Warning, message: "Upgrade to v46.0.1"},
+		{name: "unpatched advisory", advisory: knownVulnerableAdvisory("high", ""), severity: Error, message: "No patched version is available"},
+		{name: "compiler generated pin", advisory: knownVulnerableAdvisory("critical", "46.0.1"), generated: true, severity: Warning, message: "upgrade gh-aw and recompile"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			input := Input{
+				Workflow:         knownVulnerableWorkflow(t),
+				ActionAdvisories: map[string][]ActionAdvisory{knownVulnerablePin: {test.advisory}},
+			}
+			if test.generated {
+				input.GeneratedActionRefs = map[string]struct{}{knownVulnerablePin: {}}
+			}
+			diagnostics := runKnownVulnerableActions(t, input)
+			require.Len(t, diagnostics, 1)
+			assert.Equal(t, test.severity, diagnostics[0].Severity)
+			assert.Contains(t, diagnostics[0].Message, test.message)
+		})
+	}
+}
+
+func TestKnownVulnerableActionsWithoutAdvisoryIndexIsNoop(t *testing.T) {
+	assert.Empty(t, runKnownVulnerableActions(t, Input{Workflow: knownVulnerableWorkflow(t)}))
+}

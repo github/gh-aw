@@ -55,6 +55,7 @@ Threat IDs refer to the [Compiler Threat Detection Specification](https://github
 | `privileged-checkout` | — | AW, Actions | Privileged triggers warn on enabled or dynamic `allow-unsafe-pr-checkout`, PR-head, dispatch, or upstream-head checkout selectors, literal `refs/pull/` refs, and direct `gh pr checkout` or Git calls selecting them. Trusted base checkouts are not flagged. |
 | `artifact-execution` | — | AW, Actions | `workflow_run` warns when cross-run downloads extract into the workspace or an unknown path, or when later direct execution uses their literal destination. |
 | `remote-script-execution` | — | AW, Actions | Bash/sh `run` scripts do not execute `curl` or `wget` output directly: pipes into a shell or interpreter, process substitution (`bash <(curl …)`), command substitution as code (`sh -c "$(curl …)"`, `eval`), and stdin redirects. Downloads to files, and pipes into data tools such as `jq` or `tee`, are not flagged. |
+| `known-vulnerable-actions` | — | AW, Actions | Action references whose resolved version falls inside an active GitHub Security Advisory range for the `actions` ecosystem. Online and opt-in: runs only with `gh aw compile --validate` or `gh aw lint --advisories`. |
 
 ### Suppressing a diagnostic
 
@@ -324,6 +325,18 @@ The opening parenthesis avoids a Bash 3.2 command-substitution parsing ambiguity
 curl -fsSLo tool.tar.gz "https://example.com/tool-v1.2.3.tar.gz"
 echo "<sha256>  tool.tar.gz" | sha256sum -c -
 ```
+
+### Known vulnerable actions
+
+`known-vulnerable-actions` checks action references against [GitHub Security Advisories](https://github.com/advisories?query=ecosystem%3Aactions) for the `actions` ecosystem, for example the `tj-actions/changed-files` compromise (GHSA-mrrh-fwg8-r2c3). The check needs network access, so it runs only with `gh aw compile --validate` (including `gh aw validate`) or `gh aw lint --advisories`, and uses the current `gh` authentication for `github.com`.
+
+A precise `vX.Y.Z` tag is checked directly. A SHA pin is mapped to its version through the `# vX.Y.Z` comment, or through the action cache during compilation. Floating tags such as `v4`, branches, and SHAs without a known version are skipped. Each finding names the advisory ID, severity, vulnerable range, and first patched version:
+
+```text
+tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (high severity, vulnerable versions <= 45.0.7). Upgrade to v46.0.1 or later, for example: uses: tj-actions/changed-files@v46.0.1, then recompile to refresh the pin. See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
+```
+
+Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are cached per repository for the current command. If a lookup fails (offline, unauthenticated, or WebAssembly builds), the command prints one warning and skips the check instead of failing.
 
 ### Comparing compiler revisions
 

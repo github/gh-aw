@@ -576,9 +576,12 @@ gh aw lint --list-rules                             # List built-in AST rules
 gh aw lint --rules secret-leak                      # Check existing workflows for secret disclosures
 gh aw lint --rules secret-leak --json               # Emit structured diagnostics
 gh aw lint --rules secret-leak --debug --json       # Include incomplete-analysis warnings
+gh aw lint --advisories                             # Also check actions against GitHub Security Advisories
 ```
 
-**Options:** `--dir/-d`, `--shellcheck`, `--pyflakes`, `--rules`, `--list-rules`, `--json/-j`, `--debug`, `--javascript-module`, `--javascript-mode`, `--javascript-root`, `--javascript-runtime-path`
+**Options:** `--dir/-d`, `--shellcheck`, `--pyflakes`, `--rules`, `--list-rules`, `--json/-j`, `--debug`, `--advisories`, `--javascript-module`, `--javascript-mode`, `--javascript-root`, `--javascript-runtime-path`
+
+`--advisories` enables the online [`known-vulnerable-actions`](/gh-aw/reference/workflow-linters/#known-vulnerable-actions) rule, which uses `gh` authentication to query GitHub Security Advisories. `gh aw compile --validate` enables the same check. Lookup failures print a warning and skip the check.
 
 By default, shellcheck and pyflakes integrations are disabled to reduce noise for generated `run:` scripts. Built-in actionlint ignore patterns cover gh-aw-specific extensions such as `job.workflow_*` context properties and the `copilot-requests` permission scope.
 

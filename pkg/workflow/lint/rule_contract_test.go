@@ -22,11 +22,13 @@ type ruleContract struct {
 	// findingThreatRuleID overrides threatRuleID for rules that map findings individually.
 	findingThreatRuleID string
 	javaScript          bool
-	unsafePrompt        string
-	safePrompt          string
-	actionsUnsafe       string
-	actionsSafe         string
-	actionsPath         string
+	// actionAdvisories injects a resolved advisory index, as callers do after lookup.
+	actionAdvisories map[string][]ActionAdvisory
+	unsafePrompt     string
+	safePrompt       string
+	actionsUnsafe    string
+	actionsSafe      string
+	actionsPath      string
 }
 
 const contractJob = "jobs:\n  check:\n    runs-on: ubuntu-latest\n"
@@ -76,6 +78,16 @@ func builtInRuleContracts() map[string]ruleContract {
 			unsafe: "on: pull_request_target\n" + contractJob + "    if: github.actor == 'dependabot[bot]'\n" + contractSafeSteps,
 			safe:   "on: pull_request_target\n" + contractJob + "    if: github.event.pull_request.user.login == 'dependabot[bot]'\n" + contractSafeSteps,
 			path:   "jobs.check.if",
+		},
+		"known-vulnerable-actions": {
+			targets: ActionsAST | AWAST,
+			unsafe:  contractJob + "    steps:\n      - uses: tj-actions/changed-files@v45.0.7\n",
+			safe:    contractJob + "    steps:\n      - uses: tj-actions/changed-files@v46.0.1\n",
+			path:    "jobs.check.steps[0].uses",
+			actionAdvisories: map[string][]ActionAdvisory{"tj-actions/changed-files@v45.0.7": {{
+				ID: "GHSA-mrrh-fwg8-r2c3", Severity: "high", Package: "tj-actions/changed-files",
+				Version: "v45.0.7", VulnerableRange: "<= 45.0.7", FixedVersion: "46.0.1",
+			}}},
 		},
 		"remote-script-execution": {
 			targets: ActionsAST | AWAST, severity: Warning,
@@ -412,6 +424,7 @@ func runRuleContractPair(t *testing.T, id string, contract ruleContract, target 
 			if contract.javaScript {
 				input.JavaScript = nativeGraderJavaScriptOptions(t)
 			}
+			input.ActionAdvisories = contract.actionAdvisories
 			if input.Document != nil && test.prompt != "" {
 				input.Document.Markdown = test.prompt
 			}

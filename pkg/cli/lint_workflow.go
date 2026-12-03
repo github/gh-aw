@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
@@ -24,6 +26,8 @@ type workflowLintDiagnostic struct {
 type workflowLintOptions struct {
 	JavaScript *taint.JavaScriptOptions
 	Debug      bool
+	// Advisories enables known-vulnerable-actions lookups; nil keeps lint offline.
+	Advisories *workflow.ActionAdvisoryChecker
 }
 
 func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.Runner, output io.Writer, jsonOutput bool, options ...workflowLintOptions) error {
@@ -47,6 +51,9 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 		}
 		if input.Document == nil && input.Workflow == nil {
 			continue
+		}
+		if configuration.Advisories != nil {
+			input.ActionAdvisories = workflowLintAdvisories(ctx, file, configuration.Advisories)
 		}
 		current, err := runner.Run(ctx, input)
 		if err != nil {
@@ -84,6 +91,21 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 		failures = append(failures, fmt.Errorf("workflow lint found %d error(s)", findings))
 	}
 	return errors.Join(failures...)
+}
+
+// workflowLintAdvisories resolves the file's action references. Lookup
+// failures only warn so that offline or unauthenticated lint still completes.
+func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.ActionAdvisoryChecker) map[string][]workflowlint.ActionAdvisory {
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	index, err := checker.Index(ctx, nil, string(content))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for some actions: "+err.Error()+
+			". Run 'gh auth login' and check network access to enable known-vulnerable-actions."))
+	}
+	return index
 }
 
 func primeWorkflowLintJavaScript(ctx context.Context, files []string, runner *workflowlint.Runner, configuration workflowLintOptions) error {

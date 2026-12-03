@@ -1,0 +1,286 @@
+package workflow
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/semverutil"
+	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+)
+
+var actionAdvisoryLog = logger.New("workflow:action_advisories")
+
+// actionAdvisoryUsesPattern matches authored (`uses: owner/repo@v1.2.3`) and
+// compiled (`uses: owner/repo@<sha> # v1.2.3`) action references.
+var actionAdvisoryUsesPattern = regexp.MustCompile(`(?m)\buses:[ \t]*['"]?([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)@([A-Za-z0-9_.+/-]+)['"]?(?:[ \t]+#[ \t]*(\S+))?`)
+
+var actionAdvisoryCommitPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
+
+// ActionAdvisoryFetcher returns the GitHub Security Advisories for the actions
+// ecosystem that affect the given owner/repo.
+type ActionAdvisoryFetcher func(ctx context.Context, repo string) ([]GitHubActionAdvisory, error)
+
+// GitHubActionAdvisory is the subset of the GitHub global advisory API response
+// used to match action versions.
+type GitHubActionAdvisory struct {
+	GHSAID          string                              `json:"ghsa_id"`
+	Severity        string                              `json:"severity"`
+	HTMLURL         string                              `json:"html_url"`
+	WithdrawnAt     *string                             `json:"withdrawn_at"`
+	Vulnerabilities []GitHubActionAdvisoryVulnerability `json:"vulnerabilities"`
+}
+
+// GitHubActionAdvisoryVulnerability describes one affected package range.
+type GitHubActionAdvisoryVulnerability struct {
+	Package struct {
+		Ecosystem string `json:"ecosystem"`
+		Name      string `json:"name"`
+	} `json:"package"`
+	VulnerableVersionRange string               `json:"vulnerable_version_range"`
+	FirstPatchedVersion    advisoryPatchedField `json:"first_patched_version"`
+}
+
+// advisoryPatchedField accepts the global API string form and the
+// {"identifier": "..."} object form used by other advisory endpoints.
+type advisoryPatchedField string
+
+func (f *advisoryPatchedField) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		*f = ""
+		return nil
+	}
+	var value string
+	if err := json.Unmarshal(data, &value); err == nil {
+		*f = advisoryPatchedField(value)
+		return nil
+	}
+	var object struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := json.Unmarshal(data, &object); err != nil {
+		return err
+	}
+	*f = advisoryPatchedField(object.Identifier)
+	return nil
+}
+
+// ActionAdvisoryChecker resolves action references to GitHub Security
+// Advisories. Results and failures are cached per repository for the life of
+// the checker so batch compilation queries each repository at most once.
+type ActionAdvisoryChecker struct {
+	fetch    ActionAdvisoryFetcher
+	mu       sync.Mutex
+	results  map[string][]GitHubActionAdvisory
+	failures map[string]error
+}
+
+// NewActionAdvisoryChecker creates a checker. A nil fetch uses the GitHub
+// advisory API through the gh CLI and its authentication.
+func NewActionAdvisoryChecker(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecker {
+	if fetch == nil {
+		fetch = fetchGitHubActionAdvisories
+	}
+	return &ActionAdvisoryChecker{
+		fetch:    fetch,
+		results:  make(map[string][]GitHubActionAdvisory),
+		failures: make(map[string]error),
+	}
+}
+
+// Index scans workflow content (compiled lock YAML or authored Markdown) and
+// returns the advisories affecting each exact uses reference. SHA pins are
+// mapped to versions through their version comment or the action cache;
+// references without a precise semantic version are skipped. The returned
+// error reports repositories whose advisories could not be fetched for the
+// first time; the index still contains every successful lookup.
+func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
+	if c == nil {
+		return nil, nil
+	}
+	index := make(map[string][]workflowlint.ActionAdvisory)
+	seen := make(map[string]struct{})
+	var failures []error
+	for _, content := range contents {
+		for _, match := range actionAdvisoryUsesPattern.FindAllStringSubmatch(content, -1) {
+			action, ref, comment := match[1], match[2], match[3]
+			uses := action + "@" + ref
+			if _, done := seen[uses]; done {
+				continue
+			}
+			seen[uses] = struct{}{}
+			version := resolveAdvisoryActionVersion(action, ref, comment, cache)
+			if version == "" {
+				actionAdvisoryLog.Printf("Skipping %s: no precise version available", uses)
+				continue
+			}
+			advisories, err := c.lookup(ctx, gitutil.ExtractBaseRepo(action))
+			if err != nil {
+				failures = append(failures, err)
+				continue
+			}
+			if matched := matchActionAdvisories(action, version, advisories); len(matched) > 0 {
+				index[uses] = matched
+			}
+		}
+	}
+	return index, errors.Join(failures...)
+}
+
+func (c *ActionAdvisoryChecker) lookup(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {
+	key := strings.ToLower(repo)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if advisories, cached := c.results[key]; cached {
+		return advisories, nil
+	}
+	if _, failed := c.failures[key]; failed {
+		// Already reported; avoid repeated network attempts and warnings.
+		return nil, nil
+	}
+	advisories, err := c.fetch(ctx, repo)
+	if err != nil {
+		actionAdvisoryLog.Printf("Advisory lookup failed for %s: %v", repo, err)
+		c.failures[key] = err
+		return nil, fmt.Errorf("%s: %w", repo, err)
+	}
+	actionAdvisoryLog.Printf("Fetched %d advisories for %s", len(advisories), repo)
+	c.results[key] = advisories
+	return advisories, nil
+}
+
+func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCache) string {
+	if !actionAdvisoryCommitPattern.MatchString(ref) {
+		if isPreciseAdvisoryVersion(ref) {
+			return ref
+		}
+		return ""
+	}
+	if isPreciseAdvisoryVersion(comment) {
+		return comment
+	}
+	if cache != nil {
+		for _, repo := range []string{action, gitutil.ExtractBaseRepo(action)} {
+			if entry, found := cache.FindEntryBySHA(repo, ref); found && isPreciseAdvisoryVersion(entry.Version) {
+				return entry.Version
+			}
+		}
+	}
+	return ""
+}
+
+func isPreciseAdvisoryVersion(version string) bool {
+	if version == "" {
+		return false
+	}
+	parsed := semverutil.ParseVersion(version)
+	return parsed != nil && parsed.IsPreciseVersion()
+}
+
+func matchActionAdvisories(action, version string, advisories []GitHubActionAdvisory) []workflowlint.ActionAdvisory {
+	baseRepo := gitutil.ExtractBaseRepo(action)
+	var matched []workflowlint.ActionAdvisory
+	for _, advisory := range advisories {
+		if advisory.WithdrawnAt != nil && *advisory.WithdrawnAt != "" {
+			continue
+		}
+		for _, vulnerability := range advisory.Vulnerabilities {
+			name := vulnerability.Package.Name
+			if !strings.EqualFold(vulnerability.Package.Ecosystem, "actions") ||
+				(!strings.EqualFold(name, action) && !strings.EqualFold(name, baseRepo)) {
+				continue
+			}
+			if !advisoryRangeContains(vulnerability.VulnerableVersionRange, version) {
+				continue
+			}
+			matched = append(matched, workflowlint.ActionAdvisory{
+				ID:              advisory.GHSAID,
+				Severity:        advisory.Severity,
+				Package:         name,
+				Version:         version,
+				VulnerableRange: vulnerability.VulnerableVersionRange,
+				FixedVersion:    string(vulnerability.FirstPatchedVersion),
+				URL:             advisory.HTMLURL,
+			})
+			break
+		}
+	}
+	return matched
+}
+
+// advisoryRangeContains reports whether version satisfies every comma-separated
+// GHSA constraint (">= 1.0.0, < 1.2.3"). Unparseable ranges never match.
+func advisoryRangeContains(versionRange, version string) bool {
+	if strings.TrimSpace(versionRange) == "" || !semverutil.IsValid(version) {
+		return false
+	}
+	for constraint := range strings.SplitSeq(versionRange, ",") {
+		constraint = strings.TrimSpace(constraint)
+		operator := ""
+		for _, candidate := range []string{">=", "<=", ">", "<", "="} {
+			if strings.HasPrefix(constraint, candidate) {
+				operator = candidate
+				break
+			}
+		}
+		if operator == "" {
+			actionAdvisoryLog.Printf("Unsupported advisory range constraint %q", constraint)
+			return false
+		}
+		bound := strings.TrimSpace(strings.TrimPrefix(constraint, operator))
+		if !semverutil.IsValid(bound) {
+			actionAdvisoryLog.Printf("Unparseable advisory range bound %q", bound)
+			return false
+		}
+		comparison := semverutil.Compare(version, bound)
+		satisfied := false
+		switch operator {
+		case ">=":
+			satisfied = comparison >= 0
+		case "<=":
+			satisfied = comparison <= 0
+		case ">":
+			satisfied = comparison > 0
+		case "<":
+			satisfied = comparison < 0
+		case "=":
+			satisfied = comparison == 0
+		}
+		if !satisfied {
+			return false
+		}
+	}
+	return true
+}
+
+func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := ExecGHContext(callCtx, "api", "-X", "GET", "/advisories",
+		"-f", "ecosystem=actions", "-f", "affects="+repo, "-f", "per_page=100")
+	ForceGHHostEnv(cmd, "github.com")
+	output, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			if stderr := bytes.TrimSpace(exitErr.Stderr); len(stderr) > 0 {
+				return nil, fmt.Errorf("query GitHub Security Advisories: %w: %s", err, stderr)
+			}
+		}
+		return nil, fmt.Errorf("query GitHub Security Advisories: %w", err)
+	}
+	var advisories []GitHubActionAdvisory
+	if err := json.Unmarshal(output, &advisories); err != nil {
+		return nil, fmt.Errorf("parse advisory API response: %w", err)
+	}
+	return advisories, nil
+}

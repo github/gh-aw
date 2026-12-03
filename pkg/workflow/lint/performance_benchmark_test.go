@@ -43,7 +43,7 @@ func performanceInput(tb testing.TB, contract ruleContract, target ASTTargets, p
 			job.ID = actions.JobID(fmt.Sprintf("check_%d", i))
 			workflow.Jobs = append(workflow.Jobs, &job)
 		}
-		return Input{Workflow: workflow}
+		return Input{Workflow: workflow, ActionAdvisories: contract.actionAdvisories}
 	}
 	document, err := aw.Parse("---\n" + source + "---\nPublic performance-test prompt.\n")
 	require.NoError(tb, err)
@@ -74,7 +74,7 @@ func performanceInput(tb testing.TB, contract ruleContract, target ASTTargets, p
 	if contract.javaScript {
 		return graderJavaScriptPerformanceInput(tb, document, jobs)
 	}
-	return Input{Document: document}
+	return Input{Document: document, ActionAdvisories: contract.actionAdvisories}
 }
 
 func graderJavaScriptPerformanceInput(tb testing.TB, document *aw.Document, count int) Input {

@@ -40,6 +40,7 @@ type Compiler struct {
 	verifyAuthorization      bool                     // Requires offline, reproducible compiler inputs
 	strictMode               bool                     // If true, enforce strict validation requirements
 	allowActionRefs          bool                     // If true, unresolved action refs are warnings instead of errors
+	actionAdvisories         *ActionAdvisoryChecker   // Optional GitHub Security Advisory lookup for known-vulnerable-actions
 	approve                  bool                     // If true, approve safe update changes (skip safe update enforcement)
 	forceStaged              bool                     // If true, force all safe-outputs into staged mode
 	dryRun                   bool                     // If true, disable push jobs and conclusion issue/comment writes
