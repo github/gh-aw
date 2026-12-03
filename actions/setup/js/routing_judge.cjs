@@ -260,26 +260,6 @@ function shouldFallbackFromSystemOne(error) {
   return Boolean(error && typeof error === "object" && "status" in error && (error.status === 403 || error.status === 404));
 }
 
-/**
- * Prefer System One on Copilot and fall back once to the workflow's configured Decisions model.
- * @param {import("./decisions_client.cjs").ChoiceQuestion[]} questions
- * @param {object} input
- */
-async function requestRoutingJudgeDecisions(questions, input) {
-  const provider = process.env.GH_AW_DECISIONS_PROVIDER || "github-copilot";
-  if (canonicalProviderName(provider) !== "copilot") {
-    return requestEvalsDecisions(questions, input);
-  }
-  try {
-    return await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone" });
-  } catch (error) {
-    if (!shouldFallbackFromSystemOne(error)) throw error;
-    const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? ` (HTTP ${error.status})` : "";
-    core.warning(`System One routing judge unavailable${status}; falling back to configured Decisions model`);
-    return requestEvalsDecisions(questions, input);
-  }
-}
-
 async function main() {
   try {
     if (fs.existsSync(EVALS_STATUS_PATH)) {
@@ -294,10 +274,22 @@ async function main() {
     if (!question) return;
     const { id, text, input, fields } = question;
     let evidence = writeEvalsExecutionEvidence("started");
-    const model = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL") || "";
+    const configuredModel = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL") || "";
+    const provider = process.env.GH_AW_DECISIONS_PROVIDER || "github-copilot";
+    const preferSystemOne = canonicalProviderName(provider) === "copilot";
+    let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
     let unavailable = false;
     try {
-      const response = await requestRoutingJudgeDecisions([evalsChoiceQuestion(id, text, fields)], input);
+      const questions = [evalsChoiceQuestion(id, text, fields)];
+      const response = preferSystemOne
+        ? await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone" }).catch(error => {
+            if (!shouldFallbackFromSystemOne(error)) throw error;
+            const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? ` (HTTP ${error.status})` : "";
+            core.warning(`System One routing judge unavailable${status}; falling back to configured Decisions model`);
+            model = configuredModel;
+            return requestEvalsDecisions(questions, input);
+          })
+        : await requestEvalsDecisions(questions, input);
       const answer = response.answers[0];
       if (answer.type === "refusal") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
       fs.appendFileSync(

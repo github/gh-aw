@@ -375,14 +375,14 @@ it("keeps recorded usage when the response is missing an answer", async () => {
 });
 
 it.each([
-  [500, {}, 1, "judge_failed", "failure", "started"],
-  [422, { error: { code: "model_not_available" } }, 2, "model_unavailable", "success", "model_unavailable"],
-])("records the existing no-answer status for HTTP %s when nothing was recorded", async (status, body, calls, reason, outcome, state) => {
+  [500, {}, 1, "judge_failed", "failure", "started", systemOneModel],
+  [422, { error: { code: "model_not_available" } }, 2, "model_unavailable", "success", "model_unavailable", "evals"],
+])("records the last attempted model and no-answer status for HTTP %s", async (status, body, calls, reason, outcome, state, attemptedModel) => {
   fetch.mockResolvedValue({ ok: false, status, json: async () => body });
   await main();
   expect(fetch).toHaveBeenCalledTimes(calls);
   expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
-  expect(read("evals_status.json")).toMatchObject({ status: "not_evaluated", reason_code: reason, execution_outcome: outcome, execution_state: state });
+  expect(read("evals_status.json")).toMatchObject({ status: "not_evaluated", model: attemptedModel, reason_code: reason, execution_outcome: outcome, execution_state: state });
   expect(read("evals/execution.json").state).toBe(state);
   expect(cost()).toBe(0);
 });
