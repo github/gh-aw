@@ -16,14 +16,22 @@ func evalsBranchName(workflowID string) string {
 	return WorkflowStateBranchName(constants.EvalsBranchPrefix, workflowID)
 }
 
+func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
+	return data.Evals.HasEvals() || c.routingJudgeEnabled(data)
+}
+
+func evalsAgentSucceeded() ConditionNode {
+	return BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("success"))
+}
+
 // buildEvalsJob creates a separate evals job that runs after the agent job (and detection
 // job when enabled), allowing it to run in parallel with safe_outputs.
 // The job downloads the agent artifact to access output files, runs a BinEval
 // multi-question evaluation via the Decisions API, and uploads evals.jsonl as an artifact.
-// Returns nil if evals are not declared in the workflow frontmatter.
+// Returns nil when neither workflow questions nor the routing judge are enabled.
 func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
-	if !data.Evals.HasEvals() {
-		evalsJobLog.Print("No evals declared; skipping evals job")
+	if !c.hasEvalsJob(data) {
+		evalsJobLog.Print("No workflow or routing evals; skipping evals job")
 		return nil, nil
 	}
 	evalsJobLog.Print("Building evals job")
@@ -46,14 +54,11 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	}
 	evalsJobLog.Printf("Evals job dependencies resolved: needs=%v", needs)
 
-	// Evals job condition: run only after the agent job succeeds.
-	alwaysFunc := BuildFunctionCall("always")
-	agentSucceeded := BuildEquals(
-		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
-		BuildStringLiteral("success"),
-	)
-	jobConditionNode := BuildAnd(alwaysFunc, agentSucceeded)
-	jobCondition := RenderCondition(jobConditionNode)
+	agentResult := evalsAgentSucceeded()
+	if c.routingJudgeEnabled(data) {
+		agentResult = BuildOr(agentResult, BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
+	}
+	jobCondition := RenderCondition(BuildAnd(BuildFunctionCall("always"), agentResult))
 
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"

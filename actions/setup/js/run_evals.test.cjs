@@ -275,6 +275,19 @@ describe("Decisions BinEval harness", () => {
     expect(JSON.parse(fs.readFileSync(`${dir}/execution.json`, "utf8"))).toMatchObject({ state: "started", run_id: "123", run_attempt: "1" });
   });
 
+  it("keeps one usage record with the totals of separately billed responses", async () => {
+    const provider = "github-copilot";
+    recordUsage({ input_tokens: 300, output_tokens: 40, input_tokens_details: { cached_tokens: 20 }, output_tokens_details: { reasoning_tokens: 5 } }, "gpt-6-luna", provider);
+    const first = JSON.parse(fs.readFileSync(usagePath, "utf8"));
+    recordUsage({ input_tokens: 60, output_tokens: 10, input_tokens_details: { cache_write_tokens: 20 }, output_tokens_details: { reasoning_tokens: 3 } }, "gpt-6-luna", provider);
+    const total = JSON.parse(fs.readFileSync(usagePath, "utf8"));
+    const pricing = findModelPricing(provider, "gpt-6-luna");
+    const additionalCost = 40 * pricing.input + 20 * (pricing.cache_write || pricing.input) + 7 * pricing.output + 3 * (pricing.reasoning || pricing.output);
+    expect(total).toMatchObject({ input_tokens: 360, output_tokens: 42, cache_read_tokens: 20, cache_write_tokens: 20, reasoning_tokens: 8 });
+    expect(total.cost_usd).toBeCloseTo(first.cost_usd + additionalCost, 12);
+    expect(total.ai_credits).toBeCloseTo(first.ai_credits + additionalCost / 0.01, 12);
+  });
+
   it("preserves token usage without inventing costs for unknown pricing", async () => {
     recordUsage({ input_tokens: 10, output_tokens: 2 }, "unknown-decisions-model", "openai");
     const usage = JSON.parse(fs.readFileSync(usagePath, "utf8"));

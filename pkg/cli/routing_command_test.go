@@ -105,6 +105,41 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.Contains(t, text.String(), "Recent runs (last 3): 1 counted; did not count: infrastructure 1, no_agent 1")
 }
 
+func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
+	api := exampleRoutingAPI()
+	api.files["abc123:runs.jsonl"] = `{"run":"1","number":810,"outcome":"success","counted":true,"quality":"NO"}
+{"run":"2","number":811,"outcome":"failure","counted":true,"environment":"YES","errors":["invocation_cap_exceeded"]}
+{"run":"3","number":812,"outcome":"success","counted":true,"quality":"UNKNOWN"}
+`
+	var text, data bytes.Buffer
+	for jsonOutput, out := range map[bool]*bytes.Buffer{false: &text, true: &data} {
+		require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", out, jsonOutput))
+	}
+	assert.Contains(t, text.String(), "judge: quality NO 1, UNKNOWN 1; environment YES 1")
+	assert.JSONEq(t, `["invocation_cap_exceeded"]`, extractRoutingJudgeErrors(t, data.Bytes()))
+	assert.Contains(t, data.String(), `"quality": "UNKNOWN"`)
+	assert.Contains(t, data.String(), `"environment": "YES"`)
+}
+
+func extractRoutingJudgeErrors(t *testing.T, data []byte) string {
+	t.Helper()
+	var status struct {
+		Recent struct {
+			Lines []struct {
+				Errors json.RawMessage `json:"errors"`
+			} `json:"lines"`
+		} `json:"recent"`
+	}
+	require.NoError(t, json.Unmarshal(data, &status))
+	for _, line := range status.Recent.Lines {
+		if len(line.Errors) > 0 {
+			return string(line.Errors)
+		}
+	}
+	t.Fatal("No routing errors in JSON output")
+	return ""
+}
+
 func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	liveState := `{"v": 2, "workflow": "pr-finisher", "seq": 10,
 	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 25, "unexplained": 0,

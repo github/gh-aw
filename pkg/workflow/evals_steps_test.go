@@ -84,6 +84,46 @@ func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 	assert.Equal(t, expected, strings.Join(compiler.buildEvalsDecisionSteps(data), ""))
 }
 
+func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
+	for _, model := range []string{"copilot/gpt-6-luna-decisions", "openai/gpt-6-luna", "${{ inputs.model }}"} {
+		t.Run(model, func(t *testing.T) {
+			compiler := NewCompiler()
+			data := evalsTestData()
+			data.Evals.Model = model
+			before := strings.Join(compiler.buildEvalsJobSteps(data), "")
+			assert.NotContains(t, before, "Ask the routing judge")
+			assert.NotContains(t, before, "needs.agent.result")
+
+			data.RoutingLearningMode = routingLearningObserve
+			var steps []struct {
+				Name string            `yaml:"name"`
+				If   string            `yaml:"if"`
+				Env  map[string]string `yaml:"env"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(compiler.buildEvalsJobSteps(data), "")), &steps))
+			got := make(map[string]int)
+			for index, step := range steps {
+				got[step.Name] = index
+			}
+			execute := steps[got["Execute BinEval Decisions"]]
+			parse := steps[got["Parse BinEval results"]]
+			judge := steps[got["Ask the routing judge"]]
+			assert.Equal(t, "needs.agent.result == 'success'", execute.If)
+			assert.Contains(t, parse.If, "needs.agent.result == 'success'")
+			assert.Contains(t, parse.If, "always()")
+			assert.Empty(t, judge.If)
+			assert.Equal(t, "always()", steps[got["Initialize evals execution evidence"]].If)
+			assert.Empty(t, steps[got["Prepare evals files"]].If)
+			assert.Greater(t, got["Ask the routing judge"], got["Parse BinEval results"])
+			assert.Greater(t, got["Redact secrets in evals results"], got["Ask the routing judge"])
+			for _, name := range []string{"GH_AW_EVALS_MODEL", "GH_AW_MODEL_FALLBACK", "GH_AW_DECISIONS_PROVIDER", "GH_AW_DECISIONS_BASE_URL", "GH_AW_DECISIONS_API_KEY"} {
+				assert.Equal(t, execute.Env[name], judge.Env[name], name)
+			}
+			assert.NotContains(t, judge.Env, "GH_AW_EVALS_QUESTIONS")
+		})
+	}
+}
+
 func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Model = "${{ inputs.model }}"

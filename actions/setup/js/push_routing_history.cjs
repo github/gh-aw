@@ -16,8 +16,10 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { isAgentExecutionEvent } = require("./agent_execution.cjs");
 const { ERR_API, ERR_CONFIG, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
@@ -30,6 +32,7 @@ const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRun
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
 
 const BRANCH_PREFIX = "memory/adaptive-routing/";
+const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
 const STATE_FILE = "state.json";
 const RUNS_FILE = "runs.jsonl";
 const DEFAULT_SESSION_FILE = "/tmp/gh-aw/usage/aw_session.jsonl";
@@ -215,6 +218,19 @@ function sessionEvidence(events, subAgentModels) {
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
   const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
   const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
+  const answers = new Map();
+  for (const event of events) {
+    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
+    const { id, answer } = event.data ?? {};
+    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
+  }
+  const execution = events.findLast(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent");
+  let errors;
+  try {
+    if (isRecord(execution) && isAgentExecutionEvent(execution)) errors = execution.data.categories;
+  } catch {
+    core.warning("Ignoring invalid agent execution categories in the routing history");
+  }
   return {
     observation,
     pair,
@@ -225,6 +241,9 @@ function sessionEvidence(events, subAgentModels) {
     ...(selectionSource ? { selectionSource } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackTier ? { fallbackTier } : {}),
+    ...(answers.has(QUALITY_ID) ? { quality: answers.get(QUALITY_ID) } : {}),
+    ...(answers.has(ENVIRONMENT_ID) ? { environment: answers.get(ENVIRONMENT_ID) } : {}),
+    ...(errors?.length ? { errors } : {}),
   };
 }
 
@@ -843,6 +862,11 @@ async function main(options = {}) {
       } else if (scopeRecord) {
         delete scopeRecord.last_reason;
       }
+      if (ownLine.outcome === "success" && evidence.quality) ownLine.quality = evidence.quality;
+      if (ownLine.outcome === "failure") {
+        if (evidence.environment) ownLine.environment = evidence.environment;
+        if (evidence.errors) ownLine.errors = evidence.errors;
+      }
     }
     const anomalies = [];
     if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
@@ -927,6 +951,8 @@ function holdNotice(receipt, workflow) {
 function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalies }) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
   const lines = [`### Routing history`, ``, `Recorded run ${runId} in \`${branch}\` (${mode}): ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
+  if (own?.quality) lines.push("", `Routing judge: quality ${own.quality}.`);
+  if (own?.environment) lines.push("", `Routing judge: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
   const receipt = evidence.receipt;
   const actualCredits = typeof evidence.cost?.credits === "number" ? `${evidence.cost.credits} actually spent` : null;
   if (isRecord(receipt)) {
@@ -973,4 +999,4 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, selectionReceipt, sessionEvidence };
+module.exports = { BRANCH_PREFIX, RUNS_FILE, checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, selectionReceipt, sessionEvidence };
