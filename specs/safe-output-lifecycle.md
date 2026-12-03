@@ -37,7 +37,10 @@ custom types can establish delivery but not adoption.
 
 A `create_pull_request` fallback issue MUST persist only the handler's exact
 `fallback_used: true` result in metadata; implementations MUST NOT infer fallback
-status from the issue URL or pre-existing metadata. The lifecycle evaluator MUST
+status from the issue URL or pre-existing metadata. Unified-session
+`safe_output.result` events MUST retain this boolean as `data.metadata.fallback_used`,
+without retaining arbitrary metadata or request-side fallback markers, so session-only
+evidence preserves the same fallback classification. The lifecycle evaluator MUST
 process only records carrying that discriminator, validate that the issue URL uses
 the execution host, identifies the target repository, and contains a valid issue
 number, and classify the record as `create_pull_request_fallback_issue`, not as a

@@ -195,6 +195,28 @@ func TestLifecyclePullRequestFallbackIssueRequiresBoundIdentity(t *testing.T) {
 	}
 }
 
+func TestLifecyclePullRequestFallbackIssueFromSessionOnly(t *testing.T) {
+	calls := installOutcomeAPIFixture(t, "exit 1\n")
+	run := deliveredFixtureRun(t, "")
+	require.NoError(t, os.Remove(filepath.Join(run.Run.LogsPath, safeOutputItemsManifestFilename)))
+	session := unifiedDetectionTestHeader +
+		`{"type":"workflow.info","provenance":{"component":"workflow"},"data":{"runId":42,"runAttempt":1,"repository":"acme/repo","serverUrl":"https://github.com"}}` + "\n" +
+		`{"type":"safe_output.result","timestamp":"2026-11-01T00:00:00Z","provenance":{"component":"safe_output","phase":"safe_outputs","path":"safe-output-items.jsonl"},"data":{"type":"create_pull_request","number":42,"repo":"acme/repo","url":"https://github.com/acme/repo/issues/42","status":"success","metadata":{"fallback_used":true}}}` + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(run.Run.LogsPath, "aw_session.jsonl"), []byte(session), 0o600))
+
+	report, err := collectRunOutcomes(t.Context(), run, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, "complete", report.Delivery.Coverage)
+	require.Len(t, report.Delivery.Items, 1)
+	assert.Equal(t, "create_pull_request_fallback_issue", report.Delivery.Items[0].Type)
+	assert.Equal(t, "https://github.com/acme/repo/issues/42", report.Delivery.Items[0].TargetURL)
+	require.Len(t, report.Items, 1)
+	assert.Equal(t, "not_applicable", report.Items[0].Adoption.State)
+	assert.Zero(t, report.Summary.Accepted)
+	_, err = os.Stat(calls)
+	require.ErrorIs(t, err, os.ErrNotExist, "session-only fallback issues must not query adoption")
+}
+
 func TestLifecycleProposalRequiresDecisionEvidence(t *testing.T) {
 	for _, tc := range []struct {
 		name, decision, state, coverage, kind string
