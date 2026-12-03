@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/tty"
 )
 
@@ -297,4 +298,81 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 		}
 	}
 	cmd.Env = append(filtered, "GH_HOST="+host)
+}
+
+// ForceGitHubComGHEnv targets github.com and selects github.com credentials for
+// gh subprocesses that must reach public GitHub (action pin resolution and
+// advisory lookups). GH_AW_GITHUB_COM_TOKEN takes precedence on every host.
+// Otherwise, when the configured host (or, absent host configuration, the git
+// origin remote host) is a GHE.com or GHES deployment, GH_TOKEN and
+// GITHUB_TOKEN are treated as enterprise credentials and are not sent to
+// github.com; gh then falls back to its stored github.com login, if any, or
+// makes anonymous requests.
+func ForceGitHubComGHEnv(cmd *exec.Cmd) {
+	ForceGHHostEnv(cmd, "github.com")
+	token := lookupProcessEnv(GitHubComTokenEnvVar)
+	enterpriseHost := configuredEnterpriseGitHubHost()
+	if token == "" && enterpriseHost == "" {
+		return
+	}
+	env := make([]string, 0, len(cmd.Env)+1)
+	for _, entry := range cmd.Env {
+		if strings.HasPrefix(entry, "GH_TOKEN=") || strings.HasPrefix(entry, "GITHUB_TOKEN=") {
+			continue
+		}
+		env = append(env, entry)
+	}
+	if token != "" {
+		githubCLILog.Printf("Using %s for github.com request", GitHubComTokenEnvVar)
+		env = append(env, "GH_TOKEN="+token)
+	} else {
+		githubCLILog.Printf("Configured host %s is not github.com; not sending enterprise GH_TOKEN/GITHUB_TOKEN to github.com", enterpriseHost)
+	}
+	cmd.Env = env
+}
+
+// configuredEnterpriseGitHubHost returns the configured GHE.com or GHES host,
+// or "" when gh-aw targets github.com. When no host is configured, it falls
+// back to the cached origin-remote host so enterprise credentials are not sent
+// to github.com from repositories whose host is known only from git.
+func configuredEnterpriseGitHubHost() string {
+	hosts := []string{GitHubCLIHost(), parser.GetGitHubHost()}
+	if !parser.IsAnyGitHubHostEnvVarSet() {
+		hosts = append(hosts, originRemoteGitHubHost())
+	}
+	for _, host := range hosts {
+		host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://"), "/"))
+		if host != "" && host != "github.com" {
+			return host
+		}
+	}
+	return ""
+}
+
+var originRemoteHost struct {
+	mu       sync.Mutex
+	detect   func() string
+	host     string
+	resolved bool
+}
+
+// SetOriginRemoteHostDetector registers the function that reports the git
+// origin remote host. Its result is computed at most once, on first use.
+func SetOriginRemoteHostDetector(detect func() string) {
+	originRemoteHost.mu.Lock()
+	defer originRemoteHost.mu.Unlock()
+	originRemoteHost.detect = detect
+	originRemoteHost.host = ""
+	originRemoteHost.resolved = false
+}
+
+func originRemoteGitHubHost() string {
+	originRemoteHost.mu.Lock()
+	defer originRemoteHost.mu.Unlock()
+	if !originRemoteHost.resolved && originRemoteHost.detect != nil {
+		originRemoteHost.host = originRemoteHost.detect()
+		originRemoteHost.resolved = true
+		githubCLILog.Printf("Detected GitHub host from origin remote: %q", originRemoteHost.host)
+	}
+	return originRemoteHost.host
 }
