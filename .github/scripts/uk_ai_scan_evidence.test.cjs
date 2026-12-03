@@ -1,8 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
-const { collectScan, assessScans } = require("./uk_ai_scan_evidence.cjs");
+const { collectScan, assessScans, writeScanEvidence } = require("./uk_ai_scan_evidence.cjs");
 
 const timestamp = "2026-12-01T12:00:00.000Z";
 const now = () => new Date(timestamp);
@@ -97,6 +98,32 @@ test("stale, invalid or future freshness timestamps block clean decisions and re
     assert.equal(result.status, "incomplete");
     assert.equal(result.sources[0].status, "stale");
     assert.ok(!("count" in result.sources[0]));
+  }
+});
+
+test("scan evidence is written to distinct private directories without changing its contents", t => {
+  const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "uk-ai-runner-"));
+  t.after(() => fs.rmSync(runnerTemp, { recursive: true, force: true }));
+  const full = assessScans([success("code-scanning", [[alert(42)]]), success("secret-scanning", [[]])], now());
+  const incomplete = assessScans([success("code-scanning", [[]])], now());
+  const first = writeScanEvidence(full, runnerTemp);
+  const second = writeScanEvidence(incomplete, runnerTemp);
+  assert.notEqual(first, second);
+
+  for (const [dir, evidence] of [[first, full], [second, incomplete]]) {
+    assert.equal(path.dirname(dir), path.join(runnerTemp, "gh-aw"));
+    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    const files = {
+      "open-code-scanning-alerts.json": evidence.sources[0],
+      "open-secret-scanning-alerts.json": evidence.sources[1],
+      "scan-evidence.json": evidence,
+    };
+    assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(files));
+    for (const [name, content] of Object.entries(files)) {
+      const file = path.join(dir, name);
+      assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+      assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), content);
+    }
   }
 });
 

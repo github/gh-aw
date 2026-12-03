@@ -17,6 +17,20 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-rmsync-try-catch", () => {
+  it("stops the shared statement search at function boundaries", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        `it("x", () => { const result = fs.rmSync(dir); });`,
+        `it("x", function () { const result = fs.rmSync(dir); });`,
+        `it("x", function callback() { const result = fs.rmSync(dir); });`,
+        `it("x", () => { function callback() { const result = fs.rmSync(dir); } });`,
+        `it("x", () => fs.rmSync(dir));`,
+        `items.forEach(p => fs.rmSync(p));`,
+      ].map(code => ({ code, errors: [{ messageId: "requireTryCatch" as const, suggestions: [] }] })),
+    });
+  });
+
   it("valid: fs.rmSync inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
       valid: [
