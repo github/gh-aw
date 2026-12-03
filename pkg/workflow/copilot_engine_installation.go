@@ -499,6 +499,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 
 	step := GitHubActionStep{
 		"      - name: Install AWF binary for sandboxed run steps",
+		"        if: always()",
 		"        shell: /bin/bash --noprofile --norc -e -o pipefail {0}",
 		"        env:",
 	}

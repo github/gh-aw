@@ -428,6 +428,7 @@ post-steps:
 	for _, step := range steps {
 		if step["name"] == "Install AWF binary for sandboxed run steps" {
 			installCount++
+			assert.Equal(t, "always()", step["if"], "post-steps may run after an earlier agent failure")
 			assert.Contains(t, step["run"], "--sandboxed-run")
 			assert.Contains(t, step["run"], "--rootless")
 			assert.Contains(t, step["shell"], "/bin/bash")
@@ -508,6 +509,7 @@ jobs:
 	require.NotEqual(t, -1, process)
 	assert.Less(t, setup, install)
 	assert.Less(t, install, plain, "AWF must be installed before the job's own steps")
+	assert.Equal(t, "always()", steps[install]["if"])
 	assert.Contains(t, steps[install]["run"], "--rootless --sandboxed-run")
 	assert.NotContains(t, steps[process], "network")
 	processConfig, _ := decodeSandboxedRunStep(t, steps[process])
