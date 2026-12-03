@@ -29,6 +29,9 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
 		constants.TmpGhAwDirSlash+"aw-prompts/user.txt", constants.TmpGhAwDirSlash+"aw-prompts/system.txt")
+	if hasSandboxedAgentRunSteps(data) {
+		paths = append(paths, sandboxedRunStepEventArtifact)
+	}
 	if len(data.Plugins) > 0 {
 		paths = append(paths, pluginInstallationsPath)
 	}
@@ -324,6 +327,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 
 	// Add post-steps (if any) after AI execution
 	c.generatePostSteps(yaml, data)
+	c.generateSandboxedRunStepActivityCollector(yaml, data)
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
 	c.generateOTLPMetricsConclusionStep(yaml, data)
@@ -339,6 +343,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 			targetPath: "agent/harness_retry.json",
 		})
 	}
+
 	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.
@@ -370,4 +375,33 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 		return fmt.Errorf("step ordering validation failed: %w", err)
 	}
 	return nil
+}
+
+func (c *Compiler) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
+	if !hasSandboxedAgentRunSteps(data) {
+		return
+	}
+	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")
+	yaml.WriteString("        if: always()\n")
+	yaml.WriteString("        continue-on-error: true\n")
+	yaml.WriteString("        shell: /bin/bash --noprofile --norc -e -o pipefail {0}\n")
+	yaml.WriteString("        env:\n")
+	yaml.WriteString("          BASH_ENV: ''\n")
+	yaml.WriteString("        run: |\n")
+	yaml.WriteString("          event_dir=\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"\n")
+	yaml.WriteString("          [[ -d \"$event_dir\" && ! -L \"$event_dir\" && -d /tmp/gh-aw && ! -L /tmp/gh-aw ]] || exit 0\n")
+	yaml.WriteString("          shopt -s nullglob\n")
+	yaml.WriteString("          events=(\"$event_dir\"/step-*.tsv)\n")
+	yaml.WriteString("          ((${#events[@]} > 0)) || exit 0\n")
+	yaml.WriteString("          output=$(mktemp /tmp/gh-aw/.sandboxed-run-steps.XXXXXX)\n")
+	yaml.WriteString("          trap 'rm -f \"$output\"' EXIT\n")
+	yaml.WriteString("          for event in \"${events[@]}\"; do\n")
+	yaml.WriteString("            IFS=$'\\t' read -r exit_code duration_ms < \"$event\"\n")
+	yaml.WriteString("            [[ \"$exit_code\" =~ ^[0-9]{1,3}$ && \"$duration_ms\" =~ ^[0-9]{1,12}$ ]] || continue\n")
+	yaml.WriteString("            outcome=success\n")
+	yaml.WriteString("            [[ \"$exit_code\" -eq 0 ]] || outcome=failure\n")
+	yaml.WriteString("            printf '{\"outcome\":\"%s\",\"exitCode\":%s,\"durationMs\":%s}\\n' \"$outcome\" \"$exit_code\" \"$duration_ms\" >> \"$output\"\n")
+	yaml.WriteString("          done\n")
+	yaml.WriteString("          if [[ -s \"$output\" ]]; then mv -fT \"$output\" /tmp/gh-aw/sandboxed-run-steps.jsonl; else rm -f \"$output\"; fi\n")
+	yaml.WriteString("          trap - EXIT\n")
 }

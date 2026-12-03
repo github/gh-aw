@@ -77,14 +77,10 @@ func TestSandboxedRunStepBlocksHostStartupHooks(t *testing.T) {
 }
 
 func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
-	dataDir := testutil.TempDir(t, "sandboxed-run-data")
-	dataFile := filepath.Join(dataDir, "data.txt")
-	require.NoError(t, os.WriteFile(dataFile, []byte("data"), 0644))
-
-	steps := compileSandboxedRunStepsLock(t, fmt.Sprintf(`  - name: Default shell
+	steps := compileSandboxedRunStepsLock(t, `  - name: Default shell
     run: |
       echo "hello $GREETING_NAME"
-      printf '%%s\n' 'quotes "double" {braces} back\slash $dollar'
+      printf '%s\n' 'quotes "double" {braces} back\slash $dollar'
       pwd
     network:
       allowed: []
@@ -118,12 +114,7 @@ func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
     run: print("python ok")
     network:
       allowed: []
-  - name: Extra mount
-    run: echo mounted
-    sandbox:
-      mounts:
-        - %s:/opt/data/data.txt:ro
-`, dataFile))
+`)
 
 	// A fake awf records its invocation, then runs the command argument with
 	// bash -c, as AWF does inside its sandbox, with the script mount applied.
@@ -302,11 +293,5 @@ HOME=$home PATH="$FAKE_AWF_INTERPRETER_DIR:$PATH" exec /bin/bash -c "$command"
 		out, err := cmd.CombinedOutput()
 		require.Error(t, err, string(out))
 		assert.NoFileExists(t, filepath.Join(record, "config.json"), "awf must not run without a private staging directory")
-	})
-	t.Run("user mount", func(t *testing.T) {
-		out, rec, err := run(t, "Extra mount")
-		require.NoError(t, err, out)
-		assert.Equal(t, dataFile+":/opt/data/data.txt:ro", rec.Mounts[len(rec.Mounts)-1])
-		assert.Len(t, rec.Mounts, 2)
 	})
 }

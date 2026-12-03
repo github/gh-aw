@@ -51,6 +51,18 @@ var sandboxedRunStepLog = logger.New("workflow:sandboxed_run_step")
 // sandboxedRunStepSectionOrder lists step sections in agent job execution order.
 var sandboxedRunStepSectionOrder = []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"}
 
+func hasSandboxedAgentRunSteps(workflowData *WorkflowData) bool {
+	if workflowData == nil {
+		return false
+	}
+	for _, section := range sandboxedRunStepSectionOrder {
+		if workflowData.sandboxedRunStepSections[section] {
+			return true
+		}
+	}
+	return false
+}
+
 // sandboxedRunStepUnsafeChars are characters that cannot be embedded safely in a
 // custom shell template (format placeholders, quoting, expansion, separators).
 // Domains additionally allow the leading '*' wildcard.
@@ -101,7 +113,8 @@ func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *Work
 			result = append(result, raw)
 			continue
 		}
-		expanded, err := expandSandboxedRunStep(step, workflowData)
+		workflowData.sandboxedRunStepCounter++
+		expanded, err := expandSandboxedRunStep(step, workflowData, workflowData.sandboxedRunStepCounter)
 		if err != nil {
 			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 		}
@@ -131,7 +144,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData) (map[string]any, error) {
+func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, stepIndex int) (map[string]any, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
@@ -184,7 +197,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData) (ma
 				"Use literal values for shell, working-directory, network and sandbox settings. Pass dynamic data to the script through env: and read it as $VAR.")
 		}
 	}
-	env, err := buildSandboxedRunStepEnv(step, configJSON, command, mounts)
+	env, err := buildSandboxedRunStepEnv(step, configJSON, command, mounts, stepIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -300,6 +313,10 @@ func parseSandboxedRunStepSandbox(raw any, cfg *sandboxedRunStepConfig) error {
 					return err
 				}
 			}
+			if len(mounts) > 0 {
+				return NewValidationError("sandbox.mounts", "", "custom sandbox mounts are temporarily disabled because path-based checks cannot reliably rule out Docker socket aliases",
+					"Keep input and output files in the workspace or /tmp/gh-aw. Do not mount host paths until AWF can provide race-free socket-alias protection.")
+			}
 			cfg.Mounts = mounts
 		case "memory":
 			memory, ok := value.(string)
@@ -410,6 +427,10 @@ const (
 	sandboxedRunStepCommandEnv = "GH_AW_AWF_RUN"
 	// sandboxedRunStepMountsEnv carries the user mounts as AWF --mount flags.
 	sandboxedRunStepMountsEnv = "GH_AW_AWF_MOUNTS"
+	// sandboxedRunStepIndexEnv identifies this invocation to the host-side activity recorder.
+	sandboxedRunStepIndexEnv = "GH_AW_AWF_STEP_INDEX"
+	// sandboxedRunStepEventArtifact is the metadata-only trace included in the agent artifact.
+	sandboxedRunStepEventArtifact = constants.TmpGhAwDirSlash + "sandboxed-run-steps.jsonl"
 )
 
 // sandboxedRunStepShell is the custom shell shared by every sandboxed run step.
@@ -427,8 +448,8 @@ const (
 func sandboxedRunStepShell() string {
 	hostEnvToClear := append(slices.Clone(otlpSandboxExcludedEnvVarNames), sandboxedRunStepHostPolicyEnvVarNames...)
 	hostEnvToClear = append(hostEnvToClear, sandboxedRunStepHostStartupEnvVarNames...)
-	return fmt.Sprintf(`/bin/bash -c "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset %[1]s; umask 077 && d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && trap 'rm -rf \"$d\"' EXIT && mkdir \"$d/home\" \"$d/docker\" && DOCKER_CONFIG=\"$d/docker\" && export DOCKER_CONFIG && cp \"$1\" \"$d/step\" && printf '%%s' \"$%[2]s\" > \"$d/config.json\" && set -f && \"%[3]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/step:%[4]s:ro\" $%[5]s -- \"$%[6]s\"" awf {0}`,
-		strings.Join(hostEnvToClear, " "), sandboxedRunStepConfigEnv, sandboxedRunStepAWFPath, sandboxedRunStepScript, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv)
+	return fmt.Sprintf(`/bin/bash -c "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset %[1]s; umask 077; start=$(/usr/bin/date +%%s%%3N); d=; trap 'status=$?; end=$(/usr/bin/date +%%s%%3N); duration=$((end-start)); if [[ -d \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" && ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" ]]; then printf \"%%s\\t%%s\\n\" \"$status\" \"$duration\" > \"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$%[7]s.tsv\"; fi; [ -z \"$d\" ] || rm -rf \"$d\"; exit \"$status\"' EXIT; d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && mkdir \"$d/home\" \"$d/docker\" && DOCKER_CONFIG=\"$d/docker\" && export DOCKER_CONFIG && cp \"$1\" \"$d/step\" && printf '%%s' \"$%[2]s\" > \"$d/config.json\" && set -f && \"%[3]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/step:%[4]s:ro\" $%[5]s -- \"$%[6]s\"" awf {0}`,
+		strings.Join(hostEnvToClear, " "), sandboxedRunStepConfigEnv, sandboxedRunStepAWFPath, sandboxedRunStepScript, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv, sandboxedRunStepIndexEnv)
 }
 
 // buildSandboxedRunStepMountArgs returns the user mounts as sorted AWF --mount
@@ -512,7 +533,7 @@ func buildSandboxedRunStepCommand(innerShell, workingDir string) (string, error)
 // workflow's OTLP env is injected after steps are expanded.
 func sandboxedRunStepExcludedEnvVarNames() []string {
 	names := append(slices.Clone(awfHostRuntimeTmpEnvVarNames),
-		sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv,
+		sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv, sandboxedRunStepIndexEnv,
 		"ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "DOCKER_CONFIG")
 	names = append(names, sandboxedRunStepHostStartupEnvVarNames...)
 	names = append(names, otlpSandboxExcludedEnvVarNames...)
@@ -560,7 +581,7 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *W
 // flags into the step's env without overriding user-defined variables. The
 // mounts variable is always set, even when empty, so a job-level or GITHUB_ENV
 // value cannot add mounts.
-func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts string) (map[string]any, error) {
+func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts string, stepIndex int) (map[string]any, error) {
 	env := make(map[string]any)
 	if raw, ok := step["env"]; ok && raw != nil {
 		userEnv, ok := raw.(map[string]any)
@@ -570,7 +591,7 @@ func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts s
 		}
 		maps.Copy(env, userEnv)
 	}
-	reserved := append([]string{sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv}, sandboxedRunStepHostStartupEnvVarNames...)
+	reserved := append([]string{sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv, sandboxedRunStepIndexEnv}, sandboxedRunStepHostStartupEnvVarNames...)
 	for _, name := range reserved {
 		if _, exists := env[name]; exists {
 			return nil, NewValidationError("env."+name, "", "this environment variable is reserved for sandboxed run steps",
@@ -580,6 +601,7 @@ func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts s
 	env[sandboxedRunStepConfigEnv] = configJSON
 	env[sandboxedRunStepCommandEnv] = command
 	env[sandboxedRunStepMountsEnv] = mounts
+	env[sandboxedRunStepIndexEnv] = fmt.Sprintf("%06d", stepIndex)
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
 		env[name] = ""
 	}

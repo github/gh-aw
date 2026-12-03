@@ -27,7 +27,6 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 		}
 	}
 
-	mountDir := testutil.TempDir(t, "sandboxed-run-mount")
 	steps := compileSandboxedRunStepsLock(t, `  - name: Echo
     working-directory: sub
     run: |
@@ -42,7 +41,6 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
       blocked: [blocked.example.com]
     sandbox:
       memory: 2g
-      mounts: [`+mountDir+`:/opt/data:ro]
   - name: Denied egress
     run: |
       echo DENY_TEST_SCRIPT_STARTED

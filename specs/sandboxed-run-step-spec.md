@@ -278,6 +278,10 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 - tools installed on the host must be on the container `PATH` or in an allowlisted home tool directory;
 - with an isolated home (§9.3), the runner's `~/.npm`, `~/.cache` and similar caches are not shared.
 
+**SRS-055**: For each sandboxed step in the agent job whose runner shell is invoked, the compiler MUST record an `execution.result` event containing only the outcome, exit code and duration. It MUST NOT record the script, stdout/stderr, environment, AWF configuration, or credentials in this event. A skipped step has no event.
+
+**SRS-056**: The metadata-only activity record MUST be included in the agent artifact and collected into the unified agent session. This record describes invocation outcomes only; it is not an AWF request or firewall audit log. Sandboxed steps in custom jobs are outside this collection.
+
 ---
 
 ## 9. Filesystem Model
@@ -290,13 +294,9 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 ### 9.2 User Mounts
 
-**SRS-062**: A compiler MUST reject a `sandbox.mounts` entry that:
+**SRS-062**: A compiler MUST reject any non-empty `sandbox.mounts` list. Lexical validation cannot reliably rule out symlink, bind-mount or concurrent-change aliases of the host Docker socket. User-supplied bind mounts MUST remain unsupported until the sandbox runtime can prevent those aliases. This fail-closed restriction does not establish that AWF's implicit mounts cannot expose the Docker socket; that residual risk remains open (§12.4).
 
-- is not `host:container[:ro|rw]`;
-- uses a non-canonical or non-absolute path, or `/`;
-- contains wildcards, expressions, quotes or whitespace;
-- has a host path overlapping a Docker socket path (this would bypass the firewall);
-- has a container path overlapping `/tmp/gh-aw-sandboxed-run`.
+If user mounts are re-enabled, the compiler MUST additionally reject entries that are not `host:container[:ro|rw]`, use non-canonical or non-absolute paths or `/`, contain wildcards, expressions, quotes or whitespace, expose a Docker socket, or overlap `/tmp/gh-aw-sandboxed-run`.
 
 **SRS-063**: Read-write user mounts are live shares (§12.5). The documentation SHOULD recommend `:ro` unless the step must produce output.
 
@@ -390,7 +390,7 @@ The only permitted flow from the sandbox to the host is through live shares (das
 | SRS-T3 | Staging race or symlink | Pre-plant a symlink or file at the fixed `/tmp/gh-aw/sandboxed-run` path from an earlier sandboxed step or the agent | SRS-060 | Fixed |
 | SRS-T4 | Config injection | Expressions or shell metacharacters in domains, mounts, shell or working directory reach the custom shell | SRS-013 to SRS-015, SRS-032, SRS-041, SRS-062 | Fixed |
 | SRS-T5 | Silent isolation loss | `network:`/`sandbox:` in `on.steps` or built-in job overrides is dropped; the step runs on the host with full egress | SRS-020, SRS-021 | Fixed (0.1.0) |
-| SRS-T6 | Firewall bypass via Docker socket | A mount exposes the host Docker socket, including through an alias | SRS-062 blocks known lexical paths, but not symlink or bind-mount aliases | Open |
+| SRS-T6 | Firewall bypass via Docker socket | A user or implicit AWF mount exposes the host Docker socket, including through an alias | SRS-062 rejects user mounts, but implicit AWF mounts and aliases remain unverified | Open |
 | SRS-T7 | OIDC or runtime token theft | `ACTIONS_ID_TOKEN_REQUEST_*` forwarded by `envAll` | SRS-051, SRS-052, [AWF-CONFIG] §8.3 | Fixed |
 | SRS-T8 | Staging or user mounts overridden | `--mount` on the command line replaces config mounts; a job-level `GH_AW_AWF_MOUNTS` adds mounts | SRS-043 | Fixed |
 | SRS-T9 | Unsupported shell runs unsandboxed | `pwsh` or `cmd` | SRS-013 | Fixed |
@@ -405,7 +405,7 @@ These risks are accepted. Documentation MUST describe them.
 - **R3, IPC through live shares.** [AWF-SECURITY] states that the IPC boundary is not a guarantee against pathname sockets or FIFOs in shared directories. Host services MUST NOT expose IPC endpoints in the workspace, `/tmp/gh-aw` or mounted paths.
 - **R4, allowlisted exfiltration.** Data, including secrets the author forwards, can leave through any allowlisted domain.
 - **R5, runtime coverage.** Home isolation depends on Compose `--home` (SRS-066).
-- **R6, Docker socket aliases.** Lexical mount validation does not establish that a mount source cannot resolve to a host Docker socket. Symlinks, bind mounts, and concurrent path changes can bypass path checks. Do not rely on this sandbox as an isolation boundary when an attacker can affect mount sources.
+- **R6, Docker socket exposure.** User mounts are currently rejected, but AWF's implicit mounts have not been proven free of Docker socket exposure or aliases. Do not rely on this sandbox as an isolation boundary or use it with untrusted code until this is resolved.
 
 ---
 
@@ -485,11 +485,20 @@ steps:
       allowed: [node]
     sandbox:
       memory: 4g
-      mounts:
-        - /opt/cache:/opt/cache:ro
 ```
 
-### A.2 Rejected (SRS-020)
+### A.2 Rejected User Mounts (SRS-062)
+
+```yaml
+steps:
+  - name: Process mounted data
+    run: ./process.sh
+    sandbox:
+      mounts:
+        - /opt/cache:/opt/cache:ro # error: sandbox.mounts is temporarily unsupported
+```
+
+### A.3 Rejected (SRS-020)
 
 ```yaml
 on:
@@ -509,7 +518,7 @@ on:
 | `parallel:` group | `sandboxed run steps cannot run inside a 'parallel' group` |
 | `uses:` step | `step-level 'network' and 'sandbox' are only supported on 'run' steps` |
 | Wildcard | `step-level network does not support the allow-all wildcard '*'` |
-| Docker socket mount | `mount exposes the host Docker socket, which would let the step bypass the firewall` |
+| Non-empty `sandbox.mounts` | `custom sandbox mounts are temporarily disabled because path-based checks cannot reliably rule out Docker socket aliases` |
 | Reserved container path | `mount overlaps /tmp/gh-aw-sandboxed-run, which is reserved for the sandboxed step script` |
 | AWF too old | `sandboxed run steps require AWF v0.29.15 or newer (for --home)` |
 | ARC/DinD runner | `sandboxed run steps are not supported on ARC/DinD runners` |
@@ -523,7 +532,7 @@ The gh-aw-firewall documents at tag `v0.29.22` were reviewed for this version. F
 3. [AWF-CONFIG] §8.2 reserves `HOME` as "host user's home", while [AWF-ENV] lets `--home` override it. SRS-064 depends on the [AWF-ENV] behavior. This should be reconciled upstream in [AWF-CONFIG] §8.2.
 4. [AWF-SECURITY] scopes the IPC guarantee to private `/tmp` and states that live shares are not covered. This is recorded as R3.
 5. [AWF-FSC] `compose/default` rows confirm that `$HOME/.local/bin` and related directories are read-write live shares without `--home`. This supports the SRS-T1 and SRS-T2 vectors, and the agent's ability to plant host helpers in SRS-T10. The private sandbox-step install and fixed host `PATH` mitigate SRS-T10.
-6. [AWF-MOUNT]: with an alternate `--home`, Compose rejects binds that would expose forbidden runner-home paths. Combined with SRS-062, author mounts cannot re-expose the runner's home credentials.
+6. [AWF-MOUNT]: with an alternate `--home`, Compose rejects some binds that would expose forbidden runner-home paths. This does not establish safety against Docker socket aliases or implicit mounts; user mounts therefore remain disabled under SRS-062.
 
 ---
 
@@ -555,4 +564,6 @@ The gh-aw-firewall documents at tag `v0.29.22` were reviewed for this version. F
 - **Added**: Threat model SRS-T1 to SRS-T10 with residual risks R1 to R6, and review of the AWF specifications at v0.29.22.
 - **Fixed**: SRS-T5. `network:`/`sandbox:` in `on.steps` and built-in job overrides now fail compilation instead of being dropped.
 - **Changed**: Aligned §7, §9 and §10 with the reference implementation: `$RUNNER_TEMP` staging, a per-step `--home`, `--mount` flags and a private `$RUNNER_TEMP/gh-aw-sandboxed-run-awf` install invoked by absolute path. SRS-067 and SRS-071 are met; the model and threat status reflect the fixed host `PATH` and private install (SRS-T10).
+- **Hardened**: Reject all non-empty `sandbox.mounts` lists because lexical checks cannot rule out socket aliases; document that AWF implicit mounts remain an open Docker-socket risk.
+- **Added**: Privacy-preserving agent-job activity records containing only sandboxed step outcome, exit code and duration; scripts, environment and firewall request details are not collected.
 - **Added**: Bounded TLA+ model in `specs/sandboxed-run-step/`, checked with TLC 1.8.0.

@@ -111,7 +111,6 @@ steps:
       firewall:
         log-level: debug
     sandbox:
-      mounts: ["/opt/cache:/opt/cache:ro"]
       memory: 4g
   - name: Offline test
     run: npm test
@@ -126,18 +125,18 @@ Compiles to (abbreviated):
   run: npm ci
   env:
     GH_AW_AWF_CONFIG: '{"$schema":"...","network":{"allowDomains":["*.example.org","registry.npmjs.org",...],"blockDomains":["tracker.example.org"]},"container":{"imageTag":"...","memoryLimit":"4g"},"environment":{"envAll":true,"excludeEnv":[...]},"logging":{"logLevel":"debug"}}'
-    GH_AW_AWF_MOUNTS: --mount /opt/cache:/opt/cache:ro
+    GH_AW_AWF_MOUNTS: ""
     GH_AW_AWF_RUN: cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw-sandboxed-run/step
 ```
 
-The generated shell uses `/bin/bash`, sets a trusted host `PATH`, clears ambient OTLP and API endpoint variables that could expand AWF's network policy, and invokes a checksum-verified native AWF binary by absolute path under `$RUNNER_TEMP`. The AWF binary and its runtime are not mounted into the sandbox. The shell creates a private staging directory under `$RUNNER_TEMP`, which the AWF sandbox does not mount, copies the runner's script there, and mounts it read-only at `/tmp/gh-aw-sandboxed-run/step`. The staging directory is removed when AWF exits, and AWF's exit code is kept. Because `--mount` replaces the config's mounts, `sandbox.mounts` is passed as `--mount` flags in `GH_AW_AWF_MOUNTS`. The config uses the same schema as the agent step's AWF config.
+The generated shell uses `/bin/bash`, sets a trusted host `PATH`, clears ambient OTLP and API endpoint variables that could expand AWF's network policy, and invokes a checksum-verified native AWF binary by absolute path under `$RUNNER_TEMP`. The AWF binary and its runtime are not mounted into the sandbox. The shell creates a private staging directory under `$RUNNER_TEMP`, which the AWF sandbox does not mount, copies the runner's script there, and mounts it read-only at `/tmp/gh-aw-sandboxed-run/step`. The staging directory is removed when AWF exits, and AWF's exit code is kept. The config uses the same schema as the agent step's AWF config.
 
 | Field | Description |
 |---|---|
 | `network.allowed` | Domains, wildcard domains, and [ecosystem identifiers](/gh-aw/reference/network/#ecosystem-identifiers). `[]` blocks all egress. Defaults to `[defaults]` when only `sandbox:` is set. `*` is rejected. |
 | `network.blocked` | Domains or ecosystems to block. |
 | `network.firewall.log-level` | `debug`, `info` (default), `warn`, or `error`. |
-| `sandbox.mounts` | Extra `/host:/container[:ro\|rw]` mounts with canonical absolute literal paths other than `/` (no `.`, `..`, `//`, or trailing `/`). Mounts that expose the host Docker socket (for example `/var/run` or `/run`), or whose container path overlaps `/tmp/gh-aw-sandboxed-run`, are rejected. |
+| `sandbox.mounts` | Currently unsupported. Any non-empty list is rejected because lexical path checks cannot rule out symlink, bind-mount, or implicit Docker socket aliases. |
 | `sandbox.memory` | Container memory limit, for example `4g` or `512m`. |
 
 Behavior and limitations:
@@ -152,8 +151,8 @@ Behavior and limitations:
 - Sandboxed steps run sequentially. `background:` on a sandboxed step, and sandboxed steps inside a `parallel:` group, are rejected because AWF runs one sandbox at a time on a runner.
 - Each sandboxed step runs AWF with `--home` set to a fresh, empty directory that is deleted after the step. AWF mounts home tool directories (such as `~/.local/bin`, `~/.cargo`, and `~/.npm`) from that directory instead of the runner's home, so tools installed there (for example by `pipx`, `rustup`, or `nvm`) are unavailable inside the sandbox. Use tools from system paths, or install them inside the step.
 - The sandbox is not a disposable filesystem or credential boundary. `$GITHUB_WORKSPACE` and `/tmp/gh-aw` stay writable, so changes persist into later steps; validate files before a later host step executes them. `EnvAll` remains subject to AWF's credential filtering, not a guarantee that every job or step secret is absent. Explicitly passed credentials remain available to sandboxed code, and sandboxing does not reduce the job's GitHub token permissions.
-- Mount validation checks paths lexically; it does not prevent symlink or bind-mount aliases of the host Docker socket. Do not rely on this sandbox as an isolation boundary when an attacker can affect mount sources.
-- Actions job logs can contain sandboxed step output and AWF messages, but these are not collected into the unified agent session. Do not treat the session as a complete audit of these steps.
+- The compiler currently rejects every non-empty `sandbox.mounts` list. This prevents author-supplied mounts from creating a Docker socket alias, but does not resolve possible socket exposure through AWF's implicit mounts. Do not treat this experimental feature as a security boundary or use it with untrusted code until that residual risk is resolved.
+- For each executed sandboxed step in the agent job, the unified agent session records a metadata-only `execution.result` event (outcome, exit code, and duration); skipped steps have no event. It does not collect scripts, stdout/stderr, environment variables, AWF configuration, or per-request firewall activity. Custom-job sandboxed steps are not included in this session record. Actions job logs can contain output and AWF messages; the session is not a complete audit.
 - GitHub Actions still evaluates expressions in `run:` before the shell starts. Pass untrusted values through `env:` and use quoted variable expansions rather than interpolating them into shell source.
 - The agent step mounts runner-home tool directories read-write. Ordinary host steps after the agent may therefore see modified home files; the dedicated AWF launcher protects sandboxed run steps, not arbitrary host commands or files in the workspace.
 

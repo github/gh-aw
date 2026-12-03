@@ -62,7 +62,9 @@ func TestSandboxedRunStepShell(t *testing.T) {
 	require.Len(t, argv, 4)
 	assert.Equal(t, "-c", argv[0])
 	assert.Contains(t, argv[1], "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset ")
-	assert.Contains(t, argv[1], `umask 077 && d=$(mktemp -d "$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX")`)
+	assert.Contains(t, argv[1], `trap 'status=$?;`)
+	assert.Contains(t, argv[1], `step-$GH_AW_AWF_STEP_INDEX.tsv`)
+	assert.Contains(t, argv[1], `d=$(mktemp -d "$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX")`)
 	assert.Contains(t, argv[1], `"$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf"`)
 	assert.Equal(t, "awf", argv[2])
 	assert.Equal(t, "/runner/temp/script", argv[3])
@@ -112,7 +114,7 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_HEADERS")
 				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
-				for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS", "COPILOT_PROVIDER_BASE_URL", "OPENAI_BASE_URL_ENV", "BASH_ENV", "DOCKER_CONFIG"} {
+				for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS", "COPILOT_PROVIDER_BASE_URL", "OPENAI_BASE_URL_ENV", "BASH_ENV", "DOCKER_CONFIG", sandboxedRunStepIndexEnv} {
 					assert.Contains(t, config.Environment.ExcludeEnv, name)
 				}
 				assert.Contains(t, config.Environment.ExcludeEnv, "GITHUB_SERVER_URL")
@@ -281,12 +283,9 @@ func expandSandboxedRunStepWithFirewallVersion(t *testing.T, version string) (ma
 	return expanded[0].(map[string]any), nil
 }
 
-func TestExpandSandboxedRunStepsPassesMountsAsSortedFlags(t *testing.T) {
-	step, _, err := expandSingleSandboxedRunStep(t, "- run: ls\n  sandbox:\n    mounts: [/z:/z:ro, /a:/a]\n")
-	require.NoError(t, err)
-	config, _ := decodeSandboxedRunStep(t, step)
-	assert.Empty(t, config.Container.Mounts)
-	assert.Equal(t, "--mount /a:/a --mount /z:/z:ro", step["env"].(map[string]any)[sandboxedRunStepMountsEnv])
+func TestExpandSandboxedRunStepsRejectsCustomMounts(t *testing.T) {
+	_, _, err := expandSingleSandboxedRunStep(t, "- run: ls\n  sandbox:\n    mounts: [/z:/z:ro]\n")
+	require.ErrorContains(t, err, "custom sandbox mounts are temporarily disabled")
 }
 
 func TestExpandSandboxedRunStepRequiresAWFHomeSupport(t *testing.T) {
@@ -347,6 +346,7 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"docker socket parent mount", "- run: x\n  sandbox:\n    mounts: [\"/run:/x:ro\"]\n", "host Docker socket"},
 		{"mount over script directory", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp/gh-aw-sandboxed-run:rw\"]\n", "is reserved"},
 		{"mount over script parent", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp:rw\"]\n", "is reserved"},
+		{"valid mount is disabled", "- run: x\n  sandbox:\n    mounts: [\"/opt/cache:/cache:ro\"]\n", "custom sandbox mounts are temporarily disabled"},
 		{"expression in custom shell", "- run: x\n  shell: perl -e 'print \"${{ github.event.issue.title }}\"' {0}\n  network: {}\n", "must not contain expressions"},
 		{"variable in custom shell", "- run: x\n  shell: $INTERP {0}\n  network: {}\n", "must not contain expressions"},
 		{"extra braces in custom shell", "- run: x\n  shell: perl {1} {0}\n  network: {}\n", "must not contain expressions"},
@@ -451,6 +451,15 @@ post-steps:
 	post := stepIndex("Plain post-step")
 	require.NotEqual(t, -1, post)
 	assert.NotContains(t, steps[post], "shell")
+	collector, upload := stepIndex("Collect sandboxed run-step activity"), stepIndex("Upload agent artifacts")
+	require.NotEqual(t, -1, collector)
+	require.NotEqual(t, -1, upload)
+	assert.Greater(t, collector, post)
+	assert.Less(t, collector, upload)
+	assert.Contains(t, steps[collector]["run"], "durationMs")
+	assert.Contains(t, steps[collector]["run"], "sandboxed-run-steps.jsonl")
+	artifactPaths := steps[upload]["with"].(map[string]any)["path"]
+	assert.Contains(t, artifactPaths, sandboxedRunStepEventArtifact)
 }
 
 func TestSandboxedRunStepsCompileInCustomJob(t *testing.T) {

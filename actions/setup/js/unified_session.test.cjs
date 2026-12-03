@@ -132,6 +132,20 @@ describe("Unified conclusion session", () => {
     expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "runtime.container")).toBe(false);
   });
 
+  it("collects sandboxed run-step outcomes without recording script or environment data", () => {
+    write("sandboxed-run-steps.jsonl", [{ outcome: "failure", exitCode: 7, durationMs: 1234 }]);
+
+    const observed = collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "execution.result" && event.provenance.component === "workflow");
+
+    expect(observed).toMatchObject({
+      data: { outcome: "failure", exitCode: 7, durationMs: 1234 },
+      provenance: { component: "workflow", phase: "agent", path: "sandboxed-run-steps.jsonl" },
+    });
+    expect(JSON.stringify(observed)).not.toMatch(/script|secret|environment/i);
+    const validate = createSessionValidator("unified").event;
+    expect(validate(observed), JSON.stringify(validate.errors)).toBe(true);
+  });
+
   it("enforces runtime container digest and run identifier formats in the public schema", () => {
     const data = { component: "mcp-gateway", imageId: `sha256:${"a".repeat(64)}`, repoDigests: [`ghcr.io/github/gateway@sha256:${"b".repeat(64)}`], runId: "123", runAttempt: "2", evidenceIntegrity: "unverified" };
     const validate = createSessionValidator("unified").event;

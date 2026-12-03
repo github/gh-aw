@@ -506,7 +506,14 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
 		step = append(step, "          "+name+": ''")
 	}
-	return append(step, "        run: "+installCmd)
+	return append(step,
+		"        run: |",
+		"          test ! -e \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
+		"          test ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
+		"          umask 077",
+		"          mkdir \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
+		"          "+installCmd,
+	)
 }
 
 // Docker enclaves keep the orchestrator rootless and delegate storage operations
