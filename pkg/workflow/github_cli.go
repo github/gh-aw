@@ -303,7 +303,8 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 // ForceGitHubComGHEnv targets github.com and selects github.com credentials for
 // gh subprocesses that must reach public GitHub (action pin resolution and
 // advisory lookups). GH_AW_GITHUB_COM_TOKEN takes precedence. Otherwise, when
-// the configured host is not github.com, enterprise credentials are dropped
+// the configured host (or, absent host configuration, the git origin remote
+// host) is not github.com, enterprise credentials are dropped
 // rather than sent to github.com, and gh falls back to its stored github.com
 // login, if any:
 //   - GHE.com: gh uses GH_TOKEN/GITHUB_TOKEN for the tenant, so both are dropped.
@@ -367,13 +368,47 @@ func cmdEnvValue(env []string, key string) string {
 }
 
 // configuredEnterpriseGitHubHost returns the configured GHE.com or GHES host,
-// or "" when gh-aw targets github.com.
+// or "" when gh-aw targets github.com. When no host is configured, it falls
+// back to the cached origin-remote host so enterprise credentials are not sent
+// to github.com from repositories whose host is known only from git.
 func configuredEnterpriseGitHubHost() string {
-	for _, host := range []string{GitHubCLIHost(), parser.GetGitHubHost()} {
+	hosts := []string{GitHubCLIHost(), parser.GetGitHubHost()}
+	if !parser.IsAnyGitHubHostEnvVarSet() {
+		hosts = append(hosts, originRemoteGitHubHost())
+	}
+	for _, host := range hosts {
 		host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://"), "/"))
 		if host != "" && host != "github.com" {
 			return host
 		}
 	}
 	return ""
+}
+
+var originRemoteHost struct {
+	mu       sync.Mutex
+	detect   func() string
+	host     string
+	resolved bool
+}
+
+// SetOriginRemoteHostDetector registers the function that reports the git
+// origin remote host. Its result is computed at most once, on first use.
+func SetOriginRemoteHostDetector(detect func() string) {
+	originRemoteHost.mu.Lock()
+	defer originRemoteHost.mu.Unlock()
+	originRemoteHost.detect = detect
+	originRemoteHost.host = ""
+	originRemoteHost.resolved = false
+}
+
+func originRemoteGitHubHost() string {
+	originRemoteHost.mu.Lock()
+	defer originRemoteHost.mu.Unlock()
+	if !originRemoteHost.resolved && originRemoteHost.detect != nil {
+		originRemoteHost.host = originRemoteHost.detect()
+		originRemoteHost.resolved = true
+		githubCLILog.Printf("Detected GitHub host from origin remote: %q", originRemoteHost.host)
+	}
+	return originRemoteHost.host
 }

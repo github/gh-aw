@@ -110,6 +110,90 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 	}
 }
 
+func TestForceGitHubComGHEnvUsesOriginRemoteHost(t *testing.T) {
+	tests := []struct {
+		name       string
+		originHost string
+		env        map[string]string
+		wantToken  string
+		wantDetect bool
+	}{
+		{
+			name:       "GHES origin drops GITHUB_TOKEN and keeps distinct GH_TOKEN",
+			originHost: "ghes.example.com",
+			env:        map[string]string{"GH_TOKEN": "dotcom-token", "GITHUB_TOKEN": "ghes-token"},
+			wantToken:  "dotcom-token",
+			wantDetect: true,
+		},
+		{
+			name:       "GHES origin drops GH_TOKEN mirroring GITHUB_TOKEN",
+			originHost: "ghes.example.com",
+			env:        map[string]string{"GH_TOKEN": "ghes-token", "GITHUB_TOKEN": "ghes-token"},
+			wantDetect: true,
+		},
+		{
+			name:       "GHE.com origin drops tenant tokens",
+			originHost: "octo.ghe.com",
+			env:        map[string]string{"GH_TOKEN": "tenant-token"},
+			wantDetect: true,
+		},
+		{
+			name:       "github.com origin keeps tokens",
+			originHost: "github.com",
+			env:        map[string]string{"GITHUB_TOKEN": "dotcom-token"},
+			wantToken:  "dotcom-token",
+			wantDetect: true,
+		},
+		{
+			name:       "explicit host configuration skips origin detection",
+			originHost: "ghes.example.com",
+			env:        map[string]string{"GITHUB_SERVER_URL": "https://github.com", "GITHUB_TOKEN": "dotcom-token"},
+			wantToken:  "dotcom-token",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			originalHost := getDefaultGHHost()
+			t.Cleanup(func() {
+				SetDefaultGHHost(originalHost)
+				SetOriginRemoteHostDetector(nil)
+			})
+			SetDefaultGHHost("")
+			detections := 0
+			SetOriginRemoteHostDetector(func() string {
+				detections++
+				return tt.originHost
+			})
+			for _, key := range []string{"GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_ENTERPRISE_HOST", "GITHUB_HOST", GitHubComTokenEnvVar} {
+				t.Setenv(key, tt.env[key])
+			}
+
+			var tokens []string
+			for range 2 {
+				cmd := exec.Command("gh", "api", "/advisories")
+				ForceGitHubComGHEnv(cmd)
+				tokens = tokens[:0]
+				for _, entry := range cmd.Env {
+					if key, value, ok := strings.Cut(entry, "="); ok && (key == "GH_TOKEN" || key == "GITHUB_TOKEN") && value != "" {
+						tokens = append(tokens, value)
+					}
+				}
+			}
+			if tt.wantToken == "" {
+				assert.Empty(t, tokens, "enterprise tokens must not be sent to github.com")
+			} else {
+				assert.Contains(t, tokens, tt.wantToken)
+				assert.NotContains(t, tokens, "ghes-token")
+			}
+			if tt.wantDetect {
+				assert.Equal(t, 1, detections, "origin remote host should be detected once and cached")
+			} else {
+				assert.Zero(t, detections, "origin remote must not be consulted when a host is configured")
+			}
+		})
+	}
+}
+
 func TestGitHubCLIHostPrecedence(t *testing.T) {
 	originalHost := getDefaultGHHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
