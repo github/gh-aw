@@ -171,7 +171,7 @@ it.each([
   expect(getContent).toHaveBeenCalledTimes(1);
 });
 
-it("sends labeled incomplete reports after a clean exit without the generic infrastructure reason", async () => {
+it("asks only the fake-pass question when valid terminal output has just a generic infrastructure report", async () => {
   vi.stubEnv("GH_AW_AGENT_RESULT", "success");
   stage("agent_output.json", {
     ...passingOutput,
@@ -181,11 +181,32 @@ it("sends labeled incomplete reports after a clean exit without the generic infr
   await main();
 
   expect(fetch).toHaveBeenCalledTimes(1);
+  expect(request().questions).toMatchObject([{ name: "routing_quality" }]);
+  expect(getContent).not.toHaveBeenCalled();
+});
+
+it("sends labeled incomplete reports after a clean exit without the generic infrastructure reason", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent_output.json", {
+    ...passingOutput,
+    items: [
+      ...passingOutput.items,
+      { type: "report_incomplete", reason: "missing_data", details: "The source record was unavailable." },
+      { type: "report_incomplete", reason: "infrastructure_error", details: "Alpha.Model-2 reached the call cap." },
+    ],
+  });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
   expect(getContent).toHaveBeenCalledTimes(1);
   expect(request().questions).toMatchObject([{ name: "routing_environment", instructions: expect.stringContaining("Treat a run with an incomplete report as a failure even if the agent exited cleanly.") }]);
   expect(request().questions[0].instructions).toContain("incomplete_reports");
   expect(input().agent_job_result).toBe("success");
-  expect(JSON.parse(input().incomplete_reports)).toEqual([{ type: "report_incomplete", details: "Model B reached the call cap." }]);
+  expect(JSON.parse(input().incomplete_reports)).toEqual([
+    { type: "report_incomplete", reason: "missing_data", details: "The source record was unavailable." },
+    { type: "report_incomplete", details: "Model B reached the call cap." },
+  ]);
 });
 
 it("does not ask when the agent never started", async () => {

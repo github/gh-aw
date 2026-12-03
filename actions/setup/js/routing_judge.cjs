@@ -160,10 +160,8 @@ async function buildQuestion() {
   const outputs = readAgentFile("agent_output.json");
   const output = parseEvidenceJson(outputs, "agent output");
   const summary = summarizeAgentOutput(output);
-  const reports = Array.isArray(output?.items) ? output.items.filter(item => item?.type === "report_incomplete") : [];
   const agentResult = process.env.GH_AW_AGENT_RESULT;
-  // The routing verdict ignores generic infrastructure reports, but any incomplete report warrants a diagnosis.
-  if (agentResult === "success" && summary && summary.errors === 0 && reports.length === 0 && summary.failureCause === undefined && summary.terminal.length > 0) {
+  if (agentResult === "success" && summary && summary.errors === 0 && !summary.agentIncomplete && summary.failureCause === undefined && summary.terminal.length > 0) {
     const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
     const labels = modelLabels(buildCatalogFromReflect(reflect), outcome.wire_model);
     return {
@@ -179,6 +177,7 @@ async function buildQuestion() {
     runs.map(run => run.pair),
     outcome.wire_model
   );
+  const reports = Array.isArray(output?.items) ? output.items.filter(item => item?.type === "report_incomplete") : [];
   const incompleteReports = reports.map(item => {
     if (item.reason !== "infrastructure_error") return item;
     const { reason, ...report } = item;
