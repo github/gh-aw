@@ -1,13 +1,13 @@
 "use strict";
 
-function makeFixture({ engine, model, endpoint, supportedEndpoints, effort = "high", proxyModel = model, proxyEndpoint = endpoint, upstreamEndpoint = proxyEndpoint, api = null }) {
+function makeFixture({ engine, model, endpoint, selectedEndpoint = endpoint, supportedEndpoints, effort = "high", proxyModel = model, proxyEndpoint = endpoint, upstreamEndpoint = proxyEndpoint, api = null }) {
   const selection = {
     provider: "github",
     model,
     wire_model: model,
     effort,
     endpoint,
-    selected_endpoint: endpoint,
+    selected_endpoint: selectedEndpoint,
   };
   const reflectData = {
     routing: { status: "selected", selection },
@@ -86,6 +86,14 @@ module.exports = {
     endpoint: "/v1/messages",
     supportedEndpoints: ["/v1/messages", "/responses", "/chat/completions"],
     api: "anthropic-messages",
+  }),
+  piEndpointOverride: makeFixture({
+    engine: "pi",
+    model: "claude-opus-4-6",
+    endpoint: "/chat/completions",
+    supportedEndpoints: ["/v1/messages", "/responses", "/chat/completions"],
+    api: "anthropic-messages",
+    upstreamEndpoint: "/v1/messages",
   }),
   unsupportedCopilotEndpoint: makeFixture({
     engine: "copilot",

@@ -17,8 +17,8 @@ test("homepage exposes one primary hero heading and labels decorative logos", as
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1, name: "AI-powered workflows for GitHub" })).toBeVisible();
-  await expect(page.locator("#hero [data-variant] h1")).toHaveCount(3);
-  await expect(page.locator("#hero [data-variant] h2")).toHaveCount(0);
+  await expect(page.locator("#hero [data-variant] h1")).toHaveCount(1);
+  await expect(page.locator("#hero [data-variant] h2")).toHaveCount(2);
 
   const logos = page.locator(".theme-logo, .site-footer-logo");
   await expect(logos).toHaveCount(3);

@@ -18,13 +18,29 @@ const (
 
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
 func (c *Compiler) buildEvalsJobSteps(data *WorkflowData) []string {
-	if !data.Evals.HasEvals() {
+	if !c.hasEvalsJob(data) {
 		return nil
 	}
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
-	steps = append(steps, buildPrepareEvalsFilesStep()...)
-	steps = append(steps, c.buildEvalsDecisionSteps(data)...)
-	steps = append(steps, c.buildParseEvalsResultsStep(data)...)
+	judge := c.routingJudgeEnabled(data)
+	var workflowEvalsCondition ConditionNode
+	if judge {
+		workflowEvalsCondition = evalsAgentSucceeded()
+	}
+	hasWorkflowEvals := data.Evals.HasEvals()
+	if hasWorkflowEvals {
+		steps = append(steps, injectStepCondition([]string{strings.Join(buildPrepareEvalsFilesStep(), "")}, workflowEvalsCondition)...)
+	}
+	steps = append(steps, c.buildTokenBrokerRequestStep(c.buildEvalsDecisionData(data), "")...)
+	if hasWorkflowEvals {
+		steps = append(steps, injectStepCondition([]string{
+			strings.Join(c.buildEvalsDecisionSteps(data), ""),
+			strings.Join(c.buildParseEvalsResultsStep(data), ""),
+		}, workflowEvalsCondition)...)
+	}
+	if judge {
+		steps = append(steps, c.buildRoutingJudgeStep(data)...)
+	}
 	steps = append(steps, c.buildRedactEvalsSecretsStep(data)...)
 	steps = append(steps, c.buildRenderEvalsSummaryStep(data)...)
 	return append(steps, c.buildUploadEvalsArtifactStep(data)...)
@@ -56,12 +72,30 @@ func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) *WorkflowData {
 }
 
 func (c *Compiler) buildEvalsDecisionSteps(data *WorkflowData) []string {
-	evalsData := c.buildEvalsDecisionData(data)
+	steps := []string{
+		"      - name: Execute BinEval Decisions\n",
+		"        id: evals_decisions_execution\n",
+		"        continue-on-error: true\n",
+		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		"        env:\n",
+	}
 	var questions []EvalDefinition
 	if data.Evals != nil {
 		questions = data.Evals.Questions
 	}
-	steps := c.buildTokenBrokerRequestStep(evalsData, "")
+	questionsEnv := fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(questions)))
+	steps = appendEvalsDecisionEnvLines(steps, c.buildEvalsDecisionData(data), questionsEnv)
+	return append(steps,
+		"        with:\n",
+		"          script: |\n",
+		"            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n",
+		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
+		"            const { executeMain } = require('"+SetupActionDestination+"/run_evals.cjs');\n",
+		"            await executeMain();\n",
+	)
+}
+
+func appendEvalsDecisionEnvLines(steps []string, evalsData *WorkflowData, extra ...string) []string {
 	baseURL := "https://api.githubcopilot.com/v1"
 	apiKey := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 	provider := "github-copilot"
@@ -75,24 +109,32 @@ func (c *Compiler) buildEvalsDecisionSteps(data *WorkflowData) []string {
 		apiKey = "${{ github.token }}"
 	}
 	steps = append(steps,
-		"      - name: Execute BinEval Decisions\n",
-		"        id: evals_decisions_execution\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-		"        env:\n",
 		"          GH_AW_DECISIONS_BASE_URL: "+baseURL+"\n",
 		"          GH_AW_DECISIONS_API_KEY: "+apiKey+"\n",
 		"          GH_AW_DECISIONS_PROVIDER: "+provider+"\n",
-		fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(questions))),
 	)
-	steps = appendEvalsModelEnvLines(steps, c.resolveEvalsExecutionModel(data))
+	return appendEvalsModelEnvLines(append(steps, extra...), evalsData.Model)
+}
+
+func (c *Compiler) buildRoutingJudgeStep(data *WorkflowData) []string {
+	steps := []string{
+		"      - name: Ask the routing judge\n",
+		"        id: routing_judge\n",
+		"        continue-on-error: true\n",
+		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		"        env:\n",
+	}
+	steps = appendEvalsDecisionEnvLines(steps, c.buildEvalsDecisionData(data))
 	return append(steps,
+		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID),
+		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", data.FrontmatterHash+":"+data.BodyHash),
+		"          GH_AW_AGENT_RESULT: ${{ needs.agent.result }}\n",
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n",
 		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { executeMain } = require('"+SetupActionDestination+"/run_evals.cjs');\n",
-		"            await executeMain();\n",
+		"            const { main } = require('"+SetupActionDestination+"/routing_judge.cjs');\n",
+		"            await main();\n",
 	)
 }
 

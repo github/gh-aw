@@ -47,6 +47,20 @@ All commands are run from the root of the project, from a terminal:
 | `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
 | `npm run astro -- --help` | Get help using the Astro CLI                     |
 
+### Build locally
+
+The site embeds workflows from `githubnext/agentics`. From the repository root,
+check out those sources and point the build at their `workflows` directory:
+
+```sh
+git clone --depth 1 https://github.com/githubnext/agentics.git "$TMPDIR/gh-aw-docs-agentics"
+npm --prefix docs ci
+AGENTICS_WORKFLOWS_DIR="$TMPDIR/gh-aw-docs-agentics/workflows" npm --prefix docs run build
+```
+
+An existing checkout can be used instead. Set the same environment variable
+when starting the development server.
+
 ### Install through the 1ES feed
 
 If access to npmjs is blocked, run this from `docs/`:
@@ -77,15 +91,18 @@ slides carries a "Research prototype" badge.
 Clicking a slide never changes it; on touch screens, swipe left/right to step, up/down to walk a column or switch bands, and pinch in to zoom out to the slide map.
 Cmd+Left/Right on macOS or Alt+Left/Right on Windows and Linux (and the dock's ‹ › buttons) move between the slides of the main line in reading
 order and wrap between bands, never through a slide's in-slide steps; Right/Space/Enter (and Left/Backspace)
-play a slide's in-slide steps first and then move on, and Page Up/Page Down (or Shift+Up/Down) move to the band above or
-below like a text cursor: they keep the horizontal position (clamped to the band's length) until
+play a slide's in-slide steps first and then move on, and Page Down (or Shift+Down) moves to the
+first slide of the band below, while Page Up (or Shift+Up) moves to the band above like a text cursor:
+it keeps the horizontal position (clamped to the band's length) until
 Left/Right or a jump moves it. Shift+Home (or the first ⟪ button on small screens) returns to the
 first slide of the band. Some Human agent processes patterns head a column of
 worked examples: a lit ↓ button with the example count appears in the toolbar,
 Up/Down walk down the column and back (past either end they switch bands, as
 they do on slides without a column), U goes back to the pattern, and Left/Right from an example return to
 the main line. Typing a slide number then Enter jumps to that slide, like clicking its dot. Home/End jump to the first/last slide, F for fullscreen, the notes toolbar button (or N) toggles speaker notes,
-and M to toggle sound. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+and M to toggle sound. T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
+typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. The
+[theme skill](../.github/skills/cracktro-theme/SKILL.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full

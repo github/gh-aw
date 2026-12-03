@@ -46,30 +46,49 @@ var safeHarnessScriptPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$
 // and shell metacharacters.
 var safeSDKDriverSegmentPattern = regexp.MustCompile(`^(?:\.[A-Za-z0-9_]|[A-Za-z0-9_])[A-Za-z0-9._-]*$`)
 
+func enginePathValidationError(field, value, reason, hint, example string) error {
+	return NewValidationError(
+		field,
+		value,
+		reason,
+		fmt.Sprintf("%s\n\nExample:\nengine:\n  %s: %s\n\nSee: %s", hint, strings.TrimPrefix(field, "engine."), example, constants.DocsEnginesURL),
+	)
+}
+
+func validateEnginePath(field, name string, basename bool) error {
+	example := ".github/drivers/driver.cjs"
+	kind := "path"
+	whitespaceHint := "Remove the surrounding whitespace from the driver path."
+	if basename {
+		example = "driver.cjs"
+		kind = "basename"
+		whitespaceHint = "Remove the surrounding whitespace from the script name."
+	}
+
+	if strings.TrimSpace(name) != name {
+		return enginePathValidationError(field, name, field+" must be a safe "+kind+" without leading/trailing whitespace", whitespaceHint, example)
+	}
+
+	if filepath.IsAbs(name) || strings.Contains(name, `\`) || strings.Contains(name, "..") ||
+		(basename && (strings.Contains(name, "/") || !safeHarnessScriptPattern.MatchString(name))) {
+		if basename {
+			return enginePathValidationError(field, name,
+				field+" must be a safe basename (no path separators, '..', or shell metacharacters) ending with .js, .cjs, or .mjs",
+				"Use a plain file name in the workflow directory.", example)
+		}
+		return enginePathValidationError(field, name,
+			"engine.driver must be a relative path (no absolute paths, '..', or backslashes) with a supported extension",
+			"Use a path relative to the repository root with '/' separators.", example)
+	}
+	return nil
+}
+
 // validateEngineScriptFilename validates that a script name is a safe Node.js basename.
 // The name must not contain path separators, '..', or shell metacharacters, and must
 // end with one of the supported JavaScript extensions: .js, .cjs, or .mjs.
 func validateEngineScriptFilename(fieldName, scriptName string) error {
-	if strings.TrimSpace(scriptName) != scriptName {
-		return NewValidationError(
-			fieldName,
-			scriptName,
-			fieldName+" must be a safe basename without leading/trailing whitespace",
-			fmt.Sprintf("Remove the surrounding whitespace from the script name.\n\nExample:\nengine:\n  %s: driver.cjs\n\nSee: %s", strings.TrimPrefix(fieldName, "engine."), constants.DocsEnginesURL),
-		)
-	}
-
-	if filepath.IsAbs(scriptName) ||
-		strings.Contains(scriptName, "/") ||
-		strings.Contains(scriptName, `\`) ||
-		strings.Contains(scriptName, "..") ||
-		!safeHarnessScriptPattern.MatchString(scriptName) {
-		return NewValidationError(
-			fieldName,
-			scriptName,
-			fieldName+" must be a safe basename (no path separators, '..', or shell metacharacters) ending with .js, .cjs, or .mjs",
-			fmt.Sprintf("Use a plain file name in the workflow directory.\n\nExample:\nengine:\n  %s: driver.cjs\n\nSee: %s", strings.TrimPrefix(fieldName, "engine."), constants.DocsEnginesURL),
-		)
+	if err := validateEnginePath(fieldName, scriptName, true); err != nil {
+		return err
 	}
 
 	ext := strings.ToLower(filepath.Ext(scriptName))
@@ -77,11 +96,11 @@ func validateEngineScriptFilename(fieldName, scriptName string) error {
 	case ".js", ".cjs", ".mjs":
 		return nil
 	default:
-		return NewValidationError(
+		return enginePathValidationError(
 			fieldName,
 			scriptName,
 			fieldName+" must be a Node.js script ending with .js, .cjs, or .mjs",
-			fmt.Sprintf("Rename the script so it uses a supported JavaScript extension.\n\nExample:\nengine:\n  %s: driver.cjs\n\nSee: %s", strings.TrimPrefix(fieldName, "engine."), constants.DocsEnginesURL),
+			"Rename the script so it uses a supported JavaScript extension.", "driver.cjs",
 		)
 	}
 }
@@ -122,43 +141,27 @@ func (c *Compiler) validateEngineDriver(workflowData *WorkflowData) error {
 	isCopilotEngine := workflowData.EngineConfig.ID == "copilot"
 	engineDriverValidationLog.Printf("Validating engine.driver %q (copilot=%v)", name, isCopilotEngine)
 
-	if strings.TrimSpace(name) != name {
-		return NewValidationError(
-			"engine.driver",
-			name,
-			"engine.driver must be a safe path without leading/trailing whitespace",
-			fmt.Sprintf("Remove the surrounding whitespace from the driver path.\n\nExample:\nengine:\n  driver: .github/drivers/driver.cjs\n\nSee: %s", constants.DocsEnginesURL),
-		)
-	}
-
-	if filepath.IsAbs(name) ||
-		strings.Contains(name, `\`) ||
-		strings.Contains(name, "..") {
-		return NewValidationError(
-			"engine.driver",
-			name,
-			"engine.driver must be a relative path (no absolute paths, '..', or backslashes) with a supported extension",
-			fmt.Sprintf("Use a path relative to the repository root with '/' separators.\n\nExample:\nengine:\n  driver: .github/drivers/driver.cjs\n\nSee: %s", constants.DocsEnginesURL),
-		)
+	if err := validateEnginePath("engine.driver", name, false); err != nil {
+		return err
 	}
 
 	// Each path segment must be safe (alphanumeric, underscore, dot, hyphen; may start with dot).
 	// Empty segments (consecutive slashes, leading/trailing slashes) are rejected.
 	for segment := range strings.SplitSeq(name, "/") {
 		if segment == "" {
-			return NewValidationError(
+			return enginePathValidationError(
 				"engine.driver",
 				name,
 				"engine.driver must not contain empty path segments (e.g. consecutive '/' or leading/trailing '/')",
-				fmt.Sprintf("Use single '/' separators without a leading or trailing slash.\n\nExample:\nengine:\n  driver: .github/drivers/driver.cjs\n\nSee: %s", constants.DocsEnginesURL),
+				"Use single '/' separators without a leading or trailing slash.", ".github/drivers/driver.cjs",
 			)
 		}
 		if !safeSDKDriverSegmentPattern.MatchString(segment) {
-			return NewValidationError(
+			return enginePathValidationError(
 				"engine.driver",
 				name,
 				fmt.Sprintf("engine.driver must not contain shell metacharacters (unsafe segment %q)", segment),
-				fmt.Sprintf("Use path segments made of letters, digits, '.', '_', and '-' only.\n\nExample:\nengine:\n  driver: .github/drivers/driver.cjs\n\nSee: %s", constants.DocsEnginesURL),
+				"Use path segments made of letters, digits, '.', '_', and '-' only.", ".github/drivers/driver.cjs",
 			)
 		}
 	}
@@ -172,29 +175,29 @@ func (c *Compiler) validateEngineDriver(workflowData *WorkflowData) error {
 		if isCopilotEngine {
 			return nil
 		}
-		return NewValidationError(
+		return enginePathValidationError(
 			"engine.driver",
 			name,
 			fmt.Sprintf("engine.driver has unsupported extension %q for this engine", ext),
-			fmt.Sprintf("Use a JavaScript file ending with .js, .cjs, or .mjs, or a bare command name without an extension.\n\nExample:\nengine:\n  driver: .github/drivers/driver.cjs\n\nSee: %s", constants.DocsEnginesURL),
+			"Use a JavaScript file ending with .js, .cjs, or .mjs, or a bare command name without an extension.", ".github/drivers/driver.cjs",
 		)
 	case "":
 		// No extension — valid as a bare built-in driver name or arbitrary command in PATH.
 		return nil
 	default:
 		if isCopilotEngine {
-			return NewValidationError(
+			return enginePathValidationError(
 				"engine.driver",
 				name,
 				fmt.Sprintf("engine.driver has unsupported extension %q", ext),
-				fmt.Sprintf("Use a script ending with .js, .cjs, .mjs, .py, .ts, .mts, or .rb, or a bare command name without an extension.\n\nExample:\nengine:\n  driver: .github/drivers/driver.py\n\nSee: %s", constants.DocsEnginesURL),
+				"Use a script ending with .js, .cjs, .mjs, .py, .ts, .mts, or .rb, or a bare command name without an extension.", ".github/drivers/driver.py",
 			)
 		}
-		return NewValidationError(
+		return enginePathValidationError(
 			"engine.driver",
 			name,
 			fmt.Sprintf("engine.driver has unsupported extension %q", ext),
-			fmt.Sprintf("Use a JavaScript file ending with .js, .cjs, or .mjs, or a bare command name without an extension.\n\nExample:\nengine:\n  driver: .github/drivers/driver.cjs\n\nSee: %s", constants.DocsEnginesURL),
+			"Use a JavaScript file ending with .js, .cjs, or .mjs, or a bare command name without an extension.", ".github/drivers/driver.cjs",
 		)
 	}
 }

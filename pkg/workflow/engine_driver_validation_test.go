@@ -5,9 +5,44 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestEnginePathValidationOrderAndDiagnostics(t *testing.T) {
+	tests := []struct {
+		name, field, value, engine, reason, hint, example string
+	}{
+		{"harness whitespace before path", "engine.harness", " ../driver.sh ", "", "engine.harness must be a safe basename without leading/trailing whitespace", "Remove the surrounding whitespace from the script name.", "driver.cjs"},
+		{"harness path before extension", "engine.harness", "../driver.sh", "", "engine.harness must be a safe basename (no path separators, '..', or shell metacharacters) ending with .js, .cjs, or .mjs", "Use a plain file name in the workflow directory.", "driver.cjs"},
+		{"harness extension", "engine.harness", "driver.sh", "", "engine.harness must be a Node.js script ending with .js, .cjs, or .mjs", "Rename the script so it uses a supported JavaScript extension.", "driver.cjs"},
+		{"driver whitespace before path", "engine.driver", " ../driver.sh ", "copilot", "engine.driver must be a safe path without leading/trailing whitespace", "Remove the surrounding whitespace from the driver path.", ".github/drivers/driver.cjs"},
+		{"driver path before segments", "engine.driver", "../bad;name.sh", "copilot", "engine.driver must be a relative path (no absolute paths, '..', or backslashes) with a supported extension", "Use a path relative to the repository root with '/' separators.", ".github/drivers/driver.cjs"},
+		{"driver empty segment before unsafe segment", "engine.driver", "valid//bad;name.sh", "copilot", "engine.driver must not contain empty path segments (e.g. consecutive '/' or leading/trailing '/')", "Use single '/' separators without a leading or trailing slash.", ".github/drivers/driver.cjs"},
+		{"driver unsafe segment before empty segment", "engine.driver", "bad;name//driver.sh", "copilot", `engine.driver must not contain shell metacharacters (unsafe segment "bad;name")`, "Use path segments made of letters, digits, '.', '_', and '-' only.", ".github/drivers/driver.cjs"},
+		{"copilot unsupported extension", "engine.driver", "driver.sh", "copilot", `engine.driver has unsupported extension ".sh"`, "Use a script ending with .js, .cjs, .mjs, .py, .ts, .mts, or .rb, or a bare command name without an extension.", ".github/drivers/driver.py"},
+		{"other engine copilot extension", "engine.driver", "driver.py", "pi", `engine.driver has unsupported extension ".py" for this engine`, "Use a JavaScript file ending with .js, .cjs, or .mjs, or a bare command name without an extension.", ".github/drivers/driver.cjs"},
+		{"other engine unsupported extension", "engine.driver", "driver.sh", "pi", `engine.driver has unsupported extension ".sh"`, "Use a JavaScript file ending with .js, .cjs, or .mjs, or a bare command name without an extension.", ".github/drivers/driver.cjs"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var err error
+			if tt.field == "engine.harness" {
+				err = validateEngineScriptFilename(tt.field, tt.value)
+			} else {
+				err = NewCompiler().validateEngineDriver(&WorkflowData{EngineConfig: &EngineConfig{ID: tt.engine, Driver: tt.value}})
+			}
+			var validationErr *WorkflowValidationError
+			require.ErrorAs(t, err, &validationErr)
+			assert.Equal(t, tt.field, validationErr.Field)
+			assert.Equal(t, tt.value, validationErr.Value)
+			assert.Equal(t, tt.reason, validationErr.Reason)
+			assert.Equal(t, tt.hint+"\n\nExample:\nengine:\n  "+tt.field[len("engine."):]+": "+tt.example+"\n\nSee: "+string(constants.DocsEnginesURL), validationErr.Suggestion)
+		})
+	}
+}
 
 // TestValidateEngineScriptFilename tests the validateEngineScriptFilename helper directly.
 // The function validates that a script name is a safe Node.js basename (no paths, safe chars,

@@ -9,7 +9,7 @@ const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION, ERR_PARSE } = require("./error_codes.cjs");
-const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent } = require("./agent_execution.cjs");
+const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent, hasCopilotModelCatalogRecovery } = require("./agent_execution.cjs");
 const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog } = require("./engine_log_parser.cjs");
 const { sessionTimestamp, orderSessionSources } = require("./unified_session_order.cjs");
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
@@ -20,6 +20,7 @@ const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { buildWorkflowCallId } = require("./aw_context.cjs");
+const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 
 const SESSION_FILE_FORMAT_VERSION = 1;
 // The conclusion's sanitized detection result; only it carries a trusted conclusion reason.
@@ -243,6 +244,47 @@ function observeRoutedRun(sources, subAgentModels, output, fallbackRefused = fal
       ...(typeof detectionJob === "string" ? [{ job_result: detectionJob }] : []),
     ]),
   });
+}
+
+/**
+ * @param {{
+ *   sources: SessionSource[],
+ *   warnings: SessionEvent[],
+ *   routingEstimates: SessionEvent[],
+ *   routingObservations: SessionEvent[],
+ *   masks: Set<string>,
+ *   engine?: string,
+ *   canonicalCopilot?: boolean
+ * }} options
+ * @returns {{events: import("./types/unified_session").UnifiedSession, maskedValues: string[]}}
+ */
+function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot }) {
+  const persistedWarnings = sources.flatMap(source => source.events.filter(event => event.type === "session.collection_warning"));
+  const coverageWarnings = [...warnings];
+  for (const event of persistedWarnings) {
+    const data = event.data;
+    const matching = warnings.filter(warning => warning.data.path === data.path && warning.data.code === data.code);
+    if (!matching.some(warning => data.line === undefined || warning.data.line === data.line)) coverageWarnings.push(event);
+  }
+  /** @type {SessionEvent} */
+  const summary = {
+    type: "session.collection",
+    data: {
+      sources: sources.map(({ events, indices: _indices, ...source }) => ({ ...source, events: events.length })),
+      warnings: coverageWarnings.length,
+      untimedEvents: sources.reduce((total, source) => total + source.events.filter(event => sessionTimestamp(event, source.timestampUnit) === undefined).length, 0),
+      absentComponents: ["agent", "mcp", "firewall", "safe_output", "experiment", "grader", "eval", "workflow"].filter(component => !sources.some(source => source.component === component)),
+    },
+  };
+  /** @type {import("./types/agent_session").SessionFileFormatEvent} */
+  const format = { type: "session.format", data: { version: SESSION_FILE_FORMAT_VERSION } };
+  const allSources = [...sources, { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", events: [format, ...warnings, ...routingEstimates, ...routingObservations, summary] }];
+  const events = correlateHarnessAttempts(mergeSessionSources(allSources, engine ?? (canonicalCopilot ? "copilot" : undefined)));
+  const formatIndex = events.findIndex(event => event.type === "session.format" && event.provenance.component === "collector" && event.provenance.index === 0);
+  if (formatIndex === -1) throw new Error(`${ERR_VALIDATION}: Unified session collector format header is missing`);
+  // File metadata leads the stream without inventing a timestamp for it.
+  const [header] = events.splice(formatIndex, 1);
+  return { events: [header, ...events], maskedValues: [...masks] };
 }
 
 /**
@@ -941,11 +983,70 @@ function collectUnifiedSession({
     )
     .find(Boolean)?.data;
   const exitCode = observedExit ?? nativeExit?.exitCode ?? nativeExit?.exit_code;
+  const agentExecutionEvents = executionAgentSources.flatMap(source => source.events);
+  const modelCatalogRecovered = hasCopilotModelCatalogRecovery(stdioContent);
+  // Classify only the identifier-only projection of firewall evidence, never bodies or headers.
+  const copilotUpstreamErrors = sources
+    .filter(source => source.component === "firewall" && source.phase === "agent")
+    .flatMap(source => source.events)
+    .map((event, index) => ({ event, index, timestamp: sessionTimestamp(event), data: normalizeUnifiedSessionEvent(event).data }))
+    .filter(({ event, data }) => {
+      return event.type === "firewall.upstream_error" && typeof data.provider === "string" && /^(?:copilot|github[-_ ]copilot)$/i.test(data.provider);
+    });
+  copilotUpstreamErrors.sort((left, right) => {
+    if (left.timestamp !== undefined && right.timestamp !== undefined && left.timestamp !== right.timestamp) return left.timestamp - right.timestamp;
+    return left.index - right.index;
+  });
+  const terminalCopilotError = copilotUpstreamErrors.at(-1);
+  const terminalErrorTimestamp = terminalCopilotError?.timestamp;
+  const laterCopilotInferenceSuccess =
+    terminalErrorTimestamp !== undefined &&
+    sources
+      .filter(source => source.component === "agent")
+      .flatMap(source => source.events)
+      .some(event => {
+        const status = Number(event.data.status);
+        const timestamp = sessionTimestamp(event);
+        const endpoint = event.data.pathname ?? event.data.endpoint ?? event.data.upstream_endpoint;
+        return (
+          event.type === "model_routing.outcome" &&
+          event.data.provider === "copilot" &&
+          typeof endpoint === "string" &&
+          endpoint !== "/models" &&
+          status >= 200 &&
+          status < 300 &&
+          timestamp !== undefined &&
+          timestamp > terminalErrorTimestamp
+        );
+      });
+  const copilotAuthErrors =
+    terminalCopilotError?.data.httpStatus === 401 && !laterCopilotInferenceSuccess && !(modelCatalogRecovered && terminalCopilotError.event.data.method === "GET" && terminalCopilotError.event.data.endpoint === "/models")
+      ? [terminalCopilotError.event]
+      : [];
+  const suppressCopilotAuthDiagnostics = copilotUpstreamErrors.some(error => error.data.httpStatus === 401 && !(error.event.data.method === "GET" && error.event.data.endpoint === "/models")) && copilotAuthErrors.length === 0;
+  const modelCatalogFailed = copilotAuthErrors.some(event => {
+    const data = event.data;
+    return event.data.method === "GET" && event.data.endpoint === "/models" && typeof data.upstream_host === "string" && FIREWALL_AUTH_PROVIDER_HOSTS[0].pattern.test(data.upstream_host);
+  });
+  const authCategories = copilotAuthErrors.length ? ["authentication_failed", "copilot_authentication_failed", ...(modelCatalogFailed ? ["copilot_models_authentication_failed"] : [])] : [];
   const execution = collectAgentExecution({
     content: stdioContent,
     ...(engine === "aider" ? { rawSourceEngine: "aider" } : {}),
-    events: executionAgentSources.flatMap(source => source.events),
-    observations: executionObservations,
+    events: agentExecutionEvents,
+    observations: [
+      ...executionObservations.map(data =>
+        suppressCopilotAuthDiagnostics
+          ? {
+              ...data,
+              categories: data.categories.filter(category => !["authentication_failed", "copilot_authentication_failed", "copilot_models_authentication_failed"].includes(category)),
+              errorCodes: data.errorCodes.filter(code => code !== 401),
+            }
+          : data
+      ),
+      ...(authCategories.length ? [{ categories: authCategories, errorCodes: [401], errorTypes: [] }] : []),
+    ],
+    categories: authCategories,
+    suppressCopilotAuthDiagnostics,
     ...(exists(exitFile) ? { exitCode: parseAgentExitCode(read(exitFile)) } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
   for (const source of agentSources) source.events = source.events.filter(event => event.type !== "agent.execution");
@@ -1128,35 +1229,11 @@ function collectUnifiedSession({
     const observation = observeRoutedRun(sources, runInfo?.sub_agent_models, outputFile ? records(outputFile)[0] : undefined, fallbackRefused);
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }
-  const persistedWarnings = sources.flatMap(source => source.events.filter(event => event.type === "session.collection_warning"));
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);
   if (memorySaves.length) {
     sources.push({ component: "memory", phase: "conclusion", path: "usage/aw_session.jsonl", events: memorySaves.map(data => ({ type: "memory.push", data: { ...data } })) });
   }
-  const coverageWarnings = [...warnings];
-  for (const event of persistedWarnings) {
-    const data = event.data;
-    const matching = warnings.filter(warning => warning.data.path === data.path && warning.data.code === data.code);
-    if (!matching.some(warning => data.line === undefined || warning.data.line === data.line)) coverageWarnings.push(event);
-  }
-  /** @type {SessionEvent} */
-  const summary = {
-    type: "session.collection",
-    data: {
-      sources: sources.map(({ events, indices: _indices, ...source }) => ({ ...source, events: events.length })),
-      warnings: coverageWarnings.length,
-      untimedEvents: sources.reduce((total, source) => total + source.events.filter(event => sessionTimestamp(event, source.timestampUnit) === undefined).length, 0),
-      absentComponents: ["agent", "mcp", "firewall", "safe_output", "experiment", "grader", "eval", "workflow"].filter(component => !sources.some(source => source.component === component)),
-    },
-  };
-  /** @type {import("./types/agent_session").SessionFileFormatEvent} */
-  const format = { type: "session.format", data: { version: SESSION_FILE_FORMAT_VERSION } };
-  sources.push({ component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", events: [format, ...warnings, ...routingEstimates, ...routingObservations, summary] });
-  const events = correlateHarnessAttempts(mergeSessionSources(sources, engine ?? (canonicalCopilot ? "copilot" : undefined)));
-  const formatIndex = events.findIndex(event => event.type === "session.format" && event.provenance.component === "collector" && event.provenance.index === 0);
-  // File metadata leads the stream without inventing a timestamp for it.
-  const [header] = events.splice(formatIndex, 1);
-  return { events: [header, ...events], maskedValues: [...masks] };
+  return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot });
 }
 
 /**
@@ -1209,4 +1286,16 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SESSION_FILE_FORMAT_VERSION, sessionTimestamp, mergeSessionSources, normalizeRuntimeEvent, parseEngineSession, collectUnifiedSession, isModelEndpointMismatchData, isModelResolutionData, writeUnifiedSession, main };
+module.exports = {
+  SESSION_FILE_FORMAT_VERSION,
+  sessionTimestamp,
+  mergeSessionSources,
+  normalizeRuntimeEvent,
+  parseEngineSession,
+  collectUnifiedSession,
+  finalizeUnifiedSession,
+  isModelEndpointMismatchData,
+  isModelResolutionData,
+  writeUnifiedSession,
+  main,
+};

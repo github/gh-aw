@@ -1570,8 +1570,9 @@ on:
     # (issue management), 'read' (read-only access)
 
   # Allow list of bot identifiers that can trigger the workflow even if they don't
-  # meet the required role permissions. When the actor is in this list, the bot must
-  # be active (installed) on the repository to trigger the workflow.
+  # meet the required role permissions. Only actors whose GitHub account type is Bot
+  # are matched against this list. When the actor is in this list, the bot must be
+  # active (installed) on the repository to trigger the workflow.
   # (optional)
   bots: []
     # Array of Bot identifier/name (e.g., 'dependabot[bot]', 'renovate[bot]',

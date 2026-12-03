@@ -428,12 +428,16 @@ func validateRepoMemoryBranchesNotReserved(config *RepoMemoryConfig) error {
 	return nil
 }
 
+func (c *Compiler) routingJudgeEnabled(data *WorkflowData) bool {
+	return data.RoutingLearningMode != "" && !data.DryRun && !c.dryRun && !data.UseSamples && !c.useSamples
+}
+
 // addPushRoutingHistoryJob adds the job that records the run in its routing history.
 // It runs after conclusion, which builds the unified session the verdict lives in,
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
 func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
-	if data.RoutingLearningMode == "" || data.DryRun || c.dryRun || data.UseSamples || c.useSamples {
+	if !c.routingJudgeEnabled(data) {
 		return nil
 	}
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {

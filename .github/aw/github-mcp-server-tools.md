@@ -142,6 +142,8 @@ Toolsets: `context`, `code_quality`, `copilot`, `copilot_issue_intents`, `copilo
 ### issues
 **Description**: Issue management
 
+Milestone reads: The documented GitHub MCP toolsets do not expose a milestone list/read operation. Do not promise milestone-based digests from GitHub MCP; report milestone data unavailable unless another configured source provides it.
+
 | Tool | Purpose | Key Parameters |
 |------|---------|----------------|
 | `add_issue_comment` | Add a comment to an issue | `owner`, `repo`, `issue_number`, `body` |

@@ -1073,3 +1073,11 @@ func SwapPkgImportEdits(pass *analysis.Pass, file *ast.File, addPkg, removePkg s
 	}
 	return nil, true
 }
+
+// IsCommandPackage reports whether pass analyzes an executable entry-point
+// package (package main, a path ending in /main, or anything under /cmd/).
+// Library-only linters skip these packages.
+func IsCommandPackage(pass *analysis.Pass) bool {
+	pkgPath := pass.Pkg.Path()
+	return pass.Pkg.Name() == "main" || strings.HasSuffix(pkgPath, "/main") || strings.Contains(pkgPath, "/cmd/")
+}

@@ -110,7 +110,12 @@ async function runFailureHandler(rootDir, detectorOutputs, exitCode, agentOutput
   global.github = {
     rest: {
       search: { issuesAndPullRequests: vi.fn(async () => ({ data: { total_count: 0, items: [] } })) },
-      issues: { create, createComment },
+      issues: {
+        create,
+        createComment,
+        listForRepo: vi.fn(async () => ({ data: [] })),
+        get: vi.fn(),
+      },
       pulls: { get: vi.fn() },
       actions: { listJobsForWorkflowRun: vi.fn() },
     },

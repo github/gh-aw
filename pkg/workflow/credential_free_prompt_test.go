@@ -279,6 +279,36 @@ func TestCompilerPromptConfigurationVariableBoundary(t *testing.T) {
 	}
 }
 
+func TestCompilerPromptSecretAccess(t *testing.T) {
+	t.Parallel()
+
+	const dynamic = "${{ secrets[vars.NAME] }}"
+	for _, tt := range []struct {
+		name, prompt, rejected string
+	}{
+		{"dynamic lookup", "Token: " + dynamic, "secrets[vars.NAME]"},
+		{"inline code", "Token: `" + dynamic + "`", "secrets[vars.NAME]"},
+		{"fenced code", "```\n" + dynamic + "\n```", "secrets[vars.NAME]"},
+		{"static lookup", "Token: ${{ secrets.TOKEN }}", "secrets.TOKEN"},
+		{"literal example", "Selector example: `secrets[vars.NAME]`.", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "workflow.md")
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\n" + tt.prompt + "\n"
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+			compiler := NewCompiler(WithLint(false), WithNoEmit(true))
+			compiler.SetQuiet(true)
+			err := compiler.CompileWorkflow(path)
+			if tt.rejected == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "expressions are not in the allowed list")
+			require.ErrorContains(t, err, tt.rejected)
+		})
+	}
+}
+
 func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 	root := t.TempDir()
 	workflows := filepath.Join(root, ".github", "workflows")

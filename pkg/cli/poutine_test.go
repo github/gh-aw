@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -294,6 +295,96 @@ func TestParseAndDisplayPoutineOutput(t *testing.T) {
 	}
 }
 
+func TestIsLocalRelativePath(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{name: "parent-like name", path: filepath.Join("..foo", "file.yml"), want: true},
+		{name: "parent directory", path: filepath.Join("..", "file.yml"), want: false},
+		{name: "current directory", path: ".", want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := isLocalRelativePath(tt.path); got != tt.want {
+				t.Errorf("isLocalRelativePath(%q) = %t, want %t", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseAndDisplayPoutineOutputForDirectorySymlinks(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "inside.yml"), []byte("inside context\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "secret.yml"), []byte("outside secret\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "..foo")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink("inside.yml", filepath.Join(root, "inside-link.yml")); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name        string
+		path        string
+		wantContext bool
+		wantFinding bool
+	}{
+		{name: "local file", path: "inside.yml", wantContext: true, wantFinding: true},
+		{name: "local symlink", path: "inside-link.yml", wantContext: true, wantFinding: true},
+		{name: "escaping symlink", path: filepath.Join("..foo", "secret.yml"), wantFinding: true},
+		{name: "missing file", path: "missing.yml", wantFinding: true},
+		{name: "parent traversal", path: filepath.Join("..", "secret.yml")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			finding := poutineFinding{RuleID: "test"}
+			finding.Meta.Path = tt.path
+			finding.Meta.Line = 1
+			data, err := json.Marshal(poutineOutput{Findings: []poutineFinding{finding}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			oldStderr := os.Stderr
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.Stderr = w
+			count, parseErr := parseAndDisplayPoutineOutputForDirectory(string(data), false, root)
+			w.Close()
+			os.Stderr = oldStderr
+			var buf bytes.Buffer
+			_, err = buf.ReadFrom(r)
+			r.Close()
+			if err != nil || parseErr != nil || count != 1 {
+				t.Fatalf("read error = %v, parse error = %v, count = %d", err, parseErr, count)
+			}
+			output := buf.String()
+			if strings.Contains(output, "inside context") != tt.wantContext {
+				t.Errorf("unexpected context in output: %s", output)
+			}
+			if strings.Contains(output, "outside secret") {
+				t.Errorf("outside content leaked: %s", output)
+			}
+			if strings.Contains(output, "[warning] test") != tt.wantFinding {
+				t.Errorf("unexpected finding in output: %s", output)
+			}
+		})
+	}
+}
+
 func TestEnsurePoutineConfig(t *testing.T) {
 	// Create a temporary directory
 	tmpDir := testutil.TempDir(t, "test-*")
@@ -365,6 +456,7 @@ func TestEnsurePoutineConfig(t *testing.T) {
 }
 
 func TestPoutineImageIsPinnedByDigest(t *testing.T) {
+	t.Parallel()
 	if _, err := validateDockerImageRef(PoutineImage); err != nil {
 		t.Fatalf("PoutineImage %q failed docker image reference validation: %v", PoutineImage, err)
 	}
@@ -374,6 +466,7 @@ func TestPoutineImageIsPinnedByDigest(t *testing.T) {
 }
 
 func TestPoutineFindingsToSharedUsesFindingPath(t *testing.T) {
+	t.Parallel()
 	finding := poutineFinding{RuleID: "injection"}
 	finding.Meta.Path = "nested/workflow.lock.yml"
 	finding.Meta.Line = 2
@@ -391,6 +484,7 @@ func TestPoutineFindingsToSharedUsesFindingPath(t *testing.T) {
 }
 
 func TestPoutineFindingsKeepUnknownColumn(t *testing.T) {
+	t.Parallel()
 	finding := poutineFinding{RuleID: "rule"}
 	finding.Meta.Path = "workflow.yml"
 	finding.Meta.Line = 5

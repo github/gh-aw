@@ -43,12 +43,32 @@ describe("diagnostic sanitization", () => {
   it.each(["maskedValues", "secrets"])("redacts the whole %s value before a built-in pattern can consume its prefix", key => {
     const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
     const options = { secrets: [], [key]: [secret] };
-    expect(redactDiagnosticText(`Error: ${secret}`, options)).toBe("Error: ***");
+    expect(redactDiagnosticText(`Error: ${secret}`, options)).toBe("Error: [REDACTED]");
     expect(redactAndBoundDiagnostics(`Error: ${secret}`, options)).not.toContain("b".repeat(16));
   });
 
   it("prefers longer registered secrets over overlapping prefixes", () => {
-    expect(redactDiagnosticText("Error: prefix-suffix", { secrets: ["prefix"], maskedValues: ["prefix-suffix"] })).toBe("Error: ***");
+    expect(redactDiagnosticText("Error: prefix-suffix", { secrets: ["prefix"], maskedValues: ["prefix-suffix"] })).toBe("Error: [REDACTED]");
+  });
+
+  it("coalesces an installation token with an overlapping registered mask", () => {
+    const segment = "overlapping-segment";
+    const token = `ghs_123456_header.${segment}.${"suffix_".repeat(50)}`;
+    const result = redactDiagnosticText(`Error: ${token}`, { secrets: [], maskedValues: [segment] });
+    expect(result).not.toContain("ghs_");
+    expect(result).not.toContain("suffix_");
+    expect(result).not.toContain(segment);
+  });
+
+  it("redacts credential-bearing URLs and authorization headers", () => {
+    const result = redactDiagnosticText("https://user:password@example.test/repo Authorization: Basic encoded-value", { secrets: [] });
+    expect(result).toBe("https://[REDACTED]@example.test/repo Authorization: Basic [REDACTED]");
+  });
+
+  it("does not restore a mask that overlaps an authorization prefix", () => {
+    const result = redactDiagnosticText("Authorization: Bearer synthetic-credential", { secrets: [], maskedValues: ["Bearer"] });
+    expect(result).not.toContain("Bearer");
+    expect(result).not.toContain("synthetic-credential");
   });
 
   it.each(["&amp;#38;#96;", "&\x00#96;", "&<!-- hidden -->#96;", "&\x1b[0m#96;"])("normalizes encoded delimiters before a later sanitization pass: %s", entity => {
@@ -61,7 +81,7 @@ describe("diagnostic sanitization", () => {
   it("redacts secrets exposed by entity normalization", () => {
     const result = redactAndBoundDiagnostics("Error: private&#45;value", { secrets: ["private-value"] });
     expect(result).not.toContain("private");
-    expect(result).toContain("***");
+    expect(result).toContain("[REDACTED]");
   });
 
   it("bounds oversized diagnostics and preserves truncation notice", () => {

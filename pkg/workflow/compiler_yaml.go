@@ -230,7 +230,11 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
-	data.dynamicSecretReferences = CollectDynamicSecretReferences(data.FrontmatterYAML)
+	dynamicSecretReferences, err := collectDynamicSecretReferencesFromFrontmatter(data.FrontmatterYAML)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
+	}
+	data.dynamicSecretReferences = dynamicSecretReferences
 	if len(data.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}

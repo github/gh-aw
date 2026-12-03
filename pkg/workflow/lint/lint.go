@@ -323,5 +323,6 @@ func Default() *Runner {
 		UnsoundContainsRule(),
 		InsecureCommandsRule(),
 		RemoteScriptExecutionRule(),
+		UnpinnedPackageExecRule(),
 	}}
 }

@@ -33,6 +33,8 @@ There are two billing paths for the Copilot engine (`engine: copilot`, the defau
 
 3. The workflow has been compiled (`gh aw compile`) and the updated `.lock.yml` committed to the repository.
 
+The Actions job token used for organization billing can see fewer Copilot models than an organization member's token. Check `sandbox/firewall/logs/api-proxy-logs/models.json` in the run's `agent` artifact for the model list the run received. If a model is missing from that list but is available to you, and your organization allows PAT-based inference, switch to individual/seat billing with your fine-grained PAT as [`COPILOT_GITHUB_TOKEN`](/gh-aw/reference/auth/#copilot_github_token) and omit `copilot-requests: write`.
+
 `gh aw compile` does **not** auto-inject `copilot-requests: write` into arbitrary workflow source. The permission must be declared in the workflow frontmatter. Some authoring flows such as `gh aw add` can insert it when the author explicitly chooses Copilot org billing, but the compiler otherwise only emits an informational tip.
 
 For Claude workflows that use the GitHub Copilot provider (for example `engine: { id: claude, model-provider: github }` or a `copilot/` model), the compiler emits a warning instead of a tip when `copilot-requests: write` is missing, because the `COPILOT_GITHUB_TOKEN` fallback may be rejected when loading the Copilot model catalog. Setting `copilot-requests: none` also silences this warning.

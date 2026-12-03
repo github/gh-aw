@@ -6,6 +6,7 @@ import { createRequire } from "module";
 
 const req = createRequire(import.meta.url);
 const { main } = req("./generate_usage_artifacts.cjs");
+const { writeDetectionUsageResult } = req("./generate_usage_activity_summary.cjs");
 const { main: generateUnifiedSession } = req("./unified_session.cjs");
 const { generateCopilotCliStyleSummary } = req("./log_parser_shared.cjs");
 
@@ -34,12 +35,18 @@ describe("generate_usage_artifacts.cjs", () => {
     const usageDirectory = path.join(tempDirectory, "usage");
     const sessionPath = path.join(usageDirectory, "aw_session.jsonl");
     const summaryPath = path.join(tempDirectory, "step-summary.md");
+    const detectionDirectory = path.join(tempDirectory, "threat-detection");
     process.env.GITHUB_STEP_SUMMARY = summaryPath;
     process.env.GH_AW_SECRET_NAMES = "ASSEMBLY_TEST";
     process.env.SECRET_ASSEMBLY_TEST = "assembly-secret-fixture";
     process.env.GH_AW_JOB_RESULTS = JSON.stringify({ agent: { result: "failure", outputs: { private: "PRIVATE_JOB_OUTPUT" } } });
     process.env.GH_AW_JOB_DURATIONS = JSON.stringify({ agent: 1234 });
+    process.env.GH_AW_DETECTION_JOB_RESULT = "success";
+    process.env.GH_AW_DETECTION_CONCLUSION = "warning";
+    process.env.GH_AW_DETECTION_REASON = "threat_detected";
     fs.writeFileSync(path.join(tempDirectory, "agent-session.jsonl"), JSON.stringify({ type: "assistant.message", data: { content: "Finished assembly-secret-fixture" } }) + "\n");
+    fs.mkdirSync(detectionDirectory);
+    fs.writeFileSync(path.join(detectionDirectory, "detection.log"), 'THREAT_DETECTION_RESULT:{"prompt_injection":true,"secret_leak":false,"malicious_patch":false,"reasons":["PRIVATE_DETECTOR_REASON"]}\n');
 
     const core = {
       summary: { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) },
@@ -47,9 +54,16 @@ describe("generate_usage_artifacts.cjs", () => {
         if (!message.startsWith("=== Unified session ===")) return;
         const persisted = fs.readFileSync(sessionPath, "utf8");
         expect(persisted).not.toContain("assembly-secret-fixture");
+        expect(persisted).not.toContain("PRIVATE_DETECTOR_REASON");
         const events = persisted.trim().split("\n").map(JSON.parse);
         expect(events[0].type).toBe("session.format");
-        expect(events.some(event => event.type === "detection.result")).toBe(true);
+        expect(events.filter(event => event.type === "detection.result")).toEqual([
+          {
+            type: "detection.result",
+            data: { jobResult: "success", conclusion: "warning", reason: "threat_detected", promptInjection: true, secretLeak: false, maliciousPatch: false },
+            provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json", index: 0 },
+          },
+        ]);
         expect(events.some(event => event.type === "session.collection")).toBe(true);
         expect(fs.existsSync(`${sessionPath}.tmp`)).toBe(false);
       }),
@@ -63,8 +77,7 @@ describe("generate_usage_artifacts.cjs", () => {
       usageDirectory,
       generateSummary: async () => {
         await Promise.resolve();
-        fs.mkdirSync(path.join(usageDirectory, "detection"), { recursive: true });
-        fs.writeFileSync(path.join(usageDirectory, "detection", "detection_result.json"), JSON.stringify({ job_result: "success", conclusion: "success" }));
+        writeDetectionUsageResult(detectionDirectory, path.join(usageDirectory, "detection", "detection_result.json"));
       },
       generateSession: () => generateUnifiedSession({ rootDir: tempDirectory }),
     });
@@ -73,7 +86,7 @@ describe("generate_usage_artifacts.cjs", () => {
     const summary = fs.readFileSync(summaryPath, "utf8");
     expect(summary).toBe(`\n${generateCopilotCliStyleSummary(events)}\n`);
     expect(summary).toContain("### Conversation");
-    expect(summary).toContain("detection.result jobResult=success conclusion=success");
+    expect(summary).toContain("detection.result jobResult=success conclusion=warning");
     expect(summary).toContain("workflow.job_result jobId=agent result=failure durationMs=1234");
     expect(summary).not.toContain("PRIVATE_JOB_OUTPUT");
     expect(summary).not.toContain("assembly-secret-fixture");

@@ -39,6 +39,23 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 	assert.Contains(t, strings.Join(job.Steps, ""), "id: parse_evals_token_usage\n")
 }
 
+func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{WorkflowID: "example", RoutingLearningMode: routingLearningObserve}
+	job, err := compiler.buildEvalsJob(data)
+	require.NoError(t, err)
+	require.NotNil(t, job)
+	assert.Equal(t, "always() && (needs.agent.result == 'success' || needs.agent.result == 'failure')", job.If)
+	steps := strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "name: Initialize evals execution evidence")
+	assert.NotContains(t, steps, "name: Prepare evals files")
+	assert.Contains(t, steps, "name: Ask the routing judge")
+	assert.NotContains(t, steps, "Execute BinEval Decisions")
+	assert.NotContains(t, steps, "Parse BinEval results")
+	assert.NotContains(t, steps, "GH_AW_EVALS_QUESTIONS")
+	assert.Greater(t, strings.Index(steps, "name: Redact secrets"), strings.Index(steps, "name: Ask the routing judge"))
+}
+
 func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 	compiler := NewCompiler()
 

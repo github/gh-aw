@@ -9,7 +9,7 @@ const req = require;
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { ineligibility, listRuns, main, readConfig, readHistory, runCost, sessionEvidence } = req("./push_routing_history.cjs");
+const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory, runCost, sessionEvidence } = req("./push_routing_history.cjs");
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
@@ -359,6 +359,34 @@ describe("push_routing_history configuration", () => {
 });
 
 describe("push_routing_history saves", () => {
+  it.each([
+    ["success", { quality: "NO" }, "Routing judge: quality NO."],
+    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
+    ["skip", {}, null],
+  ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
+    const remote = bareRemote();
+    const session = sessionFile("judged", outcome);
+    const result = (id, answer, component = "eval", phase = "evals") => ({ type: "eval.result", data: { id, answer }, provenance: { component, phase } });
+    const execution = (categories, phase) => ({ type: "agent.execution", data: { categories, errorTypes: [], errorCodes: [] }, provenance: { component: "execution", phase } });
+    const events = [
+      result("routing_quality", "YES"),
+      result("routing_quality", "NO"),
+      result("routing_quality", "YES", "agent"),
+      result("routing_environment", "YES"),
+      result("routing_environment", "NO", "eval", "agent"),
+      result("routing_environment", "invalid"),
+      execution(["invocation_cap_exceeded", "transport_wedge", "UNTRUSTED DIAGNOSTIC"], "agent"),
+      execution(["model_policy_violation"], "evals"),
+    ];
+    fs.appendFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");
+    await save(remote, 1, outcome, { session });
+    const [{ quality, environment, errors }] = remoteRuns(remote);
+    expect({ ...(quality ? { quality } : {}), ...(environment ? { environment } : {}), ...(errors ? { errors } : {}) }).toEqual(expected);
+    const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
+    if (summary) expect(rendered).toContain(summary);
+    else expect(rendered).not.toContain("Routing judge:");
+  });
+
   it("creates the branch on the first write and records the run", async () => {
     const remote = bareRemote();
     await save(remote, 1, "success");
@@ -1816,8 +1844,23 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(missing.state.unexplained).toBe(1);
   });
 
+  it.each([
+    ["live", "serve", "Adaptive routing is holding this workflow on `github-copilot/model-a@high`", "The hold ends after the next successful run or when the workflow is edited."],
+    ["observe", "observe", "With live learning, adaptive routing would be holding this workflow on `github-copilot/model-b@low`", "Observe mode doesn't change which model runs."],
+  ])("warns about a hold in the %s run summary", (mode, role, opening, next) => {
+    const evidence = sessionEvidence([
+      {
+        type: "firewall.routing_learning",
+        data: { reason: "all_suspended", role, selected: PAIR, would: role === "observe" ? "github-copilot/model-b@low" : null },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl" },
+      },
+    ]);
+    const summary = formatRunSummary({ runId: "9042", branch: BRANCH, mode, evidence, config: { workflow: "triage" }, anomalies: [] });
+    expect(summary).toContain(`> **Warning:** ${opening}`);
+    expect(summary).toContain(`${next} See \`gh aw routing status triage\`.`);
+  });
+
   it("extracts firewall.routing_learning receipts from unified sessions and formats live run summaries", () => {
-    const { formatRunSummary } = req("./push_routing_history.cjs");
     const events = [
       {
         type: "firewall.model_routing",

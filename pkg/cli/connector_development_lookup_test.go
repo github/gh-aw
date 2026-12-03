@@ -46,8 +46,8 @@ func TestLinearDevelopmentShorthandStaging(t *testing.T) {
 	require.NotContains(t, output.String(), "ENG-123")
 	output.Reset()
 	require.NoError(t, setupDevelopmentConnector(&output, "linear", declaration, "safe-output"))
-	require.Contains(t, output.String(), "--grant issue-references=")
-	require.Contains(t, output.String(), "--grant team-references=")
+	require.Contains(t, output.String(), "--resource-grant issue-references=")
+	require.Contains(t, output.String(), "--resource-grant team-references=")
 	require.Contains(t, output.String(), "provider Read permissions")
 	options.arguments = `{"issue-id":"ENG-999","body":"A staged shorthand comment"}`
 	require.Error(t, testDevelopmentConnector(t.Context(), io.Discard, declaration, options, noSecrets, client))

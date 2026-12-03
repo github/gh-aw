@@ -1597,3 +1597,27 @@ func f(ctx context.Context) {
 		t.Fatalf("IsContextWithCancelCall results = %v, want %v", got, want)
 	}
 }
+
+func TestIsCommandPackage(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		path    string
+		pkgName string
+		want    bool
+	}{
+		{"package main", "example.com/tool", "main", true},
+		{"path ending in main", "example.com/tool/main", "tool", true},
+		{"under cmd", "example.com/cmd/tool", "tool", true},
+		{"library", "example.com/pkg/lib", "lib", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pass := &analysis.Pass{Pkg: types.NewPackage(tt.path, tt.pkgName)}
+			if got := IsCommandPackage(pass); got != tt.want {
+				t.Errorf("IsCommandPackage(%q, %q) = %v, want %v", tt.path, tt.pkgName, got, tt.want)
+			}
+		})
+	}
+}

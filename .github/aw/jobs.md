@@ -55,6 +55,31 @@ Keep `agent` and `detection` read-only; use safe outputs for writes.
 `permissions: { copilot-requests: write }` permits Copilot inference through
 `${{ github.token }}` without a PAT or `COPILOT_GITHUB_TOKEN`.
 
+### Conclusion GitHub App permissions
+
+When `safe-outputs.github-app` is configured, either directly or inherited from
+the top-level `github-app`, `conclusion` mints its own installation token. It
+does not reuse the `safe_outputs` job's token. An App configured only on an
+individual safe-output handler does not enable this token.
+
+The App installation needs at least **Actions: read** (`permission-actions: read`)
+so `conclusion` can fetch job timings for the current run attempt. This still
+applies when `safe-outputs.report-issues` is `false`, or when
+`report-failure-as-issue` and `report-failed-jobs` are both `false`. Without it,
+the conclusion token request can fail even if `safe_outputs` succeeds.
+
+The request also depends on the configured safe outputs and conclusion features.
+For example, issue reporting requests **Issues: write** when it can create or
+update issues, and agent-failure issue reporting requests at least **Checks: read**
+and **Pull requests: read** for diagnostics. Before running the workflow, check the
+`permission-*` inputs on the `Generate GitHub App token` step under
+`jobs.conclusion` in the compiled `.lock.yml` and grant the installation those
+permissions.
+
+When `on.reaction.remove-on-complete` is enabled and `on.github-app` is set,
+`conclusion` also mints a separate token for reaction cleanup when there is a
+reaction to remove, using the activation App's interaction permissions.
+
 ## Workflow job graph
 
 | Job | Created when | Needs | Notes |
@@ -68,7 +93,7 @@ Keep `agent` and `detection` read-only; use safe outputs for writes.
 | `upload_code_scanning_sarif` | Code-scanning output | `safe_outputs` | Inherits safe-output authentication; `security-events: write`. |
 | `unlock` | `lock-for-agent` | `activation`, `agent`, `detection` if present | Workflow-token lock cleanup; do not grant agent writes. |
 | `evals` | `evals` | `agent` | No custom credential; runs alongside safe outputs. |
-| `conclusion` | Compiler-generated conclusion | All generated and custom jobs | No custom credential; aggregates results and usage. |
+| `conclusion` | Compiler-generated conclusion | All generated and custom jobs | Aggregates results and usage; can [mint its own GitHub App token](#conclusion-github-app-permissions). |
 | `push_repo_memory` | Repository-backed memory | After threat detection | Framework-managed repository credential. |
 | `update_cache_memory` | Cache memory | After threat detection | Framework-managed repository credential. |
 | `push_experiments_state` | Repository-backed experiments | After threat detection | Framework-managed repository credential. |

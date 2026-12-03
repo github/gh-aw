@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.38.1<br>
+**Version**: 1.39.1<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-01<br>
+**Publication Date**: 2026-12-03<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -2356,6 +2356,34 @@ Test Case 3: Context Inclusion
 7. Truncation
 
 **Requirement CS3**: Sanitization MUST be idempotent: `sanitize(sanitize(content)) === sanitize(content)`
+
+#### Runtime secret publication boundary
+
+The shared setup runtime in `actions/setup/js/redact_secrets.cjs` is the
+common credential-matching implementation for covered safe-output reports,
+manifests, session artifacts, step summaries, and diagnostics, including Pi
+provider errors. Consumers MUST reuse it rather than implement separate
+provider-token matching. Adapters MAY collect context-specific secrets and
+masks or handle structured representations while using the shared matcher.
+
+The boundary MUST combine available configured secret values, runtime
+`::add-mask::` values, and recognized credential patterns before replacing
+overlapping spans. It MUST match supported escaped forms and redact before
+serialization or truncation can fragment a credential. GitHub App installation
+tokens MUST be treated as opaque, variable-length values; both classic `ghs_`
+tokens and stateless forms containing dots, underscores, and hyphens are
+covered. A step-summary redaction failure MUST withhold the summary content
+without exposing the failing value. Durable-session screening MUST refuse
+recognized credentials rather than persist corrupted redacted state.
+
+These are publication controls, not proof that arbitrary content is secret-free.
+Unknown values or encodings, third-party actions, custom jobs, direct writes,
+and unrelated network or log channels remain outside this boundary. Existing
+artifact upload gates, content sanitization, and authorization remain independent.
+Regression evidence is in `redact_secrets.test.cjs`,
+`diagnostic_sanitization.test.cjs`, `pi_provider_error.test.cjs`,
+`durable_files.test.cjs`, and `unified_session_payload.test.cjs` under
+`actions/setup/js/`.
 
 #### Email autolink neutralization
 
@@ -5121,7 +5149,7 @@ or review bodies to returned or persisted decision evidence.
 6. **Staged Mode**: In staged mode the handler previews the labels it would add and performs no mutation.
 7. **Additive Application**: Labels are added through the REST add-labels endpoint and existing labels on the target MUST be preserved.
 8. **Missing Labels**: When `create-if-missing` is `true`, labels absent from the target repository are created (with a deterministic color) before they are applied. Otherwise, labels that do not exist produce an API error or warning.
-9. **Issue-Intent Metadata**: When a label object carries `rationale`, `confidence`, or `suggest` and `issue-intent: true` is set, the handler applies it through the GraphQL `updateIssue` mutation, merging the existing labels so that add-only semantics hold and restoring any pre-existing label the mutation removed. Pull requests have no intent-aware mutation and fall back to the REST endpoint without metadata.
+9. **Issue-Intent Metadata**: When a label object carries `rationale`, `confidence`, or `suggest` and `issue-intent: true` is set, the handler applies it through the additive GraphQL `addLabelsToLabelable` mutation. Pull requests have no intent-aware mutation and fall back to the REST endpoint without metadata.
 10. **Strict Intent Mode**: When `issue-intent` is explicitly `true`, plain-string labels MUST be rejected and every label object MUST include both `rationale` and `confidence`.
 
 **Configuration Parameters**:
@@ -8699,6 +8727,15 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
 
+**Version 1.39.1** (2026-12-03):
+
+- **Specified**: Issue-intent label additions use the additive GraphQL `addLabelsToLabelable` mutation instead of `updateIssue` and label merge/recovery, preserving existing labels. Pull requests continue to fall back to the additive REST endpoint without intent metadata.
+
+**Version 1.39.0** (2026-12-01):
+
+- **Specified**: A shared runtime secret publication boundary for covered reports, manifests, sessions, summaries, and diagnostics, including overlap-safe handling of classic and stateless GitHub App installation tokens.
+- **Clarified**: Failed summary redaction withholds content; durable-session screening rejects recognized credentials; unknown representations and unrelated output channels are not guaranteed safe.
+
 **Version 1.38.1** (2026-12-01):
 
 - **Specified**: Bare and angle-bracketed GFM email autolinks are neutralized by
@@ -8708,10 +8745,6 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **Specified**: The email-autolink sanitization transformation is inert after
   Markdown parsing and remains idempotent.
 
-**Version 1.36.0** (2026-11-28):
-
-- **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
-
 **Version 1.38.0** (2026-11-30):
 
 - **Added**: §10.7 Threat Detection Input Provenance (TDP1-TDP7): detection intent comes only from the activation artifact, deferred runtime values are staged as untrusted inputs, preparation fails closed on a staging-contract mismatch, custom detection steps are gated on preparation, metadata is restored from activation, and an omitted activation job leaves intent unavailable rather than falling back to the agent's copy.
@@ -8719,6 +8752,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 **Version 1.37.0** (2026-11-30):
 
 - **Specified**: Steering completion summaries use only successfully applied, non-staged manifest items, exclude security advisories, preserve the direct pull-request fallback, deduplicate by canonical URL or stable resource identity, and split oversized summaries without closing the issue after a failed publication.
+
+**Version 1.36.0** (2026-11-28):
+
+- **Specified**: A narrowly scoped conclusion exception for collector-generated missing-terminal-output reports after confirmed PR head deletion during the run, without suppressing agent reports or independent failures.
 
 **Version 1.35.0** (2026-11-26):
 

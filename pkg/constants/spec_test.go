@@ -3,6 +3,8 @@
 package constants_test
 
 import (
+	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -121,6 +123,7 @@ func TestSpec_Constants_VersionsAndURLs(t *testing.T) {
 		{name: "sandbox docs", got: constants.DocsSandboxURL.String(), want: "https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/sandbox.md"},
 		{name: "membership step", got: constants.CheckMembershipStepID.String(), want: "check_membership"},
 		{name: "default Copilot version", got: constants.DefaultCopilotVersion.String(), want: "1.0.115"},
+		{name: "OTLP metrics filename", got: constants.OtelMetricsJsonlFilename.String(), want: "otel-metrics.jsonl"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,37 +133,37 @@ func TestSpec_Constants_VersionsAndURLs(t *testing.T) {
 }
 
 func TestSpec_PublicAPI_GetEngineOption(t *testing.T) {
-	tests := []struct {
-		name   string
-		engine string
-		found  bool
-	}{
-		{name: "documented copilot engine", engine: "copilot", found: true},
-		{name: "unknown engine", engine: "not-a-documented-engine", found: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			option := constants.GetEngineOption(tt.engine)
-			if tt.found {
-				require.NotNil(t, option, "configured engine should have an option")
-				assert.NotEmpty(t, option.Label, "documented example reads the option label")
-				assert.NotEmpty(t, option.SecretName, "documented example reads the option secret name")
-				return
-			}
-			assert.Nil(t, option, "unconfigured engine should return nil")
+	// The README specifies lookup of configured options, without prescribing
+	// particular metadata values or the catalog ordering.
+	for _, configured := range constants.EngineOptions {
+		t.Run(configured.Value, func(t *testing.T) {
+			option := constants.GetEngineOption(configured.Value)
+			require.NotNil(t, option, "each configured engine should have an option")
+			assert.Equal(t, configured, *option, "lookup should return the configured engine metadata")
 		})
 	}
+	assert.Nil(t, constants.GetEngineOption("not-a-documented-engine"), "an unconfigured engine should return nil")
 }
 
+// TestSpec_PublicAPI_GetAllEngineSecretNames checks the deduplicated union
+// documented in Public API and Design Decisions. These are metadata names,
+// not environment lookups or credential values.
 func TestSpec_PublicAPI_GetAllEngineSecretNames(t *testing.T) {
-	secrets := constants.GetAllEngineSecretNames()
-	require.NotEmpty(t, secrets, "the union of configured secret names should not be empty")
-	seen := make(map[string]struct{}, len(secrets))
-	for _, secret := range secrets {
-		_, duplicate := seen[secret]
-		assert.False(t, duplicate, "GetAllEngineSecretNames should deduplicate %q", secret)
-		seen[secret] = struct{}{}
+	expectedSet := make(map[string]struct{})
+	for _, option := range constants.EngineOptions {
+		expectedSet[option.SecretName] = struct{}{}
+		for _, alternative := range option.AlternativeSecrets {
+			expectedSet[alternative] = struct{}{}
+		}
 	}
+	for _, system := range constants.SystemSecrets {
+		expectedSet[system.Name] = struct{}{}
+	}
+	expected := make([]string, 0, len(expectedSet))
+	for name := range expectedSet {
+		expected = append(expected, name)
+	}
+	assert.ElementsMatch(t, expected, constants.GetAllEngineSecretNames(), "the result should include every configured primary, alternative, and system secret name exactly once, in any order")
 }
 
 func TestSpec_PublicAPI_GetWorkflowDir(t *testing.T) {
@@ -170,8 +173,103 @@ func TestSpec_PublicAPI_GetWorkflowDir(t *testing.T) {
 	assert.Equal(t, "custom/workflows", constants.GetWorkflowDir(), "GetWorkflowDir should honor the environment at call time")
 	t.Setenv("GH_AW_WORKFLOWS_DIR", "other/workflows")
 	assert.Equal(t, "other/workflows", constants.GetWorkflowDir(), "GetWorkflowDir should read the current environment on every call")
+	dir := filepath.Join("custom", "nested", "workflows")
+	t.Setenv("GH_AW_WORKFLOWS_DIR", dir)
+	assert.Equal(t, filepath.ToSlash(dir), constants.GetWorkflowDir(), "GetWorkflowDir should normalize native path separators as documented")
+}
+
+// TestSpec_PublicAPI_EngineExecutionStepName checks the Public API naming
+// contract without inventing an undocumented execution-step grammar.
+func TestSpec_PublicAPI_EngineExecutionStepName(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "documented detection step", input: constants.ThreatDetectionExecutionStepName},
+		{name: "operation name", input: "spec example operation"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := constants.EngineExecutionStepName(tt.input)
+			if constants.IsEngineExecutionStepName(tt.input) {
+				assert.Equal(t, tt.input, got, "a compliant execution-step name should remain unchanged")
+			} else {
+				assert.Equal(t, constants.EngineExecutionStepNamePrefix+tt.input, got, "a noncompliant name should receive the documented required prefix")
+			}
+		})
+	}
+}
+
+// TestSpec_PublicAPI_IsCompilerOwnedJobName checks the built-in job names
+// explicitly identified in the README Constants table.
+func TestSpec_PublicAPI_IsCompilerOwnedJobName(t *testing.T) {
+	tests := []constants.JobName{
+		constants.AgentJobName, constants.ActivationJobName,
+		constants.PreActivationJobName, constants.PreActivationHyphenJobName,
+		constants.DetectionJobName, constants.EvalsJobName,
+		constants.SafeOutputsJobName, constants.SafeOutputsHyphenJobName,
+		constants.UploadAssetsJobName, constants.UploadCodeScanningJobName,
+		constants.UploadCodeCoverageJobName, constants.ConclusionJobName,
+		constants.ConclusionAdmissionJobName, constants.UnlockJobName,
+	}
+	for _, job := range tests {
+		t.Run(job.String(), func(t *testing.T) {
+			assert.True(t, constants.IsCompilerOwnedJobName(job.String()), "documented built-in job %q should be compiler owned", job)
+		})
+	}
+}
+
+// TestSpec_Types_SemanticStrings checks String() for the semantic types
+// explicitly identified in README Design Decisions.
+func TestSpec_Types_SemanticStrings(t *testing.T) {
+	tests := []struct {
+		name  string
+		value interface{ String() string }
+		want  string
+	}{
+		{name: "command prefix", value: constants.CommandPrefix("gh aw"), want: "gh aw"},
+		{name: "job name", value: constants.JobName("agent"), want: "agent"},
+		{name: "step id", value: constants.StepID("check_membership"), want: "check_membership"},
+		{name: "version", value: constants.Version("1.0.115"), want: "1.0.115"},
+		{name: "documentation URL", value: constants.DocURL("https://example.com/reference"), want: "https://example.com/reference"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.value.String(), "String should expose the underlying semantic string value")
+		})
+	}
+}
+
+// TestSpec_ThreadSafety_ReadOnlyConfiguration checks README Thread Safety
+// using concurrent public lookups without modifying shared configuration.
+func TestSpec_ThreadSafety_ReadOnlyConfiguration(t *testing.T) {
+	expectedNames := constants.GetAllEngineSecretNames()
+	type result struct {
+		option *constants.EngineOption
+		names  []string
+	}
+	const workers = 16
+	results := make(chan result, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			results <- result{
+				option: constants.GetEngineOption("copilot"),
+				names:  constants.GetAllEngineSecretNames(),
+			}
+		})
+	}
+	wg.Wait()
+	close(results)
+	for got := range results {
+		require.NotNil(t, got.option, "the documented copilot lookup should work during concurrent reads")
+		assert.Equal(t, "copilot", got.option.Value, "concurrent reads should preserve the selected engine value")
+		assert.ElementsMatch(t, expectedNames, got.names, "concurrent read-only calls should preserve the configured union")
+	}
 }
 
 // SPEC_AMBIGUITY: The README does not exhaustively identify which semantic
-// types implement IsValid, so only String methods used by README examples are
-// exercised above.
+// types implement IsValid or their validation rules.
+// SPEC_AMBIGUITY: Execution-step grammar and generated maintenance-job naming
+// rules are unspecified; naming tests cover the documented transformation and
+// explicit built-in job names without assuming those rules.

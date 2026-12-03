@@ -22,7 +22,10 @@ func executionPolicyBlocks(ctx context.Context, input Input) ([]aw.ExecutionBloc
 	var blocks []aw.ExecutionBlock
 	var failures []error
 	for _, job := range input.Workflow.Jobs {
-		block := aw.ExecutionBlock{Path: "jobs." + string(job.ID)}
+		block := aw.ExecutionBlock{
+			Path:   "jobs." + string(job.ID),
+			Fields: map[string]any{"defaults": job.Defaults},
+		}
 		for index, step := range job.Steps {
 			if err := ctx.Err(); err != nil {
 				return blocks, errors.Join(append(failures, err)...)

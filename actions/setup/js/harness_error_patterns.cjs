@@ -3,8 +3,8 @@
 "use strict";
 
 const { iterateJsonl, iterateJsonlEvents, iterateLines } = require("./jsonl_helpers.cjs");
-const { BUILT_IN_PATTERNS } = require("./redact_secrets.cjs");
-const { collectAddMaskedValues, redactMaskedValues } = require("./add_mask_redaction.cjs");
+const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+const { collectAddMaskedValues } = require("./add_mask_redaction.cjs");
 
 const AI_CREDITS_EXCEEDED_PATTERNS = [/\bmax[\s_-]*ai[\s_-]*credits[\s_-]*exceeded\b/i, /\bai[\s_-]*credits[\s_-]*rate[\s_-]*limit[\s_-]*error\b/i, /ai[\s_-]*credits?.*(?:rate[\s-]*limit|limit exceeded|budget exceeded|exceeded)/i];
 
@@ -42,9 +42,7 @@ function parseModelEndpointMismatch(output) {
   for (const line of output.split(/\r\n|\r|\n/)) {
     if (!MODEL_ENDPOINT_MISMATCH_PATTERN.test(line)) continue;
     // Redact before bounding so truncation cannot leave a partial credential exposed.
-    let redactedLine = redactMaskedValues(line, maskedValues);
-    for (const { pattern } of BUILT_IN_PATTERNS) redactedLine = redactedLine.replace(pattern, "***REDACTED***");
-    redactedLine = redactedLine.replace(/\bBearer\s+[a-z0-9._~+/-]+=*/gi, "******");
+    const redactedLine = redactDiagnosticSecrets(line, maskedValues).content;
     const match = MODEL_ENDPOINT_MISMATCH_PATTERN.exec(redactedLine);
     if (!match) continue;
     // Keep the actual signature even when a long log prefix precedes it.

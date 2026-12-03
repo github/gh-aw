@@ -213,6 +213,23 @@ describe("essential unified session payloads", () => {
     expect(() => serializeSessionArtifact([{ ...event, id: "SANITIZED_MASK" }], ["SANITIZED_MASK"], { rejectStructuralRedaction: true })).toThrow("Session redaction changed structural fields");
   });
 
+  it("redacts a runtime mask that extends beyond an installation token before session publication", () => {
+    const token = `ghs_123456_header.payload_${"a-".repeat(250)}.signature`;
+    const secret = `${token}:private-suffix`;
+    const events = [{ type: "assistant.message", data: { content: secret } }];
+    const serialized = serializeSessionArtifact(events, [secret], { rejectStructuralRedaction: true, secretValues: [] });
+    expect(serialized).not.toContain(token);
+    expect(serialized).not.toContain("private-suffix");
+    expect(JSON.parse(serialized).data.content).toBe("***");
+  });
+
+  it("redacts escaped runtime masks in nested session payloads", () => {
+    const secret = 'synthetic"private\\credential';
+    const events = [{ type: "assistant.message", data: { content: JSON.stringify({ credential: secret }) } }];
+    const serialized = serializeSessionArtifact(events, [secret], { rejectStructuralRedaction: true, secretValues: [] });
+    expect(JSON.parse(JSON.parse(serialized).data.content)).toEqual({ credential: "***" });
+  });
+
   it("preserves observed Codex reconnect progress separately from harness attempts", () => {
     const native = parseEngineSession("Reconnecting... 2/5 (connection interrupted)\n", "codex").find(event => event.type === "session.result");
     expect(native).toMatchObject({ reconnectAttempt: 2, maxReconnects: 5 });
@@ -1130,6 +1147,29 @@ describe("essential unified session payloads", () => {
     expect(compact.data.awContext).not.toBe(source.data.context);
     expect(compact.data.awContext.work_queue_assignment).not.toBe(source.data.context.work_queue_assignment);
     expect(source).toEqual(original);
+  });
+
+  it("projects githubEvent identifiers into workflow.info and drops unknown or invalid fields", () => {
+    const github_event = {
+      name: "pull_request",
+      action: "opened",
+      pullRequest: { number: 3, url: "https://github.com/o/r/pull/3", headSha: "a".repeat(40), title: "PRIVATE" },
+      dispatch: { inputs: ["ok", "bad key"], awContext: true },
+      callerMetadata: { repo: "o/p", runId: "not-a-number", payload: "PRIVATE" },
+      webhook: { event: "slash_command", deliveryIds: ["d1", "d1"], items: [{ itemType: "slash_command", itemNumber: "9", url: "https://github.com/o/r/issues/9?token=PRIVATE" }], deliveries: [{ payload: "PRIVATE" }] },
+      body: "PRIVATE",
+    };
+    const result = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { github_event } });
+    expect(result.data.githubEvent).toEqual({
+      name: "pull_request",
+      action: "opened",
+      pullRequest: { number: 3, url: "https://github.com/o/r/pull/3", headSha: "a".repeat(40) },
+      dispatch: { inputs: ["ok"], awContext: true },
+      callerMetadata: { repo: "o/p" },
+      webhook: { event: "slash_command", deliveryIds: ["d1"], items: [{ itemType: "slash_command", itemNumber: "9" }] },
+    });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    expect(normalizeUnifiedSessionEvent(result)).toEqual(result);
   });
 
   it("retains webhook batch identities but omits raw payloads from session logs", () => {

@@ -15,7 +15,7 @@ const { parseReportMarkdown } = require("./report_markdown.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { parseBoolTemplatable } = require("./templatable.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
-const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
+const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 
 const GITHUB_API_VERSION = "2022-11-28";
 const FAILED_JOBS_ISSUE_EXPIRES_HOURS = 24 * 7; // 1 week
@@ -36,9 +36,7 @@ async function getStatePushError(jobId) {
     }
     const log = typeof response.data === "string" ? response.data : Buffer.from(response.data instanceof ArrayBuffer ? new Uint8Array(response.data) : response.data).toString("utf8");
     const errors = log.split(/\r?\n/).filter(line => /##\[error\]|fatal:|error:|remote: error:|!\s+\[rejected\]/i.test(line));
-    const detail = redactBuiltInPatterns(errors.slice(-20).join("\n"))
-      .content.replace(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@")
-      .replace(/(authorization:\s*(?:bearer|basic)\s+)\S+/gi, "$1[REDACTED]");
+    const detail = redactDiagnosticSecrets(errors.slice(-20).join("\n")).content;
     return sanitizeContent(detail, 4000);
   } catch {
     core.warning(`Could not retrieve error details for state-push job ${jobId}; see the job log`);
@@ -141,6 +139,10 @@ async function getFailedNonBuiltinJobs() {
   }
   const failedJobIds = Object.keys(jobResults).filter(jobId => {
     if (jobResults[jobId]?.result !== "failure") return false;
+    if (jobId === "evals" && process.env.GH_AW_REPORT_EVALS_FAILURE === "false") {
+      core.info("Skipping failure reporting for advisory routing judge evals");
+      return false;
+    }
     if (BUILTIN_REPORTED_JOB_IDS.has(jobId)) {
       core.info(`Skipping builtin job ID: ${jobId} (handled by dedicated failure reporting)`);
       return false;

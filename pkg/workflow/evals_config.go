@@ -173,6 +173,10 @@ func validateEvals(cfg *EvalsConfig) error {
 
 	seen := make(map[string]struct{}, len(cfg.Questions))
 	for i, q := range cfg.Questions {
+		switch q.ID {
+		case "routing_quality", "routing_environment":
+			return fmt.Errorf("evals id %q is reserved for adaptive routing's built-in judge", q.ID)
+		}
 		if _, dup := seen[q.ID]; dup {
 			return fmt.Errorf("evals has a duplicate id %q at index %d. Use a unique 'id' for each question. Example:\nevals:\n  - id: readme\n    question: Does the README explain setup?\n  - id: security\n    question: Are secrets handled safely?", q.ID, i)
 		}

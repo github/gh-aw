@@ -10,6 +10,7 @@ const { normalizeMcpConfigurationData } = require("./mcp_configuration.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.cjs");
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
+const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isErrorIdentifier, normalizeEngineHarness } = require("./routing_analytics.cjs");
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
@@ -934,6 +935,8 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
       }
       if (Object.keys(projected).length) data.executionEnvironment = projected;
     }
+    const githubEvent = sanitizeGithubEventInfo(source.githubEvent ?? source.github_event);
+    if (githubEvent) data.githubEvent = githubEvent;
     const awContext = Object.hasOwn(source, "awContext") ? source.awContext : source.context;
     if (awContext && typeof awContext === "object" && !Array.isArray(awContext)) {
       data.awContext = structuredClone(redactWebhookPayloads(awContext));
