@@ -1134,4 +1134,30 @@ func TestValidateConcurrencyAndResourcesConfiguration(t *testing.T) {
 	}
 	require.NoError(t, compiler.validateConcurrencyConfiguration(workflowData, "test.md"))
 	require.NoError(t, compiler.validateResourcesAndDispatches(&WorkflowData{}, "test.md"))
+
+	cachedConcurrencyErr := errors.New("cached concurrency group validation failure")
+	err := compiler.validateConcurrencyConfiguration(&WorkflowData{
+		Concurrency:                   "group: ${{ github.workflow }}\ncancel-in-progress: false",
+		ConcurrencyJobDiscriminator:   "invalid expression",
+		CachedConcurrencyGroupExprErr: cachedConcurrencyErr,
+		CachedConcurrencyGroupExprSet: true,
+	}, "test.md")
+	require.ErrorIs(t, err, cachedConcurrencyErr)
+
+	err = compiler.validateResourcesAndDispatches(&WorkflowData{
+		ParsedFrontmatter: &FrontmatterConfig{Resources: []string{"${{ github.repository }}"}},
+		SafeOutputs:       &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{}},
+	}, "test.md")
+	require.ErrorContains(t, err, "resources entry")
+	require.NotContains(t, err.Error(), "dispatch-workflow validation failed")
+
+	err = compiler.validateResourcesAndDispatches(&WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			DispatchWorkflow:   &DispatchWorkflowConfig{},
+			DispatchRepository: &DispatchRepositoryConfig{},
+			CallWorkflow:       &CallWorkflowConfig{},
+		},
+	}, "test.md")
+	require.ErrorContains(t, err, "dispatch-workflow validation failed")
+	require.NotContains(t, err.Error(), "dispatch_repository validation failed")
 }

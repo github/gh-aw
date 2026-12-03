@@ -48,11 +48,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.getThreatDetectionEngineID(workflowData)
-		detectionData := buildExternalDetectorWorkflowData(workflowData, engineID)
-		detectionData.Model = inheritedDetectionModel(workflowData, engineID)
-		if workflowData.SafeOutputs.ThreatDetection.Model != "" {
-			detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
-		}
+		detectionData := threatDetectionDetectorData(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
@@ -130,15 +126,20 @@ func validateDatabricksOIDC(data *WorkflowData) error {
 }
 
 func effectiveDatabricksAuthProvider(data *WorkflowData) string {
+	if data == nil {
+		return ""
+	}
 	provider, ok := parseEnvYAMLSection(data.Env)["AWF_AUTH_PROVIDER"].(string)
 	if !ok {
 		provider = ""
 	}
 	config := data.EngineConfig
-	if value, ok := config.Env["AWF_AUTH_PROVIDER"]; ok {
-		provider = value
-	} else if config.Auth != nil && config.Auth.Provider != "" {
-		provider = config.Auth.Provider
+	if config != nil {
+		if value, ok := config.Env["AWF_AUTH_PROVIDER"]; ok {
+			provider = value
+		} else if config.Auth != nil && config.Auth.Provider != "" {
+			provider = config.Auth.Provider
+		}
 	}
 	if agent := getAgentConfig(data); agent != nil {
 		if value, ok := agent.Env["AWF_AUTH_PROVIDER"]; ok {
@@ -209,15 +210,16 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 		return nil
 	}
 	engineID := c.getThreatDetectionEngineID(workflowData)
+	return validateOpenAIWIFEngineAuthAtPath(threatDetectionDetectorData(workflowData, engineID), "safe-outputs.threat-detection.engine")
+}
+
+func threatDetectionDetectorData(workflowData *WorkflowData, engineID string) *WorkflowData {
 	detectionData := buildExternalDetectorWorkflowData(workflowData, engineID)
 	detectionData.Model = inheritedDetectionModel(workflowData, engineID)
 	if workflowData.SafeOutputs.ThreatDetection.Model != "" {
 		detectionData.Model = workflowData.SafeOutputs.ThreatDetection.Model
 	}
-	if err := validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
-		return err
-	}
-	return nil
+	return detectionData
 }
 
 func validateOpenAIWIFEngineAuthAtPath(workflowData *WorkflowData, engineConfigPath string) error {

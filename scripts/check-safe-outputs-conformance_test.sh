@@ -361,7 +361,7 @@ PY
     for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs; do
         cp "$REPO_ROOT/actions/setup/js/$file" "$fixture/actions/setup/js/$file"
     done
-    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safe_outputs_validation_config.go js/safe_outputs_tools.json; do
+    for file in compiler_safe_outputs_steps.go compiler_tool_warnings.go create_project_status_update.go safe_outputs_validation_config.go js/safe_outputs_tools.json; do
         cp "$REPO_ROOT/pkg/workflow/$file" "$fixture/pkg/workflow/$file"
     done
     cp "$REPO_ROOT/pkg/parser/schemas/main_workflow_schema.json" "$fixture/pkg/parser/schemas/"

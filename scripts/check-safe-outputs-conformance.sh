@@ -4220,7 +4220,7 @@ check_issue_intent_opt_in() {
         log_high "TYPE-024: A handler still treats issue-intent as enabled by default"
         failed=1
     fi
-    if ! grep -qF '{"issue-intent", hasIssueIntentEnabled}' pkg/workflow/compiler_validators.go 2>/dev/null; then
+    if ! grep -qF '{"issue-intent", hasIssueIntentEnabled}' pkg/workflow/compiler_tool_warnings.go 2>/dev/null; then
         log_medium "TYPE-024: Compiler does not register issue-intent as an experimental feature warning"
         failed=1
     fi

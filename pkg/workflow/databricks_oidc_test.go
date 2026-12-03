@@ -443,3 +443,13 @@ func TestDatabricksOIDCRequiresDeclaredAuth(t *testing.T) {
 		})
 	}
 }
+
+func TestEffectiveDatabricksAuthProviderWithoutEngineConfig(t *testing.T) {
+	require.Empty(t, effectiveDatabricksAuthProvider(nil))
+	require.Equal(t, "databricks", effectiveDatabricksAuthProvider(&WorkflowData{
+		Env: "env:\n  AWF_AUTH_PROVIDER: global\n",
+		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+			Env: map[string]string{"AWF_AUTH_PROVIDER": "databricks"},
+		}},
+	}))
+}
