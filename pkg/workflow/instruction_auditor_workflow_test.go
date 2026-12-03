@@ -18,15 +18,22 @@ func TestInstructionAuditorToolBoundary(t *testing.T) {
 	parts := strings.SplitN(string(source), "---", 3)
 	require.Len(t, parts, 3)
 	var config struct {
-		Checkout    bool              `yaml:"checkout"`
-		Permissions map[string]string `yaml:"permissions"`
-		Network     struct {
+		Checkout       bool              `yaml:"checkout"`
+		InlinedImports bool              `yaml:"inlined-imports"`
+		Imports        []string          `yaml:"imports"`
+		Permissions    map[string]string `yaml:"permissions"`
+		Network        struct {
 			Allowed []string `yaml:"allowed"`
 		} `yaml:"network"`
 		Tools map[string]any `yaml:"tools"`
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(parts[1]), &config))
 	require.False(t, config.Checkout)
+	require.False(t, config.InlinedImports)
+	require.Empty(t, config.Imports)
+	require.Contains(t, parts[2], "## skill: `instruction-auditor`")
+	require.Contains(t, parts[2], "## end skill: `instruction-auditor`")
+	require.Contains(t, parts[2], "UNEXECUTED / NOT VALIDATED / NOT ENFORCING")
 	require.Empty(t, config.Network.Allowed)
 	for _, scope := range []string{"contents", "issues", "pull-requests"} {
 		require.Equal(t, "read", config.Permissions[scope])
@@ -109,7 +116,7 @@ func TestInstructionAuditorCompiledBoundary(t *testing.T) {
 	for _, scope := range []string{"contents", "issues", "pull-requests"} {
 		require.NotEqual(t, "write", agent.Permissions[scope])
 	}
-	require.Contains(t, string(lock), "UNEXECUTED / NOT VALIDATED / NOT ENFORCING")
+	require.Contains(t, string(lock), `author_file\":\".github/workflows/instruction-auditor.md`)
 	require.NotContains(t, string(lock), "{{#runtime-import .github/aw/instruction-auditor.md}}")
 	for _, command := range []string{"python", "node", "bash", "sh", "pip", "git"} {
 		require.NotContains(t, string(lock), "--allow-tool shell("+command+")")
