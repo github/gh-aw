@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -142,7 +143,7 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 	hasLegacyAgentImport := data.AgentFile != "" && data.AgentImportSpec != ""
 	hasRepositoryImports := len(data.RepositoryImports) > 0
 	if (hasRepositoryImports || hasLegacyAgentImport) && strings.Contains(strings.ToLower(data.RunsOn), "windows") {
-		return fmt.Errorf("remote .github imports require a Linux runner for symlink-safe merging; Windows runners are unsupported")
+		return errors.New("remote .github imports require a Linux runner for symlink-safe merging; Windows runners are unsupported")
 	}
 
 	if len(data.RepositoryImports) > 0 {
