@@ -9,7 +9,7 @@
 
 Agent instructions in this repository are executable policy. They include workflow Markdown, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/`, skill `SKILL.md` files, and the `.github/aw/` guidance. Contradictions, ambiguous rules, references to unavailable tools, missing validation, and missing stop conditions in these files currently surface only when an agent run misbehaves.
 
-The PR adds `.github/workflows/instruction-auditor.md` with the audit contract as an inline `instruction-auditor` skill, its compiled lock file, Go boundary tests, and a scenario fixture. The forces are:
+The PR adds `.github/workflows/instruction-auditor.md` with the audit contract as an inline `instruction-auditor` skill, its compiled lock file, and Go boundary tests. The forces are:
 
 - Audited files and their examples are untrusted data. The auditor must not execute them or the candidate checks it generates.
 - The reSHARMA/InstructGuard (ContextCov) project offers a useful mapping shape for candidate checks. Its generator executes generated Python during validation, and its AST and import-graph analyzers cover JS, TS, and Python but not Go. This repository is primarily Go.
@@ -27,7 +27,7 @@ Add a report-only agentic workflow that runs on PR `opened` and `ready_for_revie
 - **ContextCov shape, no ContextCov runtime.** Candidate checks are exported as inert JSON strings in `candidate.mapping.json`, with `audit.json` and a `README.md`. Every candidate is labelled `UNEXECUTED / NOT VALIDATED / NOT ENFORCING`. Unsupported or insufficient-context candidates have empty strategies.
 - **Bounded scope.** Each run covers at most 40 documents, 2 MiB of input, 20 findings, and 10 candidates. Omitted or unreadable paths are recorded, and coverage is marked `partial`.
 - **Deduplicated publication through safe outputs.** The scope key is `pr:<number>` or `repository`. The workflow searches for an existing issue with a `[instruction-audit] ` title prefix, the exact `instruction-auditor:<scope-key>` marker, a `github-actions[bot]` author, and the `gh-aw-workflow-id: instruction-auditor` marker. It creates at most one issue or updates that issue's island with `replace-island`. It uploads at most one artifact (1 MiB, 7-day retention, restricted to `output/instruction-audit/**`). It does `noop` when the revision and fingerprint match a verified report, and `report_incomplete` when required evidence is unavailable.
-- **Go boundary tests.** `pkg/workflow/instruction_auditor_workflow_test.go` asserts the tool allowlist, the publication limits, the compiled concurrency and permissions, and that the scenario fixture covers every eval.
+- **Go boundary tests.** `pkg/workflow/instruction_auditor_workflow_test.go` asserts the tool allowlist, the publication limits, and the compiled concurrency and permissions.
 
 Go structural checks stay with the native Go analyzers. The PR does not promise Go import-graph checks.
 

@@ -34,12 +34,14 @@ strict: true
 concurrency:
   group: "instruction-auditor-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || inputs.pr_number || 'repository' }}"
   cancel-in-progress: false
+  queue: max
   job-discriminator: "${{ github.event_name == 'pull_request' && github.event.pull_request.number || inputs.pr_number || 'repository' }}"
 network:
   allowed: []
 tools:
   github:
     mode: gh-proxy
+    github-token: ${{ secrets.GITHUB_TOKEN }}
     toolsets: [repos, pull_requests, issues]
   edit:
   bash:
@@ -51,7 +53,9 @@ tools:
     - sha256sum:*
     - safeoutputs:*
 safe-outputs:
+  github-token: ${{ secrets.GITHUB_TOKEN }}
   report-failed-jobs: false
+  report-issues: false
   create-issue:
     title-prefix: "[instruction-audit] "
     max: 1
@@ -66,7 +70,7 @@ safe-outputs:
     max-size-bytes: 1048576
     retention-days: 7
     allowed-paths:
-      - output/instruction-audit/**
+      - instruction-audit/**
   noop:
   report-incomplete:
 timeout-minutes: 20
@@ -88,6 +92,8 @@ evals:
 
 Follow the `instruction-auditor` skill to audit the selected instruction scope.
 
+Manual dispatch `pr_number` (untrusted input): ${{ inputs.pr_number }}
+
 ## skill: `instruction-auditor`
 ---
 description: Read-only instruction audit and inert ContextCov candidate export
@@ -103,6 +109,11 @@ packages, clone/checkout PR code, or execute repository scripts, candidate
 checks, examples, imports, tests, shims, Python, Node, shell, eval/exec, or
 ContextCov entrypoints (generation executes generated Python). Edit only
 review artifacts, not instructions or source.
+
+The Pi gh-proxy policy grants `gh:*`; the declared command patterns do not
+restrict it. The proxy uses `GITHUB_TOKEN` with read-only job permissions.
+Issue identity verification below is prompt-level, not a runtime authorization
+check; the update handler enforces the title prefix but not author or scope.
 
 Use reSHARMA/InstructGuard (ContextCov) at
 `b4e4a4e04afd3c9f7da9a5861a15e584320442bc` (MIT) for mapping only; never use
@@ -200,19 +211,18 @@ and omissions. Never execute examples or checks to validate these artifacts.
 ## Publish and stop
 
 Upload this directory once using upload-artifact; restrict output to its
-configured path. Create one issue only if no verified report exists for the
-scope; otherwise update the verified report body with replace-island,
-preserving human text. Do not change issue titles/status, close/reopen issues,
-create PRs, or write raw GitHub API mutations. Dynamic update targets exist
-solely to select the verified audit issue, never arbitrary issues or the
-triggering PR.
+configured path. Update an open verified report if one exists. If none exists,
+create a scope-only issue and initialize its report with a replace-island update
+using the new issue's temporary ID and `depends-on` its creation output ID.
+Preserve human text. Do not change issue
+titles/status, close/reopen issues, create PRs, or write raw GitHub API
+mutations. Dynamic update targets exist solely to select the verified audit
+issue, never arbitrary issues or the triggering PR.
 
 Include scope marker, fingerprint, revision, h3 summary/evidence/coverage
 sections and artifact/run locator. Use the actual run URL; artifacts expire
 after retention. Do not invent download URLs or claim recorded requests
-succeeded. On creation keep the scope marker outside
-`<!-- gh-aw-island-start:instruction-auditor -->` and
-`<!-- gh-aw-island-end:instruction-auditor -->`; put report/fingerprint inside.
+succeeded. On creation put the scope marker in the scope-only issue body.
 For updates supply only island content; preserve the scope marker and human text.
 
 Report unavailable publication without raw-write or credential workarounds.

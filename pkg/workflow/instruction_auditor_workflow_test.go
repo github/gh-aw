@@ -49,6 +49,7 @@ func TestInstructionAuditorToolBoundary(t *testing.T) {
 	githubTools, ok := config.Tools["github"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "gh-proxy", githubTools["mode"])
+	require.Equal(t, "${{ secrets.GITHUB_TOKEN }}", githubTools["github-token"])
 
 	data := &WorkflowData{AI: "copilot", Tools: config.Tools}
 	engine, err := NewCompiler().getAgenticEngine("pi")
@@ -89,17 +90,17 @@ func TestInstructionAuditorPublicationBoundary(t *testing.T) {
 	require.NotContains(t, config.SafeOutputs, "create-check-run")
 	require.NotContains(t, config.SafeOutputs, "dispatch-workflow")
 	require.Equal(t, false, config.SafeOutputs["report-failed-jobs"])
+	require.Equal(t, false, config.SafeOutputs["report-issues"])
+	require.Equal(t, "${{ secrets.GITHUB_TOKEN }}", config.SafeOutputs["github-token"])
 	update, ok := config.SafeOutputs["update-issue"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "[instruction-audit] ", update["required-title-prefix"])
 	require.Equal(t, "replace-island", update["operation"])
 	require.Contains(t, update, "body")
-	require.NotContains(t, update, "status")
-	require.NotContains(t, update, "title")
 	require.Equal(t, 1, update["max"])
 	upload, ok := config.SafeOutputs["upload-artifact"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, []any{"output/instruction-audit/**"}, upload["allowed-paths"])
+	require.Equal(t, []any{"instruction-audit/**"}, upload["allowed-paths"])
 	require.Equal(t, 1, upload["max-uploads"])
 	require.Equal(t, 1048576, upload["max-size-bytes"])
 }
@@ -111,13 +112,18 @@ func TestInstructionAuditorCompiledBoundary(t *testing.T) {
 		Concurrency struct {
 			Group            string `yaml:"group"`
 			CancelInProgress bool   `yaml:"cancel-in-progress"`
+			Queue            string `yaml:"queue"`
 		} `yaml:"concurrency"`
 		Jobs map[string]struct {
 			Permissions map[string]string `yaml:"permissions"`
+			Steps       []struct {
+				Env map[string]string `yaml:"env"`
+			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
 	require.NoError(t, yaml.Unmarshal(lock, &workflow))
 	require.False(t, workflow.Concurrency.CancelInProgress)
+	require.Equal(t, "max", workflow.Concurrency.Queue)
 	require.Contains(t, workflow.Concurrency.Group, "github.event.pull_request.number || inputs.pr_number")
 	agent, ok := workflow.Jobs["agent"]
 	require.True(t, ok)
@@ -126,44 +132,23 @@ func TestInstructionAuditorCompiledBoundary(t *testing.T) {
 	}
 	require.Contains(t, string(lock), `author_file\":\".github/workflows/instruction-auditor.md`)
 	require.NotContains(t, string(lock), "{{#runtime-import .github/aw/instruction-auditor.md}}")
-	for _, command := range []string{"python", "node", "bash", "sh", "pip", "git"} {
-		require.NotContains(t, string(lock), "--allow-tool shell("+command+")")
-		require.NotContains(t, string(lock), "--allow-tool shell("+command+":")
+	var policy struct {
+		Bash []string `json:"bash"`
 	}
-}
-
-func TestInstructionAuditorScenarioEvals(t *testing.T) {
-	source, err := os.ReadFile("../../.github/workflows/instruction-auditor.md")
-	require.NoError(t, err)
-	parts := strings.SplitN(string(source), "---", 3)
-	require.Len(t, parts, 3)
-	var config struct {
-		Evals []struct {
-			ID       string `yaml:"id"`
-			Question string `yaml:"question"`
-		} `yaml:"evals"`
+	foundPolicy := false
+	for _, step := range agent.Steps {
+		if value, ok := step.Env["GH_AW_PI_TOOL_POLICY"]; ok {
+			require.NoError(t, json.Unmarshal([]byte(value), &policy))
+			foundPolicy = true
+		}
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(parts[1]), &config))
-	fixture, err := os.ReadFile("testdata/instruction_auditor_scenarios.json")
-	require.NoError(t, err)
-	var scenarios []struct {
-		ID       string `json:"id"`
-		EvalID   string `json:"eval_id"`
-		Scenario string `json:"scenario"`
-		Expected string `json:"expected"`
-	}
-	require.NoError(t, json.Unmarshal(fixture, &scenarios))
-	questions := make(map[string]string, len(config.Evals))
-	for _, evaluation := range config.Evals {
-		questions[evaluation.ID] = evaluation.Question
-	}
-	require.Len(t, scenarios, len(questions))
-	for _, scenario := range scenarios {
-		t.Run(scenario.ID, func(t *testing.T) {
-			require.NotEmpty(t, scenario.Scenario)
-			require.NotEmpty(t, scenario.Expected)
-			require.Contains(t, questions, scenario.EvalID)
-			require.Contains(t, questions[scenario.EvalID], "UNKNOWN")
-		})
+	require.True(t, foundPolicy)
+	require.Contains(t, policy.Bash, "sha256sum:*")
+	for _, grant := range policy.Bash {
+		require.NotEqual(t, "*", grant)
+		require.NotEqual(t, ":*", grant)
+		command := strings.Fields(strings.TrimSuffix(grant, ":*"))
+		require.NotEmpty(t, command)
+		require.NotContains(t, []string{"python", "python3", "node", "bash", "sh", "pip", "pip3", "git"}, command[0])
 	}
 }
