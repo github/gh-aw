@@ -7,6 +7,7 @@ const { invokeDecisions, validateDecisionResponse, DecisionsModelUnavailableErro
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_EXECUTION_EVIDENCE_PATH, EVALS_USAGE_PATH: USAGE_PATH } = require("./evals_constants.cjs");
 const { EVALS_NOT_EVALUATED, EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { readExperimentAssignments } = require("./experiment_helpers.cjs");
+const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { canonicalProviderName } = require("./awf_reflect.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -43,8 +44,26 @@ function readUsageTokens(usage, model, provider) {
   return { provider, model, inputTokens: input, outputTokens: output - reasoning, cacheReadTokens: cached, cacheWriteTokens: written, reasoningTokens: reasoning, inputTokensIncludeCache: true };
 }
 
+/** @returns {Array<Record<string, any>>} */
+function readUsageRecords() {
+  if (!fs.existsSync(USAGE_PATH)) return [];
+  const records = [];
+  for (const record of iterateJsonl(fs.readFileSync(USAGE_PATH, "utf8"), { strict: true })) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      throw new Error("Invalid evals token usage record");
+    }
+    records.push(record);
+  }
+  return records;
+}
+
+/** @param {unknown} value */
+function isNonNegativeFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
 /**
- * Persist one job-wide usage record without publishing a partial cost.
+ * Persist usage records keyed by (provider, model) without publishing a partial cost.
  * @param {unknown} usage
  * @param {string} model
  * @param {string} provider
@@ -52,26 +71,27 @@ function readUsageTokens(usage, model, provider) {
 function recordUsage(usage, model, provider) {
   const tokens = readUsageTokens(usage, model, provider);
   if (!tokens) return;
-  const previous = fs.existsSync(USAGE_PATH) ? JSON.parse(fs.readFileSync(USAGE_PATH, "utf8")) : null;
+  const records = readUsageRecords();
+  const existingIndex = records.findIndex(record => record.provider === provider && record.model === model);
+  const previous = existingIndex >= 0 ? records[existingIndex] : null;
   const pricing = findModelPricing(provider, model);
   if (!pricing) core.warning(`No pricing for Decisions model '${model}'; evals AIC cost is unavailable`);
-  const costsComplete = pricing && (!previous || (typeof previous.ai_credits === "number" && typeof previous.cost_usd === "number"));
-  fs.writeFileSync(
-    USAGE_PATH,
-    JSON.stringify({
-      provider,
-      model,
-      input_tokens: tokens.inputTokens + (previous?.input_tokens ?? 0),
-      output_tokens: tokens.outputTokens + (previous?.output_tokens ?? 0),
-      cache_read_tokens: tokens.cacheReadTokens + (previous?.cache_read_tokens ?? 0),
-      cache_write_tokens: tokens.cacheWriteTokens + (previous?.cache_write_tokens ?? 0),
-      reasoning_tokens: tokens.reasoningTokens + (previous?.reasoning_tokens ?? 0),
-      input_tokens_include_cache: true,
-      ...(costsComplete ? { ai_credits: computeInferenceAIC(tokens) + (previous?.ai_credits ?? 0), cost_usd: computeInferenceCostUSD(tokens) + (previous?.cost_usd ?? 0) } : {}),
-      timestamp: new Date().toISOString(),
-    }) + "\n",
-    { mode: 0o600 }
-  );
+  const costsComplete = Boolean(pricing) && (!previous || (isNonNegativeFiniteNumber(previous.ai_credits) && isNonNegativeFiniteNumber(previous.cost_usd)));
+  const updated = {
+    provider,
+    model,
+    input_tokens: tokens.inputTokens + (previous?.input_tokens ?? 0),
+    output_tokens: tokens.outputTokens + (previous?.output_tokens ?? 0),
+    cache_read_tokens: tokens.cacheReadTokens + (previous?.cache_read_tokens ?? 0),
+    cache_write_tokens: tokens.cacheWriteTokens + (previous?.cache_write_tokens ?? 0),
+    reasoning_tokens: tokens.reasoningTokens + (previous?.reasoning_tokens ?? 0),
+    input_tokens_include_cache: true,
+    ...(costsComplete ? { ai_credits: computeInferenceAIC(tokens) + (previous?.ai_credits ?? 0), cost_usd: computeInferenceCostUSD(tokens) + (previous?.cost_usd ?? 0) } : {}),
+    timestamp: new Date().toISOString(),
+  };
+  if (existingIndex >= 0) records[existingIndex] = updated;
+  else records.push(updated);
+  fs.writeFileSync(USAGE_PATH, records.map(record => JSON.stringify(record)).join("\n") + "\n", { mode: 0o600 });
 }
 
 /**
@@ -120,9 +140,13 @@ function writeEvalsExecutionEvidence(state) {
   return evidence;
 }
 
-/** @param {import("./decisions_client.cjs").DecisionQuestion[]} questions @param {object} input */
-function requestEvalsDecisions(questions, input) {
-  const model = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL");
+/**
+ * @param {import("./decisions_client.cjs").DecisionQuestion[]} questions
+ * @param {object} input
+ * @param {{model?: string, protocol?: "decisions" | "systemone"}} [overrides]
+ */
+function requestEvalsDecisions(questions, input, overrides) {
+  const model = overrides?.model || resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL");
   if (!model) throw new Error("GH_AW_EVALS_MODEL is not set");
   const provider = process.env.GH_AW_DECISIONS_PROVIDER || "github-copilot";
   const stripProvider = value => value.replace(/^(copilot|github-copilot|github|openai|codex)\//, "");
@@ -135,6 +159,7 @@ function requestEvalsDecisions(questions, input) {
     apiKey,
     integrationId: canonicalProviderName(provider) === "copilot" ? "agentic-workflows" : undefined,
     model: resolvedModel,
+    protocol: overrides?.protocol,
     input: [
       { role: "developer", content: EVALS_DEVELOPER_MESSAGE },
       { role: "user", content: JSON.stringify(input) },
@@ -291,20 +316,38 @@ async function main() {
 
 /** Publish Decisions response usage and cost without proxy or agent logs. */
 async function summarizeUsageMain() {
-  if (!fs.existsSync(USAGE_PATH)) {
+  const records = readUsageRecords();
+  if (records.length === 0) {
     core.info("No evals token usage data found");
     return;
   }
-  const usage = JSON.parse(fs.readFileSync(USAGE_PATH, "utf8"));
-  const hasCost = typeof usage.ai_credits === "number" && Number.isFinite(usage.ai_credits) && usage.ai_credits >= 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
+  let reasoningTokens = 0;
+  let totalCredits = 0;
+  let hasCost = true;
+  for (const usage of records) {
+    inputTokens += isNonNegativeFiniteNumber(usage.input_tokens) ? usage.input_tokens : 0;
+    outputTokens += isNonNegativeFiniteNumber(usage.output_tokens) ? usage.output_tokens : 0;
+    cacheReadTokens += isNonNegativeFiniteNumber(usage.cache_read_tokens) ? usage.cache_read_tokens : 0;
+    cacheWriteTokens += isNonNegativeFiniteNumber(usage.cache_write_tokens) ? usage.cache_write_tokens : 0;
+    reasoningTokens += isNonNegativeFiniteNumber(usage.reasoning_tokens) ? usage.reasoning_tokens : 0;
+    if (isNonNegativeFiniteNumber(usage.ai_credits)) {
+      totalCredits += usage.ai_credits;
+    } else {
+      hasCost = false;
+    }
+  }
   if (hasCost) {
-    core.setOutput("aic", String(usage.ai_credits));
+    core.setOutput("aic", String(totalCredits));
   } else {
     core.warning("Evals AIC cost is unavailable");
   }
   core.summary.addDetails(
     "Evals Token Usage",
-    `Input tokens: ${usage.input_tokens}; output tokens: ${usage.output_tokens}; cache read: ${usage.cache_read_tokens}; cache write: ${usage.cache_write_tokens}; reasoning: ${usage.reasoning_tokens}.\n\nAIC cost: ${hasCost ? usage.ai_credits : "unavailable"} (estimated from the model pricing catalog).`
+    `Input tokens: ${inputTokens}; output tokens: ${outputTokens}; cache read: ${cacheReadTokens}; cache write: ${cacheWriteTokens}; reasoning: ${reasoningTokens}.\n\nAIC cost: ${hasCost ? totalCredits : "unavailable"} (estimated from the model pricing catalog).`
   );
   await core.summary.write();
 }

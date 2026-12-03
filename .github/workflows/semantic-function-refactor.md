@@ -30,7 +30,7 @@ safe-outputs:
   create-issue:
     expires: 2d
     title-prefix: "[refactor] "
-    labels: [refactoring, code-quality, automated-analysis, cookie]
+    labels: [refactoring, code-quality, automated-analysis, scooby-snack]
     max: 1
 
 tools:

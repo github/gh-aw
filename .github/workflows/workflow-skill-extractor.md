@@ -23,7 +23,7 @@ safe-outputs:
     - refactoring
     - shared-component
     - improvement
-    - cookie
+    - scooby-snack
     max: 3
     title-prefix: "[refactoring] "
 steps:

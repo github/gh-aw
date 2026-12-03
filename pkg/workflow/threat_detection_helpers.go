@@ -131,6 +131,9 @@ func getThreatDetectionAdditionalAllowedDomains(data *WorkflowData, engineID str
 		if entry == "" || strings.Contains(entry, "${{") {
 			continue
 		}
+		if threatDetectionRuleAllowsNpmRegistry(entry) {
+			continue
+		}
 		if _, exists := seen[entry]; exists {
 			continue
 		}
@@ -151,6 +154,17 @@ func getThreatDetectionAdditionalAllowedDomains(data *WorkflowData, engineID str
 
 	threatLog.Printf("Computed %d additional allowed domains for threat detection", len(additional))
 	return additional
+}
+
+func threatDetectionRuleAllowsNpmRegistry(rule string) bool {
+	rule = strings.ToLower(strings.TrimSpace(rule))
+	if rule == "" {
+		return false
+	}
+	if matched, err := path.Match(rule, "registry.npmjs.org"); err == nil && matched {
+		return true
+	}
+	return !strings.ContainsAny(rule, "*?[]") && strings.HasSuffix("registry.npmjs.org", "."+rule)
 }
 
 // mergeThreatDetectionEngineEnv composes detection engine env vars from the main
