@@ -1,3 +1,5 @@
+//go:build !integration && !js && !wasm
+
 package parser
 
 import (

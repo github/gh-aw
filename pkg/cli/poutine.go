@@ -392,6 +392,13 @@ func parseAndDisplayPoutineOutputForDirectory(stdout string, verbose bool, gitRo
 		return 0, nil
 	}
 
+	root, err := os.OpenRoot(gitRoot)
+	if err != nil {
+		poutineLog.Printf("Failed to open git root: %v", err)
+	} else {
+		defer root.Close()
+	}
+
 	// Group findings by file for better readability
 	findingsByFile := make(map[string][]poutineFinding)
 	for _, finding := range output.Findings {
@@ -429,14 +436,13 @@ func parseAndDisplayPoutineOutputForDirectory(stdout string, verbose bool, gitRo
 			continue
 		}
 
-		// Read file content for context display
-		// #nosec G304 -- absPath is validated through: 1) filepath.Clean() normalization,
-		// 2) absolute path resolution, and 3) filepath.Rel() check ensuring it's within gitRoot
-		// (lines 414-441). Path traversal attacks are prevented by the boundary validation.
-		fileContent, err := os.ReadFile(absPath)
 		var fileLines []string
-		if err == nil {
-			fileLines = strings.Split(string(fileContent), "\n")
+		if root != nil {
+			// Root.ReadFile prevents symlinks from escaping the repository, even if they change during access.
+			fileContent, err := root.ReadFile(relPath)
+			if err == nil {
+				fileLines = strings.Split(string(fileContent), "\n")
+			}
 		}
 
 		// Display detailed findings using the shared finding representation
