@@ -18,6 +18,7 @@ SAFE_GIT_CONFIG_OVERRIDES=(
   -c commit.gpgSign=false
   -c tag.gpgSign=false
   -c log.showSignature=false
+  -c merge.verifySignatures=false
   -c submodule.recurse=false
   -c maintenance.auto=false
 )
@@ -50,7 +51,7 @@ _safe_git_offline_env() {
     git "$@"
 }
 
-# safe_local_git [-C <dir>]... <command> [args...]
+# safe_local_git [-C <dir> | --git-dir=<dir> | --work-tree=<dir> | -c <k=v>]... <command> [args...]
 # Runs a local-only git command in the offline environment above with the
 # command-line overrides applied. Automatic gc is disabled for every command
 # except an explicit `gc`.
@@ -59,9 +60,19 @@ safe_local_git() {
   local -a global_args=()
   local -a extra_args=(-c gc.auto=0)
 
-  while [ "$#" -ge 2 ] && [ "$1" = "-C" ]; do
-    global_args+=("$1" "$2")
-    shift 2
+  while [ "$#" -ge 1 ]; do
+    case "$1" in
+      -C | -c)
+        [ "$#" -ge 2 ] || break
+        global_args+=("$1" "$2")
+        shift 2
+        ;;
+      --git-dir=* | --work-tree=*)
+        global_args+=("$1")
+        shift
+        ;;
+      *) break ;;
+    esac
   done
 
   case "${1:-}" in

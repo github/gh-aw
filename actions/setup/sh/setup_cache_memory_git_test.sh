@@ -407,6 +407,65 @@ assert "preflight success message logged" \
   "printf '%s' \"${OUTPUT}\" | grep -q 'Cache memory preflight write checks passed'"
 echo ""
 
+# ── Test 16: A .git gitfile cannot redirect git to unsanitized metadata ──────
+echo "Test 16: .git gitfile redirect is replaced with fresh metadata"
+D="${WORKSPACE}/test16"
+SENTINEL_GPG="${WORKSPACE}/test16-gpg-executed"
+make_cache_dir "${D}-src" "data.json"
+mkdir -p "${D}"
+mv "${D}-src/.git" "${D}/redirected-git"
+rm -rf "${D}-src"
+printf 'gitdir: redirected-git\n' > "${D}/.git"
+cat > "${D}/redirected-git/gpg.sh" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_GPG}"
+exit 1
+EOF
+chmod +x "${D}/redirected-git/gpg.sh"
+git --git-dir="${D}/redirected-git" config merge.verifySignatures true
+git --git-dir="${D}/redirected-git" config gpg.program "${D}/redirected-git/gpg.sh"
+TREE_OBJ="$(git --git-dir="${D}/redirected-git" rev-parse 'merged^{tree}')"
+PARENT_OBJ="$(git --git-dir="${D}/redirected-git" rev-parse merged)"
+SIGNED_OBJ="$(printf 'tree %s\nparent %s\nauthor a <a@example.com> 1 +0000\ncommitter a <a@example.com> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nsigned\n' "${TREE_OBJ}" "${PARENT_OBJ}" \
+  | git --git-dir="${D}/redirected-git" hash-object -t commit -w --stdin)"
+git --git-dir="${D}/redirected-git" update-ref refs/heads/merged "${SIGNED_OBJ}"
+set +e
+OUTPUT="$(run_script "${D}" none)"
+EXIT_CODE=$?
+set -e
+assert "gitfile redirect exits successfully" \
+  "[ '${EXIT_CODE}' -eq 0 ]"
+assert "gitfile redirect warning logged" \
+  "printf '%s' \"${OUTPUT}\" | grep -q 'Removing cache-memory .git file that redirects git metadata'"
+assert "signature verification program was not executed" \
+  "[ ! -e '${SENTINEL_GPG}' ]"
+assert "git metadata recreated as a directory" \
+  "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
+assert "redirected metadata was not used as the repository" \
+  "[ \"\$(git -C '${D}' rev-parse --absolute-git-dir)\" = \"\$(cd '${D}' && pwd -P)/.git\" ]"
+echo ""
+
+echo "Test 16b: .git symlink to a gitfile is replaced with fresh metadata"
+D="${WORKSPACE}/test16b"
+make_cache_dir "${D}-src" "data.json"
+mkdir -p "${D}"
+mv "${D}-src/.git" "${D}/redirected-git"
+rm -rf "${D}-src"
+printf 'gitdir: %s\n' "${D}/redirected-git" > "${WORKSPACE}/test16b-gitfile"
+ln -s "${WORKSPACE}/test16b-gitfile" "${D}/.git"
+REDIRECTED_HEAD="$(git --git-dir="${D}/redirected-git" rev-parse HEAD)"
+set +e
+OUTPUT="$(run_script "${D}" none)"
+EXIT_CODE=$?
+set -e
+assert "gitfile symlink exits successfully" \
+  "[ '${EXIT_CODE}' -eq 0 ]"
+assert "gitfile symlink replaced by a directory" \
+  "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
+assert "redirected repository left untouched" \
+  "[ \"\$(git --git-dir='${D}/redirected-git' rev-parse HEAD)\" = '${REDIRECTED_HEAD}' ]"
+echo ""
+
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo "Tests passed: ${TESTS_PASSED}"
 echo "Tests failed: ${TESTS_FAILED}"

@@ -11,6 +11,32 @@
 # shellcheck source=actions/setup/sh/safe_git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/safe_git.sh"
 
+# remove_gitfile_metadata [repo_root]
+# A .git file ("gitdir: <path>") points git at metadata outside the checks in
+# these scripts. Remove it so the repository is treated as missing. Symlinked
+# .git entries are handled separately by each caller.
+remove_gitfile_metadata() {
+  local git_path="${1:-.}/.git"
+  if [ ! -L "$git_path" ] && [ -e "$git_path" ] && [ ! -d "$git_path" ]; then
+    echo "WARNING: Removing cache-memory .git file that redirects git metadata"
+    rm -f "$git_path"
+  fi
+}
+
+# cache_memory_git <repo_root> <command> [args...]
+# Runs safe_local_git against <repo_root>/.git with an explicit work tree so
+# git never discovers a different repository (for example a parent directory)
+# when the cache metadata is missing or invalid.
+cache_memory_git() {
+  local repo_root="$1"
+  shift
+  if [ "${1:-}" = "init" ]; then
+    safe_local_git -C "$repo_root" "$@"
+  else
+    safe_local_git --git-dir="$repo_root/.git" --work-tree="$repo_root" "$@"
+  fi
+}
+
 CACHE_MEMORY_GIT_CONFIG_ALLOWLIST='^(core\.(repositoryformatversion|filemode|logallrefupdates|ignorecase|precomposeunicode|symlinks)|extensions\.(objectformat|refstorage)|user\.(name|email))$'
 
 # sanitize_cache_memory_git_config [repo_root]

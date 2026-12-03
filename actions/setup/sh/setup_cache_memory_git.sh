@@ -76,28 +76,28 @@ initialize_cache_memory_git_repo() {
   # IMPORTANT: Legacy flat files (written at unknown/none integrity in a previous
   # version of gh-aw) are committed to the 'none' branch only to prevent trust
   # escalation — do NOT commit them to 'merged' or any higher-trust branch.
-  safe_local_git init -b merged -q
-  safe_local_git config user.email "gh-aw@github.com"
-  safe_local_git config user.name "gh-aw"
+  cache_memory_git "$CACHE_REPO_ROOT" init -b merged -q
+  cache_memory_git "$CACHE_REPO_ROOT" config user.email "gh-aw@github.com"
+  cache_memory_git "$CACHE_REPO_ROOT" config user.name "gh-aw"
   # Disable hooks immediately after init so that no cached hook file can fire
   # during checkout or merge operations later in this script.
-  safe_local_git config core.hooksPath /dev/null
+  cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null
   # Create an empty initial commit as the trusted baseline for all branches
-  safe_local_git commit --allow-empty -m "initial" -q
+  cache_memory_git "$CACHE_REPO_ROOT" commit --allow-empty -m "initial" -q
 
   # Create all integrity branches from the empty baseline
   for level in "${LEVELS[@]}"; do
     if [ "$level" != "merged" ]; then
-      safe_local_git branch "$level" 2>/dev/null || true
+      cache_memory_git "$CACHE_REPO_ROOT" branch "$level" 2>/dev/null || true
     fi
   done
 
   # Migrate any pre-existing flat files to the 'none' branch only (lowest trust).
   # Switching to 'none' before staging ensures legacy data cannot be read by
   # higher-integrity runs via the merge-down step.
-  safe_local_git checkout -q none
-  safe_local_git add -A
-  safe_local_git commit --allow-empty -m "migrate-legacy-files" -q
+  cache_memory_git "$CACHE_REPO_ROOT" checkout -q none
+  cache_memory_git "$CACHE_REPO_ROOT" add -A
+  cache_memory_git "$CACHE_REPO_ROOT" commit --allow-empty -m "migrate-legacy-files" -q
 
   echo "Cache memory git repository initialized with branches: ${LEVELS[*]}"
 }
@@ -115,6 +115,10 @@ has_symlinked_git_metadata() {
 
 mkdir -p "$CACHE_DIR"
 cd "$CACHE_DIR"
+CACHE_REPO_ROOT="$PWD"
+
+# --- Security: a .git file would redirect every git command ---
+remove_gitfile_metadata "$CACHE_REPO_ROOT"
 
 # --- Flatten legacy nested artifact layout before git setup ---
 # Older cache-memory artifact uploads could restore into a nested directory whose
@@ -149,7 +153,7 @@ else
 fi
 
 # --- Security: reject symlinked git metadata before any .git operations ---
-if [ -d .git ] && has_symlinked_git_metadata "$CACHE_DIR"; then
+if { [ -L .git ] || [ -d .git ]; } && has_symlinked_git_metadata "$CACHE_DIR"; then
   echo "WARNING: Detected symlinked cache-memory git metadata; reinitializing git metadata"
   rm -rf .git
   IS_CACHE_HIT=false
@@ -188,7 +192,7 @@ else
   # If restored git metadata is corrupt (for example missing tree objects from a
   # raced or force-pushed cache branch), reset to a clean repo while preserving
   # restored files in the working tree.
-  if ! safe_local_git fsck --connectivity-only --no-progress >"${TMP_DIR}/git-fsck-out" 2>"${TMP_DIR}/git-fsck-err"; then
+  if ! cache_memory_git "$CACHE_REPO_ROOT" fsck --connectivity-only --no-progress >"${TMP_DIR}/git-fsck-out" 2>"${TMP_DIR}/git-fsck-err"; then
     echo "WARNING: Detected corrupted cache-memory git repository; reinitializing git metadata"
     cat "${TMP_DIR}/git-fsck-err" 2>/dev/null || true
     rm -rf .git
@@ -201,7 +205,7 @@ else
   # If git metadata is malformed enough that config cannot be written (for example
   # missing HEAD), recover by reinitializing while preserving working-tree files.
   _hooks_config_err="$(mktemp)"
-  if ! safe_local_git config core.hooksPath /dev/null 2>"$_hooks_config_err"; then
+  if ! cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null 2>"$_hooks_config_err"; then
     echo "WARNING: Detected corrupted cache-memory git repository (cannot configure hooks); reinitializing git metadata"
     cat "$_hooks_config_err" 2>/dev/null || true
     rm -rf .git
@@ -221,15 +225,15 @@ if [ -d .git ]; then
 
   sanitize_cache_memory_git_config .
 
-  safe_local_git config user.email "gh-aw@github.com"
-  safe_local_git config user.name "gh-aw"
-  safe_local_git config core.hooksPath /dev/null
-  safe_local_git config core.fsmonitor false
+  cache_memory_git "$CACHE_REPO_ROOT" config user.email "gh-aw@github.com"
+  cache_memory_git "$CACHE_REPO_ROOT" config user.name "gh-aw"
+  cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null
+  cache_memory_git "$CACHE_REPO_ROOT" config core.fsmonitor false
 fi
 
 # --- Checkout current integrity branch ---
 # Use -q to suppress "Switched to branch" noise
-if ! safe_local_git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
+if ! cache_memory_git "$CACHE_REPO_ROOT" checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
   checkout_exit=$?
   if grep -qiE "unable to read tree|could not parse HEAD|bad object|missing tree" "${TMP_DIR}/checkout-err" 2>/dev/null; then
     echo "WARNING: checkout failed due to cache-memory git corruption; reinitializing git metadata"
@@ -237,7 +241,7 @@ if ! safe_local_git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
     rm -rf .git
     IS_CACHE_HIT=false
     initialize_cache_memory_git_repo
-    safe_local_git checkout -q "$INTEGRITY"
+    cache_memory_git "$CACHE_REPO_ROOT" checkout -q "$INTEGRITY"
   else
     echo "ERROR: failed to checkout integrity branch '$INTEGRITY' (exit $checkout_exit):" >&2
     cat "${TMP_DIR}/checkout-err" >&2
@@ -254,13 +258,13 @@ for level in "${LEVELS[@]}"; do
     break
   fi
   # Merge higher-integrity branch into the current branch
-  if safe_local_git merge "$level" -X theirs --no-edit -m "merge-from-$level" -q 2>"${TMP_DIR}/merge-err"; then
+  if cache_memory_git "$CACHE_REPO_ROOT" merge "$level" -X theirs --no-edit -m "merge-from-$level" -q 2>"${TMP_DIR}/merge-err"; then
     echo "Merged integrity branch '$level' into '$INTEGRITY'"
   else
     merge_exit=$?
     # Abort the merge to restore a clean working tree, then hard-reset to the
     # pre-merge state so the agent always starts from a consistent, usable tree.
-    safe_local_git merge --abort 2>/dev/null || safe_local_git reset --hard HEAD 2>/dev/null || true
+    cache_memory_git "$CACHE_REPO_ROOT" merge --abort 2>/dev/null || cache_memory_git "$CACHE_REPO_ROOT" reset --hard HEAD 2>/dev/null || true
     # Ignore "already up-to-date" and "nothing to merge" — fail fast on real errors
     if grep -qiE "already up.to.date|nothing to merge|nothing to commit" "${TMP_DIR}/merge-err" 2>/dev/null; then
       echo "Nothing to merge from '$level' into '$INTEGRITY' (already up-to-date)"

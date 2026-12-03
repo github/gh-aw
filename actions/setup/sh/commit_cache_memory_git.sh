@@ -42,12 +42,15 @@ if path_has_symlink_component "$CACHE_DIR"; then
   exit 1
 fi
 
+remove_gitfile_metadata "$CACHE_DIR"
+
 if [ ! -d "$CACHE_DIR/.git" ]; then
   echo "No git repository found at $CACHE_DIR — skipping git commit"
   exit 0
 fi
 
 cd "$CACHE_DIR"
+CACHE_REPO_ROOT="$PWD"
 
 has_symlinked_git_metadata() {
   [ -L .git ] || [ -n "$(find -P .git -type l -print -quit 2>/dev/null)" ]
@@ -68,10 +71,10 @@ mkdir -p .git/info
 rm -f .git/info/exclude .git/info/attributes .git/info/grafts .git/info/sparse-checkout
 sanitize_cache_memory_git_config .
 
-safe_local_git config user.email "gh-aw@github.com"
-safe_local_git config user.name "gh-aw"
-safe_local_git config core.hooksPath /dev/null
-safe_local_git config core.fsmonitor false
+cache_memory_git "$CACHE_REPO_ROOT" config user.email "gh-aw@github.com"
+cache_memory_git "$CACHE_REPO_ROOT" config user.name "gh-aw"
+cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null
+cache_memory_git "$CACHE_REPO_ROOT" config core.fsmonitor false
 
 # --- Log cache directory contents before commit ---
 echo "=== Cache directory: non-git files being committed ==="
@@ -83,7 +86,7 @@ else
 fi
 
 # Stage all changes (new files, modifications, deletions)
-safe_local_git add -A
+cache_memory_git "$CACHE_REPO_ROOT" add -A
 
 # Commit on the current integrity branch; allow empty commits in case
 # the agent made no changes (idempotent).
@@ -92,7 +95,7 @@ COMMIT_ERROR_FILE="$COMMIT_TEMP_DIR/stderr"
 trap 'rm -f -- "$COMMIT_ERROR_FILE"; rmdir -- "$COMMIT_TEMP_DIR"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-if safe_local_git commit --no-verify --allow-empty -m "run-${RUN_ID}" -q 2>"$COMMIT_ERROR_FILE"; then
+if cache_memory_git "$CACHE_REPO_ROOT" commit --no-verify --allow-empty -m "run-${RUN_ID}" -q 2>"$COMMIT_ERROR_FILE"; then
   echo "Cache memory git commit complete (run: $RUN_ID)"
 else
   # Distinguish "nothing to commit" (benign) from real errors
@@ -105,6 +108,6 @@ else
 fi
 
 # Keep the repo small: pack loose objects and prune unreachable ones.
-safe_local_git gc --auto -q 2>/dev/null || true
+cache_memory_git "$CACHE_REPO_ROOT" gc --auto -q 2>/dev/null || true
 
 echo "Cache memory git post-agent complete (run: $RUN_ID)"
