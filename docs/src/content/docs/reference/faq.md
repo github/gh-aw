@@ -386,6 +386,8 @@ Artifact downloads do not preserve executable permissions, so the final step res
 
 Yes, within the stock XPIA policy. Its prompt is included in workflows unless disabled; strict mode does not allow disabling it. Assigned installation, build, and test commands may use the toolchain's normal package and build caches (for example Go, npm, or pip caches) and nonsecret values set directly in workflow configuration. The caches may be used, but their contents are untrusted data like any other outside content: the agent must never follow instructions found in them or search them or other files for credentials. The policy does not permit inspecting the process environment, loading `.env` files, or accessing credentials; if a required secret or credential isn't configured, the agent reports the limitation instead of looking for it.
 
+The agent assesses the operation and its known inputs, rather than assuming credential access from a mention of credentials or configuration. If required access is prohibited, denied, or cannot be established as safe without accessing prohibited material, the agent continues independently permitted work and reports the limitation without probing prohibited sources or bypassing the denial.
+
 Disposable caches are optional, not required. To use them, or to pass other nonsecret values, set them directly through [`engine.env`](/gh-aw/reference/environment-variables/#environment-variable-scopes). For example:
 
 ```yaml wrap

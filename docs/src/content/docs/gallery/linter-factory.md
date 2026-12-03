@@ -34,7 +34,7 @@ flowchart TD
 
 This is **not** a miner → refiner → monster pipeline. A PR or refinement issue does not automatically submit the next task. Dependencies require explicit Work admission.
 
-Shared `aw.json` gives pool `eslint-factory` concurrency 21, a pending-task limit of 30, and three attempts. Each dispatch launches one worker for one Claim. The first trusted submission creates the queue branch with its Work; dispatch alone cannot bootstrap an absent queue.
+Shared `aw.json` gives pool `eslint-factory` concurrency 21, a pending-task limit of 30, three attempts, and a daily dispatcher `frequency`. The dispatcher workflow only admits the cohort; the scheduled `work_queue_dispatch_eslint_factory` job in `agentics-maintenance.yml` claims the Work and launches one worker per Claim. The first trusted submission creates the queue branch with its Work; dispatch alone cannot bootstrap an absent queue.
 
 Each monster Work authorizes at most one issue and one Copilot assignment per Claim, so a cohort has a maximum of three successful assignments. This is a per-cohort bound, not a calendar-day cap: queued work from earlier cohorts may also be dispatched later.
 

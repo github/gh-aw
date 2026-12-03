@@ -250,7 +250,7 @@ test("jumps to any slide from the dock's full-screen slide map", async ({ page }
   expect(errors).toEqual([]);
 });
 
-test("moves through the bands like a cursor, up/down keeping the horizontal position", async ({ page }) => {
+test("moves down to the start of the next band and up keeping the horizontal position", async ({ page }) => {
   const count = page.locator(CURRENT);
   await page.goto("/gh-aw/cracktro/#1");
   await page.keyboard.press("ArrowDown");
@@ -258,32 +258,35 @@ test("moves through the bands like a cursor, up/down keeping the horizontal posi
   await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Agentic Workflows");
   await page.keyboard.press("Alt+ArrowRight");
   await expect(count).toHaveAttribute("aria-label", at(3));
-  // down walks the Continuous AI column first, then leaves for the same position in the next band
+  // from a plain interior slide, down lands on the first slide of the next band
+  await page.keyboard.press("ArrowDown");
+  await expect(count).toHaveAttribute("aria-label", at(SECURITY));
+  // down walks the Continuous AI column first, then leaves for the first slide of the next band
+  await page.goto(`/gh-aw/cracktro/#${slideId("CI/CD meetsContinuous AI")}`);
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Continuous AI")));
   await page.keyboard.press("ArrowDown");
-  await expect(count).toHaveAttribute("aria-label", at(SECURITY + 1));
-  await page.keyboard.press("Alt+ArrowLeft");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
-  // left from a band header wraps to the last main-line slide of the band above, skipping its column of examples
+  // left from a band header wraps to the last main-line slide of the band above (just before the header), skipping its column of examples
   await page.keyboard.press("Alt+ArrowLeft");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Turn Workflows to Value")));
+  await expect(count).toHaveAttribute("aria-label", at(SECURITY - 1));
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(1));
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(1));
-  // the position survives a shorter band: it clamps to its end, and moving back restores the remembered position
+  // up keeps the position, clamped to a shorter band's end; down always returns to a band's start
   await page.goto(`/gh-aw/cracktro/#${slideNo("Continuous Red Teaming")}`);
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Continuous Red Teaming")));
   await page.keyboard.press("ArrowUp");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Turn Workflows to Value")));
+  await expect(count).toHaveAttribute("aria-label", at(SECURITY - 1));
   await page.keyboard.press("PageUp");
   await expect(count).toHaveAttribute("aria-label", at(1));
   await page.keyboard.press("PageDown");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Turn Workflows to Value")));
+  await expect(count).toHaveAttribute("aria-label", at(2));
   await page.keyboard.press("PageDown");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Continuous Red Teaming")));
+  await expect(count).toHaveAttribute("aria-label", at(SECURITY));
   // Shift+Home returns to the first slide of the band
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Continuous Red Teaming")}`);
   await page.keyboard.press("Shift+Home");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
 });
@@ -335,9 +338,9 @@ test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   // every button (chrome, map tiles, header tiles, in-slide controls) has a title naming its shortcut
   const untitled = await page.locator("button:not(.vnb), [data-go]").evaluateAll(els => els.filter(el => !/\(.+\)/.test(el.getAttribute("title") || "")).map(el => el.className));
   expect(untitled).toEqual([]);
-  // Shift+Down switches bands even on a column head, keeping the horizontal position
+  // Shift+Down switches bands even on a column head, landing on the next band's first slide; Shift+Up returns to where it started
   await page.keyboard.press("Shift+ArrowDown");
-  await expect(count).toHaveAttribute("aria-label", at(SECURITY + 1));
+  await expect(count).toHaveAttribute("aria-label", at(SECURITY));
   await page.keyboard.press("Shift+ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(3));
   // a typed slide number then Enter jumps there
@@ -461,14 +464,15 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   await expect(nextBand).toBeEnabled();
   await nextBand.click();
   await expect(count).toHaveAttribute("aria-label", at(2));
-  // from an interior slide, next/previous band keep the horizontal position and the first button returns to the band's start
+  // from an interior slide, next band opens the band below at its start, previous band returns to the
+  // remembered position, and the first button returns to the band's start
   const interior = slideNo("Anatomy of a workflow");
   const lineStartBtn = page.getByRole("button", { name: "First slide of the band", exact: true });
   await page.goto(`/gh-aw/cracktro/#${interior}`);
   await expect(count).toHaveAttribute("aria-label", at(interior));
   await expect(lineStartBtn).toBeEnabled();
   await nextBand.click();
-  await expect(count).toHaveAttribute("aria-label", at(SECURITY + 2));
+  await expect(count).toHaveAttribute("aria-label", at(SECURITY));
   await prevBand.click();
   await expect(count).toHaveAttribute("aria-label", at(interior));
   await lineStartBtn.click();
@@ -1530,6 +1534,8 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("PageUp");
     await expect(heading(page)).toHaveText("Hello");
     await page.keyboard.press("PageDown");
+    await expect(heading(page)).toHaveText("Part one");
+    await page.evaluate(() => (location.hash = "#beta"));
     await expect(heading(page)).toHaveText("Beta");
     await page.keyboard.press("Shift+Home");
     await expect(heading(page)).toHaveText("Part one");

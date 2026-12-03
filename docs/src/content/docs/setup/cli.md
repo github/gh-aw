@@ -1589,7 +1589,7 @@ gh aw connector linear setup --input 'reader-secret="LINEAR_DEV_READ_KEY"'
 
 `test` requires `--phase` and `--capability`. Agent/context read tests contact the declared provider with that phase's configured credentials. Safe-output tests always stage without credentials or provider requests. Trigger tests project native fixture JSON offline without deploying or enrolling a receiver. Test arguments must satisfy the declaration's types and exact resource grants.
 
-**Binding options:** `--root`, `--file`, repeatable `--input name=JSON`, repeatable `--grant resource=JSON-array`. Each `--grant` replaces that resource's declared allowlist.
+**Binding options:** `--root`, `--file`, repeatable `--input name=JSON`, repeatable `--resource-grant resource=JSON-array`. Each `--resource-grant` replaces that resource's declared allowlist. The former `--grant` spelling is deprecated; use `--resource-grant` instead.
 
 **Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter).
 

@@ -19,7 +19,7 @@ var Analyzer = analyzerutil.New("osgetenvlibrary", "reports calls to os.Getenv o
 
 func run(pass *analysis.Pass) (any, error) {
 	pkgPath := pass.Pkg.Path()
-	if pass.Pkg.Name() == "main" || strings.HasSuffix(pkgPath, "/main") || strings.Contains(pkgPath, "/cmd/") {
+	if astutil.IsCommandPackage(pass) {
 		return nil, nil
 	}
 

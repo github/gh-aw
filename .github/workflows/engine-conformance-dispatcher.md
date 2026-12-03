@@ -1,6 +1,6 @@
 ---
 name: Engine Conformance Dispatcher
-description: Prioritize supported engines, recent changes, and rotating conformance coverage through a bounded work queue
+description: Prioritize supported engines, recent changes, and rotating conformance coverage by admitting a bounded cohort to the engine-conformance work-queue pool
 intent: Detect engine configuration regressions with host-verified conformance checks across the supported and sample engine fleet.
 on:
   schedule: daily around 09:00
@@ -39,7 +39,7 @@ safe-outputs:
       - engine-conformance-pi
       - engine-conformance-pydantic-ai
     target-ref: ${{ github.event.repository.default_branch }}
-    max: 3
+    max: 1
   noop:
     report-as-issue: false
 steps:
@@ -91,18 +91,17 @@ failures instead of claiming an empty queue, and never dispatch ordinary
 workflows.
 
 The staged submission contains `{"nodes": <plan.nodes>}`. Date-keyed Work
-identities make a same-day repeat idempotent. The staged
-dispatch request contains the exact `plan.dispatch`:
-`{"pool":"engine-conformance","max_claims":3,"max_dispatches":3}`. Use only
-the advertised work-queue MCP tools or their CLI wrappers. Do not choose the
-winning Work, worker, revision, or target: the scheduler and compiled queue
+identities make a same-day repeat idempotent. This workflow only admits Work:
+the scheduled `work_queue_dispatch_engine_conformance` job in
+`agentics-maintenance.yml` claims eligible Work and launches the workers. Use
+only the advertised work-queue MCP tools or their CLI wrappers. Do not choose
+the winning Work, worker, revision, or target: the scheduler and compiled queue
 policy do that.
 Staged intents are not evidence of native launches or successful checks.
 
-Global scheduling for the `engine-conformance` pool and its fairness keys lives
-in `.github/workflows/aw.json` under `work_queue`. AW handles authorization,
-approved worker routes and actual native-run binding; no producer enrollment,
-worker-principal configuration or administrator seeding is required.
-The three-launch cap may produce fewer launches if capacity is unavailable.
-Report only the staged request; do not infer a grant or empty live queue from
-the activation snapshot.
+Global scheduling for the `engine-conformance` pool, its fairness keys and its
+dispatcher `frequency` lives in `.github/workflows/aw.json` under `work_queue`.
+AW handles authorization, approved worker routes and actual native-run binding;
+no producer enrollment, worker-principal configuration or administrator seeding
+is required. Report only the staged submission; do not infer a grant or empty
+live queue from the activation snapshot.

@@ -99,6 +99,12 @@ gh aw routing status issue-triage
 
 `gh aw routing reset <workflow>` starts a history afresh. It reads the workflow's latest run number and, in one commit that lands only if no run saved in the meantime, stops every run up to it from counting, empties the recorded evidence, and clears reconciliation obligations at or below the reset point while preserving any obligations above it. It keeps `runs.jsonl` and never deletes the branch. It needs write access to the repository.
 
+## Holds
+
+When every model adaptive routing would try has failed since the workflow last succeeded, live learning holds the workflow on its best-known model. The model still runs, but failures during the hold don't count against it. The next successful run or an edit to the workflow ends the hold.
+
+The failure issue and the routing history step summary explain the hold. In observe mode they show what live learning would have done, without changing which model runs. Use `gh aw routing status <workflow>` to see the recorded routing state.
+
 ## Verify an observe pilot
 
 For an unreleased build, record the full gh-aw commit SHA. Build the compiler from that commit, pass the same SHA to `compile --gh-aw-ref`, and check that the workflow lock uses `github/gh-aw/actions/setup@<SHA>` before running it. The flag pins the runtime actions; it does not change the compiler you invoked. For example, the [reviewed observe baseline](https://github.com/github/gh-aw/commit/7154b590ec1dda07344713fccefc8e2a4e2a3866) includes `model-routing.learning` and the writer fixes for pagination, deleted runs and active re-runs.

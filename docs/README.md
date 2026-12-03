@@ -47,6 +47,20 @@ All commands are run from the root of the project, from a terminal:
 | `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
 | `npm run astro -- --help` | Get help using the Astro CLI                     |
 
+### Build locally
+
+The site embeds workflows from `githubnext/agentics`. From the repository root,
+check out those sources and point the build at their `workflows` directory:
+
+```sh
+git clone --depth 1 https://github.com/githubnext/agentics.git "$TMPDIR/gh-aw-docs-agentics"
+npm --prefix docs ci
+AGENTICS_WORKFLOWS_DIR="$TMPDIR/gh-aw-docs-agentics/workflows" npm --prefix docs run build
+```
+
+An existing checkout can be used instead. Set the same environment variable
+when starting the development server.
+
 ### Install through the 1ES feed
 
 If access to npmjs is blocked, run this from `docs/`:
@@ -77,8 +91,9 @@ slides carries a "Research prototype" badge.
 Clicking a slide never changes it; on touch screens, swipe left/right to step, up/down to walk a column or switch bands, and pinch in to zoom out to the slide map.
 Cmd+Left/Right on macOS or Alt+Left/Right on Windows and Linux (and the dock's ‹ › buttons) move between the slides of the main line in reading
 order and wrap between bands, never through a slide's in-slide steps; Right/Space/Enter (and Left/Backspace)
-play a slide's in-slide steps first and then move on, and Page Up/Page Down (or Shift+Up/Down) move to the band above or
-below like a text cursor: they keep the horizontal position (clamped to the band's length) until
+play a slide's in-slide steps first and then move on, and Page Down (or Shift+Down) moves to the
+first slide of the band below, while Page Up (or Shift+Up) moves to the band above like a text cursor:
+it keeps the horizontal position (clamped to the band's length) until
 Left/Right or a jump moves it. Shift+Home (or the first ⟪ button on small screens) returns to the
 first slide of the band. Some Human agent processes patterns head a column of
 worked examples: a lit ↓ button with the example count appears in the toolbar,

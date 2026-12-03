@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData, MAX_HARNESS_ATTEMPTS } = require("./harness_retry_record.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
+const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 
 const COMPACT_UNIFIED_SESSION_VERSION = 1;
 const MAX_COMPACT_SESSION_BYTES = 16 * 1024;
@@ -140,6 +141,13 @@ function projectEvent(event) {
   if (!isRecord(event) || typeof event.type !== "string" || !Object.hasOwn(EVENT_FIELDS, event.type) || !isRecord(event.data)) return undefined;
   /** @type {Record<string, unknown>} */
   const data = projectScalars(event.data, EVENT_FIELDS[event.type]);
+  if (event.type === "workflow.info" && isRecord(event.data.githubEvent)) {
+    const githubEvent = sanitizeGithubEventInfo(event.data.githubEvent);
+    if (githubEvent) {
+      const identity = projectScalars(githubEvent, ["name", "action"]);
+      if (Object.keys(identity).length) data.githubEvent = identity;
+    }
+  }
   if (event.type === "runtime.container") {
     const normalized = normalizeUnifiedSessionEvent({ type: event.type, data: event.data }).data;
     if (!normalized.component || !normalized.imageId || !normalized.runId || !normalized.runAttempt) return undefined;
@@ -258,7 +266,7 @@ function* readEvents(fd, size, stats) {
   function decode() {
     if (oversized) {
       stats.oversizedLines++;
-      return undefined;
+      return recoverOversizedWorkflowInfo(line.subarray(0, length).toString("utf8"));
     }
     try {
       const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.subarray(0, length));
@@ -277,10 +285,14 @@ function* readEvents(fd, size, stats) {
       const newline = chunk.indexOf(10, start);
       const end = newline < 0 || newline >= count ? count : newline;
       const part = end - start;
-      if (!oversized && length + part <= line.length) {
-        chunk.copy(line, length, start, end);
-        length += part;
-      } else oversized = true;
+      if (!oversized) {
+        const copied = Math.min(part, line.length - length);
+        if (copied > 0) {
+          chunk.copy(line, length, start, start + copied);
+          length += copied;
+        }
+        if (copied < part) oversized = true;
+      }
       if (end < count) {
         if (length || oversized) yield decode();
         length = 0;
@@ -291,6 +303,119 @@ function* readEvents(fd, size, stats) {
   }
   // A scan-boundary fragment is not a complete source record.
   if (read === size && (length || oversized)) yield decode();
+}
+
+/** @param {string} text @param {number} index */
+function skipWhitespace(text, index) {
+  while (index < text.length && /\s/.test(text[index])) index++;
+  return index;
+}
+
+/** @param {string} text @param {number} index @returns {{value: string, end: number} | undefined} */
+function readJSONStringToken(text, index) {
+  if (text[index] !== '"') return undefined;
+  for (let end = index + 1; end < text.length; end++) {
+    if (text[end] === "\\") {
+      end++;
+      continue;
+    }
+    if (text[end] === '"') {
+      try {
+        return { value: JSON.parse(text.slice(index, end + 1)), end: end + 1 };
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Recover the bounded workflow metadata prefix when githubEvent identities make
+ * the source line too large to decode as a whole.
+ * @param {string} text
+ * @returns {unknown}
+ */
+function recoverOversizedWorkflowInfo(text) {
+  let depth = 0;
+  let dataDepth;
+  let type;
+  let githubEventStart = -1;
+  let githubEventValueStart = -1;
+  for (let index = 0; index < text.length;) {
+    if (text[index] === '"') {
+      const token = readJSONStringToken(text, index);
+      if (!token) break;
+      const colon = skipWhitespace(text, token.end);
+      if (text[colon] === ":") {
+        const valueStart = skipWhitespace(text, colon + 1);
+        if (depth === 1 && token.value === "type") {
+          const value = readJSONStringToken(text, valueStart);
+          type = value?.value;
+        } else if (depth === 1 && token.value === "data" && text[valueStart] === "{") {
+          dataDepth = depth + 1;
+        } else if (depth === dataDepth && token.value === "githubEvent") {
+          githubEventStart = index;
+          githubEventValueStart = valueStart;
+          break;
+        }
+      }
+      index = token.end;
+      continue;
+    }
+    if (text[index] === "{") depth++;
+    else if (text[index] === "}") depth--;
+    index++;
+  }
+  if (type !== "workflow.info" || githubEventStart < 0) return undefined;
+
+  /** @type {Record<string, string>} */
+  const identity = {};
+  const objectStart = skipWhitespace(text, githubEventValueStart);
+  if (text[objectStart] === "{") {
+    let index = objectStart + 1;
+    while (index < text.length) {
+      index = skipWhitespace(text, index);
+      if (text[index] === "}" || text[index] === undefined) break;
+      const key = readJSONStringToken(text, index);
+      if (!key) break;
+      index = skipWhitespace(text, key.end);
+      if (text[index] !== ":") break;
+      index = skipWhitespace(text, index + 1);
+      const value = readJSONStringToken(text, index);
+      if (value) {
+        if ((key.value === "name" || key.value === "action") && value.value.length > 0) identity[key.value] = value.value;
+        index = value.end;
+      } else {
+        let nested = 0;
+        let inString = false;
+        for (; index < text.length; index++) {
+          const character = text[index];
+          if (inString) {
+            if (character === "\\") index++;
+            else if (character === '"') inString = false;
+          } else if (character === '"') inString = true;
+          else if (character === "{" || character === "[") nested++;
+          else if (character === "}" || character === "]") {
+            if (nested === 0) break;
+            nested--;
+          } else if (character === "," && nested === 0) break;
+        }
+      }
+      index = skipWhitespace(text, index);
+      if (text[index] !== ",") break;
+      index++;
+    }
+  }
+
+  const prefix = text.slice(0, githubEventStart).replace(/,\s*$/, "");
+  const separator = prefix.endsWith("{") ? "" : ",";
+  const eventInfo = Object.keys(identity).length ? `${separator}"githubEvent":${JSON.stringify(identity)}` : "";
+  try {
+    return JSON.parse(`${prefix}${eventInfo}}}`);
+  } catch {
+    return undefined;
+  }
 }
 
 /** @param {string} filePath @returns {CompactUnifiedSession} */
