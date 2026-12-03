@@ -1795,6 +1795,15 @@ describe("safe_outputs_handlers", () => {
       expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
+    it("should require explicit discussion_number when close_discussion target is '*'", () => {
+      const wildcardHandlers = createHandlers(mockServer, mockAppendSafeOutput, { close_discussion: { target: "*" } });
+      const result = wildcardHandlers.closeDiscussionHandler({ body: "Resolved." });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toContain("requires discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
     it("should require explicit pull_request_number when close_pull_request target is '*'", () => {
       const wildcardHandlers = createHandlers(mockServer, mockAppendSafeOutput, {
         close_pull_request: {
