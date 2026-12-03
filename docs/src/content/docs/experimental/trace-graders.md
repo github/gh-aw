@@ -36,6 +36,10 @@ Native tool calls take precedence over duplicate gateway records, and proxy
 token telemetry takes precedence over aggregate usage. Missing required
 evidence yields `unavailable` rather than an invented score.
 
+The [grader evidence catalog](../grader-catalog/) gives the formulas,
+populations and evidence requirements for recorded-session diagnostics. It
+also identifies research proposals that are **not** registered workflow IDs.
+
 ## Configuration
 
 Override thresholds, disable defaults, or enable additional registered built-ins:
