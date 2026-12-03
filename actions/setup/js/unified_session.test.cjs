@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { collectUnifiedSession, main, mergeSessionSources, normalizeRuntimeEvent, parseEngineSession, sessionTimestamp, writeUnifiedSession } from "./unified_session.cjs";
+import { collectUnifiedSession, finalizeUnifiedSession, main, mergeSessionSources, normalizeRuntimeEvent, parseEngineSession, sessionTimestamp, writeUnifiedSession } from "./unified_session.cjs";
 import { serializeSessionArtifact, writeSessionArtifact } from "./session_artifact.cjs";
 import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
@@ -46,6 +46,21 @@ describe("Unified conclusion session", () => {
     fs.writeFileSync(target, typeof entries === "string" ? entries : file.endsWith(".json") ? JSON.stringify(entries) : entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
     return target;
   }
+
+  it("finalizes collected sources as a session artifact", () => {
+    const result = finalizeUnifiedSession({
+      sources: [],
+      warnings: [],
+      routingEstimates: [],
+      routingObservations: [],
+      masks: new Set(["private-value"]),
+      canonicalCopilot: false,
+    });
+
+    expect(result.events[0]).toMatchObject({ type: "session.format" });
+    expect(result.events.find(event => event.type === "session.collection").data.sources).toEqual([]);
+    expect(result.maskedValues).toEqual(["private-value"]);
+  });
 
   it("collects only matching runner-reported container telemetry with unverified integrity", () => {
     const evidence = {
