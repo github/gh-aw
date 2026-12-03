@@ -238,14 +238,17 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `Math.max(...stats.durations)` — member expression spread.
 - `Math.min(...runs.map(run => run.duration))` — call expression spread.
 - `Math["max"](...values)` — computed access to the same methods.
+- `Math.min.apply(Math, values)` / `Math.max.apply(null, values)` — unbounded argument arrays passed to `apply`.
+- `Math.max.call(null, 0, ...values)` — unbounded spread after the `this` argument, with or without fixed arguments.
 
 **Out of scope:**
-- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments alongside the spread suggest an intentional, likely bounded call shape.
-- `Math.max(...[1, 2, 3])` — inline array literals are statically bounded by the source.
+- `Math.max(...[1, 2, 3])` — inline array literals without spread elements are statically bounded by the source.
 - Calls where `Math` is shadowed by a local declaration.
+- Destructured aliases such as `const { max } = Math; max(...values)`.
 
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
+- For array-like `apply` arguments such as `arguments`, use `Array.from(arguments).reduce(...)` to create an array before reducing.
 
 ### `no-map-parseint-callback`
 
