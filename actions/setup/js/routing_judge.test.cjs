@@ -112,6 +112,21 @@ it("asks only the fake-pass question without reading history or logs on a passin
   expect(read("evals_token_usage.jsonl").input_tokens).toBe(100);
 });
 
+it("masks other known models on passing runs using the local catalog instead of history", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  fs.mkdirSync(path.join(root, "sandbox/firewall"), { recursive: true });
+  stage("sandbox/firewall/awf-reflect.json", { endpoints: [{ provider: "github", configured: true, models: ["alpha.model"] }] });
+  stage("agent_output.json", { ...passingOutput, items: [{ type: "noop", message: "ALPHA.MODEL" }] });
+
+  await main();
+
+  expect(getContent).not.toHaveBeenCalled();
+  expect(input()).toEqual({
+    instructions: expect.stringContaining("Summarize the model and the model."),
+    proposed_outputs: '{"items":[{"type":"noop","message":"the model"}],"errors":[]}',
+  });
+});
+
 it("asks only the environment question on a failed job and bills one request", async () => {
   await main();
 
@@ -197,16 +212,22 @@ it("does not send fallback-only evidence when the current model cannot be anonym
 
 it("uses the last 15 usable session events, labeling model names before truncating them", async () => {
   const events = Array.from({ length: 16 }, (_, data) => ({ type: "assistant.message", data }));
+  const visibleMessage = { type: "assistant.message", data: { content: "Visible Copilot reply." } };
   const prefix = JSON.stringify({ type: "assistant.message", data: "" }).slice(0, -2);
   const padding = "x".repeat(995 - prefix.length);
-  events.push({ type: "assistant.message", data: `${padding}Alpha.Model-2 and more text` }, { type: "assistant.reasoning", data: "private reasoning" });
+  events.push(
+    { ...visibleMessage, data: { ...visibleMessage.data, reasoningText: "private reasoning", reasoningOpaque: "opaque reasoning" } },
+    { type: "assistant.message", data: `${padding}Alpha.Model-2 and more text` },
+    { type: "assistant.reasoning", data: "projected reasoning" },
+    { type: "assistant.reasoning_delta", data: { deltaContent: "native reasoning delta" } }
+  );
   stage("agent-session.jsonl", [...events.map(event => JSON.stringify(event)), "malformed event", "null", "{}"].join("\n"));
 
   await main();
 
   const lines = input().log_tail.split("\n");
   expect(lines).toHaveLength(15);
-  expect(lines.slice(0, -1).map(JSON.parse)).toEqual(events.slice(2, 16));
+  expect(lines.slice(0, -1).map(JSON.parse)).toEqual([...events.slice(3, 16), visibleMessage]);
   expect(lines.at(-1)).toBe(`${prefix}${padding}Model...[truncated]`);
   expect(fs.readFileSync).not.toHaveBeenCalledWith("/tmp/gh-aw/agent-stdio.log", "utf8");
 });

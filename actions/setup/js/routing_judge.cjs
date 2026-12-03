@@ -10,6 +10,7 @@ const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { BRANCH_PREFIX, RUNS_FILE } = require("./push_routing_history.cjs");
+const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
 const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
@@ -104,14 +105,14 @@ function readErrorCategories() {
   }
 }
 
-/** @param {string} text */
-function parseAgentOutput(text) {
+/** @param {string} text @param {string} description */
+function parseEvidenceJson(text, description) {
   if (!text.trim()) return undefined;
   try {
     return JSON.parse(text);
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    core.warning("Could not parse agent output for the routing judge");
+    core.warning(`Could not parse ${description} for the routing judge`);
     return undefined;
   }
 }
@@ -121,7 +122,7 @@ function readLogTail(label) {
   const events = [];
   let malformed = false;
   for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
-    if (typeof event?.type !== "string" || event.type === "assistant.reasoning") continue;
+    if (typeof event?.type !== "string" || event.type === "assistant.reasoning" || event.type === "assistant.reasoning_delta") continue;
     events.push(event);
     if (events.length > 15) events.shift();
   }
@@ -129,6 +130,11 @@ function readLogTail(label) {
   if (events.length > 0) {
     return events
       .map(event => {
+        // Copilot's native records can carry reasoning alongside visible content.
+        if (event.type === "assistant.message" || event.type === "assistant.refusal") {
+          delete event.data?.reasoningText;
+          delete event.data?.reasoningOpaque;
+        }
         const text = label(JSON.stringify(event));
         return text.length > 1000 ? text.slice(0, 1000) + "...[truncated]" : text;
       })
@@ -152,13 +158,14 @@ async function buildQuestion() {
   const prompt = readAgentFile("aw-prompts/prompt.txt");
   const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
   const outputs = readAgentFile("agent_output.json");
-  const output = parseAgentOutput(outputs);
+  const output = parseEvidenceJson(outputs, "agent output");
   const summary = summarizeAgentOutput(output);
   const reports = Array.isArray(output?.items) ? output.items.filter(item => item?.type === "report_incomplete") : [];
   const agentResult = process.env.GH_AW_AGENT_RESULT;
   // The routing verdict ignores generic infrastructure reports, but any incomplete report warrants a diagnosis.
   if (agentResult === "success" && summary && summary.errors === 0 && reports.length === 0 && summary.failureCause === undefined && summary.terminal.length > 0) {
-    const labels = modelLabels([], outcome.wire_model);
+    const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
+    const labels = modelLabels(buildCatalogFromReflect(reflect), outcome.wire_model);
     return {
       id: QUALITY_ID,
       text: QUALITY,
