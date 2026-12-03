@@ -54,8 +54,27 @@ function readLaunch(file) {
 }
 
 function parseOptions(args) {
-  const names = ["launch-config", "workflow-name", "workflow-description", "custom-prompt", "custom-prompt-file", "prompt-template", "retries", "max-turns", "engine-timeout", "output", "full-output", "candidate"];
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: Object.fromEntries(names.map(name => [name, { type: "string" }])) });
+  /** @type {{type: "string", multiple: false}} */
+  const text = { type: "string", multiple: false };
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      "launch-config": text,
+      "workflow-name": text,
+      "workflow-description": text,
+      "custom-prompt": text,
+      "custom-prompt-file": text,
+      "prompt-template": text,
+      retries: text,
+      "max-turns": text,
+      "engine-timeout": text,
+      output: text,
+      "full-output": text,
+      candidate: text,
+      "npm-lockfile-evidence": { type: "boolean" },
+    },
+  });
   if (positionals.length !== 1 || !values["launch-config"]) throw new Error("Expected --launch-config <trusted JSON file> and one artifacts directory");
   let timeoutMs = 300000;
   if (process.env.THREAT_DETECTION_ENGINE_TIMEOUT) {
@@ -77,6 +96,7 @@ function parseOptions(args) {
   const rawRetries = process.env.THREAT_DETECTION_RETRIES ?? "";
   return {
     artifactsDir: path.resolve(positionals[0]),
+    npmLockfileEvidence: values["npm-lockfile-evidence"] === true,
     launch: readLaunch(values["launch-config"]),
     workflowName: values["workflow-name"],
     workflowDescription: values["workflow-description"],
