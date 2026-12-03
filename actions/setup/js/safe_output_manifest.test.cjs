@@ -14,6 +14,7 @@ import {
   writeTemporaryIdMapFile,
   writeSafeOutputErrorReport,
   writeMergePullRequestDecision,
+  redactManifestValue,
 } from "./safe_output_manifest.cjs";
 
 describe("safe_output_manifest", () => {
@@ -34,6 +35,23 @@ describe("safe_output_manifest", () => {
     } catch (_err) {
       // Ignore cleanup errors
     }
+  });
+
+  it("redacts a configured secret that extends beyond a built-in token match", () => {
+    const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
+    expect(redactManifestValue({ message: secret }, [secret])).toEqual({ message: "***REDACTED***" });
+  });
+
+  it("redacts an escaped configured secret in a nested JSON string", () => {
+    const secret = `ghs_${"a".repeat(40)}"private\\suffix`;
+    const message = JSON.stringify({ credential: secret });
+    const redacted = redactManifestValue({ message }, [secret]);
+    expect(JSON.parse(redacted.message)).toEqual({ credential: "***REDACTED***" });
+  });
+
+  it("preserves literal add-mask text in decoded manifest values", () => {
+    const message = "Use ::add-mask:: to hide a value";
+    expect(redactManifestValue({ message }, [])).toEqual({ message });
   });
 
   describe("MANIFEST_FILE_PATH", () => {

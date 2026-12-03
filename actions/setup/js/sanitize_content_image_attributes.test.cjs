@@ -159,7 +159,7 @@ describe("preserveImageAttributeQuotes canonicalization", () => {
     const source = `<img src="${url}" alt=${delimiter}attribute-&#34;synthetic&#34;-fixture${delimiter} width="12">`;
     for (const fragment of [source, sanitizeContent(source), sanitizeContent(source, { allowedAliases: ["copilot"] })]) {
       const body = renderReport(parse(fragment)).body;
-      expect(body).toContain("***");
+      expect(body).toContain("[REDACTED]");
       expect(body).not.toContain("synthetic");
     }
   });

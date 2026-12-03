@@ -393,7 +393,7 @@ const mockCore = {
 
           expect(body).toContain("**No-op message**");
           expect(body).toContain("Credential diagnostics:");
-          expect(body).toContain("***REDACTED***\n***REDACTED***");
+          expect(body).toContain("[REDACTED]\n[REDACTED]");
           expect(body.includes(pat)).toBe(false);
           expect(body.includes(awsKey)).toBe(false);
         });

@@ -1013,7 +1013,7 @@ describe("safe_output_summary", () => {
 
       const summaryContent = mockCore.summary.addRaw.mock.calls[0][0];
       expect(summaryContent).not.toContain(fakePat);
-      expect(summaryContent).toContain("***REDACTED***");
+      expect(summaryContent).toContain("[REDACTED]");
     });
 
     it("should write summaries for multiple results", async () => {
