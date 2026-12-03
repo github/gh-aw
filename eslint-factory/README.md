@@ -54,7 +54,7 @@ negative controls and validated readable traces without live effects.
 | [`no-json-stringify-error`](#no-json-stringify-error) | Disallow `JSON.stringify()` on caught error variables |
 | [`no-json-stringify-equality`](#no-json-stringify-equality) | Disallow comparing two `JSON.stringify()` results for equality |
 | [`no-json-stringify-set-or-map`](#no-json-stringify-set-or-map) | Disallow `JSON.stringify()` directly on `Set` or `Map` instances |
-| [`no-math-minmax-array-spread`](#no-math-minmax-array-spread) | Disallow spreading a non-literal array into `Math.min(...)` / `Math.max(...)` |
+| [`no-math-minmax-array-spread`](#no-math-minmax-array-spread) | Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(...)` |
 | [`no-map-parseint-callback`](#no-map-parseint-callback) | Disallow passing `parseInt` directly as an array callback, because the element index is used as the radix |
 | [`no-path-startswith-without-separator`](#no-path-startswith-without-separator) | Disallow `startsWith()` containment checks against a bare `path.resolve/join/normalize` result |
 | [`no-misplaced-error-code-definition`](#no-misplaced-error-code-definition) | Require exported error-code constants to be defined in `error_codes.cjs` |
@@ -231,12 +231,15 @@ Safe alternatives:
 
 ### `no-math-minmax-array-spread`
 
-Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...)`. Spreading an array into call arguments pushes every element onto the call stack, so a large array throws `RangeError: Maximum call stack size exceeded` (the limit is engine and version dependent, commonly in the tens of thousands of elements). Arrays built from workflow runs, API responses, or file scans have no static size bound, so the crash only appears on large inputs.
+Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(...)`. Spreading a large iterable into call arguments can throw `RangeError: Maximum call stack size exceeded` (the limit is engine and version dependent, commonly in the tens of thousands of elements). Iterables built from workflow runs, API responses, or file scans have no static size bound, so the crash only appears on large inputs.
 
 **Detected forms:**
 - `Math.max(...values)` / `Math.min(...values)` — identifier spread.
 - `Math.max(...stats.durations)` — member expression spread.
 - `Math.min(...runs.map(run => run.duration))` — call expression spread.
+- `Math.max(...new Set(values))`, `Math.max(...(items ?? []))`, and `Math.max(...[...a, ...b])` — other potentially unbounded iterables.
+- Conditional expressions, awaited values, and TypeScript wrappers around potentially unbounded values.
+- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments do not bound the spread.
 - `Math.max(...(a || b))` — logical expression spread.
 - `Math.min(...a, ...b)` — one diagnostic for the call if any spread is unbounded, even with fixed arguments.
 - `Math["max"](...values)` — computed access to the same methods.
@@ -244,7 +247,8 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `Math.max.call(null, 0, ...values)` — unbounded spread after the `this` argument, with or without fixed arguments.
 
 **Out of scope:**
-- `Math.max(...[1, 2, 3])` — inline array literals without spread elements are statically bounded by the source.
+- `Math.max(...[1, 2, 3])` — inline array literals without spreads are statically bounded by the source.
+- Conditionals and logical expressions whose operands are all provably bounded.
 - Calls where `Math` is shadowed by a local declaration.
 - Destructured aliases such as `const { max } = Math; max(...values)`.
 
@@ -252,6 +256,7 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
 - For calls with fixed arguments or multiple spreads, reduce each array separately, then combine the results and fixed arguments with the same Math method. Preserve the original argument evaluation and iteration order when rewriting calls with side effects.
 - For array-like `apply` arguments such as `arguments`, use `Array.from(arguments).reduce(...)` to create an array before reducing.
+- The direct `.reduce()` alternative applies only to known dense arrays. Use `Array.from(iterable).reduce(...)` when the operand may be a non-array iterable or a sparse array, so holes are visited as `undefined` as they are by spread. Include any fixed arguments in the initial value.
 
 ### `no-map-parseint-callback`
 
@@ -260,6 +265,8 @@ Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, be
 ### `no-path-startswith-without-separator`
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
+
+The rule recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal whose final text ends in `/`. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a syntactic check: it does not prove that earlier `path.join()` arguments are nonempty. Backslash-only terminators warn for generic and POSIX paths because `\` is not a separator on POSIX; they are recognized for explicit `path.win32` calls.
 
 ### `no-split-filter-trim-without-trim-map`
 

@@ -33,6 +33,9 @@ describe("check_membership.cjs", () => {
         pulls: {
           get: vi.fn(),
         },
+        users: {
+          getByUsername: vi.fn(),
+        },
       },
     };
 
@@ -110,6 +113,10 @@ describe("check_membership.cjs", () => {
     const scriptWithoutMain = scriptContent.replace("module.exports = { main, checkBotAllowlistAuthorization };", "");
     const scriptFunction = new Function("core", "github", "context", "process", "require", scriptWithoutMain + "\nreturn main();");
     await scriptFunction(mockCore, mockGithub, mockContext, process, mockRequire);
+  };
+
+  const setBotSender = () => {
+    mockContext.payload = { ...mockContext.payload, sender: { login: mockContext.actor, type: "Bot" } };
   };
 
   describe("safe events", () => {
@@ -479,6 +486,7 @@ describe("check_membership.cjs", () => {
       };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "write" } }).mockResolvedValueOnce({ data: { permission: "none" } });
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.info).toHaveBeenCalledWith(`Evaluating allowlisted bot synchronization for actor 'my-fixup-bot[bot]' on ${eventName}: PR author 'human-author', same repository: true, Dependabot: false`);
@@ -506,6 +514,7 @@ describe("check_membership.cjs", () => {
         .mockRejectedValueOnce({ status: 404, message: "Not Found" })
         .mockRejectedValueOnce({ status: 404, message: "Not Found" });
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
@@ -607,10 +616,74 @@ describe("check_membership.cjs", () => {
       };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "write" } }).mockResolvedValueOnce({ data: { permission: "none" } });
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "true");
       expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
+    });
+
+    const otherAuthorSamePrPayload = () => ({
+      action: "synchronize",
+      pull_request: {
+        user: { login: "human-author" },
+        head: { repo: { id: 123, full_name: "testorg/testrepo" } },
+        base: { repo: { id: 123, full_name: "testorg/testrepo" } },
+      },
+    });
+
+    it("should apply the roles check to a User account whose login matches the bots allowlist", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.eventName = "pull_request";
+      mockContext.payload = { ...otherAuthorSamePrPayload(), sender: { login: "my-app", type: "User" } };
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "write" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized");
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "confused_deputy");
+      expect(mockGithub.rest.users.getByUsername).not.toHaveBeenCalled();
+      expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledTimes(1);
+      expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: "testorg", repo: "testrepo", username: "my-app" });
+    });
+
+    it("should report insufficient permissions for a User account verified via the users API without the required role", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.eventName = "pull_request_target";
+      mockContext.payload = otherAuthorSamePrPayload();
+      mockGithub.rest.users.getByUsername.mockResolvedValueOnce({ data: { login: "my-app", type: "User" } });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "read" } });
+
+      await runScript();
+
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledTimes(1);
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "insufficient_permissions");
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "confused_deputy");
+    });
+
+    it.each([
+      ["404", { status: 404, message: "Not Found" }, false],
+      ["500", { status: 500, message: "Server Error" }, true],
+    ])("should keep the synchronization denial when the account type is unverifiable (%s)", async (_label, lookupError, expectWarning) => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.eventName = "pull_request";
+      mockContext.payload = otherAuthorSamePrPayload();
+      mockGithub.rest.users.getByUsername.mockRejectedValueOnce(lookupError);
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "write" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "confused_deputy");
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledTimes(1);
+      if (expectWarning) {
+        expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("Unable to verify account type for 'my-app'"));
+      } else {
+        expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("Unable to verify account type"));
+        expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Unable to verify account type for 'my-app'"));
+      }
     });
 
     it.each(["pull_request", "pull_request_target"])("should deny allowlisted dependabot when actor differs from PR author (%s synchronize event)", async eventName => {
@@ -640,6 +713,7 @@ describe("check_membership.cjs", () => {
       };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "write" } }).mockRejectedValue({ status: 404, message: "Not Found" });
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
@@ -885,6 +959,7 @@ describe("check_membership.cjs", () => {
 
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } }); // bot status check ([bot] form)
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "true");
@@ -892,6 +967,66 @@ describe("check_membership.cjs", () => {
       expect(mockCore.setOutput).toHaveBeenCalledWith("user_permission", "bot");
       // Only 1 API call (bot status) — initial permission check is skipped for allowlisted bots
       expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledTimes(1);
+    });
+
+    it("should not apply the bots allowlist to a User account with a matching login", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.payload = { sender: { login: "my-app", type: "User" } };
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "read" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "authorized_bot");
+      expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "insufficient_permissions");
+      expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledTimes(1);
+      expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: "testorg", repo: "testrepo", username: "my-app" });
+    });
+
+    it("should look up the account type when the event sender does not identify the actor", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "greptile-apps";
+      mockGithub.rest.users.getByUsername.mockResolvedValueOnce({ data: { login: "greptile-apps", type: "User" } });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "read" } });
+
+      await runScript();
+
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledWith({ username: "greptile-apps" });
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "authorized_bot");
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "insufficient_permissions");
+    });
+
+    it("should authorize an allowlisted actor verified as a Bot via the users API", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "greptile-apps";
+      mockGithub.rest.users.getByUsername.mockResolvedValueOnce({ data: { login: "greptile-apps", type: "Bot" } });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
+    });
+
+    it("should authorize an allowlisted App actor in [bot] form verified as a Bot via the users API", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app";
+      mockContext.actor = "my-app[bot]";
+      mockGithub.rest.users.getByUsername.mockResolvedValueOnce({ data: { login: "my-app[bot]", type: "Bot" } });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } });
+
+      await runScript();
+
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledWith({ username: "my-app[bot]" });
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
+    });
+
+    it("should fall through to the roles check when the account type lookup fails", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "greptile-apps";
+      mockGithub.rest.users.getByUsername.mockRejectedValueOnce({ status: 404, message: "Not Found" });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "read" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "authorized_bot");
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "insufficient_permissions");
     });
 
     it("should authorize a bot in the allowlist when [bot] form returns 404 but slug form is active", async () => {
@@ -902,6 +1037,7 @@ describe("check_membership.cjs", () => {
         .mockRejectedValueOnce(notFoundError) // bot status [bot] form → 404
         .mockResolvedValueOnce({ data: { permission: "none" } }); // bot status slug fallback → none
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.info).toHaveBeenCalledWith("Actor 'greptile-apps' matched the allowed bots list: greptile-apps");
@@ -916,6 +1052,7 @@ describe("check_membership.cjs", () => {
       const notFoundError = { status: 404, message: "Not Found" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(notFoundError); // bot status checks all return 404
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.warning).toHaveBeenCalledWith("Bot 'greptile-apps' is in the allowed list but not active/installed on testorg/testrepo");
@@ -946,6 +1083,7 @@ describe("check_membership.cjs", () => {
         mockContext.payload = { action: "opened", pull_request: { user: { login: actor } } };
         mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue({ status: 404, message: "Not Found" });
 
+        setBotSender();
         await runScript();
 
         expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "true");
@@ -962,6 +1100,7 @@ describe("check_membership.cjs", () => {
       mockContext.eventName = "pull_request";
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue({ status: 503, message: "Service Unavailable" });
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
@@ -977,6 +1116,7 @@ describe("check_membership.cjs", () => {
       const notFoundError = { status: 404, message: "Not Found" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(notFoundError); // all bot status checks → 404
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
@@ -1006,6 +1146,7 @@ describe("check_membership.cjs", () => {
         .mockRejectedValueOnce(notFoundError) // bot status [bot] form → 404
         .mockResolvedValueOnce({ data: { permission: "none" } }); // bot status slug fallback → none
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "true");
@@ -1052,6 +1193,7 @@ describe("check_membership.cjs", () => {
 
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } }); // bot status check only
 
+      setBotSender();
       await runScript();
 
       // The roles-mismatch warning must NOT be emitted
@@ -1068,6 +1210,7 @@ describe("check_membership.cjs", () => {
 
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } }); // bot status check ([bot] form)
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.info).toHaveBeenCalledWith("Actor 'greptile-apps' matched the allowed bots list: some-other-bot, greptile-apps");
@@ -1081,6 +1224,7 @@ describe("check_membership.cjs", () => {
 
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } }); // bot status check ([bot] form)
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "true");
@@ -1094,6 +1238,7 @@ describe("check_membership.cjs", () => {
       const notFoundError = { status: 404, message: "Not Found" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(notFoundError); // all bot status checks → 404
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
@@ -1109,6 +1254,7 @@ describe("check_membership.cjs", () => {
       const serverError = { status: 500, message: "Internal Server Error" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValueOnce(serverError); // bot status [bot] form → 500
 
+      setBotSender();
       await runScript();
 
       // Non-404 bot status failure → bot_not_active (not a fallthrough to roles)
@@ -1173,6 +1319,7 @@ describe("check_membership.cjs", () => {
       const notFoundError = { status: 404, message: "Not Found" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(notFoundError);
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "true");
@@ -1221,6 +1368,7 @@ describe("check_membership.cjs", () => {
       const notFoundError = { status: 404, message: "Not Found" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(notFoundError);
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
@@ -1233,6 +1381,7 @@ describe("check_membership.cjs", () => {
       const serverError = { status: 500, message: "Internal Server Error" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(serverError);
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");
@@ -1245,6 +1394,7 @@ describe("check_membership.cjs", () => {
       const emptyMessageError = { status: 500, message: "" };
       mockGithub.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(emptyMessageError);
 
+      setBotSender();
       await runScript();
 
       expect(mockCore.setOutput).toHaveBeenCalledWith("is_team_member", "false");

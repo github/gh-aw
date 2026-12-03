@@ -107,6 +107,8 @@ A runner administrator must identify and remove only that invocation's confirmed
 
 On runners that require an HTTP proxy for outbound access, configure `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` in the runner environment before the CLI proxy and MCP gateway start. Both containers inherit defined values, including the lowercase forms `http_proxy`, `https_proxy`, and `no_proxy`. Explicit MCP gateway environment settings take precedence over inherited values.
 
+Repo-memory clones ignore the runner's system and global git config, so `http.proxy`, `http.sslCAInfo`, and client certificate settings there do not apply. Provide a proxy through `HTTPS_PROXY`/`https_proxy` and `NO_PROXY`, and a custom CA through `GIT_SSL_CAINFO` or `GIT_SSL_CAPATH`, in the runner environment.
+
 The MCP gateway extends inherited proxy exclusions for its internal backend hosts so local MCP traffic remains reachable. If you explicitly override the gateway's `NO_PROXY` or `no_proxy`, include the internal hosts `host.docker.internal` and `awf-enclave-mcp` along with your organization's exclusions.
 
 CLI proxy startup checks upstream GitHub API connectivity before reporting readiness. A passing local health check alone does not establish upstream connectivity. Proxy values are redacted from CLI proxy and MCP gateway diagnostics.

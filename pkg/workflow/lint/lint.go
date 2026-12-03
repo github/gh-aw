@@ -75,6 +75,17 @@ type Input struct {
 	GeneratedActionRefs map[string]struct{}
 	// SafeOutputJobs includes imported integration jobs resolved by the compiler.
 	SafeOutputJobs []string
+	// ActionAdvisories maps exact uses references (owner/repo[/path]@ref) to
+	// GitHub Security Advisories affecting their resolved versions. Nil disables
+	// known-vulnerable-actions, keeping lint offline by default.
+	ActionAdvisories map[string][]ActionAdvisory
+	// CompiledWorkflow marks Workflow as a gh-aw lock file. Its uses sites that
+	// Document does not author and that match gh-aw's built-in pins are
+	// attributed to gh-aw by known-vulnerable-actions.
+	CompiledWorkflow bool
+	// CommitVerifier optionally checks that SHA-pinned remote references are
+	// reachable from the referenced repository. Nil disables impostor-commit.
+	CommitVerifier CommitVerifier `json:"-"`
 }
 
 type Diagnostic struct {
@@ -296,6 +307,7 @@ func Default() *Runner {
 		SandboxConfigRule(),
 		ImageArgumentRule(),
 		UnpinnedImagesRule(),
+		HardcodedContainerCredentialsRule(),
 		EnvironmentFileInjectionRule(),
 		CheckoutModeRule(),
 		ForkAssociationRule(),
@@ -323,6 +335,8 @@ func Default() *Runner {
 		UnsoundContainsRule(),
 		InsecureCommandsRule(),
 		RemoteScriptExecutionRule(),
+		KnownVulnerableActionsRule(),
+		ImpostorCommitRule(),
 		UnpinnedPackageExecRule(),
 	}}
 }

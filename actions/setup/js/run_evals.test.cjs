@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 
 const require = createRequire(import.meta.url);
 const realFetch = globalThis.fetch;
-const { executeMain, parseMain, summarizeUsageMain, recordUsage, classifyJudgeExecution } = require("./run_evals.cjs");
+const { executeMain, parseMain, summarizeUsageMain, recordUsage, classifyJudgeExecution, requestEvalsDecisions, evalsChoiceQuestion } = require("./run_evals.cjs");
 const { findModelPricing } = require("./model_costs.cjs");
 const { useModelOverrides } = require("./fixtures/model_overrides.cjs");
 const { sumAICFromUsageJSONLFiles } = require("./daily_aic_workflow_helpers.cjs");
@@ -275,6 +275,19 @@ describe("Decisions BinEval harness", () => {
     expect(JSON.parse(fs.readFileSync(`${dir}/execution.json`, "utf8"))).toMatchObject({ state: "started", run_id: "123", run_attempt: "1" });
   });
 
+  it("keeps one usage record with the totals of separately billed responses", async () => {
+    const provider = "github-copilot";
+    recordUsage({ input_tokens: 300, output_tokens: 40, input_tokens_details: { cached_tokens: 20 }, output_tokens_details: { reasoning_tokens: 5 } }, "gpt-6-luna", provider);
+    const first = JSON.parse(fs.readFileSync(usagePath, "utf8"));
+    recordUsage({ input_tokens: 60, output_tokens: 10, input_tokens_details: { cache_write_tokens: 20 }, output_tokens_details: { reasoning_tokens: 3 } }, "gpt-6-luna", provider);
+    const total = JSON.parse(fs.readFileSync(usagePath, "utf8"));
+    const pricing = findModelPricing(provider, "gpt-6-luna");
+    const additionalCost = 40 * pricing.input + 20 * (pricing.cache_write || pricing.input) + 7 * pricing.output + 3 * (pricing.reasoning || pricing.output);
+    expect(total).toMatchObject({ input_tokens: 360, output_tokens: 42, cache_read_tokens: 20, cache_write_tokens: 20, reasoning_tokens: 8 });
+    expect(total.cost_usd).toBeCloseTo(first.cost_usd + additionalCost, 12);
+    expect(total.ai_credits).toBeCloseTo(first.ai_credits + additionalCost / 0.01, 12);
+  });
+
   it("preserves token usage without inventing costs for unknown pricing", async () => {
     recordUsage({ input_tokens: 10, output_tokens: 2 }, "unknown-decisions-model", "openai");
     const usage = JSON.parse(fs.readFileSync(usagePath, "utf8"));
@@ -285,9 +298,24 @@ describe("Decisions BinEval harness", () => {
     expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("No pricing"));
   });
 
-  it("reports missing response usage without inventing zero cost", () => {
+  it("does not summarize a partially priced record", async () => {
+    fs.writeFileSync(usagePath, '{"provider":"github-copilot","model":"gpt-6-luna","input_tokens":9,"output_tokens":1}\n');
+    recordUsage({ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna", "github-copilot");
+    const total = JSON.parse(fs.readFileSync(usagePath, "utf8"));
+    expect(total).toMatchObject({ input_tokens: 19, output_tokens: 3 });
+    expect(total).not.toHaveProperty("ai_credits");
+    expect(total).not.toHaveProperty("cost_usd");
+    await summarizeUsageMain();
+    expect(core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("warns and leaves the usage file untouched when the response has no usage", () => {
     recordUsage(undefined, "gpt-6-luna", "github-copilot");
     expect(fs.existsSync(usagePath)).toBe(false);
+    recordUsage({ input_tokens: 10, output_tokens: 2 }, "gpt-6-luna", "github-copilot");
+    const recorded = fs.readFileSync(usagePath, "utf8");
+    recordUsage(undefined, "gpt-6-luna", "github-copilot");
+    expect(fs.readFileSync(usagePath, "utf8")).toBe(recorded);
     expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("no token usage"));
   });
 
@@ -346,5 +374,68 @@ describe("Decisions BinEval harness", () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body).model).toBe(expected);
     expect(fetch.mock.calls[0][1].headers["Copilot-Integration-Id"]).toBe(provider === "github-copilot" ? "agentic-workflows" : undefined);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports model and protocol overrides in requestEvalsDecisions without altering default evals", async () => {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        model: "microsoft-decision-1.1",
+        usage: { input_tokens: 500, output_tokens: 4 },
+        answers: { routing_quality: { type: "choice", choice: "YES" } },
+      }),
+    });
+    const response = await requestEvalsDecisions([evalsChoiceQuestion("routing_quality", "Genuine?")], { proposed_outputs: "ok" }, { model: "microsoft-decision-1-1", protocol: "systemone" });
+    expect(fetch.mock.calls[0][0]).toBe("https://api.githubcopilot.com/v1/systemone");
+    expect(JSON.parse(fetch.mock.calls[0][1].body).model).toBe("microsoft-decision-1-1");
+    expect(response.model).toBe("microsoft-decision-1-1");
+    expect(response.answers).toEqual([{ type: "choice", name: "routing_quality", choice: "YES" }]);
+    const usageLines = fs.readFileSync(usagePath, "utf8").trim().split("\n").map(JSON.parse);
+    expect(usageLines).toHaveLength(1);
+    expect(usageLines[0]).toMatchObject({ provider: "github-copilot", model: "microsoft-decision-1-1", input_tokens: 500, output_tokens: 4 });
+  });
+
+  it("keeps separate JSONL lines per (provider, model) and sums multi-line usage in summarizeUsageMain", async () => {
+    restoreModels();
+    restoreModels = useModelOverrides({
+      "github-copilot": {
+        models: {
+          "gpt-6-luna": { cost: { input: "0.000002", output: "0.000004" } },
+          "microsoft-decision-1-1": { cost: { input: "0.000001", output: "0.000002" } },
+        },
+      },
+    });
+    recordUsage({ input_tokens: 100, output_tokens: 10, input_tokens_details: { cached_tokens: 20 }, output_tokens_details: { reasoning_tokens: 2 } }, "gpt-6-luna", "github-copilot");
+    recordUsage({ input_tokens: 200, output_tokens: 4 }, "microsoft-decision-1-1", "github-copilot");
+    recordUsage({ input_tokens: 50, output_tokens: 5, input_tokens_details: { cache_write_tokens: 10 } }, "gpt-6-luna", "github-copilot");
+
+    const lines = fs.readFileSync(usagePath, "utf8").trim().split("\n").map(JSON.parse);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ provider: "github-copilot", model: "gpt-6-luna", input_tokens: 150, output_tokens: 13, cache_read_tokens: 20, cache_write_tokens: 10, reasoning_tokens: 2 });
+    expect(lines[1]).toMatchObject({ provider: "github-copilot", model: "microsoft-decision-1-1", input_tokens: 200, output_tokens: 4, cache_read_tokens: 0, cache_write_tokens: 0, reasoning_tokens: 0 });
+
+    const expectedAIC = lines[0].ai_credits + lines[1].ai_credits;
+    expect(sumAICFromUsageJSONLFiles([usagePath], { strict: true })).toBeCloseTo(expectedAIC, 12);
+
+    await summarizeUsageMain();
+    expect(core.setOutput).toHaveBeenCalledWith("aic", String(expectedAIC));
+    expect(core.summary.addDetails).toHaveBeenCalledWith("Evals Token Usage", expect.stringContaining("Input tokens: 350; output tokens: 17; cache read: 20; cache write: 10; reasoning: 2."));
+    expect(core.summary.addDetails).toHaveBeenCalledWith("Evals Token Usage", expect.stringContaining(`AIC cost: ${expectedAIC}`));
+  });
+
+  it("warns and omits aic output when any line in multi-model usage is unpriced", async () => {
+    recordUsage({ input_tokens: 100, output_tokens: 10 }, "gpt-6-luna", "github-copilot");
+    recordUsage({ input_tokens: 250, output_tokens: 4 }, "microsoft-decision-1-1", "github-copilot");
+
+    const lines = fs.readFileSync(usagePath, "utf8").trim().split("\n").map(JSON.parse);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].ai_credits).toBeGreaterThan(0);
+    expect(lines[1]).not.toHaveProperty("ai_credits");
+
+    await summarizeUsageMain();
+    expect(core.setOutput).not.toHaveBeenCalled();
+    expect(core.warning).toHaveBeenCalledWith("Evals AIC cost is unavailable");
+    expect(core.summary.addDetails).toHaveBeenCalledWith("Evals Token Usage", expect.stringContaining("Input tokens: 350; output tokens: 14;"));
+    expect(core.summary.addDetails).toHaveBeenCalledWith("Evals Token Usage", expect.stringContaining("AIC cost: unavailable"));
   });
 });

@@ -31,7 +31,7 @@ safe-outputs:
   create-issue:
     expires: 2d
     title-prefix: "[video-analysis] "
-    labels: [automation, video-processing, cookie]
+    labels: [automation, video-processing, scooby-snack]
     max: 1
 
 timeout-minutes: 15

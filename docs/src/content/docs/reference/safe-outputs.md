@@ -785,6 +785,7 @@ When using `target: "*"`, the agent must provide `issue_number` or `item_number`
 - `replace-island`: Updates a specific section marked with HTML comments
 
 Agent output format: `{"type": "update_issue", "issue_number": 123, "operation": "append", "body": "..."}`. The agent's `operation` field is optional: when omitted, the handler uses `safe-outputs.update-issue.operation`, or `append` if no workflow default is configured. An explicit agent operation overrides the workflow default. For tracker issues rewritten each run, set `operation: replace-island`. If the workflow's island is absent, including on the first run, `replace-island` appends a new island to the existing body with a separator; subsequent runs replace that island and preserve the surrounding issue text. Each call must include at least one update field: `status`, `title`, `body`, `labels`, `assignees`, `milestone`, or `artifacts`; an issue number or operation alone is rejected. Set `milestone` to `null` to clear the issue's milestone; omitting `milestone` leaves it unchanged.
+Labels supplied to `update-issue` are added without removing existing labels. Use the separately configured `remove-labels` safe output when labels need to be removed.
 For issue field updates, use [`set_issue_field`](#set-issue-field-set-issue-field).
 
 #### Updating Issue Artifacts

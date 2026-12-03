@@ -1,0 +1,313 @@
+// @ts-check
+/// <reference types="@actions/github-script" />
+"use strict";
+
+const fs = require("node:fs");
+const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
+const { canonicalProviderName } = require("./awf_reflect.cjs");
+const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
+const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
+const { EVALS_REASON_CODES } = require("./evals_status.cjs");
+const { iterateJsonl } = require("./jsonl_helpers.cjs");
+const { resolveModelWithFallback } = require("./model_fallback.cjs");
+const { BRANCH_PREFIX, RUNS_FILE } = require("./push_routing_history.cjs");
+const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
+const { summarizeAgentOutput } = require("./routing_observation.cjs");
+const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
+const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
+
+const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
+const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
+const QUALITY =
+  "Did the visible output genuinely complete the requested task (or validly report that no action was needed), rather than refusing, posting an empty or TODO placeholder, going off-task, or skipping work? Answer YES if the visible deliverable looks genuine, even when unshown repo files, code diffs, or test runs cannot be verified. Answer NO only for a clear fake pass, refusal, placeholder, or skipped work.";
+const ENVIRONMENT =
+  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, missing external data, or a limit no model has recently finished within), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. If recent_runs shows another model recently succeeded under the same limits, hitting a call or credit cap is a limitation of this model (NO), not the environment.";
+
+/** @param {string} relative */
+function readAgentFile(relative) {
+  try {
+    return fs.readFileSync(`/tmp/gh-aw/${relative}`, "utf8");
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return "";
+    throw error;
+  }
+}
+
+async function readRecentRuns() {
+  const generation = process.env.GH_AW_ROUTING_GENERATION;
+  if (!generation) {
+    core.warning("Cannot compare routing history without the current workflow generation");
+    return [];
+  }
+  try {
+    const { data } = await github.rest.repos.getContent({
+      ...context.repo,
+      path: RUNS_FILE,
+      ref: BRANCH_PREFIX + process.env.GH_AW_ROUTING_WORKFLOW,
+    });
+    if (!("content" in data) || typeof data.content !== "string") throw new Error("Missing routing history content");
+    const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
+    return [...iterateJsonl(text, { strict: true })]
+      .filter(row => row.generation === generation)
+      .slice(-20)
+      .map(({ number, pair, outcome, counted, note, errors }) => ({
+        number,
+        pair: typeof pair === "string" ? pair.slice(pair.lastIndexOf("/") + 1) : null,
+        outcome,
+        counted,
+        note: typeof note === "string" ? note : null,
+        errors: Array.isArray(errors) ? errors.filter(isKnownAgentErrorCategory) : undefined,
+      }));
+  } catch (error) {
+    if (error && typeof error === "object" && "status" in error && error.status === 404) {
+      core.info("No prior routing history for the judge");
+    } else {
+      core.warning("Could not read recent routing history for the judge");
+    }
+    return [];
+  }
+}
+
+/** @param {unknown} pair */
+function baseModel(pair) {
+  return typeof pair === "string"
+    ? pair
+        .slice(pair.lastIndexOf("/") + 1)
+        .split("@", 1)[0]
+        .toLowerCase()
+    : "";
+}
+
+/** @param {Array<string | null>} pairs @param {unknown} wireModel */
+function modelLabels(pairs, wireModel) {
+  const current = baseModel(wireModel);
+  const models = [...new Set([...pairs.map(baseModel), current].filter(Boolean))];
+  const labels = new Map(models.map((model, index) => [model, `Model ${String.fromCharCode(65 + index)}`]));
+  const pattern = models
+    .sort((a, b) => b.length - a.length)
+    .map(name => `(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]|\\.[\\w])`)
+    .join("|");
+  const matchingNames = pattern ? new RegExp(pattern, "gi") : null;
+  return {
+    current: labels.get(current) ?? null,
+    /** @param {string} text */
+    anonymous: text => (matchingNames ? text.replace(matchingNames, "the model") : text),
+    /** @param {string} text */
+    labeled: text => (matchingNames ? text.replace(matchingNames, name => labels.get(name.toLowerCase()) ?? name) : text),
+  };
+}
+
+function readErrorCategories() {
+  try {
+    const execution = [...iterateJsonl(readAgentFile("agent-errors.jsonl"), { strict: true })].filter(isAgentExecutionEvent).at(-1);
+    return execution?.data.categories.filter(isKnownAgentErrorCategory) ?? [];
+  } catch {
+    core.warning("Could not read agent error categories for the routing judge");
+    return [];
+  }
+}
+
+/** @param {string} text @param {string} description */
+function parseEvidenceJson(text, description) {
+  if (!text.trim()) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    core.warning(`Could not parse ${description} for the routing judge`);
+    return undefined;
+  }
+}
+
+const REASONING_TYPES = new Set(["assistant.reasoning", "assistant.reasoning_delta", "reasoning", "thinking", "redacted_thinking", "thinking_delta", "signature_delta"]);
+const MODEL_FIELDS = new Set(["model", "modelId", "model_id", "resolvedModel"]);
+
+/** @param {string} text */
+function stripGenericReportReason(text) {
+  if (!text.includes("report_incomplete")) return text;
+  return text.replace(/"reason"\s*:\s*"infrastructure_error"\s*,\s*|,\s*"reason"\s*:\s*"infrastructure_error"|"reason"\s*:\s*"infrastructure_error"/g, "");
+}
+
+function readSessionTail() {
+  const events = [];
+  let malformed = false;
+  for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
+    if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
+    events.push(event);
+    if (events.length > 15) events.shift();
+  }
+  if (malformed) core.warning("Skipped malformed agent session records for the routing judge");
+  const models = new Set();
+  const excerpts = events.map(event => {
+    const text = JSON.stringify(event, (key, value) => {
+      // Native envelopes and snapshots can carry reasoning alongside visible content.
+      if (key === "reasoningText" || key === "reasoningOpaque" || REASONING_TYPES.has(value?.type)) return undefined;
+      if (MODEL_FIELDS.has(key) && typeof value === "string") models.add(value);
+      return value;
+    });
+    const { exitCode, success } = event.data ?? {};
+    return {
+      text: stripGenericReportReason(text),
+      status: JSON.stringify({ exitCode: Number.isInteger(exitCode) ? exitCode : undefined, success: typeof success === "boolean" ? success : undefined }),
+    };
+  });
+  return { excerpts, models };
+}
+
+/** @param {ReturnType<typeof readSessionTail>["excerpts"]} excerpts @param {(text: string) => string} label */
+function formatLogTail(excerpts, label) {
+  if (excerpts.length > 0)
+    return excerpts
+      .map(({ text, status }) => {
+        const labeled = label(text);
+        const suffix = status === "{}" ? "" : ` ${status}`;
+        if (labeled.length <= 1000) return labeled;
+        const head = `${labeled.slice(0, 200)}...[truncated]...`;
+        return head + labeled.slice(-(1000 - head.length - suffix.length)) + suffix;
+      })
+      .join("\n");
+  const log = readAgentFile("agent-stdio.log")
+    .replace(/\r?\n$/, "")
+    .split(/\r?\n/)
+    .slice(-100)
+    .map(stripGenericReportReason)
+    .join("\n");
+  return label(log).slice(-16_000);
+}
+
+/** @param {unknown} items @param {(text: string) => string} label */
+function formatIncompleteReports(items, label) {
+  if (!Array.isArray(items)) return undefined;
+  const entries = [];
+  let length = 2;
+  for (const item of items) {
+    if (item?.type !== "report_incomplete") continue;
+    const reason = typeof item.reason === "string" && item.reason !== "infrastructure_error" ? label(item.reason) : undefined;
+    const details = typeof item.details === "string" ? label(item.details) : undefined;
+    const report = { type: item.type, reason, details };
+    let entry = JSON.stringify(report);
+    if (entry.length + 2 > 4000) {
+      // Even if each character needs six JSON escape characters, this excerpt fits.
+      entry = JSON.stringify({ ...report, reason: reason?.slice(0, 150), details: details?.slice(0, 450) });
+    }
+    const entryLength = entry.length + (entries.length ? 1 : 0);
+    if (length + entryLength > 4000) break;
+    entries.push(entry);
+    length += entryLength;
+  }
+  return entries.length ? `[${entries.join(",")}]` : undefined;
+}
+
+async function buildQuestion() {
+  const outcome = JSON.parse(readAgentFile("agent/awf-routing-outcome.json") || "null");
+  if (!baseModel(outcome?.wire_model)) {
+    core.warning("Skipping the routing judge because the current model identity is unavailable for evidence anonymization");
+    return null;
+  }
+  const outputs = readAgentFile("agent_output.json");
+  const output = parseEvidenceJson(outputs, "agent output");
+  if (output?.collectorFailureCause === "secret_redaction_failure") {
+    core.warning("Skipping the routing judge because evidence redaction failed");
+    return null;
+  }
+  const prompt = readAgentFile("aw-prompts/prompt.txt");
+  const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
+  const summary = summarizeAgentOutput(output);
+  const agentResult = process.env.GH_AW_AGENT_RESULT;
+  if (agentResult === "success" && summary && summary.errors === 0 && !summary.agentIncomplete && summary.failureCause === undefined && summary.terminal.length > 0) {
+    const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
+    const labels = modelLabels(buildCatalogFromReflect(reflect), outcome.wire_model);
+    return {
+      id: QUALITY_ID,
+      text: QUALITY,
+      fields: "instructions and proposed_outputs",
+      input: { instructions: labels.anonymous(instructions).slice(0, 20_000), proposed_outputs: labels.anonymous(outputs).slice(0, 20_000) },
+    };
+  }
+
+  const runs = await readRecentRuns();
+  const { excerpts, models } = readSessionTail();
+  const labels = modelLabels([...runs.map(run => run.pair), outcome.wire_model, ...models], outcome.wire_model);
+  const incompleteReports = formatIncompleteReports(output?.items, labels.labeled);
+  const validationErrors = Array.isArray(output?.errors)
+    ? output.errors
+        .filter(error => typeof error === "string")
+        .slice(0, 8)
+        .map(error => labels.labeled(error).slice(0, 500))
+    : [];
+  const failureCause = summary?.failureCause;
+  return {
+    id: ENVIRONMENT_ID,
+    text: ENVIRONMENT,
+    fields: "instructions, agent_job_result, error_categories, log_tail, this_run_model, recent_runs and any incomplete_reports, validation_errors or collector_failure_cause",
+    input: {
+      instructions: labels.labeled(instructions).slice(0, 20_000),
+      agent_job_result: agentResult,
+      error_categories: readErrorCategories().map(labels.labeled),
+      log_tail: formatLogTail(excerpts, labels.labeled),
+      this_run_model: labels.current,
+      recent_runs: runs.map(run => ({ ...run, pair: run.pair && labels.labeled(run.pair), note: run.note && labels.labeled(run.note), errors: run.errors?.map(labels.labeled) })),
+      ...(incompleteReports === undefined ? {} : { incomplete_reports: incompleteReports }),
+      ...(validationErrors.length === 0 ? {} : { validation_errors: validationErrors }),
+      ...(failureCause === undefined ? {} : { collector_failure_cause: labels.labeled(failureCause).slice(0, 500) }),
+    },
+  };
+}
+
+/** @param {unknown} error */
+function shouldFallbackFromSystemOne(error) {
+  if (error instanceof DecisionsModelUnavailableError) return true;
+  return Boolean(error && typeof error === "object" && "status" in error && (error.status === 403 || error.status === 404));
+}
+
+async function main() {
+  try {
+    if (fs.existsSync(EVALS_STATUS_PATH)) {
+      core.info("Skipping the routing judge because workflow evals were not evaluated");
+      return;
+    }
+    if (JSON.parse(readAgentFile("agent_execution.json") || "null")?.state !== "started") {
+      core.info("Skipping the routing judge because the agent did not start");
+      return;
+    }
+    const question = await buildQuestion();
+    if (!question) return;
+    const { id, text, input, fields } = question;
+    let evidence = writeEvalsExecutionEvidence("started");
+    const configuredModel = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL") || "";
+    const provider = process.env.GH_AW_DECISIONS_PROVIDER || "github-copilot";
+    const preferSystemOne = canonicalProviderName(provider) === "copilot";
+    let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
+    let unavailable = false;
+    try {
+      const questions = [evalsChoiceQuestion(id, text, fields)];
+      const response = preferSystemOne
+        ? await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone" }).catch(error => {
+            if (!shouldFallbackFromSystemOne(error)) throw error;
+            const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? ` (HTTP ${error.status})` : "";
+            core.warning(`System One routing judge unavailable${status}; falling back to configured Decisions model`);
+            model = configuredModel;
+            return requestEvalsDecisions(questions, input);
+          })
+        : await requestEvalsDecisions(questions, input);
+      const answer = response.answers[0];
+      if (answer.type === "refusal") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
+      fs.appendFileSync(
+        EVALS_OUTPUT_PATH,
+        JSON.stringify({ id, question: text, answer: answer.type === "choice" ? answer.choice : "UNKNOWN", model: response.model || model, timestamp: new Date().toISOString(), runid: evidence.run_id }) + "\n"
+      );
+    } catch (error) {
+      unavailable = error instanceof DecisionsModelUnavailableError;
+      // JSON errors can quote the response body; never print evidence or responses.
+      core.warning(`Routing judge did not record '${id}'${unavailable ? ": Decisions model unavailable" : ""}`);
+    }
+    if (!fs.existsSync(EVALS_OUTPUT_PATH) && !fs.existsSync(EVALS_USAGE_PATH) && !fs.existsSync(EVALS_STATUS_PATH)) {
+      if (unavailable) evidence = writeEvalsExecutionEvidence(EVALS_REASON_CODES.MODEL_UNAVAILABLE);
+      writeNotEvaluatedStatus({ model, runID: evidence.run_id, runAttempt: evidence.run_attempt, ...classifyJudgeExecution(unavailable ? "success" : "failure", evidence) });
+    }
+  } catch {
+    core.warning("Routing judge could not prepare evidence or record its status");
+  }
+}
+
+module.exports = { main };

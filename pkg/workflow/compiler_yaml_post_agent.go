@@ -20,6 +20,14 @@ func buildConditionalOTLPMetricsArtifactPath(arcDind bool) string {
 	return "${{ env.GH_AW_OTEL_METRICS == 'true' && " + metricsPath + " || '' }}"
 }
 
+func buildConditionalAWFReflectArtifactPath(arcDind bool) string {
+	reflectPath := "'" + constants.AWFReflectFilePath.String() + "'"
+	if arcDind {
+		reflectPath = "format('{0}/gh-aw/sandbox/firewall/awf-reflect.json', runner.temp)"
+	}
+	return "${{ steps.awf_reflect_summary.outputs.artifact_ready == 'true' && " + reflectPath + " || '' }}"
+}
+
 // collectArtifactPaths gathers all paths for the unified artifact upload.
 // It starts from the initial paths already accumulated by generateAgentRunSteps and appends
 // engine-declared output paths, log directories, observability files, safe-outputs files,
@@ -165,17 +173,13 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 			paths = append(paths, constants.AWFResolvedConfigFilePathExpr)
 			paths = append(paths, constants.AWFProxyLogsDirExpr+"/")
 			paths = append(paths, constants.AWFAuditDirExpr+"/")
-			paths = append(paths, constants.AWFReflectFilePathExpr)
 		} else {
 			paths = append(paths, constants.AWFConfigFilePath.String())
 			paths = append(paths, constants.AWFResolvedConfigFilePath.String())
 			paths = append(paths, constants.AWFProxyLogsDir.String()+"/")
 			paths = append(paths, constants.AWFAuditDir.String()+"/")
-			// Include the AWF /reflect payload persisted by the agent harness.
-			// Co-located under /tmp/gh-aw/sandbox/firewall/ so the existing
-			// chmod -R a+rX step covers its permissions before upload.
-			paths = append(paths, constants.AWFReflectFilePath.String())
 		}
+		paths = append(paths, buildConditionalAWFReflectArtifactPath(isArcDindTopology(data)))
 	}
 
 	// For ARC/DinD, rewrite all /tmp/gh-aw/ paths to ${{ runner.temp }}/gh-aw/ so

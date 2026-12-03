@@ -55,6 +55,8 @@ Threat IDs refer to the [Compiler Threat Detection Specification](https://github
 | `privileged-checkout` | — | AW, Actions | Privileged triggers warn on enabled or dynamic `allow-unsafe-pr-checkout`, PR-head, dispatch, or upstream-head checkout selectors, literal `refs/pull/` refs, and direct `gh pr checkout` or Git calls selecting them. Trusted base checkouts are not flagged. |
 | `artifact-execution` | — | AW, Actions | `workflow_run` warns when cross-run downloads extract into the workspace or an unknown path, or when later direct execution uses their literal destination. |
 | `remote-script-execution` | — | AW, Actions | Bash/sh `run` scripts do not execute `curl` or `wget` output directly: pipes into a shell or interpreter, process substitution (`bash <(curl …)`), command substitution as code (`sh -c "$(curl …)"`, `eval`), and stdin redirects. Downloads to files, and pipes into data tools such as `jq` or `tee`, are not flagged. |
+| `known-vulnerable-actions` | — | AW, Actions | Action references whose resolved version falls inside an active GitHub Security Advisory range for the `actions` ecosystem. Online and opt-in: runs only with `gh aw compile --validate` or `gh aw lint --advisories`. |
+| `impostor-commit` | `CTR-002` | Actions (compile) | Warns when a full-SHA action or reusable-workflow pin exists only in a fork, not on a branch or tag of the referenced repository. Runs during `gh aw compile` targeting github.com; silent offline, without credentials, on enterprise hosts, and in `gh aw lint`. |
 | `unpinned-package-exec` | — | AW, Actions | `run` steps, MCP scripts, and MCP server commands pin the packages they download and execute: `npx`/`npm exec`, `npm install -g`, `uvx`/`uv tool`, `pipx`, `pip`/`uv pip install`, and `go install`/`go run` need an exact or immutable version, and a bare `npm install` should be `npm ci`. Local paths, lockfile installs, requirements files, hash- or constraint-checked pip installs, and dynamic versions are not flagged. Warning only, including strict mode. |
 
 ### Suppressing a diagnostic
@@ -144,6 +146,7 @@ These checks build on the audits, rule names, and remediation guidance of [zizmo
 | Overbroad permission placement ([`excessive-permissions`](https://docs.zizmor.sh/audits/#excessive-permissions)) | [#5229](https://github.com/github/gh-aw/pull/5229) | Workflow-wide writes. `permission-scope` already checks blanket grants. |
 | Literal-expression obfuscation ([`obfuscation`](https://docs.zizmor.sh/audits/#obfuscation)) | [#4398](https://github.com/github/gh-aw/pull/4398), [#14257](https://github.com/github/gh-aw/pull/14257) | Expression roots in outputs, environment bindings, and other runner fields. |
 | Executable template injection ([`template-injection`](https://docs.zizmor.sh/audits/#template-injection)) | [#2871](https://github.com/github/gh-aw/pull/2871), [#9147](https://github.com/github/gh-aw/pull/9147), [#25888](https://github.com/github/gh-aw/pull/25888) | Shell and heredoc checks, plus `actions/github-script` inputs, without a JavaScript parser. |
+| Fork-network commit pins ([`impostor-commit`](https://docs.zizmor.sh/audits/#impostor-commit)) | This rule | Compiled step and reusable-workflow `uses` pinned to full SHAs. |
 | Mutable action references ([`unpinned-uses`](https://docs.zizmor.sh/audits/#unpinned-uses)) | [#2686](https://github.com/github/gh-aw/pull/2686), [#55641](https://github.com/github/gh-aw/pull/55641) | `action-pin` remains authoritative; no duplicate rule is registered. |
 
 The four newer rules warn in strict and non-strict mode. They flag reviewable configuration, not proven credential disclosure or cache compromise. Cache checks do not infer publishing from job names. Known pre-v4 Go and pre-v5 Node tags keep their disabled automatic-cache defaults, and SHA-pinned versions with unknown defaults need an explicit cache opt-out to avoid warnings. Explicit Node `cache` still enables restoration even with `package-manager-cache: false`.
@@ -325,6 +328,37 @@ The opening parenthesis avoids a Bash 3.2 command-substitution parsing ambiguity
 curl -fsSLo tool.tar.gz "https://example.com/tool-v1.2.3.tar.gz"
 echo "<sha256>  tool.tar.gz" | sha256sum -c -
 ```
+
+### Known vulnerable actions
+
+`known-vulnerable-actions` checks action references against [GitHub Security Advisories](https://github.com/advisories?query=ecosystem%3Aactions) for the `actions` ecosystem, for example the `tj-actions/changed-files` compromise (GHSA-mrrh-fwg8-r2c3). The check needs network access, so it runs only with `gh aw compile --validate` (including `gh aw validate`) or `gh aw lint --advisories`, and uses the current `gh` authentication for `github.com`.
+
+A precise `vX.Y.Z` tag is checked directly. A SHA pin is mapped to its version through the `# vX.Y.Z` comment, or through the repository's `.github/aw/actions-lock.json` cache when the comment is missing or names only a major version. Floating tags such as `v4`, branches, and SHAs without a known version are skipped. Each finding names the advisory ID, severity, vulnerable range, and first patched version:
+
+```text
+tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (high severity, vulnerable versions <= 45.0.7). Upgrade to v46.0.1 or later, for example: uses: tj-actions/changed-files@v46.0.1, then recompile to refresh the pin. See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
+```
+
+When several advisories affect one reference, they are combined into one finding that recommends the lowest patched version outside every known advisory range for the action, or says that no such version is known. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are batched into GraphQL queries of up to 100 actions each and cached for the current command. Because GraphQL requires authentication, unauthenticated runs fall back to one REST request per action repository. If a lookup fails (offline, unauthenticated, rate-limited, or WebAssembly builds), the command prints one warning and skips the remaining lookups instead of failing.
+
+Advisory ranges that gh-aw cannot parse are reported as incomplete-check warnings for manual review; they are not treated as a clean match.
+
+#### GitHub Enterprise Cloud with data residency and GitHub Enterprise Server
+
+Advisories for marketplace actions live in the github.com Advisory Database, so lookups always query `api.github.com`, even when `GH_HOST`, `GITHUB_SERVER_URL`, or the origin remote points to a `*.ghe.com` or GitHub Enterprise Server host. gh-aw does not send enterprise credentials to github.com. On these hosts, `GH_TOKEN` and `GITHUB_TOKEN` are treated as enterprise credentials, so neither is sent. To provide github.com credentials:
+
+- Set `GH_AW_GITHUB_COM_TOKEN` to a github.com token. It takes precedence over other credentials for github.com requests. A token with no scopes is enough to read public advisories and tags.
+- Run `gh auth login --hostname github.com` so `gh` has a stored github.com login.
+
+Without github.com credentials, requests are unauthenticated and limited to 60 per hour. Anonymous REST advisory lookups still work, and GraphQL batching, which requires authentication, falls back to REST. The same credentials are used when action tags are resolved to SHAs on github.com during compilation, so set `GH_AW_GITHUB_COM_TOKEN` or log in to github.com on GHE.com and GitHub Enterprise Server to avoid rate-limit failures. Air-gapped instances that cannot reach `api.github.com` get one warning, and compilation continues. Actions hosted only on your enterprise instance are matched by `owner/repo` name, so an instance-local action that shares a name with a github.com action receives that action's advisories.
+
+### Impostor commits
+
+GitHub serves every commit in a fork network through each member repository, so `uses: owner/repo@<sha>` can run code that `owner/repo` never published. `impostor-commit` warns in both strict and non-strict mode when no branch or tag of the referenced repository contains the pinned commit. Only embedded pins are trusted without network calls; workspace `.github/aw/actions-lock.json` entries and resolution-cache entries do not prove upstream provenance. Other pins are checked once per compilation batch with `gh`: first against the default branch through the REST API, then through github.com's branch and tag containment lookup. Watch mode resets results and the availability circuit breaker before each new batch.
+
+The rule never reports uncertain results. Commits that do not exist, offline or `--verify-authorization` compiles, enterprise hosts, missing credentials, rate limits, and unexpected responses are skipped, and the first availability failure stops further checks for the batch. `gh aw lint` performs no network access, so it never reports this rule. A commit only on a deleted branch may also warn; re-pin to a released tag's commit or suppress an intentionally retained pin.
+
+An authored `# gh-aw: ignore[impostor-commit] -- reason` comment applies when the full reference matches uniquely in the authored and compiled graphs. For repeated pins, give each step a distinct `id` so the suppression can identify the intended occurrence. Ambiguous references retain compiled diagnostics rather than suppressing unrelated steps. These warnings supplement `CTR-002`; they do not weaken strict action-pinning requirements or prove provenance for unchecked pins.
 
 ### Unpinned package execution
 

@@ -11,6 +11,7 @@ Rules inspect parsed workflow ASTs and return structured diagnostics. The runner
 | Symbol | Description |
 |--------|-------------|
 | `Input` | Supplies an authored document, a compiled workflow, or both, with source and analysis context. |
+| `CommitVerifier` | Optional `Input` dependency that reports `CommitReachability` for SHA-pinned remote references. The package performs no I/O; a nil verifier disables `impostor-commit`. |
 | `Rule` | Rule identifier, description, severity, applicable AST targets, and check function. |
 | `Diagnostic`, `RelatedLocation` | Structured, value-safe lint findings and associated source locations. |
 | `Runner`, `New` | Validates and constructs a runner from custom rules. |
@@ -28,9 +29,9 @@ constructors:
 | Policy area | Rule constructors |
 |-------------|-------------------|
 | Expressions and disclosure | `TemplateInjectionRule`, `PromptExpressionRule`, `PromptConditionSyntaxRule`, `SecretLeakRule`, `OTLPSecretLeakRule`, `OverprovisionedSecretsRule` |
-| Actions and workflow integrity | `ActionPinRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule`, `UnpinnedPackageExecRule` |
+| Actions and workflow integrity | `ActionPinRule`, `KnownVulnerableActionsRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule`, `ImpostorCommitRule`, `UnpinnedPackageExecRule` |
 | Permissions, jobs, and checkout | `PermissionScopeRule`, `ExcessivePermissionsRule`, `CustomJobDetectionRule`, `PrivilegedCheckoutRule`, `CheckoutModeRule`, `ForkAssociationRule`, `PullRequestTargetRolesRule`, `UntrustedRolesDetectionRule`, `PullRequestTargetCheckoutRule`, `BotConditionsRule`, `DangerousTriggersRule` |
-| Network, tools, images, and sandbox | `NetworkScopeRule`, `PushTargetRule`, `AllowedLabelsRule`, `ToolScopeRule`, `ImageArgumentRule`, `UnpinnedImagesRule`, `SandboxConfigRule`, `FirewallSSLBumpRule` |
+| Network, tools, images, and sandbox | `NetworkScopeRule`, `PushTargetRule`, `AllowedLabelsRule`, `ToolScopeRule`, `ImageArgumentRule`, `UnpinnedImagesRule`, `HardcodedContainerCredentialsRule`, `SandboxConfigRule`, `FirewallSSLBumpRule` |
 | Outputs, artifacts, and cache | `SafeOutputShellExpansionRule`, `SafeOutputCredentialsRule`, `ArtifactExecutionRule`, `ArtipackedRule`, `CachePoisoningRule` |
 | Environment-file integrity | `EnvironmentFileInjectionRule`, `InsecureCommandsRule` |
 | Grader I/O | `GraderFileIORule` |
@@ -44,6 +45,12 @@ is the direct check used by the corresponding built-in rule.
 `DangerousTriggersRule` reports privileged `pull_request_target` triggers and
 comment triggers when actor admission and GitHub integrity filtering permit
 untrusted input; findings map to CTR-008 or CTR-039.
+
+`ImpostorCommitRule` supplements CTR-002 with warning-only fork-network
+reachability checks when a verifier is supplied. The compiler trusts only
+embedded pins, not workspace action-cache entries, and skips enterprise hosts.
+Unique full-reference/step-ID matches map findings to authored suppression
+scopes; ambiguous matches retain Actions ownership.
 
 `unpinned-package-exec` warns when POSIX shell steps, MCP scripts, or
 authored MCP server commands run or install `npx`/`npm exec`, `npm install -g`,

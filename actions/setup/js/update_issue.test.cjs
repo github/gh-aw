@@ -1033,11 +1033,10 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
           },
         };
       }
-      if (query.includes("updateIssue(input: { id: $issueId, labels: $labels })")) {
+      if (query.includes("addLabelsToLabelable")) {
         return {
-          updateIssue: {
-            issue: {
-              id: variables.issueId,
+          addLabelsToLabelable: {
+            labelable: {
               labels: {
                 nodes: [{ name: "bug" }, { name: "perf" }],
               },
@@ -1066,7 +1065,7 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(mockGithub.graphql).toHaveBeenCalledWith(
       expect.stringContaining("labels: $labels"),
       expect.objectContaining({
-        issueId: "I_kwDO_testissue",
+        labelableId: "I_kwDO_testissue",
         labels: [
           {
             labelId: "LA_bug",
@@ -1161,11 +1160,10 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
           },
         };
       }
-      if (query.includes("updateIssue(input: { id: $issueId, labels: $labels })")) {
+      if (query.includes("addLabelsToLabelable")) {
         return {
-          updateIssue: {
-            issue: {
-              id: variables.issueId,
+          addLabelsToLabelable: {
+            labelable: {
               labels: {
                 nodes: [{ name: "bug" }],
               },
@@ -1189,12 +1187,117 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(result.success).toBe(true);
     expect(capturedRestBody).toBeUndefined();
     expect(mockGithub.graphql).toHaveBeenCalledWith(
-      expect.stringContaining("labels: $labels"),
+      expect.stringContaining("labelIds: $addLabelIds"),
       expect.objectContaining({
-        issueId: "I_kwDO_testissue",
-        labels: [{ labelId: "LA_bug" }],
-        headers: { "GraphQL-Features": "update_issue_suggestions" },
+        labelableId: "I_kwDO_testissue",
+        addLabelIds: ["LA_bug"],
       })
     );
+  });
+
+  it("retries label additions without removing existing or concurrently added labels", async () => {
+    let issueReadCount = 0;
+    const issueWithLabels = labels => ({
+      number: 100,
+      node_id: "I_kwDO_testissue",
+      title: "Test",
+      labels: labels.map(name => ({ name })),
+      html_url: "https://github.com/testowner/testrepo/issues/100",
+    });
+    mockGithub.rest.issues.get.mockImplementation(async () => {
+      issueReadCount++;
+      // captureBefore, first execution read, then retry after "concurrent" was added.
+      return { data: issueWithLabels(issueReadCount < 3 ? ["old"] : ["old", "concurrent"]) };
+    });
+
+    const mutationCalls = [];
+    mockGithub.graphql.mockImplementation(async (query, variables) => {
+      if (query.includes("repository(owner")) {
+        return {
+          repository: {
+            labels: {
+              nodes: [
+                { id: "LA_old", name: "old" },
+                { id: "LA_desired", name: "desired" },
+                { id: "LA_concurrent", name: "concurrent" },
+              ],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        };
+      }
+
+      mutationCalls.push({ query, variables });
+      if (mutationCalls.length === 1) {
+        // The first additive mutation fails transiently before the retry succeeds.
+        const error = new Error("temporary GitHub failure");
+        error.status = 503;
+        throw error;
+      }
+      return {
+        addLabelsToLabelable: {
+          labelable: { labels: { nodes: [{ name: "desired" }, { name: "concurrent" }] } },
+        },
+      };
+    });
+
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    vi.useFakeTimers();
+    try {
+      const resultPromise = handler({ issue_number: 100, labels: ["desired"] }, {});
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
+
+      expect(result.success).toBe(true);
+      expect(mutationCalls).toHaveLength(2);
+      expect(mutationCalls.every(call => !call.query.includes("removeLabelsFromLabelable"))).toBe(true);
+      expect(mutationCalls.every(call => !Object.hasOwn(call.variables, "removeLabelIds"))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([[{ name: "suggested", suggest: true }], [{ name: "immediate" }, { name: "suggested", suggest: true }]])("preserves existing labels when requested labels include suggestions: %j", async (...labels) => {
+    mockGithub.rest.issues.get.mockResolvedValue({
+      data: {
+        number: 100,
+        node_id: "I_kwDO_testissue",
+        title: "Test",
+        labels: [{ name: "existing" }],
+        html_url: "https://github.com/testowner/testrepo/issues/100",
+      },
+    });
+    let mutationCall;
+    mockGithub.graphql.mockImplementation(async (query, variables) => {
+      if (query.includes("repository(owner")) {
+        return {
+          repository: {
+            labels: {
+              nodes: [
+                { id: "LA_existing", name: "existing" },
+                { id: "LA_immediate", name: "immediate" },
+                { id: "LA_suggested", name: "suggested" },
+              ],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        };
+      }
+      mutationCall = { query, variables };
+      return {
+        addLabelsToLabelable: {
+          labelable: { labels: { nodes: [{ name: "existing" }, ...labels.map(label => ({ name: label.name }))] } },
+        },
+      };
+    });
+
+    const { main } = await import("./update_issue.cjs");
+    const handler = await main({ target: "*" });
+    const result = await handler({ issue_number: 100, labels }, {});
+
+    expect(result.success).toBe(true);
+    expect(mutationCall.query).not.toContain("removeLabelsFromLabelable");
+    expect(mutationCall.variables).not.toHaveProperty("removeLabelIds");
   });
 });

@@ -173,6 +173,13 @@ func TestValidateEvals_RejectsDuplicateID(t *testing.T) {
 	require.ErrorContains(t, err, "builds")
 }
 
+func TestValidateEvals_RejectsRoutingJudgeIDs(t *testing.T) {
+	for _, id := range []string{"routing_quality", "routing_environment"} {
+		err := validateEvals(&EvalsConfig{Questions: []EvalDefinition{{ID: id, Question: "Did it build?"}}})
+		require.ErrorContains(t, err, "reserved for adaptive routing's built-in judge")
+	}
+}
+
 func TestValidateEvals_RejectsEmptyQuestion(t *testing.T) {
 	// parseEvalDefinition trims and rejects empty, so only need to cover the validator branch
 	cfg := &EvalsConfig{

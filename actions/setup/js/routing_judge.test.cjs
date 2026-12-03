@@ -1,0 +1,484 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const { main } = require("./routing_judge.cjs");
+const { sumCoveredComponents } = require("./daily_aic_component_coverage.cjs");
+const { recordUsage, writeEvalsExecutionEvidence, classifyJudgeExecution, writeNotEvaluatedStatus } = require("./run_evals.cjs");
+const { useModelOverrides } = require("./fixtures/model_overrides.cjs");
+const usage = { input_tokens: 100, output_tokens: 3 };
+const model = "gpt-6-luna";
+const systemOneModel = "microsoft-decision-1-1";
+const timestamp = "2026-12-02T18:00:00Z";
+const passingOutput = { items: [{ type: "noop", message: "ALPHA.MODEL-2" }], errors: [] };
+let root, fetch, getContent, restoreModels;
+
+const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
+const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+const usageRows = () => fs.readFileSync(path.join(root, "evals_token_usage.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+const rows = () => fs.readFileSync(path.join(root, "evals.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+const request = (call = fetch.mock.lastCall) => JSON.parse(call[1].body);
+const questionOf = (body = request()) => {
+  if (Array.isArray(body.questions)) return body.questions[0];
+  const [name, question] = Object.entries(body.questions)[0];
+  return { name, ...question };
+};
+const input = (body = request()) => {
+  const messages = typeof body.state === "string" ? JSON.parse(body.state) : body.input;
+  return JSON.parse(messages[1].content);
+};
+function response(url, init) {
+  const body = JSON.parse(init.body);
+  const { name } = questionOf(body);
+  if (String(url).endsWith("/systemone")) {
+    return { ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers: { [name]: { type: "choice", choice: "NO" } } }) };
+  }
+  return { ok: true, json: async () => ({ model, usage, answers: [{ name, type: "choice", choice: "NO" }] }) };
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-judge-"));
+  for (const dir of ["aw-prompts", "agent", "evals"]) fs.mkdirSync(path.join(root, dir));
+  for (const method of ["readFileSync", "writeFileSync", "appendFileSync", "existsSync", "rmSync"]) {
+    const original = fs[method];
+    vi.spyOn(fs, method).mockImplementation((file, ...args) => original(typeof file === "string" && file.startsWith("/tmp/gh-aw/") ? path.join(root, file.slice("/tmp/gh-aw/".length)) : file, ...args));
+  }
+  restoreModels = useModelOverrides({
+    "github-copilot": {
+      models: {
+        [model]: { cost: { input: "0.000002", output: "0.000004" } },
+        [systemOneModel]: { cost: { input: "0.000002", output: "0.000004" } },
+      },
+    },
+  });
+  stage("agent_execution.json", { state: "started" });
+  stage("evals/execution.json", { version: 1, component: "evals", state: "not_started", run_id: 123, run_attempt: 1 });
+  stage("aw-prompts/prompt.txt", "<system>framework instructions</system>\nSummarize Alpha.Model-2 and Alpha.Model.");
+  stage("agent_output.json", passingOutput);
+  stage("agent/awf-routing-outcome.json", { wire_model: "ALPHA.MODEL-2" });
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded", "UNTRUSTED DIAGNOSTIC"], errorTypes: [], errorCodes: [] } });
+  stage("agent-stdio.log", `line that should be dropped\n${"x".repeat(16000)}\n${"line\n".repeat(98)}stopped Alpha.Model-2\n`);
+  const history = [
+    ...Array.from({ length: 20 }, (_, i) => ({ number: i + 10, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null, quality: "SECRET PRIOR QUALITY" })),
+    {
+      number: 30,
+      generation: "current",
+      pair: "copilot/alpha.model-2@high",
+      outcome: "failure",
+      counted: true,
+      note: "Alpha.Model-2",
+      environment: "SECRET PRIOR ENVIRONMENT",
+      errors: ["model_policy_violation", "UNTRUSTED HISTORY DIAGNOSTIC"],
+    },
+    { number: 31, generation: "previous", pair: "copilot/forgotten@high", outcome: "success", counted: true },
+  ];
+  getContent = vi.fn(async () => ({ data: { content: Buffer.from(history.map(row => JSON.stringify(row)).join("\n")).toString("base64"), encoding: "base64" } }));
+  fetch = vi.fn(response);
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("github", { rest: { repos: { getContent } } });
+  vi.stubGlobal("context", { repo: { owner: "octo", repo: "example" } });
+  vi.stubGlobal("core", { info: vi.fn(), warning: vi.fn() });
+  for (const [key, value] of Object.entries({
+    GITHUB_RUN_ID: "123",
+    GITHUB_RUN_ATTEMPT: "1",
+    GH_AW_AGENT_RESULT: "failure",
+    GH_AW_ROUTING_WORKFLOW: "triage",
+    GH_AW_ROUTING_GENERATION: "current",
+    GH_AW_EVALS_MODEL: "evals",
+    GH_AW_DECISIONS_PROVIDER: "github-copilot",
+    GH_AW_DECISIONS_API_KEY: "synthetic-token",
+    GH_AW_DECISIONS_BASE_URL: "https://example.invalid/v1",
+  }))
+    vi.stubEnv(key, value);
+});
+
+afterEach(() => {
+  restoreModels();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+function cost() {
+  const usageFile = path.join(root, "evals_token_usage.jsonl");
+  if (fs.existsSync(usageFile)) fs.copyFileSync(usageFile, path.join(root, "evals/token_usage.jsonl"));
+  const statusFile = path.join(root, "evals_status.json");
+  if (fs.existsSync(statusFile)) fs.copyFileSync(statusFile, path.join(root, "evals/evals_status.json"));
+  const jobs = new Map([["evals", { id: 2, conclusion: "success", run_attempt: 1, started_at: timestamp, completed_at: timestamp }]]);
+  return sumCoveredComponents(root, jobs, Date.parse(timestamp), [], "usage", 1, 123);
+}
+
+it("asks only the fake-pass question without reading history or logs on a passing run", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("aw-prompts/prompt.txt", "x".repeat(19_990) + " Alpha.Model-2");
+  stage("agent_output.json", { ...passingOutput, padding: "x".repeat(20_000) });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/systemone");
+  expect(request().model).toBe(systemOneModel);
+  expect(questionOf()).toMatchObject({ name: "routing_quality", instructions: expect.stringContaining("Answer NO only for a clear fake pass") });
+  expect(getContent).not.toHaveBeenCalled();
+  for (const file of ["agent-session.jsonl", "agent-stdio.log", "agent-errors.jsonl"]) {
+    expect(fs.readFileSync).not.toHaveBeenCalledWith(`/tmp/gh-aw/${file}`, "utf8");
+  }
+  const { instructions, proposed_outputs } = input();
+  expect(input()).toEqual({ instructions, proposed_outputs });
+  expect(instructions).toBe("x".repeat(19_990) + " the model");
+  expect(proposed_outputs).toHaveLength(20_000);
+  expect(proposed_outputs).toContain('"message":"the model"');
+  expect(rows()).toMatchObject([{ id: "routing_quality", answer: "NO", model: systemOneModel, runid: "123" }]);
+  expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: 100 });
+});
+
+it("masks other known models on passing runs using the local catalog instead of history", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  fs.mkdirSync(path.join(root, "sandbox/firewall"), { recursive: true });
+  stage("sandbox/firewall/awf-reflect.json", { endpoints: [{ provider: "github", configured: true, models: ["alpha.model", "o1", "o3"] }] });
+  stage("agent_output.json", { ...passingOutput, items: [{ type: "noop", message: "ALPHA.MODEL, o1 and github/o3. Leave octo/repo1 and foo3 unchanged." }] });
+
+  await main();
+
+  expect(getContent).not.toHaveBeenCalled();
+  expect(input()).toEqual({
+    instructions: expect.stringContaining("Summarize the model and the model."),
+    proposed_outputs: '{"items":[{"type":"noop","message":"the model, the model and github/the model. Leave octo/repo1 and foo3 unchanged."}],"errors":[]}',
+  });
+});
+
+it("asks only the environment question on a failed job and bills one request", async () => {
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/systemone");
+  expect(questionOf()).toMatchObject({ name: "routing_environment" });
+  expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: "memory/adaptive-routing/triage", path: "runs.jsonl" });
+  const environment = input();
+  expect(environment).toMatchObject({
+    instructions: expect.stringContaining("Summarize Model B and Model A."),
+    agent_job_result: "failure",
+    this_run_model: "Model B",
+    error_categories: ["invocation_cap_exceeded"],
+    log_tail: expect.stringMatching(/stopped Model B$/),
+  });
+  expect(environment.log_tail.length).toBeLessThanOrEqual(16000);
+  expect(environment.log_tail).not.toContain("line that should be dropped");
+  expect(environment.recent_runs).toHaveLength(20);
+  expect(environment.recent_runs[0]).toMatchObject({ number: 11, pair: "Model A@low" });
+  expect(environment.recent_runs.at(-1)).toEqual({ number: 30, pair: "Model B@high", outcome: "failure", counted: true, note: "Model B", errors: ["model_policy_violation"] });
+  expect(environment).not.toHaveProperty("incomplete_reports");
+  expect(JSON.stringify(environment)).not.toMatch(/SECRET PRIOR|Alpha\.Model|forgotten|UNTRUSTED|framework instructions/i);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model: systemOneModel, runid: "123" }]);
+  expect(fs.readFileSync(path.join(root, "evals.jsonl"), "utf8")).not.toMatch(/Summarize|SECRET PRIOR|stopped Model/);
+  expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
+  expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: 100 });
+});
+
+it.each([
+  ["validation errors", { ...passingOutput, errors: ["rejected"] }],
+  ["no terminal output", { items: [{ type: "report_missing_data" }], errors: [] }],
+  ["a collector failure", { ...passingOutput, collectorFailureCause: "driver_crash" }],
+  ["malformed outputs", "{bad agent output"],
+  ["empty outputs", ""],
+])("asks only the environment question when a clean exit has %s", async (_reason, outputs) => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent_output.json", outputs);
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(questionOf()).toMatchObject({ name: "routing_environment" });
+  expect(getContent).toHaveBeenCalledTimes(1);
+});
+
+it("asks only the fake-pass question when valid terminal output has just a generic infrastructure report", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent_output.json", {
+    ...passingOutput,
+    items: [...passingOutput.items, { type: "report_incomplete", reason: "infrastructure_error", details: "Alpha.Model-2 reached the call cap." }],
+  });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(questionOf()).toMatchObject({ name: "routing_quality" });
+  expect(getContent).not.toHaveBeenCalled();
+});
+
+it("sends labeled incomplete reports after a clean exit without the generic infrastructure reason", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent_output.json", {
+    ...passingOutput,
+    items: [
+      ...passingOutput.items,
+      { type: "report_incomplete", reason: "missing_data", details: "The source record was unavailable." },
+      { type: "report_incomplete", reason: "infrastructure_error", details: "Alpha.Model-2 reached the call cap." },
+    ],
+  });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(getContent).toHaveBeenCalledTimes(1);
+  expect(questionOf()).toMatchObject({ name: "routing_environment", instructions: expect.stringContaining("Treat a run with an incomplete report as a failure even if the agent exited cleanly.") });
+  expect(questionOf().instructions).toContain("incomplete_reports");
+  expect(input().agent_job_result).toBe("success");
+  expect(JSON.parse(input().incomplete_reports)).toEqual([
+    { type: "report_incomplete", reason: "missing_data", details: "The source record was unavailable." },
+    { type: "report_incomplete", details: "Model B reached the call cap." },
+  ]);
+});
+
+it("includes bounded, labeled collector diagnostics when validation rejects otherwise terminal output", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent_output.json", { ...passingOutput, errors: ["Alpha.Model-2 rejected: " + "x".repeat(800)], collectorFailureCause: "validation_failed" });
+  await main();
+  expect(questionOf()).toMatchObject({ name: "routing_environment", instructions: expect.stringContaining("validation_errors or collector_failure_cause") });
+  expect(input().validation_errors).toEqual([("Model B rejected: " + "x".repeat(800)).slice(0, 500)]);
+  expect(input().collector_failure_cause).toBe("validation_failed");
+});
+
+it("withholds evidence from the judge when secret redaction failed", async () => {
+  stage("agent_output.json", { ...passingOutput, collectorFailureCause: "secret_redaction_failure" });
+
+  await main();
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith("Skipping the routing judge because evidence redaction failed");
+});
+
+it("does not ask when the agent never started", async () => {
+  stage("agent_execution.json", { state: "not_started" });
+  const before = read("evals/execution.json");
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(read("evals/execution.json")).toEqual(before);
+  expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
+  expect(cost()).toBe(0);
+});
+
+it("does not send fallback-only evidence when the current model cannot be anonymized", async () => {
+  fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
+  fs.rmSync(path.join(root, "aw-prompts/prompt.txt"));
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("current model identity is unavailable"));
+  expect(read("evals/execution.json").state).toBe("not_started");
+  expect(cost()).toBe(0);
+});
+
+it("uses the last 15 usable events, preserving labeled diagnostic tails and tool status", async () => {
+  const events = Array.from({ length: 16 }, (_, data) => ({ type: "assistant.message", data }));
+  const visibleMessage = { type: "assistant.message", data: { content: "Visible Copilot reply." } };
+  events.push(
+    { ...visibleMessage, data: { ...visibleMessage.data, reasoningText: "private reasoning", reasoningOpaque: "opaque reasoning" } },
+    { type: "tool.execution_complete", data: { success: false, exitCode: 126, output: "x".repeat(1500) + " Alpha.Model-2: Permission denied" } },
+    { type: "assistant.reasoning", data: "projected reasoning" },
+    { type: "assistant.reasoning_delta", data: { deltaContent: "native reasoning delta" } }
+  );
+  stage("agent-session.jsonl", [...events.map(event => JSON.stringify(event)), "malformed event", "null", "{}"].join("\n"));
+
+  await main();
+
+  const lines = input().log_tail.split("\n");
+  expect(lines).toHaveLength(15);
+  expect(lines.slice(0, -1).map(JSON.parse)).toEqual([...events.slice(3, 16), visibleMessage]);
+  expect(lines.at(-1)).toHaveLength(1000);
+  expect(lines.at(-1)).toContain("...[truncated]...");
+  expect(lines.at(-1)).toContain("Model B: Permission denied");
+  expect(lines.at(-1)).toMatch(/\{"exitCode":126,"success":false\}$/);
+  expect(fs.readFileSync).not.toHaveBeenCalledWith("/tmp/gh-aw/agent-stdio.log", "utf8");
+});
+
+it("omits reasoning in native Claude envelopes and snapshots while labeling observed models", async () => {
+  const message = {
+    model: "new-subagent",
+    content: [
+      { type: "thinking", thinking: "private Claude thought" },
+      { type: "text", text: "Visible reply" },
+    ],
+  };
+  const events = [
+    { type: "assistant.message", data: { content: "Visible reply", message, snapshots: [{ message: { content: [{ type: "redacted_thinking", data: "opaque Claude thought" }] } }] } },
+    { type: "assistant.message_update", data: { event: { delta: { type: "thinking_delta", thinking: "private delta" } } } },
+    { type: "tool.execution_start", data: { toolName: "report_incomplete", input: { reason: "infrastructure_error", details: "new-subagent reached the cap" } } },
+  ];
+  stage("agent-session.jsonl", events.map(event => JSON.stringify(event)).join("\n"));
+  await main();
+  expect(input().log_tail).toContain('"model":"Model C"');
+  expect(input().log_tail).toContain("Visible reply");
+  expect(input().log_tail).toContain("Model C reached the cap");
+  expect(input().log_tail).not.toMatch(/new-subagent|private Claude|opaque Claude|private delta|infrastructure_error/);
+});
+
+it("falls back to bounded stdio when the session is empty and bounds labeled reports", async () => {
+  stage("agent-session.jsonl", "");
+  stage("agent_output.json", {
+    items: [
+      { type: "report_incomplete", reason: "missing_data", details: 'Alpha.Model-2 "source"\n' + "\u0001".repeat(4000) },
+      { type: "report_incomplete", reason: "missing_data", details: "Second missing source." },
+      { type: "report_incomplete", reason: "missing_data", details: "x".repeat(1500) },
+    ],
+    errors: [],
+  });
+  const padding = "x".repeat(15_995);
+  stage("agent-stdio.log", `${padding} Alpha.Model-2\nreport_incomplete {"reason":"infrastructure_error","details":"The source is missing."}`);
+
+  await main();
+
+  expect(input().log_tail).toBe(`${padding} Model B\nreport_incomplete {"details":"The source is missing."}`.slice(-16_000));
+  expect(input().incomplete_reports.length).toBeLessThanOrEqual(4000);
+  expect(JSON.parse(input().incomplete_reports)).toEqual([
+    { type: "report_incomplete", reason: "missing_data", details: expect.stringMatching(/^Model B "source"\n\u0001+/) },
+    { type: "report_incomplete", reason: "missing_data", details: "Second missing source." },
+  ]);
+});
+
+it("does not ask when workflow evals already marked the job not evaluated", async () => {
+  const evidence = writeEvalsExecutionEvidence("started");
+  writeNotEvaluatedStatus({ model, runID: evidence.run_id, runAttempt: evidence.run_attempt, ...classifyJudgeExecution("failure", evidence) });
+  const marker = read("evals_status.json");
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(read("evals_status.json")).toEqual(marker);
+  expect(cost()).toBe(0);
+});
+
+it("uses no history on 404 and records a refusal as UNKNOWN", async () => {
+  getContent.mockRejectedValueOnce({ status: 404 });
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers: { routing_environment: { type: "refusal" } } }) });
+  await main();
+  expect(getContent).toHaveBeenCalledTimes(1);
+  expect(input()).toMatchObject({ recent_runs: [], this_run_model: "Model A" });
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "UNKNOWN", model: systemOneModel }]);
+  expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: 100 });
+  expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
+  expect(cost()).toBeGreaterThan(0);
+});
+
+it("keeps recorded usage when the response is missing an answer", async () => {
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers: {} }) });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
+  expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens });
+  expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
+});
+
+it.each([
+  [500, {}, 1, "judge_failed", "failure", "started", systemOneModel],
+  [422, { error: { code: "model_not_available" } }, 2, "model_unavailable", "success", "model_unavailable", "evals"],
+])("records the last attempted model and no-answer status for HTTP %s", async (status, body, calls, reason, outcome, state, attemptedModel) => {
+  fetch.mockResolvedValue({ ok: false, status, json: async () => body });
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(calls);
+  expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
+  expect(read("evals_status.json")).toMatchObject({ status: "not_evaluated", model: attemptedModel, reason_code: reason, execution_outcome: outcome, execution_state: state });
+  expect(read("evals/execution.json").state).toBe(state);
+  expect(cost()).toBe(0);
+});
+
+it.each([
+  ["DecisionsModelUnavailableError (HTTP 400)", 400, { error: { code: "model_not_supported", message: "SENSITIVE BODY" } }],
+  ["HTTP 403", 403, { error: { message: "SENSITIVE BODY" } }],
+  ["HTTP 404", 404, { error: { message: "SENSITIVE BODY" } }],
+])("falls back once from System One to configured Decisions model on Copilot for %s", async (_label, status, errorBody) => {
+  fetch.mockResolvedValueOnce({ ok: false, status, json: async () => errorBody });
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[0][0]).toBe("https://example.invalid/v1/systemone");
+  expect(request(fetch.mock.calls[0]).model).toBe(systemOneModel);
+  expect(fetch.mock.calls[1][0]).toBe("https://example.invalid/v1/decisions");
+  expect(request(fetch.mock.calls[1]).model).toBe("gpt-6-luna-decisions");
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model, runid: "123" }]);
+  expect(usageRows()).toMatchObject([{ model, input_tokens: 100 }]);
+  expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("falling back to configured Decisions model"));
+  expect(JSON.stringify(core.warning.mock.calls)).not.toContain("SENSITIVE BODY");
+});
+
+it("records judge_failed when Copilot System One falls back on HTTP 403 and fallback fails", async () => {
+  fetch.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: { message: "forbidden" } }) });
+  fetch.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[0][0]).toBe("https://example.invalid/v1/systemone");
+  expect(fetch.mock.calls[1][0]).toBe("https://example.invalid/v1/decisions");
+  expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
+  expect(read("evals_status.json")).toMatchObject({ status: "not_evaluated", reason_code: "judge_failed", execution_outcome: "failure", execution_state: "started" });
+  expect(read("evals/execution.json").state).toBe("started");
+  expect(cost()).toBe(0);
+});
+
+it("calls /v1/decisions directly without System One when provider is openai", async () => {
+  vi.stubEnv("GH_AW_DECISIONS_PROVIDER", "openai");
+  vi.stubEnv("GH_AW_EVALS_MODEL", "openai/gpt-6-luna");
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/decisions");
+  expect(request().model).toBe("gpt-6-luna");
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model }]);
+});
+
+it("preserves prior workflow evals usage line when System One succeeds in the same evals job", async () => {
+  stage("evals.jsonl", '{"id":"workflow","answer":"YES","model":"gpt-6-luna"}\n');
+  recordUsage(usage, model, "github-copilot");
+
+  await main();
+
+  expect(rows()).toMatchObject([
+    { id: "workflow", answer: "YES", model },
+    { id: "routing_environment", answer: "NO", model: systemOneModel },
+  ]);
+  expect(usageRows()).toMatchObject([
+    { provider: "github-copilot", model, input_tokens: 100, output_tokens: 3 },
+    { provider: "github-copilot", model: systemOneModel, input_tokens: 100, output_tokens: 3 },
+  ]);
+  expect(cost()).toBeCloseTo(2 * ((100 * 0.000002 + 3 * 0.000004) / 0.01), 12);
+});
+
+it("does not print an unreadable Decisions response in the failure status", async () => {
+  fetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => {
+      throw new SyntaxError("SYNTHETIC RESPONSE BODY");
+    },
+  });
+
+  await main();
+
+  expect(read("evals_status.json").reason_code).toBe("judge_failed");
+  expect(JSON.stringify(core.warning.mock.calls)).not.toContain("SYNTHETIC RESPONSE BODY");
+});
+
+it("keeps the successful workflow evals and their accounting when the judge fails", async () => {
+  stage("evals.jsonl", '{"id":"workflow","answer":"YES"}\n');
+  recordUsage(usage, model, "github-copilot");
+  fetch.mockResolvedValue({ ok: false, status: 500 });
+  await main();
+  expect(rows()).toEqual([{ id: "workflow", answer: "YES" }]);
+  expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
+  expect(cost()).toBeGreaterThan(0);
+});
+
+it("accounts for an unavailable credential without making a Decisions call", async () => {
+  vi.stubEnv("GH_AW_DECISIONS_API_KEY", "");
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
+  expect(read("evals_status.json").reason_code).toBe("judge_failed");
+  expect(cost()).toBe(0);
+});

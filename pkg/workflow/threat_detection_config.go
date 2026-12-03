@@ -8,6 +8,7 @@ import (
 
 // ThreatDetectionConfig holds configuration for threat detection in agent output
 type ThreatDetectionConfig struct {
+	NpmLockfilePackages []string      `yaml:"npm-lockfile-packages,omitempty"`
 	Prompt              string        `yaml:"prompt,omitempty"`            // Additional custom prompt instructions to append
 	Steps               []any         `yaml:"steps,omitempty"`             // Array of extra job steps to run before engine execution
 	PostSteps           []any         `yaml:"post-steps,omitempty"`        // Array of extra job steps to run after engine execution
@@ -139,6 +140,7 @@ func (c *Compiler) parseThreatDetectionObjectConfig(configMap map[string]any) *T
 // object configuration (prompt, model, steps, post-steps, budgets, runner, and reporting flags)
 // into threatConfig.
 func parseThreatDetectionScalarFields(configMap map[string]any, threatConfig *ThreatDetectionConfig) {
+	threatConfig.NpmLockfilePackages = extractStringSlice(configMap["npm-lockfile-packages"])
 	// Parse prompt field
 	if prompt, exists := configMap["prompt"]; exists {
 		if promptStr, ok := prompt.(string); ok {
