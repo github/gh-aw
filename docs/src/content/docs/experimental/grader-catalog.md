@@ -10,9 +10,9 @@ collector saw every operation. A child invocation in the same trace is in
 scope; fetching another run is not.
 
 The [registry inventory](/gh-aw/experimental/grader-registry-inventory/) lists all 35 prior
-built-ins (10 default and 25 opt-in), including their implementation, test
-locations, fallback behavior and optimization direction. Their IDs and
-computations are unchanged.
+built-ins (10 default and 25 opt-in). It traces them to their implementation
+PRs and distinguishes documented research origins from later formula matches
+and project-defined measures. Their IDs and computations are unchanged.
 
 ## Reading the catalog
 
