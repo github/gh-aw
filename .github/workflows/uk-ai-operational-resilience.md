@@ -68,7 +68,7 @@ pre-agent-steps:
 
       gh api --paginate "repos/${REPO}/commits?since=${SINCE}&per_page=100" | jq -s 'add // []' > /tmp/gh-aw/agent/recent-commits.json
       gh api --paginate "repos/${REPO}/issues?state=open&labels=security&per_page=100" | jq -s 'add // []' > /tmp/gh-aw/agent/open-security-issues.json
-      node .github/scripts/uk_ai_scan_evidence.cjs
+      SCAN_EVIDENCE_DIR="$(node .github/scripts/uk_ai_scan_evidence.cjs)"
 
       jq -r '
         [.[].commit.message]
@@ -88,8 +88,9 @@ pre-agent-steps:
         echo "- Commits in window: $(jq 'length' /tmp/gh-aw/agent/recent-commits.json)"
         echo "- Security-signal commits: $(jq 'length' /tmp/gh-aw/agent/security-signal-commits.json)"
         echo "- Open security issues: $(jq 'length' /tmp/gh-aw/agent/open-security-issues.json)"
-        jq -r '.sources[] | "- \(.source): status=\(.status), observed_at=\(.observed_at // "unknown"), checked_at=\(.checked_at // "unknown"), count=\(.count // "unknown")"' /tmp/gh-aw/agent/scan-evidence.json
-        echo "- Scan coverage: $(jq -r '.status' /tmp/gh-aw/agent/scan-evidence.json)"
+        printf -- '- Scan evidence directory: %s\n' "$SCAN_EVIDENCE_DIR"
+        jq -r '.sources[] | "- \(.source): status=\(.status), observed_at=\(.observed_at // "unknown"), checked_at=\(.checked_at // "unknown"), count=\(.count // "unknown")"' "$SCAN_EVIDENCE_DIR/scan-evidence.json"
+        echo "- Scan coverage: $(jq -r '.status' "$SCAN_EVIDENCE_DIR/scan-evidence.json")"
       } > /tmp/gh-aw/agent/uk-ai-governance-context.md
 imports:
   - shared/mcp-pagination.md
@@ -117,9 +118,10 @@ Read these files first:
 - `/tmp/gh-aw/agent/recent-commits.json`
 - `/tmp/gh-aw/agent/security-signal-commits.json`
 - `/tmp/gh-aw/agent/open-security-issues.json`
-- `/tmp/gh-aw/agent/open-code-scanning-alerts.json`
-- `/tmp/gh-aw/agent/open-secret-scanning-alerts.json`
-- `/tmp/gh-aw/agent/scan-evidence.json`
+
+In the `Scan evidence directory` recorded in the governance context, read
+`open-code-scanning-alerts.json`, `open-secret-scanning-alerts.json`, and
+`scan-evidence.json`. Use only that directory for this run's scan evidence.
 
 The scan files are evidence objects, not raw alert arrays. They contain per-source
 `status`, `checked_at`, and `observed_at`; `count` and `alert_numbers` exist only

@@ -3,9 +3,8 @@
 
 const fs = require("fs");
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH } = require("./evals_constants.cjs");
-const { main: redactWorkspaceSecrets, redactSecrets, redactBuiltInPatterns, extractMCPGatewayTokens, MCP_GATEWAY_CONFIG_PATHS } = require("./redact_secrets.cjs");
+const { main: redactWorkspaceSecrets, redactArtifactContent, extractMCPGatewayTokens, MCP_GATEWAY_CONFIG_PATHS } = require("./redact_secrets.cjs");
 const { getOTLPSecretValues } = require("./otlp_header_helpers.cjs");
-const { redactArtifactMaskedValues } = require("./add_mask_redaction.cjs");
 
 function getSecretValues() {
   const secretNames = (process.env.GH_AW_SECRET_NAMES || "")
@@ -48,7 +47,7 @@ function verifyRedaction() {
       secretValues.push(...getSecretValues());
       secretValuesLoaded = true;
     }
-    const hasLingeringSecrets = redactBuiltInPatterns(content).redactionCount > 0 || redactSecrets(content, secretValues).redactionCount > 0 || redactArtifactMaskedValues(content, getOTLPSecretValues()) !== content;
+    const hasLingeringSecrets = redactArtifactContent(content, secretValues, getOTLPSecretValues()).redactionCount > 0;
 
     if (hasLingeringSecrets) {
       core.setFailed(`Secret redaction verification failed for ${filePath}: unredacted values remain`);

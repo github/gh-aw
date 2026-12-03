@@ -32,6 +32,8 @@ activation. Validate and compile changed workflow sources before publishing.
 
 ### Decision Matrix
 
+By default, `pull_request` triggers block all forks and only allow PRs from the same repository. Use the `forks:` field to explicitly allow forks:
+
 | User intent | Trigger | Typical read tools | Typical safe output |
 |---|---|---|---|
 | Review PR changes, comment on quality, suggest fixes | `pull_request` with `types: [ready_for_review]` (see [pr-reviewer.md](pr-reviewer.md)) | `github` (`gh-proxy`), optional `playwright` for UI diffs | `add-comment` or PR review outputs |
@@ -186,7 +188,7 @@ on:
 
 #### Fork Security for Pull Requests
 
-By default, `pull_request` triggers **block all forks** and only allow PRs from the same repository. Use the `forks:` field to explicitly allow forks:
+Configure `forks:` to explicitly allow forks:
 
 ```yaml
 # Default: same-repo PRs only (forks blocked)

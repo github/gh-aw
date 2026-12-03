@@ -28,6 +28,12 @@ function fixture() {
   return { root, sessions, bundle, core: { info: vi.fn(), setOutput: vi.fn() } };
 }
 
+function isolateEnvironmentSecrets() {
+  for (const name of Object.keys(process.env)) {
+    if (name !== "PWD" && name !== "GH_AW_SECRET_NAMES" && /(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|PWD)/i.test(name)) vi.stubEnv(name, "");
+  }
+}
+
 describe("Copilot durable checkpoint redaction", () => {
   const id = "6f9f1648-1234-4000-8000-000000000001";
   const secret = "fixture-value-only-known-to-host-redaction";
@@ -141,6 +147,23 @@ describe("engine-declared durable files", () => {
     expect(fs.readFileSync(path.join(options.sessions, "session.db"))).toEqual(binary);
     expect(fs.readFileSync(path.join(options.sessions, "session.jsonl"), "utf8")).toContain("Continue this task");
     expect(options.core.setOutput).toHaveBeenCalledWith("restored", "true");
+  });
+
+  it("allows the current working directory in durable session metadata", () => {
+    const options = fixture();
+    isolateEnvironmentSecrets();
+    vi.stubEnv("PWD", process.cwd());
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ cwd: process.cwd() }) + "\n");
+    expect(() => stageFiles(options)).not.toThrow();
+  });
+
+  it("refuses a PWD value that is not the current working directory", () => {
+    const options = fixture();
+    isolateEnvironmentSecrets();
+    const privatePath = "/workspace/private-project";
+    vi.stubEnv("PWD", privatePath);
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ path: privatePath }) + "\n");
+    expect(() => stageFiles(options)).toThrow("credential");
   });
 
   it("supports a single native checkpoint file through the same artifact contract", () => {
@@ -270,6 +293,35 @@ describe("engine-declared durable files", () => {
     const options = fixture();
     vi.stubEnv("EXAMPLE_API_KEY", "never-persist-this-credential");
     fs.writeFileSync(path.join(options.sessions, "session.jsonl"), '{"key":"never-persist-this-credential"}');
+    expect(() => stageFiles(options)).toThrow("credential");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it.each([["Use a ", "Bearer", " token to authenticate"].join(""), "ghp_xxx", "https://git@github.com/o/r", "Use ::add-mask:: to hide a value"])("allows harmless diagnostic text in durable state: %s", text => {
+    const options = fixture();
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ message: text }));
+    expect(() => stageFiles(options)).not.toThrow();
+  });
+
+  it("refuses a credential inside an add-mask command", () => {
+    const options = fixture();
+    const token = `ghs_${"a".repeat(40)}`;
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ message: `::add-mask::${token}` }));
+    expect(() => stageFiles(options)).toThrow("credential");
+  });
+
+  it.each(["", "prefix"])("refuses stateless installation tokens after %j", prefix => {
+    const options = fixture();
+    const token = "ghs_123456_header.payload_" + "x".repeat(500);
+    fs.writeFileSync(path.join(options.sessions, "session.jsonl"), JSON.stringify({ text: `${prefix}${token}` }));
+    expect(() => stageFiles(options)).toThrow("credential");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stateless installation token adjacent to binary data", () => {
+    const options = fixture();
+    const token = "ghs_123456_header.payload_" + "x".repeat(500);
+    fs.writeFileSync(path.join(options.sessions, "session.db"), Buffer.concat([Buffer.from([0xff, 0]), Buffer.from(`prefix${token}`), Buffer.from([0xfe])]));
     expect(() => stageFiles(options)).toThrow("credential");
     expect(options.core.setOutput).not.toHaveBeenCalled();
   });

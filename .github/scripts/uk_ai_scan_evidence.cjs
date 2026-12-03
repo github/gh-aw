@@ -58,17 +58,25 @@ function assessScans(evidence, now = new Date()) {
   };
 }
 
+function writeScanEvidence(evidence, runnerTemp) {
+  if (!runnerTemp || !path.isAbsolute(runnerTemp)) throw new Error("RUNNER_TEMP must be an absolute path");
+  const root = path.join(runnerTemp, "gh-aw");
+  fs.mkdirSync(root, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, "uk-ai-scan-evidence-"));
+  const options = { flag: "wx", mode: 0o600 };
+  for (const source of evidence.sources) {
+    fs.writeFileSync(path.join(dir, `open-${source.source}-alerts.json`), `${JSON.stringify(source, null, 2)}\n`, options);
+  }
+  fs.writeFileSync(path.join(dir, "scan-evidence.json"), `${JSON.stringify(evidence, null, 2)}\n`, options);
+  return dir;
+}
+
 function main() {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo || "")) throw new Error("GITHUB_REPOSITORY must be owner/repo");
-  const dir = "/tmp/gh-aw/agent";
-  fs.mkdirSync(dir, { recursive: true });
   const evidence = assessScans(SOURCES.map(source => collectScan(source, repo)));
-  for (const source of evidence.sources) {
-    fs.writeFileSync(path.join(dir, `open-${source.source}-alerts.json`), `${JSON.stringify(source, null, 2)}\n`);
-  }
-  fs.writeFileSync(path.join(dir, "scan-evidence.json"), `${JSON.stringify(evidence, null, 2)}\n`);
+  process.stdout.write(`${writeScanEvidence(evidence, process.env.RUNNER_TEMP)}\n`);
 }
 
-module.exports = { collectScan, assessScans };
+module.exports = { collectScan, assessScans, writeScanEvidence };
 if (require.main === module) main();

@@ -1798,7 +1798,13 @@
           const value = decodeURIComponent(p.slice(k + 1));
           if (key === "tour") q.tour = value;
           else if (key === "view") q.view = value;
-          else (q.launch ||= {})[key] = !/^(0|off|false|no)$/i.test(value);
+          else {
+            const enabled = !/^(0|off|false|no)$/i.test(value);
+            if (key === "kiosk") (q.launch ||= {}).kiosk = enabled;
+            else if (key === "sound") (q.launch ||= {}).sound = enabled;
+            else if (key === "cc") (q.launch ||= {}).cc = enabled;
+            else if (key === "voice") (q.launch ||= {}).voice = enabled;
+          }
         } catch {}
       }
       let id = head.includes("=") ? "" : head;

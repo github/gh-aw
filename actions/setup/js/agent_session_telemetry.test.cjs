@@ -211,7 +211,7 @@ describe("Unified session bootstrap telemetry conformance", () => {
       expect(output).not.toContain(token.slice(0, 40));
       expect(output).not.toContain(masked.slice(0, 40));
       expect(output).not.toContain("PRIVATE_PROMPT");
-      expect(output).toContain("***REDACTED***");
+      expect(output).toContain("[REDACTED]");
     }
     expect(events).toEqual(original);
   });
