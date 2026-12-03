@@ -275,7 +275,7 @@ func buildMaintenanceWorkQueueDispatchScheduleYAML(dispatchers []workQueueDispat
 }
 
 // buildMaintenanceWorkQueueDispatchJobs emits one job per dispatcher. Each runs only
-// on its own cron and launches workers without creating Issues.
+// on its own cron, launches workers and, with Issue mirroring, refreshes the task cards and boards.
 func buildMaintenanceWorkQueueDispatchJobs(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
 	var b strings.Builder
 	previousByCron := make(map[string]string)
@@ -306,11 +306,16 @@ func buildMaintenanceWorkQueueDispatchJobs(opts buildMaintenanceWorkflowYAMLOpti
 			b.WriteString("    if: ${{ " + RenderCondition(condition) + " }}\n")
 		}
 		b.WriteString("    runs-on: " + opts.runsOnValue + "\n")
-		b.WriteString(`    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
+		issuesPermission := "read"
+		if opts.workQueueIssues {
+			issuesPermission = "write"
+		}
+		b.WriteString(`    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
+    # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
     permissions:
       actions: write
       contents: write
-      issues: read
+      issues: ` + issuesPermission + `
       pull-requests: read
     steps:
 `)

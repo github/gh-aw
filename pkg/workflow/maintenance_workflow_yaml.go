@@ -37,6 +37,8 @@ type buildMaintenanceWorkflowYAMLOptions struct {
 	issueLabel          string
 	// workQueueDispatchers are the generated per-pool dispatcher jobs, each on its own cron.
 	workQueueDispatchers []workQueueDispatcher
+	// workQueueIssues grants dispatcher jobs issues: write to refresh mirrored task cards and boards.
+	workQueueIssues bool
 }
 
 // buildMaintenanceWorkflowYAML generates the complete YAML content for the
