@@ -1,7 +1,7 @@
 # Security Architecture Specification Validation
 
 **Document**: Validation of `security-architecture-spec.md` against compiled `.lock.yml` files  
-**Date**: November 29, 2026<br>
+**Date**: December 3, 2026 (status update only)<br>
 **Last completed full revalidation**: 2026-11-08
 **Last completed targeted formal revalidation**: RS-05a authorization model / 2026-11-09
 **Current compiled-lock structure check**: 2026-11-29
@@ -38,7 +38,7 @@ The revalidation refreshed the following evidence. A verified row does not imply
 
 ### Versioned RS-05a and Transport-Trust Validation Status
 
-The statuses below distinguish implementation/runtime evidence from a targeted formal proof. A passing runtime test does not establish a formal proof or live-host behavior. The current bounded authorization model is checked as one property set; version-specific rows remain unverified where a change is outside that abstraction. The outstanding v1.1.4, v1.1.9, and v1.1.10 evidence reviews are assigned to Security Architecture maintainers by 2026-11-30. The representative lock topology was separately rechecked on 2026-11-29; that check does not change these version-specific evidence statuses.
+The statuses below distinguish implementation/runtime evidence from a targeted formal proof. A passing runtime test does not establish a formal proof or live-host behavior. The current bounded authorization model is checked as one property set; version-specific rows remain unverified where a change is outside that abstraction. The 2026-11-30 deadlines below have passed; see the proposed follow-up under Targeted §9/§11 Revalidation. The representative lock topology was separately rechecked on 2026-11-29; that check does not change these version-specific evidence statuses.
 
 | Version | Change | Revalidation status | Evidence |
 |---|---|---|---|
@@ -51,6 +51,8 @@ The statuses below distinguish implementation/runtime evidence from a targeted f
 | v1.1.8 | Explicit floating-head checkout | Compiler and runtime tests verified; targeted formal proof unverified. | [`pr_floating_head_test.go`](../pkg/workflow/pr_floating_head_test.go), [`pr_checkout_test.go`](../pkg/workflow/pr_checkout_test.go), and [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs). |
 | v1.1.9 | Appendix G test mapping | **UNVERIFIED** as a version-specific update; the 2026-11-08 pass mapped through v1.1.8. **Owner:** Security Architecture maintainers; **due:** 2026-11-30. | [`security-architecture-spec.md` §Appendix G.10](security-architecture-spec.md#appendix-g-lock-file-validation-checklist) maps the checklist to [`security_architecture_sg_formal_test.go`](../pkg/workflow/security_architecture_sg_formal_test.go); review the v1.1.9 changes against these paths and record a separate result. |
 | v1.1.10 | Go toolchain security baseline | **UNVERIFIED** pending release-build evidence. **Owner:** Security Architecture maintainers; **due:** 2026-11-30. | [`check-go-toolchain_test.sh`](../scripts/check-go-toolchain_test.sh) covers the version gate; [`build-release.sh`](../scripts/build-release.sh) produces `dist/build-toolchain.txt`. Inspect the release artifact and embedded toolchains before recording a result. |
+| v1.1.11 | Warn-mode threat enforcement clarification | **UNVERIFIED** at version level; review the TD-09 and §11.9 mappings. | [`security-architecture-spec.md` §11.9](security-architecture-spec.md#119-runtime-enforcement-operations-sequence); [`threat_detection_config.go`](../pkg/workflow/threat_detection_config.go). |
+| v1.1.12 | Centralized router bot comment/review checkout | **UNVERIFIED** at version level; review router identity and authorization evidence. | [`security-architecture-spec.md` change log](security-architecture-spec.md#version-1112-rs-05a-centralized-router-bot-commentreview-checkout); [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs). |
 | TT-01 (v1.1.4) | HTTPS-only bootstrap and TLS certificate validation | **UNVERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`install_awf_binary_test.sh`](../actions/setup/sh/install_awf_binary_test.sh), [`install_gh_cli_test.sh`](../actions/setup/sh/install_gh_cli_test.sh), [`release_integrity_test.sh`](../actions/setup/sh/release_integrity_test.sh), [`docker_compose_installation_test.go`](../pkg/workflow/docker_compose_installation_test.go), and [`enclave_cloud_hypervisor_test.go`](../pkg/workflow/enclave_cloud_hypervisor_test.go) cover HTTPS-only download/redirect options; certificate-validation behavior and all installer paths remain to be mapped before claiming complete coverage. |
 | TT-02 (v1.1.4) | Independent release-integrity verification | **PARTIALLY VERIFIED**; requirement-level evidence review is assigned to Security Architecture maintainers by **2026-11-30**. | [`release_integrity_test.sh`](../actions/setup/sh/release_integrity_test.sh), [`release_integrity_validation_test.go`](../pkg/workflow/release_integrity_validation_test.go), [`copilot_installer_test.go`](../pkg/workflow/copilot_installer_test.go), [`docker_compose_installation_test.go`](../pkg/workflow/docker_compose_installation_test.go), and [`install_gh_cli_test.sh`](../actions/setup/sh/install_gh_cli_test.sh) cover selected archive, checksum, Compose, and apt-key flows; remaining overrides and installer-specific clauses still need review. |
 | TT-03 (v1.1.4, v1.1.10) | Go 1.27.4 minimum, embedded release-toolchain evidence, and `GOROOT` isolation | **PARTIALLY VERIFIED**; release-artifact inspection is assigned to Security Architecture maintainers by **2026-11-30**. | [`check-go-toolchain_test.sh`](../scripts/check-go-toolchain_test.sh) and [`runtime_go_root_test.go`](../pkg/workflow/runtime_go_root_test.go) cover the version gate and runtime `GOROOT` isolation. [`build-release.sh`](../scripts/build-release.sh) was not run, so `dist/build-toolchain.txt` and embedded toolchains remain unverified. |
@@ -60,7 +62,7 @@ The statuses below distinguish implementation/runtime evidence from a targeted f
 
 ### Targeted §9/§11 Revalidation
 
-**Status (2026-11-15): RESCHEDULED, NOT COMPLETED.** The 2026-09-01 deadline was missed. Security Architecture maintainers have formally rescheduled the targeted §9/§11 revalidation to **2026-11-30**. No revalidation result is claimed; its outcome must be recorded here.
+**Status (2026-12-03): OVERDUE, NOT COMPLETED.** The 2026-09-01 deadline and the 2026-11-30 reschedule were missed. The proposed owner is Security Architecture maintainers and the proposed new target is **2026-12-17**, pending their confirmation. Record the §9/§11 outcome here; the TT-01–04, v1.1.9, and v1.1.10 evidence reviews also remain overdue, with the same proposed owner and target. No revalidation result is claimed.
 
 ---
 

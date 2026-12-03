@@ -581,6 +581,11 @@ export interface SafeOutputData {
   execution_trace?: string;
 }
 
+export interface SafeOutputResultData extends SafeOutputData {
+  /** Explicit create-pull-request fallback evidence; arbitrary metadata is omitted. */
+  metadata?: { fallback_used: true };
+}
+
 export interface SafeOutputErrorData extends SafeOutputData {
   errors?: SafeOutputData[];
 }
@@ -1187,7 +1192,7 @@ export interface UnifiedSessionEventDataMap {
   "firewall.steering": FirewallSteeringData;
   "firewall.event": RuntimeObservationData;
   "safe_output.request": SafeOutputData;
-  "safe_output.result": SafeOutputData;
+  "safe_output.result": SafeOutputResultData;
   "safe_output.execution": SafeOutputData;
   "safe_output.error": SafeOutputErrorData;
   "lifecycle.adoption": LifecycleAdoptionData;

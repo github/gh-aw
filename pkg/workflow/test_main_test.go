@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -12,6 +14,10 @@ import (
 
 // TestMain enforces goroutine-leak detection for all unit tests in the workflow package.
 func TestMain(m *testing.M) {
+	// Reachability tests inject per-resolver responses; all other tests stay offline.
+	commitReachabilityAPI = func(context.Context, string, string) (string, error) {
+		return "", errors.New("commit reachability network disabled in unit tests")
+	}
 	// Unrelated compiler tests must not depend on live release metadata or the
 	// current age of default engine versions. Cooldown tests inject HTTP responses.
 	engineReleaseTimeLookup = func(c *Compiler, endpoint, packageName, version string) (time.Time, error) {

@@ -38,7 +38,7 @@ Baseline rule implementation and test-file locations are maintained in [spec §7
 | CTR-029 | T-CTR-044 |
 | CTR-030 | T-CTR-045 |
 | CTR-031 | T-CTR-046 |
-| CTR-032 | T-CTR-047 |
+| CTR-032 | T-CTR-047; partial persisted-body coverage in [`execution_provenance.test.cjs`](../../actions/setup/js/execution_provenance.test.cjs); review-comment/reply coverage remains open. |
 | CTR-033 | T-CTR-048 |
 | CTR-034 | T-CTR-049 |
 | CTR-035 | T-CTR-050 |

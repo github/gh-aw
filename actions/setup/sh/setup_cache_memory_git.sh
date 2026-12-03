@@ -22,6 +22,10 @@ set +o histexpand
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=actions/setup/sh/sanitize_cache_memory_git_config.sh
+source "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh"
+
 TMP_DIR="$(mktemp -d /tmp/gh-aw-cache-memory.XXXXXX)"
 trap 'rm -rf -- "$TMP_DIR"' EXIT
 
@@ -72,42 +76,30 @@ initialize_cache_memory_git_repo() {
   # IMPORTANT: Legacy flat files (written at unknown/none integrity in a previous
   # version of gh-aw) are committed to the 'none' branch only to prevent trust
   # escalation — do NOT commit them to 'merged' or any higher-trust branch.
-  git init -b merged -q
-  git config user.email "gh-aw@github.com"
-  git config user.name "gh-aw"
+  cache_memory_git "$CACHE_REPO_ROOT" init -b merged -q
+  cache_memory_git "$CACHE_REPO_ROOT" config user.email "gh-aw@github.com"
+  cache_memory_git "$CACHE_REPO_ROOT" config user.name "gh-aw"
   # Disable hooks immediately after init so that no cached hook file can fire
   # during checkout or merge operations later in this script.
-  git config core.hooksPath /dev/null
+  cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null
   # Create an empty initial commit as the trusted baseline for all branches
-  git commit --allow-empty -m "initial" -q
+  cache_memory_git "$CACHE_REPO_ROOT" commit --allow-empty -m "initial" -q
 
   # Create all integrity branches from the empty baseline
   for level in "${LEVELS[@]}"; do
     if [ "$level" != "merged" ]; then
-      git branch "$level" 2>/dev/null || true
+      cache_memory_git "$CACHE_REPO_ROOT" branch "$level" 2>/dev/null || true
     fi
   done
 
   # Migrate any pre-existing flat files to the 'none' branch only (lowest trust).
   # Switching to 'none' before staging ensures legacy data cannot be read by
   # higher-integrity runs via the merge-down step.
-  git checkout -q none
-  git add -A
-  git commit --allow-empty -m "migrate-legacy-files" -q
+  cache_memory_git "$CACHE_REPO_ROOT" checkout -q none
+  cache_memory_git "$CACHE_REPO_ROOT" add -A
+  cache_memory_git "$CACHE_REPO_ROOT" commit --allow-empty -m "migrate-legacy-files" -q
 
   echo "Cache memory git repository initialized with branches: ${LEVELS[*]}"
-}
-
-scrub_git_config_entries() {
-  local key_prefix="$1"
-  while IFS= read -r key_name; do
-    [ -n "$key_name" ] || continue
-    git config --unset-all "$key_name" >/dev/null 2>&1 || true
-  done < <(
-    git config --local --name-only --list 2>/dev/null \
-      | grep -E -i "^${key_prefix}\\." \
-      | sort -u
-  )
 }
 
 has_symlinked_git_metadata() {
@@ -121,8 +113,18 @@ has_symlinked_git_metadata() {
   return 1
 }
 
+# --- Security: a symlinked cache root or parent would redirect every write ---
+if path_has_symlink_component "$CACHE_DIR"; then
+  echo "ERROR: Refusing to set up cache-memory through a symlinked path: $CACHE_DIR" >&2
+  exit 1
+fi
+
 mkdir -p "$CACHE_DIR"
 cd "$CACHE_DIR"
+CACHE_REPO_ROOT="$PWD"
+
+# --- Security: a .git file would redirect every git command ---
+remove_gitfile_metadata "$CACHE_REPO_ROOT"
 
 # --- Flatten legacy nested artifact layout before git setup ---
 # Older cache-memory artifact uploads could restore into a nested directory whose
@@ -146,6 +148,9 @@ if [ -d "$LEGACY_NESTED_DIR" ] && [ ! -d .git ]; then
   fi
 fi
 
+# --- Security: flattening can move a nested .git file to the cache root ---
+remove_gitfile_metadata "$CACHE_REPO_ROOT"
+
 # --- Detect cache hit before any git operations ---
 # A pre-existing .git directory indicates the cache was restored from a previous run.
 IS_CACHE_HIT=false
@@ -157,7 +162,7 @@ else
 fi
 
 # --- Security: reject symlinked git metadata before any .git operations ---
-if [ -d .git ] && has_symlinked_git_metadata "$CACHE_DIR"; then
+if { [ -L .git ] || [ -d .git ]; } && has_symlinked_git_metadata "$CACHE_DIR"; then
   echo "WARNING: Detected symlinked cache-memory git metadata; reinitializing git metadata"
   rm -rf .git
   IS_CACHE_HIT=false
@@ -183,6 +188,12 @@ if [ -d .git/hooks ]; then
   find .git/hooks -type f ! -name '*.sample' -delete
 fi
 
+# --- Security: rebuild restored git config before any git operations ---
+# Restored local git configuration is untrusted; keep only inert settings.
+if [ -d .git ]; then
+  sanitize_cache_memory_git_config .
+fi
+
 # --- Format detection & migration ---
 if [ ! -d .git ]; then
   initialize_cache_memory_git_repo
@@ -190,7 +201,7 @@ else
   # If restored git metadata is corrupt (for example missing tree objects from a
   # raced or force-pushed cache branch), reset to a clean repo while preserving
   # restored files in the working tree.
-  if ! git fsck --connectivity-only --no-progress >"${TMP_DIR}/git-fsck-out" 2>"${TMP_DIR}/git-fsck-err"; then
+  if ! cache_memory_git "$CACHE_REPO_ROOT" fsck --connectivity-only --no-progress >"${TMP_DIR}/git-fsck-out" 2>"${TMP_DIR}/git-fsck-err"; then
     echo "WARNING: Detected corrupted cache-memory git repository; reinitializing git metadata"
     cat "${TMP_DIR}/git-fsck-err" 2>/dev/null || true
     rm -rf .git
@@ -203,7 +214,7 @@ else
   # If git metadata is malformed enough that config cannot be written (for example
   # missing HEAD), recover by reinitializing while preserving working-tree files.
   _hooks_config_err="$(mktemp)"
-  if ! git config core.hooksPath /dev/null 2>"$_hooks_config_err"; then
+  if ! cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null 2>"$_hooks_config_err"; then
     echo "WARNING: Detected corrupted cache-memory git repository (cannot configure hooks); reinitializing git metadata"
     cat "$_hooks_config_err" 2>/dev/null || true
     rm -rf .git
@@ -215,32 +226,23 @@ fi
 
 # --- Security: scrub git config/info state and enforce hardened defaults ---
 # Cache restores can carry forward untrusted git configuration and info files
-# from prior runs. Remove untrusted info overrides and dangerous config keys
-# while preserving repository metadata (remotes/branch sections).
+# from prior runs. Remove untrusted info overrides and rebuild the local config
+# from an allowlist of inert settings.
 if [ -d .git ]; then
   mkdir -p .git/info
   rm -f .git/info/exclude .git/info/attributes .git/info/grafts .git/info/sparse-checkout
 
-  git config --unset-all core.attributesFile >/dev/null 2>&1 || true
-  git config --unset-all core.fsmonitor >/dev/null 2>&1 || true
-  git config --unset-all core.sshCommand >/dev/null 2>&1 || true
-  git config --unset-all core.hooksPath >/dev/null 2>&1 || true
-  scrub_git_config_entries include
-  scrub_git_config_entries includeif
-  scrub_git_config_entries credential
-  scrub_git_config_entries alias
-  scrub_git_config_entries filter
-  scrub_git_config_entries merge
+  sanitize_cache_memory_git_config .
 
-  git config user.email "gh-aw@github.com"
-  git config user.name "gh-aw"
-  git config core.hooksPath /dev/null
-  git config core.fsmonitor false
+  cache_memory_git "$CACHE_REPO_ROOT" config user.email "gh-aw@github.com"
+  cache_memory_git "$CACHE_REPO_ROOT" config user.name "gh-aw"
+  cache_memory_git "$CACHE_REPO_ROOT" config core.hooksPath /dev/null
+  cache_memory_git "$CACHE_REPO_ROOT" config core.fsmonitor false
 fi
 
 # --- Checkout current integrity branch ---
 # Use -q to suppress "Switched to branch" noise
-if ! git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
+if ! cache_memory_git "$CACHE_REPO_ROOT" checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
   checkout_exit=$?
   if grep -qiE "unable to read tree|could not parse HEAD|bad object|missing tree" "${TMP_DIR}/checkout-err" 2>/dev/null; then
     echo "WARNING: checkout failed due to cache-memory git corruption; reinitializing git metadata"
@@ -248,7 +250,7 @@ if ! git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
     rm -rf .git
     IS_CACHE_HIT=false
     initialize_cache_memory_git_repo
-    git checkout -q "$INTEGRITY"
+    cache_memory_git "$CACHE_REPO_ROOT" checkout -q "$INTEGRITY"
   else
     echo "ERROR: failed to checkout integrity branch '$INTEGRITY' (exit $checkout_exit):" >&2
     cat "${TMP_DIR}/checkout-err" >&2
@@ -265,13 +267,13 @@ for level in "${LEVELS[@]}"; do
     break
   fi
   # Merge higher-integrity branch into the current branch
-  if git merge "$level" -X theirs --no-edit -m "merge-from-$level" -q 2>"${TMP_DIR}/merge-err"; then
+  if cache_memory_git "$CACHE_REPO_ROOT" merge "$level" -X theirs --no-edit -m "merge-from-$level" -q 2>"${TMP_DIR}/merge-err"; then
     echo "Merged integrity branch '$level' into '$INTEGRITY'"
   else
     merge_exit=$?
     # Abort the merge to restore a clean working tree, then hard-reset to the
     # pre-merge state so the agent always starts from a consistent, usable tree.
-    git merge --abort 2>/dev/null || git reset --hard HEAD 2>/dev/null || true
+    cache_memory_git "$CACHE_REPO_ROOT" merge --abort 2>/dev/null || cache_memory_git "$CACHE_REPO_ROOT" reset --hard HEAD 2>/dev/null || true
     # Ignore "already up-to-date" and "nothing to merge" — fail fast on real errors
     if grep -qiE "already up.to.date|nothing to merge|nothing to commit" "${TMP_DIR}/merge-err" 2>/dev/null; then
       echo "Nothing to merge from '$level' into '$INTEGRITY' (already up-to-date)"

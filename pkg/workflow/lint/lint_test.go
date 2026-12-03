@@ -31,11 +31,12 @@ func TestRuleRegistrationAndSelection(t *testing.T) {
 		"gateway-dispatch-literals",
 		"artipacked", "cache-poisoning", "excessive-permissions", "obfuscation",
 		"bash-case-pattern", "unquoted-command-assignment", "unsound-contains",
-		"privileged-checkout", "artifact-execution", "unpinned-images", "environment-file-injection",
+		"privileged-checkout", "artifact-execution", "unpinned-images", "hardcoded-container-credentials", "environment-file-injection",
 		"bot-conditions",
 		"insecure-commands",
 		"dangerous-triggers",
 		"remote-script-execution",
+		"impostor-commit",
 		"unpinned-package-exec",
 	}, ruleIDs)
 	selected, err := runner.Select("secret-leak", "secret-leak")

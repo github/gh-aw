@@ -459,6 +459,10 @@ function extractCreatedItemFromResult(type, result) {
     ...(type === "dispatch_workflow" && result.run_id != null ? { run_id: result.run_id } : {}),
     ...(type === "assign_milestone" && result.milestone_number != null ? { milestone_number: result.milestone_number } : {}),
   };
+  if (type === "create_pull_request") {
+    delete metadata.fallback_used;
+    if (result.fallback_used === true) metadata.fallback_used = true;
+  }
   if (result.commit_sha_unconfirmed === true) delete metadata.commit_sha;
   else if (type === "push_to_pull_request_branch" && result.commit_sha) metadata.commit_sha = result.commit_sha;
 
