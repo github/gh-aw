@@ -29,7 +29,7 @@ imports:
     with:
       title-prefix: "[architecture-guardian] "
       expires: "2d"
-      labels: [architecture, automated-analysis, cookie]
+      labels: [architecture, automated-analysis, scooby-snack]
       assignees: [copilot]
   - shared/otlp.md
   - shared/graders.md
