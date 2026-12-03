@@ -629,26 +629,33 @@
   .awp { position: absolute; left: 110px; right: 110px; top: 30px; font: 500 17px/1.3 var(--mono); color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .awp button { all: unset; cursor: pointer; color: #a371f7; font-weight: 600; margin-right: .6em; border-bottom: 1px dashed #a371f780; }
   .awp button:hover, .awp button:focus-visible { color: #d2a8ff; border-bottom-color: #d2a8ff; }
-  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #010409b3; backdrop-filter: blur(14px); opacity: 0; transition: opacity .25s; }
-  .awd.on { opacity: 1; }
-  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(92vh, 900px); aspect-ratio: 9 / 19.5; background: #0d1117; border: 12px solid #1c1c1e; border-radius: 58px; box-shadow: 0 0 0 2px #3d444d, 0 40px 120px #000c; overflow: hidden; font: 400 15px/1.45 var(--sans); color: #f0f6fc; transform: translateY(40px) scale(.96); transition: transform .35s cubic-bezier(.2,.9,.2,1); }
-  .awd.on .awd-ph { transform: none; }
-  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px 6px; font-weight: 600; font-size: 14px; }
-  .awd-di { width: 110px; height: 30px; border-radius: 20px; background: #000; }
-  .awd-sig { font-size: 11px; letter-spacing: .1em; }
-  .awd-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 8px 16px 12px; border-bottom: 1px solid #262c36; }
-  .awd-bk { color: #4493f8; font-size: 15px; }
-  .awd-tt { text-align: center; display: grid; } .awd-tt b { font-size: 15px; } .awd-tt small { color: #9198a1; font-size: 11px; }
-  .awd-x { all: unset; justify-self: end; color: #4493f8; font-weight: 600; cursor: pointer; }
+  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: #010409eb; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+  .awd.on { opacity: 1; pointer-events: auto; }
+  /* backdrop: a Copilot-blue glow behind the phone over a dot grid fading to the edges; both swell in as the dialog opens */
+  .awd::before, .awd::after { content: ""; position: absolute; inset: 0; transition: transform 1s cubic-bezier(.16,1,.3,1), opacity .8s ease; }
+  .awd::before { background: radial-gradient(ellipse 60% 75% at 50% 45%, #1f6feb66, #8957e526 50%, transparent 80%); transform: scale(.6); opacity: 0; }
+  .awd::after { background: radial-gradient(#4493f859 1.3px, transparent 2px) 50% 50% / 28px 28px; mask: radial-gradient(ellipse 85% 85% at 50% 50%, #000 25%, transparent 85%); transform: scale(1.15); opacity: 0; }
+  .awd.on::before, .awd.on::after { transform: none; opacity: 1; }
+  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 0 90px 10px #1f6feb40, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; z-index: 1; transform: translateY(calc(-50vh - 60%)); transition: transform .4s cubic-bezier(.55,0,.75,.2); }
+  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
+  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
+  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
+  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
+  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
+  .awd-sig { font-size: .8em; letter-spacing: .1em; }
+  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
+  .awd.on .awd-ph { transform: none; transition: transform .75s cubic-bezier(.22,1.25,.36,1) .05s; }
+  @media (prefers-reduced-motion: reduce) { .awd::before, .awd::after, .awd-ph, .awd.on .awd-ph { transform: none; transition: opacity .2s; } }
+  .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
+  .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
+  .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
+  .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
   .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
-  .awd-chat { flex: 1; overflow-y: auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin; }
-  .awd-me { align-self: flex-end; max-width: 90%; background: #1f6feb; color: #fff; padding: 12px 14px; border-radius: 20px 20px 6px 20px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
-  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 12px var(--mono); }
-  .awd-bot { display: flex; gap: 10px; align-items: flex-start; color: #9198a1; font-size: 13px; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
-  .awd-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
-  .awd-in { display: flex; justify-content: space-between; align-items: center; margin: 8px 14px 30px; padding: 10px 10px 10px 16px; border: 1px solid #3d444d; border-radius: 22px; color: #6e7681; }
-  .awd-in i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #262c36; color: #9198a1; font-style: normal; }
-  .awd-home { position: absolute; left: 50%; bottom: 8px; width: 130px; height: 5px; margin-left: -65px; border-radius: 3px; background: #f0f6fc; }
+  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+  .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
+  .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
+  .awd-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
   .active .awp { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.2s; }
   .gf-svg { left: 150px; top: 282px; width: 1620px; height: 540px; }
   .gf-svg .fm-wire.g { stroke: #3fb950; stroke-dasharray: 10 8; } .gf-svg .mra-l.g { fill: #3fb950; }
@@ -26680,7 +26687,8 @@
   // Full-screen phone (GitHub app) dialog showing the full prompt; isolates deck keys, clicks and swipes while open.
   const phone = h("div", { class: "awd", role: "dialog", "aria-modal": "true", "aria-label": "Original prompt" });
   let phoneBack = null,
-    phoneInert = [];
+    phoneInert = [],
+    phoneT = 0;
   function openPrompt(wf, _, full) {
     phoneBack = document.activeElement;
     const close = h("button", { type: "button", class: "awd-x", "aria-label": "Close", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: closePrompt }, "Done");
@@ -26688,27 +26696,30 @@
       h(
         "div",
         { class: "awd-ph" },
-        h("div", { class: "awd-st" }, h("span", {}, "9:41"), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
-        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk" }, "‹ Agents"), h("div", { class: "awd-tt" }, h("b", {}, wf), h("small", {}, "gh-aw · Copilot session")), close),
+        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, "9:41"), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
+        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, wf), h("small", {}, " · Copilot session")), close),
         h(
           "div",
           { class: "awd-chat", tabindex: "0", role: "region", "aria-label": "Prompt" },
           h("div", { class: "awd-me" }, h("span", { class: "awd-chip" }, "/agentic-workflows"), full),
           h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, "✦"), h("div", {}, h("b", {}, "Copilot"), h("p", {}, `Started work on ${wf}…`)))
         ),
-        h("div", { class: "awd-in" }, h("span", {}, "Ask Copilot"), h("i", {}, "↑")),
         h("i", { class: "awd-home" })
       )
     );
-    phoneInert = [...document.body.children].filter(el => !el.inert);
+    clearTimeout(phoneT);
+    phoneInert = [...document.body.children].filter(el => el !== phone && !el.inert);
     for (const el of phoneInert) el.inert = true;
     document.body.append(phone);
-    requestAnimationFrame(() => phone.classList.add("on"));
-    close.focus();
+    phone.offsetWidth; // commit the off-screen state so the phone slides down
+    phone.classList.add("on");
+    close.focus({ preventScroll: true });
   }
+  // Slides the phone back up and fades the backdrop, then detaches it; the deck is usable again at once.
   function closePrompt() {
+    if (!phone.classList.contains("on")) return;
     phone.classList.remove("on");
-    phone.remove();
+    phoneT = setTimeout(() => phone.remove(), 500);
     for (const el of phoneInert) el.inert = false;
     phoneInert = [];
     phoneBack?.focus?.();
@@ -26718,7 +26729,7 @@
   addEventListener(
     "keydown",
     e => {
-      if (!phone.isConnected) return;
+      if (!phone.classList.contains("on")) return;
       e.stopImmediatePropagation();
       if (e.key === "Escape") (e.preventDefault(), closePrompt());
       else if (e.key === "Tab") {
