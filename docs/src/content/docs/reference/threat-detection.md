@@ -208,7 +208,7 @@ By default, threat detection uses the same AI engine as your main workflow to an
 on: push
 safe-outputs:
   create-pull-request:
-  threat-detection: true  # Uses Claude for analysis
+  threat-detection: true  # Uses the workflow's engine for analysis
 ---
 
 # Code Review Agent
@@ -408,8 +408,9 @@ safe-outputs:
             ]);
 
             const result = JSON.parse(response.stdout);
-            const isSafe = result.message?.content.toLowerCase().includes('safe');
-            if (!isSafe) core.setFailed('LlamaGuard detected threat');
+            const verdict = (result.message?.content ?? '').trim().toLowerCase();
+            const isSafe = verdict === 'safe';
+            if (!isSafe) core.setFailed('LlamaGuard did not return a safe verdict');
 
 timeout-minutes: 20
 ---
