@@ -6,6 +6,8 @@ const mockGetWorkflow = vi.fn();
 const mockApproveWorkflowRun = vi.fn();
 const mockListFiles = vi.fn();
 const mockGetPullRequest = vi.fn();
+const mockGetCommit = vi.fn();
+const mockGetTree = vi.fn();
 const mockCreateComment = vi.fn();
 
 global.core = {
@@ -30,6 +32,12 @@ global.github = {
       get: mockGetPullRequest,
       listFiles: mockListFiles,
     },
+    repos: {
+      getCommit: mockGetCommit,
+    },
+    git: {
+      getTree: mockGetTree,
+    },
     issues: {
       createComment: mockCreateComment,
     },
@@ -38,6 +46,11 @@ global.github = {
 };
 global.getOctokit = vi.fn(() => global.github);
 
+const workflowRunPullRequest = (number, baseSha = "run-base-sha", headSha = "run-head-sha") => ({
+  number,
+  head: { sha: headSha },
+  base: { sha: baseSha },
+});
 const pendingPullRequestRun = {
   event: "pull_request",
   status: "action_required",
@@ -45,7 +58,7 @@ const pendingPullRequestRun = {
   html_url: "https://github.com/test-owner/test-repo/actions/runs/123",
   workflow_id: 456,
   head_sha: "run-head-sha",
-  pull_requests: [{ number: 42 }],
+  pull_requests: [workflowRunPullRequest(42)],
 };
 const pullRequestData = (head = {}, extra = {}) => ({ data: { head: { sha: "run-head-sha", repo: { full_name: "test-owner/test-repo" }, ...head }, changed_files: 0, ...extra } });
 const externalTokenConfig = { "github-token": "external-token", allowed_workflows: ["test.yml"] };
@@ -59,7 +72,8 @@ describe("approve_workflow_run", () => {
     mockGetWorkflow.mockResolvedValue({ data: { path: ".github/workflows/test.yaml" } });
     mockApproveWorkflowRun.mockResolvedValue({ status: 201 });
     mockGetPullRequest.mockResolvedValue(pullRequestData());
-    mockListFiles.mockResolvedValue({ data: [] });
+    mockGetCommit.mockImplementation(async ({ ref }) => ({ data: { sha: ref, commit: { tree: { sha: `tree-${ref}` } } } }));
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({ data: { sha: tree_sha, truncated: false, tree: [] } }));
     mockCreateComment.mockResolvedValue({ data: { id: 999, html_url: "https://github.com/test-owner/test-repo/issues/42#issuecomment-999" } });
   });
 
@@ -325,12 +339,12 @@ describe("approve_workflow_run", () => {
   });
 
   it("rejects a run when any associated pull request comes from a disallowed repository", async () => {
-    mockGetWorkflowRun.mockResolvedValue({
-      data: { ...pendingPullRequestRun, pull_requests: [{ number: 42 }, { number: 43 }] },
-    });
     mockGetPullRequest.mockImplementation(async ({ pull_number: pullRequestNumber }) => ({
       data: { head: { sha: "run-head-sha", repo: { full_name: pullRequestNumber === 43 ? "contributor/test-repo" : "test-owner/test-repo" } }, changed_files: 0 },
     }));
+    mockGetWorkflowRun.mockResolvedValue({
+      data: { ...pendingPullRequestRun, pull_requests: [workflowRunPullRequest(42), workflowRunPullRequest(43)] },
+    });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_pull_requests: ["43"] });
 
@@ -381,7 +395,7 @@ describe("approve_workflow_run", () => {
 
   it("rejects a run for a pull request other than the current pull request", async () => {
     mockGetWorkflowRun.mockResolvedValue({
-      data: { ...pendingPullRequestRun, pull_requests: [{ number: 43 }] },
+      data: { ...pendingPullRequestRun, pull_requests: [workflowRunPullRequest(43)] },
     });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main(externalTokenConfig);
@@ -394,8 +408,13 @@ describe("approve_workflow_run", () => {
   });
 
   it("rejects a run when its pull request modifies protected files", async () => {
-    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
-    mockListFiles.mockResolvedValue({ data: [{ filename: ".github/workflows/ci.yml" }] });
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({
+      data: {
+        sha: tree_sha,
+        truncated: false,
+        tree: tree_sha === "tree-run-head-sha" ? [{ path: ".github/workflows/ci.yml", sha: "protected-blob", type: "blob", mode: "100644" }] : [],
+      },
+    }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
 
@@ -408,46 +427,131 @@ describe("approve_workflow_run", () => {
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
-  it("fails when modified pull request files cannot be verified", async () => {
-    mockListFiles.mockResolvedValue({ data: [{ filename: 123 }] });
+  it("detects protected paths from the run-pinned head tree despite a clean mutable file listing", async () => {
+    mockGetPullRequest.mockResolvedValueOnce(pullRequestData({}, { changed_files: 0 })).mockResolvedValueOnce(pullRequestData({}, { changed_files: 0 }));
+    mockListFiles.mockResolvedValue({ data: [] });
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({
+      data: {
+        sha: tree_sha,
+        truncated: false,
+        tree: tree_sha === "tree-run-head-sha" ? [{ path: ".github/workflows/ci.yml", sha: "protected-blob", type: "blob", mode: "100644" }] : [],
+      },
+    }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
 
     const result = await handler({ run_id: 123 }, {});
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("E007: Unable to verify modified files");
+    expect(result.reasonCode).toBe("POLICY_FILE_PROTECTION_DENIED");
+    expect(mockListFiles).not.toHaveBeenCalled();
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
-  it("fails when a modified pull request file has a non-string previous filename", async () => {
-    mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: 42 }] });
+  it("uses the base commit captured by the pending run after the pull request base changes", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 0, base: { sha: "new-live-base-sha" } }));
+    mockListFiles.mockResolvedValue({ data: [] });
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({
+      data: {
+        sha: tree_sha,
+        truncated: false,
+        tree: tree_sha === "tree-run-head-sha" ? [{ path: ".github/workflows/ci.yml", sha: "protected-blob", type: "blob", mode: "100644" }] : [],
+      },
+    }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
 
     const result = await handler({ run_id: 123 }, {});
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("E007: Unable to verify modified files");
+    expect(result.reasonCode).toBe("POLICY_FILE_PROTECTION_DENIED");
+    expect(mockGetCommit).toHaveBeenCalledWith(expect.objectContaining({ ref: "run-base-sha" }));
+    expect(mockGetCommit).not.toHaveBeenCalledWith(expect.objectContaining({ ref: "new-live-base-sha" }));
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
-  it("fails when a renamed file has an empty previous filename", async () => {
-    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
-    mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: "", status: "renamed" }] });
+  it("fails closed when the pending run does not include its original base commit", async () => {
+    mockGetWorkflowRun.mockResolvedValue({
+      data: { ...pendingPullRequestRun, pull_requests: [{ number: 42, head: { sha: "run-head-sha" } }] },
+    });
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main(externalTokenConfig);
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Unable to verify the original base and head commits");
+    expect(mockGetCommit).not.toHaveBeenCalled();
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the pinned commit tree is truncated", async () => {
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({
+      data: { sha: tree_sha, truncated: tree_sha === "tree-run-head-sha", tree: [] },
+    }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
 
     const result = await handler({ run_id: 123 }, {});
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain("E007: Unable to verify modified files");
+    expect(result.error).toContain("Unable to verify a complete commit tree");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "missing",
+      () => {
+        const pullRequest = pullRequestData();
+        delete pullRequest.data.head.sha;
+        return pullRequest;
+      },
+    ],
+    ["empty", () => pullRequestData({ sha: "" })],
+  ])("fails closed when the pull request head SHA is %s", async (_description, makePullRequest) => {
+    mockGetPullRequest.mockResolvedValue(makePullRequest());
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main(externalTokenConfig);
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("E007: Unable to verify the head commit");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "missing",
+      () => {
+        const pullRequest = pullRequestData();
+        delete pullRequest.data.changed_files;
+        return pullRequest;
+      },
+    ],
+    ["negative", () => pullRequestData({}, { changed_files: -1 })],
+    ["fractional", () => pullRequestData({}, { changed_files: 1.5 })],
+  ])("fails closed when the pull request changed-file count is %s", async (_description, makePullRequest) => {
+    mockGetPullRequest.mockResolvedValue(makePullRequest());
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main(externalTokenConfig);
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("E007: Unable to verify the changed-file count");
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
   it("rejects a run when a pull request renames a protected file to an unprotected path", async () => {
-    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
-    mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: ".github/workflows/ci.yml", status: "renamed" }] });
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({
+      data: {
+        sha: tree_sha,
+        truncated: false,
+        tree: tree_sha === "tree-run-base-sha" ? [{ path: ".github/workflows/ci.yml", sha: "old-protected-blob", type: "blob", mode: "100644" }] : [{ path: "docs/ci.yml", sha: "new-blob", type: "blob", mode: "100644" }],
+      },
+    }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
 
@@ -456,19 +560,6 @@ describe("approve_workflow_run", () => {
     expect(result.success).toBe(false);
     expect(result.reasonCode).toBe("POLICY_FILE_PROTECTION_DENIED");
     expect(result.error).toContain(".github/workflows/ci.yml");
-    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
-  });
-
-  it("fails closed when the file listing is truncated below the pull request's changed-file count", async () => {
-    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 3001 }));
-    mockListFiles.mockResolvedValue({ data: [{ filename: "src/a.js" }] });
-    const { main } = require("./approve_workflow_run.cjs");
-    const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
-
-    const result = await handler({ run_id: 123 }, {});
-
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("E007: Unable to verify all modified files");
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
@@ -484,7 +575,7 @@ describe("approve_workflow_run", () => {
     expect(result.reasonCode).toBe("STALE_WORKFLOW_RUN_HEAD");
     expect(result.reason).toContain("targets commit run-head-sha");
     expect(result.error).toContain("targets commit run-head-sha");
-    expect(mockListFiles).not.toHaveBeenCalled();
+    expect(mockGetCommit).not.toHaveBeenCalled();
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
@@ -516,8 +607,13 @@ describe("approve_workflow_run", () => {
   });
 
   it("allows files absent from the handler's protected-file configuration", async () => {
-    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
-    mockListFiles.mockResolvedValue({ data: [{ filename: "package.json" }] });
+    mockGetTree.mockImplementation(async ({ tree_sha }) => ({
+      data: {
+        sha: tree_sha,
+        truncated: false,
+        tree: tree_sha === "tree-run-head-sha" ? [{ path: "package.json", sha: "package-blob", type: "blob", mode: "100644" }] : [],
+      },
+    }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_files: [] });
 
@@ -544,7 +640,7 @@ describe("approve_workflow_run", () => {
 
   it("approves a run for an explicitly allowed pull request", async () => {
     mockGetWorkflowRun.mockResolvedValue({
-      data: { ...pendingPullRequestRun, pull_requests: [{ number: 43 }] },
+      data: { ...pendingPullRequestRun, pull_requests: [workflowRunPullRequest(43)] },
     });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_pull_requests: ["43"] });
@@ -558,7 +654,7 @@ describe("approve_workflow_run", () => {
   it("approves a run for a pull request allowed by a JSON-string list", async () => {
     global.context.payload = {};
     mockGetWorkflowRun.mockResolvedValue({
-      data: { ...pendingPullRequestRun, pull_requests: [{ number: 43 }] },
+      data: { ...pendingPullRequestRun, pull_requests: [workflowRunPullRequest(43)] },
     });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_pull_requests: '["43"]' });
@@ -571,7 +667,7 @@ describe("approve_workflow_run", () => {
 
   it("approves a run when every associated pull request is triggering or explicitly allowed", async () => {
     mockGetWorkflowRun.mockResolvedValue({
-      data: { ...pendingPullRequestRun, pull_requests: [{ number: 42 }, { number: 43 }] },
+      data: { ...pendingPullRequestRun, pull_requests: [workflowRunPullRequest(42), workflowRunPullRequest(43)] },
     });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_pull_requests: ["43"] });
