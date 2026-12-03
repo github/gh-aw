@@ -574,6 +574,8 @@ Require `fs.mkdirSync` calls to be wrapped in `try/catch`.
 
 Why: `mkdirSync` throws synchronously on permission errors, invalid paths, or unexpected filesystem state. An unhandled throw crashes the action without surfacing a useful diagnostic.
 
+For known non-recursive calls, the diagnostic and suggestion also note that an existing directory throws `EEXIST` and that the catch should inspect `err.code`. Calls with `{ recursive: true }` do not throw `EEXIST` for an existing directory; calls with unknown options or spreads use the generic diagnostic and suggestion.
+
 **Detected forms:**
 - `fs.mkdirSync(dir)` / `fs.mkdirSync(dir, { recursive: true })` — direct calls on a known `require("fs")` result.
 - `fs["mkdirSync"](dir, ...)` — computed string-literal property access.
