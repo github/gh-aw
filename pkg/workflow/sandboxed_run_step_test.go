@@ -181,6 +181,16 @@ func TestExpandSandboxedRunStepsKeepsWorkingDirectoryAndOtherSteps(t *testing.T)
 	assert.Equal(t, map[string]bool{"post-steps": true}, data.sandboxedRunStepSections)
 }
 
+func TestExpandSandboxedRunStepsAllowsSequentialStepsBesideParallelGroups(t *testing.T) {
+	var steps []any
+	require.NoError(t, yaml.Unmarshal([]byte("- parallel:\n    - run: a\n    - run: b\n- run: c\n  background: false\n  network: {}\n"), &steps))
+	expanded, err := expandSandboxedRunSteps(steps, "steps", &WorkflowData{})
+	require.NoError(t, err)
+	require.Len(t, expanded, 2)
+	assert.Equal(t, steps[0], expanded[0])
+	assert.Equal(t, sandboxedRunStepShell(), expanded[1].(map[string]any)["shell"])
+}
+
 func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -203,6 +213,10 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"mount with expansion", "- run: x\n  sandbox:\n    mounts: [\"$HOME:/home:ro\"]\n", "absolute literal paths"},
 		{"invalid memory", "- run: x\n  sandbox:\n    memory: lots\n", "memory must be a size"},
 		{"invalid log level", "- run: x\n  network:\n    firewall:\n      log-level: loud\n", "invalid log-level"},
+		{"background", "- run: x\n  background: true\n  network: {}\n", "cannot run in the background"},
+		{"background expression", "- run: x\n  background: ${{ inputs.bg }}\n  sandbox: {}\n", "cannot run in the background"},
+		{"parallel group", "- parallel:\n    - run: a\n    - run: b\n      network: {}\n", "inside a 'parallel' group"},
+		{"nested parallel group", "- parallel:\n    - parallel:\n        - run: b\n          sandbox: {}\n", "inside a 'parallel' group"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

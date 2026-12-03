@@ -79,6 +79,10 @@ func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *Work
 	result := make([]any, 0, len(steps))
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
+		if ok && containsSandboxedRunStep(step["parallel"]) {
+			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, NewValidationError("parallel", "", "sandboxed run steps cannot run inside a 'parallel' group",
+				"Sandboxed run steps share a fixed AWF staging directory and must run sequentially. Move the step with 'network'/'sandbox' out of the 'parallel' group."))
+		}
 		if !ok || !isSandboxedRunStep(step) {
 			result = append(result, raw)
 			continue
@@ -97,10 +101,32 @@ func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *Work
 	return result, nil
 }
 
+// containsSandboxedRunStep reports whether a raw `parallel:` group contains a
+// sandboxed run step, including in nested groups.
+func containsSandboxedRunStep(group any) bool {
+	steps, ok := group.([]any)
+	if !ok {
+		return false
+	}
+	for _, raw := range steps {
+		step, ok := raw.(map[string]any)
+		if ok && (isSandboxedRunStep(step) || containsSandboxedRunStep(step["parallel"])) {
+			return true
+		}
+	}
+	return false
+}
+
 func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData) (map[string]any, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
+	}
+	// Concurrent sandboxed steps would race on the shared staging directory,
+	// letting one step's script run under another step's AWF config.
+	if background, hasBackground := step["background"]; hasBackground && background != false {
+		return nil, NewValidationError("background", fmt.Sprint(background), "sandboxed run steps cannot run in the background",
+			"Sandboxed run steps share a fixed AWF staging directory and must run sequentially. Remove 'background' from the step with 'network'/'sandbox'.")
 	}
 	if _, ok := step["run"].(string); !ok {
 		return nil, NewValidationError("run", "", "a step with 'network' or 'sandbox' must define a 'run' script",

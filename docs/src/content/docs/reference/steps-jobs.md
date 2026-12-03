@@ -147,6 +147,7 @@ Behavior and limitations:
 - The step's environment is forwarded into the sandbox. `GH_AW_AWF_CONFIG` and `GH_AW_AWF_RUN` are reserved and are not forwarded. The script runs in `$GITHUB_WORKSPACE`, or in a literal `working-directory:` relative to it. Expressions in `working-directory:` are rejected.
 - The compiler installs AWF before the first sandboxed step. When that step is in `pre-steps:` or `steps:`, the agent reuses the same install.
 - Sandboxed steps are not supported in `jobs.<name>.steps`.
+- Sandboxed steps run sequentially. `background:` on a sandboxed step, and sandboxed steps inside a `parallel:` group, are rejected because all sandboxed steps share one AWF staging directory.
 
 ## Custom Jobs (`jobs:`)
 
