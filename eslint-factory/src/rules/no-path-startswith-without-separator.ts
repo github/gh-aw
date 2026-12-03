@@ -41,11 +41,11 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         return node.property.name === "sep";
       }
       if (node.type === "Literal" && typeof node.value === "string") {
-        return node.value.endsWith("/") || node.value.endsWith("\\");
+        return node.value.endsWith("/");
       }
       if (node.type === "TemplateLiteral") {
         const tail = node.quasis[node.quasis.length - 1]?.value.cooked;
-        return tail?.endsWith("/") === true || tail?.endsWith("\\") === true;
+        return tail?.endsWith("/") === true;
       }
       return false;
     }

@@ -258,7 +258,7 @@ Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, be
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
 
-The rule recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in `path.sep`, a string literal, or a template literal whose final text ends in `/` or `\`. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and `\` is a path separator on Windows but not POSIX.
+The rule recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in `path.sep` or a string or template literal whose final text ends in `/`. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a syntactic check: it does not prove that earlier `path.join()` arguments are nonempty. Backslash-only terminators still warn because `\` is not a separator on POSIX; use `path.sep` for a platform-specific separator.
 
 ### `no-split-filter-trim-without-trim-map`
 
