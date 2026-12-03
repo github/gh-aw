@@ -1311,6 +1311,12 @@ const normalized = value.replace("_", "-");
 const normalized = value.replaceAll("_", "-");
 ```
 
+**Intentional first-match uses:** Add an `eslint-disable-next-line` comment with a reason when the input is guaranteed to contain the character at most once:
+```js
+// eslint-disable-next-line no-single-char-string-replace -- This value contains at most one delimiter.
+const normalized = value.replace("|", "-");
+```
+
 ### `no-dynamic-string-replacement`
 
 Disallow dynamic replacement values passed to `String.prototype.replace()` or `replaceAll()`. Replacement strings interpret sequences such as `$&`, `$1`, and `$$`; return dynamic values from a replacer function instead.

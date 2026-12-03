@@ -25,6 +25,7 @@ describe("no-single-char-string-replace", () => {
         "s.replace(`ab`, r);",
         "s.replace(`${x}`, r);",
         `s.replace("😀x", r);`,
+        `d.toISOString().replace("T", " ");`,
       ],
       invalid: [
         {
@@ -33,7 +34,15 @@ describe("no-single-char-string-replace", () => {
         },
         {
           code: `a.replace(".", "\\\\.").trim();`,
-          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `a.replaceAll(".", "\\\\.").trim();` }] }],
+          errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: `a.replaceAll(".", "\\\\.").trim();` }] }],
+        },
+        {
+          code: String.raw`exprForm.replace(".", "\\.");`,
+          errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`exprForm.replaceAll(".", "\\.");` }] }],
+        },
+        {
+          code: `d.toISOString().replace(".", "-");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `d.toISOString().replaceAll(".", "-");` }] }],
         },
         {
           code: "s.replace(`x`, r);",
