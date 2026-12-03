@@ -1540,7 +1540,8 @@
       for (let i = slides.length - 1; i >= 0; i--) if (vis(i)) return i;
       return -1;
     };
-    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? "&embed=1" : ""}`;
+    // an embed keeps its skin in the hash so a reload shows the same look without touching the viewer's saved pick
+    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? `${skin ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1` : ""}`;
 
     // ---------- navigation ----------
     let cur = -1,
@@ -2921,11 +2922,12 @@
       return b;
     };
     const shrCopy = shrCopyBtn(shrLink, "Copy link");
-    // Embed: iframe code for the current slide alone (?slide=<id>&embed=1), e.g. as an illustration in a blog post.
+    // Embed: iframe code for the current slide alone (?slide=<id>&skin=<name>&embed=1), e.g. as an illustration in a blog post.
+    // It always names the skin: without it the frame would fall back to the reader's own saved pick.
     // The sandbox keeps the frame from navigating its host page or opening windows; the slide runs no navigation itself.
     const shrEmbed = h("textarea", { class: "shr-in shr-code", id: "shr-embed", readOnly: true, rows: 3, spellcheck: false, onfocus: e => e.target.select() });
     const shrEmbedCopy = shrCopyBtn(shrEmbed, "Copy embed code");
-    const embedSrc = n => `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}${skin !== SKIN_DEFAULT ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1`;
+    const embedSrc = n => `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}${skin ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1`;
     const shrEsc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const embedCode = n => {
       const src = embedSrc(n),

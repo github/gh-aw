@@ -1636,6 +1636,25 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("embeds always name their skin and keep it across a reload without saving it", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?skins#hello");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Embed" }).check();
+    // the default skin is named too, so a reader's own saved pick cannot restyle the frame
+    await expect(dialog.locator("textarea[readonly]")).toHaveValue(/\?slide=hello&amp;skin=plain&amp;embed=1"/);
+
+    await page.goto("about:blank");
+    await page.goto("/gh-aw/cracktro/tiny.html?skins&slide=alpha&skin=ink&embed=1");
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("data-skin", "ink");
+    await expect(page).toHaveURL(/\?skins=?#alpha&skin=ink&embed=1$/);
+    await page.reload();
+    await expect(root).toHaveAttribute("data-skin", "ink");
+    expect(await page.evaluate(() => localStorage.getItem("aw-skin"))).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test("hides the theme key and toast without skins", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#hello");
     await page.keyboard.press("t");
