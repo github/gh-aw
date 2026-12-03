@@ -1373,6 +1373,27 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   expect(warnings.filter(w => w.includes("CracktroDeck"))).toEqual([]);
 });
 
+test("cycles every deck skin with T and loads one from a link", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/gh-aw/cracktro/?skin=chiptune#security");
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-skin", "chiptune");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--display"))).toContain("Monaspace");
+  const seen: (string | null)[] = [];
+  for (let i = 0; i < 12 && !seen.includes("chiptune"); i++) {
+    await page.keyboard.press("t");
+    seen.push(await root.getAttribute("data-skin"));
+  }
+  // every skin is reachable, each with a title, and the cycle returns to the start
+  expect(seen.at(-1)).toBe("chiptune");
+  expect(new Set(seen).size).toBe(seen.length);
+  await page.keyboard.press("g");
+  const help = await page.getByRole("region", { name: "Keyboard" }).locator("dd", { hasText: "Theme: next or previous look" }).textContent();
+  expect(help?.match(/\((.*)\)/)?.[1].split(", ")).toHaveLength(seen.length);
+  expect(errors).toEqual([]);
+});
+
 test("ends the slide map with a keyboard manual of every shortcut and touch gesture", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/");
   await page.keyboard.press("g");
@@ -1428,15 +1449,16 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
 <script src="./runtime.js"></script>
 <script>
   window.hooks = [];
+  window.themes = [];
   let steps = 0;
   const query = new URLSearchParams(location.search);
   const last = query.get("last");
   const examples = query.has("examples");
   let muted = query.get("sound") === "off";
   const sound = query.has("sound")
-    ? { get muted() { return muted; }, toggle: () => (muted = !muted), unlock: () => hooks.push("unlock"), cut() {}, techno() {}, slide() {}, touch() {}, step() {} }
+    ? { get muted() { return muted; }, toggle: () => (muted = !muted), unlock: () => hooks.push("unlock"), theme: s => themes.push(s), cut() {}, techno() {}, slide() {}, touch() {}, step() {} }
     : undefined;
-  window.CracktroDeck.create({
+  window.deck = window.CracktroDeck.create({
     slides: ({ h, letters, current }) => {
       const slide = (group, title, extra = {}) => ({ group, notes: title + " notes", el: h("section", { class: "slide" }, h("h2", {}, letters(title))), ...extra });
       return [
@@ -1469,6 +1491,24 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
       ? { base: "voice/tiny-", slides: { hello: [query.get("vt") === "stale" ? "00000000" : "${captionHash(["Good evening, the top story.", "Thanks, glad to be here."])}", 3] } }
       : undefined,
     sound,
+    ...(query.has("skins")
+      ? {
+          type: { mono: '"Tiny Mono", monospace', weight: 450, faces: [{ family: "Tiny Mono", src: "fonts/tiny-mono.woff2" }] },
+          tokens: { "--tiny": "deck" },
+          skin: "plain",
+          skins: {
+            plain: { title: "Plain" },
+            ink: {
+              title: "Ink",
+              summary: "dotted, flat",
+              band: { pattern: "dots", glow: 0 },
+              tokens: { "--ui-accent": "#4493f8", "--tiny": "ink" },
+              type: { display: "var(--mono)", tracking: "0.02em" },
+              sound: { music: false, echo: 0.5 },
+            },
+          },
+        }
+      : {}),
   });
 </script></body></html>`;
 
@@ -1541,6 +1581,86 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Part one");
     await page.keyboard.press("Home");
     await expect(heading(page)).toHaveText("Hello");
+    expect(errors).toEqual([]);
+  });
+
+  test("switches data-driven skins: themes, chrome tokens, typography and sound", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?skins&sound#alpha");
+    const root = page.locator("html");
+    const css = (name: string) => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+    await expect(root).toHaveAttribute("data-skin", "plain");
+    expect(await css("--tiny")).toBe("deck");
+    expect(await css("--mono")).toBe('"Tiny Mono", monospace');
+    await expect(page.locator("#cracktro-type")).toContainText('@font-face { font-family: "Tiny Mono"; src: url("fonts/tiny-mono.woff2"); font-display: swap; }');
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontWeight)).toBe("450");
+    expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { font(role?: string): string } }).CracktroDeck.font("display"))).toContain("Mona Sans");
+
+    await page.keyboard.press("t");
+    await expect(root).toHaveAttribute("data-skin", "ink");
+    await expect(page.locator(".skt")).toContainText("Ink");
+    expect(await css("--ui-accent")).toBe("#4493f8");
+    expect(await css("--tiny")).toBe("ink");
+    expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { font(role?: string): string } }).CracktroDeck.font("display"))).toBe('"Tiny Mono", monospace');
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(".slide.active h2")!).fontFamily)).toContain("Tiny Mono");
+    expect(await page.evaluate(() => localStorage.getItem("aw-skin"))).toBe("ink");
+    expect(await page.evaluate(() => (window as unknown as { themes: object[] }).themes)).toEqual([{}, { music: false, echo: 0.5 }]);
+
+    await page.keyboard.press("Shift+T");
+    await expect(root).toHaveAttribute("data-skin", "plain");
+    expect(await css("--ui-accent")).toBe("#3fb950");
+    expect(await css("--tiny")).toBe("deck");
+
+    // the controller reads and sets skins and rejects unknown names; the choice survives a reload
+    type Deck = { deck: { skin(name?: string): string; skins(): string[] } };
+    expect(await page.evaluate(() => (window as unknown as Deck).deck.skins())).toEqual(["plain", "ink"]);
+    expect(await page.evaluate(() => (window as unknown as Deck).deck.skin("ink"))).toBe("ink");
+    expect(
+      await page.evaluate(() => {
+        try {
+          (window as unknown as Deck).deck.skin("nope");
+          return "no error";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      })
+    ).toContain('unknown skin "nope"');
+    await page.reload();
+    await expect(root).toHaveAttribute("data-skin", "ink");
+
+    // a link overrides the remembered skin, and the share dialog carries a non-default skin
+    await page.goto("/gh-aw/cracktro/tiny.html?skins#hello&skin=plain");
+    await expect(root).toHaveAttribute("data-skin", "plain");
+    await page.keyboard.press("t");
+    await page.keyboard.press("s");
+    await expect(page.getByRole("textbox", { name: "Link to share" })).toHaveValue(/[?&]skin=ink(?:&|$)/);
+    expect(errors).toEqual([]);
+  });
+
+  test("embeds always name their skin and keep it across a reload without saving it", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?skins#hello");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Embed" }).check();
+    // the default skin is named too, so a reader's own saved pick cannot restyle the frame
+    await expect(dialog.locator("textarea[readonly]")).toHaveValue(/\?slide=hello&amp;skin=plain&amp;embed=1"/);
+
+    await page.goto("about:blank");
+    await page.goto("/gh-aw/cracktro/tiny.html?skins&slide=alpha&skin=ink&embed=1");
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("data-skin", "ink");
+    await expect(page).toHaveURL(/\?skins=?#alpha&skin=ink&embed=1$/);
+    await page.reload();
+    await expect(root).toHaveAttribute("data-skin", "ink");
+    expect(await page.evaluate(() => localStorage.getItem("aw-skin"))).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test("hides the theme key and toast without skins", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#hello");
+    await page.keyboard.press("t");
+    await expect(page.locator("html")).not.toHaveAttribute("data-skin");
+    await page.keyboard.press("g");
+    await expect(page.getByRole("region", { name: "Keyboard" })).not.toContainText("Theme:");
     expect(errors).toEqual([]);
   });
 
