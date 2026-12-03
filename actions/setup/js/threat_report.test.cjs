@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { IneligibleReportError, publishableResult, readSink, validateReport } from "./threat_report.cjs";
+import { withReportEvents } from "./threat_report_events.cjs";
 
 const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false };
 const eligible = { prompt_injection: true, secret_leak: true, malicious_patch: true };
@@ -20,6 +21,58 @@ function run(flags, env = {}) {
 }
 
 describe("v0.5.3 report-result contract", () => {
+  it("logs the reporting sequence across an in-session correction without copying sandbox content", async () => {
+    const env = { THREAT_DETECTION_BOUND_RESULT_FILE: sink, THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH: "false", THREAT_DETECTION_ELIGIBLE_SECRET_LEAK: "false" };
+    const reasons = path.join(dir, "reasons");
+    const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await withReportEvents(sink, 2, () => {
+        fs.appendFileSync(sink + ".events", "0000000000000 invoked\n");
+        fs.appendFileSync(sink + ".events", "1234567890123 ::error::private\n");
+        fs.appendFileSync(sink + ".events", "1234567890123 input_invalid reason=missing_required_flag field=private\n");
+        expect(run(["--prompt-injection=false"], env).status).toBe(2);
+        const missing = run([...cleanFlags, "--reasons-file", reasons], env);
+        expect(missing.status).toBe(2);
+        expect(missing.stdout).toContain("--reasons-file must name a readable regular file");
+        fs.writeFileSync(reasons, "private malformed JSON");
+        const malformed = run([...cleanFlags, "--reasons-file", reasons], env);
+        expect(malformed.status).toBe(2);
+        expect(malformed.stdout).toContain("--reasons-file must name a readable regular file");
+        expect(run([...cleanFlags, "--secret-leak=true"], env).status).toBe(2);
+        fs.writeFileSync(reasons, JSON.stringify(["private"]));
+        expect(run([...cleanFlags, "--secret-leak=true", "--malicious-patch=true", "--reasons-file", reasons], env).status).toBe(2);
+        expect(run(cleanFlags, env).status).toBe(0);
+      });
+      const lines = log.mock.calls.map(([line]) => line);
+      expect(lines.join("")).not.toContain("private");
+      expect(lines.join("")).not.toContain("1970-01-01");
+      const parsed = lines.map(line => line.match(/^\[threat_detection_result\] attempt=2 (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) (.+)\n$/));
+      expect(parsed.every(Boolean)).toBe(true);
+      expect(parsed.map(([, , event]) => event)).toEqual([
+        "invoked",
+        "input_invalid reason=missing_required_flag field=secret_leak",
+        "invoked",
+        "reasons_file_unreadable",
+        "input_invalid reason=file_missing field=reasons_file",
+        "invoked",
+        "reasons_file_unreadable",
+        "input_invalid reason=invalid_json field=reasons_file",
+        "invoked",
+        "input_invalid reason=finding_requires_reason field=reasons",
+        "invoked",
+        "reasons_file_read",
+        "input_ineligible reason=ineligible_category field=secret_leak",
+        "input_ineligible reason=ineligible_category field=malicious_patch",
+        "invoked",
+        "recorded",
+      ]);
+      await withReportEvents(path.join(dir, "unused"), 3, () => {});
+      expect(log).toHaveBeenLastCalledWith("[threat_detection_result] attempt=3 no_events_observed\n");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("corrects an invalid report in-session, then records the first valid verdict at the bound path", () => {
     const other = path.join(dir, "not-authoritative");
     const env = { THREAT_DETECTION_RESULT_FILE: other, THREAT_DETECTION_BOUND_RESULT_FILE: sink, THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH: "false" };

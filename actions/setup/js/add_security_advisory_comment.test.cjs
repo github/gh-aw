@@ -80,7 +80,7 @@ describe("add_security_advisory_comment", () => {
     expect(output).not.toContain(secret);
     expect(output).not.toContain(token);
     expect(output).toContain(comment.ghsa_id);
-    expect(output).toContain("***");
+    expect(output).toContain("REDACTED");
   });
 
   it("checks max before rendering a capped comment", async () => {

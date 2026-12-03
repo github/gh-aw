@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/google/uuid"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
+
+var validateLog = logger.New("bom:validate")
 
 //go:embed schema/*.json
 var schemas embed.FS
@@ -26,6 +29,7 @@ func (offlineLoader) Load(string) (any, error) {
 }
 
 var compiledSchemas = sync.OnceValues(func() (*schemaBundle, error) {
+	validateLog.Print("Compiling embedded CycloneDX 1.7 schemas (first use, will be cached)")
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
 	compiler.UseLoader(offlineLoader{})
@@ -55,6 +59,7 @@ var compiledSchemas = sync.OnceValues(func() (*schemaBundle, error) {
 // CycloneDX 1.7 JSON schema and its referenced schemas, without network access.
 // Schema validity does not establish inventory completeness or authenticity.
 func Validate(data []byte) error {
+	validateLog.Printf("Validating BOM document: bytes=%d", len(data))
 	var value any
 	if err := json.Unmarshal(data, &value); err != nil {
 		return errors.New("BOM must contain a single valid JSON document")
@@ -68,7 +73,9 @@ func Validate(data []byte) error {
 		return fmt.Errorf("compile embedded CycloneDX schema: %w", err)
 	}
 	if err := schemas.bom.Validate(value); err != nil {
-		// Validation errors may include supplied values, including endpoint secrets.
+		// Validation errors may include supplied values, including endpoint secrets,
+		// so the error detail is intentionally not logged either.
+		validateLog.Print("BOM failed CycloneDX 1.7 schema validation")
 		return errors.New("BOM does not conform to the official CycloneDX 1.7 schema; see https://cyclonedx.org/docs/1.7/json/")
 	}
 	// The official schema declares specVersion as a string, not an enum.
@@ -111,6 +118,7 @@ func SerialNumber(data []byte) (string, error) {
 // property. This detects stale/differently bound BOMs, not malicious tampering:
 // neither the document nor its deterministic serial is a signature.
 func CheckBinding(data, lock []byte, workflowHash string) error {
+	validateLog.Printf("Checking BOM binding: bom_bytes=%d, lock_bytes=%d, has_workflow_hash=%t", len(data), len(lock), workflowHash != "")
 	if err := Validate(data); err != nil {
 		return err
 	}

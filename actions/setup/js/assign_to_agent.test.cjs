@@ -298,6 +298,20 @@ describe("assign_to_agent", () => {
       expect(mockGithub.rest.issues.createComment).not.toHaveBeenCalled();
     });
 
+    it("classifies and forwards a stateless installation token without modifying it", async () => {
+      const token = `ghs_123456_header.payload_${"a-".repeat(250)}.signature`;
+      const getOctokit = vi.fn().mockReturnValue(mockGithub);
+      vi.stubGlobal("getOctokit", getOctokit);
+      const result = await eval(`(async () => {
+        ${assignToAgentScript};
+        const client = await createAssignToAgentGitHubClient({ "github-token": token });
+        return { client, format: classifyTokenFormat(token) };
+      })()`);
+      expect(result.client).toBe(mockGithub);
+      expect(result.format).toBe("GitHub App installation token");
+      expect(getOctokit).toHaveBeenCalledWith(token);
+    });
+
     it("reports the step-token fallback remedy when no dedicated assignment token is available", async () => {
       vi.stubEnv("GH_AW_ASSIGN_TO_AGENT_TOKEN", "");
       mockGithub.request.mockRejectedValue(Object.assign(new Error("Resource not accessible by integration"), { status: 403 }));

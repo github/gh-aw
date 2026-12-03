@@ -16,6 +16,7 @@ const { compileFileGlobPatterns, isMemoryFileEligible } = require("./memory_file
 const { parseAllowedRepos, validateRepo } = require("./repo_helpers.cjs");
 const { pushSignedCommits } = require("./push_signed_commits.cjs");
 const { loadTemporaryIdMapFromFile, replaceTemporaryIdReferencesInPatch } = require("./temporary_id.cjs");
+const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 
 // Matches .jsonl in any letter case, like the persistence filters do.
 const JSONL_MERGE_ATTRIBUTE = "*.[jJ][sS][oO][nN][lL] merge=union";
@@ -27,13 +28,8 @@ function setOutput(name, value) {
 }
 
 function redactFailureSummary(message) {
-  let safeMessage = String(message);
-  for (const secret of [process.env.GH_TOKEN, process.env.GITHUB_TOKEN, process.env.GITHUB_APP_TOKEN]) {
-    if (secret) {
-      safeMessage = safeMessage.split(secret).join("[REDACTED]");
-    }
-  }
-  return safeMessage.replace(/(authorization:\s*(?:bearer|basic)\s+)\S+/gi, "$1[REDACTED]");
+  const secrets = [process.env.GH_TOKEN, process.env.GITHUB_TOKEN, process.env.GITHUB_APP_TOKEN].flatMap(secret => (secret ? [secret] : []));
+  return redactDiagnosticSecrets(String(message), secrets, { replacement: "[REDACTED]" }).content;
 }
 
 function getCustomValidationFailureDetail({ stdout, stderr }) {

@@ -213,6 +213,23 @@ describe("essential unified session payloads", () => {
     expect(() => serializeSessionArtifact([{ ...event, id: "SANITIZED_MASK" }], ["SANITIZED_MASK"], { rejectStructuralRedaction: true })).toThrow("Session redaction changed structural fields");
   });
 
+  it("redacts a runtime mask that extends beyond an installation token before session publication", () => {
+    const token = `ghs_123456_header.payload_${"a-".repeat(250)}.signature`;
+    const secret = `${token}:private-suffix`;
+    const events = [{ type: "assistant.message", data: { content: secret } }];
+    const serialized = serializeSessionArtifact(events, [secret], { rejectStructuralRedaction: true, secretValues: [] });
+    expect(serialized).not.toContain(token);
+    expect(serialized).not.toContain("private-suffix");
+    expect(JSON.parse(serialized).data.content).toBe("***");
+  });
+
+  it("redacts escaped runtime masks in nested session payloads", () => {
+    const secret = 'synthetic"private\\credential';
+    const events = [{ type: "assistant.message", data: { content: JSON.stringify({ credential: secret }) } }];
+    const serialized = serializeSessionArtifact(events, [secret], { rejectStructuralRedaction: true, secretValues: [] });
+    expect(JSON.parse(JSON.parse(serialized).data.content)).toEqual({ credential: "***" });
+  });
+
   it("preserves observed Codex reconnect progress separately from harness attempts", () => {
     const native = parseEngineSession("Reconnecting... 2/5 (connection interrupted)\n", "codex").find(event => event.type === "session.result");
     expect(native).toMatchObject({ reconnectAttempt: 2, maxReconnects: 5 });

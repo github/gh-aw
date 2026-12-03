@@ -194,7 +194,16 @@ describe("harness_retry_guard.cjs", () => {
     expect(detail).not.toContain(token);
     expect(detail).not.toContain("arbitrary-credential");
     expect(detail).not.toContain("private-secret-value");
-    expect(detail).toContain("***");
+    expect(detail).toContain("[REDACTED]");
+  });
+
+  it("redacts an installation token overlapping a registered mask before bounding the detail", () => {
+    const segment = "overlapping-segment";
+    const token = `ghs_123456_header.${segment}.${"suffix_".repeat(50)}`;
+    const detail = parseModelEndpointMismatch(`::add-mask::${segment}\nCannot translate Copilot request feature: ${token}`)?.detail;
+    expect(detail).toContain("Cannot translate Copilot request feature");
+    expect(detail).not.toContain("ghs_");
+    expect(detail).not.toContain("suffix_");
   });
 
   it("bounds details around the actual mismatch rather than the first log line", () => {
