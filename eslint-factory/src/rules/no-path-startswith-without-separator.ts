@@ -1,4 +1,4 @@
-import { ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { ASTUtils, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -21,22 +21,52 @@ export const noPathStartsWithoutSeparatorRule = createRule({
   create(context) {
     const sourceCode = context.sourceCode;
 
-    function isPathCall(node: TSESTree.Node): boolean {
-      return (
-        node.type === "CallExpression" &&
-        node.callee.type === "MemberExpression" &&
-        !node.callee.computed &&
-        node.callee.object.type === "Identifier" &&
-        node.callee.object.name === "path" &&
-        node.callee.property.type === "Identifier" &&
-        PATH_METHODS.has(node.callee.property.name)
-      );
+    function pathMember(name: string): string | null {
+      if (name === "posix" || name === "win32") return "module";
+      if (name === "sep" || PATH_METHODS.has(name)) return name;
+      return null;
+    }
+
+    function resolvePathBinding(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): string | null {
+      if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "require" && node.arguments.length === 1) {
+        const arg = node.arguments[0];
+        const requireBinding = ASTUtils.findVariable(sourceCode.getScope(node.callee), node.callee);
+        return arg.type === "Literal" && (arg.value === "path" || arg.value === "node:path") && !requireBinding?.defs.length ? "module" : null;
+      }
+      if (node.type === "MemberExpression" && !node.computed && node.property.type === "Identifier") {
+        return resolvePathBinding(node.object, seen) === "module" ? pathMember(node.property.name) : null;
+      }
+      if (node.type !== "Identifier") return null;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return null;
+      const def = variable.defs[0];
+      if (seen.has(def.node)) return null;
+      seen.add(def.node);
+      if (def.type === "ImportBinding" && def.parent.type === "ImportDeclaration" && (def.parent.source.value === "path" || def.parent.source.value === "node:path")) {
+        if (def.node.type === "ImportDefaultSpecifier" || def.node.type === "ImportNamespaceSpecifier") return "module";
+        if (def.node.type === "ImportSpecifier" && def.node.imported.type === "Identifier") return pathMember(def.node.imported.name);
+      }
+      if (def.type !== "Variable") return null;
+      const declarator = def.node;
+      if (!declarator.init) return null;
+      if (declarator.id.type === "Identifier") return resolvePathBinding(declarator.init, seen);
+      if (declarator.id.type !== "ObjectPattern" || resolvePathBinding(declarator.init, seen) !== "module") return null;
+      for (const prop of declarator.id.properties) {
+        if (prop.type === "Property" && !prop.computed && prop.key.type === "Identifier" && prop.value.type === "Identifier" && prop.value.name === node.name) {
+          return pathMember(prop.key.name);
+        }
+      }
+      return null;
+    }
+
+    function pathCallMethod(node: TSESTree.Node): string | null {
+      if (node.type !== "CallExpression") return null;
+      const method = resolvePathBinding(node.callee);
+      return method && PATH_METHODS.has(method) ? method : null;
     }
 
     function isPathSeparator(node: TSESTree.Node): boolean {
-      if (node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "path" && node.property.type === "Identifier") {
-        return node.property.name === "sep";
-      }
+      if (resolvePathBinding(node) === "sep") return true;
       if (node.type === "Literal" && typeof node.value === "string") {
         return node.value.endsWith("/");
       }
@@ -44,10 +74,8 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     }
 
     function isSeparatorTerminatedPathCall(node: TSESTree.Node): boolean {
-      if (!isPathCall(node) || node.type !== "CallExpression" || node.callee.type !== "MemberExpression" || node.callee.property.type !== "Identifier") {
-        return false;
-      }
-      const method = node.callee.property.name;
+      if (node.type !== "CallExpression") return false;
+      const method = pathCallMethod(node);
       if (method === "join") {
         const lastArgument = node.arguments[node.arguments.length - 1];
         return lastArgument != null && isPathSeparator(lastArgument);
@@ -60,7 +88,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     }
 
     function isBarePathValue(node: TSESTree.Node): boolean {
-      if (isPathCall(node)) {
+      if (pathCallMethod(node)) {
         return !isSeparatorTerminatedPathCall(node);
       }
       if (node.type !== "Identifier") {
@@ -74,7 +102,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
             return false;
           }
           const def = variable.defs[0];
-          return def.type === "Variable" && def.node.type === "VariableDeclarator" && def.node.id.type === "Identifier" && def.node.init != null && isPathCall(def.node.init) && !isSeparatorTerminatedPathCall(def.node.init);
+          return def.type === "Variable" && def.node.type === "VariableDeclarator" && def.node.id.type === "Identifier" && def.node.init != null && pathCallMethod(def.node.init) != null && !isSeparatorTerminatedPathCall(def.node.init);
         }
         scope = scope.upper;
       }
