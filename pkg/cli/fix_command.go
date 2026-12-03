@@ -106,7 +106,7 @@ all steps and additionally:
 func listAvailableCodemods() error {
 	codemods := GetAllCodemods()
 
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Available Codemods:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Available Codemods:"))
 	fmt.Fprintln(os.Stderr, "")
 
 	for _, codemod := range codemods {

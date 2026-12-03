@@ -109,7 +109,7 @@ func TestMCPCacheStore_DeletePermissionEntryIfUnchanged_PreservesRefreshedEntry(
 func TestMCPCacheStore_RepoExpiry(t *testing.T) {
 	t.Parallel()
 	cache := newMCPCacheStore()
-	cache.repoTTL = 10 * time.Millisecond
+	cache.repoTTL = time.Hour
 
 	cache.SetRepo("owner/repo")
 
@@ -119,8 +119,9 @@ func TestMCPCacheStore_RepoExpiry(t *testing.T) {
 		t.Errorf("GetRepo() = (%q, %v), want (\"owner/repo\", true)", repo, ok)
 	}
 
-	// Wait for expiry
-	time.Sleep(20 * time.Millisecond)
+	cache.mu.Lock()
+	cache.repo.timestamp = time.Now().Add(-cache.repoTTL - time.Second)
+	cache.mu.Unlock()
 
 	// Should miss cache
 	_, ok = cache.GetRepo()

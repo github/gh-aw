@@ -115,7 +115,7 @@ gh aw compile --ghes my-workflow.md
 
 ## GitHub Enterprise Server CLI Setup
 
-For `gh` CLI configuration, host authentication, and `GH_HOST` setup on GHES, see [GitHub Enterprise Server Support](/gh-aw/setup/cli/#github-enterprise-server-support) in the CLI reference.
+For `gh` CLI configuration, host authentication, and `GH_HOST` setup on GHES, see [GitHub Enterprise Server Support](/gh-aw/setup/cli/#github-enterprise-server-support) in the CLI reference. For the `GH_HOST` requirement in org and enterprise `update` and `upgrade` rollouts, see [Organization and enterprise rollouts](/gh-aw/setup/cli/#organization-and-enterprise-rollouts).
 
 ## Centralized Activation Admission
 

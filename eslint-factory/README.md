@@ -240,18 +240,22 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `Math.max(...(a || b))` — logical expression spread.
 - `Math.min(...a, ...b)` — one diagnostic for the call if any spread is unbounded, even with fixed arguments.
 - `Math["max"](...values)` — computed access to the same methods.
+- `Math.min.apply(Math, values)` / `Math.max.apply(null, values)` — unbounded argument arrays passed to `apply`.
+- `Math.max.call(null, 0, ...values)` — unbounded spread after the `this` argument, with or without fixed arguments.
 
 **Out of scope:**
-- `Math.max(...[1, 2, 3])` — inline array literals are statically bounded by the source.
+- `Math.max(...[1, 2, 3])` — inline array literals without spread elements are statically bounded by the source.
 - Calls where `Math` is shadowed by a local declaration.
+- Destructured aliases such as `const { max } = Math; max(...values)`.
 
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
 - For calls with fixed arguments or multiple spreads, reduce each array separately, then combine the results and fixed arguments with the same Math method. Preserve the original argument evaluation and iteration order when rewriting calls with side effects.
+- For array-like `apply` arguments such as `arguments`, use `Array.from(arguments).reduce(...)` to create an array before reducing.
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves any `thisArg`.
+Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves `thisArg` and any other trailing arguments.
 
 ### `no-path-startswith-without-separator`
 
