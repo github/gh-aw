@@ -18,6 +18,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 
 | Type | Kind | Description |
 |------|------|-------------|
+| `EngineModelSelection` | struct | Build-time metadata serialized with a repository engine definition: endpoint allowlist and override policy, candidate models, supported efforts and minimum versions, effort mappings, and selector providers. It is not a workflow override. |
 | `FrontmatterResult` | struct | Result of extracting frontmatter from markdown content |
 | `ImportCache` | struct | Per-compilation cache of resolved imports to avoid redundant fetches |
 | `ImportDirectiveMatch` | struct | Parsed `@import` or `@include` directive line |
@@ -142,6 +143,7 @@ triggers are recognized only when a registration declares an `on` list.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
+| `NormalizeScheduleExpression` | `func NormalizeScheduleExpression(input string) (string, error)` | Validates a cron or fuzzy schedule expression of at most 128 allowed characters, collapses whitespace, and returns the normalized expression without compiling it to cron. |
 | `ParseSchedule` | `func(input string) (cron, original string, err error)` | Parses natural-language or cron schedule to a cron expression |
 | `ScatterSchedule` | `func(fuzzyCron, workflowIdentifier string) (string, error)` | Deterministically scatters a daily/hourly cron to reduce thundering herd |
 | `IsDailyCron` | `func(cron string) bool` | Detects whether a cron expression runs daily |
@@ -419,7 +421,7 @@ This appendix is generated from the current non-test Go source files in this pac
 
 ## Source Synchronization
 
-Reviewed against recent source updates on 2026-07-24; no additional public-contract deltas were identified beyond the sections above. Re-verified on 2026-08-14; no public-contract changes since the last review (only internal schema-suggestions refactoring landed). Re-verified on 2026-08-29; no public-contract deltas since the last review. Re-verified on 2026-09-03; no public-contract deltas since the last review. Re-verified on 2026-09-08; documented Linear toolset support and secret-expression validation. Re-verified on 2026-09-13; no public-contract changes since the last review. Re-verified on 2026-09-23; added the `ValidationError` type and `NewValidationError` constructor to the Public API section, added the exported `Error() string` methods (`*ImportCycleError`, `*FormattedParserError`, `*ValidationError`) to the export-coverage appendix, and corrected the export-coverage summary counts to match current source (26 types, 107 functions/methods, 22 additional appendix symbols). Re-verified on 2026-09-28; no public-contract deltas since the last review. Re-verified on 2026-11-10; documented `MarkdownMetadataBlock`, metadata extraction/compilation functions, and `ImportCache.SetReadOnly`. Re-verified on 2026-11-12; removed obsolete MCP API entries not defined by the package.
+Reviewed against recent source updates on 2026-07-24; no additional public-contract deltas were identified beyond the sections above. Re-verified on 2026-08-14; no public-contract changes since the last review (only internal schema-suggestions refactoring landed). Re-verified on 2026-08-29; no public-contract deltas since the last review. Re-verified on 2026-09-03; no public-contract deltas since the last review. Re-verified on 2026-09-08; documented Linear toolset support and secret-expression validation. Re-verified on 2026-09-13; no public-contract changes since the last review. Re-verified on 2026-09-23; added the `ValidationError` type and `NewValidationError` constructor to the Public API section, added the exported `Error() string` methods (`*ImportCycleError`, `*FormattedParserError`, `*ValidationError`) to the export-coverage appendix, and corrected the export-coverage summary counts to match current source (26 types, 107 functions/methods, 22 additional appendix symbols). Re-verified on 2026-09-28; no public-contract deltas since the last review. Re-verified on 2026-11-10; documented `MarkdownMetadataBlock`, metadata extraction/compilation functions, and `ImportCache.SetReadOnly`. Re-verified on 2026-11-12; removed obsolete MCP API entries not defined by the package. Re-verified on 2026-12-03; documented `EngineModelSelection` and `NormalizeScheduleExpression`.
 
 ---
 
