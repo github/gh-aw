@@ -166,6 +166,14 @@ func TestLifecyclePullRequestFallbackIssueRequiresBoundIdentity(t *testing.T) {
 		_, err := lifecycleFromItem(WorkflowRun{}, item, "acme/repo", "github.com")
 		require.ErrorContains(t, err, "fallback issue requires a valid issue number")
 	})
+	t.Run("missing execution result URL", func(t *testing.T) {
+		item := CreatedItemReport{
+			Type: "create_pull_request", Number: 42, Repo: "acme/repo",
+			Timestamp: "2026-11-01T00:00:00Z", Metadata: map[string]any{"fallback_used": true},
+		}
+		_, err := lifecycleFromItem(WorkflowRun{}, item, "acme/repo", "github.com")
+		require.ErrorContains(t, err, "fallback issue requires an execution result URL")
+	})
 	for _, tc := range []struct {
 		name, url string
 		marker    any
@@ -191,6 +199,25 @@ func TestLifecyclePullRequestFallbackIssueRequiresBoundIdentity(t *testing.T) {
 			} else {
 				assert.Contains(t, err.Error(), "delivered proposal URL conflicts with its repository or number")
 			}
+		})
+	}
+	for _, tc := range []struct {
+		name, repo, url string
+	}{
+		{"case-insensitive host and repository", "acme/repo", "https://GITHUB.COM/Acme/Repo/issues/42"},
+		{"redirected issue repository", "failure-owner/failure-repo", "https://github.com/failure-owner/failure-repo/issues/42"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := CreatedItemReport{
+				Type: "create_pull_request", Number: 42, Repo: tc.repo, URL: tc.url,
+				Timestamp: "2026-11-01T00:00:00Z", EvidenceID: "result:1",
+				Metadata: map[string]any{"fallback_used": true},
+			}
+			record, err := lifecycleFromItem(WorkflowRun{DatabaseID: 42, Attempt: 1}, item, "acme/repo", "github.com")
+			require.NoError(t, err)
+			assert.Equal(t, "create_pull_request_fallback_issue", record.Type)
+			expectedURL := strings.Replace(tc.url, "GITHUB.COM", "github.com", 1)
+			assert.Equal(t, expectedURL, record.TargetURL)
 		})
 	}
 }

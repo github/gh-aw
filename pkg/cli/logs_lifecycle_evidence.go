@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -206,13 +207,23 @@ func lifecycleFromItem(run WorkflowRun, item CreatedItemReport, repository, host
 		outputType = "create_pull_request_fallback_issue"
 	}
 	number := resolveItemNumber(item)
-	if outputType == "create_pull_request_fallback_issue" && number <= 0 {
-		return lifecycle.Record{}, errors.New("delivered fallback issue requires a valid issue number")
+	if outputType == "create_pull_request_fallback_issue" {
+		if item.URL == "" {
+			return lifecycle.Record{}, errors.New("delivered fallback issue requires an execution result URL")
+		}
+		if number <= 0 {
+			return lifecycle.Record{}, errors.New("delivered fallback issue requires a valid issue number")
+		}
+		canonicalURL, ok := canonicalFallbackIssueURL(item.URL, host, targetRepository, number)
+		if !ok {
+			return lifecycle.Record{}, errors.New("delivered proposal URL conflicts with its repository or number")
+		}
+		targetURL = canonicalURL
 	}
-	if number > 0 {
+	if number > 0 && outputType != "create_pull_request_fallback_issue" {
 		kind := ""
 		switch outputType {
-		case "create_issue", "create_pull_request_fallback_issue":
+		case "create_issue":
 			kind = "issues"
 		case "create_pull_request":
 			kind = "pull"
@@ -244,6 +255,25 @@ func lifecycleFromItem(run WorkflowRun, item CreatedItemReport, repository, host
 	}
 	record.Execution = retainedLifecycleExecution(item)
 	return record, nil
+}
+
+func canonicalFallbackIssueURL(rawURL, host, targetRepository string, number int) (string, bool) {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil ||
+		!strings.EqualFold(parsed.Host, host) || parsed.RawQuery != "" || parsed.ForceQuery ||
+		parsed.Fragment != "" || parsed.RawFragment != "" || !strings.HasPrefix(parsed.Path, "/") {
+		return "", false
+	}
+	parts := strings.Split(strings.TrimPrefix(parsed.Path, "/"), "/")
+	if len(parts) != 4 || parts[0] == "" || parts[1] == "" || parts[2] != "issues" || parts[3] != strconv.Itoa(number) {
+		return "", false
+	}
+	targetSlug, _ := repoutil.NormalizeRepoForAPI(targetRepository)
+	if !strings.EqualFold(strings.Join(parts[:2], "/"), targetSlug) {
+		return "", false
+	}
+	parsed.Host = host
+	return parsed.String(), true
 }
 
 func lifecycleStorePath(runDir string) string {

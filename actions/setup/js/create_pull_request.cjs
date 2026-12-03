@@ -1380,6 +1380,7 @@ async function main(config = {}) {
             fallback_used: true,
             issue_number: issue.number,
             issue_url: issue.html_url,
+            repo: `${issueRepoParts.owner}/${issueRepoParts.repo}`,
           };
         } catch (issueError) {
           const combinedError = `Pull request limit exceeded and failed to create fallback issue. Limit error: ${errorMessage}. Issue error: ${getErrorMessage(issueError)}`;
@@ -2097,6 +2098,7 @@ async function main(config = {}) {
                     fallback_used: true,
                     issue_number: issue.number,
                     issue_url: issue.html_url,
+                    repo: `${issueRepoParts.owner}/${issueRepoParts.repo}`,
                   };
                 } catch (issueError) {
                   const error = `Failed to push changes and failed to create fallback issue. Push error: ${getErrorMessage(pushError)}. Issue error: ${getErrorMessage(issueError)}`;
@@ -2496,7 +2498,7 @@ async function main(config = {}) {
                     issue_number: issue.number,
                     issue_url: issue.html_url,
                     branch_name: branchName,
-                    repo: itemRepo,
+                    repo: `${issueRepoParts.owner}/${issueRepoParts.repo}`,
                     head_repo: pushRepo,
                   };
                 } catch (issueError) {
@@ -2759,7 +2761,7 @@ async function main(config = {}) {
             issue_number: issue.number,
             issue_url: issue.html_url,
             branch_name: branchName,
-            repo: itemRepo,
+            repo: `${issueRepoParts.owner}/${issueRepoParts.repo}`,
             head_repo: pushRepo,
           };
         } catch (issueError) {
@@ -3099,7 +3101,7 @@ async function main(config = {}) {
               issue_number: issue.number,
               issue_url: issue.html_url,
               branch_name: branchName,
-              repo: itemRepo,
+              repo: `${issueRepoParts.owner}/${issueRepoParts.repo}`,
               head_repo: pushRepo,
             };
           } catch (issueError) {
@@ -3194,7 +3196,7 @@ async function main(config = {}) {
             issue_number: issue.number,
             issue_url: issue.html_url,
             branch_name: branchName,
-            repo: itemRepo,
+            repo: `${issueRepoParts.owner}/${issueRepoParts.repo}`,
             head_repo: pushRepo,
           };
         } catch (issueError) {
