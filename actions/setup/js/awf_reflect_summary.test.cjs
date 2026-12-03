@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { readGuardedFile, writeGuardedFile } from "./symlink_guard.cjs";
 
 const mockCore = {
   info: vi.fn(),
@@ -97,20 +98,21 @@ const SAMPLE_AWF_CONFIG = {
 describe("awf_reflect_summary.cjs", () => {
   let module;
   let tempDir;
+  let staged;
+  // Host fs I/O through the staged-path mocks; guarded helpers are Linux-only.
+  const plainIO = { readFile: file => fs.readFileSync(file), writeFile: (file, content) => fs.writeFileSync(file, content) };
 
   beforeEach(async () => {
     vi.clearAllMocks();
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-reflect-summary-"));
     const paths = new Map([REFLECT_PATH, LEGACY_REFLECT_PATH, REFLECT_ARTIFACT_PATH, CONFIG_PATH, MODELS_PATH].map((file, index) => [file, path.join(tempDir, String(index))]));
-    const staged = file => paths.get(file) || file;
+    staged = file => paths.get(file) || file;
     const existsSync = fs.existsSync;
     const readFileSync = fs.readFileSync;
     const writeFileSync = fs.writeFileSync;
-    const copyFileSync = fs.copyFileSync;
     vi.spyOn(fs, "existsSync").mockImplementation(file => existsSync(staged(file)));
     vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => readFileSync(staged(file), ...args));
     vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => writeFileSync(staged(file), ...args));
-    vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, ...args) => copyFileSync(staged(source), staged(destination), ...args));
     module = await import("./awf_reflect_summary.cjs");
   });
 
@@ -121,29 +123,29 @@ describe("awf_reflect_summary.cjs", () => {
 
   describe("readReflectData", () => {
     it("returns null when file does not exist", () => {
-      expect(module.readReflectData()).toBeNull();
+      expect(module.readReflectData(plainIO.readFile)).toBeNull();
     });
 
     it("returns null when file contains invalid JSON", () => {
       fs.writeFileSync(REFLECT_PATH, "not-json", "utf8");
-      expect(module.readReflectData()).toBeNull();
+      expect(module.readReflectData(plainIO.readFile)).toBeNull();
     });
 
     it("parses and returns valid JSON", () => {
       fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      const result = module.readReflectData();
+      const result = module.readReflectData(plainIO.readFile);
       expect(result).not.toBeNull();
       expect(result.endpoints).toHaveLength(5);
       expect(result.models_fetch_complete).toBe(true);
     });
     it("reads legacy runner-temp data when no sandbox payload exists", () => {
       fs.writeFileSync(LEGACY_REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      expect(module.readReflectData()).toEqual(SAMPLE_REFLECT);
+      expect(module.readReflectData(plainIO.readFile)).toEqual(SAMPLE_REFLECT);
     });
     it("prefers fresh sandbox data over legacy payloads", () => {
       fs.writeFileSync(LEGACY_REFLECT_PATH, '{"endpoints":[]}', "utf8");
       fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      expect(module.readReflectData()).toEqual(SAMPLE_REFLECT);
+      expect(module.readReflectData(plainIO.readFile)).toEqual(SAMPLE_REFLECT);
     });
   });
 
@@ -375,7 +377,7 @@ describe("awf_reflect_summary.cjs", () => {
 
   describe("main", () => {
     it("logs and returns early when reflect data file is absent", async () => {
-      await module.main();
+      await module.main(plainIO);
 
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("not available"));
       expect(mockCore.summary.addRaw).not.toHaveBeenCalled();
@@ -386,7 +388,7 @@ describe("awf_reflect_summary.cjs", () => {
       fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
       fs.writeFileSync(MODELS_PATH, JSON.stringify(SAMPLE_RUNTIME_MODELS), "utf8");
 
-      await module.main();
+      await module.main(plainIO);
 
       expect(JSON.parse(fs.readFileSync(REFLECT_ARTIFACT_PATH, "utf8"))).toEqual(SAMPLE_REFLECT);
       expect(mockCore.summary.addRaw).toHaveBeenCalledTimes(1);
@@ -403,14 +405,48 @@ describe("awf_reflect_summary.cjs", () => {
 
     it("writes step summary when staging the artifact fails", async () => {
       fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      vi.spyOn(fs, "copyFileSync").mockImplementationOnce(() => {
-        throw new Error("EROFS: read-only file system");
+      await module.main({
+        readFile: plainIO.readFile,
+        writeFile: () => {
+          throw new Error("EROFS: read-only file system");
+        },
       });
-
-      await module.main();
 
       expect(mockCore.summary.write).toHaveBeenCalledTimes(1);
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Unable to stage AWF reflect data"));
+    });
+
+    describe.skipIf(process.platform !== "linux")("guarded host-side staging", () => {
+      const guardedIO = () => ({
+        readFile: (file, maximumBytes) => readGuardedFile(staged(file), maximumBytes),
+        writeFile: (file, content, options) => writeGuardedFile(staged(file), content, options),
+      });
+
+      it("refuses a symlinked sandbox payload instead of copying its target", async () => {
+        const secret = path.join(tempDir, "host-secret.json");
+        fs.writeFileSync(secret, JSON.stringify(SAMPLE_REFLECT), "utf8");
+        fs.symlinkSync(secret, staged(REFLECT_PATH));
+
+        await module.main(guardedIO());
+
+        expect(fs.existsSync(REFLECT_ARTIFACT_PATH)).toBe(false);
+        expect(mockCore.summary.addRaw).not.toHaveBeenCalled();
+        expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Asset symlinks are not allowed"));
+      });
+
+      it("replaces a symlink planted at the artifact path without writing through it", async () => {
+        const hostScript = path.join(tempDir, "host-script.cjs");
+        fs.writeFileSync(hostScript, "module.exports = 1;\n", "utf8");
+        fs.symlinkSync(hostScript, staged(REFLECT_ARTIFACT_PATH));
+        fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
+
+        await module.main(guardedIO());
+
+        expect(fs.readFileSync(hostScript, "utf8")).toBe("module.exports = 1;\n");
+        expect(fs.lstatSync(staged(REFLECT_ARTIFACT_PATH)).isSymbolicLink()).toBe(false);
+        expect(JSON.parse(fs.readFileSync(REFLECT_ARTIFACT_PATH, "utf8"))).toEqual(SAMPLE_REFLECT);
+        expect(mockCore.summary.write).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

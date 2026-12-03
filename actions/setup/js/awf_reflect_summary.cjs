@@ -2,28 +2,43 @@
 /// <reference types="@actions/github-script" />
 
 const fs = require("fs");
-const path = require("path");
 const { AWF_REFLECT_OUTPUT_PATH: AWF_REFLECT_PATH, AWF_REFLECT_LEGACY_PATH } = require("./awf_reflect_paths.cjs");
+const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 
 const AWF_CONFIG_PATH = "/tmp/gh-aw/awf-config.json";
 const AWF_REFLECT_ARTIFACT_PATH = "/tmp/gh-aw/sandbox/firewall/awf-reflect.json";
 const AWF_MODELS_PATH = "/tmp/gh-aw/sandbox/firewall/models.json";
+const AWF_REFLECT_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
- * Read the AWF reflect payload that was persisted to disk by copilot_harness.cjs.
- * Returns null when the file is absent or unparseable (AWF not running / not enabled).
- * @returns {any|null}
+ * Read one guarded snapshot of the AWF reflect payload persisted by copilot_harness.cjs.
+ * The payload is written from inside the sandbox, so symlinks and hard links are refused
+ * and the same bytes are later staged for upload instead of reopening the source.
+ * @param {(filename: string, maximumBytes?: number) => Buffer} [readFile]
+ * @returns {{content: Buffer, data: any}|null}
  */
-function readReflectData() {
+function readReflectSnapshot(readFile = readGuardedFile) {
   const source = fs.existsSync(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
   if (!fs.existsSync(source)) {
     return null;
   }
   try {
-    return JSON.parse(fs.readFileSync(source, "utf8"));
-  } catch {
+    const content = readFile(source, AWF_REFLECT_MAX_BYTES);
+    return { content, data: JSON.parse(content.toString("utf8")) };
+  } catch (err) {
+    core.info(`Ignoring AWF reflect data at ${source}: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
+}
+
+/**
+ * Read the AWF reflect payload that was persisted to disk by copilot_harness.cjs.
+ * Returns null when the file is absent, unsafe or unparseable (AWF not running / not enabled).
+ * @param {(filename: string, maximumBytes?: number) => Buffer} [readFile]
+ * @returns {any|null}
+ */
+function readReflectData(readFile = readGuardedFile) {
+  return readReflectSnapshot(readFile)?.data ?? null;
 }
 
 /**
@@ -252,20 +267,23 @@ function buildReflectSummary(reflectData, options) {
   return lines.join("\n");
 }
 
-async function main() {
+/**
+ * @param {{readFile?: (filename: string, maximumBytes?: number) => Buffer, writeFile?: typeof writeGuardedFile}} [io]
+ */
+async function main({ readFile = readGuardedFile, writeFile = writeGuardedFile } = {}) {
   const awfConfigData = readAWFConfigData();
-  const reflectData = readReflectData();
+  const reflectSnapshot = readReflectSnapshot(readFile);
   const runtimeModelsData = readRuntimeModelsData();
 
-  if (!reflectData) {
+  if (!reflectSnapshot) {
     core.info("AWF reflect data not available (AWF not enabled or /reflect not reachable), skipping summary");
     return;
   }
+  const reflectData = reflectSnapshot.data;
 
   try {
-    fs.mkdirSync(path.dirname(AWF_REFLECT_ARTIFACT_PATH), { recursive: true });
-    const source = fs.existsSync(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
-    fs.copyFileSync(source, AWF_REFLECT_ARTIFACT_PATH);
+    // Never follow links planted at or above the artifact path; replace any existing entry.
+    writeFile(AWF_REFLECT_ARTIFACT_PATH, reflectSnapshot.content, { mode: 0o644, directoryMode: 0o755, replace: true });
   } catch (err) {
     core.info(`Unable to stage AWF reflect data for artifact upload: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -289,6 +307,7 @@ if (typeof module !== "undefined" && module.exports) {
     normalizeModelAliasRows,
     readAWFConfigData,
     readReflectData,
+    readReflectSnapshot,
     readRuntimeModelsData,
     normalizeRuntimeModelRows,
   };
