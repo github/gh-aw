@@ -76,6 +76,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
     }
 
     function isUnboundedSpreadArgument(node: TSESTree.Node): boolean {
+      if (node.type === AST_NODE_TYPES.ArrayExpression) return !isBoundedArrayExpression(node);
       if (node.type === AST_NODE_TYPES.Identifier) {
         let scope: SourceCodeScope | null = sourceCode.getScope(node);
         while (scope) {
@@ -125,10 +126,16 @@ export const noMathMinMaxArraySpreadRule = createRule({
         if (invocationType === "apply") {
           const argument = node.arguments[1];
           if (!argument || node.arguments[0].type === AST_NODE_TYPES.SpreadElement || argument.type === AST_NODE_TYPES.SpreadElement || !isUnboundedSpreadArgument(argument)) return;
+          if (argument.type === AST_NODE_TYPES.Identifier && argument.name === "undefined" && !hasLocalBinding(argument, "undefined")) return;
           context.report({
             node,
             messageId: "noMathMinMaxArraySpread",
-            data: { method, arg: sourceCode.getText(argument), identity: IDENTITY_VALUE[method], invocation: sourceCode.getText(node) },
+            data: {
+              method,
+              arg: `Array.from(${sourceCode.getText(argument)})`,
+              identity: IDENTITY_VALUE[method],
+              invocation: sourceCode.getText(node),
+            },
           });
           return;
         }
@@ -146,12 +153,13 @@ export const noMathMinMaxArraySpreadRule = createRule({
         // fixed args are folded together with the same method first.
         const seed = fixedArgsText.length === 0 ? IDENTITY_VALUE[method] : fixedArgsText.length === 1 ? fixedArgsText[0] : `Math.${method}(${fixedArgsText.join(", ")})`;
 
+        const spreadCount = args.filter(argument => argument.type === AST_NODE_TYPES.SpreadElement).length;
         for (const argument of args) {
           if (argument.type !== AST_NODE_TYPES.SpreadElement) continue;
           if (!isUnboundedSpreadArgument(argument.argument)) continue;
 
           const argText = sourceCode.getText(argument.argument);
-          const invocation = invocationType === "call" ? sourceCode.getText(node) : fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
+          const invocation = invocationType === "call" && spreadCount === 1 ? sourceCode.getText(node) : fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
 
           context.report({
             node,

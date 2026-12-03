@@ -47,7 +47,7 @@ describe("no-math-minmax-array-spread", () => {
     });
   });
 
-  it("valid: spreading an inline array literal is statically bounded, even with fixed arguments", () => {
+  it("valid: spreading an inline array literal without spreads is statically bounded", () => {
     cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
       valid: [`const largest = Math.max(...[1, 2, 3]);`, `const smallest = Math.min(...[a, b]);`, `const clamped = Math.max(...[1, 2, 3], 0);`],
       invalid: [],
@@ -100,6 +100,7 @@ const largest = Math.max(...values);`,
         `Math.round.apply(null, values);`,
         `other.max.apply(null, values);`,
         `Math.max.apply(null);`,
+        `Math.max.apply(null, undefined);`,
         `Math.max.call(null, 1, 2);`,
       ],
       invalid: [],
@@ -115,19 +116,39 @@ const largest = Math.max(...values);`,
           errors: [
             {
               message:
-                "Avoid Math.min.apply(Math, values) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `values.reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min.apply(Math, values)` on an empty array.",
+                "Avoid Math.min.apply(Math, values) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(values).reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min.apply(Math, values)` on an empty array.",
             },
           ],
         },
         { code: `Math.max.apply(null, values);`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
         { code: `Math["max"]["apply"](null, stats.values);`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
         { code: `Math.min.apply(null, getValues());`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
+        { code: `function f(undefined) { Math.max.apply(null, undefined); }`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
+        {
+          code: `function f() { Math.max.apply(null, arguments); }`,
+          errors: [
+            {
+              message:
+                "Avoid Math.max.apply(null, arguments) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(arguments).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max.apply(null, arguments)` on an empty array.",
+            },
+          ],
+        },
+        { code: `Math.max.apply(null, [...values]);`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
         {
           code: `Math.max.call(null, 0, ...values);`,
           errors: [
             {
               message:
                 "Avoid Math.max.call(null, 0, ...values) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `values.reduce((a, b) => Math.max(a, b), 0)` instead — the `0` initializer preserves the same result as `Math.max.call(null, 0, ...values)` on an empty array.",
+            },
+          ],
+        },
+        {
+          code: `Math.max.call(null, ...values, ...[5]);`,
+          errors: [
+            {
+              message:
+                "Avoid Math.max(...values) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `values.reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...values)` on an empty array.",
             },
           ],
         },
@@ -169,6 +190,10 @@ const largest = Math.max(...values);`,
         },
         {
           code: `const smallest = Math.min(...runs.map(run => run.duration).filter(Boolean));`,
+          errors: [{ messageId: "noMathMinMaxArraySpread" }],
+        },
+        {
+          code: `const largest = Math.max(...[...values]);`,
           errors: [{ messageId: "noMathMinMaxArraySpread" }],
         },
       ],
