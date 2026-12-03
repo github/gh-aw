@@ -101,16 +101,17 @@ function validateDecisionResponse(response, questions) {
 function buildSystemOneState(input) {
   if (typeof input === "string") return input;
   if (!Array.isArray(input)) throw new Error("System One requires string input or messages with string content");
-  const parts = [];
-  for (const message of input) {
-    /** @type {{content?: unknown}} */
+  const messages = input.map(message => {
+    /** @type {{role?: unknown, content?: unknown}} */
     const entry = message && typeof message === "object" ? message : {};
     if (typeof entry.content !== "string") {
       throw new Error("System One requires string input or messages with string content");
     }
-    parts.push(entry.content);
-  }
-  return parts.join("\n\n");
+    const role = typeof entry.role === "string" ? entry.role : undefined;
+    return { role, content: entry.content };
+  });
+  // Keep the evidence inside its message even when it contains role markers.
+  return JSON.stringify(messages);
 }
 
 /**
