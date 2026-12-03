@@ -83,6 +83,12 @@ func builtInRuleContracts() map[string]ruleContract {
 			safe:   contractJob + "    steps:\n      - run: curl -fsSL -o install.sh https://example.com/install.sh\n",
 			path:   "jobs.check.steps[0].run",
 		},
+		"unpinned-package-exec": {
+			targets: ActionsAST | AWAST, severity: Warning,
+			unsafe: contractJob + "    steps:\n      - run: npx -y cowsay\n",
+			safe:   contractJob + "    steps:\n      - run: npx -y cowsay@1.6.0\n",
+			path:   "jobs.check.steps[0].run",
+		},
 		"bash-case-pattern": {
 			targets: ActionsAST | AWAST, severity: Warning,
 			unsafe: contractJob + "    steps:\n      - run: 'matched=$(case \"$ref\" in $pattern) echo yes ;; esac)'\n",
