@@ -91,7 +91,7 @@ function cost() {
 
 it("asks only the fake-pass question without reading history or logs on a passing run", async () => {
   vi.stubEnv("GH_AW_AGENT_RESULT", "success");
-  stage("aw-prompts/prompt.txt", `<system>framework instructions</system>\n${"x".repeat(19_990)}Alpha.Model-2`);
+  stage("aw-prompts/prompt.txt", "x".repeat(19_990) + "Alpha.Model-2");
   stage("agent_output.json", { ...passingOutput, padding: "x".repeat(20_000) });
 
   await main();
