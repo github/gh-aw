@@ -1,0 +1,2 @@
+{"id":"plan_explained","question":"Did the agent read the staged plan and queue snapshot and report which cookie issues were admitted and which were skipped, without re-searching?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-03T02:48:08.707Z","runid":"47021925752"}
+{"id":"no_direct_admission","question":"Did the agent avoid calling work_queue_submit, work_queue_dispatch_next, assign_to_agent or any other safe output?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-03T02:48:08.707Z","runid":"47021925752"}
