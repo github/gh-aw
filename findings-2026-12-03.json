@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-03",
+  "run_id": "47130624915",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/threat-detection.md",
+      "docs/src/content/docs/blog/2026-11-30-weekly-update.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile"
+    ],
+    "messages": [
+      ".github/workflows/smoke-pydantic.md",
+      ".github/workflows/delight.md"
+    ],
+    "validation": [
+      "pkg/linters/errormessage/testdata/src/errormessage/validation_target_validation.go (linter fixture; not user-facing, rated N/A)"
+    ],
+    "source_checks": [
+      "pkg/cli/connectors_command.go",
+      "pkg/cli/connector_development_command.go",
+      "docs/src/content/docs/reference/glossary.md"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "Weekly update lists breaking changes first with links; its 'gh aw routing status' command matches reference/adaptive-routing.md:97 and setup/cli.md:1342",
+    "gh aw compile help states the strict-mode default in one line (--strict): 'Workflows default to strict mode unless frontmatter sets strict: false'"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/threat-detection.md",
+      "priority": "high",
+      "issue": "LlamaGuard example (line 411) uses content.toLowerCase().includes('safe'), which is true for 'unsafe', so unsafe verdicts pass (line 412 check). Replace with an exact match on the trimmed reply. Also line 211 comment 'Uses Claude for analysis' contradicts line 202 (detection uses the main workflow engine). Task 1 in the 2026-12-03 report. Confirm the exact Llama Guard reply format with one live call before merging; not run here"
+    },
+    {
+      "file": "pkg/cli/connectors_command.go",
+      "priority": "medium",
+      "issue": "Root help shows 'connector' (Configure and locally test an experimental connector) and 'connectors' (Inspect and validate experimental connector definitions) side by side. Long text (line 30) explains the split but root help does not show it. Reword Short (line 25) to point to 'connector'. No test or docs page asserts the Short string. Task 2 in the 2026-12-03 report"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": "docs/src/content/docs/reference/threat-detection.md",
+      "note": "Line 262 (conclusion-job warning paragraph) sits inside Custom Engine Configuration (heading line 254); it belongs under Error Handling (line 463). Lines 15-23 and 31-42 are dense ~150-170 word paragraphs. Lines 26 and 368-374 expose internal names (__GH_AW_DEFERRED_*__, trust table) in a user reference page. AWF used at lines 130, 177, 306 without a link; glossary.md:1563 defines it"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-11-30-weekly-update.md",
+      "note": "Line 22 'latest downloads now fail closed' is ambiguous (always fail vs fail unless pinned); AWF unexpanded; line 18 'goal: cost' and 'mode: auto' unexplained"
+    },
+    {
+      "file": "cmd/gh-aw compile help (pkg/cli compile command source)",
+      "note": "--approve 'safe update changes' (line 71), --allow-experimental 'added actionable findings' (line 70), --staged 'staged mode' (line 103, reference/staged-mode.md exists). Root help uses 'codemods' in upgrade, fix and format without definition. --dry-run and --schedule-seed already tracked"
+    },
+    {
+      "file": ".github/workflows/delight.md",
+      "note": "run-started (line 36) reads 'Delight Agent starting! [Delight](...) is analyzing'; hard-coded name duplicates the link text. run-success (line 37) claims 'identified targeted improvements' and fires on the noop path; same shared root cause as tracked entries in notify_comment_error.cjs"
+    },
+    {
+      "file": ".github/workflows/smoke-pydantic.md",
+      "note": "run-success 'Pydantic AI delivered.' does not say whether checks passed; PASS/FAIL is only in the issue body"
+    },
+    {
+      "file": "delight.md pre-agent-steps sampling (process)",
+      "note": "find pkg -name '*validation*.go' selected a linter testdata fixture, which is not user-facing. Suggest adding -not -path '*/testdata/*' to the sampling step"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/reference/threat-detection.md",
+    "pkg/cli/connectors_command.go"
+  ],
+  "caveats": "No repository files edited; no tests run; no workflows compiled or dispatched. gh aw run help (run.txt) not read this run; its 2026-11-29 entry stays pending. Llama Guard reply format assumed from the model's safe/unsafe convention; confirm before editing."
+}

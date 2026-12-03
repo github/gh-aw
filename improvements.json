@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-02",
+  "last_updated": "2026-12-03",
   "pending_tasks": [
     {
       "file": "docs/src/content/docs/reference/engines/agy.md",
@@ -336,6 +336,18 @@
       "created": "2026-12-01",
       "status": "pending",
       "issue": "Lines 213 and 217 --dependabot errors give no remedy. compile_dependabot_validation_test.go:25 and :34 assert exact strings, so a wording change needs a second file; not a single-file task. Test ok-case rows (lines 37-50) assert nothing"
+    },
+    {
+      "file": "docs/src/content/docs/reference/threat-detection.md",
+      "created": "2026-12-03",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-03 report. LlamaGuard example (line 411) uses includes('safe'), which passes 'unsafe'; replace with an exact match on the trimmed reply (line 412 check follows). Line 211 comment 'Uses Claude for analysis' contradicts line 202 (detection uses the main workflow engine). Confirm the Llama Guard reply format before editing. Docs-only change"
+    },
+    {
+      "file": "pkg/cli/connectors_command.go",
+      "created": "2026-12-03",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-03 report. Root-help Short (line 25) for connectors is near-identical to connector's Short; reword to point users to 'connector' for development. Long text (line 30) already has the split. No test or docs page asserts the Short string"
     }
   ]
 }
