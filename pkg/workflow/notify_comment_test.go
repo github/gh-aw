@@ -472,6 +472,18 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 	assert.Contains(t, strings.Join(coreVars, ""), expected)
 }
 
+func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+
+	coreVars, _, err := compiler.buildAgentFailureCoreVars(data, string(constants.AgentJobName))
+	require.NoError(t, err)
+	vars := strings.Join(coreVars, "")
+	assert.Contains(t, vars, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}")
+	assert.Contains(t, vars, "GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}")
+	assert.Contains(t, vars, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}")
+}
+
 func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 	tests := []struct {
 		name     string
