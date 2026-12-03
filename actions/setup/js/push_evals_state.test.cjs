@@ -85,6 +85,21 @@ describe("push_evals_state.cjs", () => {
     expect(pushState).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps only workflow answers in the state branch", async () => {
+    const file = path.join(stateDir, "evals.jsonl");
+    fs.writeFileSync(file, '{"id":"docs","answer":"YES"}\n{"id":"routing_quality","answer":"NO"}\n{"id":"routing_environment","answer":"UNKNOWN"}\n');
+    const pushState = vi.fn(async () => expect(fs.readFileSync(file, "utf8")).toBe('{"id":"docs","answer":"YES"}\n'));
+    await module.main({ pushState });
+    expect(pushState).toHaveBeenCalledOnce();
+  });
+
+  it.each([null, '{"id":"routing_quality","answer":"NO"}\n'])("skips the push without workflow answers (%s)", async rows => {
+    if (rows !== null) fs.writeFileSync(path.join(stateDir, "evals.jsonl"), rows);
+    const pushState = vi.fn();
+    await module.main({ pushState });
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
   describe.each([
     ["missing reason_code", { status: "not_evaluated", reason: "The judge did not start." }],
     ["unknown reason_code", { status: "not_evaluated", reason_code: "judge_exploded", reason: "The judge did not start." }],
@@ -119,6 +134,7 @@ describe("push_evals_state.cjs", () => {
 
   it("ignores a marker that is not a not-evaluated status", async () => {
     fs.writeFileSync(path.join(stateDir, "evals_status.json"), JSON.stringify({ status: "evaluated" }));
+    fs.writeFileSync(path.join(stateDir, "evals.jsonl"), '{"id":"docs","answer":"YES"}\n');
     const pushState = vi.fn(async () => {});
 
     await module.main({ pushState });

@@ -43,7 +43,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `OperationsFor` | func type | Plans a request's operations against the current projection; re-run after each lost compare-and-swap. |
 | `CheckpointResult` | struct | Outcome of `Branch.Checkpoint`. |
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv`, `ProfileEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
-| `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. |
+| `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
 
 ### Constants and Variables
@@ -68,6 +68,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `CASAttempts` | 8 | Maximum compare-and-swap publication attempts. |
 | `Roles` | variable | Closed actor roles. |
 | `ClaimCancellationReasons`, `WorkCancellationReasons`, `ReleaseReasons` | variable | Closed reason sets. |
+| `DefaultFrequency` | `"every 1h"` | Dispatcher schedule used when a pool omits its frequency. |
 
 ### Ledger Functions
 
@@ -126,6 +127,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `Branch.Publish` | `func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error)` | Publishes one request with compare-and-swap retries. |
 | `Branch.Checkpoint` | `func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (CheckpointResult, error)` | Replaces the log with one Checkpoint commit. |
 | `ParseSettings` | `func ParseSettings(data []byte) (Settings, error)` | Parses a `work_queue` settings object. |
+| `Settings.ResolvedPools` | `func (s Settings) ResolvedPools() map[string]PoolSettings` | Returns declared pools and adds an implicit `default` pool, inheriting global concurrency and retry settings and using `DefaultFrequency` when it is absent. |
 | `BuildPolicyEnv` | `func BuildPolicyEnv(settings Settings, repository string, workflows []string) (PolicyEnv, error)` | Compiles settings and worker workflows into the policy environment. |
 | `ParsePolicyEnv` | `func ParsePolicyEnv(data []byte) (PolicyEnv, error)` | Parses a policy environment. |
 | `ValidatePolicyEnv` | `func ValidatePolicyEnv(env PolicyEnv) error` | Validates a policy environment. |

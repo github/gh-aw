@@ -440,6 +440,7 @@ The MCP renderer subsystem provides unified rendering for MCP server configurati
 | `SharedWorkflowError` | struct | Error for shared/reusable workflow violations |
 | `RedirectOnlyWorkflowError` | struct | Error indicating a workflow only contains redirect/import steps |
 | `FieldLocation` | type alias | `= console.ErrorPosition` — source location for validation errors |
+| `ErrWorkQueueDispatchSchedule` | error variable | Marks invalid work-queue dispatcher schedules that must fail compilation even when optional maintenance generation is non-strict. |
 
 #### Error Functions
 
@@ -682,6 +683,10 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `ValidatePostStepsSafeOutputs` | `func(steps []any) error` | Checks user-provided post-steps for disallowed safe-output access. |
 | `WebhookCatalog` | `func() (map[string]WebhookEvent, error)` | Returns an independent copy of the embedded webhook event catalog. |
 | `WebhookDispatchEventType` | `func(workflowID string) string` | Returns the repository-dispatch event type scoped to one workflow. |
+| `ExportSBOM` | `func(lock []byte, name string) ([]byte, error)` | Exports an SBOM from the supplied lock bytes without reading a checkout, resolving mutable references, or substituting current compiler versions. |
+| `SBOMWorkflowHash` | `func(lock []byte) string` | Returns the authored workflow body hash recorded in the lock, or an empty string when unavailable. The exact lock digest also binds generated instructions. |
+| `WithSBOMMetadata` | `func(lock []byte, data *WorkflowData) ([]byte, error)` | Adds allowlisted effective compiler dependency metadata to the lock for reproducible SBOM export; does not copy environment variables, headers, or arbitrary arguments. |
+| `ParseActivationContextCurrent` | `func(frontmatter map[string]any) bool` | Reports whether `on.activation-context` is `current`; other values, including the default `base`, retain the pull-request base SHA pin. |
 | `WithLint` | `func(enabled bool) CompilerOption` | Enables or disables built-in AST linting independently of compiler validation. |
 | `WorkQueueIssueMirroringEnabled` | `func(workflowDataList []*WorkflowData) bool` | Reports whether any compiled workflow enables work queue Issue mirroring. |
 
@@ -1850,6 +1855,8 @@ Subpackages have separate specifications for their package-level contracts: [`ac
 ## Source Synchronization
 
 Verified against source on 2026-11-13: added grouped coverage for connector declarations, durable runtime helpers, compiler controls, graders, webhook models, and queue integrations above.
+
+Re-verified on 2026-12-03: documented SBOM export and metadata helpers, activation-context parsing, and the work-queue dispatcher schedule error.
 
 Reviewed against source on 2026-10-11: added previously-undocumented hosted-web, NVX, Agy, memory schema, and work-queue types plus `NewAgyEngine`, `ParseStaleCheckMode`, `ScanResourceSecurity`, and `ValidateEnvironmentOverride`.
 
