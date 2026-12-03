@@ -8,6 +8,9 @@
 # of inert repository settings and drop files that redirect or extend the
 # config git reads.
 
+# shellcheck source=actions/setup/sh/safe_git.sh
+source "$(dirname "${BASH_SOURCE[0]}")/safe_git.sh"
+
 CACHE_MEMORY_GIT_CONFIG_ALLOWLIST='^(core\.(repositoryformatversion|filemode|logallrefupdates|ignorecase|precomposeunicode|symlinks)|extensions\.(objectformat|refstorage)|user\.(name|email))$'
 
 # sanitize_cache_memory_git_config [repo_root]
@@ -37,11 +40,11 @@ sanitize_cache_memory_git_config() {
         value="true"
       fi
       if [[ "$key" =~ $CACHE_MEMORY_GIT_CONFIG_ALLOWLIST ]]; then
-        git config --file "$sanitized_file" --add "$key" "$value"
+        safe_local_git config --file "$sanitized_file" --add "$key" "$value"
       fi
-    done < <(git config --file "$config_file" --no-includes --list -z 2>/dev/null || true)
+    done < <(safe_local_git config --file "$config_file" --no-includes --list -z 2>/dev/null || true)
   fi
-  git config --file "$sanitized_file" core.bare false
+  safe_local_git config --file "$sanitized_file" core.bare false
   chmod 0644 "$sanitized_file"
   mv -f "$sanitized_file" "$config_file"
 }

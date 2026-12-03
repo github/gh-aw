@@ -14,13 +14,17 @@ set +o histexpand
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=actions/setup/sh/safe_git.sh
+source "${SCRIPT_DIR}/safe_git.sh"
+
 scrub_git_config_entries() {
   local key_prefix="$1"
   while IFS= read -r key_name; do
     [ -n "$key_name" ] || continue
-    git config --unset-all "$key_name" >/dev/null 2>&1 || true
+    safe_local_git config --unset-all "$key_name" >/dev/null 2>&1 || true
   done < <(
-    git config --local --name-only --list 2>/dev/null \
+    safe_local_git config --local --name-only --list 2>/dev/null \
       | grep -E -i "^${key_prefix}\\." \
       | sort -u
   )
@@ -51,10 +55,10 @@ harden_repo_memory_git_state() {
   mkdir -p "$repo_root/.git/info"
   rm -f "$repo_root/.git/info/exclude" "$repo_root/.git/info/attributes" "$repo_root/.git/info/grafts" "$repo_root/.git/info/sparse-checkout"
 
-  git -C "$repo_root" config --unset-all core.attributesFile >/dev/null 2>&1 || true
-  git -C "$repo_root" config --unset-all core.fsmonitor >/dev/null 2>&1 || true
-  git -C "$repo_root" config --unset-all core.sshCommand >/dev/null 2>&1 || true
-  git -C "$repo_root" config --unset-all core.hooksPath >/dev/null 2>&1 || true
+  safe_local_git -C "$repo_root" config --unset-all core.attributesFile >/dev/null 2>&1 || true
+  safe_local_git -C "$repo_root" config --unset-all core.fsmonitor >/dev/null 2>&1 || true
+  safe_local_git -C "$repo_root" config --unset-all core.sshCommand >/dev/null 2>&1 || true
+  safe_local_git -C "$repo_root" config --unset-all core.hooksPath >/dev/null 2>&1 || true
   (
     cd "$repo_root" || exit 1
     scrub_git_config_entries include
@@ -65,14 +69,14 @@ harden_repo_memory_git_state() {
     scrub_git_config_entries merge
   )
 
-  git -C "$repo_root" config user.name "github-actions[bot]"
-  git -C "$repo_root" config user.email "github-actions[bot]@users.noreply.github.com"
-  git -C "$repo_root" config core.hooksPath /dev/null
-  git -C "$repo_root" config core.fsmonitor false
+  safe_local_git -C "$repo_root" config user.name "github-actions[bot]"
+  safe_local_git -C "$repo_root" config user.email "github-actions[bot]@users.noreply.github.com"
+  safe_local_git -C "$repo_root" config core.hooksPath /dev/null
+  safe_local_git -C "$repo_root" config core.fsmonitor false
 
   # Never leave a credential-embedded remote URL persisted in .git/config
-  if [ -n "$safe_origin_url" ] && git -C "$repo_root" remote get-url origin >/dev/null 2>&1; then
-    git -C "$repo_root" remote set-url origin "$safe_origin_url"
+  if [ -n "$safe_origin_url" ] && safe_local_git -C "$repo_root" remote get-url origin >/dev/null 2>&1; then
+    safe_local_git -C "$repo_root" remote set-url origin "$safe_origin_url"
   fi
 }
 
@@ -146,8 +150,8 @@ write_clone_output false
 
 # Verify the branch before cloning so only a confirmed missing branch can
 # fall back to an orphan. Authentication and transport failures must fail closed.
-if git ls-remote --exit-code --heads "$SAFE_ORIGIN_URL" "refs/heads/$BRANCH_NAME" >/dev/null 2>&1; then
-  if ! git clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$SAFE_ORIGIN_URL" "$MEMORY_DIR" 2>/dev/null; then
+if safe_remote_git ls-remote --exit-code --heads "$SAFE_ORIGIN_URL" "refs/heads/$BRANCH_NAME" >/dev/null 2>&1; then
+  if ! safe_remote_git clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$SAFE_ORIGIN_URL" "$MEMORY_DIR" 2>/dev/null; then
     echo "ERROR: failed to clone repo-memory branch after it was confirmed to exist" >&2
     exit 1
   fi
@@ -173,10 +177,10 @@ if [ "$CLONE_SUCCEEDED" = "false" ]; then
       echo "WARNING: Detected symlinked repo-memory git metadata; reinitializing git metadata"
       rm -rf "$MEMORY_DIR/.git"
     fi
-    git init
-    git checkout --orphan "$BRANCH_NAME"
-    git remote remove origin >/dev/null 2>&1 || true
-    git remote add origin "$SAFE_ORIGIN_URL"
+    safe_local_git init
+    safe_local_git checkout --orphan "$BRANCH_NAME"
+    safe_local_git remote remove origin >/dev/null 2>&1 || true
+    safe_local_git remote add origin "$SAFE_ORIGIN_URL"
     harden_repo_memory_git_state "$MEMORY_DIR" "$SAFE_ORIGIN_URL"
   else
     echo "Branch $BRANCH_NAME does not exist and create-orphan is false, skipping"
@@ -191,16 +195,16 @@ else
     cd ..
     rm -rf "$MEMORY_DIR"
     if ! GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.extraheader" GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
-      git clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$SAFE_ORIGIN_URL" "$MEMORY_DIR" 2>/dev/null; then
+      safe_remote_git clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$SAFE_ORIGIN_URL" "$MEMORY_DIR" 2>/dev/null; then
       echo "ERROR: failed to re-clone repo-memory branch after symlink metadata detection" >&2
       exit 1
     fi
     cd "$MEMORY_DIR"
   fi
-  git remote remove origin >/dev/null 2>&1 || true
-  git remote add origin "$SAFE_ORIGIN_URL"
+  safe_local_git remote remove origin >/dev/null 2>&1 || true
+  safe_local_git remote add origin "$SAFE_ORIGIN_URL"
   harden_repo_memory_git_state "$MEMORY_DIR" "$SAFE_ORIGIN_URL"
-  if ! CLONED_HEAD="$(git rev-parse --verify HEAD)" || [ -z "$CLONED_HEAD" ]; then
+  if ! CLONED_HEAD="$(safe_local_git rev-parse --verify HEAD)" || [ -z "$CLONED_HEAD" ]; then
     echo "ERROR: failed to read the cloned repo-memory commit" >&2
     exit 1
   fi

@@ -79,6 +79,35 @@ assert "worktree config extension removed" test -z "$(git -C "${D}" config --loc
 assert "agent changes committed" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
 echo ""
 
+echo "Test 2b: Inherited git config environment cannot run commands"
+D="${WORKSPACE}/test2b"
+SENTINEL_ENV_HOOK="${WORKSPACE}/env-hook-executed"
+SENTINEL_ENV_FSMONITOR="${WORKSPACE}/env-fsmonitor-executed"
+mkdir -p "${D}/env-hooks"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+cat > "${D}/env-hooks/pre-commit" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_ENV_HOOK}"
+EOF
+cat > "${WORKSPACE}/env-fsmonitor" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_ENV_FSMONITOR}"
+EOF
+chmod +x "${D}/env-hooks/pre-commit" "${WORKSPACE}/env-fsmonitor"
+printf 'content\n' > "${D}/agent-data"
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="${D}/env-hooks" \
+  GIT_CONFIG_PARAMETERS="'core.fsmonitor'='${WORKSPACE}/env-fsmonitor'" \
+  run_script "${D}" >/dev/null
+assert "hook from inherited config environment was not executed" test ! -e "${SENTINEL_ENV_HOOK}"
+assert "fsmonitor from inherited config environment was not executed" test ! -e "${SENTINEL_ENV_FSMONITOR}"
+assert "agent changes committed despite inherited config environment" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+echo ""
+
 echo "Test 2a: Local git config is reduced to an allowlist"
 D="${WORKSPACE}/test2a"
 mkdir -p "${D}/redirected"
@@ -162,6 +191,7 @@ test_private_commit_diagnostics() (
   # Isolate the legacy fixed path too, so regressions never touch shared /tmp.
   sed "s|/tmp/gh-aw-commit-err|${tmp_dir}/gh-aw-commit-err|g" "$SCRIPT" > "${case_root}/commit.sh"
   cp "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh" "${case_root}/"
+  cp "${SCRIPT_DIR}/safe_git.sh" "${case_root}/"
   cat > "${case_root}/bin/git" <<'EOF'
 #!/bin/bash
 if [[ " $* " == *" commit "* ]]; then

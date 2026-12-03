@@ -76,28 +76,28 @@ initialize_cache_memory_git_repo() {
   # IMPORTANT: Legacy flat files (written at unknown/none integrity in a previous
   # version of gh-aw) are committed to the 'none' branch only to prevent trust
   # escalation — do NOT commit them to 'merged' or any higher-trust branch.
-  git init -b merged -q
-  git config user.email "gh-aw@github.com"
-  git config user.name "gh-aw"
+  safe_local_git init -b merged -q
+  safe_local_git config user.email "gh-aw@github.com"
+  safe_local_git config user.name "gh-aw"
   # Disable hooks immediately after init so that no cached hook file can fire
   # during checkout or merge operations later in this script.
-  git config core.hooksPath /dev/null
+  safe_local_git config core.hooksPath /dev/null
   # Create an empty initial commit as the trusted baseline for all branches
-  git commit --allow-empty -m "initial" -q
+  safe_local_git commit --allow-empty -m "initial" -q
 
   # Create all integrity branches from the empty baseline
   for level in "${LEVELS[@]}"; do
     if [ "$level" != "merged" ]; then
-      git branch "$level" 2>/dev/null || true
+      safe_local_git branch "$level" 2>/dev/null || true
     fi
   done
 
   # Migrate any pre-existing flat files to the 'none' branch only (lowest trust).
   # Switching to 'none' before staging ensures legacy data cannot be read by
   # higher-integrity runs via the merge-down step.
-  git checkout -q none
-  git add -A
-  git commit --allow-empty -m "migrate-legacy-files" -q
+  safe_local_git checkout -q none
+  safe_local_git add -A
+  safe_local_git commit --allow-empty -m "migrate-legacy-files" -q
 
   echo "Cache memory git repository initialized with branches: ${LEVELS[*]}"
 }
@@ -188,7 +188,7 @@ else
   # If restored git metadata is corrupt (for example missing tree objects from a
   # raced or force-pushed cache branch), reset to a clean repo while preserving
   # restored files in the working tree.
-  if ! git fsck --connectivity-only --no-progress >"${TMP_DIR}/git-fsck-out" 2>"${TMP_DIR}/git-fsck-err"; then
+  if ! safe_local_git fsck --connectivity-only --no-progress >"${TMP_DIR}/git-fsck-out" 2>"${TMP_DIR}/git-fsck-err"; then
     echo "WARNING: Detected corrupted cache-memory git repository; reinitializing git metadata"
     cat "${TMP_DIR}/git-fsck-err" 2>/dev/null || true
     rm -rf .git
@@ -201,7 +201,7 @@ else
   # If git metadata is malformed enough that config cannot be written (for example
   # missing HEAD), recover by reinitializing while preserving working-tree files.
   _hooks_config_err="$(mktemp)"
-  if ! git config core.hooksPath /dev/null 2>"$_hooks_config_err"; then
+  if ! safe_local_git config core.hooksPath /dev/null 2>"$_hooks_config_err"; then
     echo "WARNING: Detected corrupted cache-memory git repository (cannot configure hooks); reinitializing git metadata"
     cat "$_hooks_config_err" 2>/dev/null || true
     rm -rf .git
@@ -221,15 +221,15 @@ if [ -d .git ]; then
 
   sanitize_cache_memory_git_config .
 
-  git config user.email "gh-aw@github.com"
-  git config user.name "gh-aw"
-  git config core.hooksPath /dev/null
-  git config core.fsmonitor false
+  safe_local_git config user.email "gh-aw@github.com"
+  safe_local_git config user.name "gh-aw"
+  safe_local_git config core.hooksPath /dev/null
+  safe_local_git config core.fsmonitor false
 fi
 
 # --- Checkout current integrity branch ---
 # Use -q to suppress "Switched to branch" noise
-if ! git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
+if ! safe_local_git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
   checkout_exit=$?
   if grep -qiE "unable to read tree|could not parse HEAD|bad object|missing tree" "${TMP_DIR}/checkout-err" 2>/dev/null; then
     echo "WARNING: checkout failed due to cache-memory git corruption; reinitializing git metadata"
@@ -237,7 +237,7 @@ if ! git checkout -q "$INTEGRITY" 2>"${TMP_DIR}/checkout-err"; then
     rm -rf .git
     IS_CACHE_HIT=false
     initialize_cache_memory_git_repo
-    git checkout -q "$INTEGRITY"
+    safe_local_git checkout -q "$INTEGRITY"
   else
     echo "ERROR: failed to checkout integrity branch '$INTEGRITY' (exit $checkout_exit):" >&2
     cat "${TMP_DIR}/checkout-err" >&2
@@ -254,13 +254,13 @@ for level in "${LEVELS[@]}"; do
     break
   fi
   # Merge higher-integrity branch into the current branch
-  if git merge "$level" -X theirs --no-edit -m "merge-from-$level" -q 2>"${TMP_DIR}/merge-err"; then
+  if safe_local_git merge "$level" -X theirs --no-edit -m "merge-from-$level" -q 2>"${TMP_DIR}/merge-err"; then
     echo "Merged integrity branch '$level' into '$INTEGRITY'"
   else
     merge_exit=$?
     # Abort the merge to restore a clean working tree, then hard-reset to the
     # pre-merge state so the agent always starts from a consistent, usable tree.
-    git merge --abort 2>/dev/null || git reset --hard HEAD 2>/dev/null || true
+    safe_local_git merge --abort 2>/dev/null || safe_local_git reset --hard HEAD 2>/dev/null || true
     # Ignore "already up-to-date" and "nothing to merge" — fail fast on real errors
     if grep -qiE "already up.to.date|nothing to merge|nothing to commit" "${TMP_DIR}/merge-err" 2>/dev/null; then
       echo "Nothing to merge from '$level' into '$INTEGRITY' (already up-to-date)"

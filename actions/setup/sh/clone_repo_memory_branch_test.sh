@@ -16,6 +16,19 @@ mkdir -p "${MOCK_BIN}"
 
 cat > "${MOCK_BIN}/git" <<'EOF'
 #!/usr/bin/env bash
+# Network commands arrive behind -c overrides; record them so tests can check
+# that remote git runs with hooks disabled and HTTPS as the only transport.
+remote_args=("$@")
+while [ "$#" -ge 2 ] && [ "$1" = "-c" ]; do
+  shift 2
+done
+if [ "$1" = "ls-remote" ] || [ "$1" = "clone" ]; then
+  if [ -n "${GIT_TEST_REMOTE_LOG:-}" ]; then
+    printf '%s allow_protocol=%s args=%s\n' "$1" "${GIT_ALLOW_PROTOCOL-unset}" "${remote_args[*]}" >> "$GIT_TEST_REMOTE_LOG"
+  fi
+else
+  set -- "${remote_args[@]}"
+fi
 if [ "$1" = "ls-remote" ]; then
   case "${GIT_TEST_LS_REMOTE:-missing}" in
     missing) exit 2 ;;
@@ -30,7 +43,8 @@ if [ "$1" = "clone" ] && [ "${GIT_TEST_LS_REMOTE:-missing}" != "missing" ]; then
   if [ "${GIT_TEST_LS_REMOTE}" = "clone-fail" ]; then
     exit 128
   fi
-  exec "$REAL_GIT" clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$GIT_TEST_SOURCE_REPO" "$MEMORY_DIR"
+  # The local source path stands in for the HTTPS remote.
+  GIT_ALLOW_PROTOCOL=file exec "$REAL_GIT" clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$GIT_TEST_SOURCE_REPO" "$MEMORY_DIR"
 fi
 exec "$REAL_GIT" "$@"
 EOF
@@ -78,6 +92,7 @@ run_script() {
   GITHUB_SERVER_URL="https://127.0.0.1:9" \
   GIT_TEST_LS_REMOTE="${ls_remote_mode}" \
   GIT_TEST_SOURCE_REPO="${SOURCE_REPO}" \
+  GIT_TEST_REMOTE_LOG="${memory_dir}.remote-log" \
   REAL_GIT="${REAL_GIT}" \
   PATH="${MOCK_BIN}:${PATH}" \
   bash "${SCRIPT}" 2>&1
@@ -193,6 +208,9 @@ OUTPUT="$(run_script "${D}" exists)"
 assert "existing branch cloned" "[ -f '${D}/ledger.jsonl' ]"
 assert "successful clone is trusted" "grep -q '^cloned=true$' '${D}.output'"
 assert "successful clone records its starting commit" "grep -qx \"head=\$(git --git-dir '${SOURCE_REPO}' rev-parse repo-memory-test)\" '${D}.output'"
+assert "remote commands run with hooks disabled" "[ \"\$(grep -c 'core.hooksPath=/dev/null' '${D}.remote-log')\" -eq 2 ]"
+assert "remote commands run with fsmonitor disabled" "[ \"\$(grep -c 'core.fsmonitor=false' '${D}.remote-log')\" -eq 2 ]"
+assert "remote commands only allow https" "[ \"\$(grep -c 'allow_protocol=https ' '${D}.remote-log')\" -eq 2 ]"
 echo ""
 
 echo "Test 8: Failed clone after branch verification does not create an orphan"
