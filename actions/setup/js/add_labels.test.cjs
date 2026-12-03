@@ -53,7 +53,7 @@ describe("add_labels", () => {
         }
         // addLabelsToLabelable intent mutation: echo back the requested label names.
         const labels = (variables?.labels || []).map(l => ({ name: l.name || l.labelId?.replace(/^LABEL_/, "") }));
-        return { addLabelsToLabelable: { labelable: { id: variables?.labelableId, labels: { nodes: labels } } } };
+        return { addLabelsToLabelable: { labelable: { labels: { nodes: labels } } } };
       },
       rest: {
         issues: {
@@ -311,11 +311,13 @@ describe("add_labels", () => {
     it("should send structured label metadata without requiring a runtime feature", async () => {
       const handler = await main({ max: 10, issue_intent: true });
       const graphqlMutationCalls = [];
+      const graphqlMutationQueries = [];
 
       const originalGraphql = mockGithub.graphql;
       mockGithub.graphql = async (query, variables) => {
         if (typeof query === "string" && query.includes("addLabelsToLabelable")) {
           graphqlMutationCalls.push(variables);
+          graphqlMutationQueries.push(query);
         }
         return originalGraphql(query, variables);
       };
@@ -331,6 +333,7 @@ describe("add_labels", () => {
       expect(result.success).toBe(true);
       expect(graphqlMutationCalls).toHaveLength(1);
       expect(graphqlMutationCalls[0].labels).toEqual([{ labelId: "LABEL_bug", rationale: "Application crashes on file uploads >5MB", confidence: "HIGH" }]);
+      expect(graphqlMutationQueries[0]).not.toMatch(/labelable\s*\{\s*id\b/);
     });
 
     it("should normalize lowercase confidence in structured label metadata", async () => {
@@ -378,7 +381,6 @@ describe("add_labels", () => {
           return {
             addLabelsToLabelable: {
               labelable: {
-                id: variables.labelableId,
                 labels: { nodes: [{ name: "enhancement" }, ...addedLabels] },
               },
             },

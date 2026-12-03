@@ -176,7 +176,6 @@ async function applyIssueIntentLabels({ githubClient, core, repoParts, itemNumbe
         `mutation($labelableId: ID!, $labels: [LabelUpdateInput!]!) {
           addLabelsToLabelable(input: { labelableId: $labelableId, labels: $labels }) {
             labelable {
-              id
               labels(first: 100) {
                 nodes {
                   id
