@@ -9,7 +9,7 @@ event is evidence about the observation it represents, not evidence that the
 collector saw every operation. A child invocation in the same trace is in
 scope; fetching another run is not.
 
-The [registry inventory](../grader-registry-inventory/) lists all 35 prior
+The [registry inventory](/gh-aw/experimental/grader-registry-inventory/) lists all 35 prior
 built-ins (10 default and 25 opt-in), including their implementation, test
 locations, fallback behavior and optimization direction. Their IDs and
 computations are unchanged.

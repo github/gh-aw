@@ -3,7 +3,7 @@ title: Existing grader registry
 description: Formulas, evidence requirements, units, and missing-data behavior for the 35 original GH-AW session graders.
 ---
 
-This appendix records the **10 default and 25 opt-in built-ins** at [revision `37545ad`][registry]. All 35 use the redacted unified session; none read the repository or query a service to fill gaps. For configuration and replay, see [Graders](../trace-graders/).
+This appendix records the **10 default and 25 opt-in built-ins** at [revision `37545ad`][registry]. All 35 use the redacted unified session; none read the repository or query a service to fill gaps. For configuration and replay, see [Graders](/gh-aw/experimental/trace-graders/).
 
 **Reading the tables:** ↑ means higher is preferred by default; ↓ means lower. These are comparison directions, not claims about task correctness. `null` means **unavailable**, not zero. Four defaults have inclusive pass thresholds, shown below. The other built-ins have none: a finite measurement then has `passed: null`, even though its status is `pass`. A computation error is distinct from an unavailable measurement.
 
@@ -94,7 +94,7 @@ File scores compare distinct paths after trimming whitespace, a leading `./`, an
 
 `operational-value` is a **reserved custom ID**, not a 36th built-in. Its workflow-supplied script returns an ordered, nonempty array of unique `{id, value}` metrics. The first value is the grade; remaining values are diagnostics, not separately registered graders. The workflow defines the unit and formula; the default direction is higher-is-better. A null primary is unavailable even if a diagnostic is numeric.
 
-An ordinary custom ID requires its own synchronous script, evidence rule, and unit; a threshold also requires a direction. It returns a finite number, `null`, or an object with such a `value`. Invalid returns and script failures are errors. Both custom forms run in the separate graders job, never in conclusion, and cannot override built-ins. `grader:<id>` and `graders.<id>.value` are two experiment selectors for the **same grade**. See the [grader specification](../../specs/graders-specification/), [ordinary custom tests][custom-tests], and [operational-value tests][value-tests].
+An ordinary custom ID requires its own synchronous script, evidence rule, and unit; a threshold also requires a direction. It returns a finite number, `null`, or an object with such a `value`. Invalid returns and script failures are errors. Both custom forms run in the separate graders job, never in conclusion, and cannot override built-ins. `grader:<id>` and `graders.<id>.value` are two experiment selectors for the **same grade**. See the [grader specification](/gh-aw/specs/graders-specification/), [ordinary custom tests][custom-tests], and [operational-value tests][value-tests].
 
 [registry]: https://github.com/github/gh-aw/blob/37545ada95dae24405ad7b5202c834c7bddfadd7/pkg/workflow/graders_config.go#L30-L70
 [defaults]: https://github.com/github/gh-aw/blob/37545ada95dae24405ad7b5202c834c7bddfadd7/actions/setup/js/trace_graders.cjs#L13-L53
