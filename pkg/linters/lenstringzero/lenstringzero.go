@@ -222,16 +222,19 @@ func exprTextOr(pass *analysis.Pass, node ast.Expr, fallback string) string {
 // user-defined or shadowed "len" is ignored so its result is never rewritten
 // as a string comparison.
 func isLenCall(pass *analysis.Pass, expr ast.Expr) bool {
-	call, ok := expr.(*ast.CallExpr)
+	// Parenthesized forms such as (len(s)) == 0 and (len)(s) == 0 are
+	// equivalent, so strip redundant parentheses around both the call and
+	// its callee.
+	call, ok := astutil.UnwrapParenExpr(expr).(*ast.CallExpr)
 	if !ok || len(call.Args) != 1 {
 		return false
 	}
-	ident, ok := call.Fun.(*ast.Ident)
+	ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 	return ok && ident.Name == "len" && pass.TypesInfo.ObjectOf(ident) == types.Universe.Lookup("len")
 }
 
 func lenCallArg(expr ast.Expr) ast.Expr {
-	call, ok := expr.(*ast.CallExpr)
+	call, ok := astutil.UnwrapParenExpr(expr).(*ast.CallExpr)
 	if !ok {
 		return nil
 	}
