@@ -259,7 +259,7 @@
     el.innerHTML = `<path d="${OCTI[name] || OCTI.tools}"/>`;
     return el;
   };
-  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = () => window.CracktroDeck?.reducedMotion?.() ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Chapters: the original wizard's steps, in its order, as gamebook pages.
   const CH = [
