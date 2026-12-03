@@ -23930,7 +23930,7 @@
       ["bubbletea", 5, "Bump bubbletea v2.0.7 → v2.0.8", 10, 10],
       ["huh", 4, "Treat ErrUserAborted as a graceful exit", 51, 1],
     ];
-    // [edge id, path, color, label, lx, ly, anchor]; g = schedule and memory, p = agents, b = maintainer
+    // [edge id, path, color, label, lx, ly, anchor]; g = schedule, p = agents, b = maintainer
     const EDGES = [
       ["e0", "M100 170 H132", "g", [], 0, 0, "start"],
       ["e1", "M484 170 H552", "p", ["next"], 518, 142, "middle"],
@@ -23941,7 +23941,6 @@
       ["e6", "M1466 170 H1580", "p", ["opens PR"], 1523, 142, "middle"],
       ["e7", "M1620 206 V362", "b", ["reviews"], 1636, 290, "start"],
       ["e8", "M1584 400 H1398", "b", ["merges"], 1491, 380, "middle"],
-      ["e9", "M1322 400 H1190 V575 H64 V468", "g", ["notes saved for the next pick"], 640, 562, "middle"],
     ];
     const SEQ = [
       ["e0", "nMod", 800],
@@ -23953,9 +23952,8 @@
       ["e6", "nPR"],
       ["e7", "nDev"],
       ["e8", "nMerge"],
-      ["e9", "nCache", 1400],
     ];
-    const LANE = { nSched: 0, nMod: 0, nCache: 0, nFan: 1, nUp: 1, nOurs: 1, nIssue: 2, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
+    const LANE = { nSched: 0, nMod: 0, nFan: 1, nUp: 1, nOurs: 1, nIssue: 2, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
     const MK = { g: ["gfG", "#3fb950"], b: ["gfB", "#4493f8"], p: ["gfP", "#ab7df8"] };
     let g = `<defs><clipPath id="gfClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
     for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
@@ -23972,7 +23970,7 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
       g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
     }
-    g += box("nSched", 64, 170, "calendar", ["weekdays"]) + box("nCache", 64, 430, "tasklist", ["cache", "memory"]);
+    g += box("nSched", 64, 170, "calendar", ["weekdays"]);
     g += `<g id="nMod"><rect class="gf-card" x="136" y="82" width="344" height="478" rx="16"/><text class="gf-card-t" x="156" y="118">GO.MOD DEPS</text><text class="gf-card-t" x="458" y="118" text-anchor="end">REVIEWS</text>`;
     REAL.forEach(([m, n], i) => {
       const y = 162 + i * 50;
