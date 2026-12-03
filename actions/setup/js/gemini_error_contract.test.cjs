@@ -6,6 +6,7 @@ import { parseGeminiLog } from "./parse_gemini_log.cjs";
 import { selectSessionResult, projectSessionResult } from "./agent_session.cjs";
 import { generatePlainTextSummary, generateCopilotCliStyleSummary } from "./log_parser_shared.cjs";
 import { sessionTimestamp } from "./unified_session_order.cjs";
+import { neutralizeWorkflowCommands } from "./sanitized_logging.cjs";
 
 const localRequire = createRequire(import.meta.url);
 const bootstrapSource = fs.readFileSync(new URL("./log_parser_bootstrap.cjs", import.meta.url), "utf8");
@@ -122,7 +123,8 @@ describe("Gemini diagnostic history is not terminal failure", () => {
         exports: module.exports,
         core,
         process: { env: { GH_AW_AGENT_OUTPUT: inputPath } },
-        require: name => (name === "fs" ? mockFs : name === "./session_artifact.cjs" ? { writeSessionArtifact } : localRequire(name)),
+        require: name =>
+          name === "fs" ? mockFs : name === "./session_artifact.cjs" ? { writeSessionArtifact } : name === "./sanitized_logging.cjs" ? { safeInfo: message => core.info(neutralizeWorkflowCommands(message)) } : localRequire(name),
       },
       { filename: "log_parser_bootstrap.cjs" }
     );

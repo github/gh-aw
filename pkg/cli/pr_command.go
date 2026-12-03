@@ -357,7 +357,7 @@ func reportPatchRejectDetails(patchFile string, verbose bool) {
 	}
 	rejectCmd := exec.Command("git", "apply", "--reject", patchFile)
 	rejectOutput, _ := rejectCmd.CombinedOutput()
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Patch rejection details:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Patch rejection details:"))
 	fmt.Fprintln(os.Stderr, string(rejectOutput))
 }
 

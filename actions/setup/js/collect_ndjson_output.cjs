@@ -14,6 +14,7 @@ const { buildEmptyOutputOutcome, collectOutcomeSession, hasFailedFinalResult } =
 const { normalizeSafeOutputName, normalizeSafeOutputConfig } = require("./safe_output_names.cjs");
 const { isDependencyUnsupportedType, validateSubmissionMetadata } = require("./safe_output_submission.cjs");
 const { routedRequestError } = require("./request_continuation_routes.cjs");
+const { neutralizeWorkflowCommands, safeInfo, safeWarning, safeError } = require("./sanitized_logging.cjs");
 
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 
@@ -36,10 +37,10 @@ async function main() {
         process.env.GH_AW_VALIDATION_CONFIG = validationConfigContent;
         validationConfig = JSON.parse(validationConfigContent);
         resetValidationConfigCache(); // Reset cache so it reloads from new env var
-        core.info(`Loaded validation config from ${validationConfigPath}`);
+        safeInfo(`Loaded validation config from ${validationConfigPath}`);
       }
     } catch (error) {
-      core.warning(`Failed to read validation config from ${validationConfigPath}: ${getErrorMessage(error)}`);
+      safeWarning(`Failed to read validation config from ${validationConfigPath}: ${getErrorMessage(error)}`);
     }
 
     // Extract mentions configuration from validation config
@@ -173,7 +174,7 @@ async function main() {
         // Sanitize the parsed object to prevent prototype pollution
         return sanitizePrototypePollution(parsed);
       } catch (repairError) {
-        core.info(`invalid input json: ${jsonStr}`);
+        safeInfo(`invalid input json: ${jsonStr}`);
         const originalMsg = getErrorMessage(originalError);
         const repairMsg = getErrorMessage(repairError);
         throw new Error(`${ERR_PARSE}: JSON parsing failed. Original: ${originalMsg}. After attempted repair: ${repairMsg}`);
@@ -183,25 +184,25 @@ async function main() {
     // Read config from file instead of environment variable
     const configPath = process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH || `${process.env.RUNNER_TEMP}/gh-aw/safeoutputs/config.json`;
     let safeOutputsConfig;
-    core.info(`[INGESTION] Reading config from: ${configPath}`);
+    safeInfo(`[INGESTION] Reading config from: ${configPath}`);
     try {
       if (fs.existsSync(configPath)) {
         const configFileContent = fs.readFileSync(configPath, "utf8");
-        core.info(`[INGESTION] Raw config content: ${configFileContent}`);
+        safeInfo(`[INGESTION] Raw config content: ${configFileContent}`);
         safeOutputsConfig = JSON.parse(configFileContent);
-        core.info(`[INGESTION] Parsed config keys: ${JSON.stringify(Object.keys(safeOutputsConfig))}`);
+        safeInfo(`[INGESTION] Parsed config keys: ${JSON.stringify(Object.keys(safeOutputsConfig))}`);
       } else {
-        core.info(`[INGESTION] Config file does not exist at: ${configPath}`);
+        safeInfo(`[INGESTION] Config file does not exist at: ${configPath}`);
       }
     } catch (error) {
-      core.warning(`Failed to read config file from ${configPath}: ${getErrorMessage(error)}`);
+      safeWarning(`Failed to read config file from ${configPath}: ${getErrorMessage(error)}`);
     }
 
-    core.info(`[INGESTION] Output file path: ${outputFile}`);
+    safeInfo(`[INGESTION] Output file path: ${outputFile}`);
     const collectionErrors = [];
     let collectorInfrastructureCause;
     if (!outputFile || !fs.existsSync(outputFile)) {
-      core.info(outputFile ? `Output file does not exist: ${outputFile}` : "GH_AW_SAFE_OUTPUTS not set, no output to collect");
+      safeInfo(outputFile ? `Output file does not exist: ${outputFile}` : "GH_AW_SAFE_OUTPUTS not set, no output to collect");
       const runnerTemp = process.env.RUNNER_TEMP || "/home/runner/work/_temp";
       const gatewayEmptyFlagPath = `${runnerTemp}/gh-aw/safeoutputs/gateway_empty.flag`;
       if (fs.existsSync(gatewayEmptyFlagPath)) {
@@ -220,7 +221,7 @@ async function main() {
       core.info("Output file is empty");
     }
     core.info(`Raw output content length: ${outputContent.length}`);
-    core.info(`[INGESTION] First 500 chars of output: ${outputContent.substring(0, 500)}`);
+    safeInfo(`[INGESTION] First 500 chars of output: ${outputContent.substring(0, 500)}`);
     /** @type {any} */
     let expectedOutputTypes = {};
     if (safeOutputsConfig) {
@@ -229,8 +230,8 @@ async function main() {
         // Normalize all config keys to use underscores instead of dashes
         core.info(`[INGESTION] Normalizing config keys (dash -> underscore)`);
         expectedOutputTypes = normalizeSafeOutputConfig(safeOutputsConfig);
-        core.info(`[INGESTION] Expected output types after normalization: ${JSON.stringify(Object.keys(expectedOutputTypes))}`);
-        core.info(`[INGESTION] Expected output types full config: ${JSON.stringify(expectedOutputTypes)}`);
+        safeInfo(`[INGESTION] Expected output types after normalization: ${JSON.stringify(Object.keys(expectedOutputTypes))}`);
+        safeInfo(`[INGESTION] Expected output types full config: ${JSON.stringify(expectedOutputTypes)}`);
         // Extract max-bot-mentions from config (defaults to undefined, using neutralizeBotTriggers default)
         const configuredMaxBotMentions = expectedOutputTypes.max_bot_mentions;
         if (configuredMaxBotMentions !== undefined && configuredMaxBotMentions !== null) {
@@ -240,7 +241,7 @@ async function main() {
         delete expectedOutputTypes.max_bot_mentions;
       } catch (error) {
         const errorMsg = getErrorMessage(error);
-        core.info(`Warning: Could not parse safe-outputs config: ${errorMsg}`);
+        safeInfo(`Warning: Could not parse safe-outputs config: ${errorMsg}`);
       }
     }
     // Parse JSONL (JSON Lines) format: each line is a separate JSON object
@@ -254,7 +255,7 @@ async function main() {
       const i = record.lineNumber - 1;
       const line = record.rawLine.trim();
       if (line === "") continue;
-      core.info(`[INGESTION] Processing line ${i + 1}: ${line.substring(0, 200)}...`);
+      safeInfo(`[INGESTION] Processing line ${i + 1}: ${line.substring(0, 200)}...`);
       let item;
       const rejectItem = (message, code = "claim_scope_invalid") => {
         errors.push(message);
@@ -279,7 +280,7 @@ async function main() {
         // Normalize type to use underscores (convert any dashes to underscores for resilience)
         const originalType = item.type;
         const itemType = normalizeSafeOutputName(item.type.replace(/-/g, "_"));
-        core.info(`[INGESTION] Line ${i + 1}: Original type='${originalType}', Normalized type='${itemType}'`);
+        safeInfo(`[INGESTION] Line ${i + 1}: Original type='${originalType}', Normalized type='${itemType}'`);
         // Update item.type to normalized value
         item.type = itemType;
         if (queueScope) {
@@ -293,7 +294,7 @@ async function main() {
         }
         deferMentionFiltering = MENTION_AWARE_OUTPUT_TYPES.has(itemType);
         if (!expectedOutputTypes[itemType]) {
-          core.warning(`[INGESTION] Line ${i + 1}: Type '${itemType}' not found in expected types: ${JSON.stringify(Object.keys(expectedOutputTypes))}`);
+          safeWarning(`[INGESTION] Line ${i + 1}: Type '${itemType}' not found in expected types: ${JSON.stringify(Object.keys(expectedOutputTypes))}`);
           rejectItem(`Line ${i + 1}: Unexpected output type '${itemType}'. Expected one of: ${Object.keys(expectedOutputTypes).join(", ")}`);
           continue;
         }
@@ -312,7 +313,7 @@ async function main() {
           }
         }
         if (!queueScope && itemType === "noop" && isProbingNoopMessage(item.message)) {
-          core.info(`[INGESTION] Line ${i + 1}: Ignoring probing noop message (does not count against the noop budget): ${JSON.stringify(item.message)}`);
+          safeInfo(`[INGESTION] Line ${i + 1}: Ignoring probing noop message (does not count against the noop budget): ${JSON.stringify(item.message)}`);
           continue;
         }
         // Every accepted queue item belongs to the one assigned Claim; rejected records never count.
@@ -322,7 +323,7 @@ async function main() {
           rejectItem(`Line ${i + 1}: Too many items of type '${itemType}'. Maximum allowed: ${maxAllowed}.`);
           continue;
         }
-        core.info(`Line ${i + 1}: type '${itemType}'`);
+        safeInfo(`Line ${i + 1}: type '${itemType}'`);
 
         const typeConfig = expectedOutputTypes[itemType];
         if ((item["depends-on"] !== undefined || item.depends_on !== undefined) && typeConfig?.supports_dependencies === false) {
@@ -336,7 +337,7 @@ async function main() {
             const { workflows: configuredWorkflows } = typeConfig;
             if (configuredWorkflows.length === 1 && typeof configuredWorkflows[0] === "string" && configuredWorkflows[0].trim().length > 0) {
               item.workflow_name = configuredWorkflows[0].trim();
-              core.info(`[INGESTION] Line ${i + 1}: Inferred dispatch_workflow workflow_name='${item.workflow_name}' from safe-outputs config`);
+              safeInfo(`[INGESTION] Line ${i + 1}: Inferred dispatch_workflow workflow_name='${item.workflow_name}' from safe-outputs config`);
             }
           }
         }
@@ -359,7 +360,7 @@ async function main() {
           }
           // Use the normalized item (with sanitized/validated fields) rather
           // than the raw input, so downstream consumers see the canonical form.
-          core.info(`Line ${i + 1}: Valid ${itemType} item`);
+          safeInfo(`Line ${i + 1}: Valid ${itemType} item`);
           const sanitizedRoutedError = routedContinuation ? routedRequestError(validationResult.normalizedItem) : null;
           if (sanitizedRoutedError) {
             rejectItem(`Line ${i + 1}: ${sanitizedRoutedError} after sanitization`);
@@ -379,7 +380,7 @@ async function main() {
             for (const error of validation.errors) rejectItem(error);
             continue;
           }
-          core.info(`Line ${i + 1}: Valid ${itemType} item`);
+          safeInfo(`Line ${i + 1}: Valid ${itemType} item`);
           parsedItems.push(queueScope ? { ...validation.normalizedItem, ...(item.claim_handle ? { claim_handle: item.claim_handle } : {}) } : validation.normalizedItem);
         }
       } catch (error) {
@@ -389,7 +390,7 @@ async function main() {
     }
     if (errors.length > 0) {
       core.warning("Validation errors found:");
-      errors.forEach(error => core.warning(`  - ${error}`));
+      errors.forEach(error => safeWarning(`  - ${error}`));
     }
     const handle = claimHandle || assignment?.claims[0].handle;
     for (const itemType of Object.keys(expectedOutputTypes)) {
@@ -461,12 +462,12 @@ async function main() {
       core.exportVariable("GH_AW_AGENT_OUTPUT", agentOutputFile);
     } catch (error) {
       const errorMsg = getErrorMessage(error);
-      core.error(`Failed to write agent output file: ${errorMsg}`);
+      safeError(`Failed to write agent output file: ${errorMsg}`);
     }
     core.setOutput("output", JSON.stringify(validatedOutput));
     core.setOutput("raw_output", outputContent);
     const outputTypes = Array.from(new Set(parsedItems.map(item => item.type)));
-    core.info(`output_types: ${outputTypes.join(", ")}`);
+    safeInfo(`output_types: ${outputTypes.join(", ")}`);
     core.setOutput("output_types", outputTypes.join(","));
 
     // Check if any patch or bundle files exist for detection job conditional
@@ -489,7 +490,7 @@ async function main() {
       // Directory cannot be read — ignored, assume no patch is present.
     }
     if (hasPatch) {
-      core.info(`Found ${patchFiles.length} patch/bundle file(s): ${patchFiles.join(", ")}`);
+      safeInfo(`Found ${patchFiles.length} patch/bundle file(s): ${patchFiles.join(", ")}`);
     } else {
       core.info(`No patch or bundle files found in: ${patchDir}`);
     }
@@ -514,15 +515,15 @@ async function main() {
     }
   } catch (error) {
     const errorMsg = getErrorMessage(error);
-    core.error(`Failed to ingest agent output: ${errorMsg}`);
+    safeError(`Failed to ingest agent output: ${errorMsg}`);
     if (error instanceof Error && error.stack) {
-      core.error(`Stack trace: ${error.stack}`);
+      safeError(`Stack trace: ${error.stack}`);
     }
     // Set outputs to empty/false even on error to ensure they are always defined
     core.setOutput("output", "");
     core.setOutput("output_types", "");
     core.setOutput("has_patch", "false");
-    core.setFailed(`${ERR_API}: Agent output ingestion failed: ${errorMsg}`);
+    core.setFailed(neutralizeWorkflowCommands(`${ERR_API}: Agent output ingestion failed: ${errorMsg}`));
     throw error;
   }
 }

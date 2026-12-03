@@ -126,7 +126,7 @@ func renderAuditJobSummary(opts auditJobRunOptions, jobLogPath string) error {
 		absOutputDir = abs
 	}
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Job audit complete. Logs saved to "+absOutputDir))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("\nDownloaded files:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("\nDownloaded files:"))
 	fmt.Fprintf(os.Stderr, "  - %s (full job log)\n", jobLogPath)
 	if opts.stepNumber > 0 {
 		renderRequestedStepSummary(opts)

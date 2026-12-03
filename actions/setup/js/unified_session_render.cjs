@@ -12,6 +12,7 @@ const { COPILOT_WORKFLOW_EVENT_FIELDS, COPILOT_WORKFLOW_EVENT_TYPES } = require(
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { validateAgentExecution } = require("./agent_execution.cjs");
 const { DYNAMIC_WORKFLOW_EVENT_TYPES } = require("./dynamic_workflow_session.cjs");
+const { safeInfo } = require("./sanitized_logging.cjs");
 
 const RUNTIME_TYPES = new Set([
   "session.format",
@@ -556,7 +557,7 @@ async function publishUnifiedSessionSummary(filePath) {
   }
   validateSessionFileHeader(events);
   const { generatePlainTextSummary, generateCopilotCliStyleSummary } = require("./log_parser_shared.cjs");
-  core.info(generatePlainTextSummary(events));
+  safeInfo(generatePlainTextSummary(events));
   if (process.env.GITHUB_STEP_SUMMARY) {
     try {
       const used = fs.existsSync(process.env.GITHUB_STEP_SUMMARY) ? fs.statSync(process.env.GITHUB_STEP_SUMMARY).size : 0;

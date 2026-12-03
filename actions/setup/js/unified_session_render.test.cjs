@@ -1018,7 +1018,8 @@ describe("unified session publication views", () => {
     global.core.summary = { addDetails: vi.fn(), write: vi.fn() };
     fs.writeFileSync(summary, "Earlier summary\n");
     process.env.GITHUB_STEP_SUMMARY = summary;
-    fs.writeFileSync(path.join(directory, "agent-session.jsonl"), JSON.stringify({ type: "assistant.message", data: { content: "done" } }) + "\n");
+    const content = "Quoted ##[error]session text";
+    fs.writeFileSync(path.join(directory, "agent-session.jsonl"), JSON.stringify({ type: "assistant.message", data: { content } }) + "\n");
     fs.mkdirSync(path.join(directory, "mcp-logs"));
     fs.writeFileSync(path.join(directory, "mcp-logs", "gateway.jsonl"), JSON.stringify({ event: "tool_call", tool_name: "lookup" }) + "\n");
     try {
@@ -1029,11 +1030,14 @@ describe("unified session publication views", () => {
     }
     const artifact = fs.readFileSync(path.join(directory, "usage", "aw_session.jsonl"), "utf8");
     expect(JSON.parse(artifact.split("\n")[0]).data.version).toBe(1);
+    expect(artifact).toContain(content);
     expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("mcp.tool_call"));
+    expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("Quoted ##\\[error]session text"));
     const output = fs.readFileSync(summary, "utf8");
     expect(output.startsWith("Earlier summary\n")).toBe(true);
     expect(output.match(/<summary>Unified session<\/summary>/g)).toHaveLength(1);
     expect(output).toContain("mcp.tool_call");
+    expect(output).toContain(content);
   });
 
   it("respects the remaining byte budget of an existing step summary and still publishes logs", async () => {
