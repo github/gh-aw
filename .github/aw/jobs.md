@@ -76,6 +76,10 @@ and **Pull requests: read** for diagnostics. Before running the workflow, check 
 `jobs.conclusion` in the compiled `.lock.yml` and grant the installation those
 permissions.
 
+When `on.reaction.remove-on-complete` is enabled and `on.github-app` is set,
+`conclusion` also mints a separate token for reaction cleanup when there is a
+reaction to remove, using the activation App's interaction permissions.
+
 ## Workflow job graph
 
 | Job | Created when | Needs | Notes |
