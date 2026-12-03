@@ -51,7 +51,7 @@ Keep meanings stable across the deck so colour carries information, not decorati
 
 ## Typography
 
-- Mona Sans for headings and body; Monaspace Neon for code, kickers, labels and data.
+- Mona Sans for headings and body; Monaspace Neon for code, kickers, labels and data. Reference them through `var(--sans)`, `var(--display)` and `var(--mono)` (deck `TYPE`, overridable per skin), never as literal families.
 - Width stays `"wdth" 100`; other widths are reserved for events such as Universe.
 - No ligatures in headlines and body copy; no extra `letter-spacing` on Mona Sans (its optical sizing handles tracking). Tracking is allowed only on single-line mono uppercase labels.
 - No multiline uppercase mono.

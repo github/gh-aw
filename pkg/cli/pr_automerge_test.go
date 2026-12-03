@@ -113,8 +113,10 @@ func TestEnablePRAutoMergeRejectsInvalidURLs(t *testing.T) {
 }
 
 func TestPRTransferAutoMergeFlags(t *testing.T) {
+	t.Parallel()
 	for _, alias := range []string{"pr", "create-pull-request"} {
 		t.Run(alias, func(t *testing.T) {
+			t.Parallel()
 			cmd := NewPRTransferSubcommand()
 			if err := cmd.ParseFlags([]string{"--" + alias, "--auto-merge"}); err != nil {
 				t.Fatal(err)
