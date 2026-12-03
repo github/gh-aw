@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
@@ -32,7 +33,9 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 	if err != nil {
 		return fmt.Errorf("configure compiler workflow linter: %w", err)
 	}
-	diagnostics, err := runner.Run(c.ctx, c.compilerLintInput(data, graph, sourcePath))
+	input := c.compilerLintInput(data, graph, sourcePath)
+	input.ActionAdvisories = c.actionAdvisoryIndex(content)
+	diagnostics, err := runner.Run(c.ctx, input)
 	var failures []error
 	if err != nil {
 		failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", err))
@@ -71,6 +74,22 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		return formatCompilerError(sourcePath, "error", err.Error(), err)
 	}
 	return nil
+}
+
+// actionAdvisoryIndex resolves compiled action pins against GitHub Security
+// Advisories. Lookup failures (offline, unauthenticated, WASM) only warn so
+// that advisory checks never block compilation on network availability.
+func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint.ActionAdvisory {
+	if c.actionAdvisories == nil {
+		return nil
+	}
+	index, err := c.actionAdvisories.Index(c.ctx, c.GetSharedActionCache(), content)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
+			"Skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
+				". "+ActionAdvisoryUnavailableHint+"."))
+	}
+	return index
 }
 
 func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}) bool {
@@ -123,6 +142,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
+		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
 	host := GitHubCLIHost()

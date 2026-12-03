@@ -3,11 +3,13 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,6 +48,29 @@ func TestNewLintCommand(t *testing.T) {
 		"lint command should include built-in ignore for gh-aw activation context properties not modeled by actionlint")
 	assert.Contains(t, defaultGhAwActionlintIgnorePatterns, `property "artifact_prefix" is not defined in object type`,
 		"lint command should include built-in ignore for gh-aw artifact context properties not modeled by actionlint")
+}
+
+func TestLintAdvisoriesConfigureDefaultHostFromOrigin(t *testing.T) {
+	workflow.SetDefaultGHHost("")
+	t.Cleanup(func() { workflow.SetDefaultGHHost("") })
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "")
+	root := t.TempDir()
+	require.NoError(t, initTestGitRepo(root))
+	require.NoError(t, addOriginRemoteToTestRepo(root, "https://octo.ghe.com/owner/repo.git"))
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "lint.lock.yml"), []byte("jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"), 0o600))
+	t.Chdir(root)
+
+	cmd := NewLintCommand()
+	cmd.SetContext(context.Background())
+	require.NoError(t, cmd.Flags().Set("dir", workflowsDir))
+	require.NoError(t, cmd.Flags().Set("rules", "known-vulnerable-actions"))
+	require.NoError(t, cmd.Flags().Set("advisories", "true"))
+	require.NoError(t, runLintCommand(cmd, nil))
+
+	assert.Equal(t, "octo.ghe.com", workflow.GitHubCLIHost())
 }
 
 func TestResolveLockFilesForLint(t *testing.T) {
