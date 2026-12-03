@@ -381,6 +381,30 @@ function writeEmptyUsageEvidence() {
 }
 
 /**
+ * Collect model identifiers observed in trusted token-usage records, independent
+ * of whether the records include cost data.
+ * @param {{entries: Array<{model: string, status?: unknown}>}|null} summary
+ * @returns {string[]}
+ */
+function getObservedDetectionModels(summary) {
+  if (!summary) return [];
+  const validatedModels = summary.entries.filter(isSuccessfulDetectionUsageEntry).map(entry => validateModelIdentifier(entry.model));
+  if (validatedModels.some(model => !model)) return [];
+  return [...new Set(validatedModels.filter(model => model !== "unknown"))].sort();
+}
+
+/**
+ * Legacy records without an HTTP status are usage evidence. When a status is
+ * present, only successful HTTP responses can establish model attribution.
+ * @param {{status?: unknown}} entry
+ * @returns {boolean}
+ */
+function isSuccessfulDetectionUsageEntry(entry) {
+  const { status } = entry;
+  return status === undefined || (typeof status === "number" && Number.isInteger(status) && status >= 200 && status < 300);
+}
+
+/**
  * Returns readable, non-empty token usage files, skipping paths that error.
  * @param {string[]} paths
  * @returns {string[]}
@@ -650,6 +674,10 @@ async function appendStepSummarySection(title, markdown, workingSet = null) {
 async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/copilot-session-state")) {
   /** @type {{routing: any, effective: any}|null} */
   let routedAttribution = null;
+  if (process.env.GH_AW_PHASE === "detection") {
+    core.setOutput("models", "[]");
+    core.setOutput("model_names_unavailable", "false");
+  }
   // Invalid selection evidence is not persisted; its error is reported after routing attribution and usage accounting.
   let selectionError = "";
   try {
@@ -663,6 +691,9 @@ async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/cop
     if (tokenUsagePaths.length === 0) {
       const checkpoint = findCopilotUsageCheckpoint(copilotSessionStateDir);
       if (checkpoint) {
+        if (process.env.GH_AW_PHASE === "detection") {
+          core.setOutput("model_names_unavailable", String(checkpoint.aiCredits > 0 || checkpoint.premiumRequests > 0));
+        }
         await reportCopilotUsageCheckpoint(checkpoint);
         return;
       }
@@ -678,12 +709,21 @@ async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/cop
     if (!summary || summary.totalRequests === 0) {
       const checkpoint = findCopilotUsageCheckpoint(copilotSessionStateDir);
       if (checkpoint) {
+        if (process.env.GH_AW_PHASE === "detection") {
+          core.setOutput("model_names_unavailable", String(checkpoint.aiCredits > 0 || checkpoint.premiumRequests > 0));
+        }
         await reportCopilotUsageCheckpoint(checkpoint);
         return;
       }
       writeEmptyUsageEvidence();
       core.info("Token usage file contained no valid entries");
       return;
+    }
+    if (process.env.GH_AW_PHASE === "detection") {
+      const models = getObservedDetectionModels(summary);
+      core.setOutput("models", JSON.stringify(models));
+      const hasSuccessfulUsage = summary.entries.some(isSuccessfulDetectionUsageEntry);
+      core.setOutput("model_names_unavailable", String(hasSuccessfulUsage && models.length === 0));
     }
     for (const warning of summary.aiCreditsWarnings) {
       core.warning(`[ai-credits] ${warning}`);
@@ -767,6 +807,7 @@ async function main(copilotSessionStateDir = getGhAwPath("sandbox/agent/logs/cop
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     main,
+    getObservedDetectionModels,
     getReadableTokenUsagePaths,
     extractRequestId,
     extractTokenUsageDedupeKey,
