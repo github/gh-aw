@@ -107,7 +107,7 @@ func TestDoctorTokensRepositoryRegression(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, names, tt.secret)
 	}
-	names, _, err := discoverDoctorTokens(filepath.Join(root, ".github/workflows/issue-monster.md"), cache)
+	names, _, err := discoverDoctorTokens(filepath.Join(root, ".github/workflows/issue-monster-worker.md"), cache)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"GH_AW_AGENT_TOKEN", "GH_AW_GITHUB_TOKEN"}, names)
 }
