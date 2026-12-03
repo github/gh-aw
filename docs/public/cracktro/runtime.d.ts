@@ -39,6 +39,80 @@ declare namespace CracktroDeck {
     music?: string;
     red?: boolean;
     light?: boolean;
+    /** Background pattern drawn on the grid lattice; default "grid". */
+    pattern?: "grid" | "lines" | "dots" | "cross" | "none";
+    /** Multiplier for the drifting glow blobs' strength (0 hides them); default 1. */
+    glow?: number;
+    /** Multiplier for the glow blobs' drift speed (0 holds them still); default 1. */
+    drift?: number;
+    /** Red-wash stops [inner, mid, outer, shade?, edge?] as #rrggbb; shade and edge default to mid and outer with alpha. */
+    wash?: string[];
+  }
+
+  /** One @font-face rule; `src` is a URL, or raw CSS when it contains url(...) or local(...). */
+  interface FontFace {
+    family: string;
+    src: string;
+    weight?: string | number;
+    stretch?: string;
+    style?: string;
+    range?: string;
+    /** font-display; default "swap". */
+    display?: string;
+  }
+
+  /** Deck typography: families and the width axis become :root tokens (--sans, --display, --mono, --wdth); the rest styles body. */
+  interface Typography {
+    /** Body family list (--sans). */
+    sans?: string;
+    /** Headings, letter titles and large figures (--display); defaults to var(--sans). */
+    display?: string;
+    /** Code and labels (--mono). */
+    mono?: string;
+    /** "wdth" variation axis value (--wdth). */
+    width?: number | string;
+    weight?: number | string;
+    /** letter-spacing */
+    tracking?: string;
+    /** font-feature-settings */
+    features?: string;
+    /** font-size-adjust */
+    adjust?: number | string;
+    /** Appended to the deck's faces when a skin sets them. */
+    faces?: FontFace[];
+  }
+
+  /** Sound style a skin passes to Sound.theme. */
+  interface SoundStyle {
+    /** Oscillator type for tone and pad voices. */
+    wave?: OscillatorType;
+    /** Oscillator type for bell partials. */
+    bell?: OscillatorType;
+    /** Detune multiplier (0 = pure). */
+    detune?: number;
+    /** Semitones added to the band music. */
+    transpose?: number;
+    /** A MUSIC key played on every band, or false for the slide whoosh only. */
+    music?: string | false;
+    /** Echo (delay feedback and wet) multiplier. */
+    echo?: number;
+    /** Master volume multiplier. */
+    volume?: number;
+  }
+
+  /** A data-only look (T, ?skin=<name>): theme overlays in order band < dark or light (by the band's own flag) < bands[group]; `light` itself never changes. */
+  interface Skin {
+    title?: string;
+    /** One line shown in the switch toast and the share dialog. */
+    summary?: string;
+    band?: Partial<Theme>;
+    dark?: Partial<Theme>;
+    light?: Partial<Theme>;
+    bands?: Record<string, Partial<Theme>>;
+    /** CSS custom properties set on <html>: chrome tokens --ui-accent, --ui-bg, --ui-line, --ui-fg, --ui-hi, --ui-dot, or any deck token. */
+    tokens?: Record<string, string | number>;
+    type?: Typography;
+    sound?: SoundStyle;
   }
 
   interface Sound {
@@ -51,12 +125,15 @@ declare namespace CracktroDeck {
     step(direction: number): void;
     /** Optional: create or resume the audio context; kiosk mode calls it from the starting gesture while sound is on. */
     unlock?(): unknown;
+    /** Optional: apply the active skin's sound style; called on load and on every skin change. */
+    theme?(style: SoundStyle): void;
   }
 
   interface Services {
     h: API["h"];
     letters: API["letters"];
     resetIndex: API["resetIndex"];
+    font: API["font"];
     sound: Sound;
     current(): Slide | undefined;
   }
@@ -78,6 +155,14 @@ declare namespace CracktroDeck {
     solo?: Record<string, string>;
     prototypes?: Record<string, string>;
     tours?: Record<string, Tour>;
+    /** Deck typography (see Typography); a skin's `type` overlays it. */
+    type?: Typography;
+    /** CSS custom properties set on <html> for every skin; a skin's `tokens` overlay them. */
+    tokens?: Record<string, string | number>;
+    /** Named looks cycled with T / Shift+T, linked with `skin=<name>` and remembered in localStorage (aw-skin). */
+    skins?: Record<string, Skin>;
+    /** Default skin name; defaults to the first in `skins`. */
+    skin?: string;
     last?: string | null;
     sound?: Sound;
     /** Milliseconds each slide stays up in kiosk mode (K); default 15000, minimum 1000. */
@@ -112,6 +197,10 @@ declare namespace CracktroDeck {
     /** Start a configured tour at its first slide, or show every slide again with `null`. */
     tour(name: string | null): void;
     tours(): string[];
+    /** Read the active skin, or switch to one (throws on an unknown name) and return it. */
+    skin(name?: string): string;
+    skins(): string[];
+    font: API["font"];
     /** Start (`true`), stop (`false`) or toggle kiosk mode; returns whether it is on. Fullscreen needs a user gesture, so a scripted start rotates in the window. */
     kiosk(on?: boolean): boolean;
     /** Start (`true`), stop (`false`) or toggle closed captioning (CC); starting it starts kiosk mode, stopping kiosk mode stops it. Returns whether it is on. */
@@ -125,6 +214,8 @@ declare namespace CracktroDeck {
     letters(text: string, className?: string): HTMLElement;
     resetIndex(): number;
     create(config?: Config): Controller;
+    /** The resolved family list for a type role, for canvas text (ctx.font cannot read CSS variables). */
+    font(role?: "sans" | "display" | "mono"): string;
     /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
     readonly embed: boolean;
   }

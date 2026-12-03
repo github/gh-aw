@@ -26,7 +26,40 @@
   const resetIndex = () => (charIndex = 0);
 
   // Fallbacks for decks that omit a theme, band label or sound service.
-  const DEFAULT_THEME = { base: [13, 17, 23], pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"], grid: [240, 246, 252, 0.028, 0.07], ang: 0, cell: 32, accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"], prog: [0] };
+  // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
+  const DEFAULT_THEME = { base: [13, 17, 23], pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"], grid: [240, 246, 252, 0.028, 0.07], ang: 0, cell: 32, accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"], prog: [0], pattern: "grid", glow: 1, drift: 1 };
+  const PATTERNS = ["grid", "dots", "cross", "lines", "none"];
+  const SKIN_KEY = "aw-skin";
+  // A skin is a data-only overlay on the band themes (see resolveTheme in create); a deck lists them in config.skins.
+  const skinParam = () => {
+    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&");
+    return new URLSearchParams(pairs).get("skin") ?? new URLSearchParams(location.search).get("skin");
+  };
+  // Typography (config.type, skin.type): families become CSS variables, so slide CSS writes var(--sans),
+  // var(--display) (headings, letter titles) and var(--mono); faces become @font-face rules; the rest styles body.
+  const TYPE_VARS = { sans: "--sans", display: "--display", mono: "--mono", width: "--wdth" };
+  const TYPE_BODY = { weight: "font-weight", tracking: "letter-spacing", features: "font-feature-settings", adjust: "font-size-adjust" };
+  // Values are deck data, not viewer input; still keep them from closing the rule or the style element.
+  const cssVal = v => String(v).replace(/[{};<>]/g, "");
+  const typeCss = t => {
+    const faces = (t.faces || []).map(f => {
+      const src = /\b(url|local)\(/.test(f.src) ? cssVal(f.src) : `url(${JSON.stringify(String(f.src))})`;
+      const opt = [["font-weight", f.weight], ["font-stretch", f.stretch], ["font-style", f.style], ["unicode-range", f.range]].filter(([, v]) => v != null).map(([k, v]) => ` ${k}: ${cssVal(v)};`);
+      return `@font-face { font-family: ${JSON.stringify(String(f.family))}; src: ${src};${opt.join("")} font-display: ${cssVal(f.display || "swap")}; }`;
+    });
+    const vars = Object.entries(TYPE_VARS).filter(([k]) => t[k] != null).map(([k, v]) => `${v}: ${cssVal(t[k])};`);
+    const body = Object.entries(TYPE_BODY).filter(([k]) => t[k] != null).map(([k, v]) => `${v}: ${cssVal(t[k])};`);
+    return [...faces, vars.length ? `:root { ${vars.join(" ")} }` : "", body.length ? `body { ${body.join(" ")} }` : ""].filter(Boolean).join("\n");
+  };
+  // Resolved font family lists for canvas text (ctx.font cannot read CSS variables); cleared on a skin change.
+  let FONTS = null;
+  const font = (role = "sans") => {
+    if (!FONTS) {
+      const cs = getComputedStyle(document.documentElement);
+      FONTS = Object.fromEntries(["sans", "display", "mono"].map(r => [r, cs.getPropertyValue(`--${r}`).trim()]));
+    }
+    return FONTS[role] || FONTS.sans || "sans-serif";
+  };
   /** @type {CracktroDeck.Sound} */
   const SILENT = { cut() {}, techno() {}, slide() {}, touch() {}, step() {}, toggle: () => true, muted: true };
   // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
@@ -41,9 +74,14 @@
   const runtimeCss = (W, H) => `
   /* safe-area insets (notch, home indicator) are 0 unless the page is drawn edge to edge (viewport-fit=cover) */
   :root { --mono: ui-monospace, Menlo, monospace; --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); }
+  /* chrome tokens for dark bands (body.light keeps its own greys); a skin's tokens override them inline on <html> */
+  /* type tokens: config.type / skin.type override them (see typeCss); --display falls back to the body family */
+  :root { --sans: "Mona Sans", -apple-system, "Segoe UI", sans-serif; --display: var(--sans); --wdth: 100; }
+  :where(h1, h2, h3, .ch) { font-family: var(--display); }
+  :root { --ui-accent: #3fb950; --ui-bg: #151b23cc; --ui-line: #3d444d; --ui-fg: #9198a1; --ui-hi: #f0f6fc; --ui-dot: #ffffff40; }
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d1117; color: #f0f6fc;
-    font-family: -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+    font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   canvas.bg { position: fixed; inset: 0; width: 100vw; height: 100vh; }
   .stage { position: absolute; left: 50%; top: 50%; width: ${W}px; height: ${H}px; transform-origin: 0 0; }
   .slide { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
@@ -60,15 +98,16 @@
   .slide.active.down-in { animation: down-in .8s cubic-bezier(.26,.86,.44,.985) both; }
   .slide.fadeout { opacity: 0; transition: opacity .6s ease-in-out; }
   .slide.leaving.down-out { animation: down-out .8s cubic-bezier(.26,.86,.44,.985) both; }
-  /* full-screen red wash for bands whose theme sets red: fades over the previous slide, then sits behind the stage */
+  /* full-screen wash for bands whose theme sets red (red by default, recoloured by the theme's wash): fades over the
+     previous slide, then sits behind the stage */
   .wash { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s ease-in-out;
-    background: radial-gradient(ellipse 80% 75% at 50% 55%, #4a070c 0%, #270306 55%, #0c0102 100%); }
+    background: radial-gradient(ellipse 80% 75% at 50% 55%, var(--wash-1, #4a070c) 0%, var(--wash-2, #270306) 55%, var(--wash-3, #0c0102) 100%); }
   /* blueprint grid on its own layer above the wash, so it stays visible (and turns with the band theme) over the red */
   canvas.gridc { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
   .wash.cover + canvas.gridc { z-index: 4; }
   .wash.on { opacity: 1; }
   .wash::after { content: ""; position: absolute; inset: 0;
-    background: radial-gradient(ellipse 55% 60% at 50% 58%, transparent 30%, #1c0204b0 70%, #050000f0 100%); }
+    background: radial-gradient(ellipse 55% 60% at 50% 58%, transparent 30%, var(--wash-4, #1c0204b0) 70%, var(--wash-5, #050000f0) 100%); }
   .wash.on::after { animation: omen 7s ease-in-out infinite; }
   .wash.cover { z-index: 4; }
   @keyframes up-in { from { transform: translateY(100%); } to { transform: none; } }
@@ -77,16 +116,16 @@
   @keyframes down-out { to { transform: translateY(100%); } }
   .kicker { font: 500 24px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #9198a1; font-stretch: 100%; }
   .active .kicker { animation: rise .9s cubic-bezier(.2,.9,.2,1) both .1s; }
-  .ch { display: inline-block; font-variation-settings: "wght" 700, "wdth" 100; }
+  .ch { display: inline-block; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
   .l-grad .ch { color: transparent; -webkit-background-clip: text; background-clip: text;
     background-image: linear-gradient(90deg, #f0f6fc, var(--lg, #f0f6fc), #f0f6fc, var(--lg, #f0f6fc), #f0f6fc);
     background-size: 1800px 100%; background-position: var(--bx) 0;
     padding-bottom: .14em; margin-bottom: -.14em; }
   @keyframes settle { from { opacity: 0; transform: translateY(.25em); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-  @keyframes breathe { 0%, 100% { font-variation-settings: "wght" 700, "wdth" 100; } 50% { font-variation-settings: "wght" 700, "wdth" 100; } }
+  @keyframes breathe { 0%, 100% { font-variation-settings: "wght" 700, "wdth" var(--wdth); } 50% { font-variation-settings: "wght" 700, "wdth" var(--wdth); } }
   .l-out .ch { color: transparent; -webkit-text-stroke: 3px #f0f6fc; }
   @keyframes rise { from { opacity: 0; transform: translateY(.3em) scale(.94); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-  @keyframes flex { 0%, 100% { font-variation-settings: "wght" 700, "wdth" 100; } 50% { font-variation-settings: "wght" 700, "wdth" 100; } }
+  @keyframes flex { 0%, 100% { font-variation-settings: "wght" 700, "wdth" var(--wdth); } 50% { font-variation-settings: "wght" 700, "wdth" var(--wdth); } }
   @keyframes hue { from { background-position: var(--bx) 0; } to { background-position: calc(var(--bx) - 1800px) 0; } }
   body.light .kicker { color: #424a53; }
   body.light .dots button { background: #1f232833; }
@@ -105,24 +144,32 @@
   .xbadge span { color: #9198a1; letter-spacing: .04em; text-transform: none; padding-left: 12px; border-left: 1px solid #3d444d; }
   /* --- chrome --- */
   .progress { position: fixed; left: 0; bottom: 0; height: 5px; width: 100%; transform-origin: 0 50%;
-    background: #3fb950; transition: transform .8s cubic-bezier(.7,0,.2,1); z-index: 5; }
+    background: var(--ui-accent); transition: transform .8s cubic-bezier(.7,0,.2,1); z-index: 5; }
+  /* skin toast (T): names the look for a moment after a switch */
+  .skt { position: fixed; left: 50%; top: 18px; transform: translate(-50%, -8px); display: flex; align-items: baseline; gap: 10px; padding: 9px 16px; border: 1px solid var(--ui-line); border-radius: 999px;
+    background: var(--ui-bg); color: var(--ui-hi); font: 600 14px/1 var(--mono); letter-spacing: .04em; opacity: 0; pointer-events: none; z-index: 7; transition: opacity .3s, transform .3s; }
+  .skt.on { opacity: 1; transform: translate(-50%, 0); }
+  .skt small { color: var(--ui-fg); font: 400 13px/1 var(--mono); letter-spacing: 0; }
+  body.light .skt { border-color: #9ea7b3; background: #e6eaefee; color: #1f2328; }
+  body.light .skt small { color: #424a53; }
+  @media (prefers-reduced-motion: reduce) { .skt { transition: none; } }
   /* dot map: one row per band, header dot outlined; the band you are in is bright, others dim until hovered */
   .dots { position: fixed; left: calc(28px + var(--sl)); bottom: calc(22px + var(--sb)); display: flex; flex-direction: column; gap: 5px; z-index: 5; opacity: .25; transition: opacity .3s; }
   .dots:hover, .dots:focus-within { opacity: 1; }
   .dots .drow { display: flex; gap: 5px; opacity: .45; transition: opacity .3s; }
   .dots .drow.on, .dots:hover .drow { opacity: 1; }
-  .dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: #ffffff40; cursor: pointer;
+  .dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--ui-dot); cursor: pointer;
     transition: width .5s cubic-bezier(.3,1.6,.4,1), background .3s; }
   .dots button.hd { background: transparent; box-shadow: inset 0 0 0 2px #ffffff60; }
-  .dots button.on { width: 24px; background: #f0f6fc; box-shadow: none; }
+  .dots button.on { width: 24px; background: var(--ui-hi); box-shadow: none; }
   .dots button.col { box-shadow: 0 3px 0 -1px #ffffff80; }
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
   /* --- example column button (dock): only on a column's head and its examples --- */
-  .vnb { position: fixed; right: calc(384px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid #3d444d; border-radius: 8px;
-    background: #151b23cc; color: #9198a1; font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
+  .vnb { position: fixed; right: calc(384px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
+    background: var(--ui-bg); color: var(--ui-fg); font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
   .vnb.on { display: flex; }
-  .vnb:hover { color: #f0f6fc; border-color: #9198a1; }
+  .vnb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .vnb svg { width: 20px; height: 20px; display: block; flex: none; }
   .vnb.head { color: #0d1117; background: #f0f6fc; border-color: #f0f6fc; }
   .vnb.head svg { animation: vnudge 1.6s ease-in-out infinite; }
@@ -137,7 +184,7 @@
   .bh-head h2 .line { display: inline-block; white-space: nowrap; }
   .bh .l-grad .ch { background-image: linear-gradient(90deg, var(--bh), var(--bh2), #f0f6fc, var(--bh2), var(--bh)); }
   .active.bh .ch { animation: settle .7s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 30ms + .15s); }
-  .bh-sub { margin: 34px 0 0; font-size: 40px; line-height: 1.25; color: #c9d1d9; font-variation-settings: "wght" 500, "wdth" 100; }
+  .bh-sub { margin: 34px 0 0; font-size: 40px; line-height: 1.25; color: #c9d1d9; font-variation-settings: "wght" 500, "wdth" var(--wdth); }
   .active .bh-sub { animation: rise .9s cubic-bezier(.2,.9,.2,1) both .45s; }
   .bh-map { position: absolute; right: 140px; top: 182px; display: flex; flex-direction: column; gap: 9px; }
   .bh-mrow { display: flex; align-items: center; gap: 5px; opacity: .4; }
@@ -165,11 +212,11 @@
   .bh-row.many.lots .bh-t { font-size: 21px; }
   .bh-row.many li { height: 150px; padding: 18px 22px; }
   .bh-row.many .bh-t { font-size: 25px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .bh-t { font-size: 28px; line-height: 1.15; font-variation-settings: "wght" 600, "wdth" 100; }
+  .bh-t { font-size: 28px; line-height: 1.15; font-variation-settings: "wght" 600, "wdth" var(--wdth); }
   .arrows { position: fixed; left: calc(12px + var(--sl)); bottom: calc(10px + var(--sb)); display: none; gap: 6px; z-index: 5; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-  .arrows button { width: 34px; height: 34px; padding: 7px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23cc;
-    color: #9198a1; cursor: pointer; transition: color .2s, border-color .2s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  .arrows button:hover { color: #f0f6fc; border-color: #9198a1; }
+  .arrows button { width: 34px; height: 34px; padding: 7px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-bg);
+    color: var(--ui-fg); cursor: pointer; transition: color .2s, border-color .2s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .arrows button:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .arrows button:disabled { opacity: .35; cursor: default; }
   .arrows svg { width: 100%; height: 100%; display: block; }
   body.compact-nav .dots { display: none; }
@@ -181,9 +228,9 @@
   body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { opacity: .4; }
   body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .drb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { transition: none; } }
-  .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #3d444d; border-radius: 8px;
-    background: #151b23cc; color: #9198a1; cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
-  .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover { color: #f0f6fc; border-color: #9198a1; }
+  .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
+    background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
+  .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .snd svg, .fzb svg, .smb svg, .ntb svg, .ksb svg, .ccb svg, .vcb svg, .wzb svg, .shb svg { width: 100%; height: 100%; display: block; }
   .fzb { right: calc(64px + var(--sr)); }
   .smb { right: calc(104px + var(--sr)); }
@@ -196,9 +243,9 @@
   .wzb:hover { color: #e3b341; border-color: #d29922; }
   /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow and box tools left of the wizard (--wz is its
      slot, 0 without one); the clear button shows only while the slide holds drawings */
-  .drb { position: fixed; bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #3d444d; border-radius: 8px;
-    background: #151b23cc; color: #9198a1; cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
-  .drb:hover { color: #f0f6fc; border-color: #9198a1; }
+  .drb { position: fixed; bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
+    background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
+  .drb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .drb svg { width: 100%; height: 100%; display: block; }
   .drb.ar { right: calc(264px + var(--wz, 0px) + var(--sr)); }
   .drb.bx { right: calc(304px + var(--wz, 0px) + var(--sr)); }
@@ -249,7 +296,7 @@
   .snd.off .x { opacity: 1; }
   .snd.flash { color: #f0f6fc; border-color: #f0f6fc; }
   .notes { position: fixed; left: 24px; right: 24px; bottom: calc(50px + var(--sb)); max-width: 900px; margin: 0 auto; padding: 18px 22px;
-    background: #151b23f0; border: 1px solid #3d444d; border-radius: 12px; color: #f0f6fc; font: 400 18px/1.55 "Mona Sans", -apple-system, "Segoe UI", sans-serif; z-index: 6; display: none;
+    background: #151b23f0; border: 1px solid #3d444d; border-radius: 12px; color: #f0f6fc; font: 400 18px/1.55 var(--sans); z-index: 6; display: none;
     white-space: pre-line; overflow-wrap: anywhere; max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; }
   .notes.on { display: block; }
   body:not(.compact-nav) .notes { left: 330px; }
@@ -283,12 +330,12 @@
 
   /* --- slide search (full-screen dialog) --- */
   .fz { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
-    background: #0d1117f7; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #f0f6fc; font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; z-index: 20; }
+    background: #0d1117f7; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
   .fz[open] { display: flex; justify-content: center; }
   .fz::backdrop { background: transparent; }
   .fz-box { width: min(980px, calc(100% - 32px)); margin-top: max(16px, 7vh); max-height: calc(100% - max(32px, 14vh)); display: flex; flex-direction: column; gap: 12px; }
   .fz-bar { display: flex; gap: 10px; align-items: center; }
-  .fz-in { flex: 1; min-width: 0; font: 500 clamp(20px, 3vw, 30px)/1.2 "Mona Sans", sans-serif; color: inherit; background: #151b23; border: 1px solid #3d444d;
+  .fz-in { flex: 1; min-width: 0; font: 500 clamp(20px, 3vw, 30px)/1.2 var(--sans); color: inherit; background: #151b23; border: 1px solid #3d444d;
     border-radius: 12px; padding: 14px 18px; outline: none; }
   .fz-in:focus { border-color: #ab7df8; box-shadow: 0 0 0 3px #ab7df840; }
   .fz-x { font: 600 14px/1 var(--mono); color: #9198a1; background: #151b23; border: 1px solid #3d444d; border-radius: 8px; padding: 10px 12px; cursor: pointer; }
@@ -316,7 +363,7 @@
 
   /* --- slide map (full-screen overview: a header per band above a grid with one tile per slide) --- */
   .smp { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
-    background: #0d1117f7; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #f0f6fc; font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; z-index: 20; }
+    background: #0d1117f7; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
   .smp[open] { display: flex; flex-direction: column; }
   .smp::backdrop { background: transparent; }
   .smp-bar { display: flex; align-items: center; gap: 12px; padding: 16px 24px 8px; }
@@ -331,7 +378,7 @@
   .smp-col { grid-column: var(--gc, 1 / -1); display: grid; grid-template-columns: subgrid; gap: 6px; align-items: start; }
   .smp-kids { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; gap: 6px; align-items: stretch; padding-left: 8px; border-left: 2px dotted var(--c); }
   .smp-t { min-width: 0; min-height: 58px; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 8px 10px; border: 1px solid #3d444d;
-    border-left: 3px solid var(--c); border-radius: 8px; background: #151b23; color: inherit; cursor: pointer; font: 500 13px/1.3 "Mona Sans", sans-serif; }
+    border-left: 3px solid var(--c); border-radius: 8px; background: #151b23; color: inherit; cursor: pointer; font: 500 13px/1.3 var(--sans); }
   .smp-t b { display: flex; font: 600 11px/1 var(--mono); color: #9198a1; letter-spacing: .06em; }
   .smp-t b i { margin-left: auto; font-style: normal; color: var(--c); }
   .smp-t span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -359,7 +406,7 @@
   .smp-t.out { opacity: .35; }
   .smp-tl { display: flex; flex-wrap: wrap; gap: 8px; }
   .smp-tb { display: flex; flex-direction: column; gap: 5px; min-width: 180px; max-width: 340px; text-align: left; padding: 10px 12px; border: 1px solid #3d444d;
-    border-left: 3px solid var(--c); border-radius: 8px; background: #151b23; color: inherit; cursor: pointer; font: 500 13px/1.3 "Mona Sans", sans-serif; }
+    border-left: 3px solid var(--c); border-radius: 8px; background: #151b23; color: inherit; cursor: pointer; font: 500 13px/1.3 var(--sans); }
   .smp-tb b { font-weight: 600; font-size: 14px; }
   .smp-tb span { font: 500 11px/1.35 var(--mono); color: #9198a1; }
   .smp-tb:hover { background: #1f2630; border-color: #9198a1; border-left-color: var(--c); }
@@ -395,14 +442,14 @@
   body.light .smp-dc { color: #1f2328; }
   /* --- share dialog (S): options become hash parameters of a deep link that starts the deck --- */
   .shr { width: min(600px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 1px solid #3d444d; border-radius: 14px; background: #0d1117; color: #f0f6fc;
-    font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; overflow-y: auto; }
+    font-family: var(--sans); overflow-y: auto; }
   .shr::backdrop { background: #0d1117b3; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   .shr-b { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
   .shr-bar { display: flex; align-items: center; gap: 12px; }
   .shr-h { flex: 1; margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
   .shr-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
   .shr-o { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #3d444d; border-left: 3px solid #3d444d; border-radius: 8px; background: #151b23; cursor: pointer;
-    font: 600 15px/1.3 "Mona Sans", sans-serif; }
+    font: 600 15px/1.3 var(--sans); }
   .shr-o input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #4493f8; cursor: inherit; }
   .shr-o small { display: block; margin-top: 3px; font: 500 11px/1.35 var(--mono); color: #9198a1; }
   .shr-o:has(input:checked) { border-color: #4493f8; background: #4493f81f; }
@@ -438,16 +485,16 @@
   body.light .shr-note b { color: #1f2328; }
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
-    background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }
+    background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
   body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
   body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
-  .lby-t { margin: 0; max-width: 18ch; font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" 100; }
+  .lby-t { margin: 0; max-width: 18ch; font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
   .lby-s { margin: 0; font: 500 15px/1.5 var(--mono); color: #9198a1; }
   .lby-go { display: flex; align-items: center; gap: 14px; margin-top: 8px; padding: 20px 40px 20px 32px; border: 0; border-radius: 999px; background: #f0f6fc; color: #0d1117; cursor: pointer;
-    font: 700 clamp(22px, 2.4vw, 30px)/1 "Mona Sans", sans-serif; animation: lby-p 2s ease-out infinite; touch-action: manipulation; }
+    font: 700 clamp(22px, 2.4vw, 30px)/1 var(--sans); animation: lby-p 2s ease-out infinite; touch-action: manipulation; }
   .lby-go svg { width: 1.1em; height: 1.1em; display: block; }
   .lby-go:hover { background: #ffffff; }
   .lby-go:focus-visible { outline: 3px solid #ab7df8; outline-offset: 5px; }
@@ -478,13 +525,13 @@
   .kb-arc circle { fill: var(--c); stroke: #0d1117; stroke-width: 2; }
   .kb-arc.hot path { opacity: 1; stroke-width: 4; stroke: #cae8ff; }
   .kb-arcs:has(.hot) .kb-arc:not(.hot) { opacity: .2; }
-  .smp-kcap { margin: 8px 0 0; min-height: 1.4em; text-align: center; font: 500 12px/1.4 "Mona Sans", sans-serif; color: #c9d1d9; }
+  .smp-kcap { margin: 8px 0 0; min-height: 1.4em; text-align: center; font: 500 12px/1.4 var(--sans); color: #c9d1d9; }
   .smp-kb { padding: 10px 12px; border: 1px solid #3d444d; border-top: 3px solid var(--c); border-radius: 8px; background: #151b23; }
   .smp-kb h4 { margin: 0 0 8px; font: 600 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
   .smp-kb dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; align-items: center; }
   .smp-kb dl > div { display: contents; }
   .smp-kb dt { display: flex; flex-wrap: wrap; gap: 4px; }
-  .smp-kb dd { margin: 0; font: 500 12px/1.35 "Mona Sans", sans-serif; color: #c9d1d9; }
+  .smp-kb dd { margin: 0; font: 500 12px/1.35 var(--sans); color: #c9d1d9; }
   .smp-kc { display: inline-flex; align-items: center; gap: 2px; }
   .smp-kc i { font: 600 10px/1 var(--mono); font-style: normal; color: #9198a1; }
   .smp-keys kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box;
@@ -521,7 +568,7 @@
   .smp-ph dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; align-items: center; min-width: 240px; }
   .smp-ph dl > div { display: contents; cursor: help; }
   .smp-ph dt { font: 600 11px/1 var(--mono); color: #f0f6fc; padding: 6px 8px; border: 1px solid #3d444d; border-radius: 999px; background: #212830; white-space: nowrap; }
-  .smp-ph dd { margin: 0; font: 500 12px/1.35 "Mona Sans", sans-serif; color: #c9d1d9; }
+  .smp-ph dd { margin: 0; font: 500 12px/1.35 var(--sans); color: #c9d1d9; }
   .smp-ph dl > div.on dt { color: #0d1117; background: var(--c); border-color: var(--c); }
   @media (prefers-reduced-motion: reduce) { .ph-g, .ph-f, .ph-ring { animation: none !important; } .smp-ph:not(.solo) .ph-g[data-i="0"] { opacity: 1; } }
   body.light .smp-ph { background: radial-gradient(ellipse at 30% 50%, #4493f81f, transparent 60%), #ffffff; border-color: #9ea7b3; }
@@ -562,7 +609,7 @@
   .tourp button:hover { color: #f0f6fc; border-color: #9198a1; }
   .tourp-b { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(60vw, 560px); padding: 9px 12px; border-radius: 8px 0 0 8px; }
   .tourp-b i { font-style: normal; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #4493f8; }
-  .tourp-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f0f6fc; font-family: "Mona Sans", sans-serif; font-size: 14px; }
+  .tourp-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f0f6fc; font-family: var(--sans); font-size: 14px; }
   .tourp-x { padding: 0 12px; border-left: 0 !important; border-radius: 0 8px 8px 0; font-size: 18px !important; }
   body.light .tourp button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
   body.light .tourp-t { color: #1f2328; }
@@ -577,15 +624,56 @@
   function create(config = {}) {
     const { width: W = 1920, height: H = 1080, css = "", bands: BANDS = {}, solo: SOLO = {}, prototypes: PROTO = {}, tours: TOURS = {}, last = null } = config;
     const sfx = (!EMBED && config.sound) || SILENT;
-    const services = { h, letters, resetIndex, sound: sfx, current: () => slides[cur] };
+    const services = { h, letters, resetIndex, font, sound: sfx, current: () => slides[cur] };
     const slides = typeof config.slides === "function" ? config.slides(services) : [...(config.slides || [])];
     if (!slides.length) throw new Error("CracktroDeck.create: no slides");
+    // Skins (data only): config.skins maps a name to an overlay of band themes, chrome tokens, typography and
+    // sound style; config.skin names the default (else the first). A link's `skin` param, then the viewer's
+    // last pick (localStorage), choose the starting one. T cycles them.
+    const SKINS = config.skins || {};
+    const SKIN_NAMES = Object.keys(SKINS);
+    const skinOk = n => typeof n === "string" && Object.hasOwn(SKINS, n);
+    const SKIN_DEFAULT = skinOk(config.skin) ? config.skin : SKIN_NAMES[0] || "";
+    let skin = (() => {
+      const p = skinParam();
+      if (skinOk(p)) return p;
+      try {
+        const v = localStorage.getItem(SKIN_KEY);
+        if (skinOk(v)) return v;
+      } catch {}
+      return SKIN_DEFAULT;
+    })();
     const THEME = {};
-    for (const s of slides) THEME[s.group] ??= { ...DEFAULT_THEME, ...config.themes?.[s.group] };
+    const GROUPS = [...new Set(slides.map(s => s.group))];
+    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g]
+    const resolveTheme = (g, sk = SKINS[skin]) => {
+      const base = { ...DEFAULT_THEME, ...config.themes?.[g] };
+      return { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], light: base.light };
+    };
+    const buildThemes = () => GROUPS.forEach(g => (THEME[g] = resolveTheme(g)));
+    buildThemes();
     // A row's display name: its band title, its solo label, or the raw group id.
     const rowName = g => BANDS[g]?.[0] || SOLO[g] || g;
     document.head.append(Object.assign(document.createElement("style"), { textContent: runtimeCss(W, H) }));
     if (css) document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
+    // Typography: config.type overlaid by the skin's type, rendered after the deck CSS so it wins.
+    const typeEl = Object.assign(document.createElement("style"), { id: "cracktro-type" });
+    document.head.append(typeEl);
+    let tokenKeys = [];
+    const paintSkin = () => {
+      const sk = SKINS[skin] || {};
+      const type = { ...config.type, ...sk.type, faces: [...(config.type?.faces || []), ...(sk.type?.faces || [])] };
+      typeEl.textContent = typeCss(type);
+      const root = document.documentElement;
+      for (const k of tokenKeys) root.style.removeProperty(k);
+      const tokens = { ...config.tokens, ...sk.tokens };
+      tokenKeys = Object.keys(tokens).filter(k => k.startsWith("--"));
+      for (const k of tokenKeys) root.style.setProperty(k, String(tokens[k]));
+      if (skin) root.dataset.skin = skin;
+      FONTS = null;
+      sfx.theme?.(sk.sound || {});
+    };
+    paintSkin();
     const canvas = h("canvas", { class: "bg" });
 
     // Rows follow each group's first appearance, so a slide joins its band wherever its code sits.
@@ -1195,6 +1283,15 @@
     }
 
     const wash = h("div", { class: "wash" });
+    // A theme's wash: [inner, mid, outer, shade?, edge?] (#rrggbb); shade and edge default to mid and outer with alpha.
+    const paintWash = th => {
+      const w = th.wash;
+      ["--wash-1", "--wash-2", "--wash-3", "--wash-4", "--wash-5"].forEach((k, i) => {
+        const v = w && (w[i] ?? (i === 3 ? w[1] + "b0" : i === 4 ? w[2] + "f0" : null));
+        if (v) wash.style.setProperty(k, v);
+        else wash.style.removeProperty(k);
+      });
+    };
     const gridc = h("canvas", { class: "gridc" });
     // closed-captioning overlay (see "closed captioning" below): three roll-up caption rows in a frame scaled like the stage
     const ccRows = h("div", { class: "cc-box" }, h("div"), h("div"), h("div"));
@@ -1213,6 +1310,40 @@
       snd.setAttribute("aria-pressed", String(!sfx.muted));
     };
     paintSound();
+    // Skin switch (T, a link's skin param, controller.skin): band themes, chrome tokens, typography and sound style
+    // change in place; the background eases to the new theme like a band change.
+    const skt = h("div", { class: "skt", role: "status", "aria-live": "polite" });
+    document.body.append(skt);
+    let sktT = 0;
+    function setSkin(name, persist = true) {
+      if (!skinOk(name)) return skin;
+      if (persist)
+        try {
+          localStorage.setItem(SKIN_KEY, name);
+        } catch {}
+      if (name === skin) return skin;
+      skin = name;
+      buildThemes();
+      paintSkin();
+      for (const r of rows)
+        if (r.header) {
+          const c = THEME[r.group].accent;
+          r.header.el.style.setProperty("--bh", c[0]);
+          r.header.el.style.setProperty("--bh2", c[2]);
+        }
+      for (const s of slides) s.red = !!THEME[s.group].red;
+      if (cur >= 0 && !redT) {
+        if (slides[cur].red) paintWash(THEME[slides[cur].group]);
+        wash.classList.toggle("on", !!slides[cur].red);
+      }
+      const sk = SKINS[skin];
+      skt.replaceChildren(sk.title || skin, ...(sk.summary ? [h("small", {}, sk.summary)] : []));
+      skt.classList.add("on");
+      clearTimeout(sktT);
+      sktT = setTimeout(() => skt.classList.remove("on"), 1600);
+      return skin;
+    }
+    const cycleSkin = (d = 1) => setSkin(SKIN_NAMES[(SKIN_NAMES.indexOf(skin) + d + SKIN_NAMES.length) % SKIN_NAMES.length]);
 
     // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~390px on the right (~430px with the wizard).
     const dotsWidth = 28 + Math.max(...rows.map(r => r.items.reduce((w, s) => w + (s.parent ? 7 : 13), r.header ? 13 : 0))) + 16 + 400;
@@ -1421,6 +1552,7 @@
       if (!vis(n)) setView(null); // jumping outside the tour leaves it
       if (n === cur || redT) return;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
         redT = setTimeout(() => {
           redT = null;
@@ -1449,6 +1581,7 @@
     // siblings in a group push left (right going back); crossing into another group slides up (down going back)
     function show(n, covered) {
       const dir = cur >= 0 && n < cur ? -1 : 1;
+      if (slides[n].red) paintWash(THEME[slides[n].group]);
       wash.classList.toggle("on", !!slides[n].red);
       sfx.cut();
       sfx.techno(slides[n].techno || 0);
@@ -1690,6 +1823,9 @@
       else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openShare();
+      } else if ((e.key === "t" || e.key === "T") && SKIN_NAMES.length > 1 && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        cycleSkin(e.shiftKey ? -1 : 1);
       }
     });
     // Clicks never move between slides (only keys, the dock, swipes and jump targets do); a click on a
@@ -1793,10 +1929,11 @@
       for (const p of head.includes("=") ? [head, ...rest] : rest) {
         const k = p.indexOf("="),
           key = p.slice(0, k);
-        if (k < 0 || (key !== "tour" && key !== "view" && !LAUNCH.includes(key))) continue;
+        if (k < 0 || (key !== "tour" && key !== "view" && key !== "skin" && !LAUNCH.includes(key))) continue;
         try {
           const value = decodeURIComponent(p.slice(k + 1));
           if (key === "tour") q.tour = value;
+          else if (key === "skin") q.skin = value;
           else if (key === "view") q.view = value;
           else {
             const enabled = !/^(0|off|false|no)$/i.test(value);
@@ -1816,9 +1953,15 @@
     // Shared links carry the same state as query parameters (?slide=<id>&tour=...&kiosk=1): social sites such as
     // LinkedIn drop the #fragment of a posted URL. Without a hash, the last value of each deck key moves into it.
     // `embed` rides along (hashFor keeps it) but is read once at load, never as a launch option.
-    const DEEP = ["slide", "tour", "view", ...LAUNCH, "embed"];
+    const DEEP = ["slide", "tour", "view", ...LAUNCH, "skin", "embed"];
     const deepLink = parts => {
-      const base = location.href.split("#")[0];
+      let base = location.href.split("#")[0];
+      // a query that queryToHash left in place (the URL also had a hash) must not repeat or contradict the parts
+      const p = new URLSearchParams(location.search);
+      if (DEEP.some(k => p.has(k))) {
+        for (const k of DEEP) p.delete(k);
+        base = location.href.split(/[?#]/)[0] + (p.size ? "?" + p : "");
+      }
       return parts.length ? base + (base.includes("?") ? "&" : "?") + parts.join("&") : base;
     };
     const queryToHash = () => {
@@ -1837,6 +1980,8 @@
       const { id, q } = parseHash(),
         v = viewFrom(q);
       if ((v?.key ?? null) !== (view?.key ?? null)) setView(v);
+      // a link's skin applies like a launch option (an embed never changes the viewer's saved pick)
+      if (q.skin) setSkin(q.skin, !EMBED);
       let n = /^\d+$/.test(id) ? Math.max(0, Math.min(slides.length - 1, +id - 1)) : slides.findIndex(s => s.id === id);
       if (n < 0 || !vis(n)) n = firstVis();
       if (n === cur) history.replaceState(null, "", hashFor(n));
@@ -2124,6 +2269,8 @@
     // shortcuts. Each entry is [keys, action]; a key is a string whose "+" joins a chord ("Shift+Home").
     /** @type {Array<[string[], string]>} */
     const SOUND_KEYS = config.sound ? [[["M"], "Sound on or off"]] : [];
+    /** @type {[string[], string][]} */
+    const SKIN_KEYS = SKIN_NAMES.length > 1 ? [[["T", "Shift+T"], `Theme: next or previous look (${SKIN_NAMES.map(n => SKINS[n].title || n).join(", ")})`]] : [];
     /** @type {Array<[string[], string]>} */
     const WIZARD_KEYS = wizard ? [[["W"], `${wizard.title || "Wizard"}: choose your own workflow`]] : [];
     /** @type {Array<[string, Array<[string[], string]>]>} */
@@ -2152,7 +2299,7 @@
       ],
       [
         "Show",
-        [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
+        [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, ...SKIN_KEYS, [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
       ],
       [
         "Draw",
@@ -2571,9 +2718,11 @@
       smpDBar
     );
     document.body.append(smp);
-    let smpTiles = null;
+    let smpTiles = null,
+      smpSkin = null; // the skin the tiles were coloured with; a later open rebuilds them after a switch
     const smpBuild = () => {
       smpTiles = [];
+      smpSkin = skin;
       smpBody.replaceChildren(
         ...rows.map((r, b) => {
           const c = THEME[r.group].accent[0],
@@ -2668,7 +2817,7 @@
     function openMap() {
       if (smp.open) return;
       if (fz.open) fz.close();
-      if (!smpTiles) smpBuild();
+      if (!smpTiles || smpSkin !== skin) smpBuild();
       smpTiles.forEach((t, i) => {
         t.classList.toggle("on", i === cur);
         if (i === cur) t.setAttribute("aria-current", "true");
@@ -2748,7 +2897,8 @@
       shrKiosk = shrOpt("Kiosk", "Lobby, then fullscreen auto-advance"),
       shrSound = shrOpt("Sound", "Band music and effects"),
       shrCc = shrOpt("Captions (CC)", "Kiosk news captions"),
-      shrVoice = shrOpt("Voice", VOICE ? "Captions read aloud" : "Not supported in this browser");
+      shrVoice = shrOpt("Voice", VOICE ? "Captions read aloud" : "Not supported in this browser"),
+      shrSkin = shrOpt("Theme", "");
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
@@ -2775,7 +2925,7 @@
     // The sandbox keeps the frame from navigating its host page or opening windows; the slide runs no navigation itself.
     const shrEmbed = h("textarea", { class: "shr-in shr-code", id: "shr-embed", readOnly: true, rows: 3, spellcheck: false, onfocus: e => e.target.select() });
     const shrEmbedCopy = shrCopyBtn(shrEmbed, "Copy embed code");
-    const embedSrc = n => `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}&embed=1`;
+    const embedSrc = n => `${location.href.split(/[?#]/)[0]}?slide=${encodeURIComponent(slides[n].id)}${skin !== SKIN_DEFAULT ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1`;
     const shrEsc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const embedCode = n => {
       const src = embedSrc(n),
@@ -2803,7 +2953,7 @@
       shrSlides = h("label", { class: "shr-tl", for: "shr-tour" }, "Slides", shrTour),
       shrLinkRow = h("div", { class: "shr-l" }, shrLink, shrCopy, shrTry),
       shrSlide = h("b", {}),
-      shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el),
+      shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el, ...(SKIN_NAMES.length > 1 ? [shrSkin.el] : [])),
       shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
       shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview);
     const shr = h(
@@ -2841,6 +2991,7 @@
       if (config.sound) parts.push(`sound=${shrSound.input.checked ? 1 : 0}`);
       if (k) parts.push(`cc=${shrCc.input.checked ? 1 : 0}`);
       if (k && VOICE) parts.push(`voice=${shrVoice.input.checked ? 1 : 0}`);
+      if (SKIN_NAMES.length > 1 && shrSkin.input.checked) parts.push(`skin=${encodeURIComponent(skin)}`);
       shrLink.value = deepLink(parts);
       shrEmbed.value = embedCode(cur);
     }
@@ -2860,6 +3011,8 @@
       shrSound.input.checked = !sfx.muted;
       shrCc.input.checked = capPref;
       shrVoice.input.checked = !!voicePref;
+      shrSkin.small.textContent = SKINS[skin]?.title || skin;
+      shrSkin.input.checked = skin !== SKIN_DEFAULT;
       shrAsLink.checked = true;
       shrPaint();
       shr.showModal();
@@ -3234,7 +3387,8 @@
     const ctx = canvas.getContext("2d");
     const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
     // Each band's THEME sets the base fill, glow palette, grid colour, angle and cell size; values ease between bands.
-    const bgOf = th => [...th.base, ...th.grid, th.cell];
+    // eased background values: base rgb (0-2), grid rgb + minor/major alpha (3-7), cell (8), glow (9), drift (10)
+    const bgOf = th => [...th.base, ...th.grid, th.cell, th.glow ?? 1, th.drift ?? 1];
     let bgv = bgOf(THEME[slides[0].group]);
     let colors = THEME[slides[0].group].pal.map(hex),
       gAng = THEME[slides[0].group].ang;
@@ -3248,6 +3402,9 @@
     // difference, a fraction of the fill cost); the sharp grid repaints only when its size, angle or colour changes.
     const BG_SCALE = 0.25;
     let gridKey = "";
+    // glow phase: advances by frame time scaled by the eased drift, so a drift change never jumps the glows
+    let bph = 0,
+      bpt = null;
 
     function frame(t) {
       const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -3275,20 +3432,25 @@
       ctx.fillStyle = `rgb(${bgv[0] | 0},${bgv[1] | 0},${bgv[2] | 0})`;
       ctx.fillRect(0, 0, cw, ch);
       ctx.globalCompositeOperation = "lighter";
-      const R = Math.max(cw, ch) * 0.55,
-        bt = REDUCED ? 0 : t;
-      blobs.forEach((b, i) => {
-        const x = cw * (0.5 + 0.3 * Math.sin(bt * b.s * 3 + b.a));
-        const y = ch * (0.5 + 0.26 * Math.cos(bt * b.s * 2.5 + b.b));
-        const [r, g, bl] = colors[i];
-        const grd = ctx.createRadialGradient(x, y, 0, x, y, R);
-        grd.addColorStop(0, `rgba(${r | 0},${g | 0},${bl | 0},0.1)`);
-        grd.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = grd;
-        ctx.fillRect(0, 0, cw, ch);
-      });
+      const R = Math.max(cw, ch) * 0.55;
+      if (!REDUCED && bpt != null) bph += Math.min(t - bpt, 100) * bgv[10];
+      bpt = t;
+      const bt = bph,
+        ga = 0.1 * bgv[9];
+      if (ga > 0.002)
+        blobs.forEach((b, i) => {
+          const x = cw * (0.5 + 0.3 * Math.sin(bt * b.s * 3 + b.a));
+          const y = ch * (0.5 + 0.26 * Math.cos(bt * b.s * 2.5 + b.b));
+          const [r, g, bl] = colors[i];
+          const grd = ctx.createRadialGradient(x, y, 0, x, y, R);
+          grd.addColorStop(0, `rgba(${r | 0},${g | 0},${bl | 0},${ga.toFixed(4)})`);
+          grd.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grd;
+          ctx.fillRect(0, 0, cw, ch);
+        });
 
-      // Blueprint grid: `cell` px minor lines, a major line every 5, anchored centre-top, turned (around the screen centre) to the band's `ang`.
+      // Blueprint pattern: `cell` px minor lines (or dots/crosses at their crossings), a major one every 5, anchored
+      // centre-top, turned (around the screen centre) to the band's `ang`; "lines" keeps the horizontals, "none" nothing.
       const gTarget = th.ang;
       gAng = REDUCED ? gTarget : gAng + (gTarget - gAng) * 0.035;
       if (Math.abs(gTarget - gAng) < 1e-4) gAng = gTarget;
@@ -3299,7 +3461,8 @@
         lmin = `rgba(${gc},${bgv[6]})`,
         lmaj = `rgba(${gc},${bgv[7]})`;
       // eased values settle asymptotically, so the key rounds them: the grid stops repainting once a band change settles
-      const key = [bw, bh, gAng, gc, bgv[6].toFixed(4), bgv[7].toFixed(4), minor.toFixed(2)].join();
+      const pat = PATTERNS.includes(th.pattern) ? th.pattern : "grid";
+      const key = [bw, bh, gAng, gc, bgv[6].toFixed(4), bgv[7].toFixed(4), minor.toFixed(2), pat].join();
       if (key !== gridKey) {
         gridKey = key;
         if (gridc.width !== bw || gridc.height !== bh) {
@@ -3311,16 +3474,42 @@
         g.clearRect(0, 0, cw, ch);
         g.translate(cw / 2, ch / 2);
         g.rotate(gAng);
-        const line = i => (((i % 5) + 5) % 5 ? lmin : lmaj);
+        const maj = i => !(((i % 5) + 5) % 5);
+        const line = i => (maj(i) ? lmaj : lmin);
         const snap = gAng ? v => v : v => Math.round(v);
-        for (let i = -Math.ceil(D / minor); i * minor <= D; i++) {
-          g.fillStyle = line(i);
-          g.fillRect(snap(i * minor), -D, 1, 2 * D);
-        }
         const oy = -ch / 2; // horizontal lines stay anchored to the top edge, as before
-        for (let j = Math.floor((-D - oy) / minor); j * minor + oy <= D; j++) {
-          g.fillStyle = line(j);
-          g.fillRect(-D, snap(j * minor + oy), 2 * D, 1);
+        const i0 = -Math.ceil(D / minor),
+          j0 = Math.floor((-D - oy) / minor);
+        if (pat === "grid")
+          for (let i = i0; i * minor <= D; i++) {
+            g.fillStyle = line(i);
+            g.fillRect(snap(i * minor), -D, 1, 2 * D);
+          }
+        if (pat === "grid" || pat === "lines")
+          for (let j = j0; j * minor + oy <= D; j++) {
+            g.fillStyle = line(j);
+            g.fillRect(-D, snap(j * minor + oy), 2 * D, 1);
+          }
+        if (pat === "dots" || pat === "cross") {
+          // a crossing is a speck of ink, so it gets more alpha than a line; major crossings (both lines major) are larger
+          const dmin = `rgba(${gc},${Math.min(1, bgv[6] * 4)})`,
+            dmaj = `rgba(${gc},${Math.min(1, bgv[7] * 2.5)})`;
+          for (let i = i0; i * minor <= D; i++)
+            for (let j = j0; j * minor + oy <= D; j++) {
+              const big = maj(i) && maj(j),
+                x = snap(i * minor),
+                y = snap(j * minor + oy);
+              g.fillStyle = big ? dmaj : dmin;
+              if (pat === "dots") {
+                const r = big ? 3 : 2;
+                g.fillRect(x - (r >> 1), y - (r >> 1), r, r);
+              } else {
+                const a = big ? 6 : 3;
+                g.fillRect(x - a, y, 2 * a + 1, 1);
+                g.fillRect(x, y - a, 1, a);
+                g.fillRect(x, y + 1, 1, a);
+              }
+            }
         }
       }
 
@@ -3339,8 +3528,30 @@
       setView(v);
       if (v) go(firstVis());
     };
-    return { slides, rows, go, next, prev, band, current: () => cur, tour, tours: () => Object.keys(TOURS), kiosk: on => setKiosk(on ?? !kiosk), captions: on => setCap((capPref = on ?? !capOn)), voice: on => setVoice((voicePref = (on ?? !voiceOn) && VOICE)) };
+    const skinApi = name => {
+      if (name === undefined) return skin;
+      if (!skinOk(name)) throw new Error(`CracktroDeck: unknown skin "${name}"`);
+      setSkin(name);
+      return skin;
+    };
+    return {
+      slides,
+      rows,
+      go,
+      next,
+      prev,
+      band,
+      current: () => cur,
+      tour,
+      tours: () => Object.keys(TOURS),
+      skin: skinApi,
+      skins: () => [...SKIN_NAMES],
+      font,
+      kiosk: on => setKiosk(on ?? !kiosk),
+      captions: on => setCap((capPref = on ?? !capOn)),
+      voice: on => setVoice((voicePref = (on ?? !voiceOn) && VOICE)),
+    };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, embed: EMBED };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, embed: EMBED };
 })();

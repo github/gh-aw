@@ -42,6 +42,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
 | `../cracktro-voice/SKILL.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
+| `../cracktro-theme/SKILL.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
 | `perf.md` | Changing `runtime.js` rendering or adding slide animations, timers, `tick` work or runtime DOM; run the performance guard before and after. |
 
 ## People and mascots
@@ -101,12 +102,12 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 | Marker | Contents |
 |---|---|
 | `---------- styles ----------` | Deck CSS string. Slide classes use prefixes (`atk-`, `mra-`, `eph-`, `bh-` band headers, ...); check a new prefix is unused. |
-| `---------- helpers ----------` | From the runtime: `h(tag, attrs, ...kids)` DOM; `letters(text, cls)` per-letter headings (`l-grad`, `l-out`); `resetIndex()`. |
+| `---------- helpers ----------` | From the runtime: `h(tag, attrs, ...kids)` DOM; `letters(text, cls)` per-letter headings (`l-grad`, `l-out`); `resetIndex()`; `font(role)` resolved `sans`/`display`/`mono` family for canvas text. |
 | `---------- slides ----------` | One `{ ... slides.push({...}) }` block per slide after a `// Title: summary` comment. |
 | `const OCTI` | Octicon paths for `ico(name,x,y,size,fill)`. |
 | `---------- sound:` | WebAudio synth `sfx` (methods in `mechanics.md`); `MUSIC` themes; `slide(dir, music, shift)` transposes `shift` semitones. |
 | `---------- band themes ----------` | `THEME` per band (see `mechanics.md`). |
-| `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
+| `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`../cracktro-theme/SKILL.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
 | runtime.js `create`, `navigation`, `search`, `slide map`, `animated background` | Rows, headers, chrome; `go()`, keys, dots, notes, hash; `fz-` search; map; `THEME` canvas grid. |
 | runtime.js `ink` | ZoomIt-style arrows/boxes: per-slide SVG in stage units (`s.ink`), dock `.drb` buttons, Ctrl+2/Ctrl+drag keys, Esc clears. |
 
