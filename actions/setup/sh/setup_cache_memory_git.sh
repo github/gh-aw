@@ -22,6 +22,10 @@ set +o histexpand
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=actions/setup/sh/sanitize_cache_memory_git_config.sh
+source "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh"
+
 TMP_DIR="$(mktemp -d /tmp/gh-aw-cache-memory.XXXXXX)"
 trap 'rm -rf -- "$TMP_DIR"' EXIT
 
@@ -98,18 +102,6 @@ initialize_cache_memory_git_repo() {
   echo "Cache memory git repository initialized with branches: ${LEVELS[*]}"
 }
 
-scrub_git_config_entries() {
-  local key_prefix="$1"
-  while IFS= read -r key_name; do
-    [ -n "$key_name" ] || continue
-    git config --unset-all "$key_name" >/dev/null 2>&1 || true
-  done < <(
-    git config --local --name-only --list 2>/dev/null \
-      | grep -E -i "^${key_prefix}\\." \
-      | sort -u
-  )
-}
-
 has_symlinked_git_metadata() {
   local repo_root="$1"
   local path
@@ -183,6 +175,12 @@ if [ -d .git/hooks ]; then
   find .git/hooks -type f ! -name '*.sample' -delete
 fi
 
+# --- Security: rebuild restored git config before any git operations ---
+# Restored local git configuration is untrusted; keep only inert settings.
+if [ -d .git ]; then
+  sanitize_cache_memory_git_config .
+fi
+
 # --- Format detection & migration ---
 if [ ! -d .git ]; then
   initialize_cache_memory_git_repo
@@ -215,22 +213,13 @@ fi
 
 # --- Security: scrub git config/info state and enforce hardened defaults ---
 # Cache restores can carry forward untrusted git configuration and info files
-# from prior runs. Remove untrusted info overrides and dangerous config keys
-# while preserving repository metadata (remotes/branch sections).
+# from prior runs. Remove untrusted info overrides and rebuild the local config
+# from an allowlist of inert settings.
 if [ -d .git ]; then
   mkdir -p .git/info
   rm -f .git/info/exclude .git/info/attributes .git/info/grafts .git/info/sparse-checkout
 
-  git config --unset-all core.attributesFile >/dev/null 2>&1 || true
-  git config --unset-all core.fsmonitor >/dev/null 2>&1 || true
-  git config --unset-all core.sshCommand >/dev/null 2>&1 || true
-  git config --unset-all core.hooksPath >/dev/null 2>&1 || true
-  scrub_git_config_entries include
-  scrub_git_config_entries includeif
-  scrub_git_config_entries credential
-  scrub_git_config_entries alias
-  scrub_git_config_entries filter
-  scrub_git_config_entries merge
+  sanitize_cache_memory_git_config .
 
   git config user.email "gh-aw@github.com"
   git config user.name "gh-aw"

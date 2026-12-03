@@ -96,6 +96,28 @@ assert "git metadata recreated" "[ -d '${D}/.git' ]"
 assert "new empty commit exists" "git -C '${D}' rev-parse --verify HEAD >/dev/null 2>&1"
 echo ""
 
+echo "Test 5: Git metadata is sanitized before maintenance"
+D="${WORKSPACE}/test5"
+make_repo "${D}"
+mkdir -p "${D}/redirected"
+git -C "${D}" config custom.setting value
+git -C "${D}" config core.hooksPath "${D}/hooks"
+echo "../redirected" > "${D}/.git/commondir"
+printf '#!/bin/sh\n' > "${D}/.git/hooks/post-checkout"
+set +e
+OUTPUT="$(run_script "${D}")"
+EXIT_CODE=$?
+set -e
+UNEXPECTED_CFG="$(git -C "${D}" config --local --name-only --list | grep -Ev '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|hookspath|fsmonitor)|user\.(name|email))$' || true)"
+HOOKS_PATH_CFG="$(git -C "${D}" config core.hooksPath)"
+assert "script exits successfully" "[ '${EXIT_CODE}' -eq 0 ]"
+assert "only allowlisted config keys remain" "[ -z \"${UNEXPECTED_CFG}\" ]"
+assert "hooks path hardened" "[ '${HOOKS_PATH_CFG}' = '/dev/null' ]"
+assert "commondir redirect removed" "[ ! -e '${D}/.git/commondir' ]"
+assert "custom hook removed" "[ ! -e '${D}/.git/hooks/post-checkout' ]"
+assert "git repo still readable" "git -C '${D}' rev-parse --verify HEAD >/dev/null 2>&1"
+echo ""
+
 echo "Tests passed: ${TESTS_PASSED}"
 echo "Tests failed: ${TESTS_FAILED}"
 

@@ -79,6 +79,30 @@ assert "worktree config extension removed" test -z "$(git -C "${D}" config --loc
 assert "agent changes committed" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
 echo ""
 
+echo "Test 2a: Local git config is reduced to an allowlist"
+D="${WORKSPACE}/test2a"
+mkdir -p "${D}/redirected"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+git -C "${D}" config custom.setting value
+git -C "${D}" config core.editor "${D}/editor"
+git -C "${D}" config pager.log "${D}/pager"
+git -C "${D}" config remote.origin.url "${D}/remote"
+git -C "${D}" config core.bare true
+echo "../redirected" > "${D}/.git/commondir"
+printf 'content\n' > "${D}/agent-data"
+run_script "${D}" >/dev/null
+UNEXPECTED_KEYS="$(git -C "${D}" config --local --name-only --list | grep -Ev '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|hookspath|fsmonitor)|user\.(name|email))$' || true)"
+assert "only allowlisted config keys remain" test -z "${UNEXPECTED_KEYS}"
+assert "core.bare reset to false" test "$(git -C "${D}" config --local --get core.bare)" = "false"
+assert "commondir redirect removed" test ! -e "${D}/.git/commondir"
+assert "agent changes committed with sanitized config" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+echo ""
+
 echo "Test 3: Symlinked git metadata is rejected without losing history"
 D="${WORKSPACE}/test3"
 REAL_GIT="${WORKSPACE}/test3-git"
@@ -137,6 +161,7 @@ test_private_commit_diagnostics() (
   ln -s "${case_root}/sentinel" "${tmp_dir}/gh-aw-commit-err"
   # Isolate the legacy fixed path too, so regressions never touch shared /tmp.
   sed "s|/tmp/gh-aw-commit-err|${tmp_dir}/gh-aw-commit-err|g" "$SCRIPT" > "${case_root}/commit.sh"
+  cp "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh" "${case_root}/"
   cat > "${case_root}/bin/git" <<'EOF'
 #!/bin/bash
 if [[ " $* " == *" commit "* ]]; then

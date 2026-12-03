@@ -1,0 +1,47 @@
+#!/bin/bash
+# sanitize_cache_memory_git_config.sh
+# Shared helper sourced by the cache-memory git scripts.
+#
+# Cache-memory git metadata is restored from previous runs and is writable by
+# the agent, so every repository-local git setting is untrusted. Instead of
+# removing known-dangerous keys, rebuild the local config from a small allowlist
+# of inert repository settings and drop files that redirect or extend the
+# config git reads.
+
+CACHE_MEMORY_GIT_CONFIG_ALLOWLIST='^(core\.(repositoryformatversion|filemode|logallrefupdates|ignorecase|precomposeunicode|symlinks)|extensions\.(objectformat|refstorage)|user\.(name|email))$'
+
+# sanitize_cache_memory_git_config [repo_root]
+# Rebuilds <repo_root>/.git/config keeping only allowlisted keys. Callers must
+# reject symlinked git metadata before calling this function.
+sanitize_cache_memory_git_config() {
+  local repo_root="${1:-.}"
+  local git_dir="$repo_root/.git"
+  local config_file="$git_dir/config"
+  local sanitized_file
+  local entry key value
+
+  if [ ! -d "$git_dir" ] || [ -L "$git_dir" ]; then
+    return 0
+  fi
+
+  # These files make git read configuration from outside .git/config.
+  rm -f "$git_dir/commondir" "$git_dir/config.worktree"
+
+  sanitized_file="$(mktemp "$git_dir/config.sanitized.XXXXXX")"
+  if [ -f "$config_file" ] && [ ! -L "$config_file" ]; then
+    while IFS= read -r -d '' entry; do
+      key="${entry%%$'\n'*}"
+      if [[ "$entry" == *$'\n'* ]]; then
+        value="${entry#*$'\n'}"
+      else
+        value="true"
+      fi
+      if [[ "$key" =~ $CACHE_MEMORY_GIT_CONFIG_ALLOWLIST ]]; then
+        git config --file "$sanitized_file" --add "$key" "$value"
+      fi
+    done < <(git config --file "$config_file" --no-includes --list -z 2>/dev/null || true)
+  fi
+  git config --file "$sanitized_file" core.bare false
+  chmod 0644 "$sanitized_file"
+  mv -f "$sanitized_file" "$config_file"
+}

@@ -137,7 +137,11 @@ cat > "${D}/.git/config" <<'EOF'
 	process = /tmp/evil-process.sh
 [merge "evil"]
 	driver = /tmp/evil-merge-driver.sh %O %A %B %L
+[custom]
+	setting = value
 EOF
+mkdir -p "${D}/redirected"
+echo "../redirected" > "${D}/.git/commondir"
 echo "*.txt" > "${D}/.git/info/exclude"
 echo "*.txt -text" > "${D}/.git/info/attributes"
 echo "0000000000000000000000000000000000000000 1111111111111111111111111111111111111111" > "${D}/.git/info/grafts"
@@ -179,6 +183,10 @@ assert ".git filter sections removed" \
   "[ -z \"${FILTER_CFG}\" ]"
 assert ".git merge sections removed" \
   "[ -z \"${MERGE_CFG}\" ]"
+UNEXPECTED_CFG="$(git -C "${D}" config --local --name-only --list | grep -Ev '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|hookspath|fsmonitor)|user\.(name|email))$' || true)"
+assert ".git config reduced to allowlisted keys" \
+  "[ -z \"${UNEXPECTED_CFG}\" ]"
+assert ".git commondir redirect removed" "[ ! -e '${D}/.git/commondir' ]"
 assert ".git info/exclude removed" "[ ! -f '${D}/.git/info/exclude' ]"
 assert ".git info/attributes removed" "[ ! -f '${D}/.git/info/attributes' ]"
 assert ".git info/grafts removed" "[ ! -f '${D}/.git/info/grafts' ]"
