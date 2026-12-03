@@ -243,6 +243,9 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 		{name: "routing turned off", frontmatter: "model-routing: false\n", reason: "its primary model is not chosen by model routing"},
 		// Each caller numbers its own runs, so their runs cannot share one history.
 		{name: "reusable workflow", on: " workflow_call", reason: "reusable workflows (on: workflow_call) are not supported"},
+		// Automatic pull_request triggers execute from the PR branch and are excluded at run time.
+		{name: "pull_request only", on: " pull_request", reason: "pull request triggers (pull_request) run from the pull request branch and are excluded from routing history"},
+		{name: "pull_request and review only", on: "\n  pull_request:\n    types: [opened]\n  pull_request_review:\n    types: [submitted]", reason: "pull request triggers (pull_request, pull_request_review) run from the pull request branch and are excluded from routing history"},
 		// Comment-memory without explicit safe-outputs leaves SafeOutputs nil, so no conclusion job is emitted.
 		{name: "no conclusion job", frontmatter: "tools:\n  comment-memory: true\n", reason: "the workflow has no conclusion job to publish the run's unified session"},
 	}
@@ -412,6 +415,69 @@ func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T)
 	assert.NotContains(t, lock, prepareRoutingHistoryStepID)
 	assert.NotContains(t, lock, "adaptiveSummaryFile")
 	assert.Contains(t, lock, "v0.29.20", "explicit older AWF pin must never be overridden")
+}
+
+func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
+	compileWithStderr := func(t *testing.T, onSection, frontmatter, repoCfg string) (*WorkflowData, string, int, error) {
+		t.Helper()
+		root := t.TempDir()
+		if repoCfg != "" {
+			cfgPath := filepath.Join(root, ".github", "workflows", "aw.json")
+			require.NoError(t, os.MkdirAll(filepath.Dir(cfgPath), 0o755))
+			require.NoError(t, os.WriteFile(cfgPath, []byte(repoCfg), 0o600))
+		}
+		workflowPath := filepath.Join(root, ".github", "workflows", "reviewer.md")
+		require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
+		require.NoError(t, os.WriteFile(workflowPath, []byte(routingLearningSource(onSection, frontmatter)), 0o600))
+
+		compiler := NewCompiler(WithNoEmit(true))
+		compiler.gitRoot = root
+		var (
+			data *WorkflowData
+			err  error
+		)
+		stderr := testutil.CaptureStderr(t, func() {
+			data, err = compiler.ParseWorkflowFile(workflowPath)
+			if err == nil {
+				_, err = compiler.CompileToYAML(data, workflowPath)
+			}
+		})
+		return data, stderr, compiler.GetWarningCount(), err
+	}
+
+	t.Run("mixed pull_request and default-branch trigger warns when explicit", func(t *testing.T) {
+		data, stderr, warnings, err := compileWithStderr(t,
+			"\n  pull_request:\n    types: [ready_for_review]\n  workflow_dispatch:",
+			"model: router/economy\nmodel-routing:\n  learning: observe\n",
+			"",
+		)
+		require.NoError(t, err)
+		assert.Equal(t, "observe", data.RoutingLearningMode)
+		assert.Contains(t, stderr, "model-routing.learning on reviewer skips pull_request runs because they execute from the pull request branch")
+		assert.Positive(t, warnings)
+	})
+
+	t.Run("pull_request_target compiles without warning", func(t *testing.T) {
+		data, stderr, _, err := compileWithStderr(t,
+			"\n  pull_request_target:\n    types: [opened]",
+			"checkout: false\nmodel: router/economy\nmodel-routing:\n  learning: observe\n",
+			"",
+		)
+		require.NoError(t, err)
+		assert.Equal(t, "observe", data.RoutingLearningMode)
+		assert.NotContains(t, stderr, "skips")
+	})
+
+	t.Run("mixed triggers do not warn under repository default", func(t *testing.T) {
+		data, stderr, _, err := compileWithStderr(t,
+			"\n  pull_request:\n    types: [ready_for_review]\n  workflow_dispatch:",
+			"model: router/economy\n",
+			`{"model_routing":{"learning":"observe"}}`,
+		)
+		require.NoError(t, err)
+		assert.Equal(t, "observe", data.RoutingLearningMode)
+		assert.NotContains(t, stderr, "skips")
+	})
 }
 
 func TestRoutingLearningMaxRunTimeMinutes(t *testing.T) {
