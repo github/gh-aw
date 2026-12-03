@@ -1,0 +1,59 @@
+# ADR-83736: Reject Dynamic Secret Names in Actions and AW Lint
+
+**Date:** 2026-12-03\
+**Status:** Draft\
+**Deciders:** pelikhan (PR author)\
+**Pull Request:** [#83736](https://github.com/github/gh-aw/pull/83736)
+
+## Context
+
+`gh-aw` lints workflows in two forms: authored AW markdown and compiled GitHub Actions YAML. The `overprovisioned-secrets` rule (CTR-017) is meant to keep each job or step bound to the named secrets it needs. Before this change, the rule flagged only whole-context exposure, such as `toJSON(secrets)`, `secrets.*`, and remote `secrets: inherit`. A computed lookup such as `secrets[inputs.name]` or `secrets[fromJSON(vars.MAP)[github.repository]]` counted as single-secret selection and passed.
+
+The forces are:
+
+- A computed key is resolved at runtime from inputs or repository variables. The linter therefore cannot determine which credentials a workflow references, which defeats the rule's purpose.
+- Whole-context references nested inside a selector, such as `secrets[fromJSON(toJSON(secrets))[github.repository]]`, still expose the full secret set and must remain detected.
+- Non-strict AW and Actions-only lint downgraded every finding to a warning, so a computed lookup could pass silently in those modes.
+- The `checkout` block was not among the scanned fields, so computed names in `checkout.github-token` went unchecked.
+- A previous compiler test asserted that a computed per-repository PAT lookup compiles and is written to the lock file. The compiler's output for that pattern therefore changes.
+
+## Decision
+
+Treat computed secret names as lint errors in every mode for Actions and AW input:
+
+1. `overprovisioned-secrets` reports any `secrets[...]` index whose key is not a string literal. This finding is always `Error` and is not downgraded in non-strict or Actions-only lint. The message directs authors to `secrets.NAME` or `secrets['NAME']`.
+2. Whole-context detection is separated from dynamic-index detection. One expression can produce both findings, and each is reported once.
+3. Whole-context findings and remote `secrets: inherit` keep their existing severity policy: errors under strict AW policy and warnings otherwise. Local inheritance remains a warning.
+4. The `checkout` field is added to the scanned fields.
+5. Compilation fails when linting is enabled and a computed selector is present. The test that previously expected a lock file now expects the `[overprovisioned-secrets] Dynamic secret names are not allowed` error.
+6. `specs/compiler-threat-detection-spec.md` and `docs/src/content/docs/reference/workflow-linters.md` are updated to match.
+
+Authors must name each secret explicitly, including each branch of a fallback. A literal reference does not authorize disclosure and does not replace the independent credential-placement, prompt-binding, and secret-leak controls.
+
+## Alternatives Considered
+
+- **Keep computed selectors allowed and warn only.** This matches the previous behaviour for non-strict and Actions-only lint. It leaves the linter unable to name the credentials a workflow uses. The PR instead makes the finding an error in every mode, so this option is not taken.
+- **Have the compiler expand the lookup into explicit per-repository references.** The mapping in the removed test lives in the repository variable `GH_AW_GITHUB_READ_PAT_REPOSITORIES`, which is resolved at runtime. The compiler cannot enumerate the secret names from that variable, so this option would need a new source of truth. The PR does not take it.
+- **Allow a literal acknowledgement to suppress computed-selector findings.** The docs already use a literal acknowledgement for AW target-risk warnings. Applying the same pattern here would keep the dynamic lookup unnamed and only silence the rule. The PR does not take it and makes the finding a hard error instead.
+
+## Consequences
+
+**Positive**
+
+- Every secret a workflow reads can be named statically. Computed lookups are reported in all lint modes at one severity.
+- Whole-context exposure inside a selector is still reported, so that check is not weakened.
+- The `checkout` field is now covered, closing the gap for computed names in `checkout.github-token`.
+- The spec, reference docs, and tests change together, so they stay consistent.
+
+**Negative**
+
+- Workflows that use a computed selector, such as a per-repository PAT lookup from `vars`, now fail to compile. Authors must rewrite them by hand. The PR does not include a migration.
+- Existing lock files generated from such workflows cannot be regenerated until the source is rewritten.
+- Explicit per-branch references for fallbacks are more verbose.
+- Scanning `checkout` may produce new findings in consumers' AW workflows. This gate did not measure that impact outside this repository.
+
+A grep of `.github/workflows/*.md` and `.github/workflows/*.lock.yml` at commit `8b512ab` found no computed `secrets[...]` references, so the repository's own workflows should not be affected by this change.
+
+---
+
+*Draft generated by the Design Decision Gate from PR evidence. The PR author should review and complete the context, alternatives, and consequences before merging.*
