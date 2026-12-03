@@ -63,6 +63,7 @@ The method names mentioned in analyzer descriptions (such as `Err`, `Flush`, `Re
 - `nilctxpassed` — reports function calls where `nil` is passed as a `context.Context` argument; the correct idioms are `context.Background()` or `context.TODO()`.
 - `osgetenvlibrary` — reports `os.Getenv` calls in library packages (`pkg/*`) where environment access should be injected.
 - `osisnotexist` — reports `os.IsNotExist`, `os.IsExist`, `os.IsPermission`, and `os.IsTimeout`, which do not inspect arbitrary wrapped errors. Immediate checks of fresh, unmodified errors from direct filesystem `os` calls in an adjacent assignment or enclosing `if` initializer are exempt. Use `errors.Is` with `fs.ErrNotExist`, `fs.ErrExist`, or `fs.ErrPermission`. For timeouts, use `errors.As` with `interface{ Timeout() bool }` and check `Timeout()`; `errors.Is(err, os.ErrDeadlineExceeded)` only covers deadline errors, not every timeout.
+- `osexitafterdefer` — reports `os.Exit` and `log.Fatal*` calls that follow a `defer` in the same function, so deferred cleanup never runs.
 - `osexitinlibrary` — reports `os.Exit` calls in library packages (`pkg/*`) where process termination should be delegated to `cmd/*` entry points.
 - `osopenreadallpreferreadfile` — implements the `osopen-readall-prefer-readfile` rule: recommends `os.ReadFile` when a newly declared `os.Open` file is used only by a direct deferred `Close` and one `io.ReadAll` or `ioutil.ReadAll` in the same block. Extra uses, reassignment, nested reads, and write-side opens are excluded. No automatic fix is offered; review open/read error handling when simplifying.
 - `osremoveuncheckedcleanup` — reports `os.Remove` and `os.RemoveAll` expression and `go` statements whose errors are discarded, which can hide cleanup failures.
@@ -283,6 +284,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `osgetenvlibrary` | Custom `go/analysis` analyzer that flags `os.Getenv` usage in library packages |
 | `osisnotexist` | Custom `go/analysis` analyzer that flags legacy `os` error predicates and recommends wrapped-error-aware checks |
 | `osopenreadallpreferreadfile` | Custom `go/analysis` analyzer that recommends `os.ReadFile` for an `os.Open` file used only by deferred `Close` and one `ReadAll` |
+| `osexitafterdefer` | Custom `go/analysis` analyzer that flags `os.Exit` and `log.Fatal*` calls after a `defer` statement in the same function |
 | `osexitinlibrary` | Custom `go/analysis` analyzer that flags `os.Exit` usage in library packages |
 | `osremoveuncheckedcleanup` | Custom `go/analysis` analyzer that flags discarded errors from `os.Remove` and `os.RemoveAll` expression and `go` statements |
 | `os-stat-ignored-error-deref` (`osstatignoredeerrorderef`) | Custom `go/analysis` analyzer that flags dereferences of `os.Stat` and `os.Lstat` results after their errors are discarded without a nil check |
@@ -375,6 +377,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/lenstringzero"
 	"github.com/github/gh-aw/pkg/linters/manualmutexunlock"
 	"github.com/github/gh-aw/pkg/linters/osgetenvlibrary"
+	"github.com/github/gh-aw/pkg/linters/osexitafterdefer"
 	"github.com/github/gh-aw/pkg/linters/osexitinlibrary"
 	panicinlibrarycode "github.com/github/gh-aw/pkg/linters/panic-in-library-code"
 	"github.com/github/gh-aw/pkg/linters/prefercutprefix"
@@ -414,6 +417,7 @@ _ = largefunc.Analyzer
 _ = lenstringzero.Analyzer
 _ = manualmutexunlock.Analyzer
 _ = osgetenvlibrary.Analyzer
+_ = osexitafterdefer.Analyzer
 _ = osexitinlibrary.Analyzer
 _ = panicinlibrarycode.Analyzer
 _ = prefercutprefix.Analyzer
@@ -480,6 +484,7 @@ _ = typeassertionnil.Analyzer
 - `github.com/github/gh-aw/pkg/linters/osopenreadallpreferreadfile` — os.Open/ReadAll simplification analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/osremoveuncheckedcleanup` — os-remove-unchecked-cleanup analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/os-stat-ignored-error-deref` — os-stat-ignored-error-deref analyzer subpackage
+- `github.com/github/gh-aw/pkg/linters/osexitafterdefer` — os-exit-after-defer analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/osexitinlibrary` — os-exit-in-library analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/ossetenvlibrary` — os-setenv-library analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/packagelevelmutableslicemap` — package-level-mutable-slice-map analyzer subpackage
