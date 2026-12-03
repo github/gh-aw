@@ -29,6 +29,8 @@ safe-outputs:
 description: Packs instruction execution contracts into the first 7500 UTF-8 bytes, removes duplication, and keeps topic files focused
 emoji: 🧹
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github

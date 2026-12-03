@@ -19,6 +19,8 @@ env:
 tracker-id: avenger-ci
 max-turns: 50
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: copilot
   model-provider: github

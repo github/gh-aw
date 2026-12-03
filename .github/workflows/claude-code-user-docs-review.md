@@ -19,6 +19,8 @@ permissions:
   copilot-requests: write
 tracker-id: claude-code-user-docs-review
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github
