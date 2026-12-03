@@ -10,6 +10,7 @@ describe("github_api_helpers.cjs", () => {
   let getFileContent;
   let logGraphQLError;
   let fetchAllRepoLabels;
+  let applyIssueLabelChanges;
   let resolveTopLevelDiscussionCommentId;
   let createDiscussionComment;
   let mockGithub;
@@ -30,6 +31,7 @@ describe("github_api_helpers.cjs", () => {
     getFileContent = module.getFileContent;
     logGraphQLError = module.logGraphQLError;
     fetchAllRepoLabels = module.fetchAllRepoLabels;
+    applyIssueLabelChanges = module.applyIssueLabelChanges;
     resolveTopLevelDiscussionCommentId = module.resolveTopLevelDiscussionCommentId;
     createDiscussionComment = module.createDiscussionComment;
   });
@@ -354,6 +356,110 @@ describe("github_api_helpers.cjs", () => {
       const result = await fetchAllRepoLabels({ graphql: mockGraphql }, "owner", "repo");
 
       expect(result).toEqual([]);
+    });
+  });
+
+  describe("applyIssueLabelChanges", () => {
+    it("preserves labels added after the caller reads the issue", async () => {
+      const repositoryLabels = [
+        { id: "LA_old", name: "old" },
+        { id: "LA_new", name: "new" },
+        { id: "LA_unrelated", name: "unrelated" },
+        { id: "LA_concurrent", name: "concurrent" },
+      ];
+      let issueLabels = ["old", "unrelated"];
+      const graphql = vi.fn(async (query, variables) => {
+        if (query.includes("repository(owner:")) {
+          return {
+            repository: {
+              labels: {
+                nodes: repositoryLabels,
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          };
+        }
+
+        issueLabels.push("concurrent");
+        issueLabels = issueLabels.filter(name => !variables.removeLabelIds.includes(`LA_${name}`));
+        issueLabels.push(...variables.addLabelIds.map(id => repositoryLabels.find(label => label.id === id).name));
+        return {
+          removeLabelsFromLabelable: {
+            labelable: { labels: { nodes: issueLabels.map(name => ({ name })) } },
+          },
+          addLabelsToLabelable: {
+            labelable: { labels: { nodes: issueLabels.map(name => ({ name })) } },
+          },
+        };
+      });
+
+      const result = await applyIssueLabelChanges(
+        { graphql },
+        {
+          owner: "owner",
+          repo: "repo",
+          labelableId: "I_issue",
+          labelsToRemove: ["old"],
+          labelsToAdd: [{ name: "new" }],
+          currentLabels: ["old", "unrelated"],
+        }
+      );
+
+      expect(result).toEqual(["unrelated", "concurrent", "new"]);
+      expect(graphql.mock.calls[1][0]).toContain("removeLabelsFromLabelable");
+      expect(graphql.mock.calls[1][0]).toContain("addLabelsToLabelable");
+      expect(graphql.mock.calls[1][1]).toMatchObject({
+        labelableId: "I_issue",
+        removeLabelIds: ["LA_old"],
+        addLabelIds: ["LA_new"],
+      });
+    });
+
+    it("ignores removals absent from the current labels or repository while still adding labels", async () => {
+      const repositoryLabels = [
+        { id: "LA_existing", name: "existing" },
+        { id: "LA_not_current", name: "not-current" },
+        { id: "LA_new", name: "new" },
+      ];
+      const graphql = vi.fn(async () => ({
+        addLabelsToLabelable: {
+          labelable: { labels: { nodes: [{ name: "existing" }, { name: "new" }] } },
+        },
+      }));
+
+      const result = await applyIssueLabelChanges(
+        { graphql },
+        {
+          owner: "owner",
+          repo: "repo",
+          labelableId: "I_issue",
+          labelsToRemove: ["not-current", "deleted"],
+          labelsToAdd: [{ name: "new" }],
+          currentLabels: ["existing", "deleted"],
+          repositoryLabels,
+        }
+      );
+
+      expect(result).toEqual(["existing", "new"]);
+      expect(graphql).toHaveBeenCalledTimes(1);
+      expect(graphql.mock.calls[0][0]).not.toContain("removeLabelsFromLabelable");
+      expect(graphql.mock.calls[0][1]).toMatchObject({ addLabelIds: ["LA_new"] });
+    });
+
+    it("still rejects an add label missing from the repository", async () => {
+      await expect(
+        applyIssueLabelChanges(
+          { graphql: vi.fn() },
+          {
+            owner: "owner",
+            repo: "repo",
+            labelableId: "I_issue",
+            labelsToRemove: [],
+            labelsToAdd: [{ name: "missing" }],
+            repositoryLabels: [],
+          }
+        )
+      ).rejects.toThrow('Label "missing" not found. Set "create-if-missing: true" to automatically create missing labels, or ensure the label exists in the target repository.');
     });
   });
 

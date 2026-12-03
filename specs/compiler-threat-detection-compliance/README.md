@@ -48,6 +48,8 @@ Baseline rule implementation and test-file locations are maintained in [spec §7
 | CTR-039 | T-CTR-054 |
 | CTR-040 | T-CTR-055 |
 
+`T-CTR-047` has partial persisted-body coverage in [`execution_provenance.test.cjs`](../../actions/setup/js/execution_provenance.test.cjs). Coverage for review comments and replies remains open.
+
 Note: `CTR-025`–`CTR-030` map to `T-CTR-039` and `T-CTR-041`–`T-CTR-045` because `T-CTR-024` through `T-CTR-038` and `T-CTR-040` were already allocated to Section 6 false-positive and optimizer protocol norms. The shared `T-CTR-*` sequence is intentionally non-sequential with respect to `CTR-*` rule IDs.
 
 The test triggers, expected compiler actions, and stable diagnostics are defined in [Section 8.1](../compiler-threat-detection-spec.md#81-test-id-catalog). The implementation and concrete test-file mappings are defined in [Section 7.1](../compiler-threat-detection-spec.md#71-baseline-rule-mapping).

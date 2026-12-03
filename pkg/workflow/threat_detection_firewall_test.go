@@ -37,6 +37,9 @@ func TestCleanFirewallDirsStepPresent(t *testing.T) {
 	if !strings.Contains(stepsString, constants.AWFAuditDir.String()) {
 		t.Errorf("Expected cleanup step to reference %s", constants.AWFAuditDir.String())
 	}
+	if !strings.Contains(stepsString, "rm -rf /tmp/gh-aw/sandbox/firewall-audit-logs") {
+		t.Error("Expected cleanup step to remove the inherited legacy firewall audit logs")
+	}
 }
 
 func TestCleanFirewallDirsStepOrdering(t *testing.T) {
@@ -170,6 +173,9 @@ func TestGetThreatDetectionAdditionalAllowedDomains_WithCustomProviderBaseURL(t 
 						"anthropic-router.internal.example.com",
 						"copilot-router.internal.example.com",
 						"api.openai.com",
+						"registry.npmjs.org",
+						"npmjs.org",
+						"*.npmjs.org",
 						"${{ inputs.allowed_domains }}",
 						"chatgpt.com",
 					},

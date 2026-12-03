@@ -923,6 +923,9 @@ func buildThreatDetectCommand(npmPathSetup string, config *ThreatDetectionConfig
 	}
 
 	if config != nil {
+		if len(config.NpmLockfilePackages) > 0 {
+			args = append(args, "--npm-lockfile-evidence")
+		}
 		if config.EngineTimeout != nil {
 			args = append(args, "--engine-timeout", shellEscapeArg(*config.EngineTimeout))
 		}

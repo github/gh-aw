@@ -118,12 +118,20 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		enabled := isSandboxEnabled(data.SandboxConfig, data.NetworkPermissions)
 		resolvedAgentSandbox = &enabled
 	}
-	return workflowlint.Input{
+	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 	}
+	// Containment checks are github.com-only; never send enterprise pins there.
+	host := GitHubCLIHost()
+	if !c.verifyAuthorization && !data.GHES && (host == "" || host == "github.com") {
+		if resolver := c.GetSharedActionResolver(); resolver != nil {
+			input.CommitVerifier = resolver
+		}
+	}
+	return input
 }
 
 func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {

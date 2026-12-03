@@ -5066,7 +5066,7 @@ async function main() {
       repo = contextRepo;
     }
 
-    /** @type {{ number: number, labels: Array<string | { name?: string | null }> } | null} */
+    /** @type {{ number: number, html_url: string, labels: Array<string | { name?: string | null }> } | null} */
     let failureIssue = null;
     const failureIssueNumber = Number.parseInt(process.env.GH_AW_FAILURE_ISSUE_NUMBER || "", 10);
     if (Number.isFinite(failureIssueNumber) && failureIssueNumber > 0) {
@@ -5731,14 +5731,26 @@ async function main() {
 
         let newIssue;
         if (failureIssue) {
-          const labels = [...new Set([...(failureIssue.labels || []).map(label => (typeof label === "string" ? label : label.name || "")).filter(Boolean), getIssueLabel()])];
+          try {
+            await github.rest.issues.addLabels({
+              owner,
+              repo,
+              issue_number: failureIssue.number,
+              labels: [getIssueLabel()],
+              headers: { "X-GitHub-Api-Version": GITHUB_API_VERSION },
+            });
+          } catch (error) {
+            setFailureIssueOutputs(failureIssue);
+            core.warning(`Could not add the identifying label to reused failure issue #${failureIssue.number}: ${getErrorMessage(error)}`);
+            return;
+          }
+          setFailureIssueOutputs(failureIssue);
           newIssue = await github.rest.issues.update({
             owner,
             repo,
             issue_number: failureIssue.number,
             title: reportTitle,
             body: issueBody,
-            labels,
             state: "open",
             headers: { "X-GitHub-Api-Version": GITHUB_API_VERSION },
           });
@@ -5746,9 +5758,8 @@ async function main() {
         } else {
           newIssue = await createReportIssue(github, request);
           core.info(`✓ Created new issue #${newIssue.data.number}: ${newIssue.data.html_url}`);
+          setFailureIssueOutputs(newIssue.data);
         }
-
-        setFailureIssueOutputs(newIssue.data);
 
         // Link as sub-issue to parent if parent issue was created
         if (parentIssue) {

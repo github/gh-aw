@@ -192,6 +192,10 @@ func isPathScannedBySecretRedaction(artifactPath string) bool {
 	if strings.HasPrefix(artifactPath, "!") {
 		return true
 	}
+	// These exact compiler-owned expressions select a scanned JSON path or no file.
+	if artifactPath == buildConditionalAWFReflectArtifactPath(false) || artifactPath == buildConditionalAWFReflectArtifactPath(true) {
+		return true
+	}
 
 	normalizedPath, isDirectory := normalizeArtifactPathForRedaction(artifactPath)
 

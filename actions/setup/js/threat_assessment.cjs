@@ -3,6 +3,7 @@ const { loadArtifacts, readHostPrompt, uninspectable } = require("./threat_artif
 const { buildAnalysis, computeEligibility } = require("./threat_static.cjs");
 const { escapeWorkflowCommandValue } = require("./actions_secret_masking.cjs");
 const defaultTemplate = require("./threat_assessment_prompt.json").join("\n");
+const { npmEvidence } = require("./threat_npm_lockfile.cjs");
 
 function reportWarnings(warnings, allWarnings, allPrimaryMissing = false) {
   const required = new Set(["prompt", "agent_output", "patch"]);
@@ -33,7 +34,7 @@ function budgetText(ms, maxTurns) {
  * inputs. File options are trusted host paths, not inline template strings.
  * @param {{artifactsDir:string, workflowName?:string, workflowDescription?:string,
  * customPrompt?:string, customPromptFile?:string, promptTemplate?:string,
- * timeoutMs?:number, maxTurns?:number}} opts
+ * timeoutMs?:number, maxTurns?:number, npmLockfileEvidence?:boolean}} opts
  */
 function prepareAssessment(opts) {
   const arts = loadArtifacts(opts.artifactsDir);
@@ -53,6 +54,7 @@ function prepareAssessment(opts) {
     AGENT_OUTPUT_FILE: arts.outputPath,
     AGENT_PATCH_FILE: arts.patches.info,
     BUNDLE_DIFFS: arts.patches.bundleDiffs,
+    ...(opts.npmLockfileEvidence && { NPM_LOCKFILE: npmEvidence(opts.artifactsDir, arts.patches) }),
     ACTIVATION_CONTEXT: arts.activation,
     COMMENT_MEMORY_FILES: arts.memory.info,
     DEFERRED_PROMPT_VALUES: arts.deferred.notice ? { values: arts.deferred.values, notice: arts.deferred.notice } : arts.deferred.values.length ? arts.deferred.values : "No deferred prompt values were staged",

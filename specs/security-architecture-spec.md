@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Agentic Workflows Security Architecture Specification
 
-**Version**: 1.1.12<br>
+**Version**: 1.1.13<br>
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/security-architecture-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -888,7 +888,26 @@ safe-outputs:
         run: ./scan.sh
 ```
 
-The current parser accepts the following `safe-outputs.threat-detection` option set: `enabled` (boolean or expression; `false` disables the detection job), `prompt`, `steps`, `post-steps`, `engine-timeout`, `max-turns`, `retries`, `max-ai-credits`, `runs-on`, `continue-on-error` (boolean or expression; default `true`), and `engine`. The `engine` field may be a string engine ID, `false` to skip AI-powered detection while retaining custom steps, or an engine configuration object parsed with the same `EngineConfig` rules as the primary workflow engine. Detection engine configuration inherits the primary engine when no detection-specific engine is provided; detection-specific engine fields take precedence, and `max-ai-credits` is resolved independently from the main agent budget.
+The current parser accepts the following `safe-outputs.threat-detection` option
+set: `enabled` (boolean or expression; `false` disables the detection job),
+`prompt`, `steps`, `post-steps`, `engine-timeout`, `max-turns`, `retries`,
+`max-ai-credits`, `runs-on`, `continue-on-error` (boolean or expression; default
+`true`), `engine`, and the opt-in `npm-lockfile-packages` list. The latter MUST
+contain one through eight unique compiler-validated npm package names and is
+available only to the external/default JavaScript detector. It supplies bounded,
+untrusted lockfile corroboration evidence; it does not create a threat verdict,
+grant model network access, or authorize a runner request by itself.
+
+When enabled, runner-side metadata retrieval MUST use only the fixed
+`registry.npmjs.org` HTTPS endpoint under the effective network policy. It MUST
+not receive credentials or patch-derived request values, and it MUST be omitted
+when the policy does not explicitly permit the registry through `node` or an
+equivalent allowance. A metadata match is not a safety determination; a
+mismatch requires investigation; unavailable or incomplete metadata is not a
+threat. Existing threat-detection, network-isolation, safe-output, and
+warn/strict enforcement requirements remain unchanged.
+
+The `engine` field may be a string engine ID, `false` to skip AI-powered detection while retaining custom steps, or an engine configuration object parsed with the same `EngineConfig` rules as the primary workflow engine. Detection engine configuration inherits the primary engine when no detection-specific engine is provided; detection-specific engine fields take precedence, and `max-ai-credits` is resolved independently from the main agent budget.
 
 ---
 
@@ -2108,6 +2127,16 @@ roles: [admin, maintainer]  # Restrict to trusted roles
 
 ## Change Log
 
+### Version 1.1.13 (Opt-In npm Lockfile Corroboration)
+
+**Published**: December 2, 2026
+
+- Documents `safe-outputs.threat-detection.npm-lockfile-packages` as an opt-in, bounded corroboration input for the external/default JavaScript detector.
+- Distinguishes runner-side fixed-registry metadata retrieval from model access and preserves the existing network-isolation and threat-enforcement guarantees.
+- Clarifies that matches are not safety determinations, mismatches require investigation, and unavailable or incomplete evidence is not a threat.
+- Adds no permission grant, threat verdict authority, `CTR-*` rule, or compiler compliance-test identifier.
+- Evidence: `pkg/workflow/threat_detection_steps_test.go` and `actions/setup/js/threat_assessment.test.cjs`.
+
 ### Version 1.1.12 (RS-05a Centralized Router Bot Comment/Review Checkout)
 
 **Published**: December 1, 2026
@@ -2306,7 +2335,7 @@ The revalidation cadence **SHOULD** also include a review of `specs/security-arc
 
 The most recent full validation pass against this specification was completed on **2026-11-08**. The results and remaining evidence gaps are recorded in `specs/security-architecture-spec-validation.md`. Any changes to MUST-level requirements after this date require a new validation pass per the triggers above.
 
-Sync check on **2026-08-25** found no new minor-version bump, reported security incident, or reference-implementation change requiring a full revalidation since the 2026-07-15 pass. This maintenance pass synchronized §9/§11 prose to the existing `pkg/workflow/threat_detection_config.go` parser and `pkg/workflow/threat_detection_inline_engine.go` runtime behavior; because it clarifies MUST-level runtime sequencing text, a targeted §9/§11 revalidation was scheduled with the Security Architecture maintainers by **2026-09-01**. That deadline was missed. On **2026-11-15**, Security Architecture maintainers formally rescheduled the targeted revalidation to **2026-11-30**; it remains incomplete, with no result claimed. The known Appendix G.10 partial-coverage gaps remain tracked in `specs/security-architecture-spec-validation.md`.
+Sync check on **2026-08-25** found no new minor-version bump, reported security incident, or reference-implementation change requiring a full revalidation since the 2026-07-15 pass. This maintenance pass synchronized §9/§11 prose to the existing `pkg/workflow/threat_detection_config.go` parser and `pkg/workflow/threat_detection_inline_engine.go` runtime behavior; because it clarifies MUST-level runtime sequencing text, a targeted §9/§11 revalidation was scheduled with the Security Architecture maintainers by **2026-09-01**. That deadline was missed. On **2026-11-15**, the targeted revalidation was rescheduled to **2026-11-30**; that deadline also passed without a recorded result. The proposed follow-up owner is Security Architecture maintainers, with a target date of **2026-12-17**, pending their confirmation. No revalidation result is claimed. The known Appendix G.10 partial-coverage gaps remain tracked in `specs/security-architecture-spec-validation.md`.
 
 On **2026-10-09**, RS-05a was targeted-revalidated against the allow-listed same-repository App comment implementation, unit tests, and Z3 safety model for Version 1.1.1. On **2026-11-09**, the bounded RS-05a authorization model was revalidated: `checkout_pr_branch_z3.test.cjs` passed all 14 expected query results (11 `unsat`, 3 `sat`), alongside the runtime and Go formal tests recorded in `security-architecture-spec-validation.md` §7b. The model does not prove webhook change-field semantics, revision freshness, fetch-time races, checked-out commit identity, or live GitHub SHA-fetch support. The November 8, 2026 full revalidation confirms runtime mappings for v1.1.2 through v1.1.8, verifies PM-08 default fork denial and configured allowlisting, and records the separate TT-01–04 evidence gap. The prior RS-05a branch-event revalidation was completed on 2026-10-01.
 

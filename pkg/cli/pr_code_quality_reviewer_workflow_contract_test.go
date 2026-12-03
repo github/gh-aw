@@ -31,6 +31,7 @@ func TestPRReviewerLedgerAppendContract(t *testing.T) {
 		{"pr-specification-reviewer", "spec-review-history"},
 	} {
 		t.Run(tc.workflow, func(t *testing.T) {
+			t.Parallel()
 			content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", tc.workflow+".md"))
 			require.NoError(t, err)
 			text := string(content)

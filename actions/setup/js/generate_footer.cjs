@@ -1,8 +1,8 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
-const { getDetectionReasonText, getThreatDetectedMarker, isToolingFailureReason, getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
-const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
+const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
+const { getDetectionWarningMessage } = require("./messages_run_status.cjs");
 
 /**
  * Generates a standalone workflow-id XML comment marker for searchability.
@@ -134,12 +134,7 @@ function getExpiredEntityCautionAlert(workflowName, runUrl) {
   if (getEffectiveDetectionConclusion(process.env.GH_AW_DETECTION_CONCLUSION, detectionReason) !== "warning") {
     return "";
   }
-  const reasonText = getDetectionReasonText(detectionReason);
-  const context = { threat_detected_marker: getThreatDetectedMarker(detectionReason), reason_text: reasonText, run_url: runUrl };
-  if (isToolingFailureReason(detectionReason)) {
-    return renderTemplateFromFile(getPromptPath("threat_detection_engine_error.md"), context).trimEnd();
-  }
-  return renderTemplateFromFile(getPromptPath("threat_detection_caution.md"), context).trimEnd();
+  return getDetectionWarningMessage({ workflowName, runUrl, reason: detectionReason });
 }
 
 /**
