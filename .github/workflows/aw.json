@@ -15,7 +15,7 @@
     "issues": { "label": "work" },
     "pools": {
       "default": {},
-      "smoke-work-queue": { "concurrency": 3, "frequency": "every 6h" },
+      "smoke-work-queue": { "concurrency": 3, "frequency": "every 1h" },
       "code-scanning": { "concurrency": 3, "frequency": "every 4h" },
       "daily-reports": { "concurrency": 3, "per_account_limit": 1, "frequency": "daily around 12:00" },
       "engine-conformance": { "concurrency": 3, "per_account_limit": 1, "frequency": "daily around 09:00" },

@@ -187,14 +187,17 @@ modify other pools.
 
 The scheduled `work_queue_dispatch_smoke_work_queue` job in
 `agentics-maintenance.yml` claims the oldest available smoke Work and launches
-`smoke-work-queue-worker` runs, at the pool frequency from
-`.github/workflows/aw.json` (every hour by default) and up to the pool
-concurrency of three. Completed smoke Claims admit queue-routed continuation
-successors (two hops per root) and a failed fail-once attempt returns its Work
-for one retry, so the pool may already hold Work from earlier cycles; the
-pool's pending limit bounds that backlog if workers break. The assignment-only
-smoke worker checks the synthetic payload and finishes its Claim without
-resource effects.
+`smoke-work-queue-worker` runs, hourly per the pool frequency in
+`.github/workflows/aw.json` and up to the pool concurrency of three. Completed
+smoke Claims admit queue-routed continuation successors (two hops per root)
+and a failed fail-once attempt returns its Work for one retry, so each
+admission needs twelve Claims: three roots and six successors, plus one retry
+for each of the three fail-once Work of the `smoke-1` lineage. The pool
+frequency must grant more than twelve Claims per six hours; a slower dispatcher
+grows the backlog every cycle until the pending limit blocks admission. The
+pool may still hold Work from earlier cycles, and the pending limit bounds that
+backlog if workers break. The assignment-only smoke worker checks the
+synthetic payload and finishes its Claim without resource effects.
 
 Trusted admission verification rejects a missing or blocked submission and any
 dispatch; an always-running downstream check also rejects skipped or failed
