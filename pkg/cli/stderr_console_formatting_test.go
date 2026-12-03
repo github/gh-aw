@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,8 +73,102 @@ func TestWorkflowInfoListFormatting(t *testing.T) {
 		showWorkflowInfo(wf)
 		return nil
 	})
+	assert.Contains(t, stderr, console.FormatSectionHeader("\nWorkflow Inputs:"))
+	assert.NotContains(t, stderr, console.FormatInfoMessage("\nWorkflow Inputs:"))
 	item := "environment (required) - Target [default: dev]"
 	assert.Contains(t, strings.Split(stderr, "\n"), console.FormatListItem(item))
+}
+
+func TestCommandSectionHeadings(t *testing.T) {
+	root := t.TempDir()
+	originalDir, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(root))
+	t.Cleanup(func() { require.NoError(t, os.Chdir(originalDir)) })
+
+	stdin, stdinWriter, err := os.Pipe()
+	require.NoError(t, err)
+	require.NoError(t, stdinWriter.Close())
+	originalStdin := os.Stdin
+	os.Stdin = stdin
+	t.Cleanup(func() {
+		os.Stdin = originalStdin
+		_ = stdin.Close()
+	})
+
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "example.md"), []byte("---\ntools:\n  github:\n    allowed: [\"create_issue\"]\n---\n# Example\n"), 0o644))
+	jsDir := filepath.Join(root, "pkg", "workflow", "js")
+	require.NoError(t, os.MkdirAll(jsDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(jsDir, "noop.cjs"), []byte("module.exports = async function noop() {};"), 0o644))
+	require.NoError(t, exec.Command("git", "init", "-q").Run())
+
+	tests := []struct {
+		name    string
+		heading string
+		run     func() error
+		wantErr string
+	}{
+		{"audit", "\nDownloaded files:", func() error {
+			return renderAuditJobSummary(auditJobRunOptions{outputDir: root}, "job.log")
+		}, ""},
+		{"defaults", "Defaults update preview:", func() error {
+			renderDefaultsUpdatePreview(defaultsTarget{scope: "repo", repoOwner: "owner", repoName: "repo"}, "defaults.yml", nil)
+			return nil
+		}, ""},
+		{"codemods", "Available Codemods:", listAvailableCodemods, ""},
+		{"samples", "Sampled runs used in computation:", func() error {
+			printRunSamplesSection([]ForecastWorkflowResult{{WorkflowID: "example", RunSamples: []ForecastRunSample{{RunID: 1}}}})
+			return nil
+		}, ""},
+		{"evaluation", "Backtesting evaluation (actual vs forecasted):", func() error {
+			printEvalBreakdown(nil)
+			return nil
+		}, ""},
+		{"metadata", "\nNext steps:", GenerateActionMetadataCommand, ""},
+		{"mcp", "Workflows with MCP servers:", func() error {
+			return listWorkflowsWithMCP(workflowsDir, false)
+		}, ""},
+		{"patch", "Patch rejection details:", func() error {
+			reportPatchRejectDetails(filepath.Join(root, "missing.patch"), true)
+			return nil
+		}, ""},
+		{"remove list", "Available workflows to remove:", func() error {
+			return RemoveWorkflows("", true, workflowsDir)
+		}, ""},
+		{"remove preview", "The following workflows will be removed:", func() error {
+			return RemoveWorkflows("example", true, workflowsDir)
+		}, "confirmation"},
+		{"push preview", "Ready to commit and push the following files:", func() error {
+			return pushWorkflowFiles(context.Background(), "example", []string{".github/workflows/example.md"}, "", false)
+		}, "confirmation"},
+		{"push extra", "Extra staged files:", func() error {
+			if err := os.WriteFile("extra.txt", []byte("extra"), 0o644); err != nil {
+				return err
+			}
+			if err := exec.Command("git", "add", "extra.txt").Run(); err != nil {
+				return err
+			}
+			return pushWorkflowFiles(context.Background(), "example", []string{".github/workflows/example.md"}, "", false)
+		}, "staged files"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var runErr error
+			_, stderr := captureOutput(t, func() error {
+				runErr = tt.run()
+				return nil
+			})
+			if tt.wantErr == "" {
+				require.NoError(t, runErr)
+			} else {
+				require.ErrorContains(t, runErr, tt.wantErr)
+			}
+			assert.Contains(t, stderr, console.FormatSectionHeader(tt.heading))
+			assert.NotContains(t, stderr, console.FormatInfoMessage(tt.heading))
+		})
+	}
 }
 
 func TestDependencyReportWarningFormatting(t *testing.T) {
