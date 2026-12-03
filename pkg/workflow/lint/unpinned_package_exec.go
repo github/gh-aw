@@ -32,17 +32,27 @@ const unpinnedPackageReason = "so each run can execute different, unreviewed cod
 var (
 	npmExactVersion   = regexp.MustCompile(`^[=v]?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
 	goImmutableSuffix = regexp.MustCompile(`^(v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+incompatible)?|[0-9a-fA-F]{40})$`)
-	uvExactVersion    = regexp.MustCompile(`^v?\d[0-9A-Za-z.+!-]*$`)
-	gitCommitSuffix   = regexp.MustCompile(`[#@][0-9a-fA-F]{40}$`)
+	uvExactVersion    = regexp.MustCompile(`^v?\d+\.\d+\.\d+[0-9A-Za-z.+!-]*$`)
+	npmGitCommit      = regexp.MustCompile(`#([0-9a-fA-F]{40})$`)
+	pythonGitCommit   = regexp.MustCompile(`@([0-9a-fA-F]{40})$`)
 	pipCommand        = regexp.MustCompile(`^pip(3(\.\d+)?)?$`)
 	pythonCommand     = regexp.MustCompile(`^python(3(\.\d+)?)?$`)
+	dynamicShellRef   = regexp.MustCompile(`\$\{\{[^}]*\}\}|\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_][A-Za-z0-9_]*`)
 )
 
-// packageCommand is one simple command with literal arguments. Empty strings
-// mark arguments whose value is only known at run time.
+const dynamicPackageValue = "$DYNAMIC"
+
+// packageCommand is one simple command with runtime-known values represented
+// by dynamicPackageValue.
 type packageCommand struct {
 	args []string
 	line int
+}
+
+type packageScript struct {
+	path             string
+	commands         []packageCommand
+	workingDirectory string
 }
 
 func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, error) {
@@ -70,21 +80,21 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 			diagnostics = append(diagnostics, Diagnostic{Source: source, Path: path, Line: line, Message: message})
 		}
 	}
-	checkScripts := func(scripts map[string][]packageCommand, source ASTTargets) {
-		installs := false
-		for _, commands := range scripts {
-			installs = installs || slices.ContainsFunc(commands, func(command packageCommand) bool {
-				return projectInstallCommand(command.args)
-			})
-		}
-		for _, path := range slices.Sorted(maps.Keys(scripts)) {
-			for _, command := range scripts[path] {
-				report(unpinnedPackageMessages(command.args, installs), path, command.line, source)
+	checkScript := func(script packageScript, source ASTTargets, installed map[string]bool) {
+		directory := script.workingDirectory
+		for _, command := range script.commands {
+			if nextDirectory, isChange := packageCommandDirectory(command.args, directory); isChange {
+				directory = nextDirectory
+				continue
+			}
+			report(unpinnedPackageMessages(command.args, directory != "" && installed[directory]), script.path, command.line, source)
+			if directory != "" && projectInstallCommand(command.args) {
+				installed[directory] = true
 			}
 		}
 	}
 	for _, block := range blocks {
-		scripts := make(map[string][]packageCommand)
+		installed := make(map[string]bool)
 		for _, step := range block.Steps {
 			if err := ctx.Err(); err != nil {
 				return diagnostics, errors.Join(append(failures, err)...)
@@ -93,23 +103,21 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 			if !ok {
 				continue
 			}
-			shell, known := policyRunShell(shellInput, block, step)
+			shell, known := packageExecRunShell(shellInput, block, step)
 			if !known || !posixRunShell(shell) {
 				continue
 			}
 			commands, err := packageCommands(ctx, script, step.Path+".run")
 			failures = append(failures, err)
-			scripts[step.Path+".run"] = commands
+			checkScript(packageScript{
+				path: step.Path + ".run", commands: commands,
+				workingDirectory: packageWorkingDirectory(input, block, step),
+			}, source, installed)
 		}
-		// Unversioned npx can run a binary from a lockfile install in the same job.
-		checkScripts(scripts, source)
 	}
 
-	if input.Document == nil {
-		return diagnostics, errors.Join(failures...)
-	}
 	resolved := input.ResolvedMCPScripts
-	if resolved == nil {
+	if resolved == nil && input.Document != nil {
 		resolved = make(map[string]string)
 		tools, _ := input.Document.Frontmatter["mcp-scripts"].(map[string]any)
 		for name, value := range tools {
@@ -124,7 +132,11 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 		path := "mcp-scripts." + name + ".run"
 		commands, err := packageCommands(ctx, resolved[name], path)
 		failures = append(failures, err)
-		checkScripts(map[string][]packageCommand{path: commands}, AWAST)
+		checkScript(packageScript{path: path, commands: commands, workingDirectory: "."}, AWAST, make(map[string]bool))
+	}
+
+	if input.Document == nil {
+		return diagnostics, errors.Join(failures...)
 	}
 
 	servers, err := authoredPolicyMapping(ctx, input, "mcp-servers")
@@ -152,10 +164,7 @@ func activationStepsBlock(document *aw.Document) (aw.ExecutionBlock, bool) {
 	if len(steps) == 0 {
 		return aw.ExecutionBlock{}, false
 	}
-	runner := document.Frontmatter["runs-on-slim"]
-	if runner == nil {
-		runner = "ubuntu-latest"
-	}
+	runner := frameworkPackageRunner(document)
 	block := aw.ExecutionBlock{Path: "on", Fields: map[string]any{"runs-on": runner}}
 	for index, raw := range steps {
 		if fields, ok := raw.(map[string]any); ok {
@@ -165,21 +174,51 @@ func activationStepsBlock(document *aw.Document) (aw.ExecutionBlock, bool) {
 	return block, true
 }
 
+func frameworkPackageRunner(document *aw.Document) any {
+	if outputs, ok := document.Frontmatter["safe-outputs"].(map[string]any); ok && outputs["runs-on"] != nil {
+		return outputs["runs-on"]
+	}
+	if runner := document.Frontmatter["runs-on-slim"]; runner != nil {
+		return runner
+	}
+	return "ubuntu-latest"
+}
+
+func packageExecRunShell(input Input, block aw.ExecutionBlock, step aw.ExecutionStep) (string, bool) {
+	if input.Document != nil {
+		switch {
+		case block.Path == "safe-outputs":
+			if block.Fields["runs-on"] == nil {
+				fields := maps.Clone(block.Fields)
+				fields["runs-on"] = frameworkPackageRunner(input.Document)
+				block.Fields = fields
+			}
+		case strings.HasPrefix(block.Path, "safe-outputs.jobs."):
+			if block.Fields["runs-on"] == nil {
+				fields := maps.Clone(block.Fields)
+				fields["runs-on"] = frameworkPackageRunner(input.Document)
+				block.Fields = fields
+			}
+		}
+	}
+	return policyRunShell(input, block, step)
+}
+
 // mcpServerCommand returns the literal command line of a stdio MCP server.
 func mcpServerCommand(server map[string]any, serverPath string) ([]string, string, bool) {
 	command, ok := server["command"].(string)
 	if !ok || command == "" {
 		return nil, "", false
 	}
+	args := strings.Fields(command)
 	raw, hasArgs := server["args"]
 	if !hasArgs {
-		return mcpLiteralArgs(strings.Fields(command)), serverPath + ".command", true
+		return mcpLiteralArgs(args), serverPath + ".command", true
 	}
 	values, ok := raw.([]any)
 	if !ok {
 		return nil, "", false
 	}
-	args := []string{command}
 	for _, value := range values {
 		text, ok := value.(string)
 		if !ok {
@@ -192,11 +231,127 @@ func mcpServerCommand(server map[string]any, serverPath string) ([]string, strin
 
 func mcpLiteralArgs(args []string) []string {
 	for index, arg := range args {
-		if strings.Contains(arg, "${") || strings.Contains(arg, "$(") {
-			args[index] = ""
-		}
+		args[index] = dynamicShellRef.ReplaceAllStringFunc(arg, func(string) string { return dynamicPackageValue })
 	}
 	return args
+}
+
+func packageWorkingDirectory(input Input, block aw.ExecutionBlock, step aw.ExecutionStep) string {
+	if value, present := step.Fields["working-directory"]; present {
+		directory, known := staticWorkingDirectory(value)
+		if known {
+			return directory
+		}
+		return ""
+	}
+	if directory, known := defaultRunWorkingDirectory(block.Fields); known {
+		return directory
+	}
+	if defaultRunWorkingDirectorySet(block.Fields) {
+		return ""
+	}
+	if input.Workflow != nil {
+		if directory, known := defaultRunWorkingDirectory(map[string]any{"defaults": input.Workflow.Defaults}); known {
+			return directory
+		}
+		if defaultRunWorkingDirectorySet(map[string]any{"defaults": input.Workflow.Defaults}) {
+			return ""
+		}
+	}
+	if input.Document != nil {
+		if directory, known := defaultRunWorkingDirectory(input.Document.Frontmatter); known {
+			return directory
+		}
+		if defaultRunWorkingDirectorySet(input.Document.Frontmatter) {
+			return ""
+		}
+	}
+	return "."
+}
+
+func defaultRunWorkingDirectory(fields map[string]any) (string, bool) {
+	value, present := defaultRunWorkingDirectoryValue(fields)
+	if !present {
+		return "", false
+	}
+	return staticWorkingDirectory(value)
+}
+
+func defaultRunWorkingDirectoryValue(fields map[string]any) (any, bool) {
+	defaults, _ := fields["defaults"].(map[string]any)
+	run, _ := defaults["run"].(map[string]any)
+	value, present := run["working-directory"]
+	return value, present
+}
+
+func defaultRunWorkingDirectorySet(fields map[string]any) bool {
+	_, present := defaultRunWorkingDirectoryValue(fields)
+	return present
+}
+
+func staticWorkingDirectory(value any) (string, bool) {
+	directory, ok := value.(string)
+	if !ok || directory == "" || strings.ContainsAny(directory, "$`") {
+		return "", false
+	}
+	if path.IsAbs(directory) {
+		return path.Clean(directory), true
+	}
+	return path.Clean(path.Join(".", directory)), true
+}
+
+func packageCommandDirectory(args []string, current string) (string, bool) {
+	if len(args) == 0 || path.Base(args[0]) != "cd" {
+		return current, false
+	}
+	if len(args) != 2 || args[1] == "" || strings.ContainsAny(args[1], "$`") || args[1] == "-" {
+		return "", true
+	}
+	if current == "" && !path.IsAbs(args[1]) {
+		return "", true
+	}
+	if path.IsAbs(args[1]) {
+		return path.Clean(args[1]), true
+	}
+	return path.Clean(path.Join(current, args[1])), true
+}
+
+func packageShellLiteral(word *syntax.Word, script string, masked [][2]uint) string {
+	var text strings.Builder
+	var parts func([]syntax.WordPart)
+	parts = func(values []syntax.WordPart) {
+		for _, value := range values {
+			switch value := value.(type) {
+			case *syntax.Lit:
+				start, end := uint(value.Pos().Offset()), uint(value.End().Offset())
+				cursor := start
+				for _, span := range masked {
+					if span[0] >= end || span[1] <= start {
+						continue
+					}
+					spanStart, spanEnd := max(span[0], start), min(span[1], end)
+					if spanStart > cursor {
+						text.WriteString(script[cursor:spanStart])
+					}
+					text.WriteString(dynamicPackageValue)
+					cursor = spanEnd
+				}
+				if cursor == start {
+					text.WriteString(value.Value)
+				} else if cursor < end {
+					text.WriteString(script[cursor:end])
+				}
+			case *syntax.SglQuoted:
+				text.WriteString(value.Value)
+			case *syntax.DblQuoted:
+				parts(value.Parts)
+			default:
+				text.WriteString(dynamicPackageValue)
+			}
+		}
+	}
+	parts(word.Parts)
+	return text.String()
 }
 
 // packageCommands parses a POSIX shell script and returns its simple commands
@@ -233,11 +388,7 @@ func packageCommands(ctx context.Context, script, diagnosticPath string) ([]pack
 		args := make([]string, len(words))
 		for index, word := range words {
 			// GitHub expressions are runner-provided values, not literal versions.
-			if !slices.ContainsFunc(masked, func(span [2]uint) bool {
-				return word.Pos().Offset() < span[1] && span[0] < word.End().Offset()
-			}) {
-				args[index] = policyShellLiteral(word)
-			}
+			args[index] = packageShellLiteral(word, script, masked)
 		}
 		commands = append(commands, packageCommand{args: args, line: int(call.Pos().Line())})
 		return true
@@ -273,8 +424,20 @@ func packageOperands(args []string, valueFlags map[string]bool, attachedShort, s
 		case strings.Contains(arg, "="):
 			name, value, _ := strings.Cut(arg, "=")
 			flags[name] = append(flags[name], value)
-		case attachedShort && arg[1] != '-' && valueFlags[arg[:2]]:
-			flags[arg[:2]] = append(flags[arg[:2]], arg[2:])
+		case attachedShort && arg[1] != '-' && len(arg) > 2:
+			for offset := 1; offset < len(arg); offset++ {
+				name := "-" + arg[offset:offset+1]
+				if valueFlags[name] {
+					value := arg[offset+1:]
+					if value == "" && index+1 < len(args) {
+						index++
+						value = args[index]
+					}
+					flags[name] = append(flags[name], value)
+					break
+				}
+				flags[name] = append(flags[name], "")
+			}
 		default:
 			flags[arg] = append(flags[arg], "")
 		}
@@ -294,6 +457,20 @@ func hasPackageFlag(flags map[string][]string, names ...string) bool {
 	return slices.ContainsFunc(names, func(name string) bool { return flags[name] != nil })
 }
 
+func packageFlagEnabled(flags map[string][]string, names ...string) bool {
+	for _, name := range names {
+		values := flags[name]
+		if len(values) == 0 {
+			continue
+		}
+		switch strings.ToLower(values[len(values)-1]) {
+		case "", "true", "1", "yes", "on":
+			return true
+		}
+	}
+	return false
+}
+
 func packageFlagValues(flags map[string][]string, names ...string) []string {
 	var values []string
 	for _, name := range names {
@@ -305,6 +482,8 @@ func packageFlagValues(flags map[string][]string, names ...string) []string {
 var (
 	npxValueFlags = packageFlagSet("-p", "--package", "-c", "--call", "--prefix", "--registry", "--cache", "--userconfig",
 		"-w", "--workspace", "--node-options", "--loglevel", "--shell", "--script-shell")
+	npmExecValueFlags = packageFlagSet("--package", "--call", "--prefix", "--registry", "--cache", "--userconfig", "-w",
+		"--workspace", "--node-options", "--loglevel", "--shell", "--script-shell")
 	npmInstallValueFlags = packageFlagSet("--prefix", "--registry", "--cache", "--userconfig", "-w", "--workspace",
 		"--tag", "--omit", "--include", "--install-strategy", "--loglevel", "--script-shell")
 	uvxValueFlags = packageFlagSet("--from", "--with", "--with-editable", "-p", "--python", "--index", "--index-url",
@@ -319,6 +498,13 @@ var (
 		"--cache-dir", "--cert", "--client-cert", "--proxy", "--retries", "--timeout", "--exists-action",
 		"--trusted-host", "--global-option", "--config-settings", "-C", "--report", "--only-binary", "--no-binary",
 		"--use-feature", "--use-deprecated", "--root-user-action", "--keyring-provider")
+	uvPipValueFlags = packageFlagSet("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-t", "--target",
+		"-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--prefix", "--root", "--python", "--platform",
+		"--python-version", "--implementation", "--abi", "--src", "--upgrade-strategy", "--progress-bar", "--log",
+		"--cache-dir", "--cert", "--client-cert", "--proxy", "--retries", "--timeout", "--exists-action",
+		"--trusted-host", "--global-option", "--config-settings", "-C", "--report", "--only-binary", "--no-binary",
+		"--use-feature", "--use-deprecated", "--root-user-action", "--keyring-provider", "-p", "--prerelease",
+		"--project", "--directory", "--config-file", "--resolution")
 )
 
 // projectInstallCommand reports lockfile-driven dependency installs such as
@@ -329,15 +515,18 @@ func projectInstallCommand(args []string) bool {
 	}
 	switch path.Base(args[0]) {
 	case "npm":
-		if len(args) > 1 && args[1] == "ci" {
-			return true
-		}
-		if len(args) > 1 && npmInstallVerb(args[1]) {
+		if len(args) > 1 && (args[1] == "ci" || npmInstallVerb(args[1])) {
 			operands, flags := packageOperands(args[2:], npmInstallValueFlags, false, false)
-			return len(operands) == 0 && !hasPackageFlag(flags, "-g", "--global")
+			if hasPackageFlag(flags, "--package-lock-only") {
+				return false
+			}
+			if args[1] == "ci" {
+				return true
+			}
+			return len(operands) == 0 && !hasPackageFlag(flags, "-g", "--global", "--package-lock-only")
 		}
 	case "yarn":
-		return len(args) == 1 || args[1] == "install" || strings.HasPrefix(args[1], "-")
+		return len(args) == 1 || len(args) > 1 && (args[1] == "install" || args[1] == "i")
 	case "pnpm", "bun":
 		return len(args) > 1 && (args[1] == "install" || args[1] == "i")
 	}
@@ -374,7 +563,7 @@ func unpinnedPackageFindings(args []string, projectInstall bool) []string {
 	case name == "npx":
 		return npxMessages("npx", rest, projectInstall)
 	case name == "npm" && (sub(0) == "exec" || sub(0) == "x"):
-		return npxMessages("npm exec", rest[1:], projectInstall)
+		return npmExecMessages("npm exec", rest[1:], projectInstall)
 	case name == "npm" && npmInstallVerb(sub(0)):
 		return npmInstallMessages(rest[1:])
 	case name == "uvx":
@@ -404,10 +593,23 @@ func unpinnedPackageFindings(args []string, projectInstall bool) []string {
 
 func npxMessages(tool string, args []string, projectInstall bool) []string {
 	operands, flags := packageOperands(args, npxValueFlags, false, true)
-	if hasPackageFlag(flags, "--no", "--no-install", "--offline") {
+	if packageFlagEnabled(flags, "--no", "--no-install", "--offline") {
 		return nil
 	}
 	specs := packageFlagValues(flags, "-p", "--package")
+	return npmExecPackageMessages(tool, specs, operands, projectInstall)
+}
+
+func npmExecMessages(tool string, args []string, projectInstall bool) []string {
+	operands, flags := packageOperands(args, npmExecValueFlags, false, false)
+	if packageFlagEnabled(flags, "--no", "--no-install", "--offline") {
+		return nil
+	}
+	specs := packageFlagValues(flags, "--package")
+	return npmExecPackageMessages(tool, specs, operands, projectInstall)
+}
+
+func npmExecPackageMessages(tool string, specs, operands []string, projectInstall bool) []string {
 	explicit := len(specs) > 0
 	if !explicit {
 		if len(operands) == 0 {
@@ -418,7 +620,7 @@ func npxMessages(tool string, args []string, projectInstall bool) []string {
 	var messages []string
 	for _, spec := range specs {
 		name, version, check := npmPackageSpec(spec)
-		if !check || version == "" && projectInstall && !explicit {
+		if !check || version == "" && projectInstall && !explicit && name != "" {
 			continue
 		}
 		messages = append(messages, unpinnedPackageMessage(tool+" runs", spec, version, npmExactVersion.MatchString(version),
@@ -456,11 +658,14 @@ func uvxMessages(tool string, args []string) []string {
 		}
 	}
 	specs = append(specs, packageFlagValues(flags, "--with")...)
-	if hasPackageFlag(flags, "-c", "--constraints", "--with-requirements") {
+	if hasPackageFlag(flags, "-c", "--constraints") {
 		return nil
 	}
 	var messages []string
 	for _, spec := range specs {
+		if strings.ContainsAny(spec, "$`") {
+			continue
+		}
 		if base, version, ok := strings.Cut(spec, "@"); ok && !strings.Contains(spec, "://") && !strings.Contains(base, " ") {
 			messages = append(messages, unpinnedPackageMessage(tool+" runs", spec, version,
 				version != "latest" && uvExactVersion.MatchString(version), base+"==<version>", ""))
@@ -492,12 +697,17 @@ func pipxMessages(verb string, args []string) []string {
 }
 
 func pipMessages(tool string, args []string) []string {
-	operands, flags := packageOperands(args, pipValueFlags, true, false)
-	if hasPackageFlag(flags, "--require-hashes", "-c", "--constraint", "--no-index") {
+	valueFlags := pipValueFlags
+	if tool == "uv pip install" {
+		valueFlags = uvPipValueFlags
+	}
+	operands, flags := packageOperands(args, valueFlags, true, false)
+	if hasPackageFlag(flags, "--require-hashes", "-c", "--constraint") {
 		return nil
 	}
+	specs := append(operands, packageFlagValues(flags, "-e", "--editable")...)
 	var messages []string
-	for _, spec := range operands {
+	for _, spec := range specs {
 		if message, ok := pythonSpecMessage(tool+" installs", spec, "or install from a requirements file with --require-hashes"); ok {
 			messages = append(messages, message)
 		}
@@ -509,7 +719,7 @@ func goMessages(verb string, args []string) []string {
 	operands, _ := packageOperands(args, goValueFlags, false, verb == "run")
 	var messages []string
 	for _, spec := range operands {
-		if spec == "" || strings.HasPrefix(spec, ".") || strings.HasPrefix(spec, "/") {
+		if spec == "" || strings.ContainsAny(spec, "$`") || strings.HasPrefix(spec, ".") || strings.HasPrefix(spec, "/") {
 			continue
 		}
 		// Without @version the package resolves through the committed go.mod.
@@ -532,12 +742,14 @@ func npmPackageSpec(spec string) (string, string, bool) {
 	case spec == "", strings.ContainsAny(spec, "$`"),
 		strings.HasPrefix(spec, "."), strings.HasPrefix(spec, "/"), strings.HasPrefix(spec, "~"),
 		strings.HasPrefix(spec, "file:"), strings.HasPrefix(spec, "npm:"), strings.HasPrefix(spec, "link:"),
-		strings.HasPrefix(spec, "http://"), strings.HasPrefix(spec, "https://"),
 		strings.HasSuffix(spec, ".tgz"), strings.HasSuffix(spec, ".tar.gz"):
 		return "", "", false
-	case strings.HasPrefix(spec, "git"), strings.HasPrefix(spec, "bitbucket:"),
-		!strings.HasPrefix(spec, "@") && strings.Contains(spec, "/"):
-		return "", "", !gitCommitSuffix.MatchString(spec)
+	case isNpmGitSpec(spec):
+		return "", "", !npmGitCommit.MatchString(spec)
+	case strings.HasPrefix(spec, "http://"), strings.HasPrefix(spec, "https://"):
+		return "", "", false
+	case !strings.HasPrefix(spec, "@") && strings.Contains(spec, "/"):
+		return "", "", !npmGitCommit.MatchString(spec)
 	}
 	index := strings.LastIndexByte(spec, '@')
 	if index <= 0 {
@@ -546,22 +758,44 @@ func npmPackageSpec(spec string) (string, string, bool) {
 	return spec[:index], spec[index+1:], true
 }
 
+func isNpmGitSpec(spec string) bool {
+	return strings.HasPrefix(spec, "git+") ||
+		strings.HasPrefix(spec, "git://") ||
+		strings.HasPrefix(spec, "git@") ||
+		strings.HasPrefix(spec, "github:") ||
+		strings.HasPrefix(spec, "gitlab:") ||
+		strings.HasPrefix(spec, "bitbucket:") ||
+		strings.HasPrefix(spec, "gist:")
+}
+
 // pythonSpecMessage reports a requirement specifier without an exact == pin.
 // Local paths, archives and URLs are not checked.
 func pythonSpecMessage(action, spec, alternative string) (string, bool) {
-	if spec == "" || strings.ContainsAny(spec, "$`") || strings.HasPrefix(spec, ".") || strings.HasPrefix(spec, "/") ||
-		strings.HasPrefix(spec, "~") || strings.HasSuffix(spec, ".whl") || strings.HasSuffix(spec, ".tar.gz") ||
-		strings.HasSuffix(spec, ".zip") {
+	if spec == "" || strings.ContainsAny(spec, "$`") {
 		return "", false
 	}
-	if strings.Contains(spec, "://") {
-		if !strings.HasPrefix(spec, "git+") || gitCommitSuffix.MatchString(strings.SplitN(spec, "#", 2)[0]) {
+	requirement, _, _ := strings.Cut(spec, ";")
+	requirement = strings.TrimSpace(requirement)
+	name, directURL, isDirectReference := strings.Cut(requirement, " @ ")
+	if isDirectReference {
+		if !strings.HasPrefix(strings.TrimSpace(directURL), "git+") {
 			return "", false
 		}
-		return unpinnedPackageMessage(action, spec, "", false, "git+https://host/repo@<commit-sha>", ""), true
+		return pythonGitURLMessage(action, strings.TrimSpace(directURL), alternative)
 	}
-	requirement, _, _ := strings.Cut(spec, ";")
-	name := requirement
+	if strings.Contains(requirement, "://") {
+		if !strings.HasPrefix(requirement, "git+") {
+			return "", false
+		}
+		return pythonGitURLMessage(action, requirement, alternative)
+	}
+	if strings.HasPrefix(requirement, ".") || strings.HasPrefix(requirement, "/") ||
+		strings.HasPrefix(requirement, "~") || strings.ContainsAny(requirement, `/\`) ||
+		strings.HasSuffix(requirement, ".whl") || strings.HasSuffix(requirement, ".tar.gz") ||
+		strings.HasSuffix(requirement, ".zip") {
+		return "", false
+	}
+	name = requirement
 	if index := strings.IndexAny(name, "[<>=!~ @"); index >= 0 {
 		name = name[:index]
 	}
@@ -578,6 +812,14 @@ func pythonSpecMessage(action, spec, alternative string) (string, bool) {
 		return strings.HasPrefix(part, "==") && !strings.Contains(part, "*") && len(strings.TrimLeft(part, "=")) > 0
 	})
 	return unpinnedPackageMessage(action, spec, version, exact, name+"==<version>", alternative), !exact
+}
+
+func pythonGitURLMessage(action, gitURL, alternative string) (string, bool) {
+	urlWithoutFragment, _, _ := strings.Cut(gitURL, "#")
+	if pythonGitCommit.MatchString(urlWithoutFragment) {
+		return "", false
+	}
+	return unpinnedPackageMessage(action, "a Git URL", "", false, "git+https://host/repo@<commit-sha>", alternative), true
 }
 
 func npmPinExample(name string) string {
@@ -599,6 +841,9 @@ func unpinnedPackageMessage(action, spec, version string, exact bool, example, a
 	fix := "pin an exact version such as " + example
 	if alternative != "" {
 		fix += " " + alternative
+	}
+	if strings.Contains(spec, "://") {
+		spec = "a package URL"
 	}
 	return fmt.Sprintf("%s %q %s %s; %s", action, spec, problem, unpinnedPackageReason, fix)
 }

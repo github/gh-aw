@@ -4,6 +4,7 @@ package lint
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -23,22 +24,45 @@ func TestUnpinnedPackageExec(t *testing.T) {
 		{"npx range", "npx @scope/tool@^1.2.0", "", 1},
 		{"npx package flag", "npx -p cowsay@1.0.0 -p lolcatjs cowsay hi", "", 1},
 		{"npm exec", "npm exec -- cowsay", "", 1},
+		{"npm exec pinned package after command", "npm exec cowsay --package=cowsay@1.6.0", "", 0},
+		{"npm exec parseable flag", "npm exec -p cowsay", "", 1},
+		{"npx offline false", "npx --offline=false --yes cowsay@latest", "", 1},
+		{"npx dynamic registry", `npx --registry="$REGISTRY" -y cowsay`, "", 1},
 		{"sudo npx", "sudo -E npx cowsay", "", 1},
 		{"npx github shorthand", "npx owner/repo", "", 1},
 		{"uvx", "uvx ruff check .", "", 1},
 		{"uvx latest", "uvx ruff@latest check", "", 1},
+		{"uvx partial version", "uvx ruff@0.4 check", "", 1},
 		{"uvx from range", "uvx --from 'ruff>=0.4' ruff check", "", 1},
+		{"uvx with requirements", "uvx --with-requirements extras.txt ruff", "", 1},
 		{"uv tool run with", "uv tool run --with plugin ruff==0.4.1 check", "", 1},
 		{"pipx run", "pipx run black .", "", 1},
 		{"go install latest", "go install golang.org/x/tools/cmd/deadcode@latest", "", 1},
 		{"go run branch", "go run -tags ci example.com/tool@main ./...", "", 1},
+		{"go dynamic version", "go run example.com/tool@$VERSION", "", 0},
 		{"pip install", "pip install pandas matplotlib", "", 2},
 		{"pip range", "pip3 install 'requests>=2'", "", 1},
+		{"pip no index with find links", "pip install --no-index --find-links=https://example.com/wheels demo", "", 1},
+		{"pip clustered requirement", "pip install -qr requirements.txt", "", 0},
+		{"pip clustered constraint", "pip install -qc constraints.txt pandas", "", 0},
+		{"pip editable mutable git", "pip install -e 'git+https://example.com/repo.git@main#egg=demo'", "", 1},
+		{"pip editable local path", "pip install -e .", "", 0},
+		{"pip named mutable git", "pip install 'demo @ git+https://example.com/repo.git@main'", "", 1},
+		{"pip named git marker", "pip install 'demo @ git+https://example.com/repo.git@main ; python_version > \"3.10\"'", "", 1},
+		{"pip named pinned git", "pip install 'demo @ git+https://example.com/repo.git@" + sha + "'", "", 0},
+		{"pip relative local path", "pip install packages/mylib", "", 0},
+		{"pipx named mutable git", "pipx run --spec 'demo @ git+https://example.com/repo.git@main' demo", "", 1},
+		{"uvx named mutable git", "uvx --from 'demo @ git+https://example.com/repo.git@main' demo", "", 1},
 		{"python module pip", "python3 -m pip install --user httpx", "", 1},
 		{"uv pip install", "uv pip install --system httpx", "", 1},
+		{"uv pip value flags", "uv pip install -p 3.12 --prerelease allow httpx==0.27.0", "", 0},
 		{"npm global", "npm install -g @openai/codex", "", 1},
 		{"npm local package", "npm i --save-dev typescript@~5.4.0", "", 1},
 		{"bare npm install", "npm install", "", 1},
+		{"pinned git prefix package", "npx gitmoji-cli@1.2.3", "", 0},
+		{"pinned git prefix npm package", "npm install github-api@1.2.3", "", 0},
+		{"npm git URL with @ commit is mutable", "npx git+https://git.example/repo@" + sha, "", 1},
+		{"npm git URL with hash commit is pinned", "npx git+https://git.example/repo#" + sha, "", 0},
 		{"pinned npx", "npx -y @scope/tool@1.2.3 --flag", "", 0},
 		{"pinned prerelease", "npx -y tool@1.2.3-beta.1", "", 0},
 		{"npx no install", "npx --no eslint .", "", 0},
@@ -87,6 +111,76 @@ func TestUnpinnedPackageExec(t *testing.T) {
 	}
 }
 
+func TestUnpinnedPackageExecLockfileExemptionScope(t *testing.T) {
+	tests := []struct {
+		name  string
+		steps []actions.Step
+		want  int
+	}{
+		{
+			name: "install after npx does not exempt it",
+			steps: []actions.Step{
+				actions.RawStep{Fields: map[string]any{"run": "npx cowsay"}},
+				actions.RawStep{Fields: map[string]any{"run": "npm ci"}},
+			},
+			want: 1,
+		},
+		{
+			name: "install in another directory does not exempt it",
+			steps: []actions.Step{
+				actions.RawStep{Fields: map[string]any{"run": "npm ci", "working-directory": "subdir"}},
+				actions.RawStep{Fields: map[string]any{"run": "npx cowsay"}},
+			},
+			want: 1,
+		},
+		{
+			name: "earlier install in same directory exempts it",
+			steps: []actions.Step{
+				actions.RawStep{Fields: map[string]any{"run": "npm ci"}},
+				actions.RawStep{Fields: map[string]any{"run": "npx cowsay"}},
+			},
+			want: 0,
+		},
+		{
+			name: "lockfile only does not exempt it",
+			steps: []actions.Step{actions.RawStep{Fields: map[string]any{
+				"run": "npm install --package-lock-only\nnpx cowsay",
+			}}},
+			want: 1,
+		},
+		{
+			name: "yarn version does not exempt it",
+			steps: []actions.Step{actions.RawStep{Fields: map[string]any{
+				"run": "yarn --version\nnpx cowsay",
+			}}},
+			want: 1,
+		},
+		{
+			name: "bare yarn install exempts it",
+			steps: []actions.Step{actions.RawStep{Fields: map[string]any{
+				"run": "yarn\nnpx cowsay",
+			}}},
+			want: 0,
+		},
+		{
+			name: "git spec is not supplied by lockfile install",
+			steps: []actions.Step{actions.RawStep{Fields: map[string]any{
+				"run": "npm ci\nnpx github:owner/repo#main",
+			}}},
+			want: 1,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			workflow := &actions.Workflow{Jobs: []*actions.Job{{
+				ID: "check", RunsOn: "ubuntu-latest", Steps: tc.steps,
+			}}}
+			diagnostics := integrityTestRun(t, UnpinnedPackageExecRule(), Input{Workflow: workflow})
+			assert.Len(t, diagnostics, tc.want, "%v", diagnostics)
+		})
+	}
+}
+
 func TestUnpinnedPackageExecMessage(t *testing.T) {
 	workflow := &actions.Workflow{Jobs: []*actions.Job{{
 		ID: "check", RunsOn: "ubuntu-latest",
@@ -121,6 +215,18 @@ mcp-servers:
   everything:
     command: npx
     args: ["-y", "@modelcontextprotocol/server-everything"]
+  command-with-args:
+    command: "npx -y"
+    args: [cowsay]
+  dynamic-version:
+    command: go
+    args: [run, "example.com/server@$VERSION"]
+  dynamic-option:
+    command: npx
+    args: ["--registry=$REGISTRY", -y, cowsay]
+  offline-disabled:
+    command: npx
+    args: [--offline=false, --yes, "cowsay@latest"]
   docker:
     container: ghcr.io/example/server:1.0.0
 mcp-scripts:
@@ -149,7 +255,7 @@ Prompt.
 		assert.Equal(t, Warning, diagnostic.Severity)
 		paths = append(paths, diagnostic.Path)
 	}
-	assert.Equal(t, []string{"mcp-scripts.format.run", "mcp-servers.everything.args", "mcp-servers.fetch.args", "on.steps[1].run", "steps[0].run"}, paths)
+	assert.Equal(t, []string{"mcp-scripts.format.run", "mcp-servers.command-with-args.args", "mcp-servers.dynamic-option.args", "mcp-servers.everything.args", "mcp-servers.fetch.args", "mcp-servers.offline-disabled.args", "on.steps[1].run", "steps[0].run"}, paths)
 
 	diagnostics, err = runner.Run(context.Background(), Input{
 		Document: document, ResolvedMCPScripts: map[string]string{"imported": "uvx ruff"},
@@ -157,6 +263,58 @@ Prompt.
 	require.NoError(t, err)
 	assert.Contains(t, diagnosticPaths(diagnostics), "mcp-scripts.imported.run")
 	assert.NotContains(t, diagnosticPaths(diagnostics), "mcp-scripts.format.run")
+}
+
+func TestUnpinnedPackageExecResolvedMCPScriptWithoutDocument(t *testing.T) {
+	workflow := &actions.Workflow{Jobs: []*actions.Job{{
+		ID: "check", RunsOn: "ubuntu-latest",
+	}}}
+	diagnostics := integrityTestRun(t, UnpinnedPackageExecRule(), Input{
+		Workflow: workflow, ResolvedMCPScripts: map[string]string{"tool": "uvx ruff"},
+	})
+	require.Len(t, diagnostics, 1)
+	assert.Equal(t, "mcp-scripts.tool.run", diagnostics[0].Path)
+	assert.Equal(t, AWAST, diagnostics[0].Source)
+}
+
+func TestUnpinnedPackageExecFrameworkRunnerDefaults(t *testing.T) {
+	document, err := aw.Parse(`---
+on:
+  workflow_dispatch:
+  steps:
+    - run: npx cowsay
+runs-on-slim: self-hosted
+safe-outputs:
+  runs-on: ubuntu-latest
+  steps:
+    - run: npx cowsay
+  jobs:
+    custom:
+      steps:
+        - run: npx cowsay
+---
+Prompt.
+`)
+	require.NoError(t, err)
+	runner, err := Default().Select("unpinned-package-exec")
+	require.NoError(t, err)
+	diagnostics, err := runner.Run(context.Background(), Input{Document: document})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"on.steps[0].run", "safe-outputs.jobs.custom.steps[0].run", "safe-outputs.steps[0].run"},
+		diagnosticPaths(diagnostics))
+}
+
+func TestUnpinnedPackageExecGitURLDiagnosticRedactsCredentials(t *testing.T) {
+	gitURL := "git+https://" + strings.Join([]string{"user", "credential"}, ":") + "@example.invalid/repo.git@main"
+	workflow := &actions.Workflow{Jobs: []*actions.Job{{
+		ID: "check", RunsOn: "ubuntu-latest", Steps: []actions.Step{
+			actions.RawStep{Fields: map[string]any{"run": "pip install 'demo @ " + gitURL + "'"}},
+		},
+	}}}
+	diagnostics := integrityTestRun(t, UnpinnedPackageExecRule(), Input{Workflow: workflow})
+	require.Len(t, diagnostics, 1)
+	assert.NotContains(t, diagnostics[0].Message, "credential")
+	assert.NotContains(t, diagnostics[0].Message, "example.invalid")
 }
 
 func diagnosticPaths(diagnostics []Diagnostic) []string {
