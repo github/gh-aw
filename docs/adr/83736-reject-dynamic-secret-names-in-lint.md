@@ -1,59 +1,34 @@
 # ADR-83736: Reject Dynamic Secret Names in Actions and AW Lint
 
 **Date:** 2026-12-03\
-**Status:** Draft\
+**Status:** Accepted\
 **Deciders:** pelikhan (PR author)\
 **Pull Request:** [#83736](https://github.com/github/gh-aw/pull/83736)
 
 ## Context
 
-`gh-aw` lints workflows in two forms: authored AW markdown and compiled GitHub Actions YAML. The `overprovisioned-secrets` rule (CTR-017) is meant to keep each job or step bound to the named secrets it needs. Before this change, the rule flagged only whole-context exposure, such as `toJSON(secrets)`, `secrets.*`, and remote `secrets: inherit`. A computed lookup such as `secrets[inputs.name]` or `secrets[fromJSON(vars.MAP)[github.repository]]` counted as single-secret selection and passed.
+`gh-aw` lints both authored AW Markdown and GitHub Actions YAML. The `overprovisioned-secrets` rule (CTR-017) flags whole-context exposure and secret inheritance, but previously treated a computed lookup such as `secrets[inputs.name]` as a reference to one secret and did not report it. The scan also omitted the AW `checkout` block, including `checkout.github-token`.
 
-The forces are:
-
-- A computed key is resolved at runtime from inputs or repository variables. The linter therefore cannot determine which credentials a workflow references, which defeats the rule's purpose.
-- Whole-context references nested inside a selector, such as `secrets[fromJSON(toJSON(secrets))[github.repository]]`, still expose the full secret set and must remain detected.
-- Non-strict AW and Actions-only lint downgraded every finding to a warning, so a computed lookup could pass silently in those modes.
-- The `checkout` block was not among the scanned fields, so computed names in `checkout.github-token` went unchecked.
-- A previous compiler test asserted that a computed per-repository PAT lookup compiles and is written to the lock file. The compiler's output for that pattern therefore changes.
+Selecting one secret at runtime does not make that secret identifiable at review time. An input or repository-variable change can alter the selected credential without changing the reviewed workflow or lock file. The linter must be able to identify individual references from the workflow source without querying live repository configuration. A previous regression test expected a per-repository PAT lookup backed by a repository variable to compile into the lock file, so enforcing this requirement changes previously tested behavior.
 
 ## Decision
 
-Treat computed secret names as lint errors in every mode for Actions and AW input:
+Require statically named secrets for individual lookups in scanned fields. Treat computed names as errors in strict and non-strict AW lint and in Actions-only lint: the name is just as unknowable in one mode as another.
 
-1. `overprovisioned-secrets` reports any `secrets[...]` index whose key is not a string literal. This finding is always `Error` and is not downgraded in non-strict or Actions-only lint. The message directs authors to `secrets.NAME` or `secrets['NAME']`.
-2. Whole-context detection is separated from dynamic-index detection. One expression can produce both findings, and each is reported once.
-3. Whole-context findings and remote `secrets: inherit` keep their existing severity policy: errors under strict AW policy and warnings otherwise. Local inheritance remains a warning.
-4. The `checkout` field is added to the scanned fields.
-5. Compilation fails when linting is enabled and a computed selector is present. The test that previously expected a lock file now expects the `[overprovisioned-secrets] Dynamic secret names are not allowed` error.
-6. `specs/compiler-threat-detection-spec.md` and `docs/src/content/docs/reference/workflow-linters.md` are updated to match.
+- `overprovisioned-secrets` rejects any `secrets[...]` index whose key is not a string literal and directs authors to `secrets.NAME` or `secrets['NAME']`. The scan includes the AW `checkout` block.
+- Whole-context detection is independent of dynamic-index detection, so an expression can produce one finding of each kind. Whole-context findings and remote `secrets: inherit` keep their existing severity: errors under strict AW policy and warnings otherwise. Local inheritance remains a warning.
+- Compilation fails when linting is enabled and the rule finds a computed selector. The regression test now expects the `[overprovisioned-secrets] Dynamic secret names are not allowed` error rather than a lock file. The rule is documented in `specs/compiler-threat-detection-spec.md` and `docs/src/content/docs/reference/workflow-linters.md`.
 
-Authors must name each secret explicitly, including each branch of a fallback. A literal reference does not authorize disclosure and does not replace the independent credential-placement, prompt-binding, and secret-leak controls.
+A literal reference makes the credential name reviewable. It does not authorize disclosure or replace the independent credential-placement, prompt-binding, and secret-leak controls.
 
 ## Alternatives Considered
 
-- **Keep computed selectors allowed and warn only.** This matches the previous behaviour for non-strict and Actions-only lint. It leaves the linter unable to name the credentials a workflow uses. The PR instead makes the finding an error in every mode, so this option is not taken.
-- **Have the compiler expand the lookup into explicit per-repository references.** The mapping in the removed test lives in the repository variable `GH_AW_GITHUB_READ_PAT_REPOSITORIES`, which is resolved at runtime. The compiler cannot enumerate the secret names from that variable, so this option would need a new source of truth. The PR does not take it.
-- **Allow a literal acknowledgement to suppress computed-selector findings.** The docs already use a literal acknowledgement for AW target-risk warnings. Applying the same pattern here would keep the dynamic lookup unnamed and only silence the rule. The PR does not take it and makes the finding a hard error instead.
+- **Warn without blocking.** This would ease migration but still allow a workflow to pass lint without identifying the credentials it can select.
+- **Expand a checked-in mapping at compile time.** This would preserve a compact per-repository configuration while making the names reviewable. The previous regression test put the mapping in a runtime repository variable. Expansion would require a new configuration format and would move mapping changes into workflow source control. Literal references make the names reviewable without that additional compiler feature.
+- **Allow an explicit acknowledgement.** AW target-risk warnings already use acknowledgements. Here, acknowledging the lookup would document intent but still leave the credential names unknown.
 
 ## Consequences
 
-**Positive**
+Reviewers can identify each individual secret reference in the scanned fields, including checkout credentials, without consulting runtime configuration. Whole-context exposure nested in an index still produces a separate finding.
 
-- Every secret a workflow reads can be named statically. Computed lookups are reported in all lint modes at one severity.
-- Whole-context exposure inside a selector is still reported, so that check is not weakened.
-- The `checkout` field is now covered, closing the gap for computed names in `checkout.github-token`.
-- The spec, reference docs, and tests change together, so they stay consistent.
-
-**Negative**
-
-- Workflows that use a computed selector, such as a per-repository PAT lookup from `vars`, now fail to compile. Authors must rewrite them by hand. The PR does not include a migration.
-- Existing lock files generated from such workflows cannot be regenerated until the source is rewritten.
-- Explicit per-branch references for fallbacks are more verbose.
-- Scanning `checkout` may produce new findings in consumers' AW workflows. This gate did not measure that impact outside this repository.
-
-A grep of `.github/workflows/*.md` and `.github/workflows/*.lock.yml` at commit `8b512ab` found no computed `secrets[...]` references, so the repository's own workflows should not be affected by this change.
-
----
-
-*Draft generated by the Design Decision Gate from PR evidence. The PR author should review and complete the context, alternatives, and consequences before merging.*
+Workflows with reported computed lookups must name their secrets explicitly before lint-enabled recompilation can regenerate their lock files. Fallbacks can still select among explicitly named secrets, at the cost of more verbose expressions. There is no automated migration. The repository's workflow recompilation check passed without lock-file changes; impact on external workflows was not measured.
