@@ -64,6 +64,22 @@ func TestParseGradersRejectsExecutableConfiguration(t *testing.T) {
 	}
 }
 
+func TestOptInDiagnosticGraderThreshold(t *testing.T) {
+	cfg, err := ParseGradersFromFrontmatter(nil)
+	require.NoError(t, err)
+	assert.NotContains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
+
+	entry := map[string]any{"threshold": 3}
+	frontmatter := map[string]any{"graders": map[string]any{"model-routing-call-count": entry}}
+	_, err = ParseGradersFromFrontmatter(frontmatter)
+	require.ErrorContains(t, err, "direction is required")
+	entry["direction"] = "lower_is_better"
+	cfg, err = ParseGradersFromFrontmatter(frontmatter)
+	require.NoError(t, err)
+	assert.Contains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
+	assert.Empty(t, cfg.CustomGraderIDs())
+}
+
 func TestParseOperationalValueJavaScriptGrader(t *testing.T) {
 	const source = `return [{id: "accepted", value: 1}, {id: "diagnostic", value: null}]`
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
