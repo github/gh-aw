@@ -133,16 +133,18 @@ func TestActionAdvisoryIndexDegradesWhenLookupFails(t *testing.T) {
 		calls++
 		return nil, errors.New("gh: authentication required")
 	})
-	content := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n"
+	content := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n" +
+		"uses: actions/download-artifact@v4.1.0\n"
 
 	index, err := checker.Index(context.Background(), nil, content)
 	require.ErrorContains(t, err, "tj-actions/changed-files: gh: authentication required")
+	assert.NotContains(t, err.Error(), "actions/download-artifact", "the first failure disables later lookups")
 	assert.Empty(t, index)
 
 	index, err = checker.Index(context.Background(), nil, content)
-	require.NoError(t, err, "a failed repository is reported once")
+	require.NoError(t, err, "a failed advisory API is reported once")
 	assert.Empty(t, index)
-	assert.Equal(t, 1, calls, "failed lookups are not retried")
+	assert.Equal(t, 1, calls, "an unavailable advisory API is not retried per repository")
 }
 
 func TestAdvisoryRangeContains(t *testing.T) {

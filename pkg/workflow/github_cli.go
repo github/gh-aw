@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/tty"
 )
 
@@ -297,4 +298,45 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 		}
 	}
 	cmd.Env = append(filtered, "GH_HOST="+host)
+}
+
+// ForceGitHubComGHEnv targets github.com and selects github.com credentials for
+// gh subprocesses that must reach public GitHub (action pin resolution and
+// advisory lookups). GH_AW_GITHUB_COM_TOKEN takes precedence. Otherwise, when
+// the configured host is GHE.com or GHES, GH_TOKEN and GITHUB_TOKEN hold
+// enterprise credentials, so they are dropped rather than sent to github.com and
+// gh falls back to its stored github.com login, if any.
+func ForceGitHubComGHEnv(cmd *exec.Cmd) {
+	ForceGHHostEnv(cmd, "github.com")
+	token := lookupProcessEnv(GitHubComTokenEnvVar)
+	enterpriseHost := configuredEnterpriseGitHubHost()
+	if token == "" && enterpriseHost == "" {
+		return
+	}
+	env := make([]string, 0, len(cmd.Env)+1)
+	for _, entry := range cmd.Env {
+		if strings.HasPrefix(entry, "GH_TOKEN=") || strings.HasPrefix(entry, "GITHUB_TOKEN=") {
+			continue
+		}
+		env = append(env, entry)
+	}
+	if token != "" {
+		githubCLILog.Printf("Using %s for github.com request", GitHubComTokenEnvVar)
+		env = append(env, "GH_TOKEN="+token)
+	} else {
+		githubCLILog.Printf("Configured host %s is not github.com; not sending GH_TOKEN/GITHUB_TOKEN to github.com", enterpriseHost)
+	}
+	cmd.Env = env
+}
+
+// configuredEnterpriseGitHubHost returns the configured GHE.com or GHES host,
+// or "" when gh-aw targets github.com.
+func configuredEnterpriseGitHubHost() string {
+	for _, host := range []string{GitHubCLIHost(), parser.GetGitHubHost()} {
+		host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://"), "/"))
+		if host != "" && host != "github.com" {
+			return host
+		}
+	}
+	return ""
 }

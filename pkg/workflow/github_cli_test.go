@@ -16,6 +16,62 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
+	tests := []struct {
+		name      string
+		env       map[string]string
+		wantToken string
+	}{
+		{
+			name:      "github.com keeps GH_TOKEN",
+			env:       map[string]string{"GH_TOKEN": "dotcom-token"},
+			wantToken: "dotcom-token",
+		},
+		{
+			name: "GHE.com host drops enterprise tokens",
+			env:  map[string]string{"GH_HOST": "octo.ghe.com", "GH_TOKEN": "tenant-token", "GITHUB_TOKEN": "tenant-token"},
+		},
+		{
+			name: "GHES Actions runner drops GITHUB_TOKEN",
+			env:  map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GITHUB_TOKEN": "ghes-token"},
+		},
+		{
+			name:      "explicit github.com token wins on GHES",
+			env:       map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "ghes-token", GitHubComTokenEnvVar: "dotcom-token"},
+			wantToken: "dotcom-token",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			originalHost := getDefaultGHHost()
+			t.Cleanup(func() { SetDefaultGHHost(originalHost) })
+			SetDefaultGHHost("")
+			for _, key := range []string{"GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_ENTERPRISE_HOST", "GITHUB_HOST", GitHubComTokenEnvVar} {
+				t.Setenv(key, tt.env[key])
+			}
+
+			cmd := exec.Command("gh", "api", "/advisories")
+			ForceGitHubComGHEnv(cmd)
+
+			var tokens []string
+			for _, entry := range cmd.Env {
+				if strings.HasPrefix(entry, "GH_TOKEN=") || strings.HasPrefix(entry, "GITHUB_TOKEN=") {
+					if value := entry[strings.Index(entry, "=")+1:]; value != "" {
+						tokens = append(tokens, value)
+					}
+				}
+			}
+			if tt.wantToken == "" {
+				assert.Empty(t, tokens, "enterprise tokens must not be sent to github.com")
+			} else {
+				assert.Equal(t, []string{tt.wantToken}, tokens)
+			}
+			hosts := slices.DeleteFunc(slices.Clone(cmd.Env), func(entry string) bool { return !strings.HasPrefix(entry, "GH_HOST=") })
+			assert.Equal(t, []string{"GH_HOST=github.com"}, hosts)
+		})
+	}
+}
+
 func TestGitHubCLIHostPrecedence(t *testing.T) {
 	originalHost := getDefaultGHHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })

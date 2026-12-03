@@ -86,8 +86,8 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	index, err := c.actionAdvisories.Index(c.ctx, c.GetSharedActionCache(), content)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
-			"Skipped GitHub Security Advisory checks for some actions: "+err.Error()+
-				". Run 'gh auth login' and check network access to enable known-vulnerable-actions."))
+			"Skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
+				". "+ActionAdvisoryUnavailableHint+"."))
 	}
 	return index
 }

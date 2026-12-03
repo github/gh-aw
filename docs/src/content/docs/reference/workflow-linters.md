@@ -336,7 +336,16 @@ A precise `vX.Y.Z` tag is checked directly. A SHA pin is mapped to its version t
 tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (high severity, vulnerable versions <= 45.0.7). Upgrade to v46.0.1 or later, for example: uses: tj-actions/changed-files@v46.0.1, then recompile to refresh the pin. See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
 ```
 
-When several advisories affect one reference, they are combined into one finding that recommends the highest patched version. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are cached per repository for the current command. If a lookup fails (offline, unauthenticated, or WebAssembly builds), the command prints one warning and skips the check instead of failing.
+When several advisories affect one reference, they are combined into one finding that recommends the highest patched version. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are cached per repository for the current command. If a lookup fails (offline, unauthenticated, rate-limited, or WebAssembly builds), the command prints one warning and skips the remaining lookups instead of failing.
+
+#### GitHub Enterprise Cloud with data residency and GitHub Enterprise Server
+
+Advisories for marketplace actions live in the github.com Advisory Database, so lookups always query `api.github.com`, even when `GH_HOST`, `GITHUB_SERVER_URL`, or the origin remote points to a `*.ghe.com` or GitHub Enterprise Server host. On those hosts, `GH_TOKEN` and `GITHUB_TOKEN` belong to the enterprise deployment, so gh-aw does not send them to github.com. Provide github.com credentials in one of these ways:
+
+- Set `GH_AW_GITHUB_COM_TOKEN` to a github.com token. It takes precedence over other credentials for github.com requests. A token with no scopes is enough to read public advisories and tags.
+- Run `gh auth login --hostname github.com` so `gh` has a stored github.com login.
+
+Without either, requests are unauthenticated and limited to 60 per hour. Air-gapped instances that cannot reach `api.github.com` get one warning, and compilation continues. The same credentials are used when action tags are resolved to SHAs on github.com. Actions hosted only on your enterprise instance are matched by `owner/repo` name, so an instance-local action that shares a name with a github.com action receives that action's advisories.
 
 ### Comparing compiler revisions
 

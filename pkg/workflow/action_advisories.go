@@ -26,6 +26,17 @@ var actionAdvisoryUsesPattern = regexp.MustCompile(`(?m)\buses:[ \t]*['"]?([A-Za
 
 var actionAdvisoryCommitPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
+// GitHubComTokenEnvVar names an optional github.com token used by gh-aw for
+// requests that must reach public GitHub, such as action pin resolution and
+// advisory lookups, when GH_TOKEN belongs to a GHE.com or GHES deployment.
+const GitHubComTokenEnvVar = "GH_AW_GITHUB_COM_TOKEN"
+
+// ActionAdvisoryUnavailableHint explains how to enable advisory lookups, which
+// always query the github.com Advisory Database.
+const ActionAdvisoryUnavailableHint = "Advisory lookups query github.com: run 'gh auth login --hostname github.com' or set " +
+	GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com and GHES, where GH_TOKEN is not sent to github.com), " +
+	"and allow network access to api.github.com to enable known-vulnerable-actions"
+
 // ActionAdvisoryFetcher returns the GitHub Security Advisories for the actions
 // ecosystem that affect the given owner/repo.
 type ActionAdvisoryFetcher func(ctx context.Context, repo string) ([]GitHubActionAdvisory, error)
@@ -75,13 +86,15 @@ func (f *advisoryPatchedField) UnmarshalJSON(data []byte) error {
 }
 
 // ActionAdvisoryChecker resolves action references to GitHub Security
-// Advisories. Results and failures are cached per repository for the life of
-// the checker so batch compilation queries each repository at most once.
+// Advisories. Results are cached per repository for the life of the checker
+// so batch compilation queries each repository at most once. The first lookup
+// failure (offline, air-gapped GHES, missing github.com auth, rate limit)
+// disables further lookups so it is reported once and never retried per repo.
 type ActionAdvisoryChecker struct {
-	fetch    ActionAdvisoryFetcher
-	mu       sync.Mutex
-	results  map[string][]GitHubActionAdvisory
-	failures map[string]error
+	fetch       ActionAdvisoryFetcher
+	mu          sync.Mutex
+	results     map[string][]GitHubActionAdvisory
+	unavailable error
 }
 
 // NewActionAdvisoryChecker creates a checker. A nil fetch uses the GitHub
@@ -91,9 +104,8 @@ func NewActionAdvisoryChecker(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecke
 		fetch = fetchGitHubActionAdvisories
 	}
 	return &ActionAdvisoryChecker{
-		fetch:    fetch,
-		results:  make(map[string][]GitHubActionAdvisory),
-		failures: make(map[string]error),
+		fetch:   fetch,
+		results: make(map[string][]GitHubActionAdvisory),
 	}
 }
 
@@ -101,8 +113,8 @@ func NewActionAdvisoryChecker(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecke
 // returns the advisories affecting each exact uses reference. SHA pins are
 // mapped to versions through their version comment or the action cache;
 // references without a precise semantic version are skipped. The returned
-// error reports repositories whose advisories could not be fetched for the
-// first time; the index still contains every successful lookup.
+// error reports the first lookup failure of the checker's lifetime; later
+// references are skipped and the index contains every successful lookup.
 func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
 	if c == nil {
 		return nil, nil
@@ -171,16 +183,16 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, repo string) ([]GitH
 		actionAdvisoryLog.Printf("Advisory cache hit for %s (%d advisories)", repo, len(advisories))
 		return advisories, nil
 	}
-	if _, failed := c.failures[key]; failed {
-		// Already reported; avoid repeated network attempts and warnings.
-		actionAdvisoryLog.Printf("Skipping advisory lookup for %s: already failed in this run", repo)
+	if c.unavailable != nil {
+		// Already reported; avoid repeated network timeouts and warnings.
+		actionAdvisoryLog.Printf("Skipping advisory lookup for %s: advisory API unavailable in this run", repo)
 		return nil, nil
 	}
 	start := time.Now()
 	advisories, err := c.fetch(ctx, repo)
 	if err != nil {
 		actionAdvisoryLog.Printf("Advisory lookup failed for %s after %s: %v", repo, time.Since(start), err)
-		c.failures[key] = err
+		c.unavailable = err
 		return nil, fmt.Errorf("%s: %w", repo, err)
 	}
 	actionAdvisoryLog.Printf("Fetched %d advisories for %s in %s", len(advisories), repo, time.Since(start))
@@ -300,7 +312,7 @@ func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActi
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", "-X", "GET", "/advisories",
 		"-f", "ecosystem=actions", "-f", "affects="+repo, "-f", "per_page=100")
-	ForceGHHostEnv(cmd, "github.com")
+	ForceGitHubComGHEnv(cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError

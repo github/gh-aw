@@ -103,8 +103,8 @@ func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.
 	}
 	index, err := checker.Index(ctx, workflowLintActionCache(file, caches), string(content))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for some actions: "+err.Error()+
-			". Run 'gh auth login' and check network access to enable known-vulnerable-actions."))
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
+			". "+workflow.ActionAdvisoryUnavailableHint+"."))
 	}
 	return index
 }
