@@ -12,6 +12,7 @@ Recompute with `issue-monster.sh`, then patch `deck.js`. Read-only on GitHub; ed
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
 | `.github/workflows/issue-monster.md` | gh-aw | 15-minute scheduler: pre-activation gates, a filter/score script, then an agent assigns up to three `cookie` issues to Copilot | `Issue Monster selected this for Copilot` comments, the merged Copilot PRs that closed those issues, and the agent job's conclusion per run |
+| `.github/workflows/issue-monster-dispatcher.md`, `issue-monster-worker.md` | gh-aw | Hourly work-queue variant running alongside since 3 Dec 2026: the dispatcher admits up to three `cookie` issues into the `issue-monster` pool; one worker per issue re-checks it and requests the assignment | The worker posts the same pick comment; its runs are not in the runs query |
 
 ## 1. Slide
 
@@ -105,3 +106,4 @@ cd docs && npx playwright test tests/talk.spec.ts
 - **Copilot author:** match the login with `/copilot/i`; do not hard-code one bot login.
 - **Runs cost:** one jobs call per run (~600 calls); expect ~6 min and watch the rate limit.
 - **Historical snapshots:** a PR merged after the snapshot date does not count as a fix.
+- **Two producers:** from 3 Dec 2026, `issue-monster-worker` posts the same `Issue Monster selected this for Copilot` comment, so later picks combine the legacy workflow and the work-queue worker, while the runs query covers only `issue-monster.lock.yml`. Say so in the caption and notes, or split picks by the commenting run's workflow, before comparing with the 16 Nov 2026 baseline.

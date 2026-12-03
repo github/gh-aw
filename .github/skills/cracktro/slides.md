@@ -758,7 +758,7 @@ Issue Monster loves cookie issues: agents file their follow-ups into a cookie-la
 
 #### Keywords
 
-cookie, queue, scheduler, assign, Copilot, backlog
+cookie, queue, scheduler, assign, Copilot, backlog, work queue, dispatcher, worker
 
 #### Captions
 
