@@ -101,7 +101,10 @@ Up/Down walk down the column and back (past either end they switch bands, as
 they do on slides without a column), U goes back to the pattern, and Left/Right from an example return to
 the main line. Typing a slide number then Enter jumps to that slide, like clicking its dot. Home/End jump to the first/last slide, F for fullscreen, the notes toolbar button (or N) toggles speaker notes,
 and M to toggle sound. T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
-typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. The
+typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. Q or the
+dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
+the deck then behaves as under the
+system reduced-motion setting, and entrances and transitions finish at once. The
 [theme skill](../.github/skills/cracktro-theme/SKILL.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
