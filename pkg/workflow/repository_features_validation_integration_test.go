@@ -27,32 +27,32 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 	}
 
 	// Get current repository
-	repo, err := getCurrentRepository()
+	repo, err := getCurrentRepositoryDetails()
 	if err != nil {
 		t.Skip("Could not determine current repository, skipping integration test")
 	}
 
-	t.Logf("Testing with repository: %s", repo)
+	t.Logf("Testing with repository: %s", repo.name)
 
 	// Test checking discussions
 	t.Run("check_discussions", func(t *testing.T) {
-		hasDiscussions, err := checkRepositoryHasDiscussions(repo, false)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, false)
 		if err != nil {
 			t.Errorf("Failed to check discussions: %v", err)
 		}
-		t.Logf("Repository %s has discussions enabled: %v", repo, hasDiscussions)
+		t.Logf("Repository %s has discussions enabled: %v", repo.name, hasDiscussions)
 	})
 
 	// Test checking issues
 	t.Run("check_issues", func(t *testing.T) {
-		hasIssues, err := checkRepositoryHasIssues(repo, false)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(repo.name, repo.host, false)
 		if err != nil {
 			t.Errorf("Failed to check issues: %v", err)
 		}
-		t.Logf("Repository %s has issues enabled: %v", repo, hasIssues)
+		t.Logf("Repository %s has issues enabled: %v", repo.name, hasIssues)
 
 		// Issues should be enabled for github/gh-aw
-		if repo == "github/gh-aw" && !hasIssues {
+		if repo.name == "github/gh-aw" && !hasIssues {
 			t.Error("Expected github/gh-aw to have issues enabled")
 		}
 	})
@@ -75,12 +75,12 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 		}
 
 		// Log the discussion status for debugging
-		hasDiscussions, checkErr := checkRepositoryHasDiscussions(repo, false)
+		hasDiscussions, checkErr := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, false)
 		if checkErr != nil {
 			t.Logf("Could not verify discussions status: %v", checkErr)
 			return
 		}
-		t.Logf("Repository %s has discussions enabled: %v", repo, hasDiscussions)
+		t.Logf("Repository %s has discussions enabled: %v", repo.name, hasDiscussions)
 	})
 
 	// Test full validation with issues
@@ -94,7 +94,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 		compiler := NewCompiler()
 		err := compiler.validateRepositoryFeatures(workflowData)
 
-		hasIssues, checkErr := checkRepositoryHasIssues(repo, false)
+		hasIssues, checkErr := checkRepositoryHasIssuesOnHost(repo.name, repo.host, false)
 		if checkErr != nil {
 			t.Logf("Could not verify issues status: %v", checkErr)
 			return
@@ -122,7 +122,7 @@ func TestCompileWorkflowWithRepositoryFeatureValidation(t *testing.T) {
 	}
 
 	// Get current repository
-	repo, err := getCurrentRepository()
+	repo, err := getCurrentRepositoryDetails()
 	if err != nil {
 		t.Skip("Could not determine current repository, skipping integration test")
 	}
@@ -165,10 +165,10 @@ Test workflow for discussions validation.
 	}
 
 	// Log the discussion status for debugging
-	hasDiscussions, checkErr := checkRepositoryHasDiscussions(repo, false)
+	hasDiscussions, checkErr := checkRepositoryHasDiscussionsOnHost(repo.name, repo.host, false)
 	if checkErr != nil {
 		t.Logf("Could not verify discussions status: %v", checkErr)
 		return
 	}
-	t.Logf("Repository %s has discussions enabled: %v", repo, hasDiscussions)
+	t.Logf("Repository %s has discussions enabled: %v", repo.name, hasDiscussions)
 }
