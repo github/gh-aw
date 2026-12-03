@@ -44,8 +44,10 @@ const pendingPullRequestRun = {
   conclusion: null,
   html_url: "https://github.com/test-owner/test-repo/actions/runs/123",
   workflow_id: 456,
+  head_sha: "run-head-sha",
   pull_requests: [{ number: 42 }],
 };
+const pullRequestData = (head = {}, extra = {}) => ({ data: { head: { sha: "run-head-sha", repo: { full_name: "test-owner/test-repo" }, ...head }, changed_files: 0, ...extra } });
 const externalTokenConfig = { "github-token": "external-token", allowed_workflows: ["test.yml"] };
 
 describe("approve_workflow_run", () => {
@@ -56,7 +58,7 @@ describe("approve_workflow_run", () => {
     mockGetWorkflowRun.mockResolvedValue({ data: pendingPullRequestRun });
     mockGetWorkflow.mockResolvedValue({ data: { path: ".github/workflows/test.yaml" } });
     mockApproveWorkflowRun.mockResolvedValue({ status: 201 });
-    mockGetPullRequest.mockResolvedValue({ data: { head: { repo: { full_name: "test-owner/test-repo" } } } });
+    mockGetPullRequest.mockResolvedValue(pullRequestData());
     mockListFiles.mockResolvedValue({ data: [] });
     mockCreateComment.mockResolvedValue({ data: { id: 999, html_url: "https://github.com/test-owner/test-repo/issues/42#issuecomment-999" } });
   });
@@ -276,7 +278,7 @@ describe("approve_workflow_run", () => {
   });
 
   it("approves pull requests opened from a branch in the current repository", async () => {
-    mockGetPullRequest.mockResolvedValue({ data: { head: { ref: "copilot/fix-bug", repo: { full_name: "test-owner/test-repo" } } } });
+    mockGetPullRequest.mockResolvedValue(pullRequestData({ ref: "copilot/fix-bug" }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main(externalTokenConfig);
 
@@ -287,7 +289,7 @@ describe("approve_workflow_run", () => {
   });
 
   it("rejects fork pull requests by default", async () => {
-    mockGetPullRequest.mockResolvedValue({ data: { head: { repo: { full_name: "contributor/test-repo" } } } });
+    mockGetPullRequest.mockResolvedValue(pullRequestData({ repo: { full_name: "contributor/test-repo" } }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main(externalTokenConfig);
 
@@ -301,7 +303,7 @@ describe("approve_workflow_run", () => {
   });
 
   it("allows fork pull requests listed in allowed-repos", async () => {
-    mockGetPullRequest.mockResolvedValue({ data: { head: { repo: { full_name: "contributor/test-repo" } } } });
+    mockGetPullRequest.mockResolvedValue(pullRequestData({ repo: { full_name: "contributor/test-repo" } }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_repos: ["contributor/test-repo"] });
 
@@ -312,7 +314,7 @@ describe("approve_workflow_run", () => {
   });
 
   it("allows fork pull requests matching an allowed-repos wildcard pattern", async () => {
-    mockGetPullRequest.mockResolvedValue({ data: { head: { repo: { full_name: "contributor/test-repo" } } } });
+    mockGetPullRequest.mockResolvedValue(pullRequestData({ repo: { full_name: "contributor/test-repo" } }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_repos: ["contributor/*"] });
 
@@ -327,7 +329,7 @@ describe("approve_workflow_run", () => {
       data: { ...pendingPullRequestRun, pull_requests: [{ number: 42 }, { number: 43 }] },
     });
     mockGetPullRequest.mockImplementation(async ({ pull_number: pullRequestNumber }) => ({
-      data: { head: { repo: { full_name: pullRequestNumber === 43 ? "contributor/test-repo" : "test-owner/test-repo" } } },
+      data: { head: { sha: "run-head-sha", repo: { full_name: pullRequestNumber === 43 ? "contributor/test-repo" : "test-owner/test-repo" } }, changed_files: 0 },
     }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, allowed_pull_requests: ["43"] });
@@ -392,6 +394,7 @@ describe("approve_workflow_run", () => {
   });
 
   it("rejects a run when its pull request modifies protected files", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
     mockListFiles.mockResolvedValue({ data: [{ filename: ".github/workflows/ci.yml" }] });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
@@ -417,7 +420,72 @@ describe("approve_workflow_run", () => {
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
+  it("rejects a run when a pull request renames a protected file to an unprotected path", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
+    mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: ".github/workflows/ci.yml", status: "renamed" }] });
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.reasonCode).toBe("POLICY_FILE_PROTECTION_DENIED");
+    expect(result.error).toContain(".github/workflows/ci.yml");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the file listing is truncated below the pull request's changed-file count", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 3001 }));
+    mockListFiles.mockResolvedValue({ data: [{ filename: "src/a.js" }] });
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("E007: Unable to verify all modified files");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it("rejects a run whose head commit differs from the pull request head", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({ sha: "newer-clean-sha" }));
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main(externalTokenConfig);
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("targets commit run-head-sha");
+    expect(mockListFiles).not.toHaveBeenCalled();
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it("rejects a run when the pull request head changes while files are verified", async () => {
+    mockGetPullRequest.mockResolvedValueOnce(pullRequestData()).mockResolvedValueOnce(pullRequestData({ sha: "newer-sha" }));
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main(externalTokenConfig);
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("changed while its files were being verified");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it("rejects a run without head commit data", async () => {
+    mockGetWorkflowRun.mockResolvedValue({ data: { ...pendingPullRequestRun, head_sha: undefined } });
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main(externalTokenConfig);
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("invalid head commit data");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
   it("allows files absent from the handler's protected-file configuration", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
     mockListFiles.mockResolvedValue({ data: [{ filename: "package.json" }] });
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main({ ...externalTokenConfig, protected_files: [] });

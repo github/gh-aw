@@ -131,35 +131,44 @@ function getCurrentPullRequestNumber() {
 }
 
 /**
+ * List every path touched by a pull request, including the source path of renamed files.
+ *
  * @param {any} githubClient
  * @param {number} pullRequestNumber
+ * @param {number} expectedFileCount - Total changed-file count reported by the pull request
  * @returns {Promise<string[]>}
  */
-async function getModifiedPullRequestFiles(githubClient, pullRequestNumber) {
+async function getModifiedPullRequestFiles(githubClient, pullRequestNumber, expectedFileCount) {
   const files = await githubClient.paginate(githubClient.rest.pulls.listFiles, {
     owner: context.repo.owner,
     repo: context.repo.repo,
     pull_number: pullRequestNumber,
     per_page: 100,
   });
-  if (!Array.isArray(files) || files.some(file => typeof file?.filename !== "string")) {
+  if (!Array.isArray(files) || files.some(file => typeof file?.filename !== "string" || (file.previous_filename != null && typeof file.previous_filename !== "string"))) {
     throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify modified files for pull request #${pullRequestNumber}`);
   }
-  return files.map(file => file.filename);
+  // The pull request files API returns at most 3,000 files; fail closed when the list is incomplete.
+  if (files.length !== expectedFileCount) {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify all modified files for pull request #${pullRequestNumber} (listed ${files.length} of ${expectedFileCount})`);
+  }
+  return files.flatMap(file => (typeof file.previous_filename === "string" && file.previous_filename !== "" ? [file.filename, file.previous_filename] : [file.filename]));
 }
 
 /**
- * Resolve the repository that owns the head branch of a pull request.
+ * Resolve the pull request details needed to authorize a workflow run approval.
  *
  * The head repository identifies where the pull request branch lives: the current
  * repository for agent-initiated pull requests (for example `copilot/*` branches),
- * or a fork for contributor pull requests.
+ * or a fork for contributor pull requests. The head SHA binds the file check to the
+ * revision the workflow run executes, and the changed-file count detects truncated
+ * file listings.
  *
  * @param {any} githubClient
  * @param {number} pullRequestNumber
- * @returns {Promise<string>} Head repository slug in "owner/repo" format
+ * @returns {Promise<{headRepo: string, headSha: string, changedFiles: number}>}
  */
-async function getPullRequestHeadRepo(githubClient, pullRequestNumber) {
+async function getPullRequestDetails(githubClient, pullRequestNumber) {
   const { data: pullRequest } = await githubClient.rest.pulls.get({
     owner: context.repo.owner,
     repo: context.repo.repo,
@@ -172,7 +181,15 @@ async function getPullRequestHeadRepo(githubClient, pullRequestNumber) {
   if (typeof fullName !== "string" || fullName === "") {
     throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify the head repository for pull request #${pullRequestNumber}`);
   }
-  return fullName;
+  const headSha = pullRequest.head.sha;
+  if (typeof headSha !== "string" || headSha === "") {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify the head commit for pull request #${pullRequestNumber}`);
+  }
+  const changedFiles = pullRequest.changed_files;
+  if (!Number.isSafeInteger(changedFiles) || changedFiles < 0) {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify the changed-file count for pull request #${pullRequestNumber}`);
+  }
+  return { headRepo: fullName, headSha, changedFiles };
 }
 
 /**
@@ -355,6 +372,13 @@ async function main(config = {}) {
         return { success: false, error };
       }
 
+      const runHeadSha = run.head_sha;
+      if (typeof runHeadSha !== "string" || runHeadSha === "") {
+        const error = `Workflow run ${runId} has invalid head commit data`;
+        core.warning(error);
+        return { success: false, error };
+      }
+
       for (const pullRequest of run.pull_requests) {
         const pullRequestNumber = parsePositiveInt(pullRequest.number);
         if (pullRequestNumber === undefined) {
@@ -362,14 +386,26 @@ async function main(config = {}) {
           core.warning(error);
           return { success: false, error };
         }
-        const headRepo = await getPullRequestHeadRepo(githubClient, pullRequestNumber);
+        const { headRepo, headSha, changedFiles } = await getPullRequestDetails(githubClient, pullRequestNumber);
         if (!isHeadRepoAllowed(headRepo, allowedRepos)) {
           const hint = allowedRepos.size === 0 ? "configure allowed-repos to approve pull requests from other repositories" : `allowed repositories: ${Array.from(allowedRepos).join(", ")}`;
           const error = `Workflow run ${runId} cannot be approved because pull request #${pullRequestNumber} comes from repository ${headRepo}, which is not in the allowed-repos list (${hint})`;
           core.warning(error);
           return { success: false, error };
         }
-        const files = await getModifiedPullRequestFiles(githubClient, pullRequestNumber);
+        if (headSha !== runHeadSha) {
+          const error = `Workflow run ${runId} cannot be approved because it targets commit ${runHeadSha} but pull request #${pullRequestNumber} is at ${headSha}`;
+          core.warning(error);
+          return { success: false, error };
+        }
+        const files = await getModifiedPullRequestFiles(githubClient, pullRequestNumber, changedFiles);
+        // Re-check the head after listing files so the verified file set belongs to the run's commit.
+        const { headSha: verifiedHeadSha } = await getPullRequestDetails(githubClient, pullRequestNumber);
+        if (verifiedHeadSha !== runHeadSha) {
+          const error = `Workflow run ${runId} cannot be approved because pull request #${pullRequestNumber} changed while its files were being verified`;
+          core.warning(error);
+          return { success: false, error };
+        }
         const protection = checkFileProtectionPostApply(files, {
           ...config,
           protected_files_policy: "blocked",
@@ -434,7 +470,7 @@ module.exports = {
   isAwaitingApproval,
   isPermissionDeniedError,
   getModifiedPullRequestFiles,
-  getPullRequestHeadRepo,
+  getPullRequestDetails,
   isHeadRepoAllowed,
   buildApprovalCommentBody,
   postApprovalComment,
