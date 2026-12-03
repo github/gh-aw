@@ -56,6 +56,9 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 	source, shellInput := ActionsAST, input
 	if input.Document != nil {
 		blocks, err = aw.ExecutionBlocks(ctx, input.Document)
+		if block, ok := activationStepsBlock(input.Document); ok {
+			blocks = append(blocks, block)
+		}
 		source, shellInput.Workflow = AWAST, nil
 	} else {
 		blocks, err = executionPolicyBlocks(ctx, input)
@@ -139,6 +142,27 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 		}
 	}
 	return diagnostics, errors.Join(failures...)
+}
+
+// activationStepsBlock returns authored on.steps, which compile into the
+// pre-activation job and are not visited by aw.ExecutionBlocks.
+func activationStepsBlock(document *aw.Document) (aw.ExecutionBlock, bool) {
+	on, _ := document.Frontmatter["on"].(map[string]any)
+	steps, _ := on["steps"].([]any)
+	if len(steps) == 0 {
+		return aw.ExecutionBlock{}, false
+	}
+	runner := document.Frontmatter["runs-on-slim"]
+	if runner == nil {
+		runner = "ubuntu-latest"
+	}
+	block := aw.ExecutionBlock{Path: "on", Fields: map[string]any{"runs-on": runner}}
+	for index, raw := range steps {
+		if fields, ok := raw.(map[string]any); ok {
+			block.Steps = append(block.Steps, aw.ExecutionStep{Path: fmt.Sprintf("on.steps[%d]", index), Section: "steps", Fields: fields})
+		}
+	}
+	return block, true
 }
 
 // mcpServerCommand returns the literal command line of a stdio MCP server.

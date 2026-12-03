@@ -101,6 +101,14 @@ func TestUnpinnedPackageExecMessage(t *testing.T) {
 
 func TestUnpinnedPackageExecAuthoredSources(t *testing.T) {
 	document, err := aw.Parse(`---
+on:
+  workflow_dispatch:
+  steps:
+    - uses: actions/setup-go@v5
+    - run: |
+        if ! command -v gopls >/dev/null; then
+          go install golang.org/x/tools/gopls@latest
+        fi
 steps:
   - run: pip install pandas
 mcp-servers:
@@ -141,7 +149,7 @@ Prompt.
 		assert.Equal(t, Warning, diagnostic.Severity)
 		paths = append(paths, diagnostic.Path)
 	}
-	assert.Equal(t, []string{"mcp-scripts.format.run", "mcp-servers.everything.args", "mcp-servers.fetch.args", "steps[0].run"}, paths)
+	assert.Equal(t, []string{"mcp-scripts.format.run", "mcp-servers.everything.args", "mcp-servers.fetch.args", "on.steps[1].run", "steps[0].run"}, paths)
 
 	diagnostics, err = runner.Run(context.Background(), Input{
 		Document: document, ResolvedMCPScripts: map[string]string{"imported": "uvx ruff"},
