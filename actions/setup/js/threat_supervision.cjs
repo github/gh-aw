@@ -2,6 +2,7 @@
 "use strict";
 
 const { spawn } = require("node:child_process");
+const { streamTranscript } = require("./detection_transcript.cjs");
 const { Duplex } = require("node:stream");
 const { CATEGORIES, readSink } = require("./threat_report_result.cjs");
 
@@ -76,27 +77,6 @@ function capture(stream) {
   };
 }
 
-// Both pipes feed the same console. Prefix each physical line so harness text
-// cannot become a detector status record, even when a write splits a line.
-function streamTranscript(streams, output) {
-  let lineStart = true;
-  for (const stream of streams) {
-    stream.on("data", chunk => {
-      // latin1 maps bytes one-to-one, preserving split UTF-8 sequences.
-      const bytes = chunk.toString("latin1");
-      const prefixed = (lineStart ? "[engine] " : "") + bytes.replace(/\n(?!$)/g, "\n[engine] ");
-      lineStart = bytes.endsWith("\n");
-      if (!output.write(Buffer.from(prefixed, "latin1"))) {
-        stream.pause();
-        output.once("drain", () => stream.resume());
-      }
-    });
-  }
-  return () => {
-    if (!lineStart) output.write("\n");
-  };
-}
-
 function maxTurns(lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].trimStart().startsWith("{")) continue;
@@ -128,8 +108,8 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
     const control = child.stdio[3];
     if (!(control instanceof Duplex)) throw new Error("Detector control pipe is unavailable");
     const stdout = capture(child.stdout);
-    const finishTranscript = launch.streamTranscript === true ? streamTranscript([child.stdout, child.stderr], process.stderr) : undefined;
-    if (!finishTranscript) child.stderr.resume();
+    const transcript = launch.streamTranscript === true ? streamTranscript([child.stdout, child.stderr], process.stderr).catch(err => err) : undefined;
+    if (!transcript) child.stderr.resume();
     let controlBuffer = "";
     let startedSeen = false;
     let spawnError = "";
@@ -163,11 +143,12 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
     child.stdin.on("error", pipeError);
     child.stdin.end(launch.mode === "direct" ? prompt : undefined);
     child.once("error", err => (error ??= err));
-    child.once("close", (exitCode, exitSignal) => {
+    child.once("close", async (exitCode, exitSignal) => {
       clearTimeout(timer);
       clearInterval(poll);
       signal?.removeEventListener("abort", abort);
-      finishTranscript?.();
+      const streamError = await transcript;
+      if (streamError) error ??= streamError;
       const lines = stdout();
       const cancelled = reason === "cancelled";
       const timedOut = reason === "timeout" || (!cancelled && launch.convention === "claude" && maxTurns(lines));
@@ -184,4 +165,4 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
   });
 }
 
-module.exports = { supervise, streamTranscript };
+module.exports = { supervise };

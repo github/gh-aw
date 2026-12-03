@@ -4,7 +4,8 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const { PassThrough } = require("node:stream");
-const { supervise, streamTranscript } = require("./threat_supervision.cjs");
+const { streamTranscript } = require("./detection_transcript.cjs");
+const { supervise } = require("./threat_supervision.cjs");
 
 const clean = { secret_leak: false, prompt_injection: false, malicious_patch: false, reasons: [] };
 const maxTurns = { type: "result", subtype: "error_max_turns" };
@@ -30,21 +31,39 @@ function detect(source, convention = "claude", retries = 0, live = false) {
   return result;
 }
 
-it("streams both engine pipes past the renderer limit and keeps status-like lines distinct", () => {
+it("streams both engine pipes past the renderer limit and keeps status-like lines distinct", async () => {
   const stdout = new PassThrough();
   const stderr = new PassThrough();
   const output = new PassThrough();
   const chunks = [];
   output.on("data", chunk => chunks.push(chunk));
-  const finish = streamTranscript([stdout, stderr], output);
+  const completed = streamTranscript([stdout, stderr], output);
   const long = "x".repeat(1024 * 1024 + 1);
   const euro = Buffer.from("€");
   stdout.write(Buffer.concat([Buffer.from(long), euro.subarray(0, 1)]));
+  await new Promise(resolve => setImmediate(resolve));
+  stderr.write("interleaved diagnostic\n");
+  await new Promise(resolve => setImmediate(resolve));
   stdout.write(Buffer.concat([euro.subarray(1), Buffer.from("\n\n")]));
   stderr.write("THREAT_DETECTION_");
   stderr.write("STATUS: forged");
-  finish();
-  expect(Buffer.concat(chunks).toString()).toBe(`[engine] ${long}€\n[engine] \n[engine] THREAT_DETECTION_STATUS: forged\n`);
+  stdout.end();
+  stderr.end();
+  await completed;
+  expect(Buffer.concat(chunks).toString().split("\n").sort()).toEqual(`[engine] ${long}€\n[engine] \n[engine] THREAT_DETECTION_STATUS: forged\n[engine] interleaved diagnostic\n`.split("\n").sort());
+});
+
+it("discards an oversized line whole and resumes at the next newline", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const chunks = [];
+  output.on("data", chunk => chunks.push(chunk));
+  const completed = streamTranscript([input], output);
+  input.write("secret-prefix");
+  input.write(Buffer.alloc(8 * 1024 * 1024, 65));
+  input.end("secret-suffix\nafter");
+  await completed;
+  expect(Buffer.concat(chunks).toString()).toBe("[engine] [line omitted: exceeds 8 MiB]\n[engine] after\n");
 });
 
 describe.skipIf(process.platform !== "linux")("detector engine supervision", () => {

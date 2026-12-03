@@ -63,10 +63,28 @@ stream_live_log() {
 # Bundled detection owns its own attempt lifecycle and startup evidence.
 if [[ "${1:-}" == "--stream-only" ]]; then
   GH_AW_AWF_ENGINE_NAME="${2:?expected engine name}"
-  gh_aw_log_files=("${3:?expected detection log file}")
+  gh_aw_detection_log="${3:?expected detection log file}"
   shift 3
   prepare_live_log || exit 1
+  if [[ "$GH_AW_AWF_ENGINE_NAME" == "copilot" && -n "${GITHUB_ENV:-}" ]]; then
+    # This token is generated and masked by the host. Later file redaction
+    # consumes dynamic secrets from GITHUB_ENV, outside the transcript.
+    printf 'GH_AW_DYNAMIC_SECRET_VALUE_DETECTION_SDK=%s\n' "$COPILOT_CONNECTION_TOKEN" >> "$GITHUB_ENV" || exit 1
+  fi
+  collector="$SCRIPT_DIR/detection_transcript.cjs"
+  [[ -f "$collector" ]] || collector="$SCRIPT_DIR/../js/detection_transcript.cjs"
+  # Keep the tee consumer and its output outside the sandbox mounts. Wait for
+  # EOF before publishing any annotations with workflow commands enabled.
+  capture_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/gh-aw-detection.XXXXXX")" || exit 1
+  trap 'rm -rf -- "$capture_dir"' EXIT
+  mkfifo "$capture_dir/stream" || exit 1
+  "${GH_AW_NODE:-node}" "$collector" "$capture_dir/status" < "$capture_dir/stream" > "$capture_dir/annotations" &
+  collector_pid=$!
+  gh_aw_log_files=("$capture_dir/stream")
   stream_live_log "$@"
+  wait "$collector_pid" || exit 1
+  mv -f -- "$capture_dir/status" "$gh_aw_detection_log" || exit 1
+  cat "$capture_dir/annotations" || exit 1
   if (( gh_aw_stream_status[0] != 0 )); then exit "${gh_aw_stream_status[0]}"; fi
   exit "${gh_aw_stream_status[1]}"
 fi

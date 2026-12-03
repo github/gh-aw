@@ -31,7 +31,12 @@ treating them as workflow intent.
 With bundled detection (`features.gh-aw-detection: true`), the execution step streams
 the harness’s stdout and stderr to the live Actions log. GitHub Actions applies its
 registered masks. The gh-aw credential-pattern redactor applies to saved files only.
-The detection artifact excludes the harness transcript.
+The supervisor emits each stdout or stderr line together so interleaved writes
+preserve registered mask values. It omits individual lines over 8 MiB with a
+notice and continues streaming the session. Unregistered values can appear in
+the live log, including values the detector reads from a patch or bundle.
+The saved `detection.log` holds the terminal status. The detection artifact
+excludes the harness transcript.
 
 Detection sanitizes its files after firewall-log collection and custom post-steps,
 before accounting reads or renders them. A second redaction pass covers newly
