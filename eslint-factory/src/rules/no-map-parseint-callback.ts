@@ -12,7 +12,7 @@ export const noMapParseIntCallbackRule = createRule({
     },
     schema: [],
     messages: {
-      noMapParseInt: "Do not pass parseInt directly to .map() because the index becomes the radix; use a callback with radix 10.",
+      noMapParseInt: "Do not pass parseInt directly to .map() because the index becomes the radix; use a callback with radix 10 (.map(Number) is not equivalent).",
       wrapWithExplicitRadix: "Wrap parseInt in a callback that supplies radix 10.",
     },
   },
