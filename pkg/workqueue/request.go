@@ -38,7 +38,7 @@ var requestKinds = map[string]requestKind{
 	"release":     {[]string{"Release", "WorkCancellation"}, []string{"dispatch_id", "reason"}},
 	"cancel_work": {[]string{"WorkCancellation"}, []string{"work_ids", "reason"}},
 	"checkpoint":  {[]string{"Checkpoint"}, []string{"prior_tip"}},
-	"issue_link":  {[]string{"IssueLink", "IssueComment"}, []string{"operations"}},
+	"issue_link":  {[]string{"IssueLink", "IssueComment", "WorkSteer"}, []string{"operations"}},
 	"migrate":     {[]string{"Work"}, []string{"work_ids"}},
 }
 
@@ -55,6 +55,7 @@ var operationRoles = map[string][]string{
 	"Checkpoint":        {"administrator", "reconciler"},
 	"IssueLink":         {"projector"},
 	"IssueComment":      {"projector"},
+	"WorkSteer":         {"projector"},
 }
 
 // validateActorValue validates a generic actor and returns it with its role.

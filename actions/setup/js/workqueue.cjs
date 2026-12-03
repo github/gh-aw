@@ -196,6 +196,9 @@ async function main(options = {}) {
   };
   const dispatcher = options.dispatcher ?? parseDispatcherConfig(process.env.GH_AW_WORK_QUEUE_DISPATCHER);
   const receipt = await dispatchTasks(target, dispatcher);
+  // Cards and boards follow the claims this tick made; the projection never fails the job.
+  const policy = requirePolicy(target);
+  if (policy.issues) await require("./work_queue_issues.cjs").projectIssues({ githubClient: target.githubClient, context: target.context, core: coreApi, policy, ...branchOption(target) });
   const dispatches = receipt.dispatches ?? 0;
   const result = controlResult([receipt], Math.min(dispatcher.parallel, MAX_TICK_CLAIMS) - dispatches);
   coreApi.setOutput("work_queue_requests", JSON.stringify(result));

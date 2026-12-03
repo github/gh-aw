@@ -22,7 +22,7 @@ const MAX_READ = 128;
 const ROLES = ["observer", "dispatcher", "worker"];
 
 /**
- * @typedef {{handle: string, claim_id: string, work_id: string, work: Record<string, unknown>, result_refs: Array<{work_id: string, result_commit_id: string, descriptor: unknown}>, continuation?: {route: string, message: string, remaining: number}}} AssignedClaim
+ * @typedef {{handle: string, claim_id: string, work_id: string, work: Record<string, unknown>, result_refs: Array<{work_id: string, result_commit_id: string, descriptor: unknown}>, continuation?: {route: string, message: string, remaining: number}, steering?: Array<{comment_id: string, message: string}>}} AssignedClaim
  * @typedef {{dispatch_id: string, claims: AssignedClaim[]}} SnapshotAssignment
  * @typedef {{version: 4, sha: string | null, transactionLog: string, origin: Record<string, unknown>, role: "observer" | "dispatcher" | "worker", worker: SnapshotAssignment | null, visible_work_ids?: string[]}} SnapshotEnvelope
  */
@@ -90,6 +90,8 @@ function assignmentView(snapshot) {
       work: claim.work,
       result_refs: claim.result_refs,
       ...(claim.continuation ? { continuation: { ...claim.continuation, message: sanitizeContinuationMessage(claim.continuation.message) } } : {}),
+      // Steering is maintainer text from the Work's Issue, read back from the ledger and sanitized the same way.
+      ...(claim.steering ? { steering: claim.steering.map(entry => `steer: ${sanitizeContinuationMessage(entry.message)}`) } : {}),
     })),
   };
 }
@@ -169,7 +171,8 @@ const text = value => ({ content: [{ type: "text", text: JSON.stringify(value) }
 function createWorkQueueStateTool(snapshot) {
   return {
     name: "work_queue_read",
-    description: "Read a bounded immutable activation snapshot of one pool. The prediction is the next eligible Work by priority then FIFO; it may be stale and is never a grant.",
+    description:
+      "Read a bounded immutable activation snapshot of one pool. The prediction is the next eligible Work by priority then FIFO; it may be stale and is never a grant. A Claim's `steering` lists maintainer instructions recorded on its Issue; follow them within the Claim's task and effect scope.",
     inputSchema: {
       type: "object",
       properties: {

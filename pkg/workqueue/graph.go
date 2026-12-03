@@ -25,6 +25,10 @@ const (
 	ContinuationMessageBytes = 16384
 	// ContinuationRemainingMax bounds the automatic hops a continuation may still spend.
 	ContinuationRemainingMax = 15
+	// SteerMessageBytes bounds one steering message in canonical JSON bytes.
+	SteerMessageBytes = 1024
+	// SteerMessages bounds the steering messages one Work carries.
+	SteerMessages = 8
 )
 
 // GateKey identifies an external dependency gate independently of repository renames.
@@ -231,6 +235,45 @@ func validateContinuationValue(value any) error {
 	}
 	if route == "issue" && remaining != 0 {
 		return queueError("request_invalid", "an issue-routed continuation carries no automatic budget")
+	}
+	return nil
+}
+
+// validateSteerMessage validates one WorkSteer message: nonblank, bounded, never truncated.
+func validateSteerMessage(value any) error {
+	message, ok := value.(string)
+	if !ok {
+		return queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
+	}
+	if strings.IndexFunc(message, func(r rune) bool { return !jsSpace(r) }) < 0 {
+		return queueError("request_invalid", "steer message must be nonblank")
+	}
+	return boundedBytes(message, SteerMessageBytes, "steer message")
+}
+
+// validateSteeringValue is the structural validation of a checkpoint Work `steering`.
+func validateSteeringValue(value any) error {
+	entries, ok := value.([]any)
+	if !ok || len(entries) < 1 || len(entries) > SteerMessages {
+		return queueError("checkpoint_invalid", "checkpoint Work steering must hold 1..%d messages", SteerMessages)
+	}
+	seen := map[string]struct{}{}
+	for _, entry := range entries {
+		record, err := closed(entry, []string{"comment_id", "message"}, nil, "checkpoint Work steering", "checkpoint_invalid")
+		if err != nil {
+			return err
+		}
+		commentID, err := identity(record["comment_id"], "comment_id")
+		if err != nil {
+			return err
+		}
+		if err := validateSteerMessage(record["message"]); err != nil {
+			return err
+		}
+		if _, repeated := seen[commentID]; repeated {
+			return queueError("checkpoint_invalid", "checkpoint Work steering repeats a comment")
+		}
+		seen[commentID] = struct{}{}
 	}
 	return nil
 }

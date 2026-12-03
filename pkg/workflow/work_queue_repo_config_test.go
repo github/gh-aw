@@ -92,7 +92,7 @@ func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
 	c, path := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":3,"pending_limit":30,"retry":{"max_attempts":2},"pools":{"default":{},"reports":{"concurrency":2,"per_account_limit":1}},"issues":{"label":"cookie","orphaned_after_days":7}}}`)
 	data := awQueueDispatcherFixture()
 	policy := compileAWQueuePolicy(t, c, data, path)
-	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[work queue]", OrphanedAfterDays: 7}, policy.Issues)
+	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 7}, policy.Issues)
 	require.Equal(t, 30, policy.PendingLimit)
 	require.Equal(t, 3, policy.Pools["default"].Concurrency)
 	require.Equal(t, 2, policy.Pools["default"].MaxAttempts)

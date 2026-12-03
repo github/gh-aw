@@ -9,6 +9,7 @@ const { EFFECTS_BYTES, LEDGER_BYTES, OPERATIONS_PER_COMMIT, RETAINED_REQUESTS, b
 const { PROFILE_WORKFLOW, decimal, validateActor } = require("./work_queue_policy.cjs");
 const {
   ISSUE_CONDITIONS,
+  STEER_MESSAGES,
   WORK_OPTIONAL,
   WORK_REQUIRED,
   approvalGate,
@@ -21,6 +22,8 @@ const {
   trackWorkState,
   validateGraphAdmission,
   validateResource,
+  validateSteerMessage,
+  validateSteering,
   validateWork,
   workDefinition,
 } = require("./work_queue_graph.cjs");
@@ -50,6 +53,7 @@ const OP_FIELDS = {
   Checkpoint: [["kind", "prior_tip", "state"], []],
   IssueLink: [["kind", "work_id", "resource"], ["claim_id"]],
   IssueComment: [["kind", "work_id", "comment_id"], ["claim_id"]],
+  WorkSteer: [["kind", "work_id", "comment_id", "message"], []],
 };
 
 // Request kind -> permitted operation kinds and closed parameter fields.
@@ -63,7 +67,7 @@ const REQUEST_KINDS = {
   release: { operations: ["Release", "WorkCancellation"], parameters: ["dispatch_id", "reason"] },
   cancel_work: { operations: ["WorkCancellation"], parameters: ["work_ids", "reason"] },
   checkpoint: { operations: ["Checkpoint"], parameters: ["prior_tip"] },
-  issue_link: { operations: ["IssueLink", "IssueComment"], parameters: ["operations"] },
+  issue_link: { operations: ["IssueLink", "IssueComment", "WorkSteer"], parameters: ["operations"] },
   migrate: { operations: ["Work"], parameters: ["work_ids"] },
 };
 
@@ -80,13 +84,14 @@ const OP_ROLES = {
   Checkpoint: ["administrator", "reconciler"],
   IssueLink: ["projector"],
   IssueComment: ["projector"],
+  WorkSteer: ["projector"],
 };
 
 const WORK_STATES = ["available", "claimed", "completed", "cancelled"];
 const CLAIM_STATES = ["open", "completed", "cancelled"];
 const DISPATCH_STATES = ["reserved", "started", "bound", "closed"];
 const CHECKPOINT_FIELDS = ["repository", "tip", "commits", "works", "claims", "dispatches", "observations", "requests", "work_creators"];
-const WORK_RECORD_OPTIONAL = [...WORK_OPTIONAL, "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "issue_comment"];
+const WORK_RECORD_OPTIONAL = [...WORK_OPTIONAL, "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "issue_comment", "steering"];
 const CLAIM_RECORD_REQUIRED = ["claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"];
 const CLAIM_RECORD_OPTIONAL = ["terminal_commit_id", "cancellation_reason", "effects", "issue_comment"];
 const DISPATCH_RECORD_FIELDS = ["dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"];
@@ -183,6 +188,9 @@ function validateOperation(operation) {
       break;
     case "IssueLink":
       if (validateResource(operation.resource).kind !== "issue") throw queueError("resource_invalid", "IssueLink requires an Issue");
+      break;
+    case "WorkSteer":
+      validateSteerMessage(operation.message);
       break;
   }
   return operation;
@@ -494,6 +502,15 @@ function applyIssueComment(state, operation) {
   target.issue_comment = operation.comment_id;
 }
 
+function applyWorkSteer(state, operation) {
+  const work = requireWork(state, operation.work_id);
+  if (terminalWork(work)) throw queueError("work_terminal", "terminal Work cannot be steered");
+  if (work.steering?.some(entry => entry.comment_id === operation.comment_id)) return;
+  if ((work.steering?.length ?? 0) >= STEER_MESSAGES) throw queueError("resource_limit", `Work carries at most ${STEER_MESSAGES} steering messages`);
+  // Never push: cloneState shallow-copies Work, so the list is shared with the source projection.
+  work.steering = [...(work.steering ?? []), { comment_id: operation.comment_id, message: operation.message }];
+}
+
 /**
  * A finish-carried Work is the continuation of the Completion immediately before
  * it: fresh, exactly `continuationChild` of that parent, and admitted against the
@@ -554,6 +571,8 @@ function applyOperation(state, operation, commit, ordinal, index) {
       return applyIssueLink(state, operation);
     case "IssueComment":
       return applyIssueComment(state, operation);
+    case "WorkSteer":
+      return applyWorkSteer(state, operation);
     case "Checkpoint":
       throw queueError("checkpoint_invalid", "a Checkpoint must be the sole first line of the log");
   }
@@ -698,6 +717,7 @@ function restoreCheckpointState(commit) {
     for (const field of ["claim_id", "completion_id", "cancellation_commit_id", "issue_comment"]) if (Object.hasOwn(record, field)) identity(record[field], field);
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, WORK_CANCELLATION_REASONS, "Work");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
+    if (Object.hasOwn(record, "steering")) validateSteering(record.steering);
     validateWork(workDefinition(record));
     closed(record.position, ["commit", "operation"], [], "checkpoint Work position", "checkpoint_invalid");
     if (record.work_id !== id || !WORK_STATES.includes(record.state) || !Number.isSafeInteger(record.attempts) || record.attempts < 0) throw invalid("checkpoint Work record is inconsistent");

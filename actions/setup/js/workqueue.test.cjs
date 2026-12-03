@@ -67,6 +67,23 @@ describe("workqueue dispatcher", () => {
     expect(accessed.has("issues")).toBe(false);
   });
 
+  it("refreshes Issue projections after the tick when mirroring is enabled", async () => {
+    const fake = h.fakeQueueGitHub(h.ledgerText(h.submit([], [h.work("a")])));
+    const listed = vi.fn(async () => {
+      throw new Error("issues unavailable");
+    });
+    fake.githubClient.rest.issues = { listForRepo: listed };
+    const core = fakeCore();
+    process.env.GH_AW_WORK_QUEUE_DISPATCHER = JSON.stringify({ pool: "default", parallel: 1, retry: 3, frequency: "every 10m" });
+
+    const result = await main({ githubClient: fake.githubClient, context, core, policy: { ...policy(), issues: { label: "work", title_prefix: "[WQ]", orphaned_after_days: 30 } } });
+
+    expect(result.success).toBe(true);
+    expect(stateOf(fake).works.get(h.work("a").work_id).state).toBe("claimed");
+    expect(listed).toHaveBeenCalled();
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("issues unavailable"));
+  });
+
   it("uses parallel as the tick budget without replacing pool concurrency", async () => {
     const works = ["existing", "next", "later"].map(key => h.work(key));
     let log = h.submit([], works);
