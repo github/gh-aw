@@ -5,7 +5,7 @@ sidebar:
   order: 820
 ---
 
-Custom steps and jobs let you mix deterministic computation with agentic execution. All custom steps and jobs run **outside the firewall sandbox** with standard GitHub Actions security.
+Custom steps and jobs let you mix deterministic computation with agentic execution. Custom steps and jobs run **outside the firewall sandbox** with standard GitHub Actions security, unless a `run:` step opts in with [step-level `network:` or `sandbox:`](#sandboxed-run-steps-experimental).
 
 See [DeterministicOps](/gh-aw/patterns/deterministic-ops/) for patterns combining computation with AI reasoning.
 
@@ -96,6 +96,57 @@ post-steps:
 
 Post-steps must not create issues directly, read safe-output files, or expose secrets through a step-level `env` section. Avoid uploading the entire `/tmp/gh-aw/` directory, which can contain protected safe-output files.
 Use [`safe-outputs.create-issue`](/gh-aw/reference/safe-outputs/) to publish agent-generated issues instead.
+
+## Sandboxed Run Steps (Experimental)
+
+Add `network:` or `sandbox:` to a `run:` step in `pre-steps:`, `steps:`, `pre-agent-steps:`, or `post-steps:` to run its script inside AWF (the Agent Workflow Firewall). The compiler removes these keys, compiles them into an AWF config passed in the step's `env:`, and sets a [custom shell](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#custom-shell) that runs the script with `awf --config`.
+
+```yaml wrap
+steps:
+  - name: Install dependencies
+    run: npm ci
+    network:
+      allowed: [node, "*.example.org"]
+      blocked: [tracker.example.org]
+      firewall:
+        log-level: debug
+    sandbox:
+      mounts: ["/opt/cache:/opt/cache:ro"]
+      memory: 4g
+  - name: Offline test
+    run: npm test
+    network:
+      allowed: []        # deny all egress
+```
+
+Compiles to (abbreviated):
+
+```yaml wrap
+- name: Install dependencies
+  run: npm ci
+  shell: "bash -c \"mkdir -p /tmp/gh-aw/sandboxed-run && cp -f \\\"$1\\\" /tmp/gh-aw/sandboxed-run/step && printf '%s' \\\"$GH_AW_AWF_CONFIG\\\" > /tmp/gh-aw/sandboxed-run/config.json && exec awf --config /tmp/gh-aw/sandboxed-run/config.json -- \\\"$GH_AW_AWF_RUN\\\"\" awf {0}"
+  env:
+    GH_AW_AWF_CONFIG: '{"$schema":"...","network":{"allowDomains":["*.example.org","registry.npmjs.org",...],"blockDomains":["tracker.example.org"]},"container":{"imageTag":"...","mounts":["/tmp/gh-aw/sandboxed-run:/tmp/gh-aw/sandboxed-run:ro","/opt/cache:/opt/cache:ro"],"memoryLimit":"4g"},"environment":{"envAll":true,"excludeEnv":[...]},"logging":{"logLevel":"debug"}}'
+    GH_AW_AWF_RUN: cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw/sandboxed-run/step
+```
+
+The shell is the same for every sandboxed step. It copies the runner's script into `/tmp/gh-aw/sandboxed-run`, which the config mounts read-only, and writes `GH_AW_AWF_CONFIG` to the config file AWF reads. The config uses the same schema as the agent step's AWF config.
+
+| Field | Description |
+|---|---|
+| `network.allowed` | Domains, wildcard domains, and [ecosystem identifiers](/gh-aw/reference/network/#ecosystem-identifiers). `[]` blocks all egress. Defaults to `[defaults]` when only `sandbox:` is set. `*` is rejected. |
+| `network.blocked` | Domains or ecosystems to block. |
+| `network.firewall.log-level` | `debug`, `info` (default), `warn`, or `error`. |
+| `sandbox.mounts` | Extra `/host:/container[:ro\|rw]` mounts with absolute literal paths. |
+| `sandbox.memory` | Container memory limit, for example `4g` or `512m`. |
+
+Behavior and limitations:
+
+- The top-level `network:` setting is not inherited; each step declares its own policy.
+- Only `run:` steps are supported, on Linux runners. Supported shells are the default (`bash -e`), `bash`, `sh`, `python`, and single-line custom templates containing `{0}`. `pwsh`, `powershell`, and `cmd` are rejected.
+- The step's environment is forwarded into the sandbox. `GH_AW_AWF_CONFIG` and `GH_AW_AWF_RUN` are reserved and are not forwarded. The script runs in `$GITHUB_WORKSPACE`, or in a literal `working-directory:` relative to it. Expressions in `working-directory:` are rejected.
+- The compiler installs AWF before the first sandboxed step. When that step is in `pre-steps:` or `steps:`, the agent reuses the same install.
+- Sandboxed steps are not supported in `jobs.<name>.steps`.
 
 ## Custom Jobs (`jobs:`)
 

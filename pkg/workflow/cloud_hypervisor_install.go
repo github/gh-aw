@@ -74,6 +74,10 @@ func generateAWFInstallationStepForWorkflow(version string, workflowData *Workfl
 		return generateAWFInstallationStep(version, nil)
 	}
 	steps := generateAWFInstallationStep(version, agentConfig)
+	if isSandboxedRunAWFInstallStep(workflowData, steps) {
+		// Sandboxed run steps already installed this AWF before the engine installation.
+		steps = nil
+	}
 	if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(workflowData) &&
 		awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFDockerEnclaveSetupMinVersion) {
 		steps = append(generateDockerEnclaveStorageHelperInstallStep(version, agentConfig), steps...)

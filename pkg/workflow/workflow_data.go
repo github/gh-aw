@@ -125,6 +125,8 @@ type WorkflowData struct {
 	Model                          string        // Top-level LLM model override (from frontmatter model: field or imports)
 	EngineConfig                   *EngineConfig // Extended engine configuration
 	durableExecutionPlan           *DurableExecutionPlan
+	sandboxedRunStepSections       map[string]bool   // Step sections containing run steps sandboxed by step-level network/sandbox
+	sandboxedRunAWFInstallStep     GitHubActionStep  // AWF install injected for sandboxed run steps, deduplicated against the engine install
 	engineDefinition               *EngineDefinition // Per-workflow metadata, retained across batch compiler registry resets
 	webFetchFallback               bool              // Resolved engine preference for MCP detection and manifest generation
 	AgentFile                      string            // Path to custom agent file (from imports)

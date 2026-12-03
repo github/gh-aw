@@ -11,6 +11,8 @@ If no `network:` permission is specified, it defaults to `network: defaults`, wh
 
 For custom CA trust when AWF's API proxy verifies upstream TLS, see [Custom CA certificate for the API proxy](/gh-aw/reference/sandbox/#custom-ca-certificate-for-the-api-proxy).
 
+To restrict network access for an individual custom `run:` step, see [Sandboxed Run Steps](/gh-aw/reference/steps-jobs/#sandboxed-run-steps-experimental). Step-level policies do not inherit the top-level `network:` field.
+
 For self-hosted runners that require a proxy for outbound access, configure the [runner HTTP proxy settings](/gh-aw/reference/self-hosted-runners/#runner-http-proxy-settings) before the CLI proxy and MCP gateway start.
 
 > [!TIP]

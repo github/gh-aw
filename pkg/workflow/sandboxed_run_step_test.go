@@ -1,0 +1,290 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func expandSingleSandboxedRunStep(t *testing.T, stepYAML string) (map[string]any, *WorkflowData, error) {
+	t.Helper()
+	var steps []any
+	require.NoError(t, yaml.Unmarshal([]byte(stepYAML), &steps))
+	data := &WorkflowData{}
+	expanded, err := expandSandboxedRunSteps(steps, "steps", data)
+	if err != nil {
+		return nil, data, err
+	}
+	require.Len(t, expanded, 1)
+	step, ok := expanded[0].(map[string]any)
+	require.True(t, ok)
+	return step, data, nil
+}
+
+// decodeSandboxedRunStep returns the compiled AWF config and sandbox command of
+// a sandboxed run step, checking the parts every step shares.
+func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, string) {
+	t.Helper()
+	assert.Equal(t, sandboxedRunStepShell(), step["shell"])
+	env, ok := step["env"].(map[string]any)
+	require.True(t, ok, "sandboxed run step must set env: %v", step)
+	configJSON, ok := env[sandboxedRunStepConfigEnv].(string)
+	require.True(t, ok)
+	require.NoError(t, validateAWFConfigJSON(configJSON))
+	var config AWFConfigFile
+	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
+	command, ok := env[sandboxedRunStepCommandEnv].(string)
+	require.True(t, ok)
+	return config, command
+}
+
+func TestSandboxedRunStepShell(t *testing.T) {
+	shell := sandboxedRunStepShell()
+	withoutPlaceholder := strings.ReplaceAll(shell, "{0}", "")
+	assert.NotContains(t, withoutPlaceholder, "{", "custom shell must not contain format braces besides {0}")
+	assert.NotContains(t, withoutPlaceholder, "}", "custom shell must not contain format braces besides {0}")
+	command, args, found := strings.Cut(shell, " ")
+	require.True(t, found)
+	assert.Equal(t, "bash", command)
+	assert.Equal(t, []string{
+		"-c",
+		`mkdir -p /tmp/gh-aw/sandboxed-run && cp -f "$1" /tmp/gh-aw/sandboxed-run/step && printf '%s' "$GH_AW_AWF_CONFIG" > /tmp/gh-aw/sandboxed-run/config.json && exec awf --config /tmp/gh-aw/sandboxed-run/config.json -- "$GH_AW_AWF_RUN"`,
+		"awf",
+		"/runner/temp/script",
+	}, parseDotNetUnixArguments(strings.ReplaceAll(args, "{0}", "/runner/temp/script")))
+}
+
+func TestExpandSandboxedRunSteps(t *testing.T) {
+	const defaultCommand = `cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw/sandboxed-run/step`
+	tests := []struct {
+		name     string
+		stepYAML string
+		command  string
+		check    func(t *testing.T, config AWFConfigFile)
+	}{
+		{
+			name:     "empty allowed list blocks all network access",
+			stepYAML: "- run: echo hi\n  network:\n    allowed: []\n",
+			command:  defaultCommand,
+			check: func(t *testing.T, config AWFConfigFile) {
+				assert.Equal(t, []string{}, config.Network.AllowDomains)
+				assert.Empty(t, config.Network.BlockDomains)
+				assert.Equal(t, []string{"/tmp/gh-aw/sandboxed-run:/tmp/gh-aw/sandboxed-run:ro"}, config.Container.Mounts)
+				assert.True(t, config.Environment.EnvAll)
+				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_CONFIG")
+				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_RUN")
+				assert.Contains(t, config.Environment.ExcludeEnv, "TMPDIR")
+				assert.NotEmpty(t, config.Schema)
+				assert.NotEmpty(t, config.Container.ImageTag)
+				assert.Nil(t, config.Logging)
+			},
+		},
+		{
+			name:     "sandbox only uses the defaults ecosystem",
+			stepYAML: "- run: echo hi\n  sandbox:\n    memory: 4g\n",
+			command:  defaultCommand,
+			check: func(t *testing.T, config AWFConfigFile) {
+				assert.Contains(t, config.Network.AllowDomains, "json.schemastore.org")
+				assert.Equal(t, "4g", config.Container.MemoryLimit)
+			},
+		},
+		{
+			name:     "ecosystems, blocked domains and log level",
+			stepYAML: "- run: npm ci\n  network:\n    allowed: [node, \"*.example.org\"]\n    blocked: [bad.example.org]\n    firewall:\n      log-level: debug\n",
+			command:  defaultCommand,
+			check: func(t *testing.T, config AWFConfigFile) {
+				assert.Contains(t, config.Network.AllowDomains, "registry.npmjs.org")
+				assert.Contains(t, config.Network.AllowDomains, "*.example.org")
+				assert.Equal(t, []string{"bad.example.org"}, config.Network.BlockDomains)
+				require.NotNil(t, config.Logging)
+				assert.Equal(t, "debug", config.Logging.LogLevel)
+			},
+		},
+		{
+			name:     "mounts are sorted after the script mount",
+			stepYAML: "- run: ls\n  sandbox:\n    mounts: [/z:/z:ro, /a:/a]\n",
+			command:  defaultCommand,
+			check: func(t *testing.T, config AWFConfigFile) {
+				assert.Equal(t, []string{"/tmp/gh-aw/sandboxed-run:/tmp/gh-aw/sandboxed-run:ro", "/a:/a", "/z:/z:ro"}, config.Container.Mounts)
+			},
+		},
+		{
+			name:     "explicit bash keeps the runner bash flags",
+			stepYAML: "- run: echo hi\n  shell: bash\n  network: {}\n",
+			command:  `cd "$GITHUB_WORKSPACE" && exec bash --noprofile --norc -eo pipefail /tmp/gh-aw/sandboxed-run/step`,
+		},
+		{
+			name:     "python shell",
+			stepYAML: "- run: print(1)\n  shell: python\n  network: {}\n",
+			command:  `cd "$GITHUB_WORKSPACE" && exec python /tmp/gh-aw/sandboxed-run/step`,
+		},
+		{
+			name:     "custom shell template",
+			stepYAML: "- run: print 1\n  shell: perl -w {0}\n  network: {}\n",
+			command:  `cd "$GITHUB_WORKSPACE" && exec perl -w /tmp/gh-aw/sandboxed-run/step`,
+		},
+		{
+			name:     "relative working directory",
+			stepYAML: "- run: ls\n  working-directory: ./web\n  network: {}\n",
+			command:  `cd "$GITHUB_WORKSPACE/web" && exec bash -e /tmp/gh-aw/sandboxed-run/step`,
+		},
+		{
+			name:     "absolute working directory",
+			stepYAML: "- run: ls\n  working-directory: /opt/app\n  network: {}\n",
+			command:  `cd "/opt/app" && exec bash -e /tmp/gh-aw/sandboxed-run/step`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			step, data, err := expandSingleSandboxedRunStep(t, tt.stepYAML)
+			require.NoError(t, err)
+			assert.NotContains(t, step, "network")
+			assert.NotContains(t, step, "sandbox")
+			assert.True(t, data.sandboxedRunStepSections["steps"])
+			config, command := decodeSandboxedRunStep(t, step)
+			assert.Equal(t, tt.command, command)
+			if tt.check != nil {
+				tt.check(t, config)
+			}
+		})
+	}
+}
+
+func TestExpandSandboxedRunStepsMergesUserEnv(t *testing.T) {
+	step, _, err := expandSingleSandboxedRunStep(t, "- run: echo $NAME\n  env:\n    NAME: world\n  network: {}\n")
+	require.NoError(t, err)
+	env, ok := step["env"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "world", env["NAME"])
+	assert.Contains(t, env, sandboxedRunStepConfigEnv)
+	assert.Contains(t, env, sandboxedRunStepCommandEnv)
+}
+
+func TestExpandSandboxedRunStepsKeepsWorkingDirectoryAndOtherSteps(t *testing.T) {
+	var steps []any
+	require.NoError(t, yaml.Unmarshal([]byte("- run: echo plain\n- run: ls\n  working-directory: web\n  network: {}\n"), &steps))
+	data := &WorkflowData{}
+	expanded, err := expandSandboxedRunSteps(steps, "post-steps", data)
+	require.NoError(t, err)
+	require.Len(t, expanded, 2)
+	assert.Equal(t, steps[0], expanded[0])
+	assert.Equal(t, "web", expanded[1].(map[string]any)["working-directory"])
+	assert.Equal(t, map[string]bool{"post-steps": true}, data.sandboxedRunStepSections)
+}
+
+func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
+	tests := []struct {
+		name     string
+		stepYAML string
+		errText  string
+	}{
+		{"uses step", "- uses: actions/checkout@v4\n  network: {}\n", "only supported on 'run' steps"},
+		{"missing run", "- name: x\n  sandbox: {}\n", "must define a 'run' script"},
+		{"powershell", "- run: dir\n  shell: pwsh\n  network: {}\n", "only support Linux shells"},
+		{"shell without placeholder", "- run: x\n  shell: perl\n  network: {}\n", "template containing {0}"},
+		{"reserved env", "- run: x\n  env:\n    GH_AW_AWF_RUN: x\n  network: {}\n", "reserved for sandboxed run steps"},
+		{"root mount", "- run: x\n  sandbox:\n    mounts: [\"/:/host\"]\n", "absolute literal paths"},
+		{"expression working directory", "- run: x\n  working-directory: ${{ inputs.dir }}\n  network: {}\n", "literal working-directory"},
+		{"wildcard all", "- run: x\n  network:\n    allowed: [\"*\"]\n", "allow-all wildcard"},
+		{"expression domain", "- run: x\n  network:\n    allowed: [\"${{ vars.HOST }}\"]\n", "characters that are not allowed"},
+		{"unknown ecosystem", "- run: x\n  network:\n    allowed: [nodez]\n", "not a valid ecosystem identifier"},
+		{"unknown network key", "- run: x\n  network:\n    allow: [node]\n", "unknown step-level network field"},
+		{"unknown sandbox key", "- run: x\n  sandbox:\n    cpus: 2\n", "unknown step-level sandbox field"},
+		{"relative mount", "- run: x\n  sandbox:\n    mounts: [cache:/cache]\n", "absolute literal paths"},
+		{"mount with expansion", "- run: x\n  sandbox:\n    mounts: [\"$HOME:/home:ro\"]\n", "absolute literal paths"},
+		{"invalid memory", "- run: x\n  sandbox:\n    memory: lots\n", "memory must be a size"},
+		{"invalid log level", "- run: x\n  network:\n    firewall:\n      log-level: loud\n", "invalid log-level"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := expandSingleSandboxedRunStep(t, tt.stepYAML)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.errText)
+			assert.Contains(t, err.Error(), "steps[0]")
+		})
+	}
+}
+
+func TestSandboxedRunStepsCompile(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "sandboxed-run-steps")
+	workflowContent := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: claude
+pre-steps:
+  - name: Probe without network
+    run: curl -sS https://example.com || echo blocked
+    network:
+      allowed: []
+steps:
+  - name: Install dependencies
+    run: npm ci
+    network:
+      allowed: [node]
+post-steps:
+  - name: Plain post-step
+    run: echo done
+---
+
+# Sandboxed run steps
+`
+	workflowFile := filepath.Join(tmpDir, "sandboxed-run-steps.md")
+	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
+
+	compiler := NewCompiler()
+	require.NoError(t, compiler.CompileWorkflow(workflowFile))
+	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps.lock.yml"))
+	require.NoError(t, err)
+	lockYAML := string(lockContent)
+
+	var lock struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(lockContent, &lock))
+	steps := lock.Jobs["agent"].Steps
+	stepIndex := func(name string) int {
+		for i, step := range steps {
+			if step["name"] == name {
+				return i
+			}
+		}
+		return -1
+	}
+
+	installCount := 0
+	for _, step := range steps {
+		if step["name"] == "Install AWF binary" {
+			installCount++
+		}
+	}
+	assert.Equal(t, 1, installCount, "the engine should reuse the AWF install injected for sandboxed run steps")
+	install, probe, deps := stepIndex("Install AWF binary"), stepIndex("Probe without network"), stepIndex("Install dependencies")
+	require.NotEqual(t, -1, install)
+	require.NotEqual(t, -1, probe)
+	require.NotEqual(t, -1, deps)
+	assert.Equal(t, install+1, probe, "AWF must be installed immediately before the first sandboxed pre-step")
+	assert.Contains(t, steps[install]["run"], "--rootless")
+
+	probeConfig, _ := decodeSandboxedRunStep(t, steps[probe])
+	assert.Equal(t, []string{}, probeConfig.Network.AllowDomains)
+	depsConfig, _ := decodeSandboxedRunStep(t, steps[deps])
+	assert.Contains(t, depsConfig.Network.AllowDomains, "registry.npmjs.org")
+	assert.NotContains(t, steps[deps], "network")
+	assert.NotContains(t, lockYAML, "allowed: []")
+
+	post := stepIndex("Plain post-step")
+	require.NotEqual(t, -1, post)
+	assert.NotContains(t, steps[post], "shell")
+}
