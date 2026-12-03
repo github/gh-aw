@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -127,6 +128,9 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	if hasWorkflowCallTrigger(data.On) {
 		return "reusable workflows (on: workflow_call) are not supported, because each caller numbers its own runs"
 	}
+	if excluded, hasOther := routingLearningPullRequestTriggers(data.On); len(excluded) > 0 && !hasOther {
+		return fmt.Sprintf("pull request triggers (%s) run from the pull request branch and are excluded from routing history", strings.Join(excluded, ", "))
+	}
 	if id := data.WorkflowID; len(id) > 100 || strings.HasSuffix(id, ".lock") || !routingHistoryWorkflowIDPattern.MatchString(id) {
 		return fmt.Sprintf("the workflow ID %q cannot name a history branch", id)
 	}
@@ -220,9 +224,47 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 			"Grant the required read permission (contents: read, plus actions: read for live or overlapping workflows), or set learning to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	if setting.explicit {
+		if excluded, hasOther := routingLearningPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
+			warning := fmt.Sprintf("model-routing.learning on %s skips %s runs because they execute from the pull request branch; only default-branch triggers will record routing history",
+				data.WorkflowID, strings.Join(excluded, ", "))
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
+			c.IncrementWarningCount()
+		}
+	}
 	data.RoutingLearningMode = mode
 	routingLearningLog.Printf("model-routing.learning set to %s for %s", mode, data.WorkflowID)
 	return nil
+}
+
+// routingLearningPullRequestTriggers returns the trigger names in a rendered on: YAML
+// section that routing_save_guard.cjs excludes (/^pull_request(?!_target)/), alongside
+// whether any other eligible trigger is declared.
+func routingLearningPullRequestTriggers(onSection string) ([]string, bool) {
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(onSection), &parsed); err != nil {
+		return nil, false
+	}
+	var onValue any = parsed
+	if v, ok := parsed["on"]; ok {
+		onValue = v
+	}
+	var excluded []string
+	hasOther := false
+	for _, rawName := range rawOnSectionTriggerNames(onValue) {
+		name := strings.TrimSpace(rawName)
+		if name == "" {
+			continue
+		}
+		if strings.HasPrefix(name, "pull_request") && name != "pull_request_target" {
+			excluded = append(excluded, name)
+		} else {
+			hasOther = true
+		}
+	}
+	slices.Sort(excluded)
+	excluded = slices.Compact(excluded)
+	return excluded, hasOther
 }
 
 // routingLearningConcurrencyMode classifies the workflow's run-level concurrency as
