@@ -644,6 +644,35 @@ describe("safe_output_manifest", () => {
   });
 
   describe("extractCreatedItemFromResult", () => {
+    it("persists an explicit create-pull-request fallback issue discriminator", () => {
+      const item = extractCreatedItemFromResult("create_pull_request", {
+        success: true,
+        fallback_used: true,
+        issue_number: 42,
+        issue_url: "https://github.com/owner/repo/issues/42",
+      });
+      const log = createManifestLogger(testManifestFile);
+      log(item);
+      expect(JSON.parse(fs.readFileSync(testManifestFile, "utf8"))).toMatchObject({
+        type: "create_pull_request",
+        status: "success",
+        url: "https://github.com/owner/repo/issues/42",
+        number: 42,
+        metadata: { fallback_used: true },
+      });
+    });
+
+    it.each([undefined, false, "true", 1])("does not infer fallback from an issue URL or metadata when fallback_used is %j", fallback_used => {
+      const item = extractCreatedItemFromResult("create_pull_request", {
+        success: true,
+        fallback_used,
+        issue_number: 42,
+        issue_url: "https://github.com/owner/repo/issues/42",
+        metadata: { fallback_used: true, note: "kept" },
+      });
+      expect(item?.metadata).toEqual({ note: "kept" });
+    });
+
     it.each([123456, "123456"])("preserves dispatched run %s for outcome evaluation", runId => {
       const item = extractCreatedItemFromResult("dispatch_workflow", {
         success: true,

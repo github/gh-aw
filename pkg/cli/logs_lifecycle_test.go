@@ -127,6 +127,123 @@ func TestLifecycleDeliveryDoesNotQueryDisposition(t *testing.T) {
 	assert.Zero(t, info.Mode().Perm()&0o077)
 }
 
+func TestLifecyclePullRequestFallbackIssueIsNotPRAdoption(t *testing.T) {
+	calls := installOutcomeAPIFixture(t, "exit 1\n")
+	run := deliveredFixtureRun(t, `{"type":"create_pull_request","number":42,"repo":"acme/repo","url":"https://github.com/acme/repo/issues/42","status":"success","metadata":{"fallback_used":true},"timestamp":"2026-11-01T00:00:00Z"}`)
+	delivery, err := collectRunLifecycle(t.Context(), run, nil, false, false)
+	require.NoError(t, err)
+	require.Len(t, delivery.Delivery.Items, 1)
+	assert.Equal(t, "complete", delivery.Delivery.Coverage)
+	assert.Equal(t, "create_pull_request_fallback_issue", delivery.Delivery.Items[0].Type)
+	assert.Equal(t, "https://github.com/acme/repo/issues/42", delivery.Delivery.Items[0].TargetURL)
+
+	for _, retainedOnly := range []bool{false, true} {
+		if retainedOnly {
+			require.NoError(t, os.Remove(filepath.Join(run.Run.LogsPath, safeOutputItemsManifestFilename)))
+		}
+		report, err := collectRunOutcomes(t.Context(), run, nil, false)
+		require.NoError(t, err)
+		require.Len(t, report.Items, 1)
+		assert.Equal(t, "complete", report.Coverage)
+		assert.Equal(t, "create_pull_request_fallback_issue", report.Items[0].Type)
+		assert.Equal(t, "not_applicable", report.Items[0].Adoption.State)
+		assert.Empty(t, report.Items[0].Adoption.AcceptanceKind)
+		assert.Zero(t, report.Summary.Accepted)
+		assert.Equal(t, 1, report.Summary.NotApplicable)
+		assert.Equal(t, delivery.Delivery.Items[0].ID, report.Items[0].ItemID)
+		assert.Empty(t, retainedLifecycleDue(map[string]lifecycle.Record{report.Records[0].ID: report.Records[0]}, "acme/repo", "github.com", time.Now()))
+	}
+	_, err = os.Stat(calls)
+	require.ErrorIs(t, err, os.ErrNotExist, "fallback issues must not query PR or issue adoption")
+}
+
+func TestLifecyclePullRequestFallbackIssueRequiresBoundIdentity(t *testing.T) {
+	t.Run("missing issue number", func(t *testing.T) {
+		item := CreatedItemReport{
+			Type: "create_pull_request", URL: "https://github.com/acme/repo/issues/invalid",
+			Timestamp: "2026-11-01T00:00:00Z", Metadata: map[string]any{"fallback_used": true},
+		}
+		_, err := lifecycleFromItem(WorkflowRun{}, item, "acme/repo", "github.com")
+		require.ErrorContains(t, err, "fallback issue requires a valid issue number")
+	})
+	t.Run("missing execution result URL", func(t *testing.T) {
+		item := CreatedItemReport{
+			Type: "create_pull_request", Number: 42, Repo: "acme/repo",
+			Timestamp: "2026-11-01T00:00:00Z", Metadata: map[string]any{"fallback_used": true},
+		}
+		_, err := lifecycleFromItem(WorkflowRun{}, item, "acme/repo", "github.com")
+		require.ErrorContains(t, err, "fallback issue requires an execution result URL")
+	})
+	for _, tc := range []struct {
+		name, url string
+		marker    any
+	}{
+		{"missing marker", "https://github.com/acme/repo/issues/42", nil},
+		{"false marker", "https://github.com/acme/repo/issues/42", false},
+		{"string marker", "https://github.com/acme/repo/issues/42", "true"},
+		{"wrong host", "https://other.example/acme/repo/issues/42", true},
+		{"wrong repository", "https://github.com/acme/other/issues/42", true},
+		{"wrong number", "https://github.com/acme/repo/issues/43", true},
+		{"pull URL with fallback marker", "https://github.com/acme/repo/pull/42", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := CreatedItemReport{
+				Type: "create_pull_request", Number: 42, Repo: "acme/repo", URL: tc.url,
+				Timestamp: "2026-11-01T00:00:00Z", EvidenceID: "result:1",
+				Metadata: map[string]any{"fallback_used": tc.marker},
+			}
+			_, err := lifecycleFromItem(WorkflowRun{DatabaseID: 42, Attempt: 1}, item, "acme/repo", "github.com")
+			require.Error(t, err)
+			if tc.name == "wrong host" {
+				assert.Contains(t, err.Error(), "host")
+			} else {
+				assert.Contains(t, err.Error(), "delivered proposal URL conflicts with its repository or number")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name, repo, url string
+	}{
+		{"case-insensitive host and repository", "acme/repo", "https://GITHUB.COM/Acme/Repo/issues/42"},
+		{"redirected issue repository", "failure-owner/failure-repo", "https://github.com/failure-owner/failure-repo/issues/42"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := CreatedItemReport{
+				Type: "create_pull_request", Number: 42, Repo: tc.repo, URL: tc.url,
+				Timestamp: "2026-11-01T00:00:00Z", EvidenceID: "result:1",
+				Metadata: map[string]any{"fallback_used": true},
+			}
+			record, err := lifecycleFromItem(WorkflowRun{DatabaseID: 42, Attempt: 1}, item, "acme/repo", "github.com")
+			require.NoError(t, err)
+			assert.Equal(t, "create_pull_request_fallback_issue", record.Type)
+			expectedURL := strings.Replace(tc.url, "GITHUB.COM", "github.com", 1)
+			assert.Equal(t, expectedURL, record.TargetURL)
+		})
+	}
+}
+
+func TestLifecyclePullRequestFallbackIssueFromSessionOnly(t *testing.T) {
+	calls := installOutcomeAPIFixture(t, "exit 1\n")
+	run := deliveredFixtureRun(t, "")
+	require.NoError(t, os.Remove(filepath.Join(run.Run.LogsPath, safeOutputItemsManifestFilename)))
+	session := unifiedDetectionTestHeader +
+		`{"type":"workflow.info","provenance":{"component":"workflow"},"data":{"runId":42,"runAttempt":1,"repository":"acme/repo","serverUrl":"https://github.com"}}` + "\n" +
+		`{"type":"safe_output.result","timestamp":"2026-11-01T00:00:00Z","provenance":{"component":"safe_output","phase":"safe_outputs","path":"safe-output-items.jsonl"},"data":{"type":"create_pull_request","number":42,"repo":"acme/repo","url":"https://github.com/acme/repo/issues/42","status":"success","metadata":{"fallback_used":true}}}` + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(run.Run.LogsPath, "aw_session.jsonl"), []byte(session), 0o600))
+
+	report, err := collectRunOutcomes(t.Context(), run, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, "complete", report.Delivery.Coverage)
+	require.Len(t, report.Delivery.Items, 1)
+	assert.Equal(t, "create_pull_request_fallback_issue", report.Delivery.Items[0].Type)
+	assert.Equal(t, "https://github.com/acme/repo/issues/42", report.Delivery.Items[0].TargetURL)
+	require.Len(t, report.Items, 1)
+	assert.Equal(t, "not_applicable", report.Items[0].Adoption.State)
+	assert.Zero(t, report.Summary.Accepted)
+	_, err = os.Stat(calls)
+	require.ErrorIs(t, err, os.ErrNotExist, "session-only fallback issues must not query adoption")
+}
+
 func TestLifecycleProposalRequiresDecisionEvidence(t *testing.T) {
 	for _, tc := range []struct {
 		name, decision, state, coverage, kind string
