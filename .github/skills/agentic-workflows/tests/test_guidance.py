@@ -314,6 +314,17 @@ class GuidanceTests(unittest.TestCase):
             triggers,
         )
 
+    def test_trigger_prefix_and_milestone_tool_guidance(self):
+        triggers = (ROOT / ".github/aw/triggers.md").read_bytes()
+        self.assertIn(
+            b"By default, `pull_request` triggers block all forks and only allow PRs from the same repository.",
+            triggers[:8000],
+        )
+
+        mcp_tools = normalized((ROOT / ".github/aw/github-mcp-server-tools.md").read_text())
+        self.assertIn("do not expose a milestone list/read operation", mcp_tools)
+        self.assertIn("report milestone data unavailable", mcp_tools)
+
     def test_workflow_guidance_covers_deterministic_checks_outputs_and_pr_diffs(self):
         patterns = normalized((ROOT / ".github/aw/workflow-patterns.md").read_text())
         self.assertIn("Prefer `steps:` for fixed checks such as status probes, deterministic diffs, or policy tests", patterns)

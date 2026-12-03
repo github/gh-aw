@@ -289,6 +289,7 @@ jobs:
         install_dir="$RUNNER_TEMP/cyclonedx-cli"
         binary="$install_dir/cyclonedx"
         mkdir -p "$install_dir"
+        # runner-guard:ignore RGS-018 -- SHA-256 checked before execution.
         curl --fail --location --silent --show-error --retry 3 \
           "https://github.com/CycloneDX/cyclonedx-cli/releases/download/v${version}/cyclonedx-linux-x64" \
           --output "$binary"
