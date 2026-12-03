@@ -55,6 +55,7 @@ Threat IDs refer to the [Compiler Threat Detection Specification](https://github
 | `privileged-checkout` | — | AW, Actions | Privileged triggers warn on enabled or dynamic `allow-unsafe-pr-checkout`, PR-head, dispatch, or upstream-head checkout selectors, literal `refs/pull/` refs, and direct `gh pr checkout` or Git calls selecting them. Trusted base checkouts are not flagged. |
 | `artifact-execution` | — | AW, Actions | `workflow_run` warns when cross-run downloads extract into the workspace or an unknown path, or when later direct execution uses their literal destination. |
 | `remote-script-execution` | — | AW, Actions | Bash/sh `run` scripts do not execute `curl` or `wget` output directly: pipes into a shell or interpreter, process substitution (`bash <(curl …)`), command substitution as code (`sh -c "$(curl …)"`, `eval`), and stdin redirects. Downloads to files, and pipes into data tools such as `jq` or `tee`, are not flagged. |
+| `unpinned-package-exec` | — | AW, Actions | `run` steps, MCP scripts, and MCP server commands pin the packages they download and execute: `npx`/`npm exec`, `npm install -g`, `uvx`/`uv tool`, `pipx`, `pip`/`uv pip install`, and `go install`/`go run` need an exact or immutable version, and a bare `npm install` should be `npm ci`. Local paths, lockfile installs, hash- or constraint-checked pip installs, and dynamic versions are not flagged. Warning only, including strict mode. |
 
 ### Suppressing a diagnostic
 
@@ -323,6 +324,29 @@ The opening parenthesis avoids a Bash 3.2 command-substitution parsing ambiguity
 ```bash
 curl -fsSLo tool.tar.gz "https://example.com/tool-v1.2.3.tar.gz"
 echo "<sha256>  tool.tar.gz" | sha256sum -c -
+```
+
+### Unpinned package execution
+
+`unpinned-package-exec` warns when a POSIX shell `run` step, an MCP script, or an authored `mcp-servers` command downloads and executes a package whose version can change between runs. Each run can then execute different, unreviewed code. The rule follows `sudo`/`env` wrappers and reports:
+
+- `npx`, `npm exec`, and `npm x` specs (including `-p`/`--package`) without an exact semver such as `cowsay@1.6.0`, or with a tag such as `@latest`.
+- `npm install -g` specs without an exact version, and a bare `npm install` in a project, where `npm ci` installs from the committed lockfile.
+- `uvx`, `uv tool run`, and `uv tool install` packages (including `--from` and `--with`) without `pkg@1.2.3` or `pkg==1.2.3`.
+- `pipx run` and `pipx install` packages (including `--spec`) without `==`.
+- `pip`, `pip3`, `python -m pip`, and `uv pip install` requirements without `==`.
+- `go install` and `go run` packages at `@latest`, a branch, or another mutable query instead of a `vX.Y.Z` version, pseudo-version, or full commit SHA.
+- Git package specs not pinned to a full 40-character commit SHA.
+
+It does not flag local paths, archives, `file:` specs, requirements files installed with `--require-hashes` or constraints (`-c`), `npx --no-install`, Go packages without `@` (resolved through `go.mod`), pip upgrading itself, or values built from `${{ }}` expressions or shell variables. An unversioned `npx` package in a job or MCP script that also runs `npm ci` or a project install (`npm install`, `yarn`, `pnpm install`, `bun install`) is assumed to come from the lockfile.
+
+When an AW document is linted, only authored steps, `mcp-scripts`, and `mcp-servers` are checked, so compiler-generated installs that gh-aw already pins are not reported. Imported steps and MCP servers, `pnpm dlx`, `yarn dlx`, `bunx`, other package managers, PowerShell steps, and commands nested inside `bash -c` strings are not analyzed. The rule is a warning even in strict mode, because widely documented MCP server setups use unversioned `npx -y` commands:
+
+```yaml
+mcp-servers:
+  everything:
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-everything@2026.8.31"]
 ```
 
 ### Comparing compiler revisions
