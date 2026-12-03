@@ -2,6 +2,7 @@ import { Linter, RuleTester } from "eslint";
 import { describe, expect, it } from "vitest";
 import { requireMkdtempSyncTryCatchRule } from "./require-mkdtempsync-try-catch";
 import { requireFsSyncTryCatchRule } from "./require-fs-sync-try-catch";
+import { requireRmSyncTryCatchRule } from "./require-rmsync-try-catch";
 
 const cjsRuleTester = new RuleTester({
   languageOptions: {
@@ -19,6 +20,10 @@ const esmRuleTester = new RuleTester({
 
 function expectedSuggestion(statement: string): string {
   return `{\n  let _mkdtempPrefix;\n  try {\n    ${statement}\n  } catch (err) {\n    throw new Error(\n      "fs.mkdtempSync failed for prefix " + (typeof _mkdtempPrefix === "string" ? _mkdtempPrefix : "<unavailable>") + ": " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n}`;
+}
+
+function expectedDeclaration(name: string, statement: string): string {
+  return `let ${name};\nlet _mkdtempPrefix;\ntry {\n  ${statement}\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed for prefix " + (typeof _mkdtempPrefix === "string" ? _mkdtempPrefix : "<unavailable>") + ": " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`;
 }
 
 describe("require-mkdtempsync-try-catch", () => {
@@ -107,11 +112,65 @@ describe("require-mkdtempsync-try-catch", () => {
             {
               message:
                 "Wrap fs.mkdtempSync(prefix) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
-              suggestions: [],
+              suggestions: 1,
             },
           ],
         },
       ],
+    });
+  });
+
+  it("hoists single identifier declarations without wrapping the surrounding callback", () => {
+    cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function setup() { const dir = fs.mkdtempSync(prefix); use(dir); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: `function setup() { ${expectedDeclaration("dir", "dir = fs.mkdtempSync((_mkdtempPrefix = prefix));")} use(dir); }` }] }],
+        },
+        {
+          code: `it("x", () => { let dir = fs.mkdtempSync(prefix); use(dir); });`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: `it("x", () => { ${expectedDeclaration("dir", "dir = fs.mkdtempSync((_mkdtempPrefix = prefix));")} use(dir); });` }] }],
+        },
+        ...[
+          `it("x", () => { const { dir } = fs.mkdtempSync(prefix); });`,
+          `it("x", () => { const dir = fs.mkdtempSync(prefix), other = 1; });`,
+          `it("x", () => { const dir = wrap(fs.mkdtempSync(prefix)); });`,
+          `it("x", () => fs.mkdtempSync(prefix));`,
+          `for (let dir = fs.mkdtempSync(prefix); dir; ) break;`,
+          `const dir = fs.mkdtempSync(dir);`,
+          `const /* keep */ dir = fs.mkdtempSync(prefix);`,
+        ].map(code => ({ code, errors: [{ messageId: "requireTryCatch" as const, suggestions: [] }] })),
+      ],
+    });
+  });
+
+  it("hoists an ESM declaration", () => {
+    esmRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `import { mkdtempSync } from "node:fs"; const dir = mkdtempSync(prefix); use(dir);`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [{ messageId: "wrapInTryCatch", output: `import { mkdtempSync } from "node:fs"; ${expectedDeclaration("dir", "dir = mkdtempSync((_mkdtempPrefix = prefix));")} use(dir);` }] }],
+        },
+        {
+          code: `import { mkdtempSync } from "node:fs"; export const dir = mkdtempSync(prefix);`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+        },
+      ],
+    });
+  });
+
+  it("stops the shared statement search at function boundaries", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        `it("x", () => { const result = fs.rmSync(dir); });`,
+        `it("x", function () { const result = fs.rmSync(dir); });`,
+        `it("x", function callback() { const result = fs.rmSync(dir); });`,
+        `it("x", () => { function callback() { const result = fs.rmSync(dir); } });`,
+        `it("x", () => fs.rmSync(dir));`,
+      ].map(code => ({ code, errors: [{ messageId: "requireTryCatch" as const, suggestions: [] }] })),
     });
   });
 
@@ -152,6 +211,7 @@ describe("require-mkdtempsync-try-catch", () => {
             {
               messageId: "requireTryCatch",
               data: { arg: "prefix" },
+              suggestions: 1,
             },
           ],
         },
@@ -328,6 +388,25 @@ describe("require-mkdtempsync-try-catch", () => {
       expect(err).toHaveProperty("message", "fs.mkdtempSync failed for prefix /tmp/example-: denied");
       expect(err).toHaveProperty("cause", cause);
     }
+    expect(evaluations).toBe(1);
+  });
+
+  it("keeps the hoisted binding available and evaluates the prefix once", () => {
+    const source = `const dir = fs.mkdtempSync(nextPrefix()); return dir;`;
+    const [diagnostic] = new Linter().verify(source, {
+      languageOptions: { ecmaVersion: 2022, sourceType: "commonjs" },
+      plugins: { test: { rules: { mkdtemp: requireMkdtempSyncTryCatchRule } } },
+      rules: { "test/mkdtemp": "error" },
+    });
+    const fix = diagnostic.suggestions![0].fix;
+    const output = source.slice(0, fix.range[0]) + fix.text + source.slice(fix.range[1]);
+    let evaluations = 0;
+    const nextPrefix = () => {
+      evaluations++;
+      return "/tmp/example-";
+    };
+    const fs = { mkdtempSync: (prefix: string) => `${prefix}created` };
+    expect(new Function("fs", "nextPrefix", output)(fs, nextPrefix)).toBe("/tmp/example-created");
     expect(evaluations).toBe(1);
   });
 });

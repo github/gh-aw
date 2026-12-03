@@ -36,19 +36,27 @@ export const requireMkdtempSyncTryCatchRule = createRule({
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
         const prefixArg = node.arguments[0];
-        const stmt = findEnclosingStatement(sourceCode, node);
-        const crossesFunctionBoundary =
-          stmt &&
-          sourceCode
-            .getAncestors(node)
-            .some(ancestor => (ancestor.type === "ArrowFunctionExpression" || ancestor.type === "FunctionExpression" || ancestor.type === "FunctionDeclaration") && ancestor.range[0] >= stmt.range[0] && ancestor.range[1] <= stmt.range[1]);
+        const declarator = node.parent?.type === "VariableDeclarator" && node.parent.init === node ? node.parent : null;
+        const declaration = declarator?.parent?.type === "VariableDeclaration" ? declarator.parent : null;
+        const binding = declarator?.id.type === "Identifier" ? declarator.id : null;
+        const declarationParent = declaration?.parent;
+        const canHoist =
+          declaration &&
+          declarator &&
+          binding &&
+          (declaration.kind === "const" || declaration.kind === "let") &&
+          declaration.declarations.length === 1 &&
+          (declarationParent?.type === "Program" || declarationParent?.type === "BlockStatement" || declarationParent?.type === "SwitchCase") &&
+          sourceCode.getCommentsInside(declaration).length === 0 &&
+          !sourceCode.getDeclaredVariables(declarator).some(variable => variable.references.some(reference => reference.identifier.range[0] >= node.range[0] && reference.identifier.range[1] <= node.range[1]));
+        const stmt = canHoist ? declaration : findEnclosingStatement(sourceCode, node);
 
         context.report({
           node,
           messageId: "requireTryCatch",
           data: { arg: argText },
           suggest:
-            stmt && !crossesFunctionBoundary && prefixArg && prefixArg.type !== "SpreadElement"
+            stmt && prefixArg && prefixArg.type !== "SpreadElement"
               ? [
                   {
                     messageId: "wrapInTryCatch",
@@ -58,10 +66,21 @@ export const requireMkdtempSyncTryCatchRule = createRule({
                       const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
                       let prefixName = "_mkdtempPrefix";
                       while (sourceCode.text.includes(prefixName)) prefixName += "_";
-                      const stmtText = sourceCode.getText(stmt);
-                      const argStart = prefixArg.range[0] - stmt.range[0];
-                      const argEnd = prefixArg.range[1] - stmt.range[0];
+                      const wrappedNode = canHoist && declarator ? declarator : stmt;
+                      const stmtText = sourceCode.getText(wrappedNode);
+                      const argStart = prefixArg.range[0] - wrappedNode.range[0];
+                      const argEnd = prefixArg.range[1] - wrappedNode.range[0];
                       const capturedStmt = `${stmtText.slice(0, argStart)}(${prefixName} = ${argText})${stmtText.slice(argEnd)}`;
+                      if (canHoist) {
+                        return fixer.replaceText(
+                          stmt,
+                          `let ${sourceCode.getText(binding)};\n${indent}let ${prefixName};\n${indent}${buildTryCatchSuggestion(`${capturedStmt};`, {
+                            indent,
+                            errorPrefix: "fs.mkdtempSync failed: ",
+                            errorPrefixExpression: `"fs.mkdtempSync failed for prefix " + (typeof ${prefixName} === "string" ? ${prefixName} : "<unavailable>") + ": "`,
+                          })}`
+                        );
+                      }
                       return fixer.replaceText(
                         stmt,
                         `{\n${indent}  let ${prefixName};\n${indent}  ${buildTryCatchSuggestion(capturedStmt, {
