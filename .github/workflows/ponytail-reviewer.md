@@ -15,8 +15,6 @@ on:
     name: [ponytail, review]
     events: [pull_request_comment, pull_request_review_comment]
 model: router/economy
-model-routing:
-  learning: observe
 engine:
   id: codex
   model-provider: github
