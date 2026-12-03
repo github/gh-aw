@@ -1591,7 +1591,7 @@ gh aw connector linear setup --input 'reader-secret="LINEAR_DEV_READ_KEY"'
 
 **Binding options:** `--root`, `--file`, repeatable `--input name=JSON`, repeatable `--resource-grant resource=JSON-array`. Each `--resource-grant` replaces that resource's declared allowlist. The former `--grant` spelling is deprecated; use `--resource-grant` instead.
 
-**Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter).
+**Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter: `agent`, `context`, `safe-output`, or `inference`).
 
 **Test options:** `--phase` (`agent`, `context`, `safe-output`, or `trigger`), `--capability`, `--args` (JSON object; default `{}`), `--remote-tool` (exact hosted MCP method), `--native-event` (trigger discriminator), `--node-runtime` (trusted matching shared Node runtime; required for annotated safe-output content), `--timeout` (duration greater than zero and at most `20s`; default `20s`).
 
@@ -1639,6 +1639,10 @@ gh aw mcp add workflow server --tool-id my-server  # Override the tool ID
 **`mcp add` options:** `--transport`, `--registry`, `--tool-id`
 
 See [MCPs Guide](/gh-aw/guides/mcps/).
+
+#### `pr`
+
+Pull request utilities. The `transfer` subcommand transfers a pull request to another repository.
 
 #### `pr transfer`
 
@@ -1702,7 +1706,7 @@ gh aw work-queue stats --repo owner/repo
 
 | Subcommand | Options and behavior |
 | --- | --- |
-| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 16) bound it. |
+| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
 | `stats` | Counts Work, Claims, and dispatches per pool. |
 | `state` | `--graph`, `--pool`, `--state`, and `--search` filter rows; `--offset` (default: 0) and `--limit` (1–256, default: 80) paginate the result. |
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |

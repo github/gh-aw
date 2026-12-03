@@ -166,6 +166,10 @@ func TestConnectorDevelopmentSetup(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, output, "DEV_READ_TOKEN")
 	require.NotContains(t, output, "DEV_WRITE_TOKEN")
+	_, err = executeDevelopmentCommand("demo", "setup", "--root", root, "--phase", "inference")
+	require.ErrorContains(t, err, `connector has no credentials in requested phase "inference"`)
+	_, err = executeDevelopmentCommand("demo", "setup", "--root", root, "--phase", "trigger")
+	require.ErrorContains(t, err, "--phase must be agent, context, safe-output, or inference")
 }
 
 func TestConnectorDevelopmentRepoFlagHasShortAlias(t *testing.T) {
@@ -478,12 +482,15 @@ func TestConnectorDevelopmentHelpAndInvalidOptions(t *testing.T) {
 	for _, flag := range []string{"--file", "--input", "--resource-grant", "--phase", "--capability", "--args", "--remote-tool", "--node-runtime", "--timeout"} {
 		require.Contains(t, output, flag)
 	}
+	require.Contains(t, output, "Setup credential phase: agent, context, safe-output, or inference (optional); test phase: agent, context, safe-output, or trigger (required; trigger is offline)")
 	require.NotContains(t, output, "--grant")
 	for _, args := range [][]string{{}, {"demo"}, {"demo", "unknown"}, {"demo", "setup", "extra"}} {
 		_, err := executeDevelopmentCommand(args...)
 		require.Error(t, err)
 	}
 	declaration := loadDevelopmentConnector(t, developmentConnectorFixture, map[string][]string{"issues": {"ISSUE-1"}})
+	_, _, err = selectDevelopmentConnector(declaration, developmentOptions("inference", "read-issue", "{}"))
+	require.ErrorContains(t, err, "test requires --phase agent, context, safe-output, or trigger")
 	for _, options := range []*connectorDevelopmentOptions{
 		developmentOptions("", "read-issue", "{}"),
 		developmentOptions("agent", "", "{}"),
