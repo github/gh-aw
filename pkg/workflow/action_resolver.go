@@ -30,6 +30,7 @@ type ActionResolver struct {
 	reachabilityMu          sync.Mutex
 	reachability            map[string]workflowlint.CommitReachability // key: "owner/repo@sha"
 	reachabilityUnavailable bool                                       // set after the first transport/auth failure
+	reachabilityGeneration  uint64                                     // prevents stale in-flight requests from updating a new batch
 }
 
 // NewActionResolver creates a new action resolver

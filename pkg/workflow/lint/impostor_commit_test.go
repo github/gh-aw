@@ -103,6 +103,11 @@ func TestImpostorCommitAuthoredSuppressions(t *testing.T) {
 			compiled: job + "      - run: echo generated\n      - uses: " + pin,
 		},
 		{
+			name:     "activation step",
+			authored: "on:\n  steps:\n    - id: reviewed\n      " + ignore + "      uses: " + pin,
+			compiled: "jobs:\n  pre_activation:\n    runs-on: ubuntu-latest\n    steps:\n      - id: reviewed\n        uses: " + pin,
+		},
+		{
 			name:     "reusable workflow",
 			authored: "jobs:\n  reuse:\n    " + ignore + "    uses: " + pin,
 			compiled: "jobs:\n  reuse:\n    uses: " + pin,

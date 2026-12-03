@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -199,6 +200,32 @@ func TestCommitReachabilityDefaultOffline(t *testing.T) {
 	resolver := NewActionResolver(nil)
 	assert.Equal(t, workflowlint.CommitReachabilityUnknown, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
 	assert.True(t, resolver.reachabilityUnavailable, "TestMain must prevent live requests by default")
+}
+
+func TestCommitReachabilityResetDiscardsInflightResult(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	resolver := NewActionResolver(nil)
+	resolver.ghAPI = func(context.Context, string, string) (string, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-release
+			return "", errors.New("old batch connection failure")
+		}
+		return "behind", nil
+	}
+	oldResult := make(chan workflowlint.CommitReachability, 1)
+	go func() {
+		oldResult <- resolver.CommitReachability(context.Background(), reachRepo, reachSHA)
+	}()
+	<-started
+	resolver.ResetCommitReachability()
+	assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+	close(release)
+	assert.Equal(t, workflowlint.CommitReachabilityUnknown, <-oldResult)
+	assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA), "old results must not overwrite the new memo")
+	assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, strings.Repeat("b", 40)), "old failures must not trip the new breaker")
+	assert.EqualValues(t, 3, calls.Load())
 }
 
 func TestCompilerLintCommitVerifierHost(t *testing.T) {

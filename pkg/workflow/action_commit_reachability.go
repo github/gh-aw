@@ -69,7 +69,8 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 	}
 
 	key := baseRepo + "@" + sha
-	if result, done := r.cachedReachability(key); done {
+	result, done, generation := r.cachedReachability(key)
+	if done {
 		return result
 	}
 
@@ -82,6 +83,9 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 
 	r.reachabilityMu.Lock()
 	defer r.reachabilityMu.Unlock()
+	if generation != r.reachabilityGeneration {
+		return result
+	}
 	if unavailable {
 		// Stop querying after the first transport, auth, or rate-limit failure
 		// so later references do not each wait for the same failure.
@@ -101,20 +105,22 @@ func (r *ActionResolver) ResetCommitReachability() {
 	defer r.reachabilityMu.Unlock()
 	r.reachability = nil
 	r.reachabilityUnavailable = false
+	r.reachabilityGeneration++
 }
 
 // cachedReachability returns a memoized result, or Unknown when network checks
 // are disabled. done is false when the caller must query the network.
-func (r *ActionResolver) cachedReachability(key string) (result workflowlint.CommitReachability, done bool) {
+func (r *ActionResolver) cachedReachability(key string) (result workflowlint.CommitReachability, done bool, generation uint64) {
 	r.reachabilityMu.Lock()
 	defer r.reachabilityMu.Unlock()
+	generation = r.reachabilityGeneration
 	if result, ok := r.reachability[key]; ok {
-		return result, true
+		return result, true, generation
 	}
 	if r.offline || r.reachabilityUnavailable {
-		return workflowlint.CommitReachabilityUnknown, true
+		return workflowlint.CommitReachabilityUnknown, true, generation
 	}
-	return workflowlint.CommitReachabilityUnknown, false
+	return workflowlint.CommitReachabilityUnknown, false, generation
 }
 
 func (r *ActionResolver) isTrustedCommit(action, baseRepo, sha string) bool {

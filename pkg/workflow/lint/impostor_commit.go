@@ -160,6 +160,14 @@ func impostorCommitSources(ctx context.Context, input Input, references []impost
 			add(step.Fields, step.Path+".uses", "step:"+id)
 		}
 	}
+	if on, ok := input.Document.Frontmatter["on"].(map[string]any); ok {
+		steps, _ := on["steps"].([]any)
+		for index, raw := range steps {
+			fields, _ := raw.(map[string]any)
+			id, _ := fields["id"].(string)
+			add(fields, fmt.Sprintf("on.steps[%d].uses", index), "step:"+id)
+		}
+	}
 	return sources, ctx.Err()
 }
 
