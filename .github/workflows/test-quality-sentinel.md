@@ -15,6 +15,8 @@ permissions:
   pull-requests: read
   copilot-requests: write
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: copilot
   max-continuations: 15
