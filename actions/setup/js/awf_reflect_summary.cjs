@@ -4,26 +4,80 @@
 const fs = require("fs");
 const path = require("path");
 const { AWF_REFLECT_OUTPUT_PATH: AWF_REFLECT_PATH, AWF_REFLECT_LEGACY_PATH } = require("./awf_reflect_paths.cjs");
+const { readGuardedFile, writeGuardedFile, withGuardedDirectory } = require("./symlink_guard.cjs");
+const { safeInfo } = require("./sanitized_logging.cjs");
 
 const AWF_CONFIG_PATH = "/tmp/gh-aw/awf-config.json";
 const AWF_REFLECT_ARTIFACT_PATH = "/tmp/gh-aw/sandbox/firewall/awf-reflect.json";
 const AWF_MODELS_PATH = "/tmp/gh-aw/sandbox/firewall/models.json";
+const AWF_REFLECT_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
- * Read the AWF reflect payload that was persisted to disk by copilot_harness.cjs.
- * Returns null when the file is absent or unparseable (AWF not running / not enabled).
- * @returns {any|null}
+ * Report whether a directory entry exists without following symlinks, so dangling or
+ * otherwise unsafe entries are still selected and then rejected by the guarded reader.
+ * @param {string} filename
+ * @returns {boolean}
  */
-function readReflectData() {
-  const source = fs.existsSync(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
-  if (!fs.existsSync(source)) {
+function entryExists(filename) {
+  try {
+    fs.lstatSync(filename);
+    return true;
+  } catch (err) {
+    return !(err && typeof err === "object" && "code" in err && err.code === "ENOENT");
+  }
+}
+
+/**
+ * Read one guarded snapshot of the AWF reflect payload persisted by copilot_harness.cjs.
+ * The payload is written from inside the sandbox, so symlinks and hard links are refused
+ * and the same bytes are later staged for upload instead of reopening the source.
+ * @param {(filename: string, maximumBytes?: number) => Buffer} [readFile]
+ * @returns {{content: Buffer, data: any}|null}
+ */
+function readReflectSnapshot(readFile = readGuardedFile) {
+  const source = entryExists(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
+  if (!entryExists(source)) {
     return null;
   }
   try {
-    return JSON.parse(fs.readFileSync(source, "utf8"));
+    const content = readFile(source, AWF_REFLECT_MAX_BYTES);
+    return { content, data: JSON.parse(content.toString("utf8")) };
   } catch {
+    safeInfo("Ignoring AWF reflect data: unable to read a guarded JSON payload");
     return null;
   }
+}
+
+/**
+ * Stage and verify snapshots in a fresh directory before publishing atomically.
+ * The upload path is enabled only after this operation succeeds.
+ * @param {Buffer} content
+ * @param {typeof writeGuardedFile} writeFile
+ * @param {string} artifactRoot
+ */
+function stageReflectArtifact(content, writeFile, artifactRoot) {
+  withGuardedDirectory(artifactRoot, true, directory => {
+    const temporary = fs.mkdtempSync(path.join(directory, "payload-"));
+    const partial = path.join(artifactRoot, path.basename(temporary), "reflect.partial");
+    try {
+      withGuardedDirectory(path.dirname(partial), false, staging => {
+        try {
+          writeFile(partial, content);
+          if (!readGuardedFile(partial, AWF_REFLECT_MAX_BYTES).equals(content)) {
+            throw new Error("AWF reflect staging verification failed");
+          }
+          fs.renameSync(path.join(staging, "reflect.partial"), path.join(directory, "awf-reflect.json"));
+          if (!readGuardedFile(path.join(artifactRoot, "awf-reflect.json"), AWF_REFLECT_MAX_BYTES).equals(content)) {
+            throw new Error("AWF reflect publication verification failed");
+          }
+        } finally {
+          fs.rmSync(path.join(staging, "reflect.partial"), { force: true });
+        }
+      });
+    } finally {
+      fs.rmdirSync(temporary);
+    }
+  });
 }
 
 /**
@@ -252,28 +306,36 @@ function buildReflectSummary(reflectData, options) {
   return lines.join("\n");
 }
 
-async function main() {
-  const awfConfigData = readAWFConfigData();
-  const reflectData = readReflectData();
-  const runtimeModelsData = readRuntimeModelsData();
-
-  if (!reflectData) {
-    core.info("AWF reflect data not available (AWF not enabled or /reflect not reachable), skipping summary");
+/**
+ * @param {{readFile?: (filename: string, maximumBytes?: number) => Buffer, writeFile?: typeof writeGuardedFile, artifactRoot?: string}} [io]
+ */
+async function main({ readFile = readGuardedFile, writeFile = writeGuardedFile, artifactRoot = path.dirname(AWF_REFLECT_ARTIFACT_PATH) } = {}) {
+  // Guarded I/O cannot safely reject ancestor swaps or Windows junctions elsewhere.
+  if (process.platform !== "linux") {
+    safeInfo("AWF reflect summary and artifact staging require Linux guarded I/O, skipping");
     return;
   }
+  const awfConfigData = readAWFConfigData();
+  const reflectSnapshot = readReflectSnapshot(readFile);
+  const runtimeModelsData = readRuntimeModelsData();
+
+  if (!reflectSnapshot?.data) {
+    safeInfo("AWF reflect data not available (AWF not enabled or /reflect not reachable), skipping summary");
+    return;
+  }
+  const reflectData = reflectSnapshot.data;
 
   try {
-    fs.mkdirSync(path.dirname(AWF_REFLECT_ARTIFACT_PATH), { recursive: true });
-    const source = fs.existsSync(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
-    fs.copyFileSync(source, AWF_REFLECT_ARTIFACT_PATH);
+    stageReflectArtifact(reflectSnapshot.content, writeFile, artifactRoot);
+    core.setOutput("artifact_ready", "true");
   } catch (err) {
-    core.info(`Unable to stage AWF reflect data for artifact upload: ${err instanceof Error ? err.message : String(err)}`);
+    safeInfo(`Unable to stage AWF reflect data for artifact upload: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   const markdown = buildReflectSummary(reflectData, { awfConfigData, runtimeModelsData });
   await core.summary.addRaw(markdown).write();
-  core.info(markdown);
-  core.info("AWF reflect summary written to step summary");
+  safeInfo(markdown);
+  safeInfo("AWF reflect summary written to step summary");
 }
 
 if (typeof module !== "undefined" && module.exports) {
@@ -288,7 +350,7 @@ if (typeof module !== "undefined" && module.exports) {
     main,
     normalizeModelAliasRows,
     readAWFConfigData,
-    readReflectData,
+    readReflectSnapshot,
     readRuntimeModelsData,
     normalizeRuntimeModelRows,
   };
