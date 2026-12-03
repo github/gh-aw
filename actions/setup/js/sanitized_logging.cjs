@@ -4,19 +4,13 @@
 /**
  * Sanitized Logging Helpers
  *
- * This module provides safe logging functions that neutralize GitHub Actions
- * workflow commands (::command::) at the start of lines to prevent workflow
- * command injection when logging user-generated content.
- *
- * GitHub Actions interprets lines starting with "::" as workflow commands.
- * For example: "::set-output name=x::value" or "::error::message"
- *
- * When logging user-controlled strings, these must be sanitized to prevent
- * injection attacks where malicious input could trigger unintended workflow commands.
+ * The runner recognizes modern "::" commands after leading whitespace and
+ * legacy "##[" commands anywhere in a line. Neutralize both when logging
+ * untrusted text, without changing the source text or intentional commands.
  */
 
 /**
- * Neutralizes GitHub Actions workflow commands by replacing line-start "::"
+ * Neutralizes GitHub Actions workflow command prefixes in log text.
  * @param {string} message - The message to neutralize
  * @returns {string} The neutralized message
  */
@@ -25,9 +19,7 @@ function neutralizeWorkflowCommands(message) {
     return message;
   }
 
-  // Replace "::" at the start of any line with ": :" (space inserted)
-  // The 'm' flag makes ^ match at the start of each line
-  return message.replace(/^::/gm, ": :");
+  return message.replace(/^([\p{Zs}\t\v\f\u0085]*)::/gmu, "$1: :").replaceAll("##[", "##\\[");
 }
 
 /**

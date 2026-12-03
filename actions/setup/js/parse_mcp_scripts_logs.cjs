@@ -6,6 +6,7 @@ const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_PARSE } = require("./error_codes.cjs");
 const { redactMCPScriptLogMessage } = require("./diagnostic_sanitization.cjs");
+const { safeInfo } = require("./sanitized_logging.cjs");
 
 /**
  * Parses mcp-scripts MCP server logs and creates a step summary
@@ -40,7 +41,7 @@ async function main() {
 
     for (const file of files) {
       const filePath = path.join(mcpScriptsLogsDir, file);
-      core.info(`Parsing mcp-scripts log: ${file}`);
+      safeInfo(`Parsing mcp-scripts log: ${file}`);
 
       const content = fs.readFileSync(filePath, "utf8");
       const lines = content.split("\n").filter(line => line.trim());
@@ -60,7 +61,7 @@ async function main() {
 
     // Generate plain text summary for core.info (Copilot CLI style)
     const plainTextSummary = generatePlainTextSummary(allLogEntries);
-    core.info(plainTextSummary);
+    safeInfo(plainTextSummary);
 
     // Generate step summary
     const summary = generateMCPScriptsSummary(allLogEntries);

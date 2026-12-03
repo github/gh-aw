@@ -11,6 +11,7 @@ import (
 )
 
 func TestEvalDispatchWorkflowNoRunID(t *testing.T) {
+	t.Parallel()
 	// No metadata at all → pending with an informative detail message.
 	report := evalDispatchWorkflow(context.Background(), CreatedItemReport{
 		Type: "dispatch_workflow",
@@ -22,6 +23,7 @@ func TestEvalDispatchWorkflowNoRunID(t *testing.T) {
 }
 
 func TestEvalDispatchWorkflowRunIDZero(t *testing.T) {
+	t.Parallel()
 	// run_id present but zero → treated as missing.
 	report := evalDispatchWorkflow(context.Background(), CreatedItemReport{
 		Type:     "dispatch_workflow",
@@ -154,6 +156,7 @@ func TestEvalDispatchWorkflowRunIDInt64(t *testing.T) {
 }
 
 func TestEvalDispatchWorkflowFloat64OverflowGuard(t *testing.T) {
+	t.Parallel()
 	// A float64 value above 2^53 cannot represent integers exactly and must be
 	// treated as an invalid run_id (OutcomeStatusPending) rather than silently truncated.
 	// Use 2^53 + 2 (= 9007199254740994): consecutive integers around 2^53 collapse
@@ -194,6 +197,7 @@ func TestEvalDispatchWorkflowActionRequired(t *testing.T) {
 }
 
 func TestEvalUpdateDiscussionReturnsIgnored(t *testing.T) {
+	t.Parallel()
 	// evalUpdateDiscussion must return OutcomeStatusIgnored (not OutcomeStatusPending) so that
 	// callers do not enter an infinite retry loop waiting for a terminal status.
 	report := evalUpdateDiscussion(context.Background(), CreatedItemReport{

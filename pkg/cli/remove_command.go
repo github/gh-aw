@@ -49,7 +49,7 @@ func RemoveWorkflows(pattern string, keepOrphans bool, workflowDir string) error
 
 	// If no pattern specified, list all files for user to see
 	if pattern == "" {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Available workflows to remove:"))
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Available workflows to remove:"))
 		for _, file := range mdFiles {
 			workflowName, _ := extractWorkflowNameFromFile(file)
 			base := filepath.Base(file)
@@ -97,7 +97,7 @@ func RemoveWorkflows(pattern string, keepOrphans bool, workflowDir string) error
 	}
 
 	// Show what will be removed
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("The following workflows will be removed:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("The following workflows will be removed:"))
 	for _, file := range filesToRemove {
 		workflowName, _ := extractWorkflowNameFromFile(file)
 		if workflowName != "" {

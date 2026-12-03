@@ -273,7 +273,7 @@ func resolveRemoteSymlinkComponent(
 	}
 	remaining := strings.Join(params.parts[params.index:], "/")
 	resolvedPath := pathpkg.Clean(pathpkg.Join(resolvedBase, remaining))
-	if resolvedPath == "" || resolvedPath == "." || pathpkg.IsAbs(resolvedPath) || strings.HasPrefix(resolvedPath, "..") {
+	if remotePathEscapesRepositoryRoot(resolvedPath) {
 		return "", false, fmt.Errorf("resolved symlink path escapes repository root: %s", resolvedPath)
 	}
 	remoteLog.Printf("Resolved symlink in remote path: %s -> %s (full: %s -> %s)", params.dirPath, target, params.filePath, resolvedPath)
@@ -287,11 +287,15 @@ func resolveAndValidateRemoteSymlinkBase(parentDir, target, dirPath string) (str
 		resolvedBase = pathpkg.Clean(pathpkg.Join(parentDir, target))
 	}
 	remoteLog.Printf("Resolved base after path.Clean: %s", resolvedBase)
-	if resolvedBase == "" || resolvedBase == "." || pathpkg.IsAbs(resolvedBase) || strings.HasPrefix(resolvedBase, "..") {
+	if remotePathEscapesRepositoryRoot(resolvedBase) {
 		remoteLog.Printf("Rejecting resolved base %q (escapes repository root)", resolvedBase)
 		return "", fmt.Errorf("symlink target %q at %s resolves outside repository root: %s", target, dirPath, resolvedBase)
 	}
 	return resolvedBase, nil
+}
+
+func remotePathEscapesRepositoryRoot(value string) bool {
+	return value == "" || value == "." || value == ".." || pathpkg.IsAbs(value) || strings.HasPrefix(value, "../")
 }
 
 // downloadFileViaGit downloads a file from a Git repository using git commands
