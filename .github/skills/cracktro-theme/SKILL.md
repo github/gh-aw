@@ -35,11 +35,11 @@ First load `../cracktro/SKILL.md` and `../cracktro/brand.md`. `../cracktro/mecha
    | `pal` | 4 `"#rrggbb"` drifting glow colours |
    | `grid` | `[r,g,b,minorAlpha,majorAlpha]` |
    | `ang` | grid angle in degrees |
-   | `cell` | grid cell in px; a major line every 5 cells |
+   | `cell` | grid cell in px (min 12); a major line every 5 cells |
    | `pattern` | `"grid"`, `"dots"`, `"cross"`, `"lines"` or `"none"` |
    | `glow` | glow strength: 0 hides the glows, 1 is normal |
    | `drift` | glow speed multiplier: 0 holds them still |
-   | `wash` | `["#inner", "#mid", "#outer", shade?, edge?]` recolours the red security wash. Use `#rrggbb` only; `shade` and `edge` default to `mid` and `outer` with alpha. |
+   | `wash` | `["#inner", "#mid", "#outer", shade?, edge?]` recolours the red security wash. Use `#rrggbb` for the first three (otherwise the default red wash is kept); `shade` and `edge` take `#rrggbb[aa]` and default to `mid` and `outer` with alpha. |
    | `accent` | 4 band header colours |
    | `music`, `prog` | the band's music and its per-step shifts |
 3. **Chrome.** `tokens` colours the nav buttons, dots, minimap and dialogs: `--ui-accent`, `--ui-bg`, `--ui-line`, `--ui-fg`, `--ui-hi`, `--ui-dot`. Any other `--*` token is also set on `:root`, so deck CSS can read it. Keep one accent hue.

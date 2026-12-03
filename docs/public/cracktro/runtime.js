@@ -77,7 +77,8 @@
   /* chrome tokens for dark bands (body.light keeps its own greys); a skin's tokens override them inline on <html> */
   /* type tokens: config.type / skin.type override them (see typeCss); --display falls back to the body family */
   :root { --sans: "Mona Sans", -apple-system, "Segoe UI", sans-serif; --display: var(--sans); --wdth: 100; }
-  :where(h1, h2, h3, .ch) { font-family: var(--display); }
+  /* slide headings only (zero specificity): dialogs and other chrome keep their own faces */
+  :where(.stage) :where(h1, h2, h3, .ch) { font-family: var(--display); }
   :root { --ui-accent: #3fb950; --ui-bg: #151b23cc; --ui-line: #3d444d; --ui-fg: #9198a1; --ui-hi: #f0f6fc; --ui-dot: #ffffff40; }
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d1117; color: #f0f6fc;
@@ -491,7 +492,7 @@
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
   body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
-  .lby-t { margin: 0; max-width: 18ch; font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .lby-t { margin: 0; max-width: 18ch; font-family: var(--display); font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
   .lby-s { margin: 0; font: 500 15px/1.5 var(--mono); color: #9198a1; }
   .lby-go { display: flex; align-items: center; gap: 14px; margin-top: 8px; padding: 20px 40px 20px 32px; border: 0; border-radius: 999px; background: #f0f6fc; color: #0d1117; cursor: pointer;
     font: 700 clamp(22px, 2.4vw, 30px)/1 var(--sans); animation: lby-p 2s ease-out infinite; touch-action: manipulation; }
@@ -1284,10 +1285,13 @@
 
     const wash = h("div", { class: "wash" });
     // A theme's wash: [inner, mid, outer, shade?, edge?] (#rrggbb); shade and edge default to mid and outer with alpha.
+    // Without three valid stops the default red wash is kept; a missing or invalid shade or edge (#rrggbb[aa]) is derived instead.
+    const hex6 = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+    const hexA = v => typeof v === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v);
     const paintWash = th => {
-      const w = th.wash;
+      const w = Array.isArray(th.wash) && th.wash.slice(0, 3).filter(hex6).length === 3 ? th.wash : null;
       ["--wash-1", "--wash-2", "--wash-3", "--wash-4", "--wash-5"].forEach((k, i) => {
-        const v = w && (w[i] ?? (i === 3 ? w[1] + "b0" : i === 4 ? w[2] + "f0" : null));
+        const v = w && (i < 3 || hexA(w[i]) ? w[i] : i === 3 ? w[1] + "b0" : w[2] + "f0");
         if (v) wash.style.setProperty(k, v);
         else wash.style.removeProperty(k);
       });
@@ -3390,7 +3394,10 @@
     const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
     // Each band's THEME sets the base fill, glow palette, grid colour, angle and cell size; values ease between bands.
     // eased background values: base rgb (0-2), grid rgb + minor/major alpha (3-7), cell (8), glow (9), drift (10)
-    const bgOf = th => [...th.base, ...th.grid, th.cell, th.glow ?? 1, th.drift ?? 1];
+    // a skin's `cell` is clamped to MIN_CELL so a tiny value cannot multiply the lines a repaint draws
+    const MIN_CELL = 12;
+    const cellOf = c => (Number.isFinite(+c) ? Math.max(MIN_CELL, +c) : DEFAULT_THEME.cell);
+    const bgOf = th => [...th.base, ...th.grid, cellOf(th.cell), th.glow ?? 1, th.drift ?? 1];
     let bgv = bgOf(THEME[slides[0].group]);
     let colors = THEME[slides[0].group].pal.map(hex),
       gAng = THEME[slides[0].group].ang;
@@ -3404,6 +3411,7 @@
     // difference, a fraction of the fill cost); the sharp grid repaints only when its size, angle or colour changes.
     const BG_SCALE = 0.25;
     let gridKey = "";
+    const tilec = document.createElement("canvas");
     // glow phase: advances by frame time scaled by the eased drift, so a drift change never jumps the glows
     let bph = 0,
       bpt = null;
@@ -3493,25 +3501,41 @@
             g.fillRect(-D, snap(j * minor + oy), 2 * D, 1);
           }
         if (pat === "dots" || pat === "cross") {
+          // the crossings repeat every 5 cells (major ones at the tile corner), so one device-pixel tile is drawn and
+          // filled as a pattern: a repaint costs the same however many cells cover the screen
+          const T = Math.max(1, Math.round(5 * minor * dpr)),
+            m = T / dpr / 5,
+            e = Math.ceil(7 / m),
+            snapD = gAng ? v => v : v => Math.round(v * dpr) / dpr;
+          if (tilec.width !== T || tilec.height !== T) tilec.width = tilec.height = T;
+          const tg = tilec.getContext("2d");
+          tg.setTransform(1, 0, 0, 1, 0, 0);
+          tg.clearRect(0, 0, T, T);
+          tg.setTransform(dpr, 0, 0, dpr, 0, 0);
           // a crossing is a speck of ink, so it gets more alpha than a line; major crossings (both lines major) are larger
           const dmin = `rgba(${gc},${Math.min(1, bgv[6] * 4)})`,
             dmaj = `rgba(${gc},${Math.min(1, bgv[7] * 2.5)})`;
-          for (let i = i0; i * minor <= D; i++)
-            for (let j = j0; j * minor + oy <= D; j++) {
+          // crossings just outside the tile draw the arms that wrap into it
+          for (let i = -e; i <= 5 + e; i++)
+            for (let j = -e; j <= 5 + e; j++) {
               const big = maj(i) && maj(j),
-                x = snap(i * minor),
-                y = snap(j * minor + oy);
-              g.fillStyle = big ? dmaj : dmin;
+                x = snapD(i * m),
+                y = snapD(j * m);
+              tg.fillStyle = big ? dmaj : dmin;
               if (pat === "dots") {
                 const r = big ? 3 : 2;
-                g.fillRect(x - (r >> 1), y - (r >> 1), r, r);
+                tg.fillRect(x - (r >> 1), y - (r >> 1), r, r);
               } else {
                 const a = big ? 6 : 3;
-                g.fillRect(x - a, y, 2 * a + 1, 1);
-                g.fillRect(x, y - a, 1, a);
-                g.fillRect(x, y + 1, 1, a);
+                tg.fillRect(x - a, y, 2 * a + 1, 1);
+                tg.fillRect(x, y - a, 1, a);
+                tg.fillRect(x, y + 1, 1, a);
               }
             }
+          const fill = g.createPattern(tilec, "repeat");
+          fill.setTransform(new DOMMatrix([1 / dpr, 0, 0, 1 / dpr, 0, oy]));
+          g.fillStyle = fill;
+          g.fillRect(-D, -D, 2 * D, 2 * D);
         }
       }
 

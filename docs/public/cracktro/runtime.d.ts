@@ -33,6 +33,7 @@ declare namespace CracktroDeck {
     pal: string[];
     grid: number[];
     ang: number;
+    /** Grid cell in px at the design size, at least 12. */
     cell: number;
     accent: string[];
     prog: number[];
@@ -45,7 +46,7 @@ declare namespace CracktroDeck {
     glow?: number;
     /** Multiplier for the glow blobs' drift speed (0 holds them still); default 1. */
     drift?: number;
-    /** Red-wash stops [inner, mid, outer, shade?, edge?] as #rrggbb; shade and edge default to mid and outer with alpha. */
+    /** Red-wash stops [inner, mid, outer, shade?, edge?]: inner/mid/outer #rrggbb (else the default red wash is kept); shade and edge #rrggbb[aa], defaulting to mid and outer with alpha. */
     wash?: string[];
   }
 
