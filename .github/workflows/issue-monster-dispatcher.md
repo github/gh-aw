@@ -31,7 +31,7 @@ on:
         script: |
           const { searchCandidateIssues } = require(require("node:path").join(process.env.RUNNER_TEMP, "gh-aw/actions/issue_monster_portfolio.cjs"));
           const { owner, repo } = context.repo;
-          
+
           try {
             // Check for recent rate-limited PRs to avoid scheduling more work during rate limiting
             core.info('Checking for recent rate-limited PRs...');
@@ -39,7 +39,7 @@ on:
             rateLimitCheckDate.setHours(rateLimitCheckDate.getHours() - 1); // Check last hour
             // Format as YYYY-MM-DDTHH:MM:SS for GitHub search API
             const rateLimitCheckISO = rateLimitCheckDate.toISOString().split('.')[0] + 'Z';
-            
+
             const recentPRsQuery = `is:pr author:app/copilot-swe-agent -label:broccoli created:>${rateLimitCheckISO} repo:${owner}/${repo}`;
             const recentPRsResponse = await github.rest.search.issuesAndPullRequests({
               q: recentPRsQuery,
@@ -47,9 +47,9 @@ on:
               sort: 'created',
               order: 'desc'
             });
-            
+
             core.info(`Found ${recentPRsResponse.data.total_count} recent Copilot PRs to check for rate limiting`);
-            
+
             // Check if any recent PRs have rate limit indicators
             let rateLimitDetected = false;
             for (const pr of recentPRsResponse.data.items) {
@@ -71,16 +71,16 @@ on:
                     }
                   }
                 `;
-                
+
                 const prTimelineResult = await github.graphql(prTimelineQuery, {
                   owner,
                   repo,
                   number: pr.number
                 });
-                
+
                 const comments = prTimelineResult?.repository?.pullRequest?.timelineItems?.nodes || [];
                 const rateLimitPattern = /rate limit|API rate limit|secondary rate limit|abuse detection|\b429\b|too many requests/i;
-                
+
                 for (const comment of comments) {
                   if (comment.body && rateLimitPattern.test(comment.body)) {
                     core.warning(`Rate limiting detected in PR #${pr.number}: ${comment.body.substring(0, 200)}`);
@@ -88,13 +88,13 @@ on:
                     break;
                   }
                 }
-                
+
                 if (rateLimitDetected) break;
               } catch (error) {
                 core.warning(`Could not check PR #${pr.number} for rate limiting: ${error.message}`);
               }
             }
-            
+
             if (rateLimitDetected) {
               core.warning('🛑 Rate limiting detected in recent PRs. Skipping issue assignment to prevent further rate limit issues.');
               core.setOutput('issue_count', 0);
@@ -103,22 +103,22 @@ on:
               core.setOutput('has_issues', 'false');
               return;
             }
-            
+
             core.info('✓ No rate limiting detected. Proceeding with issue search.');
-            
+
             const { candidates: scoredIssues, retryBlocked: retryBlockedIssues } = await searchCandidateIssues(github, core, context.repo);
-            
+
             // Format output
             const issueList = scoredIssues.map(i => {
               const labelStr = i.labels.length > 0 ? ` [${i.labels.join(', ')}]` : '';
               return `#${i.number}: ${i.title}${labelStr} (score: ${i.score.toFixed(1)})`;
             }).join('\n');
-            
+
             core.info(`Total candidate issues after filtering: ${scoredIssues.length}`);
             if (scoredIssues.length > 0) {
               core.info(`Top candidates:\n${issueList.split('\n').slice(0, 10).join('\n')}`);
             }
-            
+
             const retryBlockedList = retryBlockedIssues
               .map(i => `#${i.number} | prior closed Copilot PRs: ${i.count} (#${i.prs.join(', #')})`)
               .join('\n');
@@ -129,7 +129,7 @@ on:
             core.setOutput('issue_count', scoredIssues.length);
             core.setOutput('issue_list', issueList);
             core.setOutput('retry_blocked_list', retryBlockedList);
-            
+
             if (scoredIssues.length === 0) {
               core.info('🍽️ No suitable candidate issues - the plate is empty!');
               core.setOutput('has_issues', 'false');
