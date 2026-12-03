@@ -2,10 +2,11 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/console"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/console"
 )
 
 // validateExpressions checks expression safety and runtime-import file references

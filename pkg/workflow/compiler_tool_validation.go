@@ -3,11 +3,12 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/constants"
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // validateFeatureConfig validates feature flags declared in the workflow frontmatter

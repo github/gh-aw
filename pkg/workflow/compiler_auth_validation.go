@@ -3,11 +3,12 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/semverutil"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/semverutil"
 )
 
 // validateGCPWIFEngineAuth returns an error when engine.auth declares
