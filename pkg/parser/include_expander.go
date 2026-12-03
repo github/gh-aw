@@ -106,12 +106,12 @@ func buildIncludedFilesManifest(baseDir string, visited map[string]struct {
 
 func relativizeIncludedFilePath(baseDir, repoRoot, filePath string) string {
 	relPath, err := filepath.Rel(baseDir, filePath)
-	if err == nil && !strings.HasPrefix(relPath, "..") {
+	if err == nil && (relPath == "." || filepath.IsLocal(relPath)) {
 		return filepath.ToSlash(relPath)
 	}
 	if repoRoot != "" {
 		repoRelPath, repoRelErr := filepath.Rel(repoRoot, filePath)
-		if repoRelErr == nil && !strings.HasPrefix(repoRelPath, "..") {
+		if repoRelErr == nil && (repoRelPath == "." || filepath.IsLocal(repoRelPath)) {
 			return filepath.ToSlash(repoRelPath)
 		}
 	}

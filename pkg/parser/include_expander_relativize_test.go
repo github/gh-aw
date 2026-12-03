@@ -61,6 +61,13 @@ func TestRelativizeIncludedFilePath(t *testing.T) {
 			want:     "e.md",
 		},
 		{
+			name:     "file under a parent-like directory remains baseDir-relative",
+			baseDir:  filepath.FromSlash("/repo/workflows"),
+			repoRoot: filepath.FromSlash("/repo"),
+			filePath: filepath.FromSlash("/repo/workflows/..foo/a.md"),
+			want:     "..foo/a.md",
+		},
+		{
 			name:     "file equal to repoRoot when outside baseDir returns dot",
 			baseDir:  filepath.FromSlash("/repo/workflows"),
 			repoRoot: filepath.FromSlash("/repo"),
