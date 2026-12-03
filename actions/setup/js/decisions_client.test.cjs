@@ -208,4 +208,178 @@ describe("generic Decisions client", () => {
     });
     await expect(invokeDecisions(config)).rejects.toThrow("Invalid JSON");
   });
+
+  describe("System One protocol", () => {
+    const choiceQuestions = [
+      {
+        type: "choice",
+        name: "routing_quality",
+        instructions: "Did it genuinely complete the task?",
+        choices: [{ value: "YES", description: "Genuine completion." }, { value: "NO", description: "Fake pass." }, { value: "UNKNOWN" }],
+      },
+      {
+        type: "choice",
+        name: "routing_secondary",
+        instructions: "Secondary check?",
+        choices: [{ value: "YES" }, { value: "NO" }],
+      },
+    ];
+
+    it("posts state and keyed criteria to /systemone, normalizes choice and refusal answers, and attributes requested model", async () => {
+      const onUsage = vi.fn();
+      const usage = { input_tokens: 1455, output_tokens: 4 };
+      const fetchImpl = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          model: "microsoft-decision-1.1",
+          usage,
+          answers: {
+            routing_quality: { type: "choice", choice: "YES", probabilities: { YES: 0.93, NO: 0.05, UNKNOWN: 0.02 } },
+            routing_secondary: { type: "refusal" },
+          },
+        }),
+      });
+      const result = await invokeDecisions({
+        baseURL: "https://api.githubcopilot.com/v1/",
+        apiKey: "test-key",
+        integrationId: "agentic-workflows",
+        model: "microsoft-decision-1-1",
+        protocol: "systemone",
+        input: [
+          { role: "developer", content: "Judge only the evidence." },
+          { role: "user", content: '{"proposed_outputs":"ok"}' },
+        ],
+        questions: choiceQuestions,
+        fetchImpl,
+        onUsage,
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      const [url, request] = fetchImpl.mock.calls[0];
+      expect(url).toBe("https://api.githubcopilot.com/v1/systemone");
+      expect(request.method).toBe("POST");
+      expect(request.redirect).toBe("error");
+      expect(request.headers["Copilot-Integration-Id"]).toBe("agentic-workflows");
+      expect(JSON.parse(request.body)).toEqual({
+        model: "microsoft-decision-1-1",
+        state: 'Judge only the evidence.\n\n{"proposed_outputs":"ok"}',
+        questions: {
+          routing_quality: {
+            type: "choice",
+            instructions: "Did it genuinely complete the task?",
+            criteria: { YES: "Genuine completion.", NO: "Fake pass.", UNKNOWN: null },
+          },
+          routing_secondary: {
+            type: "choice",
+            instructions: "Secondary check?",
+            criteria: { YES: null, NO: null },
+          },
+        },
+      });
+      expect(onUsage).toHaveBeenCalledExactlyOnceWith(usage, "microsoft-decision-1-1");
+      expect(result.model).toBe("microsoft-decision-1-1");
+      expect(result.answers).toEqual([
+        { type: "choice", name: "routing_quality", choice: "YES", probabilities: { YES: 0.93, NO: 0.05, UNKNOWN: 0.02 } },
+        { type: "refusal", name: "routing_secondary" },
+      ]);
+    });
+
+    it("accepts plain string input and still attributes usage to requested model when answers fail validation", async () => {
+      const onUsage = vi.fn();
+      const usage = { input_tokens: 100, output_tokens: 2 };
+      const fetchImpl = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          model: "microsoft-decision-1.1",
+          usage,
+          answers: { routing_quality: { type: "choice", choice: "INVALID" } },
+        }),
+      });
+      await expect(
+        invokeDecisions({
+          baseURL: "https://api.githubcopilot.com/v1",
+          model: "microsoft-decision-1-1",
+          protocol: "systemone",
+          input: "Plain state",
+          questions: [choiceQuestions[0]],
+          fetchImpl,
+          onUsage,
+        })
+      ).rejects.toThrow("Invalid decision choice");
+      expect(JSON.parse(fetchImpl.mock.calls[0][1].body).state).toBe("Plain state");
+      expect(onUsage).toHaveBeenCalledExactlyOnceWith(usage, "microsoft-decision-1-1");
+    });
+
+    it.each([
+      ["non-choice question", { questions }],
+      ["non-string instructions", { questions: [{ type: "choice", name: "q", instructions: [{ type: "input_text", text: "hi" }], choices: [{ value: "YES" }, { value: "NO" }] }] }],
+      ["boolean choices", { questions: [{ type: "choice", name: "q", instructions: "hi", choices: [{ value: true }, { value: false }] }] }],
+      ["non-string message content", { input: [{ role: "user", content: 123 }] }],
+      ["unknown protocol", { protocol: "other" }],
+    ])("rejects invalid System One requests before POST (%s)", async (_label, overrides) => {
+      const fetchImpl = vi.fn();
+      await expect(
+        invokeDecisions({
+          baseURL: "https://api.githubcopilot.com/v1",
+          model: "microsoft-decision-1-1",
+          protocol: "systemone",
+          input: "state",
+          questions: [choiceQuestions[0]],
+          fetchImpl,
+          ...overrides,
+        })
+      ).rejects.toThrow();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it.each([[null], [[]], [{ routing_quality: null }], [{ routing_quality: { type: "predicate", probability: 0.5 } }]])("rejects malformed System One answers: %j", async invalidAnswers => {
+      const fetchImpl = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ model: "microsoft-decision-1.1", answers: invalidAnswers }),
+      });
+      await expect(
+        invokeDecisions({
+          baseURL: "https://api.githubcopilot.com/v1",
+          model: "microsoft-decision-1-1",
+          protocol: "systemone",
+          input: "state",
+          questions: [choiceQuestions[0]],
+          fetchImpl,
+        })
+      ).rejects.toThrow();
+    });
+
+    it("throws DecisionsModelUnavailableError on allowlisted codes and attaches HTTP status on 403/404", async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: { code: "model_not_supported", message: "sensitive" } }) })
+        .mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: { message: "sensitive" } }) });
+      const base = {
+        baseURL: "https://api.githubcopilot.com/v1",
+        model: "microsoft-decision-1-1",
+        protocol: "systemone",
+        input: "state",
+        questions: [choiceQuestions[0]],
+        fetchImpl,
+      };
+      await expect(invokeDecisions(base)).rejects.toThrow(DecisionsModelUnavailableError);
+      await expect(invokeDecisions(base)).rejects.toMatchObject({ message: "Decisions request failed (HTTP 403)", status: 403 });
+    });
+
+    it("serializes and normalizes special question names like __proto__", async () => {
+      const fetchImpl = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => JSON.parse('{"model":"microsoft-decision-1.1","answers":{"__proto__":{"type":"choice","choice":"YES"}}}'),
+      });
+      const result = await invokeDecisions({
+        baseURL: "https://api.githubcopilot.com/v1",
+        model: "microsoft-decision-1-1",
+        protocol: "systemone",
+        input: "state",
+        questions: [{ type: "choice", name: "__proto__", instructions: "Check?", choices: [{ value: "YES" }, { value: "NO" }] }],
+        fetchImpl,
+      });
+      expect(fetchImpl.mock.calls[0][1].body).toContain('"questions":{"__proto__":');
+      expect(result.answers).toEqual([{ type: "choice", name: "__proto__", choice: "YES" }]);
+    });
+  });
 });
