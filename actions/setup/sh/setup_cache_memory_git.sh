@@ -148,6 +148,9 @@ if [ -d "$LEGACY_NESTED_DIR" ] && [ ! -d .git ]; then
   fi
 fi
 
+# --- Security: flattening can move a nested .git file to the cache root ---
+remove_gitfile_metadata "$CACHE_REPO_ROOT"
+
 # --- Detect cache hit before any git operations ---
 # A pre-existing .git directory indicates the cache was restored from a previous run.
 IS_CACHE_HIT=false

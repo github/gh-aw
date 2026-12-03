@@ -340,6 +340,13 @@ cat > "${RUNNER_HOME}/.gitconfig" <<EOF
 	proxy = http://other-proxy.invalid:3128
 [url "https://evil.invalid/"]
 	insteadOf = https://127.0.0.1:9/
+[alias]
+	clone = !touch ${WORKSPACE}/alias-ran
+	ls-remote = !touch ${WORKSPACE}/alias-ran
+	config = !touch ${WORKSPACE}/alias-ran
+[trace2]
+	eventTarget = ${WORKSPACE}/runner-trace2.json
+	envVars = GH_TOKEN
 EOF
 OUTPUT="$(TEST_HOME="${RUNNER_HOME}" run_script "${D}" exists)"
 assert "runner-config clone still succeeds" "[ -f '${D}/ledger.jsonl' ]"
@@ -348,6 +355,8 @@ assert "runner insteadOf rewrite is not applied" "[ \"\$(grep -c ' resolved=http
 assert "auth header is scoped to the repository URL" "[ \"\$(grep -c 'key0=http.https://127.0.0.1:9/octo/test.git.extraheader auth=basic ' '${D}.remote-log')\" -eq 2 ] && [ \"\$(grep -c ' header_here=yes header_elsewhere=no$' '${D}.remote-log.real')\" -eq 2 ]"
 assert "runner CA setting is restored" "[ \"\$(grep -c 'config=[^ ]*http.sslcainfo=${RUNNER_HOME}/ca.pem;' '${D}.remote-log')\" -eq 2 ]"
 assert "runner extra header and other-host proxy are not restored" "! grep -q -e 'X-Runner' -e 'other-proxy' '${D}.remote-log'"
+assert "runner aliases do not replace git commands" "[ ! -e '${WORKSPACE}/alias-ran' ]"
+assert "runner trace2 config does not record the token" "[ ! -e '${WORKSPACE}/runner-trace2.json' ]"
 echo ""
 
 echo "Tests passed: ${TESTS_PASSED}"

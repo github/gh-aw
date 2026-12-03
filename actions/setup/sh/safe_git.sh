@@ -154,7 +154,8 @@ SAFE_GIT_REMOTE_NETWORK_KEYS=" http.sslcainfo http.sslcapath http.sslbackend htt
 # _safe_git_remote_network_config <url>
 # Fills _SAFE_GIT_REMOTE_CONFIG with key/value pairs of the allowlisted network
 # settings that system and global config apply to <url>. git config only reads
-# files here; it runs from / so no repository config is involved.
+# files here; it runs from / so no repository config is involved, and trace2
+# output is disabled so that config cannot copy environment values to a file.
 _safe_git_remote_network_config() {
   local url="$1" entry key
   _SAFE_GIT_REMOTE_CONFIG=()
@@ -173,7 +174,10 @@ _safe_git_remote_network_config() {
     ${_SAFE_GIT_ENV_SET[@]+"${_SAFE_GIT_ENV_SET[@]}"} \
     GIT_ALLOW_PROTOCOL= \
     GIT_TERMINAL_PROMPT=0 \
-    git config --null --get-urlmatch http "$url" 2>/dev/null || true)
+    GIT_TRACE2=0 \
+    GIT_TRACE2_EVENT=0 \
+    GIT_TRACE2_PERF=0 \
+    git --no-pager config --null --get-urlmatch http "$url" 2>/dev/null || true)
 }
 
 # safe_remote_git <command> [args...]

@@ -45,10 +45,16 @@ remove_gitfile_metadata() {
 # cache_memory_git <repo_root> <command> [args...]
 # Runs safe_local_git against <repo_root>/.git with an explicit work tree so
 # git never discovers a different repository (for example a parent directory)
-# when the cache metadata is missing or invalid.
+# when the cache metadata is missing or invalid. Fails when <repo_root>/.git
+# is a symlink or a non-directory, because git would follow it to metadata
+# outside the cache.
 cache_memory_git() {
   local repo_root="$1"
   shift
+  if [ -L "$repo_root/.git" ] || { [ -e "$repo_root/.git" ] && [ ! -d "$repo_root/.git" ]; }; then
+    echo "ERROR: Refusing to run git with cache-memory .git that is not a real directory: $repo_root/.git" >&2
+    return 1
+  fi
   if [ "${1:-}" = "init" ]; then
     safe_local_git -C "$repo_root" "$@"
   else

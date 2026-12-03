@@ -466,6 +466,45 @@ assert "redirected repository left untouched" \
   "[ \"\$(git --git-dir='${D}/redirected-git' rev-parse HEAD)\" = '${REDIRECTED_HEAD}' ]"
 echo ""
 
+echo "Test 16c: Nested .git file moved by legacy flattening is not used"
+D="${WORKSPACE}/test16c"
+OTHER="${WORKSPACE}/test16c-other"
+make_cache_dir "${OTHER}" "other.json"
+mkdir -p "${D}/$(basename "${D}")"
+echo '{"k":1}' > "${D}/$(basename "${D}")/data.json"
+printf 'gitdir: %s\n' "${OTHER}/.git" > "${D}/$(basename "${D}")/.git"
+other_state() {
+  {
+    git --git-dir="${OTHER}/.git" symbolic-ref HEAD
+    git --git-dir="${OTHER}/.git" for-each-ref
+    git --git-dir="${OTHER}/.git" config --local --list
+    cksum < "${OTHER}/.git/index"
+  } 2>&1
+}
+OTHER_BEFORE="$(other_state)"
+set +e
+OUTPUT="$(run_script "${D}" none)"
+EXIT_CODE=$?
+set -e
+OTHER_AFTER="$(other_state)"
+OTHER_UNCHANGED=false
+if [ "${OTHER_AFTER}" = "${OTHER_BEFORE}" ]; then
+  OTHER_UNCHANGED=true
+fi
+assert "nested gitfile layout exits successfully" \
+  "[ '${EXIT_CODE}' -eq 0 ]"
+assert "nested gitfile removed after flattening" \
+  "printf '%s' \"${OUTPUT}\" | grep -q 'Removing cache-memory .git file that redirects git metadata'"
+assert "cache has a real git directory" \
+  "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
+assert "cache git directory is local" \
+  "[ \"\$(git -C '${D}' rev-parse --absolute-git-dir)\" = \"\$(cd '${D}' && pwd -P)/.git\" ]"
+assert "flattened file preserved" \
+  "[ -f '${D}/data.json' ]"
+assert "other repository HEAD, refs, config and index unchanged" \
+  "${OTHER_UNCHANGED}"
+echo ""
+
 echo "Test 17: Symlinked cache path is rejected"
 TARGET="${WORKSPACE}/test17-target"
 D="${WORKSPACE}/test17-link"
