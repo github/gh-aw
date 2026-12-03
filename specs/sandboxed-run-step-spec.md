@@ -7,10 +7,10 @@ sidebar:
 
 # Sandboxed Run Step Specification
 
-**Version**: 0.1.0  
-**Status**: Working Draft (Experimental feature)  
-**Date**: 2026-12-02  
-**Latest Version**: [specs/sandboxed-run-step-spec.md](sandboxed-run-step-spec.md)  
+**Version**: 0.1.0<br>
+**Status**: Working Draft (Experimental feature)<br>
+**Date**: 2026-12-02<br>
+**Latest Version**: [specs/sandboxed-run-step-spec.md](sandboxed-run-step-spec.md)<br>
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -21,7 +21,7 @@ This specification defines *sandboxed run steps*, an "isolated run" mode for ord
 
 ## Status of This Document
 
-This section describes the status of this document at the time of publication. This is a working draft for an **experimental** feature and may be updated, replaced or made obsolete at any time. The feature was introduced in [github/gh-aw#83551](https://github.com/github/gh-aw/pull/83551). Requirements that a change in that pull request implements are marked *(PR batch)* until it merges.
+This section describes the status of this document at the time of publication. This is a working draft for an **experimental** feature and may be updated, replaced or made obsolete at any time. The feature was introduced in [github/gh-aw#83551](https://github.com/github/gh-aw/pull/83551). Requirements are checked against the implementation at that pull request's head. Requirements the implementation does not yet meet are listed in §12.4 as open threats.
 
 This document is governed by the gh-aw repository. When this document and [AWF-CONFIG] disagree about AWF behavior, AWF-CONFIG is authoritative. When this document and the reference documentation in `docs/src/content/docs/reference/steps-jobs.md` disagree, this document is authoritative for conformance.
 
@@ -85,7 +85,7 @@ The compiler is a *tool generating AWF configurations* in the sense of [AWF-CONF
 | --- | --- |
 | [AWF-CONFIG] §1 closed-world schema | Generated config contains only schema properties (§7.1) |
 | [AWF-CONFIG] §2 processing model, §7 error reporting | Invalid config aborts with no partial execution (§7.3) |
-| [AWF-CONFIG] §3 precedence | No CLI flag overrides the generated config, except `--home` (§7.2) |
+| [AWF-CONFIG] §3 precedence | `--mount` replaces config mounts, so every mount is passed as a flag (§7.2) |
 | [AWF-CONFIG] §5 CLI mapping | `network.allowDomains`, `network.blockDomains`, `container.mounts`, `container.memoryLimit`, `environment.envAll`, `environment.excludeEnv` |
 | [AWF-CONFIG] §8.2 reserved, §8.3 excluded variables | Host `PATH`, proxies and Actions runtime/OIDC tokens never reach the step (§8) |
 | [AWF-CONFIG] §9.4 one-shot tokens | Forwarded GitHub tokens are scrubbed from `/proc/self/environ` |
@@ -102,7 +102,7 @@ The compiler is a *tool generating AWF configurations* in the sense of [AWF-CONF
 ### 2.1 Conformance Classes
 
 - **Conforming compiler.** A gh-aw compiler that satisfies every MUST in §4 to §11 for the compliance level it claims.
-- **Conforming runtime.** An AWF implementation that conforms to [AWF-CONFIG] at or above the version floor in §10.4.
+- **Conforming runtime.** An AWF implementation that conforms to [AWF-CONFIG] at or above the version floor in §10.3.
 - **Conforming workflow.** A workflow whose sandboxed steps compile without error under a conforming compiler.
 
 ### 2.2 Requirements Notation
@@ -219,7 +219,7 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 
 - `network.allowDomains` (and `network.blockDomains` when non-empty);
 - `container.imageTag` and `container.images`, resolved exactly as for the agent step;
-- `container.mounts`, whose first entry is the staging directory mounted read-only, followed by the validated user mounts in sorted order;
+- no `container.mounts`: mounts are passed as `--mount` flags (SRS-043);
 - `container.memoryLimit` when `sandbox.memory` is set;
 - `environment.envAll: true` and, when the AWF version supports it, `environment.excludeEnv` (§8).
 
@@ -229,18 +229,21 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 
 **SRS-042**: The compiler MUST set the step's `shell:` to a fixed template that, in order:
 
-1. creates a private staging directory (§9.1);
-2. copies the runner-provided script `{0}` into it;
-3. writes `GH_AW_AWF_CONFIG` to a config file in it;
-4. `exec`s the AWF binary by absolute path (§10.2) as `awf [--home <dir>] --config <file> -- "$GH_AW_AWF_RUN"`.
+1. creates a private staging directory and an empty home directory in it (§9.1, §9.3);
+2. registers an `EXIT` trap that removes the staging directory;
+3. copies the runner-provided script `{0}` into it;
+4. writes `GH_AW_AWF_CONFIG` to a config file in it;
+5. runs AWF as `awf --config <file> --home <dir> --mount <staging>/step:/tmp/gh-aw-sandboxed-run/step:ro $GH_AW_AWF_MOUNTS -- "$GH_AW_AWF_RUN"`, with globbing disabled.
 
-**SRS-043**: The template MUST NOT pass `--mount`, `--allow-domains` or any other flag that [AWF-CONFIG] §3 would let override the config. In particular, `--mount` replaces config mounts entirely, so passing it would drop the staging mount. `--home` is the only permitted extra flag, because it has no config-file equivalent ([AWF-ENV]).
+AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, so a failed command skips the launch.
 
-**SRS-044**: `GH_AW_AWF_RUN` MUST change to the step's working directory (default `$GITHUB_WORKSPACE`) and `exec` the inner shell on the staged script. The default inner shell MUST be `bash -e {0}`, matching the runner default.
+**SRS-043**: Besides `--config`, the template MAY pass only `--home` and `--mount`. Neither `--home` nor the staging mount has a config-file equivalent that survives a CLI `--mount` ([AWF-CONFIG] §3, [AWF-ENV]). Because one `--mount` flag replaces all config mounts, every mount, including the validated user mounts, MUST be passed as a flag. User mounts MUST come from the step-level `GH_AW_AWF_MOUNTS` env, which the compiler always sets (empty when there are none), so that a job-level or `GITHUB_ENV` value cannot add mounts. The template MUST NOT pass `--allow-domains` or any other flag that overrides a config property.
+
+**SRS-044**: `GH_AW_AWF_RUN` MUST change to the step's working directory (default `$GITHUB_WORKSPACE`) and `exec` the inner shell on the staged script at `/tmp/gh-aw-sandboxed-run/step`. The default inner shell MUST be `bash -e {0}`, matching the runner default.
 
 ### 7.3 Failure Semantics
 
-**SRS-045**: Because AWF aborts without partial execution on invalid config ([AWF-CONFIG] §2, §7), and the shell `exec`s AWF, a step whose config is rejected or whose sandbox fails to start MUST fail. The script MUST NOT run on the host.
+**SRS-045**: Because AWF aborts without partial execution on invalid config ([AWF-CONFIG] §2, §7), and the shell returns AWF's exit status, a step whose config is rejected or whose sandbox fails to start MUST fail. The script MUST NOT run on the host.
 
 **SRS-046**: The step's exit status MUST be the script's exit status as reported by AWF.
 
@@ -281,9 +284,9 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 
 ### 9.1 Staging Directory
 
-**SRS-060** *(PR batch)*: Each sandboxed step MUST stage its script and config in a fresh directory created with `mktemp -d` under `umask 077`. The directory MUST be removed when the shell exits. It MUST NOT be created under a path that is mounted into any sandbox, such as `/tmp/gh-aw`, the workspace or the runner's `$HOME`, because a sandbox that lingers or runs concurrently could otherwise swap the files between staging and launch. A fixed, predictable path that the sandbox can write MUST NOT be used, because a previous sandboxed step or the agent could pre-plant a symlink or swap the script (threat **SRS-T3**).
+**SRS-060**: Each sandboxed step MUST stage its script and config in a fresh directory created with `mktemp -d` under `umask 077`. The directory MUST be removed when the shell exits. It MUST NOT be created under a path that is mounted into any sandbox, such as `/tmp/gh-aw`, `$RUNNER_TEMP/gh-aw`, the workspace or the runner's `$HOME`, because a sandbox that lingers or runs concurrently could otherwise swap the files between staging and launch. A fixed, predictable path that the sandbox can write MUST NOT be used, because a previous sandboxed step or the agent could pre-plant a symlink or swap the script (threat **SRS-T3**). The reference implementation uses `$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX`. AWF mounts only `$RUNNER_TEMP/gh-aw` from `RUNNER_TEMP` ([AWF-ENV]).
 
-**SRS-061**: The staging directory MUST be mounted into the sandbox read-only, at a container path no user mount can overlap.
+**SRS-061**: The staged script MUST be mounted into the sandbox read-only at `/tmp/gh-aw-sandboxed-run/step`. The config and home directory MUST NOT be mounted. No user mount may overlap `/tmp/gh-aw-sandboxed-run`.
 
 ### 9.2 User Mounts
 
@@ -293,7 +296,7 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 - uses a non-canonical or non-absolute path, or `/`;
 - contains wildcards, expressions, quotes or whitespace;
 - has a host path overlapping a Docker socket path (this would bypass the firewall);
-- overlaps the staging directory on either side.
+- has a container path overlapping `/tmp/gh-aw-sandboxed-run`.
 
 **SRS-063**: Read-write user mounts are live shares (§12.5). The documentation SHOULD recommend `:ro` unless the step must produce output.
 
@@ -301,13 +304,13 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 
 AWF Compose bind-mounts allowlisted directories under the runner's `$HOME` read-write ([AWF-FSC]: `compose/default`, including `$HOME/.local/bin`, `$HOME/.cargo`, `$HOME/.config` and `$HOME/.cache`). On hosted runners `~/.local/bin` and `~/.cargo/bin` precede `/usr/bin` on the host `PATH`, and AWF itself resolves helpers such as `docker` through `PATH`.
 
-**SRS-064** *(PR batch)*: Each sandboxed step MUST run AWF with `--home <dir>`, where `<dir>` is a fresh job-scoped directory owned by the runner user with mode `0700` ([AWF-ENV]). Without it, a sandboxed step can plant an executable in a live home tool directory, and the agent's later AWF launch, which holds the engine secrets, runs it on the host (threat **SRS-T2**).
+**SRS-064**: Each sandboxed step MUST run AWF with `--home <dir>`, where `<dir>` is a fresh, empty directory owned by the runner user with mode `0700` ([AWF-ENV]). The reference implementation uses `home` in the per-step staging directory. Without it, a sandboxed step can plant an executable in a live home tool directory, and the agent's later AWF launch, which holds the engine secrets, runs it on the host (threat **SRS-T2**).
 
-**SRS-065** *(PR batch)*: `--home` was introduced in AWF v0.29.15. A compiler MUST fail compilation when a workflow has sandboxed steps and its pinned AWF version is older.
+**SRS-065**: `--home` was introduced in AWF v0.29.15. A compiler MUST fail compilation when a workflow has sandboxed steps and its pinned AWF version is older.
 
-**SRS-066**: `--home` is Compose-only. External microVM runtimes and ARC/DinD sysroot staging reject it ([AWF-ENV]). Sandboxed steps MUST use the Compose (Docker) runtime, whatever runtime the agent uses. Where AWF rejects `--home`, the step MUST fail (SRS-045). It MUST NOT be retried without home isolation.
+**SRS-066**: `--home` is Compose-only. External microVM runtimes and ARC/DinD sysroot staging reject it ([AWF-ENV]). Sandboxed steps MUST use the Compose (Docker) runtime, whatever runtime the agent uses. A compiler MUST reject sandboxed steps on ARC/DinD runner topologies. Where AWF rejects `--home` at runtime, the step MUST fail (SRS-045). It MUST NOT be retried without home isolation.
 
-**SRS-067**: `--home` protects later launches from sandboxed steps, but the agent's AWF still mounts the runner's home tool directories read-write. The agent can therefore plant an executable in `~/.local/bin` that a later sandboxed step's host AWF launch resolves through `PATH` (threat **SRS-T10**). The sandboxed-run shell SHOULD launch AWF with a fixed system `PATH` (for example `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`) instead of the inherited one. AWF reserves the container `PATH` ([AWF-CONFIG] §8.2), so this does not change the step's own environment.
+**SRS-067**: `--home` protects later launches from sandboxed steps, but the agent's AWF still mounts the runner's home tool directories read-write. The agent can therefore plant an executable in `~/.local/bin`, such as `docker` or `awf` itself, that a later sandboxed step's host AWF launch resolves through `PATH` (threat **SRS-T10**). The sandboxed-run shell SHOULD launch AWF with a fixed system `PATH` (for example `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`) instead of the inherited one. AWF reserves the container `PATH` ([AWF-CONFIG] §8.2), so this does not change the step's own environment.
 
 ---
 
@@ -315,19 +318,17 @@ AWF Compose bind-mounts allowlisted directories under the runner's `$HOME` read-
 
 ### 10.1 Install Location
 
-**SRS-070** *(PR batch)*: The AWF binary and bundle used by sandboxed steps MUST be installed in a location that no sandbox can write: not under `$HOME`, `/tmp/gh-aw`, the workspace, or any allowlisted home directory ([AWF-FSC]).
+**SRS-070**: A sandboxed step MUST NOT be able to write the AWF binary or bundle. The rootless install in `$HOME/.local/bin` and `$HOME/.local/lib/awf` meets this only together with SRS-064, because without `--home` AWF mounts those directories read-write ([AWF-FSC] `compose/default`).
 
-### 10.2 Invocation
+**SRS-071**: The AWF install used by sandboxed steps SHOULD also be outside every path the agent's sandbox can write: not under `$HOME`, `/tmp/gh-aw`, the workspace, or any allowlisted home directory ([AWF-FSC]). Sandboxed steps SHOULD invoke it by absolute path rather than through `PATH`. The reference implementation does not yet meet this (threat **SRS-T10**).
 
-**SRS-071** *(PR batch)*: Sandboxed steps and the agent step MUST invoke AWF by absolute path. They MUST NOT resolve it through `PATH`.
+### 10.2 Shared Install
 
-### 10.3 No Shared Mutable Install
-
-**SRS-072** *(PR batch)*: When a sandboxed step runs before the agent's AWF install, the agent MUST NOT skip its install (or its verification) on the strength of the earlier install. This applies unless the earlier install satisfies SRS-070 and is verified again before use. Before the fix, the compiler deduplicated the two installs, and the agent ran an `awf` that sandboxed steps could overwrite (threat **SRS-T1**).
+**SRS-072**: The agent MAY reuse an AWF install made for sandboxed steps earlier in the same job, instead of installing again, only if every sandbox that runs between the install and the agent's launch satisfies SRS-064. Only sandboxed steps run in that window, so the reference implementation meets this. Without `--home`, the shared install lets a sandboxed pre-step replace the `awf` that the agent's launch runs with secrets (threat **SRS-T1**).
 
 **SRS-073**: The install MUST verify release checksums when `checksums-sha256` is configured, in line with [SEC-ARCH] §6.8 (TT-02).
 
-### 10.4 Version Floor
+### 10.3 Version Floor
 
 **SRS-074**: The minimum AWF version for sandboxed steps is v0.29.15 (SRS-065). Versions without `environment.excludeEnv` support use SRS-052.
 
@@ -373,26 +374,26 @@ flowchart LR
     Script["Step script"]
   end
   Shell -->|"--config, --home"| AWFBin --> Script
-  AgentLaunch -->|"absolute path"| AWFBin
+  AgentLaunch -->|"PATH (SRS-071)"| AWFBin
   Script -.->|"live shares: workspace, /tmp/gh-aw, rw mounts"| Later
 ```
 
-The only permitted flow from the sandbox to the host is through live shares (dashed). The sandbox MUST NOT be able to write the AWF install, the staging directory of another step, or any file the agent's host launch executes.
+The only permitted flow from the sandbox to the host is through live shares (dashed). A sandboxed step MUST NOT be able to write the AWF install, the staging directory of another step, or any file the agent's host launch executes. The agent's own sandbox can write the install today (SRS-T10).
 
 ### 12.4 Threats
 
 | ID | Threat | Vector | Mitigation | Status |
 | --- | --- | --- | --- | --- |
-| SRS-T1 | AWF binary tampering | The rootless install in `$HOME/.local/{bin,lib/awf}` was mounted read-write; the agent reused it through install dedup | SRS-070 to SRS-072 | Fixed *(PR batch)* |
-| SRS-T2 | Host `PATH` planting | Write `docker` (or another helper) to the live `~/.local/bin` or `~/.cargo/bin`; the agent's AWF launch executes it on the host with secrets | SRS-064, SRS-065 | Fixed *(PR batch)* |
-| SRS-T3 | Staging race or symlink | Pre-plant a symlink or file at the fixed `/tmp/gh-aw/sandboxed-run` path from an earlier sandboxed step or the agent | SRS-060 | Fixed *(PR batch)* |
+| SRS-T1 | AWF binary tampering by a step | The rootless install in `$HOME/.local/{bin,lib/awf}` was mounted read-write into sandboxed steps; the agent reused it through install dedup | SRS-064, SRS-070, SRS-072 | Fixed |
+| SRS-T2 | Host `PATH` planting | Write `docker` (or another helper) to the live `~/.local/bin` or `~/.cargo/bin`; the agent's AWF launch executes it on the host with secrets | SRS-064, SRS-065 | Fixed |
+| SRS-T3 | Staging race or symlink | Pre-plant a symlink or file at the fixed `/tmp/gh-aw/sandboxed-run` path from an earlier sandboxed step or the agent | SRS-060 | Fixed |
 | SRS-T4 | Config injection | Expressions or shell metacharacters in domains, mounts, shell or working directory reach the custom shell | SRS-013 to SRS-015, SRS-032, SRS-041, SRS-062 | Fixed |
 | SRS-T5 | Silent isolation loss | `network:`/`sandbox:` in `on.steps` or built-in job overrides is dropped; the step runs on the host with full egress | SRS-020, SRS-021 | Fixed (0.1.0) |
 | SRS-T6 | Firewall bypass via Docker socket | A user mount exposes `/var/run/docker.sock` | SRS-062 | Fixed |
 | SRS-T7 | OIDC or runtime token theft | `ACTIONS_ID_TOKEN_REQUEST_*` forwarded by `envAll` | SRS-051, SRS-052, [AWF-CONFIG] §8.3 | Fixed |
-| SRS-T8 | Staging mount overridden | `--mount` on the command line replaces config mounts | SRS-043 | Fixed |
+| SRS-T8 | Staging or user mounts overridden | `--mount` on the command line replaces config mounts; a job-level `GH_AW_AWF_MOUNTS` adds mounts | SRS-043 | Fixed |
 | SRS-T9 | Unsupported shell runs unsandboxed | `pwsh` or `cmd` | SRS-013 | Fixed |
-| SRS-T10 | Agent-to-step `PATH` planting | The agent writes `docker` to the live `~/.local/bin`; a sandboxed post-step's host AWF launch executes it | SRS-067 | Open (R6) |
+| SRS-T10 | Agent-to-step host tampering | The agent replaces `~/.local/bin/awf` or `~/.local/lib/awf`, or writes `docker` to the live `~/.local/bin`; a sandboxed post-step's host AWF launch executes it | SRS-067, SRS-071 | Open (R6) |
 
 ### 12.5 Residual Risks
 
@@ -403,7 +404,7 @@ These risks are accepted. Documentation MUST describe them.
 - **R3, IPC through live shares.** [AWF-SECURITY] states that the IPC boundary is not a guarantee against pathname sockets or FIFOs in shared directories. Host services MUST NOT expose IPC endpoints in the workspace, `/tmp/gh-aw` or mounted paths.
 - **R4, allowlisted exfiltration.** Data, including secrets the author forwards, can leave through any allowlisted domain.
 - **R5, runtime coverage.** Home isolation depends on Compose `--home` (SRS-066).
-- **R6, agent-planted host helpers.** Until SRS-067 is implemented, the agent can plant executables on the host `PATH` that later host steps run, including the host launch of a sandboxed post-step (SRS-T10). This is not new authority for the agent, since R1 already lets it influence later host steps, but sandboxed post-steps do not reduce it.
+- **R6, agent-planted host helpers.** Until SRS-067 and SRS-071 are implemented, the agent can replace the AWF install or plant executables on the host `PATH` that later host steps run, including the host launch of a sandboxed post-step (SRS-T10). This is not new authority for the agent, since R1 already lets it influence later host steps, but sandboxed post-steps do not reduce it.
 
 ---
 
@@ -413,6 +414,7 @@ These risks are accepted. Documentation MUST describe them.
 
 - `Hardened.cfg` enables SRS-020, SRS-060, SRS-064 and SRS-070 to SRS-072. It checks `IsolationHonored`, `NoStepToHost` and termination.
 - `HardenedHostPath.cfg` also enables SRS-067 and additionally checks `NoAgentToHost`.
+- `Implemented.cfg` matches the reference implementation: SRS-020, SRS-060 and SRS-064, with the shared rootless install resolved through `PATH`. It checks `IsolationHonored`, `NoStepToHost` and termination. `BrokenInstallAgentReuse.cfg` and `DiscoverAgentPathPlant.cfg` show that `NoAgentToHost` does not hold for it (SRS-T10).
 - `Discover*.cfg` and `BrokenInstallAgentReuse.cfg` disable one mitigation at a time. Each MUST produce a counterexample for threat SRS-T1, SRS-T2, SRS-T3, SRS-T5 or SRS-T10.
 - `WitnessSequentialStaging.cfg` shows that the fixed staging path is only exploitable by code that outlives its step.
 
@@ -442,15 +444,15 @@ TLC 1.8.0 checked every profile with the expected result on 2026-12-02. The mode
 - **T-SRS-021**: On AWF versions without `excludeEnv`, `GH_AW_AWF_RUN` unsets the excluded names. (`TestExpandSandboxedRunStepUnsetsExcludedEnvOnOldAWF`)
 - **T-SRS-022**: User env is merged and not overridden. (`TestExpandSandboxedRunStepsMergesUserEnv`)
 
-#### 14.1.4 Installation and Isolation *(PR batch)*
+#### 14.1.4 Installation and Isolation
 
-- **T-SRS-030**: AWF is installed outside `$HOME` and invoked by absolute path, and the agent does not skip its own install.
-- **T-SRS-031**: Each sandboxed step uses a fresh `mktemp` staging directory and passes `--home`.
-- **T-SRS-032**: AWF versions older than v0.29.15 are rejected when sandboxed steps are present.
+- **T-SRS-030**: Each sandboxed step uses a fresh `mktemp` staging directory under `$RUNNER_TEMP`, passes `--home`, mounts the script read-only, and passes user mounts as sorted `--mount` flags. (`TestExpandSandboxedRunSteps`, `TestExpandSandboxedRunStepsPassesMountsAsSortedFlags`, `TestSandboxedRunStepsRunnerEmulation`)
+- **T-SRS-031**: A custom job with sandboxed steps gets its own AWF install. (`TestSandboxedRunStepsCompileInCustomJob`)
+- **T-SRS-032**: AWF versions older than v0.29.15 and ARC/DinD runners are rejected when sandboxed steps are present. (`TestExpandSandboxedRunStepRequiresAWFHomeSupport`, `TestExpandSandboxedRunStepRejectsArcDind`)
 
 #### 14.1.5 Formal Model
 
-- **T-SRS-040**: `specs/sandboxed-run-step/check.sh` passes: `Hardened` holds, and each `Discover*` profile violates its target invariant.
+- **T-SRS-040**: `specs/sandboxed-run-step/check.sh` passes: `Hardened`, `HardenedHostPath` and `Implemented` hold, and each `Discover*` and `Broken*` profile violates its target invariant.
 
 ### 14.2 Compliance Checklist
 
@@ -461,10 +463,11 @@ TLC 1.8.0 checked every profile with the expected result on 2026-12-02. The mode
 | SRS-010 to SRS-018 | 1 | T-SRS-005, T-SRS-010 |
 | SRS-030 to SRS-046 | 2 | T-SRS-020 |
 | SRS-050 to SRS-054 | 2 | T-SRS-020 to T-SRS-022 |
-| SRS-060 to SRS-063 | 2 | T-SRS-010, T-SRS-031 |
-| SRS-064 to SRS-066 | 3 | T-SRS-031, T-SRS-032 |
+| SRS-060 to SRS-063 | 2 | T-SRS-010, T-SRS-030 |
+| SRS-064 to SRS-066 | 3 | T-SRS-030, T-SRS-032 |
 | SRS-067 | 3 | T-SRS-040 (`HardenedHostPath`) |
-| SRS-070 to SRS-074 | 3 | T-SRS-030, T-SRS-032 |
+| SRS-070, SRS-072 to SRS-074 | 3 | T-SRS-030 to T-SRS-032, T-SRS-040 (`Implemented`) |
+| SRS-071 | 3 | None (not implemented) |
 | SRS-080 to SRS-082 | 3 | `TestSandboxedRunStepsCompileInCustomJob` |
 
 ---
@@ -506,16 +509,19 @@ on:
 | `uses:` step | `step-level 'network' and 'sandbox' are only supported on 'run' steps` |
 | Wildcard | `step-level network does not support the allow-all wildcard '*'` |
 | Docker socket mount | `mount exposes the host Docker socket, which would let the step bypass the firewall` |
+| Reserved container path | `mount overlaps /tmp/gh-aw-sandboxed-run, which is reserved for the sandboxed step script` |
+| AWF too old | `sandboxed run steps require AWF v0.29.15 or newer (for --home)` |
+| ARC/DinD runner | `sandboxed run steps are not supported on ARC/DinD runners` |
 
 ## Appendix C: AWF Specification Review
 
 The gh-aw-firewall documents at tag `v0.29.22` were reviewed for this version. Findings:
 
-1. [AWF-CONFIG] §5 lists `--home` as CLI-only. The generated config therefore cannot express home isolation, and SRS-043 explicitly allows the `--home` flag.
+1. [AWF-CONFIG] §5 lists `--home` as CLI-only, and §3 makes a CLI `--mount` replace config mounts. The generated config therefore cannot express home isolation, and SRS-043 passes `--home` and every mount as flags.
 2. [AWF-CONFIG] §4.1 defines `filesystem.allowWrite` as a narrowing write boundary. gh-aw emits it only for Cloud Hypervisor today. A future revision SHOULD use it to make the workspace read-only for sandboxed steps that don't need writes, which would reduce R1.
 3. [AWF-CONFIG] §8.2 reserves `HOME` as "host user's home", while [AWF-ENV] lets `--home` override it. SRS-064 depends on the [AWF-ENV] behavior. This should be reconciled upstream in [AWF-CONFIG] §8.2.
 4. [AWF-SECURITY] scopes the IPC guarantee to private `/tmp` and states that live shares are not covered. This is recorded as R3.
-5. [AWF-FSC] `compose/default` rows confirm that `$HOME/.local/bin` and related directories are read-write live shares without `--home`. This is the basis of SRS-T1 and SRS-T2.
+5. [AWF-FSC] `compose/default` rows confirm that `$HOME/.local/bin` and related directories are read-write live shares without `--home`. This is the basis of SRS-T1 and SRS-T2. The agent step does not use `--home`, so the same rows are the basis of SRS-T10.
 6. [AWF-MOUNT]: with an alternate `--home`, Compose rejects binds that would expose forbidden runner-home paths. Combined with SRS-062, author mounts cannot re-expose the runner's home credentials.
 
 ---
@@ -547,4 +553,5 @@ The gh-aw-firewall documents at tag `v0.29.22` were reviewed for this version. F
 - **Added**: Initial specification for sandboxed run steps, covering placement, invocation, environment, filesystem and installation requirements.
 - **Added**: Threat model SRS-T1 to SRS-T10 with residual risks R1 to R6, and review of the AWF specifications at v0.29.22.
 - **Fixed**: SRS-T5. `network:`/`sandbox:` in `on.steps` and built-in job overrides now fail compilation instead of being dropped.
+- **Changed**: Aligned §7, §9 and §10 with the reference implementation: `$RUNNER_TEMP` staging, a per-step `--home`, `--mount` flags and the shared rootless install. SRS-071 (agent-unwritable install, absolute path) is a SHOULD and is not yet met (SRS-T10).
 - **Added**: Bounded TLA+ model in `specs/sandboxed-run-step/`, checked with TLC 1.8.0.

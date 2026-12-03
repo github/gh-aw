@@ -53,6 +53,10 @@ run_model() {
 run_model Hardened
 run_model HardenedHostPath
 
+# Current implementation: steps cannot reach the host; the agent still can
+# (BrokenInstallAgentReuse, DiscoverAgentPathPlant).
+run_model Implemented
+
 # Attack vectors TLC finds when one fix is missing.
 run_model DiscoverPlacement IsolationHonored
 run_model DiscoverSharedInstall NoStepToHost
