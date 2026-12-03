@@ -159,7 +159,6 @@ describe("require-mkdirsync-try-catch", () => {
   it("distinguishes known non-recursive options from recursive or unknown options", () => {
     const genericMessage =
       "Wrap fs.mkdirSync(dir) in try/catch — mkdirSync throws on permission denied, invalid path, or filesystem errors; without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.";
-    const nonRecursiveMessage = "Wrap fs.mkdirSync(dir) in try/catch — non-recursive mkdirSync throws EEXIST when the directory exists; inspect err.code and handle filesystem errors while preserving the original error as `{ cause }`.";
     const suggestion = (call: string, todo: string) =>
       `try {\n  ${call};\n} catch (err) {\n  // TODO: ${todo}\n  throw new Error(\n    "fs.mkdirSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`;
 
@@ -168,7 +167,18 @@ describe("require-mkdirsync-try-catch", () => {
       invalid: [
         ...["fs.mkdirSync(dir)", "fs.mkdirSync(dir, { mode: 0o700 })", "fs.mkdirSync(dir, { recursive: false })", `fs.mkdirSync(dir, { "recursive": false })`, "fs.mkdirSync(dir, 0o700)"].map(call => ({
           code: `${call};`,
-          errors: [{ message: nonRecursiveMessage, suggestions: [{ messageId: "wrapInTryCatch", output: suggestion(call, "inspect err.code for EEXIST and handle filesystem failure for this fs.mkdirSync call.") }] }],
+          errors: [
+            {
+              messageId: "requireTryCatchNonRecursive",
+              data: { arg: "dir" },
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: suggestion(call, "inspect err.code for EEXIST and handle filesystem failure for this fs.mkdirSync call."),
+                },
+              ],
+            },
+          ],
         })),
         ...[
           "fs.mkdirSync(dir, { recursive: true })",
@@ -179,16 +189,36 @@ describe("require-mkdirsync-try-catch", () => {
           "fs.mkdirSync(dir, { recursive: recursiveOption })",
           "fs.mkdirSync(dir, { recursive: false, recursive: true })",
           "fs.mkdirSync(dir, { __proto__: options })",
-          "fs.mkdirSync(...args)",
         ].map(call => ({
           code: `${call};`,
           errors: [
             {
-              message: call === "fs.mkdirSync(...args)" ? genericMessage.replace("fs.mkdirSync(dir)", "fs.mkdirSync(...args)") : genericMessage,
-              suggestions: [{ messageId: "wrapInTryCatch", output: suggestion(call, "handle filesystem failure for this fs.mkdirSync call.") }],
+              message: genericMessage,
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: suggestion(call, "handle filesystem failure for this fs.mkdirSync call."),
+                },
+              ],
             },
           ],
         })),
+        {
+          code: "fs.mkdirSync(...args);",
+          errors: [
+            {
+              message:
+                "Wrap fs.mkdirSync(...args) in try/catch — mkdirSync throws on permission denied, invalid path, or filesystem errors; " +
+                "without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: suggestion("fs.mkdirSync(...args)", "handle filesystem failure for this fs.mkdirSync call."),
+                },
+              ],
+            },
+          ],
+        },
       ],
     });
   });

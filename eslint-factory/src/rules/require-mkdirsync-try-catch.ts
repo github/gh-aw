@@ -15,6 +15,7 @@ function isKnownNonRecursive(node: TSESTree.CallExpression): boolean {
   for (const property of options.properties) {
     if (property.type === AST_NODE_TYPES.SpreadElement || property.computed) return false;
     const name = property.key.type === AST_NODE_TYPES.Identifier ? property.key.name : property.key.type === AST_NODE_TYPES.Literal ? property.key.value : null;
+    // In object literals, __proto__ sets the prototype and can inherit recursive: true.
     if (name === "__proto__") return false;
     if (name === "recursive" && (property.kind !== "init" || property.value.type !== AST_NODE_TYPES.Literal || property.value.value !== false)) return false;
   }
