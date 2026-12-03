@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -86,26 +88,92 @@ func (f *advisoryPatchedField) UnmarshalJSON(data []byte) error {
 }
 
 // ActionAdvisoryChecker resolves action references to GitHub Security
-// Advisories. Results are cached per repository for the life of the checker
-// so batch compilation queries each repository at most once. The first lookup
+// Advisories. Results are cached per repository or package for the life of
+// the checker so batch compilation queries each at most once. The first lookup
 // failure (offline, air-gapped GHES, missing github.com auth, rate limit)
 // disables further lookups so it is reported once and never retried per repo.
 type ActionAdvisoryChecker struct {
-	fetch       ActionAdvisoryFetcher
+	fetch ActionAdvisoryFetcher
+	// batch, when set, prefetches many packages in one GraphQL request. GraphQL
+	// requires authentication, so after its first failure it is disabled and
+	// lookups fall back to fetch, whose REST endpoint also works anonymously.
+	batch       ActionAdvisoryBatchFetcher
 	mu          sync.Mutex
 	results     map[string][]GitHubActionAdvisory
+	packages    map[string][]GitHubActionAdvisory
 	unavailable error
 }
 
 // NewActionAdvisoryChecker creates a checker. A nil fetch uses the GitHub
-// advisory API through the gh CLI and its authentication.
+// advisory APIs through the gh CLI and its authentication: batched GraphQL
+// queries first, then per-repository REST calls if GraphQL fails.
 func NewActionAdvisoryChecker(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecker {
+	var batch ActionAdvisoryBatchFetcher
 	if fetch == nil {
 		fetch = fetchGitHubActionAdvisories
+		batch = fetchGitHubActionAdvisoriesBatch
 	}
 	return &ActionAdvisoryChecker{
-		fetch:   fetch,
-		results: make(map[string][]GitHubActionAdvisory),
+		fetch:    fetch,
+		batch:    batch,
+		results:  make(map[string][]GitHubActionAdvisory),
+		packages: make(map[string][]GitHubActionAdvisory),
+	}
+}
+
+// Prefetch batches advisory queries for every action pinned to a SHA or a
+// precise version in contents, so later Index calls over the same workflows
+// are served from memory. Failures are logged and left to Index, which falls
+// back to per-repository lookups and reports them.
+func (c *ActionAdvisoryChecker) Prefetch(ctx context.Context, contents ...string) {
+	if c == nil {
+		return
+	}
+	var actions []string
+	for _, reference := range collectAdvisoryActionReferences(contents) {
+		if actionAdvisoryCommitPattern.MatchString(reference.ref) || isPreciseAdvisoryVersion(reference.ref) {
+			actions = append(actions, reference.action)
+		}
+	}
+	c.prefetch(ctx, actions)
+}
+
+// prefetch fetches the base repository and full action path of each action
+// that is not cached yet. Subpath actions need their own package query because
+// GraphQL matches package names exactly, unlike REST affects=owner/repo.
+func (c *ActionAdvisoryChecker) prefetch(ctx context.Context, actions []string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.batch == nil || c.unavailable != nil {
+		return
+	}
+	var pending []string
+	queued := make(map[string]bool)
+	for _, action := range actions {
+		base := gitutil.ExtractBaseRepo(action)
+		baseKey := strings.ToLower(base)
+		if _, cached := c.results[baseKey]; cached {
+			continue
+		}
+		for _, pkg := range []string{base, action} {
+			key := strings.ToLower(pkg)
+			if _, cached := c.packages[key]; cached || queued[key] {
+				continue
+			}
+			queued[key] = true
+			pending = append(pending, pkg)
+		}
+	}
+	if len(pending) == 0 {
+		return
+	}
+	start := time.Now()
+	fetched, err := c.batch(ctx, pending)
+	maps.Copy(c.packages, fetched)
+	actionAdvisoryLog.Printf("Batch-fetched advisories for %d/%d packages via GraphQL in %s", len(fetched), len(pending), time.Since(start))
+	if err != nil {
+		actionAdvisoryLog.Printf("Disabling batched advisory lookups and falling back to per-repository REST: %v", err)
+		c.batch = nil
 	}
 }
 
@@ -124,7 +192,9 @@ func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, c
 	index := make(map[string][]workflowlint.ActionAdvisory)
 	var failures []error
 	skipped := 0
-	for _, reference := range references {
+	versions := make([]string, len(references))
+	var actions []string
+	for i, reference := range references {
 		uses := reference.action + "@" + reference.ref
 		version, source := resolveAdvisoryActionVersion(reference.action, reference.ref, reference.comment, cache)
 		if version == "" {
@@ -133,7 +203,17 @@ func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, c
 			continue
 		}
 		actionAdvisoryLog.Printf("Resolved %s to %s from %s", uses, version, source)
-		advisories, err := c.lookup(ctx, gitutil.ExtractBaseRepo(reference.action))
+		versions[i] = version
+		actions = append(actions, reference.action)
+	}
+	c.prefetch(ctx, actions)
+	for i, reference := range references {
+		version := versions[i]
+		if version == "" {
+			continue
+		}
+		uses := reference.action + "@" + reference.ref
+		advisories, err := c.lookup(ctx, reference.action)
 		if err != nil {
 			failures = append(failures, err)
 			continue
@@ -175,12 +255,19 @@ func collectAdvisoryActionReferences(contents []string) []advisoryActionReferenc
 	return references
 }
 
-func (c *ActionAdvisoryChecker) lookup(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {
+// lookup returns the advisories for action, preferring batched package
+// results and falling back to a per-repository fetch of its base repository.
+func (c *ActionAdvisoryChecker) lookup(ctx context.Context, action string) ([]GitHubActionAdvisory, error) {
+	repo := gitutil.ExtractBaseRepo(action)
 	key := strings.ToLower(repo)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if advisories, cached := c.results[key]; cached {
 		actionAdvisoryLog.Printf("Advisory cache hit for %s (%d advisories)", repo, len(advisories))
+		return advisories, nil
+	}
+	if advisories, cached := c.batchedAdvisories(repo, action); cached {
+		actionAdvisoryLog.Printf("Batched advisory cache hit for %s (%d advisories)", action, len(advisories))
 		return advisories, nil
 	}
 	if c.unavailable != nil {
@@ -198,6 +285,37 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, repo string) ([]GitH
 	actionAdvisoryLog.Printf("Fetched %d advisories for %s in %s", len(advisories), repo, time.Since(start))
 	c.results[key] = advisories
 	return advisories, nil
+}
+
+// batchedAdvisories merges the batched results for the base repository and,
+// for subpath actions, the full action path. It reports false unless every
+// package was fetched. Callers must hold c.mu.
+func (c *ActionAdvisoryChecker) batchedAdvisories(repo, action string) ([]GitHubActionAdvisory, bool) {
+	advisories, cached := c.packages[strings.ToLower(repo)]
+	if !cached {
+		return nil, false
+	}
+	if strings.EqualFold(repo, action) {
+		return advisories, true
+	}
+	subpath, cached := c.packages[strings.ToLower(action)]
+	if !cached {
+		return nil, false
+	}
+	merged := slices.Clone(advisories)
+	positions := make(map[string]int, len(merged))
+	for i, advisory := range merged {
+		positions[advisory.GHSAID] = i
+	}
+	for _, advisory := range subpath {
+		if position, seen := positions[advisory.GHSAID]; seen {
+			merged[position].Vulnerabilities = append(slices.Clone(merged[position].Vulnerabilities), advisory.Vulnerabilities...)
+			continue
+		}
+		positions[advisory.GHSAID] = len(merged)
+		merged = append(merged, advisory)
+	}
+	return merged, true
 }
 
 // resolveAdvisoryActionVersion maps a uses ref to a precise version and

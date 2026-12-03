@@ -41,6 +41,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 	if err := primeWorkflowLintJavaScript(ctx, files, runner, configuration); err != nil {
 		return err
 	}
+	primeWorkflowLintAdvisories(ctx, files, configuration.Advisories)
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
 			failures = append(failures, err)
@@ -92,6 +93,21 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 		failures = append(failures, fmt.Errorf("workflow lint found %d error(s)", findings))
 	}
 	return errors.Join(failures...)
+}
+
+// primeWorkflowLintAdvisories batches advisory lookups for every file so the
+// per-file checks below are served from the checker's memory.
+func primeWorkflowLintAdvisories(ctx context.Context, files []string, checker *workflow.ActionAdvisoryChecker) {
+	if checker == nil {
+		return
+	}
+	contents := make([]string, 0, len(files))
+	for _, file := range files {
+		if content, err := os.ReadFile(file); err == nil {
+			contents = append(contents, string(content))
+		}
+	}
+	checker.Prefetch(ctx, contents...)
 }
 
 // workflowLintAdvisories resolves the file's action references. Lookup

@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -206,4 +208,153 @@ jobs:
 	t.Run("disabled without checker", func(t *testing.T) {
 		require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
 	})
+}
+
+// graphQLAdvisoryNode mirrors one securityVulnerabilities node from GitHub GraphQL.
+func graphQLAdvisoryNode(pkg, ghsa, severity, vulnerableRange, patched string, withdrawn bool) map[string]any {
+	node := map[string]any{
+		"package":                map[string]any{"ecosystem": "ACTIONS", "name": pkg},
+		"vulnerableVersionRange": vulnerableRange,
+		"firstPatchedVersion":    nil,
+		"advisory": map[string]any{
+			"ghsaId": ghsa, "permalink": "https://github.com/advisories/" + ghsa, "severity": severity, "withdrawnAt": nil,
+		},
+	}
+	if patched != "" {
+		node["firstPatchedVersion"] = map[string]any{"identifier": patched}
+	}
+	if withdrawn {
+		node["advisory"].(map[string]any)["withdrawnAt"] = "2026-09-24T20:05:24Z"
+	}
+	return node
+}
+
+func TestFetchActionAdvisoriesGraphQLBatchesPaginatesAndConverts(t *testing.T) {
+	packages := make([]string, 0, actionAdvisoryGraphQLBatchSize+2)
+	packages = append(packages, "GitHub/CodeQL-Action", "step-security/harden-runner")
+	for i := range actionAdvisoryGraphQLBatchSize {
+		packages = append(packages, fmt.Sprintf("owner/action-%d", i))
+	}
+	var requests []map[string]any
+	run := func(_ context.Context, body []byte) ([]byte, error) {
+		var request struct {
+			Query     string         `json:"query"`
+			Variables map[string]any `json:"variables"`
+		}
+		require.NoError(t, json.Unmarshal(body, &request))
+		assert.NotContains(t, request.Query, "codeql-action", "package names are passed as variables")
+		requests = append(requests, request.Variables)
+		data := map[string]any{}
+		for i := 0; request.Variables[fmt.Sprintf("p%d", i)] != nil; i++ {
+			pkg, after := request.Variables[fmt.Sprintf("p%d", i)], request.Variables[fmt.Sprintf("a%d", i)]
+			connection := map[string]any{"pageInfo": map[string]any{"hasNextPage": false, "endCursor": nil}, "nodes": []any{}}
+			switch {
+			case pkg == "GitHub/CodeQL-Action" && after == nil:
+				connection["pageInfo"] = map[string]any{"hasNextPage": true, "endCursor": "page2"}
+				connection["nodes"] = []any{graphQLAdvisoryNode("github/codeql-action", "GHSA-vqf5-2xx6-9wfm", "HIGH", ">= 2.26.11, < 3.0.0", "", false)}
+			case pkg == "GitHub/CodeQL-Action":
+				connection["nodes"] = []any{graphQLAdvisoryNode("github/codeql-action", "GHSA-vqf5-2xx6-9wfm", "HIGH", ">= 3.26.11, <= 3.28.2", "3.28.3", false)}
+			case pkg == "step-security/harden-runner":
+				connection["nodes"] = []any{
+					graphQLAdvisoryNode("step-security/harden-runner", "GHSA-46g3-37rh-v698", "MODERATE", "<= 2.15.1", "2.16.0", false),
+					graphQLAdvisoryNode("step-security/harden-runner", "GHSA-jj69-4grx-fqj5", "CRITICAL", ">= 0", "", true),
+				}
+			}
+			data[fmt.Sprintf("p%d", i)] = connection
+		}
+		return json.Marshal(map[string]any{"data": data})
+	}
+
+	results, err := fetchActionAdvisoriesGraphQL(context.Background(), packages, run)
+	require.NoError(t, err)
+	require.Len(t, requests, 3, "two chunks plus one follow-up page for a single alias")
+	assert.Len(t, requests[0], 2*actionAdvisoryGraphQLBatchSize)
+	assert.Equal(t, map[string]any{"p0": "GitHub/CodeQL-Action", "a0": "page2"}, requests[1])
+	assert.Len(t, requests[2], 4)
+	assert.Len(t, results, len(packages))
+	assert.Empty(t, results["owner/action-0"])
+
+	codeql := results["github/codeql-action"]
+	require.Len(t, codeql, 1, "ranges of one GHSA are merged like the REST response")
+	assert.Equal(t, "high", codeql[0].Severity)
+	assert.Equal(t, "https://github.com/advisories/GHSA-vqf5-2xx6-9wfm", codeql[0].HTMLURL)
+	require.Len(t, codeql[0].Vulnerabilities, 2)
+	assert.Equal(t, "actions", codeql[0].Vulnerabilities[0].Package.Ecosystem)
+	assert.Empty(t, string(codeql[0].Vulnerabilities[0].FirstPatchedVersion))
+	assert.Equal(t, "3.28.3", string(codeql[0].Vulnerabilities[1].FirstPatchedVersion))
+
+	harden := results["step-security/harden-runner"]
+	require.Len(t, harden, 2)
+	assert.Equal(t, "medium", harden[0].Severity, "GraphQL MODERATE maps to REST medium")
+	assert.Nil(t, harden[0].WithdrawnAt)
+	require.NotNil(t, harden[1].WithdrawnAt)
+	assert.Empty(t, matchActionAdvisories("step-security/harden-runner", "v1.0.0", harden[1:]), "withdrawn advisories are ignored")
+}
+
+func TestFetchActionAdvisoriesGraphQLReportsErrors(t *testing.T) {
+	run := func(context.Context, []byte) ([]byte, error) {
+		return []byte(`{"data":null,"errors":[{"message":"Something went wrong"}]}`), nil
+	}
+	_, err := fetchActionAdvisoriesGraphQL(context.Background(), []string{"tj-actions/changed-files"}, run)
+	require.ErrorContains(t, err, "Something went wrong")
+}
+
+func TestActionAdvisoryCheckerBatchesAcrossWorkflows(t *testing.T) {
+	var batches [][]string
+	restCalls := 0
+	checker := NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+		restCalls++
+		return nil, nil
+	})
+	checker.batch = func(_ context.Context, packages []string) (map[string][]GitHubActionAdvisory, error) {
+		batches = append(batches, packages)
+		results := make(map[string][]GitHubActionAdvisory)
+		for _, pkg := range packages {
+			results[strings.ToLower(pkg)] = nil
+		}
+		var tj []GitHubActionAdvisory
+		require.NoError(t, json.Unmarshal([]byte(tjActionsAdvisoriesJSON), &tj))
+		results["tj-actions/changed-files"] = tj
+		raw, err := json.Marshal([]any{graphQLAdvisoryNode("super-linter/super-linter/slim", "GHSA-r79c-pqj3-577x", "HIGH", "< 6.0.0", "6.0.0", false)})
+		require.NoError(t, err)
+		var nodes []actionAdvisoryGraphQLNode
+		require.NoError(t, json.Unmarshal(raw, &nodes))
+		results["super-linter/super-linter/slim"] = groupActionAdvisoryGraphQLNodes(nodes)
+		return results, nil
+	}
+	first := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\nuses: actions/checkout@v4\n"
+	second := "uses: super-linter/super-linter/slim@v5.0.0\nuses: actions/setup-node@v4.0.0\n"
+
+	checker.Prefetch(context.Background(), first, second)
+	require.Len(t, batches, 1)
+	assert.Equal(t, []string{"tj-actions/changed-files", "super-linter/super-linter", "super-linter/super-linter/slim", "actions/setup-node"}, batches[0],
+		"floating refs are skipped and subpath actions query both package names")
+
+	index, err := checker.Index(context.Background(), nil, first)
+	require.NoError(t, err)
+	assert.Len(t, index["tj-actions/changed-files@"+tjActionsSHA], 1)
+	index, err = checker.Index(context.Background(), nil, second)
+	require.NoError(t, err)
+	slim := index["super-linter/super-linter/slim@v5.0.0"]
+	require.Len(t, slim, 1, "subpath package results are merged into the base repository lookup")
+	assert.Equal(t, "high", slim[0].Severity)
+	assert.Len(t, batches, 1, "Index reuses prefetched packages")
+	assert.Zero(t, restCalls)
+}
+
+func TestActionAdvisoryCheckerFallsBackToRESTWhenBatchFails(t *testing.T) {
+	batchCalls, restCalls := 0, 0
+	checker := NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &restCalls))
+	checker.batch = func(context.Context, []string) (map[string][]GitHubActionAdvisory, error) {
+		batchCalls++
+		return nil, errors.New("gh: HTTP 401: Bad credentials")
+	}
+	content := "uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n"
+	index, err := checker.Index(context.Background(), nil, content)
+	require.NoError(t, err)
+	assert.Len(t, index["tj-actions/changed-files@"+tjActionsSHA], 1)
+	_, err = checker.Index(context.Background(), nil, "uses: actions/setup-node@v4.0.0\n")
+	require.NoError(t, err)
+	assert.Equal(t, 1, batchCalls, "a failed batch fetcher is not retried")
+	assert.Equal(t, 2, restCalls)
 }
