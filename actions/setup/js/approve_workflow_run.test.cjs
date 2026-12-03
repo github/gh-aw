@@ -420,6 +420,18 @@ describe("approve_workflow_run", () => {
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
+  it("fails when a modified pull request file has a non-string previous filename", async () => {
+    mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: 42 }] });
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("E007: Unable to verify modified files");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
   it("fails when a renamed file has an empty previous filename", async () => {
     mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
     mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: "", status: "renamed" }] });
@@ -460,7 +472,7 @@ describe("approve_workflow_run", () => {
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
-  it("rejects a run whose head commit differs from the pull request head", async () => {
+  it("skips a stale run whose head commit differs from the pull request head", async () => {
     mockGetPullRequest.mockResolvedValue(pullRequestData({ sha: "newer-clean-sha" }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main(externalTokenConfig);
@@ -468,12 +480,15 @@ describe("approve_workflow_run", () => {
     const result = await handler({ run_id: 123 }, {});
 
     expect(result.success).toBe(false);
+    expect(result.skipped).toBe(true);
+    expect(result.reasonCode).toBe("STALE_WORKFLOW_RUN_HEAD");
+    expect(result.reason).toContain("targets commit run-head-sha");
     expect(result.error).toContain("targets commit run-head-sha");
     expect(mockListFiles).not.toHaveBeenCalled();
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
-  it("rejects a run when the pull request head changes while files are verified", async () => {
+  it("skips a stale run when the pull request head changes while files are verified", async () => {
     mockGetPullRequest.mockResolvedValueOnce(pullRequestData()).mockResolvedValueOnce(pullRequestData({ sha: "newer-sha" }));
     const { main } = require("./approve_workflow_run.cjs");
     const handler = await main(externalTokenConfig);
@@ -481,6 +496,9 @@ describe("approve_workflow_run", () => {
     const result = await handler({ run_id: 123 }, {});
 
     expect(result.success).toBe(false);
+    expect(result.skipped).toBe(true);
+    expect(result.reasonCode).toBe("STALE_WORKFLOW_RUN_HEAD");
+    expect(result.reason).toContain("changed while its files were being verified");
     expect(result.error).toContain("changed while its files were being verified");
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });

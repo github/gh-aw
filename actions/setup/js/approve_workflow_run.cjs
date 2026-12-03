@@ -394,17 +394,17 @@ async function main(config = {}) {
           return { success: false, error };
         }
         if (headSha !== runHeadSha) {
-          const error = `Workflow run ${runId} cannot be approved because it targets commit ${runHeadSha} but pull request #${pullRequestNumber} is at ${headSha}`;
-          core.warning(error);
-          return { success: false, error };
+          const reason = `Workflow run ${runId} cannot be approved because it targets commit ${runHeadSha} but pull request #${pullRequestNumber} is at ${headSha}`;
+          core.warning(reason);
+          return { success: false, skipped: true, reasonCode: "STALE_WORKFLOW_RUN_HEAD", reason, error: reason };
         }
         const files = await getModifiedPullRequestFiles(githubClient, pullRequestNumber, changedFiles);
         // Re-check the head after listing files so the verified file set belongs to the run's commit.
         const { headSha: verifiedHeadSha } = await getPullRequestDetails(githubClient, pullRequestNumber);
         if (verifiedHeadSha !== runHeadSha) {
-          const error = `Workflow run ${runId} cannot be approved because pull request #${pullRequestNumber} changed while its files were being verified`;
-          core.warning(error);
-          return { success: false, error };
+          const reason = `Workflow run ${runId} cannot be approved because pull request #${pullRequestNumber} changed while its files were being verified`;
+          core.warning(reason);
+          return { success: false, skipped: true, reasonCode: "STALE_WORKFLOW_RUN_HEAD", reason, error: reason };
         }
         const protection = checkFileProtectionPostApply(files, {
           ...config,
