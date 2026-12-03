@@ -501,7 +501,7 @@ func confirmDefaultsUpdate(
 }
 
 func renderDefaultsUpdatePreview(target defaultsTarget, inputFile string, changes []defaultsUpdateChange) {
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Defaults update preview:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Defaults update preview:"))
 	fmt.Fprint(os.Stderr, console.RenderStruct(defaultsUpdatePreview{
 		Scope:  target.scope,
 		Target: target.displayName(),

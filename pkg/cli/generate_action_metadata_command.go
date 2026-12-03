@@ -140,7 +140,7 @@ func GenerateActionMetadataCommand() error {
 	}
 
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("\n✨ Successfully generated %d action(s)", generatedCount)))
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("\nNext steps:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("\nNext steps:"))
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("  1. Review the generated action.yml and README.md files"))
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("  2. Update dependency mapping in pkg/cli/actions_build_command.go"))
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("  3. Run 'make actions-build' to build the actions"))

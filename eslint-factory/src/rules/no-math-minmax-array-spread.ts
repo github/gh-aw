@@ -76,6 +76,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
     }
 
     function isUnboundedSpreadArgument(node: TSESTree.Node): boolean {
+      if (node.type === AST_NODE_TYPES.ArrayExpression) return !isBoundedArrayExpression(node);
       if (node.type === AST_NODE_TYPES.Identifier) {
         let scope: SourceCodeScope | null = sourceCode.getScope(node);
         while (scope) {
@@ -110,14 +111,41 @@ export const noMathMinMaxArraySpreadRule = createRule({
       CallExpression(node) {
         if (node.callee.type !== AST_NODE_TYPES.MemberExpression) return;
 
-        const method = getMathMinMaxMethod(node.callee);
+        let method = getMathMinMaxMethod(node.callee);
+        let invocationType: "direct" | "apply" | "call" = "direct";
+        if (!method && node.callee.object.type === AST_NODE_TYPES.MemberExpression) {
+          const property = node.callee.property;
+          const name = !node.callee.computed && property.type === AST_NODE_TYPES.Identifier ? property.name : node.callee.computed && property.type === AST_NODE_TYPES.Literal ? property.value : undefined;
+          if (name !== "apply" && name !== "call") return;
+          method = getMathMinMaxMethod(node.callee.object);
+          invocationType = name;
+        }
         if (!method) return;
         if (hasLocalBinding(node, "Math")) return;
 
+        if (invocationType === "apply") {
+          const argument = node.arguments[1];
+          if (!argument || node.arguments[0].type === AST_NODE_TYPES.SpreadElement || argument.type === AST_NODE_TYPES.SpreadElement || !isUnboundedSpreadArgument(argument)) return;
+          if (argument.type === AST_NODE_TYPES.Identifier && argument.name === "undefined" && !hasLocalBinding(argument, "undefined")) return;
+          context.report({
+            node,
+            messageId: "noMathMinMaxArraySpread",
+            data: {
+              method,
+              arg: `Array.from(${sourceCode.getText(argument)})`,
+              identity: IDENTITY_VALUE[method],
+              invocation: sourceCode.getText(node),
+            },
+          });
+          return;
+        }
+
+        if (invocationType === "call" && node.arguments[0]?.type === AST_NODE_TYPES.SpreadElement) return;
+        const args = invocationType === "call" ? node.arguments.slice(1) : node.arguments;
         // Fixed extra arguments (e.g. `Math.max(0, ...arr)`) are clamp/floor values, not a
         // size bound on the spread array — they don't change the crash risk, so every
         // spread argument is checked regardless of how many fixed arguments accompany it.
-        const fixedArgsText = node.arguments.filter(argument => argument.type !== AST_NODE_TYPES.SpreadElement).map(argument => sourceCode.getText(argument));
+        const fixedArgsText = args.filter(argument => argument.type !== AST_NODE_TYPES.SpreadElement).map(argument => sourceCode.getText(argument));
 
         // The reduce initializer must preserve the result of calling Math.min/max with the
         // fixed arguments (and no spread elements at all), so fold them into the seed:
@@ -125,12 +153,13 @@ export const noMathMinMaxArraySpreadRule = createRule({
         // fixed args are folded together with the same method first.
         const seed = fixedArgsText.length === 0 ? IDENTITY_VALUE[method] : fixedArgsText.length === 1 ? fixedArgsText[0] : `Math.${method}(${fixedArgsText.join(", ")})`;
 
-        for (const argument of node.arguments) {
+        const spreadCount = args.filter(argument => argument.type === AST_NODE_TYPES.SpreadElement).length;
+        for (const argument of args) {
           if (argument.type !== AST_NODE_TYPES.SpreadElement) continue;
           if (!isUnboundedSpreadArgument(argument.argument)) continue;
 
           const argText = sourceCode.getText(argument.argument);
-          const invocation = fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
+          const invocation = invocationType === "call" && spreadCount === 1 ? sourceCode.getText(node) : fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
 
           context.report({
             node,

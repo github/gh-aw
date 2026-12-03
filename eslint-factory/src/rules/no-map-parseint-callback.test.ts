@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { noMapParseIntCallbackRule } from "./no-map-parseint-callback";
 
@@ -57,6 +58,33 @@ describe("no-map-parseint-callback", () => {
             {
               messageId: "noMapParseInt",
               suggestions: [{ messageId: "wrapWithExplicitRadix", output: `a.map(value => parseInt(value, 10), thisArg);` }],
+            },
+          ],
+        },
+        {
+          code: `const value = 42; a.map(parseInt, thisArg, extra);`,
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value => parseInt(value, 10), thisArg, extra);` }],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("suggests an explicit radix for TypeScript generic map calls", () => {
+    const tsRuleTester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" } });
+    tsRuleTester.run("no-map-parseint-callback", noMapParseIntCallbackRule, {
+      valid: [`arr.map<number>(value => parseInt(value, 10));`],
+      invalid: [
+        {
+          code: `arr.map<number>(parseInt);`,
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `arr.map<number>(value => parseInt(value, 10));` }],
             },
           ],
         },
