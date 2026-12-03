@@ -296,6 +296,7 @@ func TestParseAndDisplayPoutineOutput(t *testing.T) {
 }
 
 func TestIsLocalRelativePath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		path string
@@ -308,6 +309,7 @@ func TestIsLocalRelativePath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := isLocalRelativePath(tt.path); got != tt.want {
 				t.Errorf("isLocalRelativePath(%q) = %t, want %t", tt.path, got, tt.want)
 			}
@@ -454,6 +456,7 @@ func TestEnsurePoutineConfig(t *testing.T) {
 }
 
 func TestPoutineImageIsPinnedByDigest(t *testing.T) {
+	t.Parallel()
 	if _, err := validateDockerImageRef(PoutineImage); err != nil {
 		t.Fatalf("PoutineImage %q failed docker image reference validation: %v", PoutineImage, err)
 	}
@@ -463,6 +466,7 @@ func TestPoutineImageIsPinnedByDigest(t *testing.T) {
 }
 
 func TestPoutineFindingsToSharedUsesFindingPath(t *testing.T) {
+	t.Parallel()
 	finding := poutineFinding{RuleID: "injection"}
 	finding.Meta.Path = "nested/workflow.lock.yml"
 	finding.Meta.Line = 2
@@ -480,6 +484,7 @@ func TestPoutineFindingsToSharedUsesFindingPath(t *testing.T) {
 }
 
 func TestPoutineFindingsKeepUnknownColumn(t *testing.T) {
+	t.Parallel()
 	finding := poutineFinding{RuleID: "rule"}
 	finding.Meta.Path = "workflow.yml"
 	finding.Meta.Line = 5

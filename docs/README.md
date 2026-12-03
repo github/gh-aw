@@ -100,7 +100,9 @@ worked examples: a lit ↓ button with the example count appears in the toolbar,
 Up/Down walk down the column and back (past either end they switch bands, as
 they do on slides without a column), U goes back to the pattern, and Left/Right from an example return to
 the main line. Typing a slide number then Enter jumps to that slide, like clicking its dot. Home/End jump to the first/last slide, F for fullscreen, the notes toolbar button (or N) toggles speaker notes,
-and M to toggle sound. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+and M to toggle sound. T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
+typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. The
+[theme skill](../.github/skills/cracktro-theme/SKILL.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full

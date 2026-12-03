@@ -485,6 +485,7 @@ SAFE_OUTPUTS_FILES=(
   "safe_outputs_handlers.cjs"
   "staging_conflicts.cjs"
   "issue_artifacts.cjs"
+  "issue_intents.cjs"
   "safe_output_submission.cjs"
   "ledger_append.cjs"
   "ledger_transactions.cjs"
