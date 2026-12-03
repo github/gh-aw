@@ -30,6 +30,7 @@ func TestOutcomeSummaryAICPerAcceptedOutcome(t *testing.T) {
 		{"infinite cost", 2, math.Inf(1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			summary := OutcomeSummary{Accepted: tc.accepted}
 			summary.addAIC(tc.aic)
 			assert.InDelta(t, tc.expected, summary.CostPerAcceptedOutcome, 1e-9)

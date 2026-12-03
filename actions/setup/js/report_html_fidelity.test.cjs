@@ -138,7 +138,7 @@ describe("typed report image presentation", () => {
     expect(() => assertRedactedReport(prepared)).not.toThrow();
     const body = renderReport(report(children)).body;
     expect(body).not.toContain("image-fidelity-");
-    expect(body).toContain("***");
+    expect(body).toContain("[REDACTED]");
     prepared.children[0].children[0].alt = secret;
     expect(() => assertRedactedReport(prepared)).toThrow("unredacted string");
   });

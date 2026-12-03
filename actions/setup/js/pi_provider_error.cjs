@@ -1,6 +1,8 @@
 // @ts-check
 "use strict";
 
+const { collectEnvironmentSecretValues, redactDiagnosticSecrets } = require("./redact_secrets.cjs");
+
 const MAX_PROVIDER_ERROR_LENGTH = 1000;
 
 /**
@@ -23,17 +25,7 @@ function sanitizeProviderErrorMessage(value) {
     }
   }
 
-  for (const [name, secret] of Object.entries(process.env)) {
-    if (/(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL)/i.test(name) && secret && secret.length >= 6) {
-      message = message.split(secret).join("[REDACTED]");
-    }
-  }
-
-  message = message
-    .replace(/\bBearer\s+[^\s,;"}]+/gi, "******")
-    .replace(/\b(?:gh[pousr]_|ghs_|github_pat_)[A-Za-z0-9._-]+\b/g, "[REDACTED]")
-    .replace(/\bsk-(?:proj-|ant-api03-)?[A-Za-z0-9_-]{20,}\b/g, "[REDACTED]")
-    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ");
+  message = redactDiagnosticSecrets(message, collectEnvironmentSecretValues(), { replacement: "[REDACTED]" }).content.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ");
   if (message.length > MAX_PROVIDER_ERROR_LENGTH) {
     message = `${message.slice(0, MAX_PROVIDER_ERROR_LENGTH)}…`;
   }

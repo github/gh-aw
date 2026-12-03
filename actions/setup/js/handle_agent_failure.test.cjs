@@ -5286,7 +5286,7 @@ describe("handle_agent_failure", () => {
       const result = buildEngineFailureContext();
 
       expect(result).toContain("Error details:");
-      expect(result).toContain("authentication failed with token ***");
+      expect(result).toContain("authentication failed with token [REDACTED]");
       expect(result).not.toContain("sup3rs3cr3t");
     });
 
@@ -5294,7 +5294,7 @@ describe("handle_agent_failure", () => {
       const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
       fs.writeFileSync(stdioLogPath, `::add-mask::${secret}\nError: authentication failed with ${secret}\n`);
       const result = buildEngineFailureContext();
-      expect(result).toContain("authentication failed with ***");
+      expect(result).toContain("authentication failed with [REDACTED]");
       expect(result).not.toContain("b".repeat(16));
     });
 

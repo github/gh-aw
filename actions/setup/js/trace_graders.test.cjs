@@ -103,10 +103,25 @@ describe("pure unified-session graders", () => {
     vi.spyOn(cp, "spawnSync").mockImplementation(() => {
       throw new Error("unexpected subprocess");
     });
-    const first = computeGraders(session);
-    expect(computeGraders(session)).toEqual(first);
+    // Include opt-ins: replay must not acquire access to anything outside this session.
+    const graders = Object.keys(BUILTIN_META).map(id => ({ id }));
+    expect(Object.keys(BUILTIN_GRADERS).sort()).toEqual(Object.keys(BUILTIN_META).sort());
+    const first = computeGraders(session, graders);
+    expect(computeGraders(session, graders)).toEqual(first);
     expect(session).toEqual(before);
     expect(first.output.results.every(result => result.status !== "error")).toBe(true);
+  });
+
+  it("does not turn test output, later mutations or uncertain effects into revision evidence", () => {
+    const session = [
+      event("tool.execution_complete", { toolName: "shell", output: { exitCode: 0, stdout: "0 tests" } }),
+      event("tool.execution_complete", { toolName: "shell", output: { exitCode: 1, stdout: "1 failed" } }),
+      event("tool.execution_complete", { toolName: "edit", success: true, fileEdits: [{ path: "after-test.js" }] }),
+      event("assistant.message", { content: "All tests passed and the new revision was published." }),
+      safeOutputResult({ type: "create_pull_request", status: "indeterminate" }),
+    ];
+    const { output } = computeGraders(session, [{ id: "unconfirmed-publication-head-rate" }]);
+    expect(output.results.find(r => r.id === "unconfirmed-publication-head-rate")).toMatchObject({ status: "unavailable", value: null, passed: null });
   });
 
   it("enables only cheap graders by default, preserving disables and opt-ins", () => {

@@ -141,12 +141,79 @@ describe("require-mkdirsync-try-catch", () => {
           code: `const { mkdirSync } = require("node:fs"); mkdirSync(dir);`,
           errors: [
             {
-              messageId: "requireTryCatch",
+              messageId: "requireTryCatchNonRecursive",
               data: { arg: "dir" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `const { mkdirSync } = require("node:fs"); try {\n  mkdirSync(dir);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdirSync call.\n  throw new Error(\n    "fs.mkdirSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                  output: `const { mkdirSync } = require("node:fs"); try {\n  mkdirSync(dir);\n} catch (err) {\n  // TODO: inspect err.code for EEXIST and handle filesystem failure for this fs.mkdirSync call.\n  throw new Error(\n    "fs.mkdirSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("distinguishes known non-recursive options from recursive or unknown options", () => {
+    const genericMessage =
+      "Wrap fs.mkdirSync(dir) in try/catch — mkdirSync throws on permission denied, invalid path, or filesystem errors; without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.";
+    const suggestion = (call: string, todo: string) =>
+      `try {\n  ${call};\n} catch (err) {\n  // TODO: ${todo}\n  throw new Error(\n    "fs.mkdirSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`;
+
+    cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        ...["fs.mkdirSync(dir)", "fs.mkdirSync(dir, { mode: 0o700 })", "fs.mkdirSync(dir, { recursive: false })", `fs.mkdirSync(dir, { "recursive": false })`, "fs.mkdirSync(dir, 0o700)"].map(call => ({
+          code: `${call};`,
+          errors: [
+            {
+              messageId: "requireTryCatchNonRecursive",
+              data: { arg: "dir" },
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: suggestion(call, "inspect err.code for EEXIST and handle filesystem failure for this fs.mkdirSync call."),
+                },
+              ],
+            },
+          ],
+        })),
+        ...[
+          "fs.mkdirSync(dir, { recursive: true })",
+          "fs.mkdirSync(dir, options)",
+          "fs.mkdirSync(dir, { ...options })",
+          "fs.mkdirSync(dir, { recursive: true, ...options })",
+          "fs.mkdirSync(dir, { [key]: true })",
+          "fs.mkdirSync(dir, { recursive: recursiveOption })",
+          "fs.mkdirSync(dir, { recursive: false, recursive: true })",
+          "fs.mkdirSync(dir, { __proto__: options })",
+        ].map(call => ({
+          code: `${call};`,
+          errors: [
+            {
+              message: genericMessage,
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: suggestion(call, "handle filesystem failure for this fs.mkdirSync call."),
+                },
+              ],
+            },
+          ],
+        })),
+        {
+          code: "fs.mkdirSync(...args);",
+          errors: [
+            {
+              message:
+                "Wrap fs.mkdirSync(...args) in try/catch — mkdirSync throws on permission denied, invalid path, or filesystem errors; " +
+                "without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: suggestion("fs.mkdirSync(...args)", "handle filesystem failure for this fs.mkdirSync call."),
                 },
               ],
             },

@@ -96,6 +96,9 @@ export function findEnclosingStatement(sourceCode: TSESLint.SourceCode, node: TS
   const ancestors = sourceCode.getAncestors(node);
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const ancestor = ancestors[i];
+    if (isFunctionExpressionLike(ancestor) || ancestor.type === AST_NODE_TYPES.FunctionDeclaration) {
+      return null;
+    }
     if (SAFE_WRAPPABLE_STATEMENT_TYPES.has(ancestor.type)) {
       return ancestor as TSESTree.Statement;
     }
