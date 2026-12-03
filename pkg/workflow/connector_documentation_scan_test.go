@@ -206,9 +206,23 @@ func TestScanImportedMarkdownFilesWarningFormatting(t *testing.T) {
 			})
 			require.NoError(t, scanErr)
 
-			line := strings.TrimSpace(stderr)
 			warningPrefix := strings.TrimSuffix(console.FormatWarningMessage("warning"), "warning")
-			require.True(t, strings.HasPrefix(line, warningPrefix), "warning should use the console warning prefix: %q", line)
+			var line string
+			for candidate := range strings.SplitSeq(stderr, "\n") {
+				if strings.HasPrefix(candidate, warningPrefix) {
+					line = candidate
+					break
+				}
+			}
+			require.NotEmpty(t, line, "warning should use the console warning prefix: %q", stderr)
+			var message string
+			if name == "unreadable" {
+				message = "Skipping security scan for unreadable import '" + importPath + "' (resolved path: " + filepath.Join(workflows, importPath) + "): "
+			} else {
+				message = "Skipping security scan for unresolvable import '" + importPath + "': "
+			}
+			require.True(t, strings.HasPrefix(line, warningPrefix+message), "unexpected warning: %q", line)
+			require.NotEmpty(t, strings.TrimPrefix(line, warningPrefix+message), "warning should include the underlying error")
 			require.NotContains(t, line, "WARNING")
 		})
 	}
