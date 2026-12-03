@@ -110,8 +110,8 @@ var bomLinkPattern = regexp.MustCompile(`^urn:cdx:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-
 // complete inventory. No timestamp, random identifier, or inferred version is added.
 func Export(in Input) ([]byte, error) {
 	// Log only counts and flags: names, endpoints, and property values may be sensitive.
-	exportLog.Printf("Exporting BOM: kind=%s, entries=%d, missing=%d, has_lock_sha=%t, has_workflow_hash=%t",
-		in.Kind, len(in.Entries), len(in.Missing), in.LockSHA256 != "", in.WorkflowHash != "")
+	exportLog.Printf("Exporting BOM: entries=%d, missing=%d, has_lock_sha=%t, has_workflow_hash=%t",
+		len(in.Entries), len(in.Missing), in.LockSHA256 != "", in.WorkflowHash != "")
 	if in.Kind != "sbom" && in.Kind != "obom" {
 		return nil, errors.New("BOM kind must be sbom or obom; for example, Kind: \"sbom\"")
 	}
@@ -193,7 +193,7 @@ func Export(in Input) ([]byte, error) {
 			ref = s.Ref
 		}
 		if seen[ref] {
-			exportLog.Printf("Skipping duplicate BOM entry %d: type=%s", i, entry.Type)
+			exportLog.Printf("Skipping duplicate BOM entry %d", i)
 			continue
 		}
 		seen[ref] = true
