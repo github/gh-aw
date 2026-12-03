@@ -359,8 +359,8 @@ func cmdEnvValue(env []string, key string) string {
 	prefix := key + "="
 	value := ""
 	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			value = strings.TrimPrefix(entry, prefix)
+		if rest, ok := strings.CutPrefix(entry, prefix); ok {
+			value = rest
 		}
 	}
 	return value
