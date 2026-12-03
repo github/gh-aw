@@ -289,6 +289,12 @@ func builtInRuleContracts() map[string]ruleContract {
 			safe:         contractJob + "    container:\n      image: 'registry.example/app:1'\n" + contractSafeSteps,
 			path:         "jobs.check.container.image",
 		},
+		"hardcoded-container-credentials": {
+			targets: ActionsAST | AWAST,
+			unsafe:  contractJob + "    container:\n      image: registry.example/app:1\n      credentials:\n        username: user\n        password: pass\n" + contractSafeSteps,
+			safe:    contractJob + "    container:\n      image: registry.example/app:1\n      credentials:\n        username: ${{ secrets.REGISTRY_USERNAME }}\n        password: ${{ secrets.REGISTRY_PASSWORD }}\n" + contractSafeSteps,
+			path:    "jobs.check.container.credentials.username",
+		},
 		"checkout-mode": {
 			threatRuleID: "CTR-033",
 			targets:      AWAST,
