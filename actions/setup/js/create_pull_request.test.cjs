@@ -2563,10 +2563,11 @@ ${diffs}
       number: 76,
       title: "Test PR",
       body: `<!-- gh-aw-protected-file-fallback:${fingerprint} -->`,
-      html_url: "https://github.com/test-owner/test-repo/issues/76",
+      html_url: "https://github.com/failure-owner/failure-repo/issues/76",
       state: "closed",
       labels: [{ name: "priority" }, { name: "pull-request-fallback" }],
     };
+    process.env.GH_AW_FAILURE_ISSUE_REPO = "failure-owner/failure-repo";
     global.github.rest.issues = {
       create: vi.fn(),
       update: vi
@@ -2576,7 +2577,7 @@ ${diffs}
       addLabels: vi.fn().mockResolvedValue({}),
       listForRepo: vi.fn(),
     };
-    global.github.paginate.mockResolvedValue([existingIssue]);
+    global.github.paginate.mockImplementation(async (_method, repository) => (repository.owner === "failure-owner" && repository.repo === "failure-repo" ? [existingIssue] : []));
 
     const { main } = require("./create_pull_request.cjs");
     const handler = await main({
@@ -2586,6 +2587,8 @@ ${diffs}
     const result = await handler({ title: "Test PR", body: "Test body", branch: "feature/protected-identical" }, {});
 
     expect(result.issue_number).toBe(76);
+    expect(result.issue_url).toBe("https://github.com/failure-owner/failure-repo/issues/76");
+    expect(result.repo).toBe("failure-owner/failure-repo");
     expect(result.execution_trace).toBe("init_fall_ptch_prot_reus_done");
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
     expect(global.github.paginate).toHaveBeenCalledWith(global.github.rest.issues.listForRepo, expect.objectContaining({ owner: "test-owner", repo: "test-repo", state: "all", labels: "pull-request-fallback" }));
@@ -4872,6 +4875,7 @@ describe("create_pull_request - fallback issue issues-disabled (410)", () => {
     expect(result.success).toBe(true);
     expect(result.fallback_used).toBe(true);
     expect(result.issue_number).toBe(55);
+    expect(result.repo).toBe("workflow-owner/workflow-repo");
     // First call targets the PR repo (issues disabled), second targets the workflow repo
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(2);
     const secondCall = global.github.rest.issues.create.mock.calls[1][0];
@@ -4903,6 +4907,7 @@ describe("create_pull_request - fallback issue issues-disabled (410)", () => {
     expect(result.success).toBe(true);
     expect(result.fallback_used).toBe(true);
     expect(result.issue_number).toBe(66);
+    expect(result.repo).toBe("failure-owner/failure-repo");
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(2);
     const secondCall = global.github.rest.issues.create.mock.calls[1][0];
     expect(secondCall.owner).toBe("failure-owner");

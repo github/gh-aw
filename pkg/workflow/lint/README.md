@@ -31,7 +31,7 @@ constructors:
 | Expressions and disclosure | `TemplateInjectionRule`, `PromptExpressionRule`, `PromptConditionSyntaxRule`, `SecretLeakRule`, `OTLPSecretLeakRule`, `OverprovisionedSecretsRule` |
 | Actions and workflow integrity | `ActionPinRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule`, `ImpostorCommitRule`, `UnpinnedPackageExecRule` |
 | Permissions, jobs, and checkout | `PermissionScopeRule`, `ExcessivePermissionsRule`, `CustomJobDetectionRule`, `PrivilegedCheckoutRule`, `CheckoutModeRule`, `ForkAssociationRule`, `PullRequestTargetRolesRule`, `UntrustedRolesDetectionRule`, `PullRequestTargetCheckoutRule`, `BotConditionsRule`, `DangerousTriggersRule` |
-| Network, tools, images, and sandbox | `NetworkScopeRule`, `PushTargetRule`, `AllowedLabelsRule`, `ToolScopeRule`, `ImageArgumentRule`, `UnpinnedImagesRule`, `SandboxConfigRule`, `FirewallSSLBumpRule` |
+| Network, tools, images, and sandbox | `NetworkScopeRule`, `PushTargetRule`, `AllowedLabelsRule`, `ToolScopeRule`, `ImageArgumentRule`, `UnpinnedImagesRule`, `HardcodedContainerCredentialsRule`, `SandboxConfigRule`, `FirewallSSLBumpRule` |
 | Outputs, artifacts, and cache | `SafeOutputShellExpansionRule`, `SafeOutputCredentialsRule`, `ArtifactExecutionRule`, `ArtipackedRule`, `CachePoisoningRule` |
 | Environment-file integrity | `EnvironmentFileInjectionRule`, `InsecureCommandsRule` |
 | Grader I/O | `GraderFileIORule` |

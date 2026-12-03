@@ -22,7 +22,7 @@ type connectorValidationResult struct {
 func NewConnectorsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "connectors",
-		Short:         "Inspect and validate experimental connector definitions",
+		Short:         "Inspect and validate experimental connector definitions (develop one with 'connector')",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Long: "Validate and inspect external connector definitions offline. " +

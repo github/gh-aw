@@ -12,18 +12,18 @@ import (
 
 func observeLifecycle(ctx context.Context, run WorkflowRun, item CreatedItemReport, record lifecycle.Record) (OutcomeReport, error) {
 	report := OutcomeReport{
-		ItemID: record.ID, Type: item.Type, ObjectURL: record.TargetURL,
+		ItemID: record.ID, Type: record.Type, ObjectURL: record.TargetURL,
 		ObjectNumber: resolveItemNumber(item), Repo: resolveItemRepo(item, logsOutcomeRepository(run)),
 		CreatedAt: item.Timestamp, CheckedAt: time.Now().UTC().Format(time.RFC3339Nano),
 	}
-	if item.Type == "create_issue" || item.Type == "create_pull_request" {
+	if record.Type == "create_issue" || record.Type == "create_pull_request" {
 		observation := observeLifecycleProposal(ctx, run, item, record)
 		var err error
 		record, err = lifecycle.Observe(record, observation)
 		if err != nil {
 			return report, err
 		}
-	} else if rule, ok := lifecycle.RuleFor(item.Type); ok && rule.FallbackToDelivery {
+	} else if rule, ok := lifecycle.RuleFor(record.Type); ok && rule.FallbackToDelivery {
 		record.Survival = lifecycle.Survival{State: "unknown", Coverage: "unsupported", ObservedAt: time.Now().UTC()}
 		if evaluator, supported := outcomeEvaluators[item.Type]; supported {
 			evidence := evaluator(ctx, item, resolveItemRepo(item, logsOutcomeRepository(run)))
@@ -46,7 +46,7 @@ func observeLifecycle(ctx context.Context, run WorkflowRun, item CreatedItemRepo
 		}
 	}
 	applyLifecycleObservation(&report, record)
-	if item.Type == "create_pull_request" && record.Adoption.Coverage == "available" {
+	if record.Type == "create_pull_request" && record.Adoption.Coverage == "available" {
 		enrichPullRequestEffort(ctx, item, &report)
 	}
 	return report, ctx.Err()

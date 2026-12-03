@@ -299,6 +299,7 @@ func Default() *Runner {
 		SandboxConfigRule(),
 		ImageArgumentRule(),
 		UnpinnedImagesRule(),
+		HardcodedContainerCredentialsRule(),
 		EnvironmentFileInjectionRule(),
 		CheckoutModeRule(),
 		ForkAssociationRule(),
