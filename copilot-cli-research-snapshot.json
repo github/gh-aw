@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "analysis_date": "2026-12-03",
+  "workflow_run_id": "47030496836",
+  "source_revision": "300e95a222dffd7743f2aa1c31909cf5f05a84ed",
+  "workflow_source_lock_pairs": 375,
+  "explicit_copilot": {"total": 128, "scalar": 11, "mapping": 117, "sdk_true": 92, "model_declared": 35, "model_routing": 9, "bash_wildcard": 30, "github_toolsets": 72, "gh_proxy": 52, "imports": 121, "safe_outputs": 114, "max_turns": 9, "max_ai_credits": 10, "max_tool_denials": 48, "max_tool_calls": 0},
+  "compiled_primary_copilot": {"total": 139, "without_direct_id": 11, "versions": {"1.0.113": 93, "1.0.115": 46}, "flag_text_presence": {"add_dir": 139, "disable_builtin_mcps": 139, "agent": 10, "autopilot": 10, "share": 0}},
+  "upstream_stable": "1.0.119",
+  "timing_sample": {"period": "2026-11-25 to 2026-12-02", "completed_runs": 8, "distinct_head_revisions": 8, "publisher_median_seconds": 887, "copilot_step_median_seconds": 45.5, "creation_to_last_update_median_seconds": 1341},
+  "prior_issue": 83222,
+  "restored_snapshot_date": "2026-09-08",
+  "recommendations": ["measure publisher stages and evaluate trusted incremental extraction", "canary CLI 1.0.119 and validate SDK pairing separately", "narrow research shell grants", "pilot SDK tool dispatch budgets", "verify memory round trip", "compare effective tooling and route choices", "prefer structured diagnostics over raw transcripts"]
+}
