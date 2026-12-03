@@ -109,7 +109,7 @@ func TestValidateRepositoryFeatures(t *testing.T) {
 func TestGetCurrentRepository(t *testing.T) {
 	// This test will only pass when running in a git repository with GitHub remote
 	// It's expected to fail in non-git environments
-	repo, err := getCurrentRepository()
+	repo, err := getCurrentRepositoryDetails()
 
 	if err != nil {
 		t.Logf("getCurrentRepository failed (expected in non-git environment): %v", err)
@@ -117,16 +117,16 @@ func TestGetCurrentRepository(t *testing.T) {
 		return
 	}
 
-	if repo == "" {
+	if repo.name == "" {
 		t.Error("expected non-empty repository name")
 	}
 
 	// Verify format is owner/repo
-	if len(repo) < 3 || !strings.Contains(repo, "/") {
-		t.Errorf("repository name %q doesn't match expected format owner/repo", repo)
+	if len(repo.name) < 3 || !strings.Contains(repo.name, "/") {
+		t.Errorf("repository name %q doesn't match expected format owner/repo", repo.name)
 	}
 
-	t.Logf("Current repository: %s", repo)
+	t.Logf("Current repository: %s", repo.name)
 }
 
 func TestCheckRepositoryHasDiscussions(t *testing.T) {
@@ -134,7 +134,7 @@ func TestCheckRepositoryHasDiscussions(t *testing.T) {
 	// This test will only pass when GitHub CLI is authenticated
 	repo := "github/gh-aw"
 
-	hasDiscussions, err := checkRepositoryHasDiscussions(repo, false)
+	hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(repo, "github.com", false)
 	if err != nil {
 		t.Logf("checkRepositoryHasDiscussions failed (may be auth issue): %v", err)
 		// Don't fail - this could be due to auth or network issues
@@ -149,7 +149,7 @@ func TestCheckRepositoryHasIssues(t *testing.T) {
 	// This test will only pass when GitHub CLI is authenticated
 	repo := "github/gh-aw"
 
-	hasIssues, err := checkRepositoryHasIssues(repo, false)
+	hasIssues, err := checkRepositoryHasIssuesOnHost(repo, "github.com", false)
 	if err != nil {
 		t.Logf("checkRepositoryHasIssues failed (may be auth issue): %v", err)
 		// Don't fail - this could be due to auth or network issues
@@ -166,12 +166,12 @@ func TestCheckRepositoryHasIssues(t *testing.T) {
 
 func TestCheckRepositoryInvalidFormat(t *testing.T) {
 	// Test with invalid repository format
-	_, err := checkRepositoryHasDiscussions("invalid-format", false)
+	_, err := checkRepositoryHasDiscussionsOnHost("invalid-format", "github.com", false)
 	if err == nil {
 		t.Error("expected error for invalid repository format")
 	}
 
-	_, err = checkRepositoryHasIssues("invalid/format/too/many/slashes", false)
+	_, err = checkRepositoryHasIssuesOnHost("invalid/format/too/many/slashes", "github.com", false)
 	if err != nil {
 		// This might actually succeed if the API is lenient
 		t.Logf("Got error for invalid format (expected): %v", err)
@@ -183,7 +183,7 @@ func TestCheckRepositoryHasIssuesUncached(t *testing.T) {
 	// This test exercises the api.NewRESTClient() (with disk cache enabled) and client.DoWithContext() path
 	repo := "github/gh-aw"
 
-	hasIssues, err := checkRepositoryHasIssuesUncached(repo)
+	hasIssues, err := checkRepositoryHasIssuesUncachedOnHost(repo, "github.com")
 	if err != nil {
 		t.Logf("checkRepositoryHasIssuesUncached failed (may be auth issue): %v", err)
 		// Don't fail - this could be due to auth or network issues
@@ -202,7 +202,7 @@ func TestCheckRepositoryHasIssuesUncachedWithInvalidRepo(t *testing.T) {
 	// Test REST client error handling with non-existent repository
 	repo := "githubnext/this-repo-definitely-does-not-exist-12345"
 
-	_, err := checkRepositoryHasIssuesUncached(repo)
+	_, err := checkRepositoryHasIssuesUncachedOnHost(repo, "github.com")
 	if err == nil {
 		t.Error("expected error for non-existent repository")
 	}
@@ -222,7 +222,7 @@ func TestCheckRepositoryHasIssuesWithCaching(t *testing.T) {
 	repo := "github/gh-aw"
 
 	// First call - should fetch from API
-	hasIssues1, err1 := checkRepositoryHasIssues(repo, false)
+	hasIssues1, err1 := checkRepositoryHasIssuesOnHost(repo, "github.com", false)
 	if err1 != nil {
 		t.Logf("First call failed (may be auth issue): %v", err1)
 		// Don't fail - this could be due to auth or network issues
@@ -230,7 +230,7 @@ func TestCheckRepositoryHasIssuesWithCaching(t *testing.T) {
 	}
 
 	// Second call - should return cached result
-	hasIssues2, err2 := checkRepositoryHasIssues(repo, false)
+	hasIssues2, err2 := checkRepositoryHasIssuesOnHost(repo, "github.com", false)
 	if err2 != nil {
 		t.Fatalf("Second call failed unexpectedly: %v", err2)
 	}
