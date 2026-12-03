@@ -99,6 +99,9 @@ Use [`safe-outputs.create-issue`](/gh-aw/reference/safe-outputs/) to publish age
 
 ## Sandboxed Run Steps (Experimental)
 
+> [!WARNING]
+> Sandboxed run steps are experimental. Their syntax and behavior may change, and the compiler emits an experimental-feature notice when they are used.
+
 Add `network:` or `sandbox:` to a `run:` step in `pre-steps:`, `steps:`, `pre-agent-steps:`, `post-steps:`, or a custom job's `jobs.<job-id>.pre-steps:` or `jobs.<job-id>.steps:` to run its script inside AWF (the Agent Workflow Firewall). The compiler removes these keys, compiles them into an AWF config passed in the step's `env:`, and sets a [custom shell](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#custom-shell) that runs the script with `awf --config`.
 
 ```yaml wrap

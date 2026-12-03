@@ -51,6 +51,21 @@ var sandboxedRunStepLog = logger.New("workflow:sandboxed_run_step")
 // sandboxedRunStepSectionOrder lists step sections in agent job execution order.
 var sandboxedRunStepSectionOrder = []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"}
 
+func hasSandboxedRunSteps(workflowData *WorkflowData) bool {
+	if hasSandboxedAgentRunSteps(workflowData) {
+		return true
+	}
+	if workflowData != nil {
+		for _, raw := range workflowData.Jobs {
+			job, ok := raw.(map[string]any)
+			if ok && (containsSandboxedRunStep(job["pre-steps"]) || containsSandboxedRunStep(job["steps"])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hasSandboxedAgentRunSteps(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false

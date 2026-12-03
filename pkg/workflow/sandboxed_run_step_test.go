@@ -403,7 +403,9 @@ post-steps:
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
 	compiler := NewCompiler()
+	compiler.SetBatchMode(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
+	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: sandboxed run steps"])
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps.lock.yml"))
 	require.NoError(t, err)
 	lockYAML := string(lockContent)
@@ -491,7 +493,9 @@ jobs:
 	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
 
 	compiler := NewCompiler()
+	compiler.SetBatchMode(true)
 	require.NoError(t, compiler.CompileWorkflow(workflowFile))
+	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: sandboxed run steps"])
 	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps-job.lock.yml"))
 	require.NoError(t, err)
 
