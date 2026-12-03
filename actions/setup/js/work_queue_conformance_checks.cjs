@@ -112,6 +112,15 @@ function registerTests({ describe, it }) {
           () => replayTransactions([...continuation.commits.slice(0, rejection.base), ...rejection.extra, rejection.commit]),
           error => errorCode(error) === rejection.code
         ));
+    const steering = sharedPrefix.steering;
+    it("replays every prefix of the shared steering ledger", () => checkLedger(steering));
+    it("restores the shared steering checkpoint to the pruned projection", () => checkCheckpoint(steering, { dropped: ["t"], observations: 0 }));
+    for (const rejection of steering.rejections)
+      it(`shared steering rejection: ${rejection.name}`, () =>
+        assert.throws(
+          () => replayTransactions([...steering.commits.slice(0, rejection.base), ...rejection.extra, rejection.commit]),
+          error => errorCode(error) === rejection.code
+        ));
     it("replays migrate genesis and rejects a late migrate", () => {
       const migration = sharedPrefix.migration;
       assert.equal(serializeTransactionLog(migration.commits), migration.canonical);

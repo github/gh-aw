@@ -27,13 +27,13 @@ func parseIssuesSettings(data []byte) (*IssuesSettings, error) {
 	case "false":
 		return nil, nil
 	case "true":
-		return &IssuesSettings{Label: "work", TitlePrefix: "[work queue]", OrphanedAfterDays: 30}, nil
+		return &IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, nil
 	}
 	fields, err := settingsObject(data, "work_queue.issues", []string{"label", "title_prefix", "orphaned_after_days"})
 	if err != nil {
 		return nil, fmt.Errorf("work_queue.issues: use true, false, or an object with optional literal label, title_prefix, and orphaned_after_days: %w", err)
 	}
-	issues := &IssuesSettings{Label: "work", TitlePrefix: "[work queue]", OrphanedAfterDays: 30}
+	issues := &IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}
 	if data, exists := fields["label"]; exists {
 		var label string
 		if json.Unmarshal(data, &label) != nil || strings.TrimSpace(label) == "" || len(label) > 33 ||

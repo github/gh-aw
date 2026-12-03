@@ -176,51 +176,57 @@ var deleteSentinel any = deleteMarker{}
 func TestNativeParityWithJavaScript(t *testing.T) {
 	var fixture prefixFixture
 	loadFixture(t, "canonical-prefix.json", &fixture)
-	commits := make([]any, len(fixture.Commits))
-	for index, record := range fixture.Commits {
-		value, err := decodeStrict(record)
-		require.NoError(t, err)
-		commits[index] = value
-	}
 	parameters := fixture.NextParameters
 	inputs := []parityInput{{Transactions: []any{}}}
-	for index := range commits {
-		inputs = append(inputs, parityInput{Transactions: commits[:index+1], Parameters: &parameters, RequestID: fixture.NextRequestID})
-	}
-	// Checkpoint restore followed by nothing, and the reversed (non-causal) ledger.
-	checkpoint, err := decodeStrict(fixture.Checkpoint.Commit)
-	require.NoError(t, err)
-	inputs = append(inputs, parityInput{Transactions: []any{checkpoint}, Parameters: &parameters, RequestID: fixture.NextRequestID})
-	reversed := make([]any, len(commits))
-	for index, commit := range commits {
-		reversed[len(commits)-1-index] = commit
-	}
-	inputs = append(inputs, parityInput{Transactions: reversed})
 	replacements := []any{deleteSentinel, nil, json.Number("1"), json.Number("0"), "", "x", true, []any{}, map[string]any{}}
-	for index, commit := range commits {
-		var paths []valuePath
-		collectPaths(commit, nil, 0, &paths)
-		for _, path := range paths {
-			for _, replacement := range replacements {
-				mutated := mutate(commit, path, replacement)
-				if mutated == nil {
-					continue
+	// addLedger adds every prefix, the checkpoint restore, the reversed (non-causal) ledger,
+	// per-commit mutations and checkpoint-state mutations of one shared ledger.
+	addLedger := func(name string, records []json.RawMessage, checkpointRecord json.RawMessage) ([]any, any) {
+		commits := make([]any, len(records))
+		for index, record := range records {
+			value, err := decodeStrict(record)
+			require.NoError(t, err)
+			commits[index] = value
+		}
+		for index := range commits {
+			inputs = append(inputs, parityInput{Transactions: commits[:index+1], Parameters: &parameters, RequestID: fixture.NextRequestID})
+		}
+		checkpoint, err := decodeStrict(checkpointRecord)
+		require.NoError(t, err)
+		inputs = append(inputs, parityInput{Transactions: []any{checkpoint}, Parameters: &parameters, RequestID: fixture.NextRequestID})
+		reversed := make([]any, len(commits))
+		for index, commit := range commits {
+			reversed[len(commits)-1-index] = commit
+		}
+		inputs = append(inputs, parityInput{Transactions: reversed})
+		for index, commit := range commits {
+			var paths []valuePath
+			collectPaths(commit, nil, 0, &paths)
+			for _, path := range paths {
+				for _, replacement := range replacements {
+					mutated := mutate(commit, path, replacement)
+					if mutated == nil {
+						continue
+					}
+					transactions := append(append([]any{}, commits[:index]...), mutated)
+					inputs = append(inputs, parityInput{Transactions: transactions, label: fmt.Sprintf("%s commit %d %v -> %#v", name, index, path, replacement)})
 				}
-				transactions := append(append([]any{}, commits[:index]...), mutated)
-				inputs = append(inputs, parityInput{Transactions: transactions, label: fmt.Sprintf("commit %d %v -> %#v", index, path, replacement)})
 			}
 		}
-	}
-	// Checkpoint-state mutations exercise restore validation.
-	var paths []valuePath
-	collectPaths(checkpoint, nil, 0, &paths)
-	for _, path := range paths {
-		for _, replacement := range replacements[:4] {
-			if mutated := mutate(checkpoint, path, replacement); mutated != nil {
-				inputs = append(inputs, parityInput{Transactions: []any{mutated}, label: fmt.Sprintf("checkpoint %v -> %#v", path, replacement)})
+		// Checkpoint-state mutations exercise restore validation.
+		var paths []valuePath
+		collectPaths(checkpoint, nil, 0, &paths)
+		for _, path := range paths {
+			for _, replacement := range replacements[:4] {
+				if mutated := mutate(checkpoint, path, replacement); mutated != nil {
+					inputs = append(inputs, parityInput{Transactions: []any{mutated}, label: fmt.Sprintf("%s checkpoint %v -> %#v", name, path, replacement)})
+				}
 			}
 		}
+		return commits, checkpoint
 	}
+	commits, checkpoint := addLedger("lifecycle", fixture.Commits, fixture.Checkpoint.Commit)
+	addLedger("steering", fixture.Steering.Commits, fixture.Steering.Checkpoint.Commit)
 	// One Claim per Dispatch is a replay rule: a grouped grant and a grouped or inconsistent
 	// checkpoint fail with the same literal code in both engines. Checkpoint pruning builds
 	// byte-identical checkpoints and restores (or rejects) them alike. A Dispatch records the

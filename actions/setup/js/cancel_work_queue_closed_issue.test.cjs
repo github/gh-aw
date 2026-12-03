@@ -67,10 +67,22 @@ describe("cancel_work_queue_closed_issue", () => {
     expect(state.works.get(work("b").work_id).state).toBe("available");
   });
 
-  it("leaves claimed Work alone", async () => {
-    const { log } = dispatchNext(linkedLog());
+  it("releases the Dispatch of claimed Work and cancels the Work in one commit", async () => {
+    const { log, decision } = dispatchNext(linkedLog());
+    const dispatchId = decision.dispatches[0];
     const { result, state, queue } = await run(log);
-    expect(result).toEqual({ status: "claimed" });
+    expect(result).toEqual({ status: "cancelled", committed: true });
+    expect(queue.state.writes).toBe(1);
+    const item = state.works.get(work("a").work_id);
+    expect(item).toMatchObject({ state: "cancelled", cancellation_reason: "related_issue_closed" });
+    expect(state.dispatches.get(dispatchId).state).toBe("closed");
+    expect([...state.claims.values()].find(claim => claim.dispatch_id === dispatchId)).toMatchObject({ state: "cancelled", cancellation_reason: "operator" });
+  });
+
+  it("leaves claimed Work claimed when the Issue was reopened", async () => {
+    const { log } = dispatchNext(linkedLog());
+    const { result, state, queue } = await run(log, closedEvent(), () => ({ id: 1000, state: "open" }));
+    expect(result).toEqual({ status: "claimed", committed: false });
     expect(state.works.get(work("a").work_id).state).toBe("claimed");
     expect(queue.state.writes).toBe(0);
   });
