@@ -5,10 +5,13 @@ package workflow
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,11 +144,17 @@ func TestCommitReachability(t *testing.T) {
 func TestCommitReachabilityTrustAnchorsAndOffline(t *testing.T) {
 	stub := &stubGHAPI{responses: impostorResponses()}
 
-	cache := NewActionCache(t.TempDir())
+	root := t.TempDir()
+	cache := NewActionCache(root)
 	cache.Set(reachRepo, "v1", reachSHA)
+	require.NoError(t, cache.Save())
+	cache = NewActionCache(root)
+	require.NoError(t, cache.Load())
 	resolver := NewActionResolver(cache)
 	resolver.ghAPI = stub.call
-	assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+	assert.Equal(t, workflowlint.CommitReachabilityUnreachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+	assert.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "workspace lock entries are not trust anchors")
+	stub.calls = nil
 
 	pins := actionpins.GetActionPinsByRepo("actions/checkout")
 	require.NotEmpty(t, pins, "embedded pins must include actions/checkout")
@@ -160,4 +169,90 @@ func TestCommitReachabilityTrustAnchorsAndOffline(t *testing.T) {
 
 	var nilResolver *ActionResolver
 	assert.Equal(t, workflowlint.CommitReachabilityUnknown, nilResolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+}
+
+func TestCommitReachabilityReset(t *testing.T) {
+	for _, unavailable := range []bool{false, true} {
+		t.Run(fmt.Sprint("unavailable=", unavailable), func(t *testing.T) {
+			stub := &stubGHAPI{responses: impostorResponses(), errors: map[string]error{}}
+			want := workflowlint.CommitReachabilityUnreachable
+			if unavailable {
+				stub.errors[reachCmp] = errors.New("connection failed")
+				want = workflowlint.CommitReachabilityUnknown
+			}
+			resolver := NewActionResolver(nil)
+			resolver.ghAPI = stub.call
+			assert.Equal(t, want, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+			calls := len(stub.calls)
+			delete(stub.errors, reachCmp)
+			stub.responses[reachCmp] = "behind"
+			assert.Equal(t, want, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+			assert.Len(t, stub.calls, calls, "one batch shares cached results")
+			resolver.ResetCommitReachability()
+			assert.Equal(t, workflowlint.CommitReachabilityReachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+			assert.Len(t, stub.calls, calls+1, "next batch checks again")
+		})
+	}
+}
+
+func TestCommitReachabilityDefaultOffline(t *testing.T) {
+	resolver := NewActionResolver(nil)
+	assert.Equal(t, workflowlint.CommitReachabilityUnknown, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
+	assert.True(t, resolver.reachabilityUnavailable, "TestMain must prevent live requests by default")
+}
+
+func TestCompilerLintCommitVerifierHost(t *testing.T) {
+	originalHost := getDefaultGHHost()
+	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
+	for _, tt := range []struct {
+		name, envHost, defaultHost   string
+		ghes, authorization, enabled bool
+	}{
+		{name: "default github.com", enabled: true},
+		{name: "explicit github.com", envHost: "github.com", enabled: true},
+		{name: "enterprise environment", envHost: "ghe.example.com"},
+		{name: "enterprise default", defaultHost: "ghe.example.com"},
+		{name: "environment takes precedence", envHost: "github.com", defaultHost: "ghe.example.com", enabled: true},
+		{name: "GHES target", ghes: true},
+		{name: "authorization compile", authorization: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GH_HOST", tt.envHost)
+			SetDefaultGHHost(tt.defaultHost)
+			compiler := NewCompiler(WithLint(true))
+			compiler.verifyAuthorization = tt.authorization
+			input := compiler.compilerLintInput(&WorkflowData{GHES: tt.ghes}, &actions.Workflow{}, "test.md")
+			if tt.enabled {
+				assert.NotNil(t, input.CommitVerifier)
+			} else {
+				assert.Nil(t, input.CommitVerifier, "unsupported hosts must never reach the public verifier")
+			}
+		})
+	}
+}
+
+func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
+	t.Setenv("GH_HOST", "github.com")
+	const ignore = "  # gh-aw: ignore[impostor-commit] -- Reviewed historical pin\n"
+	const compiled = "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n" +
+		"      - uses: " + reachRepo + "@" + reachSHA + "\n"
+	for _, strict := range []string{"true", "false"} {
+		t.Run(strict, func(t *testing.T) {
+			stub := &stubGHAPI{responses: impostorResponses()}
+			compiler := NewCompiler(WithLint(true))
+			compiler.GetSharedActionResolver().ghAPI = stub.call
+			source := "---\nstrict: " + strict + "\npre-steps:\n" + ignore +
+				"  - uses: " + reachRepo + "@" + reachSHA + "\n---\nPrompt.\n"
+			document, err := aw.Parse(source)
+			require.NoError(t, err)
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, "test.md"))
+			baseline := compiler.GetWarningCount()
+			document, err = aw.Parse(strings.ReplaceAll(source, ignore, ""))
+			require.NoError(t, err)
+			compiler.ResetWarningCount()
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, compiled, "test.md"), "impostor findings are warnings even in strict mode")
+			require.Equal(t, baseline+1, compiler.GetWarningCount())
+			require.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "compiles in one batch share verification")
+		})
+	}
 }

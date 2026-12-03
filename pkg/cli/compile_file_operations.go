@@ -181,6 +181,7 @@ func compileModifiedFilesWithDependencies(ctx context.Context, compiler *workflo
 
 	// Reset warning count before compilation
 	compiler.ResetWarningCount()
+	compiler.GetSharedActionResolver().ResetCommitReachability()
 
 	// Track compilation statistics
 	stats := &CompilationStats{}

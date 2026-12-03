@@ -124,8 +124,9 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 	}
-	// Authorization verification compiles offline; impostor-commit needs the network.
-	if !c.verifyAuthorization {
+	// Containment checks are github.com-only; never send enterprise pins there.
+	host := GitHubCLIHost()
+	if !c.verifyAuthorization && !data.GHES && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver
 		}

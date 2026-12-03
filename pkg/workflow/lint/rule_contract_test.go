@@ -92,7 +92,7 @@ func builtInRuleContracts() map[string]ruleContract {
 			path:   "jobs.check.if",
 		},
 		"impostor-commit": {
-			targets: ActionsAST, commitVerifier: true,
+			targets: ActionsAST, commitVerifier: true, severity: Warning, threatRuleID: "CTR-002",
 			unsafe: contractJob + "    steps:\n      - uses: actions/checkout@" + contractImpostorSHA + "\n",
 			safe:   contractJob + "    steps:\n      - uses: actions/checkout@2222222222222222222222222222222222222222\n",
 			path:   "jobs.check.steps[0].uses",

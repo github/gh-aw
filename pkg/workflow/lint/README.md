@@ -46,6 +46,12 @@ is the direct check used by the corresponding built-in rule.
 comment triggers when actor admission and GitHub integrity filtering permit
 untrusted input; findings map to CTR-008 or CTR-039.
 
+`ImpostorCommitRule` supplements CTR-002 with warning-only fork-network
+reachability checks when a verifier is supplied. The compiler trusts only
+embedded pins, not workspace action-cache entries, and skips enterprise hosts.
+Unique full-reference/step-ID matches map findings to authored suppression
+scopes; ambiguous matches retain Actions ownership.
+
 `unquoted-command-assignment` warns about bare assignments to a conservative
 set of common command names in POSIX shell steps and MCP shell scripts. Quote
 intentional literals, or use command substitution to capture command output.

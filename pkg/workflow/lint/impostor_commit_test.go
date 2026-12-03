@@ -1,10 +1,14 @@
+//go:build !integration
+
 package lint
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,9 +61,11 @@ jobs:
 	for _, diagnostic := range diagnostics {
 		paths = append(paths, diagnostic.Path)
 		assert.Equal(t, "impostor-commit", diagnostic.RuleID)
-		assert.Equal(t, Error, diagnostic.Severity)
+		assert.Equal(t, Warning, diagnostic.Severity)
+		assert.Equal(t, "CTR-002", diagnostic.ThreatRuleID)
 		assert.NotContains(t, diagnostic.Message, impostorSHA, "messages must not echo authored values")
 	}
+
 	assert.ElementsMatch(t, []string{"jobs.reuse.uses", "jobs.build.steps[0].uses"}, paths)
 	assert.ElementsMatch(t, []string{
 		"octo/workflows/.github/workflows/ci.yml@" + impostorSHA,
@@ -71,4 +77,78 @@ jobs:
 	diagnostics, err = runner.Run(context.Background(), Input{Workflow: workflow})
 	require.NoError(t, err)
 	assert.Empty(t, diagnostics, "without a verifier the rule must stay silent")
+}
+
+func TestImpostorCommitNilJob(t *testing.T) {
+	runner, err := New(ImpostorCommitRule())
+	require.NoError(t, err)
+	_, err = runner.Run(context.Background(), Input{
+		Workflow:       &actions.Workflow{Jobs: []*actions.Job{nil}},
+		CommitVerifier: &fakeCommitVerifier{},
+	})
+	require.ErrorContains(t, err, "nil Actions job")
+}
+
+func TestImpostorCommitAuthoredSuppressions(t *testing.T) {
+	const pin = "octo/action@" + impostorSHA
+	const ignore = "# gh-aw: ignore[impostor-commit] -- Reviewed historical pin\n"
+	const job = "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    steps:\n"
+	for _, tt := range []struct {
+		name, authored, compiled string
+		want                     int
+	}{
+		{
+			name:     "pre-step with shifted index",
+			authored: "pre-steps:\n  " + ignore + "  - uses: " + pin,
+			compiled: job + "      - run: echo generated\n      - uses: " + pin,
+		},
+		{
+			name:     "reusable workflow",
+			authored: "jobs:\n  reuse:\n    " + ignore + "    uses: " + pin,
+			compiled: "jobs:\n  reuse:\n    uses: " + pin,
+		},
+		{
+			name:     "duplicate references with explicit IDs",
+			authored: "post-steps:\n  - id: reviewed\n    " + ignore + "    uses: " + pin + "\n  - id: other\n    uses: " + pin,
+			compiled: job + "      - id: reviewed\n        uses: " + pin + "\n      - id: other\n        uses: " + pin,
+			want:     1,
+		},
+		{
+			name:     "ambiguous compiled references stay unsuppressed",
+			authored: "pre-steps:\n  " + ignore + "  - uses: " + pin,
+			compiled: job + "      - uses: " + pin + "\n      - uses: " + pin,
+			want:     2,
+		},
+		{
+			name:     "ambiguous authored references stay unsuppressed",
+			authored: "pre-steps:\n  " + ignore + "  - uses: " + pin + "\npost-steps:\n  - uses: " + pin,
+			compiled: job + "      - uses: " + pin,
+			want:     1,
+		},
+		{
+			name:     "different compiled reference retains ownership",
+			authored: "pre-steps:\n  " + ignore + "  - uses: other/action@" + impostorSHA,
+			compiled: job + "      - uses: " + pin,
+			want:     1,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			document, err := aw.Parse("---\n" + tt.authored + "\n---\nPrompt.\n")
+			require.NoError(t, err)
+			graph, err := actions.Parse([]byte(tt.compiled))
+			require.NoError(t, err)
+			runner, err := New(ImpostorCommitRule())
+			require.NoError(t, err)
+			verifier := &fakeCommitVerifier{results: map[string]CommitReachability{pin: CommitReachabilityUnreachable}}
+			input := Input{Workflow: graph, Document: document, CommitVerifier: verifier}
+			diagnostics, err := runner.Run(context.Background(), input)
+			require.NoError(t, err)
+			assert.Len(t, diagnostics, tt.want)
+			input.Document, err = aw.Parse("---\n" + strings.ReplaceAll(tt.authored, ignore, "\n") + "\n---\nPrompt.\n")
+			require.NoError(t, err)
+			diagnostics, err = runner.Run(context.Background(), input)
+			require.NoError(t, err)
+			assert.NotEmpty(t, diagnostics, "removing the suppression must restore the warning")
+		})
+	}
 }

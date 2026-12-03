@@ -20,15 +20,16 @@ The forces are:
 
 ## Decision
 
-Add an `impostor-commit` lint rule (error severity, compiled Actions AST only) that reports remote step and reusable-workflow `uses:` references pinned to a full SHA when no branch or tag of the referenced repository contains that commit.
+Add an `impostor-commit` lint rule (warning severity in both strict and non-strict mode, compiled Actions AST only) that reports remote step and reusable-workflow `uses:` references pinned to a full SHA when no branch or tag of the referenced repository contains that commit.
 
 1. **Rule and interface.** `pkg/workflow/lint/impostor_commit.go` defines a `CommitVerifier` interface and an optional `Input.CommitVerifier`. With a nil verifier, the rule is silent, so the lint package stays I/O-free.
 2. **Verifier.** `ActionResolver` implements `CommitVerifier` in `pkg/workflow/action_commit_reachability.go`:
-   - Trusts SHAs from embedded action pins and the action cache without network calls.
+   - Trusts only embedded action pins without network calls. Workspace lock files and resolution-cache entries do not establish upstream provenance.
    - Otherwise uses `gh api`. It compares `HEAD...sha` first, which settles most default-branch pins in one request. Only if that returns 404 does it confirm the commit exists. For commits off the default branch, it queries `branch_commits` to see whether any branch or tag contains the commit.
-   - Memoizes results per compile run. The first transport, authentication, or rate-limit failure sets a breaker that stops later checks.
+   - Memoizes results per compilation batch. The first transport, authentication, or rate-limit failure sets a breaker that stops later checks. Watch mode resets the memo and breaker before each new batch.
    - Uncertain results are never reported. Offline, missing credentials, rate limits, nonexistent SHAs, and unexpected response shapes all compile cleanly.
-3. **Wiring.** Only compiler lint (`compilerLintInput`) injects the verifier, and it is skipped for `--verify-authorization` compiles. `gh aw lint` stays offline.
+3. **Wiring.** Only compiler lint (`compilerLintInput`) injects the verifier, and it is skipped for enterprise hosts and `--verify-authorization` compiles. `gh aw lint` stays offline.
+4. **Contract and suppressions.** The rule supplements CTR-002 without changing strict immutable-pin requirements. Unambiguous full-reference and step-ID matches map warnings to authored suppression scopes; ambiguous references remain unsuppressed at their compiled locations.
 
 ## Alternatives Considered
 
@@ -41,7 +42,7 @@ Add an `impostor-commit` lint rule (error severity, compiled Actions AST only) t
 
 ### Positive
 
-- Pins to fork-only commits fail compilation with an actionable message. Previously, no check ran.
+- Pins to fork-only commits produce an actionable warning. Previously, no check ran.
 - On a corpus of the 100 highest-star verified public `gh-aw` adopters (420 workflows, 136 distinct pins), the rule flagged 0 pins. A known impostor fixture is still flagged.
 - Uncertain checks fail open. Offline, WASM, and no-credential builds are unaffected.
 - Trusted pins and memoization, combined with the HEAD-compare ordering, cut corpus API calls from 297 to 115 and time from 169 seconds to 66 seconds.

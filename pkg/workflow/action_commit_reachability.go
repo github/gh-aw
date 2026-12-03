@@ -14,6 +14,8 @@ import (
 
 var commitReachabilityLog = logger.New("workflow:action_commit_reachability")
 
+var commitReachabilityAPI ghAPIFunc = defaultGHAPI
+
 const (
 	commitReachabilityCallTimeout = 30 * time.Second
 )
@@ -51,8 +53,8 @@ func isGHNotFound(err error) bool {
 // network through any member, so a SHA pin may name code that the upstream
 // repository never published (an impostor commit).
 //
-// Embedded pins and action-cache entries were resolved from upstream tags or
-// branches and are trusted without network access. Results are memoized per
+// Only embedded pins are trusted without network access. Workspace cache entries
+// do not establish upstream provenance. Results are memoized per
 // run. Without credentials, offline, under WASM, or on any inconclusive check
 // the result is Unknown so compilation is never blocked by availability.
 func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha string) workflowlint.CommitReachability {
@@ -73,7 +75,7 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 
 	api := r.ghAPI
 	if api == nil {
-		api = defaultGHAPI
+		api = commitReachabilityAPI
 	}
 	result, unavailable := verifyCommitReachability(ctx, api, baseRepo, sha)
 	commitReachabilityLog.Printf("Commit reachability for %s@%s: result=%d, unavailable=%t", baseRepo, sha[:8], result, unavailable)
@@ -90,6 +92,15 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 	}
 	r.reachability[key] = result
 	return result
+}
+
+// ResetCommitReachability starts a new verification batch. Call between watch
+// compilation cycles, not between workflows sharing the same batch.
+func (r *ActionResolver) ResetCommitReachability() {
+	r.reachabilityMu.Lock()
+	defer r.reachabilityMu.Unlock()
+	r.reachability = nil
+	r.reachabilityUnavailable = false
 }
 
 // cachedReachability returns a memoized result, or Unknown when network checks
@@ -110,11 +121,6 @@ func (r *ActionResolver) isTrustedCommit(action, baseRepo, sha string) bool {
 	for _, repo := range []string{action, baseRepo} {
 		for _, pin := range actionpins.GetActionPinsByRepo(repo) {
 			if strings.EqualFold(pin.SHA, sha) {
-				return true
-			}
-		}
-		if r.cache != nil {
-			if _, found := r.cache.FindEntryBySHA(repo, sha); found {
 				return true
 			}
 		}
