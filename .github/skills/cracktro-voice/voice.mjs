@@ -374,7 +374,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (cmd === "check") {
       const problems = check();
       problems.forEach(p => console.log(p));
-      console.log(problems.length ? `${problems.length} voice problems; run: node .github/skills/cracktro-voice/voice.mjs build` : "voice track in sync");
+      console.log(
+        problems.length
+          ? `${problems.length} voice problems; see .github/skills/cracktro-voice/SKILL.md#setup-once-per-machine; run: HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs build --python "\${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --jobs 3`
+          : "voice track in sync"
+      );
       process.exitCode = problems.length ? 1 : 0;
     } else if (cmd === "build") process.exitCode = await build(o);
     else if (cmd === "voices") process.exitCode = voices(o);
