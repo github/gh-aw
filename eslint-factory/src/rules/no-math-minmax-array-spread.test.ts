@@ -91,6 +91,51 @@ const largest = Math.max(...values);`,
     });
   });
 
+  it("valid: bounded apply arguments and unrelated or shadowed calls are accepted", () => {
+    cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
+      valid: [
+        `Math.max.apply(Math, [1, 2, 3]);`,
+        `const values = [1, 2]; Math.min.apply(null, values);`,
+        `function f(Math, values) { Math.max.apply(null, values); Math.min.call(null, ...values); }`,
+        `Math.round.apply(null, values);`,
+        `other.max.apply(null, values);`,
+        `Math.max.apply(null);`,
+        `Math.max.call(null, 1, 2);`,
+      ],
+      invalid: [],
+    });
+  });
+
+  it("invalid: apply and call with unbounded arrays are flagged", () => {
+    cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `Math.min.apply(Math, values);`,
+          errors: [
+            {
+              message:
+                "Avoid Math.min.apply(Math, values) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `values.reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min.apply(Math, values)` on an empty array.",
+            },
+          ],
+        },
+        { code: `Math.max.apply(null, values);`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
+        { code: `Math["max"]["apply"](null, stats.values);`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
+        { code: `Math.min.apply(null, getValues());`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
+        {
+          code: `Math.max.call(null, 0, ...values);`,
+          errors: [
+            {
+              message:
+                "Avoid Math.max.call(null, 0, ...values) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `values.reduce((a, b) => Math.max(a, b), 0)` instead — the `0` initializer preserves the same result as `Math.max.call(null, 0, ...values)` on an empty array.",
+            },
+          ],
+        },
+        { code: `Math["min"]["call"](Math, ...values);`, errors: [{ messageId: "noMathMinMaxArraySpread" }] },
+      ],
+    });
+  });
+
   it("valid: reduce-based alternatives and unrelated spread calls are accepted", () => {
     cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
       valid: [`const largest = values.reduce((a, b) => Math.max(a, b), -Infinity);`, `const joined = fn(...values);`, `const rounded = Math.round(...values);`],
