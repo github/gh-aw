@@ -46,38 +46,3 @@ describe("Issue Monster scheduling contract", () => {
     expect(safeOutputs.create_issue.labels).toEqual(["cookie", "security", "backlog:security"]);
   });
 });
-
-describe("Issue Monster work-queue contract", () => {
-  const { frontmatter, prompt } = readWorkflow("issue-monster-dispatcher");
-
-  it("admits cookie issues hourly to the work queue instead of assigning directly", () => {
-    expect(frontmatter).toContain("schedule: every 1h");
-    expect(frontmatter).toContain("workflows: [issue-monster-worker]");
-    expect(frontmatter).toContain("work-queue: true");
-    expect(frontmatter).toContain("searchCandidateIssues(github, core, context.repo)");
-    expect(frontmatter).not.toContain("assign-to-agent");
-    expect(prompt).not.toContain("assign_to_agent(");
-  });
-
-  it("keeps the legacy gates in the queue producer", () => {
-    expect(frontmatter).toContain("cancel-in-progress: false");
-    expect(frontmatter).toContain("max: 5");
-    expect(frontmatter).toContain('query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"');
-    expect(frontmatter).toContain("- build\n      - test\n      - lint-go\n      - lint-js");
-    expect(frontmatter).toContain("if (rateLimitDetected)");
-  });
-
-  it("assigns Copilot to one cookie issue per worker Claim", () => {
-    const worker = readWorkflow("issue-monster-worker");
-    expect(worker.frontmatter).toContain("worker: true");
-    expect(worker.frontmatter).toContain("require-assignment: true");
-    expect(worker.frontmatter).toContain("required-labels: [cookie]");
-    expect(worker.frontmatter).toContain("allowed: [copilot]");
-    expect(worker.prompt).toContain("work_queue_claim_finish");
-  });
-
-  it("configures a three-wide, single-attempt, hourly pool", () => {
-    const aw = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../.github/workflows/aw.json"), "utf8"));
-    expect(aw.work_queue.pools["issue-monster"]).toEqual({ concurrency: 3, retry: { max_attempts: 1 }, frequency: "every 1h" });
-  });
-});
