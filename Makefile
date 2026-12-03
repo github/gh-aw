@@ -1530,6 +1530,13 @@ update: build
 	$(MAKE) sync-install-script-hashes
 	$(MAKE) build
 
+# Upgrade workflows and regenerate workflow lock files
+.PHONY: upgrade-recompile
+upgrade-recompile: build
+	./$(BINARY_NAME) upgrade --skip-extension-upgrade --no-compile
+	$(MAKE) recompile
+	$(MAKE) sync-action-pins
+
 # Run development server
 .PHONY: dev
 dev: build
@@ -1697,6 +1704,7 @@ help:
 	@echo "  check-stale-compat - Guard: detect when compat.json max-agent is out of sync with DefaultCopilotVersion"
 	@echo "  sync-install-script-hashes - Update install-gh-aw.sh SHA and SHA256 constants in pkg/cli/copilot_setup.go (runs automatically during update)"
 	@echo "  update           - Update GitHub Actions and workflows, sync action pins, and rebuild binary"
+	@echo "  upgrade-recompile - Upgrade workflows and regenerate workflow lock files"
 	@echo "  fix              - Apply automatic codemod-style fixes to workflow files (depends on build)"
 	@echo "  recompile        - Recompile all workflow files (runs init, depends on build)"
 	@echo "  merge-main       - Format, merge main, recompile workflows, and format again"
