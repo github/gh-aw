@@ -16,12 +16,12 @@ export const noMathMinMaxArraySpreadRule = createRule({
     type: "problem",
     docs: {
       description:
-        "Disallow spreading an array of unknown size into Math.min(...) / Math.max(...). Spreading a large array into call arguments can throw `RangeError: Maximum call stack size exceeded` once the array exceeds the engine argument limit, so arrays whose size depends on runtime data must be reduced instead.",
+        "Disallow spreading an iterable of unknown size into Math.min(...) / Math.max(...). Spreading a large iterable into call arguments can throw `RangeError: Maximum call stack size exceeded` once it exceeds the engine argument limit.",
     },
     schema: [],
     messages: {
       noMathMinMaxArraySpread:
-        "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `{{arg}}.reduce((a, b) => Math.{{method}}(a, b), {{identity}})` instead — the `{{identity}}` initializer preserves the same result as `{{invocation}}` on an empty array.",
+        "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `{{array}}.reduce((a, b) => Math.{{method}}(a, b), {{identity}})` instead — the `{{identity}}` initializer preserves the same result as `{{invocation}}` on an empty iterable.",
     },
   },
   defaultOptions: [],
@@ -76,6 +76,13 @@ export const noMathMinMaxArraySpreadRule = createRule({
     }
 
     function isUnboundedSpreadArgument(node: TSESTree.Node): boolean {
+      if (node.type === AST_NODE_TYPES.ArrayExpression) return !isBoundedArrayExpression(node);
+      if (node.type === AST_NODE_TYPES.ConditionalExpression) return isUnboundedSpreadArgument(node.consequent) || isUnboundedSpreadArgument(node.alternate);
+      if (node.type === AST_NODE_TYPES.LogicalExpression) return isUnboundedSpreadArgument(node.left) || isUnboundedSpreadArgument(node.right);
+      if (node.type === AST_NODE_TYPES.AwaitExpression) return isUnboundedSpreadArgument(node.argument);
+      if (node.type === AST_NODE_TYPES.TSAsExpression || node.type === AST_NODE_TYPES.TSTypeAssertion || node.type === AST_NODE_TYPES.TSNonNullExpression || node.type === AST_NODE_TYPES.TSSatisfiesExpression) {
+        return isUnboundedSpreadArgument(node.expression);
+      }
       if (node.type === AST_NODE_TYPES.Identifier) {
         let scope: SourceCodeScope | null = sourceCode.getScope(node);
         while (scope) {
@@ -103,7 +110,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
         }
         return true;
       }
-      return node.type === AST_NODE_TYPES.MemberExpression || node.type === AST_NODE_TYPES.CallExpression;
+      return node.type !== AST_NODE_TYPES.Literal;
     }
 
     return {
@@ -130,12 +137,13 @@ export const noMathMinMaxArraySpreadRule = createRule({
           if (!isUnboundedSpreadArgument(argument.argument)) continue;
 
           const argText = sourceCode.getText(argument.argument);
+          const arrayText = argument.argument.type === AST_NODE_TYPES.ArrayExpression ? argText : `Array.from(${argText})`;
           const invocation = fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
 
           context.report({
             node,
             messageId: "noMathMinMaxArraySpread",
-            data: { method, arg: argText, identity: seed, invocation },
+            data: { method, array: arrayText, identity: seed, invocation },
           });
         }
       },

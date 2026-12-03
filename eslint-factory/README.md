@@ -54,7 +54,7 @@ negative controls and validated readable traces without live effects.
 | [`no-json-stringify-error`](#no-json-stringify-error) | Disallow `JSON.stringify()` on caught error variables |
 | [`no-json-stringify-equality`](#no-json-stringify-equality) | Disallow comparing two `JSON.stringify()` results for equality |
 | [`no-json-stringify-set-or-map`](#no-json-stringify-set-or-map) | Disallow `JSON.stringify()` directly on `Set` or `Map` instances |
-| [`no-math-minmax-array-spread`](#no-math-minmax-array-spread) | Disallow spreading a non-literal array into `Math.min(...)` / `Math.max(...)` |
+| [`no-math-minmax-array-spread`](#no-math-minmax-array-spread) | Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(...)` |
 | [`no-map-parseint-callback`](#no-map-parseint-callback) | Disallow passing `parseInt` directly as an array callback, because the element index is used as the radix |
 | [`no-path-startswith-without-separator`](#no-path-startswith-without-separator) | Disallow `startsWith()` containment checks against a bare `path.resolve/join/normalize` result |
 | [`no-misplaced-error-code-definition`](#no-misplaced-error-code-definition) | Require exported error-code constants to be defined in `error_codes.cjs` |
@@ -231,21 +231,24 @@ Safe alternatives:
 
 ### `no-math-minmax-array-spread`
 
-Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...)`. Spreading an array into call arguments pushes every element onto the call stack, so a large array throws `RangeError: Maximum call stack size exceeded` (the limit is engine and version dependent, commonly in the tens of thousands of elements). Arrays built from workflow runs, API responses, or file scans have no static size bound, so the crash only appears on large inputs.
+Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(...)`. Spreading a large iterable into call arguments can throw `RangeError: Maximum call stack size exceeded` (the limit is engine and version dependent, commonly in the tens of thousands of elements). Iterables built from workflow runs, API responses, or file scans have no static size bound, so the crash only appears on large inputs.
 
 **Detected forms:**
 - `Math.max(...values)` / `Math.min(...values)` — identifier spread.
 - `Math.max(...stats.durations)` — member expression spread.
 - `Math.min(...runs.map(run => run.duration))` — call expression spread.
+- `Math.max(...new Set(values))`, `Math.max(...(items ?? []))`, and `Math.max(...[...a, ...b])` — other potentially unbounded iterables.
+- Conditional expressions, awaited values, and TypeScript wrappers around potentially unbounded values.
+- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments do not bound the spread.
 - `Math["max"](...values)` — computed access to the same methods.
 
 **Out of scope:**
-- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments alongside the spread suggest an intentional, likely bounded call shape.
-- `Math.max(...[1, 2, 3])` — inline array literals are statically bounded by the source.
+- `Math.max(...[1, 2, 3])` — inline array literals without spreads are statically bounded by the source.
+- Conditionals and logical expressions whose operands are all provably bounded.
 - Calls where `Math` is shadowed by a local declaration.
 
 **Safe alternative:**
-- `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
+- `Array.from(values).reduce((a, b) => Math.max(a, b), -Infinity)` / `Array.from(values).reduce((a, b) => Math.min(a, b), Infinity)` — folds an iterable without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on empty input. For known arrays, `values.reduce(...)` also works. Include any fixed arguments in the initial value.
 
 ### `no-map-parseint-callback`
 
