@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.126
+**Version**: 1.0.127
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.126` | Unreleased |
+| `1.0.60`–`1.0.127` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -1032,7 +1032,7 @@ This is a CTR-006 data-transport boundary. No new `CTR-*` rule or compliance-tes
 
 ### 7.16 Local-Only MCP and Pre-Agent Proxy Access
 
-The pre-agent DIFC proxy and the built-in HTTP MCP servers serve runner-local, non-browser clients. In host-network mode the DIFC proxy MUST listen on `127.0.0.1`; in bridge mode the listener stays container-internal and the host port MUST remain published on loopback only. The HTTP MCP server runner MUST reject any request carrying an `Origin` header with `403` before MCP routing and MUST NOT emit wildcard CORS headers. Originless health checks and API-key-authenticated MCP requests remain supported. The AWF CLI proxy and MCP Scripts listeners are unchanged because container clients still need to reach them; narrowing those binds requires a supported private route.
+The pre-agent DIFC proxy and the built-in HTTP MCP servers serve runner-local, non-browser clients. In host-network mode the DIFC proxy MUST listen on `127.0.0.1`. In bridge mode the AWF CLI proxy MUST use Docker bridge networking, publish host port `18443` on `127.0.0.1`, and use only a validated concrete IPv4 Docker bridge gateway discovered from `docker network inspect bridge`; gateway discovery or publication failures MUST fail closed. In isolation mode the AWF CLI proxy MUST remain loopback-only. The HTTP MCP server runner MUST bind loopback and non-internal IPv4 addresses on `docker0`, while preserving the existing request handler, authentication, and timeout behavior. It MUST reject any request carrying an `Origin` header with `403` before MCP routing and MUST NOT emit wildcard CORS headers. Originless health checks and API-key-authenticated MCP requests remain supported.
 
 Generated MCP logs reports can contain sensitive workflow data and MUST be stored in an owner-only cache (fresh `0700` directory, exclusively created `0600` files, fail closed on unsafe paths and unsupported platforms). The legacy cache is neither read nor migrated.
 
@@ -1041,6 +1041,8 @@ Generated MCP logs reports can contain sensitive workflow data and MUST be store
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
 | Loopback-only host-network DIFC proxy | `actions/setup/sh/start_difc_proxy.sh`: `PROXY_LISTEN` | Static Docker-argument inspection in both network modes (no automated test) |
+| AWF CLI proxy bridge publication and gateway validation | `actions/setup/sh/start_cli_proxy.sh` | Static inspection of Docker bridge-mode arguments, loopback publication, concrete IPv4 gateway validation, and fail-closed error paths; no live Docker networking evidence claimed |
+| MCP Scripts listener binding | `actions/setup/js/mcp_http_server_runner.cjs` | `actions/setup/js/mcp_http_server_runner.test.cjs` host-resolution and loopback coverage; no live Docker networking evidence claimed |
 | Origin rejection and no wildcard CORS | `actions/setup/js/mcp_http_server_runner.cjs` | `actions/setup/js/mcp_http_server_runner.test.cjs` |
 | Owner-private MCP logs report cache | `pkg/cli/mcp_logs_report_cache_unix.go`, `pkg/cli/mcp_logs_report_cache_other.go` | `pkg/cli/mcp_logs_guardrail_cache_test.go` |
 | OTLP default opt-out | `pkg/workflow/observability_otlp.go`: `isOTLPDisabled`, `injectOTLPConfig` | `TestCompileOTLPOptOut`, `TestNormalizeFrontmatterConfigOTLPDisabled` in `pkg/workflow/observability_otlp_test.go` |
