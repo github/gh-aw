@@ -2,6 +2,11 @@
 
 const { createSessionLookups, stableStringify, isRecord } = require("./grader_session.cjs");
 const { TRAJECTORY_GRADERS } = require("./trajectory_graders.cjs");
+const { analyzeRequestEvidence } = require("./request_evidence_graders.cjs");
+const { analyzeRetryEvidence } = require("./retry_evidence_graders.cjs");
+const { analyzeInvocationEvidence } = require("./invocation_evidence_graders.cjs");
+const { analyzeRevisionEvidence } = require("./revision_evidence_graders.cjs");
+const { analyzeEnforcementEvidence } = require("./enforcement_evidence_graders.cjs");
 const BUILTIN_META = require("./builtin_graders.json");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
@@ -15,6 +20,28 @@ const DEFAULT_GRADER_IDS = ["tool-success-rate", "tool-failure-count", "retries"
 /** @param {(lookups: SessionLookups) => any} grade @returns {Grader} */
 function fromStats(grade) {
   return (session, _config, lookups = createSessionLookups(session)) => grade(lookups);
+}
+
+/**
+ * Compute a family's indexes only when requested, once for this grading call.
+ * The key is the per-call lookup object, not the mutable input event array.
+ * @param {string[]} ids
+ * @param {(lookups: SessionLookups) => Record<string, any>} analyze
+ * @returns {Record<string, Grader>}
+ */
+function fromAnalysis(ids, analyze) {
+  const cache = new WeakMap();
+  return Object.fromEntries(
+    ids.map(id => [
+      id,
+      fromStats(lookups => {
+        if (!cache.has(lookups)) cache.set(lookups, analyze(lookups));
+        const results = cache.get(lookups);
+        if (!Object.hasOwn(results, id)) throw new Error(`Missing analysis result for ${id}`);
+        return results[id];
+      }),
+    ])
+  );
 }
 
 /** Every implementation consumes the same in-memory log; none perform I/O. @type {Record<string, Grader>} */
@@ -44,6 +71,11 @@ const BUILTIN_GRADERS = {
     return firstTokens ? (trace.totalInputTokens + trace.totalOutputTokens) / firstTokens : null;
   }),
   "artifact-production": fromStats(({ stats }) => stats.artifactCount),
+  ...fromAnalysis(["peak-context-tokens", "token-accounting-coverage", "subagent-token-ratio", "model-routing-call-count", "model-routing-input-token-ratio"], analyzeRequestEvidence),
+  ...fromAnalysis(["retry-duration-overhead", "retry-recovery-rate", "repeated-failure-signature-count"], analyzeRetryEvidence),
+  ...fromAnalysis(["tool-result-coverage", "subagent-trace-coverage", "subagent-fanout", "recursion-depth"], analyzeInvocationEvidence),
+  ...fromAnalysis(["repo-memory-saved-version-coverage", "unconfirmed-publication-head-rate"], analyzeRevisionEvidence),
+  ...fromAnalysis(["network-denial-count"], analyzeEnforcementEvidence),
   ...Object.fromEntries(Object.entries(TRAJECTORY_GRADERS).map(([id, grade]) => [id, (session, config, lookups = createSessionLookups(session)) => grade(lookups.trace, config)])),
 };
 

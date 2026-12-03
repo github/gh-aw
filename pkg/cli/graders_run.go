@@ -252,8 +252,15 @@ func graderRuntimeArgs(directory, permissionFlag string, grader graderRunDefinit
 	return append(args, runner)
 }
 
+// Offline staging and the replay implementation digest must cover identical sources.
+var graderRuntimeSources = []string{
+	"trace_graders.cjs", "grader_session.cjs", "error_codes.cjs", "trajectory_graders.cjs", "builtin_graders.json", "working_set_metrics.cjs", "custom_graders.cjs", "custom_grader_worker.cjs",
+	"request_evidence_graders.cjs", "retry_evidence_graders.cjs", "invocation_evidence_graders.cjs", "revision_evidence_graders.cjs", "enforcement_evidence_graders.cjs",
+	"agent_session.cjs", "provider_refusal.cjs",
+}
+
 func stageGraderRuntime(directory string) (string, error) {
-	for _, name := range []string{"trace_graders.cjs", "grader_session.cjs", "error_codes.cjs", "trajectory_graders.cjs", "builtin_graders.json", "working_set_metrics.cjs", "custom_graders.cjs", "custom_grader_worker.cjs"} {
+	for _, name := range graderRuntimeSources {
 		content, err := setup.SessionParserSources.ReadFile("js/" + name)
 		if err != nil {
 			return "", fmt.Errorf("cannot load grader runtime %s: %w", name, err)

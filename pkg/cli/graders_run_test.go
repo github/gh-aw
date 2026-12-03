@@ -98,6 +98,26 @@ func TestRunGraderRejectsCustomCode(t *testing.T) {
 	}
 }
 
+func TestReplayOptInRequestEvidenceGrader(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node unavailable")
+	}
+	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\ngraders:\n  peak-context-tokens: {}\n---\nTest.\n")
+	const receipt = `{"type":"firewall.token_usage","data":{"requestId":"r","usage":{"inputTokens":3,"inputTokensIncludeCache":false,"cacheReadInputTokens":5,"cacheCreationInputTokens":0}},"provenance":{"component":"firewall","phase":"agent","path":"sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl","index":1}}`
+	var output bytes.Buffer
+	require.NoError(t, runGrader(context.Background(), graderRunConfig{
+		Workflow: workflowID, GraderID: "peak-context-tokens", Input: strings.NewReader(receipt), Output: &output,
+	}))
+	var result struct {
+		Value  *float64
+		Status string
+	}
+	require.NoError(t, json.Unmarshal(output.Bytes(), &result))
+	require.NotNil(t, result.Value)
+	assert.InDelta(t, 8, *result.Value, 0)
+	assert.Equal(t, "pass", result.Status)
+}
+
 func TestRunOperationalValueJavaScriptFromUnifiedSession(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node unavailable")

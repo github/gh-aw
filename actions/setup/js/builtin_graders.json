@@ -264,5 +264,34 @@
     "direction": "higher_is_better",
     "min": 0,
     "max": 1
-  }
+  },
+  "peak-context-tokens": { "name": "Peak Context Tokens", "description": "Maximum logical input tokens on a recorded agent-phase proxy request", "unit": "tokens", "min": 0 },
+  "token-accounting-coverage": { "name": "Token Accounting Coverage", "description": "Fraction of recorded proxy requests with input and output token counts", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
+  "subagent-token-ratio": { "name": "Subagent Token Ratio", "description": "Subagent share of explicitly attributed agent and subagent request tokens", "unit": "ratio", "min": 0, "max": 1 },
+  "model-routing-call-count": { "name": "Model Routing Call Count", "description": "Recorded proxy requests explicitly attributed to the model-routing classifier", "unit": "count", "min": 0 },
+  "model-routing-input-token-ratio": { "name": "Model Routing Input Token Ratio", "description": "Model-routing classifier share of recorded proxy input tokens", "unit": "ratio", "min": 0, "max": 1 },
+  "retry-duration-overhead": { "name": "Retry Duration Overhead", "description": "Cumulative process time spent in observed harness retries, excluding backoff", "unit": "ms", "min": 0 },
+  "retry-recovery-rate": { "name": "Retry Recovery Rate", "description": "Fraction of closed failed-first harness retry chains ending in process success", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
+  "repeated-failure-signature-count": { "name": "Repeated Failure Signature Count", "description": "Repeated exit-code and failure-class signatures within harness retry chains", "unit": "count", "min": 0 },
+  "tool-result-coverage": { "name": "Tool Result Coverage", "description": "Fraction of identifiable native tool starts with matching terminal evidence", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
+  "subagent-trace-coverage": { "name": "Subagent Trace Coverage", "description": "Fraction of identifiable recorded subagent starts with matching terminal evidence", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
+  "subagent-fanout": { "name": "Subagent Fanout", "description": "Distinct recorded direct child launches with explicit root relationship", "unit": "count", "min": 0 },
+  "recursion-depth": { "name": "Recursion Depth", "description": "Maximum explicit spawn depth among identified recorded child launches", "unit": "count", "min": 0 },
+  "repo-memory-saved-version-coverage": {
+    "name": "Saved Memory Version Coverage",
+    "description": "Fraction of observed saved repo memories with a landing branch and full commit ID",
+    "unit": "ratio",
+    "direction": "higher_is_better",
+    "min": 0,
+    "max": 1
+  },
+  "unconfirmed-publication-head-rate": {
+    "name": "Unconfirmed Publication Head Rate",
+    "description": "Fraction of successful PR publication revision verdicts explicitly unconfirmed",
+    "unit": "ratio",
+    "direction": "lower_is_better",
+    "min": 0,
+    "max": 1
+  },
+  "network-denial-count": { "name": "Network Denial Count", "description": "Explicitly denied access records in the recorded agent firewall audit stream", "unit": "count", "min": 0 }
 }

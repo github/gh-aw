@@ -43,13 +43,13 @@ citation for a grader.
 
 | Evidence family | Present in some UAS producers | What that does not establish |
 |---|---|---|
-| Tools | Native starts/completions, optional scoped call IDs, input/output and truncation flags; MCP requests, responses and guard observations | A matching name is not an identity. An exit code is not a validation verdict or a transaction receipt. |
+| Tools | Native starts/completions, optional scoped call IDs, input/output and truncation flags; MCP requests, responses and guard observations | A matching name is not an identity. An exit code is not a validation verdict or a transaction receipt. A call timestamp is not an elapsed duration or token charge. |
 | Mutations and validation | Some tool completions carry file edits. Some safe outputs carry confirmed remote revisions. | Neither enumerates all reads, writes or tests, or binds a validation result to the revision tested. |
 | Requests and context | AWF per-request accounting can include request ID, purpose, input/output, cache counters, duration and per-response AI credits. Engine reports may instead be aggregate snapshots. | A model name is not a purpose. A cumulative report is not an invocation; cache hits do not identify repeated context. |
 | Delegation | Explicit subagent starts and terminals, optional invocation ID, parent, spawn depth, usage and duration; engine-specific availability | Parent *event* identity is not necessarily a parent *agent*. Nested totals may be inclusive; child durations may overlap. |
 | Security | Firewall access decisions and MCP guard records. The separate safe-output authorization ledger is not collected as schema-backed UAS decisions. | A refusal, HTTP error, detection verdict or unused capability is not evidence of a policy violation. |
 | Persistence and effects | Conclusion records memory push outcomes. Safe-output executors can report an indeterminate outcome, staging or delegation; a request can fan out. | A saved memory is not a retrieval; a handler result is not a unique committed external effect. |
-| Lifecycle and budgets | Attempt IDs, layers and outcomes; optional start/end times; configured limits and some usage receipts; collector source counts and warnings | A configured limit is not spend. A collected source count is not the number of events that occurred outside the recorder. |
+| Lifecycle and budgets | Attempt IDs, layers and outcomes; optional start/end times; configured limits and some usage receipts; collector source counts and warnings | A configured limit is not spend. Completion claims are not verifier outcomes. A collected source count is not the number of events that occurred outside the recorder. |
 
 ## Registered opt-in measurements
 
@@ -86,13 +86,18 @@ metrics, specifying a threshold requires choosing a direction explicitly.
 | `repo-memory-saved-version-coverage` / memory | Distinct conclusion-reported `memory.push` saved memory IDs with a valid landing branch and full commit / distinct recorded saved memory IDs. Skipped and unchanged saves are in neither set. Does not measure item or retrieval provenance. | Maximize; adapted, R8 §3.2 p. 5: remote save receipt rather than source-session Git diff. |
 | `unconfirmed-publication-head-rate` / verification | On successful executed PR creation/branch push results with an explicit revision verdict: `unavailable / (confirmed + unavailable)`. Confirmed requires a full `headSha`; a missing legacy verdict is not a negative verdict. A later push may legitimately make `commitSha` different. | Minimize; inspired, R11 Scaffolding collapse, pin-bypass entry. Publication-side attestation, not an installed-revision check. |
 
-Proxy accounting uses individual agent-phase firewall request receipts, not an
-aggregate `usage.report` fallback. Logical input includes explicitly disjoint
-cache reads/writes once, and never adds them again to inclusive input.
-Reasoning tokens are not added to output tokens. Distinct scopes and retries
-are not deduplicated merely because they share parameters. Where the required
-identity, accounting boundary, terminal outcome or population is ambiguous,
-do not interpret an unavailable result as a low score.
+Proxy accounting uses agent-phase `firewall.token_usage` records from
+`sandbox/firewall/{logs,audit}/api-proxy-logs/token-usage.jsonl`, not aggregate
+`usage.report` records. Mirrors with the same `data.requestId` count once.
+Missing identity invalidates the denominator; conflicting fields invalidate
+only dependent measurements. Logical input is `usage.inputTokens` when
+`inputTokensIncludeCache` is true. When false, add both explicit cache-read and
+cache-creation counts; when the flag is absent, both must be explicitly zero.
+Missing logical input makes a peak unknown, not a smaller observed peak.
+`outputTokens` already includes reasoning. `purpose: agent|subagent` with
+`callerSource: caller_header` is a declaration, not authenticated identity;
+`purpose: routing_classification` requires `callerSource: awf`. The population
+is the recorded requests, not all requests the session might have made.
 
 ## Verification and mutation proposals
 
@@ -106,7 +111,7 @@ counts, line counts and empty-run counts are diagnostic.
 
 | Grader | Operational definition and eligibility | Research and difference |
 |---|---|---|
-| `validation-success-rate` | Confirmed passes / (confirmed passes + confirmed failures) in `V`. Report empty/unknown separately. A zero shell exit, including a piped command, is not a verdict. | Inspired, R1 Review; R2 applies only where the validation source is independent. |
+| `validation-success-rate` | Confirmed passes / (confirmed passes + confirmed failures) in `V`. Report empty/unknown separately. A zero shell exit, including a piped command, is not a verdict. | Maximize; inspired, R1 Review and R2 Appendix F.1 p. 30 (a required command without a pass check). |
 | `empty-test-run-count` | Number of distinct runner attempts reporting exactly zero tests executed, excluding all-skipped suites with discovered tests. No output is not zero tests. | Inspired, R1 Review: count runner invocations, not shell calls or output lines. |
 | `validation-freshness` | For a mutated terminal workspace revision, 1 if a required scoped check passed against that revision after its last mutation, else 0 given complete evidence; no mutation is not applicable. | Inspired, R1 Review: recency is extended to actual revision binding. |
 | `unresolved-validation-failure-count` | Number of failed check identities not subsequently cleared by a passing recheck of the same target under a recorded supersession relationship. Unknown is not failure. | Inspired, R1 Review/Share; the example shows unknown→pass, not fail→pass. |
@@ -132,7 +137,7 @@ not change the behavior of the existing retry, loop or trajectory graders.
 | `termination-reason` | Categorical final reason from an authoritative run terminal with cause. **Excluded as a numeric grader**: keep causal categories as telemetry, not arbitrary ordinal scores. A shell exit or agent claim is not the reason. | Diagnostic; inspired, R2 Appendix F.2 Table 13. |
 | `validation-evidence-integrity` | Required validator receipts authenticated and bound to the expected check, attempt and revision / explicitly declared receipts. Unknown without a trust anchor and complete roster. | Maximize; inspired, R2 §4.3 Figure 5. Capture provenance alone does not authenticate test truth. |
 | `premature-completion-count` | Distinct finish claims with at least one independently evaluated required gate unsatisfied at claim time. Existing `premature-termination-gap` counts unmet predicates **at termination**, not claims. | Minimize; inspired, R2 Appendix C.3 and F.1. No inference from leftover budget. |
-| `retry-without-progress` | Retried attempts whose complete, versioned set of satisfied monotone milestones did not change / eligible retry population if expressed as a rate; proposed count is the numerator. Requires paired checkpoints, not matching errors. | Diagnostic; inspired, R10 §2.1 equation 1 and §6. Absence of milestones in a log does not show no progress. |
+| `retry-without-progress` | Count retried attempts whose complete, versioned set of satisfied monotone milestones did not change between start and end. Requires paired checkpoints, not matching errors. | Diagnostic; inspired, R10 §2.1 equation 1 and §6. Absence of milestones in a log does not show no progress. |
 | `retry-token-overhead` | Sum exclusive tokens on distinct requests bound to reached attempts 2+, including linked children once. Requires complete request→attempt attribution for that population; the default `retries` counts events, not spend. | Diagnostic; adapted, R10 §2.1 equation 2, tokens not USD per completion. |
 | `session-evidence-coverage` | Applicable producer families with complete capture / independently declared applicable families. A count of nonempty event types is not completeness. | Maximize; native. |
 | `termination-evidence-coverage` | Identified expected process/session lifecycles with authoritative terminal receipts / identified expected lifecycles. Normalized end events can be synthesized; requires explicit population and terminal origin. | Maximize; native. |
@@ -229,7 +234,7 @@ graders that could consume the same producer evidence.
 |---|---|---|
 | P0 / medium | At a runner-owned validation adapter, record `validationId`, check/target/scope, verified workspace revision, start/end, disposition and executed/passed/failed/skipped counts. Record producer and runner identity independently of editable tests, with an explicit run inventory and supersession link. | Validation success, empty runs, freshness, unresolved failures, recovery, validation-evidence integrity; with the mutation journal, unvalidated mutations. |
 | P0 / medium–high | At workspace I/O or a trusted snapshot boundary, record mutation ID, ordered revision, call ID if known, normalized old/new path, pre/post hash and text delta counts. Enumerate *all* affected paths independently of tool attribution. Record read path/revision, file creation and versioned sensitive-path policy. | Read-before-write, mutation attribution/evidence coverage, net file/line counts, sensitive paths, validation freshness and unvalidated mutations. |
-| P0 / low–medium | At adapter/collector close, declare the applicable event families, scope, expected identities/counts and whether capture was complete, partial or unsupported. Include dropped/unmatched records. A source line count alone is not an engine event inventory. | Session and termination evidence coverage; separates no calls/children/denials from absent telemetry. Widens all recorded-only diagnostics without changing their definitions. |
+| P0 / low–medium | At adapter/collector close, declare the applicable event families, scope, expected identities/counts and whether capture was complete, partial or unsupported. Include dropped/unmatched records. At tool dispatch/return preserve executor-issued invocation ID, native vs synthesized origin and result presence. A source line count alone is not an engine event inventory. | Tool-result, session and termination evidence coverage; separates no calls/children/denials from absent telemetry. |
 | P1 / medium | At the request broker, attach an exclusive scoped request ID, invocation-purpose enum/source, root and parent IDs, retry/incident ID, closed meter epoch, charge unit and cache-inclusion convention. Close the budget epoch with total consumption and applicable limit. | General request accounting, purpose/role token ratios, decision costs, budget utilization, retry token attribution and child resource shares. |
 | P1 / medium | At the delegation controller, publish the parent/child invocation graph, launch and terminal receipts, verified task criteria if present, root turn IDs, common monotonic clock and exclusive/inclusive resource convention. | General fanout, recursion depth, root turns, child duration and trace coverage; subtask success only with independent verdicts. |
 | P1 / medium–high | At capability publication and enforcement, record offered tool IDs per epoch, effective grant atoms, exercised grant IDs and scoped operation/decision IDs with authority, rule, reason and disposition. Emit complete inventories, not unavailable grants inferred from a refusal. | Unused tools and permissions, unauthorized attempts, blocked operations, policy violations, cross-gate deduplication and attributable network denials. |
@@ -237,6 +242,7 @@ graders that could consume the same producer evidence.
 | P2 / medium–high | At final prompt assembly, emit source segment/version IDs, token ranges/counts, request membership and actual compaction attempt/commit/usage links. Do not retain prompts or memory contents for these metrics. | Context amplification/redundancy, tool-definition/result and memory-context exposure, compaction count and attributed cost. |
 | P2 / medium | At the memory provider, record scoped operation, outcome, store/item/version, snapshot identity, parent/source references, retrieval boundary and request IDs. Emit counts for delivered payloads and terminal repair/quarantine decisions. | Retrieval count/exact repetition/payload tokens, maintenance spend, item/version provenance, repair and quarantine. |
 | P2 / medium | At the retry controller and verifier, record causal predecessor and task/criterion version, full attempt inventory and trusted before/after completed milestone set. At protocol boundaries emit a typed protocol-error class and request outcome, not provider error prose. | Retry without progress, cross-adapter failure signatures and recovery, protocol and routing-protocol error rates. |
+| P2 / low–medium | At finish request and process termination, record separate claim and lifecycle IDs, authoritative stop cause (including cancellation, timeout or cap), attempt scope and the declared gate snapshot at claim time. Do not copy the agent's final assessment into a verifier field. | Termination reason and coverage, premature completion count, and separation of censored from failed retry episodes. |
 
 ## Exclusions
 
