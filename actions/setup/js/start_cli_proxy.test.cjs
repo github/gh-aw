@@ -49,7 +49,8 @@ describe("CLI proxy diagnostic redaction", () => {
       `printf '%s\\n' "$*" >> "$TEST_CALLS"
 case "$1" in
   network)
-    printf '%s\\n' '172.19.0.1'
+    [ "$TEST_GATEWAY_FAILURE" != true ] || exit 1
+    printf '%s\\n' "$TEST_DOCKER_GATEWAY"
     ;;
   run)
     if [ "$TEST_OVERSIZED_RUN" = true ]; then
@@ -120,7 +121,9 @@ exec /bin/rm "$@"`
         GH_TOKEN: custom,
         CLI_PROXY_IMAGE: options.noImage ? "" : "synthetic-proxy:latest",
         GITHUB_SERVER_URL: "https://github.com",
-        GH_AW_NETWORK_ISOLATION: "false",
+        GH_AW_NETWORK_ISOLATION: options.networkIsolation ? "true" : "false",
+        TEST_DOCKER_GATEWAY: options.dockerGateway ?? "172.19.0.1",
+        TEST_GATEWAY_FAILURE: options.gatewayFailure ? "true" : "false",
         TEST_DIAGNOSTICS: options.diagnostics || diagnostics,
         TEST_CALLS: path.join(root, "calls"),
         TEST_TLS_DIR: tls,
@@ -145,32 +148,6 @@ exec /bin/rm "$@"`
       output,
       calls: fs.existsSync(path.join(root, "calls")) ? fs.readFileSync(path.join(root, "calls"), "utf8") : "",
       captureSize: fs.existsSync(path.join(root, "capture-size")) ? Number(fs.readFileSync(path.join(root, "capture-size"), "utf8")) : 0,
-    };
-  }
-
-  function runNetworkSetup(options = {}) {
-    const source = fs.readFileSync(path.join(__dirname, "../sh/start_cli_proxy.sh"), "utf8");
-    const start = source.indexOf("\nDOCKER_NETWORK_ARGS=");
-    const end = source.indexOf("\nPROXY_ENV_ARGS=", start);
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    executable("docker", 'printf "%s\\n" "$*" >> "$TEST_CALLS"; [ "$TEST_GATEWAY_FAILURE" != true ] || exit 1; printf "%s\\n" "$TEST_DOCKER_GATEWAY"');
-    const result = spawnSync("bash", ["-c", `exec 4>&2\n${source.slice(start, end)}\nprintf '%s\\n' "\${DOCKER_NETWORK_ARGS[@]}"`], {
-      encoding: "utf8",
-      timeout: 5000,
-      env: {
-        ...process.env,
-        PATH: `${root}:${process.env.PATH}`,
-        GH_AW_NETWORK_ISOLATION: options.networkIsolation ? "true" : "false",
-        TEST_CALLS: path.join(root, "network-calls"),
-        TEST_DOCKER_GATEWAY: options.dockerGateway ?? "172.19.0.1",
-        TEST_GATEWAY_FAILURE: options.gatewayFailure ? "true" : "false",
-      },
-    });
-    return {
-      ...result,
-      args: result.stdout.trim().split("\n"),
-      calls: fs.existsSync(path.join(root, "network-calls")) ? fs.readFileSync(path.join(root, "network-calls"), "utf8") : "",
     };
   }
 
@@ -212,31 +189,32 @@ exec /bin/rm "$@"`
   });
 
   it("publishes only loopback and the discovered Docker gateway for AWF clients", () => {
-    const result = runNetworkSetup();
+    const result = runProxy({ ready: true });
     expect(result.status).toBe(0);
     expect(result.calls).toContain("network inspect bridge --format {{(index .IPAM.Config 0).Gateway}}");
-    expect(result.args).toEqual(["--network", "bridge", "-p", "127.0.0.1:18443:18443", "-p", "172.19.0.1:18443:18443"]);
+    expect(result.calls).toContain("--network bridge -p 127.0.0.1:18443:18443 -p 172.19.0.1:18443:18443");
   });
 
   it("preserves loopback-only publication in the isolated topology", () => {
-    const result = runNetworkSetup({ networkIsolation: true, gatewayFailure: true });
+    const result = runProxy({ ready: true, networkIsolation: true, gatewayFailure: true });
     expect(result.status).toBe(0);
     expect(result.calls).not.toContain("network inspect");
-    expect(result.args).toEqual(["--network", "bridge", "-p", "127.0.0.1:18443:18443"]);
+    expect(result.calls).toContain("--network bridge -p 127.0.0.1:18443:18443");
+    expect(result.calls).not.toContain("-p 172.19.0.1:18443:18443");
   });
 
-  it.each(["", "0.0.0.0", "::", "172.19.0.1\n0.0.0.0", "172.19.0.1:18443"])("fails closed for an invalid gateway %j", dockerGateway => {
-    const result = runNetworkSetup({ dockerGateway });
+  it.each(["", "0.0.0.0", "::", "172.19.0.1\n0.0.0.0", "172.19.0.1:18443", "999.1.1.1", "172.256.0.1", "172.019.0.1", "127.0.0.1", "224.1.1.1"])("fails closed for an invalid gateway %j", dockerGateway => {
+    const result = runProxy({ dockerGateway });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("CLI proxy requires a concrete IPv4 Docker bridge gateway");
-    expect(result.stdout).toBe("");
+    expect(result.calls).not.toContain("run -d");
   });
 
   it("fails closed when Docker bridge discovery fails", () => {
-    const result = runNetworkSetup({ gatewayFailure: true });
+    const result = runProxy({ gatewayFailure: true });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("CLI proxy could not resolve the Docker bridge gateway");
-    expect(result.stdout).toBe("");
+    expect(result.calls).not.toContain("run -d");
   });
 
   it("trusts Copilot reviews and agentic autofix PRs without disabling integrity filtering", () => {

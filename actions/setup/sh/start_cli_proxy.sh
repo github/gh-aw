@@ -134,7 +134,17 @@ if [ "${GH_AW_NETWORK_ISOLATION:-false}" != "true" ]; then
     echo "::error::CLI proxy could not resolve the Docker bridge gateway" >&4
     exit 1
   fi
+  valid_gateway=true
   if [[ ! "$DOCKER_GATEWAY" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || "$DOCKER_GATEWAY" = "0.0.0.0" ]]; then
+    valid_gateway=false
+  else
+    IFS=. read -r -a gateway_octets <<< "$DOCKER_GATEWAY"
+    for octet in "${gateway_octets[@]}"; do
+      if [[ "$octet" =~ ^0[0-9] ]] || (( 10#$octet > 255 )); then valid_gateway=false; fi
+    done
+    if (( 10#${gateway_octets[0]} == 0 || 10#${gateway_octets[0]} == 127 || 10#${gateway_octets[0]} >= 224 )); then valid_gateway=false; fi
+  fi
+  if [ "$valid_gateway" = false ]; then
     echo "::error::CLI proxy requires a concrete IPv4 Docker bridge gateway" >&4
     exit 1
   fi

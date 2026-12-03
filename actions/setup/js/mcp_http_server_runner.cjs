@@ -20,6 +20,7 @@
  */
 
 const http = require("http");
+const net = require("net");
 const os = require("os");
 const { timingSafeEqual } = require("crypto");
 const { createLogger } = require("./mcp_logger.cjs");
@@ -129,10 +130,15 @@ function readRequestBody(req) {
  */
 async function runHttpServer(options) {
   const { transport, port, getHealthPayload, logger, serverLabel, configureServer } = options;
-  const [primaryHost, ...bridgeHosts] = options.listenHosts || resolveListenHosts();
+  const hosts = options.listenHosts ?? resolveListenHosts();
+  if (!Array.isArray(hosts) || hosts.length === 0 || hosts.some(host => typeof host !== "string" || !net.isIPv4(host) || host === "0.0.0.0")) {
+    throw new Error(`${ERR_CONFIG}: ${serverLabel} listen hosts must be concrete IPv4 addresses`);
+  }
+  const [primaryHost, ...bridgeHosts] = hosts;
   const expectedKey = Buffer.from(requireHttpApiKey(options.apiKey, `${serverLabel} API key`));
 
-  const httpServer = http.createServer(async (req, res) => {
+  /** @type {http.RequestListener} */
+  const handleRequest = async (req, res) => {
     req.on("error", error => logger.debugError("HTTP request stream error: ", error));
     /** @param {number} statusCode @param {string} message */
     function rejectRequest(statusCode, message) {
@@ -227,7 +233,8 @@ async function runHttpServer(options) {
         );
       }
     }
-  });
+  };
+  const httpServer = http.createServer(handleRequest);
 
   /** @param {http.Server} server */
   function configure(server) {
@@ -249,7 +256,7 @@ async function runHttpServer(options) {
     const boundPort = address && typeof address === "object" ? address.port : port;
     // Bridged gateways reach this server via host.docker.internal (host-gateway).
     for (const host of bridgeHosts) {
-      const bridgeServer = http.createServer(/** @type {http.RequestListener} */ httpServer.listeners("request")[0]);
+      const bridgeServer = http.createServer(handleRequest);
       configure(bridgeServer);
       bridgeServer.on("error", handleBindError);
       bridgeServer.listen(boundPort, host, () => logger.debug(`HTTP server also listening on http://${host}:${boundPort}`));

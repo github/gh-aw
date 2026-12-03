@@ -2,9 +2,14 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import http from "http";
 import net from "net";
-import { runHttpServer, resolveListenHosts, MAX_REQUEST_BODY_BYTES, REQUEST_BODY_TIMEOUT_MS } from "./mcp_http_server_runner.cjs";
+import { runHttpServer as runServer, resolveListenHosts, MAX_REQUEST_BODY_BYTES, REQUEST_BODY_TIMEOUT_MS } from "./mcp_http_server_runner.cjs";
 
 const API_KEY = "runner-test-api-key";
+
+/** @param {Parameters<typeof runServer>[0]} options */
+function runHttpServer(options) {
+  return runServer({ listenHosts: ["127.0.0.1"], ...options });
+}
 
 /**
  * Helper: create a minimal mock transport that records requests
@@ -91,6 +96,12 @@ describe("mcp_http_server_runner.cjs - runHttpServer", () => {
     currentServer = await runHttpServer({ transport: makeMockTransport(), port: 0, getHealthPayload: () => ({}), logger: makeMockLogger(), serverLabel: "Test", apiKey: API_KEY, listenHosts: ["127.0.0.1"] });
     await new Promise(r => currentServer.once("listening", r));
     expect(/** @type {import('net').AddressInfo} */ currentServer.address().address).toBe("127.0.0.1");
+  });
+
+  it.each([[[]], [[""]], [["0.0.0.0"]], [["::"]], [["not-an-ip"]]])("rejects unsafe listen hosts %j", async listenHosts => {
+    await expect(runHttpServer({ transport: makeMockTransport(), port: 0, getHealthPayload: () => ({}), logger: makeMockLogger(), serverLabel: "Test", apiKey: API_KEY, listenHosts })).rejects.toThrow(
+      "listen hosts must be concrete IPv4 addresses"
+    );
   });
 
   it("does not advertise browser access on an authenticated MCP response", async () => {
