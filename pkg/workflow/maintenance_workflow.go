@@ -360,6 +360,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		noLogo:               !shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
 		issueLabel:           issueLabel,
 		workQueueDispatchers: dispatchers,
+		workQueueIssues:      WorkQueueIssueMirroringEnabled(workflowDataList),
 	})
 	if err != nil {
 		return fmt.Errorf("failed to finalize maintenance workflow YAML: %w", err)

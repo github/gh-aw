@@ -8,7 +8,7 @@ const { AsyncLocalStorage } = require("async_hooks");
 const { identity, canonical, canonicalBytes, closed } = require("./work_queue_codec.cjs");
 const { ASSIGNMENT_BYTES, PREDECESSORS } = require("./work_queue_limits.cjs");
 const { ERR_WORK_QUEUE_CLAIM_SCOPE } = require("./error_codes.cjs");
-const { validateContinuation } = require("./work_queue_graph.cjs");
+const { validateContinuation, validateSteering } = require("./work_queue_graph.cjs");
 
 // The snapshot assignment carries its Claim's payload plus predecessor effects.
 const MAX_ASSIGNMENT_BYTES = ASSIGNMENT_BYTES + 16 * 1024;
@@ -42,7 +42,7 @@ function freeze(value) {
 }
 
 /**
- * Validate the snapshot assignment `{dispatch_id, claims:[{handle, claim_id, work_id, work, result_refs, continuation?}]}`
+ * Validate the snapshot assignment `{dispatch_id, claims:[{handle, claim_id, work_id, work, result_refs, continuation?, steering?}]}`
  * produced by `assignmentForDispatch`: a ledger Dispatch owns exactly one open Claim.
  */
 function normalizeAssignment(value) {
@@ -52,12 +52,19 @@ function normalizeAssignment(value) {
   identifier(value.dispatch_id, "dispatch_id");
   const [member] = value.claims;
   if (!object(member) || !object(member.work) || !Array.isArray(member.result_refs) || member.result_refs.length > PREDECESSORS) throw scopeError("the Claim must include its Work payload and bounded predecessor results");
-  if (Object.keys(member).some(field => !["handle", "claim_id", "work_id", "work", "result_refs", "continuation"].includes(field))) throw scopeError("unknown assignment Claim field");
+  if (Object.keys(member).some(field => !["handle", "claim_id", "work_id", "work", "result_refs", "continuation", "steering"].includes(field))) throw scopeError("unknown assignment Claim field");
   if (own(member, "continuation")) {
     try {
       validateContinuation(member.continuation);
     } catch {
       throw scopeError("invalid assignment continuation");
+    }
+  }
+  if (own(member, "steering")) {
+    try {
+      validateSteering(member.steering);
+    } catch {
+      throw scopeError("invalid assignment steering");
     }
   }
   identifier(member.handle, "handle");

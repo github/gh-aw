@@ -28,7 +28,7 @@ func TestWorkCommandClosedOperatorSurfaces(t *testing.T) {
 	for _, subcommand := range command.Commands() {
 		names = append(names, subcommand.Name())
 	}
-	for _, required := range []string{"replay", "stats", "state", "inspect", "tui", "submit-work", "submit-graph", "cancel-work", "release", "clear", "compact", "dispatch"} {
+	for _, required := range []string{"replay", "stats", "state", "inspect", "tui", "submit-work", "submit-graph", "cancel-work", "release", "clear", "compact", "dispatch", "graph"} {
 		require.Contains(t, names, required, "required operator surface is absent")
 	}
 	for _, forbidden := range []string{"claim", "finish", "bind", "launch", "force-release", "dispatch-next", "policy", "control", "trace", "explain", "reprioritize", "cancel-claim", "sync-issues", "reconcile"} {

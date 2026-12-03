@@ -70,6 +70,66 @@
     return v != null && !/^(0|off|false|no)$/i.test(v);
   })();
 
+  // ---------- motion ----------
+  // Animations off (Q, a link's motion=0, controller.motion) makes the deck behave as under the OS "reduce motion"
+  // setting: every `prefers-reduced-motion: reduce` media rule applies, reducedMotion() is true for slide code, and
+  // CSS animations and transitions finish at once. A link's motion param, then the viewer's last pick, set it at load.
+  const MOTION_KEY = "aw-motion";
+  const RM_TEST = /\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/i;
+  const RM_ALL = new RegExp(RM_TEST.source, "gi");
+  const osReduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const motionParam = () => {
+    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&");
+    return new URLSearchParams(pairs).get("motion") ?? new URLSearchParams(location.search).get("motion");
+  };
+  let motionOff = (() => {
+    const p = motionParam();
+    if (p != null) return /^(0|off|false|no)$/i.test(p);
+    try {
+      return localStorage.getItem(MOTION_KEY) === "off";
+    } catch {
+      return false;
+    }
+  })();
+  const reducedMotion = () => motionOff || osReduced.matches;
+  const motionSubs = new Set();
+  osReduced.addEventListener?.("change", () => motionSubs.forEach(f => f()));
+  // original media text of each reduced-motion rule; while animations are off it is rewritten to always match
+  const rmText = new WeakMap();
+  const paintMotionCss = () => {
+    const walk = rules => {
+      for (const r of rules) {
+        if (r instanceof CSSMediaRule) {
+          let orig = rmText.get(r);
+          if (orig == null && RM_TEST.test(r.media.mediaText)) rmText.set(r, (orig = r.media.mediaText));
+          if (orig != null) {
+            const want = motionOff ? orig.replace(RM_ALL, "(min-width: 0px)") : orig;
+            if (r.media.mediaText !== want) r.media.mediaText = want;
+          }
+        }
+        if (r.cssRules) walk(r.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      walk(rules);
+    }
+    document.documentElement.classList.toggle("motion-off", motionOff);
+  };
+  // style sheets added later (the deck's CSS, a lazily opened dialog) follow the current setting
+  new MutationObserver(() => motionOff && paintMotionCss()).observe(document.head, { childList: true });
+  const setMotionOff = off => {
+    motionOff = !!off;
+    paintMotionCss();
+    motionSubs.forEach(f => f());
+  };
+  if (motionOff) paintMotionCss();
+
   // ---------- runtime styles ----------
   const runtimeCss = (W, H) => `
   /* safe-area insets (notch, home indicator) are 0 unless the page is drawn edge to edge (viewport-fit=cover) */
@@ -132,8 +192,8 @@
   body.light .dots button { background: #1f232833; }
   body.light .dots button.hd { background: transparent; box-shadow: inset 0 0 0 2px #1f232859; }
   body.light .dots button.on { background: #1f2328; box-shadow: none; }
-  body.light .snd, body.light .fzb, body.light .smb, body.light .ntb, body.light .ksb, body.light .ccb, body.light .vcb, body.light .wzb, body.light .shb, body.light .arrows button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
-  body.light .snd:hover, body.light .fzb:hover, body.light .smb:hover, body.light .ntb:hover, body.light .ksb:hover, body.light .ccb:hover, body.light .vcb:hover, body.light .wzb:hover, body.light .shb:hover, body.light .arrows button:hover { color: #1f2328; border-color: #818b98; }
+  body.light .snd, body.light .fzb, body.light .smb, body.light .ntb, body.light .ksb, body.light .ccb, body.light .vcb, body.light .wzb, body.light .shb, body.light .mob, body.light .arrows button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
+  body.light .snd:hover, body.light .fzb:hover, body.light .smb:hover, body.light .ntb:hover, body.light .ksb:hover, body.light .ccb:hover, body.light .vcb:hover, body.light .wzb:hover, body.light .shb:hover, body.light .mob:hover, body.light .arrows button:hover { color: #1f2328; border-color: #818b98; }
   /* research prototype badge on every gh cao slide (top right, clear of the chrome) */
   .proto { position: absolute; right: 110px; top: 76px; display: flex; align-items: center; gap: 14px; padding: 12px 22px; border: 2px dashed #e3b341; border-radius: 999px; background: #0d1117cc; font: 600 20px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #e3b341; z-index: 5; }
   .proto i { width: 12px; height: 12px; border-radius: 50%; background: #e3b341; box-shadow: 0 0 12px #e3b341; animation: proto-blink 1.6s ease-in-out infinite; }
@@ -167,7 +227,7 @@
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
   /* --- example column button (dock): only on a column's head and its examples --- */
-  .vnb { position: fixed; right: calc(384px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
+  .vnb { position: fixed; right: calc(424px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
   .vnb.on { display: flex; }
   .vnb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
@@ -224,23 +284,28 @@
   body.compact-nav .arrows { display: flex; }
   /* compact dock: translucent after a few idle seconds (body.nav-idle); any touch, key or focus restores it.
      Idle fading preserves hit targets; keyboard focus keeps its control fully readable. */
-  body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
+  body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
     transform .45s cubic-bezier(.2,.9,.2,1), bottom .45s cubic-bezier(.2,.9,.2,1); }
-  body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { opacity: .4; }
-  body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .drb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .drb, .tourp) { transition: none; } }
-  .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
+  body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { opacity: .4; }
+  body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .mob:focus-visible, .drb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: none; } }
+  .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
-  .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
-  .snd svg, .fzb svg, .smb svg, .ntb svg, .ksb svg, .ccb svg, .vcb svg, .wzb svg, .shb svg { width: 100%; height: 100%; display: block; }
+  .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover, .mob:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
+  .snd svg, .fzb svg, .smb svg, .ntb svg, .ksb svg, .ccb svg, .vcb svg, .wzb svg, .shb svg, .mob svg { width: 100%; height: 100%; display: block; }
   .fzb { right: calc(64px + var(--sr)); }
   .smb { right: calc(104px + var(--sr)); }
   .ntb { right: calc(144px + var(--sr)); }
   .ksb { right: calc(184px + var(--sr)); }
   /* share (S): a dialog that builds a deep link with kiosk, sound, tour, CC and voice options */
   .shb { right: calc(224px + var(--sr)); }
+  /* animations (Q): struck through while off */
+  .mob { right: calc(264px + var(--sr)); }
+  .mob .x { opacity: 0; }
+  .mob.off .x { opacity: 1; }
+  .mob.off .lines { opacity: .35; }
   /* workflow wizard (W): only when create() receives config.wizard */
-  .wzb { right: calc(264px + var(--sr)); }
+  .wzb { right: calc(304px + var(--sr)); }
   .wzb:hover { color: #e3b341; border-color: #d29922; }
   /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow and box tools left of the wizard (--wz is its
      slot, 0 without one); the clear button shows only while the slide holds drawings */
@@ -248,9 +313,9 @@
     background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
   .drb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .drb svg { width: 100%; height: 100%; display: block; }
-  .drb.ar { right: calc(264px + var(--wz, 0px) + var(--sr)); }
-  .drb.bx { right: calc(304px + var(--wz, 0px) + var(--sr)); }
-  .drb.cl { right: calc(344px + var(--wz, 0px) + var(--sr)); display: none; }
+  .drb.ar { right: calc(304px + var(--wz, 0px) + var(--sr)); }
+  .drb.bx { right: calc(344px + var(--wz, 0px) + var(--sr)); }
+  .drb.cl { right: calc(384px + var(--wz, 0px) + var(--sr)); display: none; }
   .drb.cl.on { display: block; }
   .drb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 -3px var(--ink); }
   body.light .drb { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
@@ -264,7 +329,7 @@
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
      which fade (with the cursor) when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
+  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
   body.kiosk.nav-idle { cursor: none; }
@@ -311,7 +376,7 @@
     .drb.ar { right: calc(24px + var(--sr)); }
     .drb.bx { right: calc(64px + var(--sr)); }
     .drb.cl { right: calc(104px + var(--sr)); }
-    .vnb { right: calc(264px + var(--wz, 0px) + var(--sr)); }
+    .vnb { right: calc(304px + var(--wz, 0px) + var(--sr)); }
     .notes { bottom: calc(94px + var(--sb)); }
   }
   @media (max-width: 640px) {
@@ -320,8 +385,10 @@
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
     .shb { right: auto; left: calc(52px + var(--sl)); }
-    /* the drawing tools take a third row above the tools row */
+    /* the drawing tools take a third row above the tools row, with the animations button; clear moves left of it */
     .drb { bottom: calc(94px + var(--sb)); }
+    .mob { bottom: calc(94px + var(--sb)); right: calc(104px + var(--sr)); }
+    .drb.cl { right: calc(144px + var(--sr)); }
     /* Translate rather than switch anchors so the arrows can slide beneath the toolbar. */
     .arrows { transform: translateX(calc(100vw - 100% - 36px - var(--sl) - var(--sr))); }
     .notes { bottom: calc(136px + var(--sb)); padding: 14px 16px; font-size: 16px; line-height: 1.5; }
@@ -487,10 +554,10 @@
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
-  body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
   .lby-t { margin: 0; max-width: 18ch; font-family: var(--display); font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
   .lby-s { margin: 0; font: 500 15px/1.5 var(--mono); color: #9198a1; }
@@ -616,6 +683,8 @@
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
+  /* animations off (Q): on top of the reduced-motion rules, staggered entrances and transitions finish at once */
+  html.motion-off *, html.motion-off *::before, html.motion-off *::after { animation-delay: 0s !important; transition-duration: .001s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
   `;
 
   // ---------- create ----------
@@ -1027,6 +1096,28 @@
     shBtn.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14V3M7.5 7.5 12 3l4.5 4.5"/><path d="M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>';
     for (const t of ["touchstart", "touchend"]) shBtn.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    // animations (Q): sits left of share; pressed while animations play
+    const moBtn = h("button", {
+      class: "mob",
+      type: "button",
+      "aria-label": "Animations (Q)",
+      "aria-keyshortcuts": "Q",
+      title: "Animations on/off (Q)",
+      onclick: e => {
+        e.stopPropagation();
+        setMotion(motionOff);
+      },
+    });
+    moBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="15" cy="12" r="5"/><g class="lines"><path d="M2.5 9H7M2 12h5M2.5 15H7"/></g><g class="x"><path d="M3.5 20.5l17-17"/></g></svg>';
+    const paintMoBtn = () => {
+      moBtn.setAttribute("aria-pressed", String(!motionOff));
+      moBtn.classList.toggle("off", motionOff);
+    };
+    paintMoBtn();
+    motionSubs.add(paintMoBtn);
+    for (const t of ["touchstart", "touchend"]) moBtn.addEventListener(t, e => e.stopPropagation(), { passive: true });
     // closed captioning (C, CC): kiosk mode as a captioned news TV; its dock button shows only while kiosk mode runs
     const ccb = h("button", {
       class: "ccb",
@@ -1307,7 +1398,7 @@
     // voice is opt-in; once turned on it holds for later kiosk runs until it is turned off
     let voiceOn = false,
       voicePref = false;
-    document.body.append(canvas, wash, gridc, stage, inkPad, ccEl, progress, dots, arrows, vnb, ksb, ccb, vcb, shBtn, ...(wzBtn ? [wzBtn] : []), arBtn, bxBtn, clBtn, notesBtn, smBtn, fzBtn, ...(config.sound ? [snd] : []), notes, tourP);
+    document.body.append(canvas, wash, gridc, stage, inkPad, ccEl, progress, dots, arrows, vnb, ksb, ccb, vcb, shBtn, moBtn, ...(wzBtn ? [wzBtn] : []), arBtn, bxBtn, clBtn, notesBtn, smBtn, fzBtn, ...(config.sound ? [snd] : []), notes, tourP);
     // the pressed state (sound on) and the struck-out icon (.off) always follow the sound service
     const paintSound = () => {
       snd.classList.toggle("off", !!sfx.muted);
@@ -1348,8 +1439,22 @@
       return skin;
     }
     const cycleSkin = (d = 1) => setSkin(SKIN_NAMES[(SKIN_NAMES.indexOf(skin) + d + SKIN_NAMES.length) % SKIN_NAMES.length]);
+    // Animations on or off (Q, controller.motion): remembered like the skin; an embed never changes the saved pick.
+    function setMotion(on, persist = !EMBED) {
+      if (persist)
+        try {
+          localStorage.setItem(MOTION_KEY, on ? "on" : "off");
+        } catch {}
+      if (on === !motionOff) return on;
+      setMotionOff(!on);
+      skt.replaceChildren(on ? "Animations on" : "Animations off", h("small", {}, on && osReduced.matches ? "the system asks for reduced motion" : "Q toggles"));
+      skt.classList.add("on");
+      clearTimeout(sktT);
+      sktT = setTimeout(() => skt.classList.remove("on"), 1600);
+      return on;
+    }
 
-    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~390px on the right (~430px with the wizard).
+    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~430px on the right (~470px with the wizard).
     const dotsWidth = 28 + Math.max(...rows.map(r => r.items.reduce((w, s) => w + (s.parent ? 7 : 13), r.header ? 13 : 0))) + 16 + 400;
     const fit = () => {
       const s = Math.min(innerWidth / W, innerHeight / H);
@@ -1358,7 +1463,7 @@
       // the slide when it fits three rows (~176px) plus 16px, easing to 24px from the window bottom.
       const below = Math.max(0, (innerHeight / s - H) / 2);
       ccRows.style.bottom = `${Math.max(-192, 72 - below - Math.min(48, below))}px`;
-      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 430 : 390));
+      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 470 : 430));
     };
     addEventListener("resize", fit);
     fit();
@@ -1556,7 +1661,7 @@
       n = Math.max(0, Math.min(slides.length - 1, n));
       if (!vis(n)) setView(null); // jumping outside the tour leaves it
       if (n === cur || redT) return;
-      if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
         redT = setTimeout(() => {
@@ -1566,7 +1671,7 @@
         return;
       }
       // light <-> dark band: stage it so nothing overlaps; old slide fades out, then the background swaps, then the new slide enters
-      if (cur >= 0 && !!THEME[slides[n].group].light !== !!THEME[slides[cur].group].light && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (cur >= 0 && !!THEME[slides[n].group].light !== !!THEME[slides[cur].group].light && !reducedMotion()) {
         const old = slides[cur].el;
         old.classList.add("fadeout");
         wash.style.transitionDuration = ".6s";
@@ -1831,6 +1936,9 @@
       } else if ((e.key === "t" || e.key === "T") && SKIN_NAMES.length > 1 && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         cycleSkin(e.shiftKey ? -1 : 1);
+      } else if ((e.key === "q" || e.key === "Q") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        setMotion(motionOff);
       }
     });
     // Clicks never move between slides (only keys, the dock, swipes and jump targets do); a click on a
@@ -2304,7 +2412,7 @@
       ],
       [
         "Show",
-        [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, ...SKIN_KEYS, [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
+        [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, ...SKIN_KEYS, [["Q"], "Animations on or off (also a link's motion=0)"], [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
       ],
       [
         "Draw",
@@ -2403,6 +2511,7 @@
       C: "CC",
       V: "voice",
       M: "sound",
+      Q: "motion",
       X: "leave",
       S: "share",
       Esc: "close",
@@ -3402,11 +3511,8 @@
     let colors = THEME[slides[0].group].pal.map(hex),
       gAng = THEME[slides[0].group].ang;
     const blobs = [0, 1, 2, 3].map(i => ({ a: Math.random() * 6.28, b: Math.random() * 6.28, s: 0.00007 + i * 0.00003 }));
-    const rmq = matchMedia("(prefers-reduced-motion: reduce)");
-    let REDUCED = rmq.matches;
-    rmq.addEventListener?.("change", e => {
-      REDUCED = e.matches;
-    });
+    let REDUCED = reducedMotion();
+    motionSubs.add(() => (REDUCED = reducedMotion()));
     // The base fill and soft glows are drawn at a quarter of the CSS size and scaled up by the browser (no visible
     // difference, a fraction of the fill cost); the sharp grid repaints only when its size, angle or colour changes.
     const BG_SCALE = 0.25;
@@ -3576,8 +3682,9 @@
       kiosk: on => setKiosk(on ?? !kiosk),
       captions: on => setCap((capPref = on ?? !capOn)),
       voice: on => setVoice((voicePref = (on ?? !voiceOn) && VOICE)),
+      motion: on => setMotion(on ?? motionOff),
     };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, embed: EMBED };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, embed: EMBED };
 })();

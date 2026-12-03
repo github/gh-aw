@@ -112,7 +112,7 @@ function planDispatch(state, parameters, requestId) {
 
 /**
  * The worker's view of a Dispatch: its open Claim, if any, with payload and predecessor effects.
- * @returns {{dispatch_id: string, claims: Array<{handle: string, claim_id: string, work_id: string, work: object, result_refs: Array<{work_id: string, result_commit_id: string, descriptor: unknown}>, continuation?: {route: string, message: string, remaining: number}}>}}
+ * @returns {{dispatch_id: string, claims: Array<{handle: string, claim_id: string, work_id: string, work: object, result_refs: Array<{work_id: string, result_commit_id: string, descriptor: unknown}>, continuation?: {route: string, message: string, remaining: number}, steering?: Array<{comment_id: string, message: string}>}>}}
  */
 function assignmentForDispatch(state, dispatchId) {
   const dispatch = state.dispatches.get(dispatchId);
@@ -120,7 +120,15 @@ function assignmentForDispatch(state, dispatchId) {
   const claim = openClaim(state, dispatch);
   if (!claim) return { dispatch_id: dispatch.dispatch_id, claims: [] };
   const work = state.works.get(claim.work_id);
-  const member = { handle: claim.handle, claim_id: claim.claim_id, work_id: work.work_id, work: structuredClone(work.payload), result_refs: structuredClone(resultReferences(state, work)) };
+  // Maintainer steering recorded on the Work's Issue reaches the next attempt beside its payload.
+  const member = {
+    handle: claim.handle,
+    claim_id: claim.claim_id,
+    work_id: work.work_id,
+    work: structuredClone(work.payload),
+    result_refs: structuredClone(resultReferences(state, work)),
+    ...(work.steering ? { steering: structuredClone(work.steering) } : {}),
+  };
   // A continuation's remaining-work context travels beside, never inside, its payload.
   return { dispatch_id: dispatch.dispatch_id, claims: [work.continuation ? { ...member, continuation: structuredClone(work.continuation) } : member] };
 }
