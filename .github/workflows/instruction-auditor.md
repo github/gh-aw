@@ -22,8 +22,8 @@ on:
         default: ''
 if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 permissions:
   contents: read
   issues: read

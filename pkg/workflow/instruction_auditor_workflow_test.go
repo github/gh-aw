@@ -18,11 +18,16 @@ func TestInstructionAuditorToolBoundary(t *testing.T) {
 	parts := strings.SplitN(string(source), "---", 3)
 	require.Len(t, parts, 3)
 	var config struct {
-		Checkout       bool              `yaml:"checkout"`
-		InlinedImports bool              `yaml:"inlined-imports"`
-		Imports        []string          `yaml:"imports"`
-		Permissions    map[string]string `yaml:"permissions"`
-		Network        struct {
+		Checkout       bool     `yaml:"checkout"`
+		InlinedImports bool     `yaml:"inlined-imports"`
+		Imports        []string `yaml:"imports"`
+		Engine         struct {
+			ID            string `yaml:"id"`
+			ModelProvider string `yaml:"model-provider"`
+			CopilotSDK    bool   `yaml:"copilot-sdk"`
+		} `yaml:"engine"`
+		Permissions map[string]string `yaml:"permissions"`
+		Network     struct {
 			Allowed []string `yaml:"allowed"`
 		} `yaml:"network"`
 		Tools map[string]any `yaml:"tools"`
@@ -31,6 +36,9 @@ func TestInstructionAuditorToolBoundary(t *testing.T) {
 	require.False(t, config.Checkout)
 	require.False(t, config.InlinedImports)
 	require.Empty(t, config.Imports)
+	require.Equal(t, "pi", config.Engine.ID)
+	require.Equal(t, "github", config.Engine.ModelProvider)
+	require.False(t, config.Engine.CopilotSDK)
 	require.Contains(t, parts[2], "## skill: `instruction-auditor`")
 	require.Contains(t, parts[2], "## end skill: `instruction-auditor`")
 	require.Contains(t, parts[2], "UNEXECUTED / NOT VALIDATED / NOT ENFORCING")
@@ -43,7 +51,7 @@ func TestInstructionAuditorToolBoundary(t *testing.T) {
 	require.Equal(t, "gh-proxy", githubTools["mode"])
 
 	data := &WorkflowData{AI: "copilot", Tools: config.Tools}
-	engine, err := NewCompiler().getAgenticEngine("copilot")
+	engine, err := NewCompiler().getAgenticEngine("pi")
 	require.NoError(t, err)
 	for _, tc := range []struct {
 		command string
