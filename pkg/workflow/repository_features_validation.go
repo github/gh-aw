@@ -11,10 +11,10 @@
 // # Validation Functions
 //
 //   - validateRepositoryFeatures() - Main orchestrator validating safe-outputs requirements
-//   - getCurrentRepository() - Gets current repository from git context (cached)
-//   - getRepositoryFeatures() - Gets repository features with caching (discussions, issues)
-//   - checkRepositoryHasDiscussions() - Checks if discussions are enabled (cached)
-//   - checkRepositoryHasIssues() - Checks if issues are enabled (cached)
+//   - getCurrentRepositoryDetails() - Gets current repository from git context (cached)
+//   - getRepositoryFeaturesOnHost() - Gets repository features with caching (discussions, issues)
+//   - checkRepositoryHasDiscussionsOnHost() - Checks if discussions are enabled (cached)
+//   - checkRepositoryHasIssuesOnHost() - Checks if issues are enabled (cached)
 //   - ClearRepositoryFeaturesCache() - Clears all repository feature caches
 //
 // # Validation Pattern: Feature Detection with Caching
@@ -174,17 +174,6 @@ func (c *Compiler) validateRepositoryFeatures(workflowData *WorkflowData) error 
 	return collector.FormattedError("repository features")
 }
 
-// getCurrentRepository gets the current repository from git context (with caching)
-func getCurrentRepository() (string, error) {
-	repo, err := getCurrentRepositoryDetails()
-
-	if err != nil {
-		return "", err
-	}
-
-	return repo.name, nil
-}
-
 func getCurrentRepositoryDetails() (currentRepository, error) {
 	repo, err := currentRepositoryCache.Get(getCurrentRepositoryUncached)
 	if err != nil {
@@ -229,11 +218,7 @@ func getCurrentRepositoryUncached() (currentRepository, error) {
 	return currentRepo, nil
 }
 
-// getRepositoryFeatures gets repository features with caching to amortize API calls
-func getRepositoryFeatures(repo string, verbose bool) (*RepositoryFeatures, error) {
-	return getRepositoryFeaturesOnHost(repo, "", verbose)
-}
-
+// getRepositoryFeaturesOnHost gets repository features with caching to amortize API calls
 func getRepositoryFeaturesOnHost(repo, host string, verbose bool) (*RepositoryFeatures, error) {
 	cacheKey := repositoryFeaturesCacheKey(repo, host)
 	// Check cache first using sync.Map
@@ -321,11 +306,7 @@ func repositoryFeaturesCacheKey(repo, host string) string {
 	return host + "\x00" + repo
 }
 
-// checkRepositoryHasDiscussions checks if a repository has discussions enabled (with caching)
-func checkRepositoryHasDiscussions(repo string, verbose bool) (bool, error) {
-	return checkRepositoryHasDiscussionsOnHost(repo, "", verbose)
-}
-
+// checkRepositoryHasDiscussionsOnHost checks if a repository has discussions enabled (with caching)
 func checkRepositoryHasDiscussionsOnHost(repo, host string, verbose bool) (bool, error) {
 	features, err := getRepositoryFeaturesOnHost(repo, host, verbose)
 	if err != nil {
@@ -334,13 +315,9 @@ func checkRepositoryHasDiscussionsOnHost(repo, host string, verbose bool) (bool,
 	return features.HasDiscussions, nil
 }
 
-// checkRepositoryHasDiscussionsUncached checks if a repository has discussions enabled, bypassing
+// checkRepositoryHasDiscussionsUncachedOnHost checks if a repository has discussions enabled, bypassing
 // only the in-process repositoryFeaturesCache/repositoryFeaturesLoggedCache layers.
 // The underlying go-gh client still uses disk-backed HTTP response caching when enabled.
-func checkRepositoryHasDiscussionsUncached(repo string) (bool, error) {
-	return checkRepositoryHasDiscussionsUncachedOnHost(repo, "")
-}
-
 func checkRepositoryHasDiscussionsUncachedOnHost(repo, host string) (bool, error) {
 	if err := validateRepositoryName(repo); err != nil {
 		return false, err
@@ -362,7 +339,7 @@ func checkRepositoryHasDiscussionsUncachedOnHost(repo, host string) (bool, error
 }
 
 // checkRepositoryHasDiscussionsUncachedWithClient is the testable core of
-// checkRepositoryHasDiscussionsUncached. It accepts an injectable GraphQL client so
+// checkRepositoryHasDiscussionsUncachedOnHost. It accepts an injectable GraphQL client so
 // unit tests can assert cache behavior without live credentials.
 func checkRepositoryHasDiscussionsUncachedWithClient(repo string, client *api.GraphQLClient) (bool, error) {
 	owner, name, err := parseRepositoryName(repo)
@@ -391,11 +368,7 @@ func checkRepositoryHasDiscussionsUncachedWithClient(repo string, client *api.Gr
 	return response.Repository.HasDiscussionsEnabled, nil
 }
 
-// checkRepositoryHasIssues checks if a repository has issues enabled (with caching)
-func checkRepositoryHasIssues(repo string, verbose bool) (bool, error) {
-	return checkRepositoryHasIssuesOnHost(repo, "", verbose)
-}
-
+// checkRepositoryHasIssuesOnHost checks if a repository has issues enabled (with caching)
 func checkRepositoryHasIssuesOnHost(repo, host string, verbose bool) (bool, error) {
 	features, err := getRepositoryFeaturesOnHost(repo, host, verbose)
 	if err != nil {
@@ -404,13 +377,9 @@ func checkRepositoryHasIssuesOnHost(repo, host string, verbose bool) (bool, erro
 	return features.HasIssues, nil
 }
 
-// checkRepositoryHasIssuesUncached checks if a repository has issues enabled, bypassing
+// checkRepositoryHasIssuesUncachedOnHost checks if a repository has issues enabled, bypassing
 // only the in-process repositoryFeaturesCache/repositoryFeaturesLoggedCache layers.
 // The underlying go-gh client still uses disk-backed HTTP response caching when enabled.
-func checkRepositoryHasIssuesUncached(repo string) (bool, error) {
-	return checkRepositoryHasIssuesUncachedOnHost(repo, "")
-}
-
 func checkRepositoryHasIssuesUncachedOnHost(repo, host string) (bool, error) {
 	if err := validateRepositoryName(repo); err != nil {
 		return false, err
@@ -438,7 +407,7 @@ func repositoryFeaturesClientOptions(host string) api.ClientOptions {
 	}
 }
 
-// checkRepositoryHasIssuesUncachedWithClient is the testable core of checkRepositoryHasIssuesUncached.
+// checkRepositoryHasIssuesUncachedWithClient is the testable core of checkRepositoryHasIssuesUncachedOnHost.
 // It accepts an injectable REST client so unit tests can pass a stub without live credentials.
 func checkRepositoryHasIssuesUncachedWithClient(repo string, client *api.RESTClient) (bool, error) {
 	// Use GitHub REST API to check if issues are enabled

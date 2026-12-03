@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/cli/go-gh/v2/pkg/api"
 )
 
 type hostRecordingRoundTripper struct {
@@ -28,55 +26,57 @@ func (rt *hostRecordingRoundTripper) RoundTrip(req *http.Request) (*http.Respons
 func TestRepositoryFeatureChecksUseRepositoryHost(t *testing.T) {
 	const host = "github.example.com"
 
+	t.Setenv("GH_HOST", "github.com")
+	t.Setenv("GH_TOKEN", "test-token")
+	t.Setenv("GH_ENTERPRISE_TOKEN", "test-token")
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+
 	tests := []struct {
 		name  string
 		body  string
-		check func(*testing.T, api.ClientOptions)
+		check func(string, string) (bool, error)
 	}{
 		{
-			name: "discussions GraphQL",
-			body: `{"data":{"repository":{"hasDiscussionsEnabled":true}}}`,
-			check: func(t *testing.T, options api.ClientOptions) {
-				t.Helper()
-				client, err := api.NewGraphQLClient(options)
-				if err != nil {
-					t.Fatalf("failed to create GraphQL client: %v", err)
-				}
-				if _, err := checkRepositoryHasDiscussionsUncachedWithClient("owner/repo", client); err != nil {
-					t.Fatalf("feature check failed: %v", err)
-				}
-			},
+			name:  "discussions GraphQL",
+			body:  `{"data":{"repository":{"hasDiscussionsEnabled":true}}}`,
+			check: checkRepositoryHasDiscussionsUncachedOnHost,
 		},
 		{
-			name: "issues REST",
-			body: `{"has_issues":true}`,
-			check: func(t *testing.T, options api.ClientOptions) {
-				t.Helper()
-				client, err := api.NewRESTClient(options)
-				if err != nil {
-					t.Fatalf("failed to create REST client: %v", err)
-				}
-				if _, err := checkRepositoryHasIssuesUncachedWithClient("owner/repo", client); err != nil {
-					t.Fatalf("feature check failed: %v", err)
-				}
-			},
+			name:  "issues REST",
+			body:  `{"has_issues":true}`,
+			check: checkRepositoryHasIssuesUncachedOnHost,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			transport := &hostRecordingRoundTripper{body: tt.body}
-			options := repositoryFeaturesClientOptions(host)
-			options.AuthToken = "test-token"
-			options.CacheDir = t.TempDir()
-			options.Transport = transport
+			previous := http.DefaultTransport
+			http.DefaultTransport = transport
+			t.Cleanup(func() { http.DefaultTransport = previous })
 
-			tt.check(t, options)
-
+			enabled, err := tt.check("owner/repo", host)
+			if err != nil || !enabled {
+				t.Fatalf("feature check = %v, %v; want true, nil", enabled, err)
+			}
 			if transport.host != host {
 				t.Errorf("feature check queried host %q, want %q", transport.host, host)
 			}
 		})
+	}
+}
+
+func TestGetCurrentRepositoryUncachedPreservesQualifiedHost(t *testing.T) {
+	t.Setenv("GH_REPO", "github.example.com/owner/repo")
+	t.Setenv("GH_HOST", "github.com")
+
+	repo, err := getCurrentRepositoryUncached()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.name != "owner/repo" || repo.host != "github.example.com" {
+		t.Errorf("repository = %#v, want owner/repo on github.example.com", repo)
 	}
 }
 
