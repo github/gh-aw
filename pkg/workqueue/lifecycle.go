@@ -1,6 +1,9 @@
 package workqueue
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 func (state *Projection) applyOperation(kind string, operation Operation, commit QueueCommit, ordinal, index int) error {
 	switch kind {
@@ -44,6 +47,8 @@ func (state *Projection) applyOperation(kind string, operation Operation, commit
 		return decodeAndApply(operation, commit, state.applyIssueLink)
 	case "IssueComment":
 		return decodeAndApply(operation, commit, state.applyIssueComment)
+	case "WorkSteer":
+		return decodeAndApply(operation, commit, state.applyWorkSteer)
 	}
 	return queueError("checkpoint_invalid", "a Checkpoint must be the sole first line of the log")
 }
@@ -318,5 +323,24 @@ func (state *Projection) applyIssueComment(operation IssueCommentOperation, _ Qu
 		return queueError("issue_binding_conflict", "Issue comment binding is immutable")
 	}
 	*target = operation.CommentID
+	return nil
+}
+
+func (state *Projection) applyWorkSteer(operation WorkSteerOperation, _ QueueCommit) error {
+	work, err := state.requireWork(operation.WorkID)
+	if err != nil {
+		return err
+	}
+	if terminalWork(work) {
+		return queueError("work_terminal", "terminal Work cannot be steered")
+	}
+	if slices.ContainsFunc(work.Steering, func(entry WorkSteering) bool { return entry.CommentID == operation.CommentID }) {
+		return nil
+	}
+	if len(work.Steering) >= SteerMessages {
+		return queueError("resource_limit", "Work carries at most %d steering messages", SteerMessages)
+	}
+	// Clip: Projection.Clone copies WorkState by value, so an in-place append would alias clones.
+	work.Steering = append(slices.Clip(work.Steering), WorkSteering{CommentID: operation.CommentID, Message: operation.Message})
 	return nil
 }

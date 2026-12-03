@@ -124,6 +124,7 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 		logFile:                config.LogFile,
 		protectLogCapture:      config.ProtectLogCapture,
 		engineName:             config.EngineName,
+		streamOutput:           config.StreamOutput,
 		retryStartupFailures:   config.RetryStartupFailures || usesBuiltInEngineHarness(config.EngineName, config.EngineCommand),
 	})
 
@@ -565,6 +566,7 @@ type buildAWFCommandScriptInput struct {
 	protectLogCapture      bool
 	engineName             string
 	retryStartupFailures   bool
+	streamOutput           bool
 }
 
 func buildAWFCommandScript(input buildAWFCommandScriptInput) string {
@@ -615,6 +617,10 @@ func buildAWFInvocationCommand(input buildAWFCommandScriptInput) string {
 	if input.protectLogCapture {
 		// AWF owns directory isolation, bounded capture and its internal attempts.
 		return command
+	}
+	if input.streamOutput {
+		return fmt.Sprintf(`bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" --stream-only %s %s \
+  %s`, shellEscapeArg(engineName), shellEscapeArg(input.logFile), command)
 	}
 	if !input.retryStartupFailures {
 		return fmt.Sprintf("%s 2>&1 | tee -a %s", command, shellEscapeArg(input.logFile))

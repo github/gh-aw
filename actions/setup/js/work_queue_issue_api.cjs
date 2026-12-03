@@ -1,7 +1,7 @@
 // @ts-check
 "use strict";
 
-const { buildIssueReport, createReportIssue } = require("./issue_report.cjs");
+const { buildIssueReport, createReportIssue, renderIssueParameters } = require("./issue_report.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { MAX_COMMENT_LENGTH } = require("./comment_limit_helpers.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
@@ -45,6 +45,35 @@ function issueResource(issue, repository, repoId) {
 async function createIssue(githubClient, repo, { title, body, label, workflowName }) {
   const report = appendReportExecutionProvenance(buildIssueReport(title, body, { agentTainted: false }), workflowName, "");
   const { data } = await createReportIssue(githubClient, { ...repo, title, labels: [label] }, report);
+  return data;
+}
+
+/**
+ * Rewrite a projector-authored Issue (title and report body, optionally its state).
+ * @param {any} githubClient @param {{owner: string, repo: string}} repo @param {number} number
+ * @param {{title: string, body: import("./report_ast.cjs").ReportBlock[], state?: "open" | "closed", workflowName: string}} issue
+ */
+async function updateIssue(githubClient, repo, number, { title, body, state, workflowName }) {
+  const report = appendReportExecutionProvenance(buildIssueReport(title, body, { agentTainted: false }), workflowName, "");
+  const rendered = renderIssueParameters({ ...repo, title }, report);
+  const { data } = await githubClient.rest.issues.update({ ...repo, issue_number: number, title: rendered.title, body: rendered.body, ...(state ? { state } : {}) });
+  return data;
+}
+
+/**
+ * Create (number undefined) or rewrite a pool's board Issue. The rendered view (Mermaid graph
+ * and kanban table, exactly as `gh aw work-queue graph` prints it) is imported into the report
+ * AST like any Issue Markdown; it round-trips unchanged because it is ASCII labels, hex
+ * identities, integers and closed enums by construction.
+ * @param {any} githubClient @param {{owner: string, repo: string}} repo
+ * @param {{number?: number, title: string, view: string, tail: import("./report_ast.cjs").ReportBlock[], labels: string[], workflowName: string}} board
+ */
+async function writeBoard(githubClient, repo, { number, title, view, tail, labels, workflowName }) {
+  const imported = buildIssueReport(title, view, { agentTainted: false });
+  const report = appendReportExecutionProvenance({ ...imported, children: [...imported.children, ...tail] }, workflowName, "");
+  if (number === undefined) return (await createReportIssue(githubClient, { ...repo, title, labels }, report)).data;
+  const rendered = renderIssueParameters({ ...repo, title }, report);
+  const { data } = await githubClient.rest.issues.update({ ...repo, issue_number: number, title: rendered.title, body: rendered.body });
   return data;
 }
 
@@ -96,4 +125,4 @@ async function listLabelledOpenIssues(githubClient, repo, label) {
   return issues;
 }
 
-module.exports = { RECENT_COMMENTS, addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, writerId };
+module.exports = { RECENT_COMMENTS, addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, updateIssue, writeBoard, writerId };

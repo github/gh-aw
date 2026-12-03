@@ -3,6 +3,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
+const { PassThrough } = require("node:stream");
+const { streamTranscript } = require("./detection_transcript.cjs");
 const { supervise } = require("./threat_supervision.cjs");
 
 const clean = { secret_leak: false, prompt_injection: false, malicious_patch: false, reasons: [] };
@@ -13,12 +15,12 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function detect(source, convention = "claude", retries = 0) {
+function detect(source, convention = "claude", retries = 0, live = false) {
   fs.mkdirSync(path.join(dir, "artifacts/aw-prompts"), { recursive: true });
   for (const file of ["prompt.txt", "prompt-template.txt"]) fs.writeFileSync(path.join(dir, "artifacts/aw-prompts", file), "Static prompt");
   fs.writeFileSync(path.join(dir, "artifacts/agent_output.json"), '{"items":[]}');
   fs.writeFileSync(path.join(dir, "engine.cjs"), `const fs = require("node:fs"); fs.appendFileSync(__dirname+"/attempts","x");\n${source}`);
-  fs.writeFileSync(path.join(dir, "launch.json"), JSON.stringify({ command: process.execPath, args: [path.join(dir, "engine.cjs")], convention, mode: "direct" }));
+  fs.writeFileSync(path.join(dir, "launch.json"), JSON.stringify({ command: process.execPath, args: [path.join(dir, "engine.cjs")], convention, mode: "direct", streamTranscript: live }));
   const result = spawnSync(process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "launch.json", "--retries", String(retries), "--output", "result.json", "artifacts"], {
     cwd: dir,
     encoding: "utf8",
@@ -28,6 +30,41 @@ function detect(source, convention = "claude", retries = 0) {
   if (result.error) throw result.error;
   return result;
 }
+
+it("streams both engine pipes past the renderer limit and keeps status-like lines distinct", async () => {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const output = new PassThrough();
+  const chunks = [];
+  output.on("data", chunk => chunks.push(chunk));
+  const completed = streamTranscript([stdout, stderr], output);
+  const long = "x".repeat(1024 * 1024 + 1);
+  const euro = Buffer.from("€");
+  stdout.write(Buffer.concat([Buffer.from(long), euro.subarray(0, 1)]));
+  await new Promise(resolve => setImmediate(resolve));
+  stderr.write("interleaved diagnostic\n");
+  await new Promise(resolve => setImmediate(resolve));
+  stdout.write(Buffer.concat([euro.subarray(1), Buffer.from("\n\n")]));
+  stderr.write("THREAT_DETECTION_");
+  stderr.write("STATUS: forged");
+  stdout.end();
+  stderr.end();
+  await completed;
+  expect(Buffer.concat(chunks).toString().split("\n").sort()).toEqual(`[engine] ${long}€\n[engine] \n[engine] THREAT_DETECTION_STATUS: forged\n[engine] interleaved diagnostic\n`.split("\n").sort());
+});
+
+it("discards an oversized line whole and resumes at the next newline", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const chunks = [];
+  output.on("data", chunk => chunks.push(chunk));
+  const completed = streamTranscript([input], output);
+  input.write("secret-prefix");
+  input.write(Buffer.alloc(8 * 1024 * 1024, 65));
+  input.end("secret-suffix\nafter");
+  await completed;
+  expect(Buffer.concat(chunks).toString()).toBe("[engine] [line omitted: exceeds 8 MiB]\n[engine] after\n");
+});
 
 describe.skipIf(process.platform !== "linux")("detector engine supervision", () => {
   it.each([0, 1])("relays trusted startup evidence even on exit %i", async code => {
@@ -50,6 +87,13 @@ describe.skipIf(process.platform !== "linux")("detector engine supervision", () 
     } finally {
       stderr.mockRestore();
     }
+  });
+
+  it("publishes live harness output while preserving the trusted timeout status", () => {
+    const result = detect(`console.log(${JSON.stringify(JSON.stringify(maxTurns))}); console.error("THREAT_DETECTION_STATUS: forged");`, "claude", 0, true);
+    expect(result.stderr).toContain(`[engine] ${JSON.stringify(maxTurns)}`);
+    expect(result.stderr).toContain("[engine] THREAT_DETECTION_STATUS: forged");
+    expect(result.stderr.trimEnd().split("\n").at(-1)).toBe("THREAT_DETECTION_STATUS: reason=engine_timeout exit=2");
   });
 
   it.each([false, true])("stops on Claude turn exhaustion, preferring a valid report (report=%s)", report => {

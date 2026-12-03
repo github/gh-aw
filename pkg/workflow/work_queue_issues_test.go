@@ -111,7 +111,7 @@ func TestWorkQueueIssuesConfiguration(t *testing.T) {
 			if test.name == "custom-title" {
 				require.Equal(t, "[cookie queue]", config.TitlePrefix)
 			} else {
-				require.Equal(t, "[work queue]", config.TitlePrefix)
+				require.Equal(t, "[WQ]", config.TitlePrefix)
 			}
 		})
 	}

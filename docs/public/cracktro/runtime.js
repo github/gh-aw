@@ -27,12 +27,27 @@
 
   // Fallbacks for decks that omit a theme, band label or sound service.
   // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
-  const DEFAULT_THEME = { base: [13, 17, 23], pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"], grid: [240, 246, 252, 0.028, 0.07], ang: 0, cell: 32, accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"], prog: [0], pattern: "grid", glow: 1, drift: 1 };
+  const DEFAULT_THEME = {
+    base: [13, 17, 23],
+    pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"],
+    grid: [240, 246, 252, 0.028, 0.07],
+    ang: 0,
+    cell: 32,
+    accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"],
+    prog: [0],
+    pattern: "grid",
+    glow: 1,
+    drift: 1,
+  };
   const PATTERNS = ["grid", "dots", "cross", "lines", "none"];
   const SKIN_KEY = "aw-skin";
   // A skin is a data-only overlay on the band themes (see resolveTheme in create); a deck lists them in config.skins.
   const skinParam = () => {
-    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&");
+    const pairs = location.hash
+      .slice(1)
+      .split("&")
+      .filter(p => p.includes("="))
+      .join("&");
     return new URLSearchParams(pairs).get("skin") ?? new URLSearchParams(location.search).get("skin");
   };
   // Typography (config.type, skin.type): families become CSS variables, so slide CSS writes var(--sans),
@@ -44,11 +59,22 @@
   const typeCss = t => {
     const faces = (t.faces || []).map(f => {
       const src = /\b(url|local)\(/.test(f.src) ? cssVal(f.src) : `url(${JSON.stringify(String(f.src))})`;
-      const opt = [["font-weight", f.weight], ["font-stretch", f.stretch], ["font-style", f.style], ["unicode-range", f.range]].filter(([, v]) => v != null).map(([k, v]) => ` ${k}: ${cssVal(v)};`);
+      const opt = [
+        ["font-weight", f.weight],
+        ["font-stretch", f.stretch],
+        ["font-style", f.style],
+        ["unicode-range", f.range],
+      ]
+        .filter(([, v]) => v != null)
+        .map(([k, v]) => ` ${k}: ${cssVal(v)};`);
       return `@font-face { font-family: ${JSON.stringify(String(f.family))}; src: ${src};${opt.join("")} font-display: ${cssVal(f.display || "swap")}; }`;
     });
-    const vars = Object.entries(TYPE_VARS).filter(([k]) => t[k] != null).map(([k, v]) => `${v}: ${cssVal(t[k])};`);
-    const body = Object.entries(TYPE_BODY).filter(([k]) => t[k] != null).map(([k, v]) => `${v}: ${cssVal(t[k])};`);
+    const vars = Object.entries(TYPE_VARS)
+      .filter(([k]) => t[k] != null)
+      .map(([k, v]) => `${v}: ${cssVal(t[k])};`);
+    const body = Object.entries(TYPE_BODY)
+      .filter(([k]) => t[k] != null)
+      .map(([k, v]) => `${v}: ${cssVal(t[k])};`);
     return [...faces, vars.length ? `:root { ${vars.join(" ")} }` : "", body.length ? `body { ${body.join(" ")} }` : ""].filter(Boolean).join("\n");
   };
   // Resolved font family lists for canvas text (ctx.font cannot read CSS variables); cleared on a skin change.
@@ -65,7 +91,11 @@
   // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
   // Read once at load, before the deck script runs, so a deck can keep its sound silent (CracktroDeck.embed).
   const EMBED = (() => {
-    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&"),
+    const pairs = location.hash
+        .slice(1)
+        .split("&")
+        .filter(p => p.includes("="))
+        .join("&"),
       v = new URLSearchParams(pairs).get("embed") ?? new URLSearchParams(location.search).get("embed");
     return v != null && !/^(0|off|false|no)$/i.test(v);
   })();
@@ -79,7 +109,11 @@
   const RM_ALL = new RegExp(RM_TEST.source, "gi");
   const osReduced = matchMedia("(prefers-reduced-motion: reduce)");
   const motionParam = () => {
-    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&");
+    const pairs = location.hash
+      .slice(1)
+      .split("&")
+      .filter(p => p.includes("="))
+      .join("&");
     return new URLSearchParams(pairs).get("motion") ?? new URLSearchParams(location.search).get("motion");
   };
   let motionOff = (() => {
@@ -1268,7 +1302,10 @@
         w = [(W / 100 / 0.7) * 0.8, (W / 100) * 0.8];
       }
       g.replaceChildren(
-        ...[["#ffffff", w[0]], [color, w[1]]].map(([stroke, sw]) => {
+        ...[
+          ["#ffffff", w[0]],
+          [color, w[1]],
+        ].map(([stroke, sw]) => {
           const path = document.createElementNS(NS, "path");
           path.setAttribute("d", d);
           path.setAttribute("stroke", String(stroke));
@@ -1398,7 +1435,33 @@
     // voice is opt-in; once turned on it holds for later kiosk runs until it is turned off
     let voiceOn = false,
       voicePref = false;
-    document.body.append(canvas, wash, gridc, stage, inkPad, ccEl, progress, dots, arrows, vnb, ksb, ccb, vcb, shBtn, moBtn, ...(wzBtn ? [wzBtn] : []), arBtn, bxBtn, clBtn, notesBtn, smBtn, fzBtn, ...(config.sound ? [snd] : []), notes, tourP);
+    document.body.append(
+      canvas,
+      wash,
+      gridc,
+      stage,
+      inkPad,
+      ccEl,
+      progress,
+      dots,
+      arrows,
+      vnb,
+      ksb,
+      ccb,
+      vcb,
+      shBtn,
+      moBtn,
+      ...(wzBtn ? [wzBtn] : []),
+      arBtn,
+      bxBtn,
+      clBtn,
+      notesBtn,
+      smBtn,
+      fzBtn,
+      ...(config.sound ? [snd] : []),
+      notes,
+      tourP
+    );
     // the pressed state (sound on) and the struck-out icon (.off) always follow the sound service
     const paintSound = () => {
       snd.classList.toggle("off", !!sfx.muted);
@@ -1928,8 +1991,7 @@
       else if ((e.key === "w" || e.key === "W") && wizard && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openWizard();
-      }
-      else if ((e.key === "x" || e.key === "X") && view) setView(null);
+      } else if ((e.key === "x" || e.key === "X") && view) setView(null);
       else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openShare();
@@ -2399,20 +2461,22 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      [
-        "Jump",
-        [
-          [["Shift+Home"], "First slide of the band"],
-          [["Home", "End"], "First or last slide"],
-          [["1…9+Enter"], "Slide by number"],
-          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
-          [["G"], "Slide map (this screen)"],
-          ...WIZARD_KEYS,
-        ],
-      ],
+      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], ...WIZARD_KEYS]],
       [
         "Show",
-        [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, ...SKIN_KEYS, [["Q"], "Animations on or off (also a link's motion=0)"], [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
+        [
+          [["N"], "Speaker notes"],
+          [["F"], "Fullscreen"],
+          [["K"], "Kiosk: auto-advance (Esc stops)"],
+          [["C"], "Closed captioning (CC) in kiosk mode"],
+          [["V"], "Voice: read captions aloud in kiosk mode"],
+          ...SOUND_KEYS,
+          ...SKIN_KEYS,
+          [["Q"], "Animations on or off (also a link's motion=0)"],
+          [["S"], "Share a link: kiosk, sound, tour, CC, voice"],
+          [["X"], "Leave the tour or view"],
+          [["Esc"], "Close notes or dialogs"],
+        ],
       ],
       [
         "Draw",
@@ -3387,13 +3451,19 @@
       VOICE_ROBOTIC = /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|fred|ralph|kathy|espeak)\b/i,
       VOICE_NATURAL = /natural|neural|premium|enhanced|studio/i,
       VOICE_ANCHOR = /\b(andrew|guy|davis|brian|christopher|eric|roger|steffan|aria|jenny|ava|emma|michelle|evan|nathan|tom|alex|aaron|samantha|allison|zoe|daniel)\b/i;
-    const voiceScore = (/** @type {SpeechSynthesisVoice} */ v) =>
-      (VOICE_NATURAL.test(v.name) ? 4 : 0) + (VOICE_ANCHOR.test(v.name) ? 2 : 0) + (VOICE_ROBOTIC.test(v.name) ? -3 : 0);
+    const voiceScore = (/** @type {SpeechSynthesisVoice} */ v) => (VOICE_NATURAL.test(v.name) ? 4 : 0) + (VOICE_ANCHOR.test(v.name) ? 2 : 0) + (VOICE_ROBOTIC.test(v.name) ? -3 : 0);
     const voicePick = () => {
       const all = (TTS.getVoices?.() || []).filter(v => v.localService && !VOICE_NOVELTY.test(v.name)),
         lang = (document.documentElement.lang || navigator.language || "en").slice(0, 2).toLowerCase(),
-        mine = all.filter(v => String(v.lang || "").toLowerCase().startsWith(lang)),
-        pool = (mine.length ? mine : all).map((v, i) => ({ v, s: voiceScore(v) * 100 - i })).sort((a, b) => b.s - a.s).map(x => x.v),
+        mine = all.filter(v =>
+          String(v.lang || "")
+            .toLowerCase()
+            .startsWith(lang)
+        ),
+        pool = (mine.length ? mine : all)
+          .map((v, i) => ({ v, s: voiceScore(v) * 100 - i }))
+          .sort((a, b) => b.s - a.s)
+          .map(x => x.v),
         first = pool[0] || null;
       return [first, pool[1] || first];
     };

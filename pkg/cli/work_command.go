@@ -29,7 +29,7 @@ func NewWorkCommand() *cobra.Command {
 		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			repo, _ := cmd.Flags().GetString("repo")
-			fileReplay := cmd.Name() == "replay" && cmd.Flags().Changed("file")
+			fileReplay := (cmd.Name() == "replay" || cmd.Name() == "graph") && cmd.Flags().Changed("file")
 			if repo == "" && cmd.Parent() == root && !fileReplay {
 				repo, err := getWorkQueueRepoSlug()
 				if err != nil {
@@ -46,7 +46,7 @@ func NewWorkCommand() *cobra.Command {
 	root.PersistentFlags().BoolP("json", "j", false, "Output results in JSON format")
 	root.AddCommand(workReplayCommand(), workStatsCommand(), workStateCommand(), workInspectCommand(), workTUICommand(),
 		workSubmitCommand(), workSubmitGraphCommand(), workCancelCommand(), workReleaseCommand(), workClearCommand(),
-		workCompactCommand(), workDispatchCommand())
+		workCompactCommand(), workDispatchCommand(), workGraphCommand())
 	return root
 }
 
