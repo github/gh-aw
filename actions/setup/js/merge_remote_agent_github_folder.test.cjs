@@ -6,8 +6,9 @@ import path from "path";
 import { createRequire } from "node:module";
 
 const { getAllFiles, mergeGithubFolder } = createRequire(import.meta.url)("./merge_remote_agent_github_folder.cjs");
+const READ_BUFFER_SIZE_FOR_TEST = 64 * 1024 * 3;
 
-describe("merge_remote_agent_github_folder.cjs symlink handling", () => {
+describe.skipIf(process.platform !== "linux")("merge_remote_agent_github_folder.cjs symlink handling", () => {
   let root;
   let source;
   let dest;
@@ -54,5 +55,46 @@ describe("merge_remote_agent_github_folder.cjs symlink handling", () => {
 
     expect(() => mergeGithubFolder(source, dest)).toThrow();
     expect(fs.readFileSync(secret, "utf8")).toBe("host secret");
+  });
+
+  it("rejects a symlinked source root", () => {
+    const realSource = `${source}-real`;
+    fs.renameSync(source, realSource);
+    fs.symlinkSync(realSource, source, "dir");
+
+    expect(() => getAllFiles(source)).toThrow();
+  });
+
+  it("rejects a symlinked destination directory without writing outside the workspace", () => {
+    fs.symlinkSync(path.join(root, "outside"), path.join(dest, "skills"), "dir");
+
+    expect(() => mergeGithubFolder(source, dest)).toThrow();
+    expect(fs.existsSync(path.join(root, "outside", "real", "SKILL.md"))).toBe(false);
+  });
+
+  it("streams large files and preserves executable permissions", () => {
+    const sourceFile = path.join(source, "skills", "real", "SKILL.md");
+    const content = Buffer.alloc(READ_BUFFER_SIZE_FOR_TEST, 0x61);
+    fs.writeFileSync(sourceFile, content);
+    fs.chmodSync(sourceFile, 0o755);
+
+    const result = mergeGithubFolder(source, dest);
+    const destFile = path.join(dest, "skills", "real", "SKILL.md");
+
+    expect(result).toEqual({ merged: 1, conflicts: [] });
+    expect(fs.readFileSync(destFile)).toEqual(content);
+    expect(fs.statSync(destFile).mode & 0o777).toBe(0o755);
+  });
+
+  it("removes incomplete temporary copies when writing fails", () => {
+    const sourceFile = path.join(source, "skills", "real", "SKILL.md");
+    fs.writeFileSync(sourceFile, Buffer.alloc(128 * 1024, 0x62));
+    const write = vi.spyOn(fs, "writeSync").mockImplementation(() => {
+      throw new Error("simulated write failure");
+    });
+
+    expect(() => mergeGithubFolder(source, dest)).toThrow("simulated write failure");
+    write.mockRestore();
+    expect(fs.readdirSync(path.join(dest, "skills", "real"))).toEqual([]);
   });
 });
