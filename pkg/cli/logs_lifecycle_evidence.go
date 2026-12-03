@@ -201,10 +201,18 @@ func lifecycleFromItem(run WorkflowRun, item CreatedItemReport, repository, host
 	sourceRepository, _ := repoutil.NormalizeRepoForAPI(repository)
 	targetRepository, _ = repoutil.NormalizeRepoForAPI(targetRepository)
 	targetURL := item.URL
-	if number := resolveItemNumber(item); number > 0 {
+	outputType := item.Type
+	if outputType == "create_pull_request" && item.Metadata["fallback_used"] == true {
+		outputType = "create_pull_request_fallback_issue"
+	}
+	number := resolveItemNumber(item)
+	if outputType == "create_pull_request_fallback_issue" && number <= 0 {
+		return lifecycle.Record{}, errors.New("delivered fallback issue requires a valid issue number")
+	}
+	if number > 0 {
 		kind := ""
-		switch item.Type {
-		case "create_issue":
+		switch outputType {
+		case "create_issue", "create_pull_request_fallback_issue":
 			kind = "issues"
 		case "create_pull_request":
 			kind = "pull"
@@ -229,7 +237,7 @@ func lifecycleFromItem(run WorkflowRun, item CreatedItemReport, repository, host
 	record, err := lifecycle.Delivered(lifecycle.Identity{
 		Host: strings.ToLower(host), Repository: sourceRepository, Workflow: run.WorkflowPath,
 		RunID: run.DatabaseID, RunAttempt: attempt, InvocationID: invocation, EvidenceID: item.EvidenceID,
-		Type: item.Type, TargetURL: targetURL, TargetRepository: targetRepository,
+		Type: outputType, TargetURL: targetURL, TargetRepository: targetRepository,
 	}, at, time.Now(), source)
 	if err != nil {
 		return record, err

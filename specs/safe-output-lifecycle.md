@@ -35,12 +35,21 @@ Missing evidence MUST NOT imply zero deliveries. An executed empty manifest or
 a verified skipped safe-output job can establish an empty selection. Unsupported
 custom types can establish delivery but not adoption.
 
+A `create_pull_request` fallback issue MUST carry `metadata.fallback_used: true`
+from the handler's actual `fallback_used` result, never inferred from its URL.
+The CLI MUST bind the issue URL to the execution host, target repository, and
+number, and classify it as `create_pull_request_fallback_issue`, not a delivered
+PR. Its adoption is `not_applicable`; it MUST NOT establish adoption or merge
+evidence. An issue URL without that discriminator MUST remain conflicting PR
+evidence.
+
 ## Adoption registry
 
 `gh-aw-adoption-v1` records each built-in type's effect class, parent resource,
 human-decision, rejection and reversal signals, explicit delivery fallback,
 value eligibility, and survival requirement. The registry includes proposal,
-publication, mutation, delegation, and infrastructure classes.
+publication, mutation, delegation, infrastructure, and non-value-eligible fallback
+classes.
 
 The lifecycle adoption states are `pending`, `accepted`, `rejected`, `lifecycle`,
 `not_applicable`, and `unknown`. API availability is coverage, not a decision.

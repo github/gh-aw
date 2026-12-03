@@ -29,6 +29,7 @@ var rules = func() map[string]Rule {
 	add("proposal", false, true,
 		"create_issue", "create_pull_request", "create_discussion",
 		"create_security_advisory", "create_code_scanning_alert")
+	add("fallback", false, false, "create_pull_request_fallback_issue")
 	add("publication", true, true,
 		"add_comment", "add_security_advisory_comment", "create_check_run",
 		"create_project", "create_project_status_update", "create_pull_request_review_comment",
