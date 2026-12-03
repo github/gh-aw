@@ -81,6 +81,11 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		},
 		Steps: steps,
 	}
+	if !data.Evals.HasEvals() {
+		// Two Decisions requests time out after two minutes each. Bound the new
+		// judge-only job without changing existing workflow evals timeouts.
+		job.TimeoutMinutes = 10
+	}
 
 	return job, nil
 }

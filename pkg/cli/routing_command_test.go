@@ -112,32 +112,23 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 {"run":"3","number":812,"outcome":"success","counted":true,"quality":"UNKNOWN"}
 `
 	var text, data bytes.Buffer
-	for jsonOutput, out := range map[bool]*bytes.Buffer{false: &text, true: &data} {
-		require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", out, jsonOutput))
-	}
+	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", &data, true))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(data.Bytes(), &status))
+	require.NoError(t, printRoutingStatus(&text, status))
 	assert.Contains(t, text.String(), "judge: quality NO 1, UNKNOWN 1; environment YES 1")
-	assert.JSONEq(t, `["invocation_cap_exceeded"]`, extractRoutingJudgeErrors(t, data.Bytes()))
-	assert.Contains(t, data.String(), `"quality": "UNKNOWN"`)
-	assert.Contains(t, data.String(), `"environment": "YES"`)
-}
-
-func extractRoutingJudgeErrors(t *testing.T, data []byte) string {
-	t.Helper()
-	var status struct {
-		Recent struct {
-			Lines []struct {
-				Errors json.RawMessage `json:"errors"`
-			} `json:"lines"`
-		} `json:"recent"`
-	}
-	require.NoError(t, json.Unmarshal(data, &status))
+	require.Len(t, status.Recent.Lines, 3)
 	for _, line := range status.Recent.Lines {
-		if len(line.Errors) > 0 {
-			return string(line.Errors)
+		switch line.Number {
+		case 811:
+			require.NotNil(t, line.Environment)
+			assert.Equal(t, "YES", *line.Environment)
+			assert.Equal(t, []string{"invocation_cap_exceeded"}, line.Errors)
+		case 812:
+			require.NotNil(t, line.Quality)
+			assert.Equal(t, "UNKNOWN", *line.Quality)
 		}
 	}
-	t.Fatal("No routing errors in JSON output")
-	return ""
 }
 
 func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {

@@ -76,7 +76,7 @@ After the agent starts on a learning run, the evals job asks two built-in questi
 - **Quality:** Did the run follow the workflow's instructions and produce the right result? The judge sees the instructions and proposed safe outputs, with model names removed.
 - **Environment:** Did something no model could get past cause the failure? The judge sees the instructions, detected error categories, a redacted log excerpt, and up to 20 recent routing history entries. Model names are replaced with labels like `Model A`.
 
-The routing history keeps the quality answer for a pass, the environment answer and error categories for a failure, and neither answer for a skipped run. Check the routing history step summary or `gh aw routing status` to see the answers. The answers do not change routing, how a run counts, or its failure report. The evidence sent to the judge is not added to the evals artifact or routing history. If the workflow's own evals did not produce answers, the built-in judge does not run.
+The routing history keeps the quality answer for a pass, the environment answer and error categories for a failure, and neither answer for a skipped run. Check the routing history step summary or `gh aw routing status` to see the answers. The answers do not change routing, how a run counts, or its failure report. The evidence sent to the judge is not added to the evals artifact or routing history. If the workflow's own evals report that they could not be evaluated, the built-in judge does not run.
 
 ## The branch
 

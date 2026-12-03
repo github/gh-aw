@@ -6,10 +6,11 @@ import path from "node:path";
 const { main } = require("./routing_judge.cjs");
 const { sumCoveredComponents } = require("./daily_aic_component_coverage.cjs");
 const { recordUsage, writeEvalsExecutionEvidence, classifyJudgeExecution, writeNotEvaluatedStatus } = require("./run_evals.cjs");
+const { useModelOverrides } = require("./fixtures/model_overrides.cjs");
 const usage = { input_tokens: 100, output_tokens: 3 };
 const model = "gpt-6-luna";
 const timestamp = "2026-12-02T18:00:00Z";
-let root, fetch, getContent;
+let root, fetch, getContent, restoreModels;
 
 const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
@@ -26,8 +27,9 @@ beforeEach(() => {
     const original = fs[method];
     vi.spyOn(fs, method).mockImplementation((file, ...args) => original(typeof file === "string" && file.startsWith("/tmp/gh-aw/") ? path.join(root, file.slice("/tmp/gh-aw/".length)) : file, ...args));
   }
+  restoreModels = useModelOverrides({ "github-copilot": { models: { [model]: { cost: { input: "0.000002", output: "0.000004" } } } } });
   stage("agent_execution.json", { state: "started" });
-  stage("evals/execution.json", { version: 1, component: "evals", state: "not_started", run_id: "123", run_attempt: "1" });
+  stage("evals/execution.json", { version: 1, component: "evals", state: "not_started", run_id: 123, run_attempt: 1 });
   stage("aw-prompts/prompt.txt", "<system>framework instructions</system>\nSummarize Alpha.Model-2 and Alpha.Model.");
   stage("agent_output.json", '{"proposal":"ALPHA.MODEL"}');
   stage("agent/awf-routing-outcome.json", { wire_model: "ALPHA.MODEL-2" });
@@ -58,6 +60,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restoreModels();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -164,4 +167,13 @@ it("keeps the successful workflow evals and their accounting when the judge fail
   expect(rows()).toEqual([{ id: "workflow", answer: "YES" }]);
   expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
   expect(cost()).toBeGreaterThan(0);
+});
+
+it("accounts for an unavailable credential without making a Decisions call", async () => {
+  vi.stubEnv("GH_AW_DECISIONS_API_KEY", "");
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
+  expect(read("evals_status.json").reason_code).toBe("judge_failed");
+  expect(cost()).toBe(0);
 });

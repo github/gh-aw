@@ -224,10 +224,10 @@ function sessionEvidence(events, subAgentModels) {
     const { id, answer } = event.data ?? {};
     if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
   }
-  const execution = events.findLast(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent");
+  const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
   let errors;
   try {
-    if (isRecord(execution) && isAgentExecutionEvent(execution)) errors = execution.data.categories;
+    if (isAgentExecutionEvent(execution)) errors = execution.data.categories;
   } catch {
     core.warning("Ignoring invalid agent execution categories in the routing history");
   }

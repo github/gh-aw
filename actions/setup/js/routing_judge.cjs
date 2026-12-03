@@ -84,11 +84,20 @@ function modelLabels(pairs, wireModel) {
   };
 }
 
+function readErrorCategories() {
+  try {
+    const execution = [...iterateJsonl(readAgentFile("agent-errors.jsonl"), { strict: true })].filter(isAgentExecutionEvent).at(-1);
+    return execution?.data.categories ?? [];
+  } catch {
+    core.warning("Could not read agent error categories for the routing judge");
+    return [];
+  }
+}
+
 async function buildEvidence() {
   const prompt = readAgentFile("aw-prompts/prompt.txt");
   const instructions = (stripFrameworkSystemBlock(prompt) ?? prompt).slice(0, 20_000);
   const outputs = readAgentFile("agent_output.json").slice(0, 20_000);
-  const execution = [...iterateJsonl(readAgentFile("agent-errors.jsonl"), { strict: true })].findLast(isAgentExecutionEvent);
   const log = readAgentFile("agent-stdio.log")
     .replace(/\r?\n$/, "")
     .split(/\r?\n/)
@@ -102,12 +111,12 @@ async function buildEvidence() {
     outcome?.wire_model
   );
   return {
-    quality: { instructions: labels.anonymous(instructions), proposed_outputs: labels.anonymous(outputs) },
+    quality: { instructions: labels.anonymous(instructions).slice(0, 20_000), proposed_outputs: labels.anonymous(outputs).slice(0, 20_000) },
     environment: {
-      instructions: labels.labeled(instructions),
+      instructions: labels.labeled(instructions).slice(0, 20_000),
       agent_job_result: process.env.GH_AW_AGENT_RESULT,
-      error_categories: (execution?.data.categories ?? []).map(labels.labeled),
-      log_tail: labels.labeled(log),
+      error_categories: readErrorCategories().map(labels.labeled),
+      log_tail: labels.labeled(log).slice(-16_000),
       this_run_model: labels.current,
       recent_runs: runs.map(run => ({ ...run, pair: run.pair && labels.labeled(run.pair), note: run.note && labels.labeled(run.note), errors: run.errors?.map(labels.labeled) })),
     },

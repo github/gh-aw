@@ -134,6 +134,7 @@ describe("push_evals_state.cjs", () => {
 
   it("ignores a marker that is not a not-evaluated status", async () => {
     fs.writeFileSync(path.join(stateDir, "evals_status.json"), JSON.stringify({ status: "evaluated" }));
+    fs.writeFileSync(path.join(stateDir, "evals.jsonl"), '{"id":"docs","answer":"YES"}\n');
     const pushState = vi.fn(async () => {});
 
     await module.main({ pushState });

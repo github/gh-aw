@@ -38,10 +38,10 @@ function parseAgentExitCode(value) {
   return Number(trimmed);
 }
 
-/** @param {SessionEvent} event @returns {event is import("./types/agent_session").AgentExecutionEvent} */
+/** @param {unknown} event @returns {event is import("./types/agent_session").AgentExecutionEvent} */
 function isAgentExecutionEvent(event) {
-  if (event.type !== "agent.execution") return false;
-  validateAgentExecution(event.data);
+  if (!event || typeof event !== "object" || !("type" in event) || event.type !== "agent.execution") return false;
+  validateAgentExecution("data" in event ? event.data : undefined);
   return true;
 }
 
