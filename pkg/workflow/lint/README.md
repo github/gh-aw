@@ -28,7 +28,7 @@ constructors:
 | Policy area | Rule constructors |
 |-------------|-------------------|
 | Expressions and disclosure | `TemplateInjectionRule`, `PromptExpressionRule`, `PromptConditionSyntaxRule`, `SecretLeakRule`, `OTLPSecretLeakRule`, `OverprovisionedSecretsRule` |
-| Actions and workflow integrity | `ActionPinRule`, `KnownVulnerableActionsRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule` |
+| Actions and workflow integrity | `ActionPinRule`, `KnownVulnerableActionsRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule`, `UnpinnedPackageExecRule` |
 | Permissions, jobs, and checkout | `PermissionScopeRule`, `ExcessivePermissionsRule`, `CustomJobDetectionRule`, `PrivilegedCheckoutRule`, `CheckoutModeRule`, `ForkAssociationRule`, `PullRequestTargetRolesRule`, `UntrustedRolesDetectionRule`, `PullRequestTargetCheckoutRule`, `BotConditionsRule`, `DangerousTriggersRule` |
 | Network, tools, images, and sandbox | `NetworkScopeRule`, `PushTargetRule`, `AllowedLabelsRule`, `ToolScopeRule`, `ImageArgumentRule`, `UnpinnedImagesRule`, `SandboxConfigRule`, `FirewallSSLBumpRule` |
 | Outputs, artifacts, and cache | `SafeOutputShellExpansionRule`, `SafeOutputCredentialsRule`, `ArtifactExecutionRule`, `ArtipackedRule`, `CachePoisoningRule` |
@@ -44,6 +44,13 @@ is the direct check used by the corresponding built-in rule.
 `DangerousTriggersRule` reports privileged `pull_request_target` triggers and
 comment triggers when actor admission and GitHub integrity filtering permit
 untrusted input; findings map to CTR-008 or CTR-039.
+
+`unpinned-package-exec` warns when POSIX shell steps, MCP scripts, or
+authored MCP server commands run or install `npx`/`npm exec`, `npm install -g`,
+`uvx`/`uv tool`, `pipx`, `pip`/`uv pip`, or `go install`/`go run` packages
+without an exact or immutable version, and when a bare `npm install` should be
+`npm ci`. When an AW document is present it checks only authored content, so
+compiler-generated steps are not reported. It remains a warning in strict mode.
 
 `unquoted-command-assignment` warns about bare assignments to a conservative
 set of common command names in POSIX shell steps and MCP shell scripts. Quote

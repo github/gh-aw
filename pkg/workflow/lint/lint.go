@@ -328,5 +328,6 @@ func Default() *Runner {
 		InsecureCommandsRule(),
 		RemoteScriptExecutionRule(),
 		KnownVulnerableActionsRule(),
+		UnpinnedPackageExecRule(),
 	}}
 }

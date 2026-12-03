@@ -37,6 +37,7 @@ func TestRuleRegistrationAndSelection(t *testing.T) {
 		"dangerous-triggers",
 		"remote-script-execution",
 		"known-vulnerable-actions",
+		"unpinned-package-exec",
 	}, ruleIDs)
 	selected, err := runner.Select("secret-leak", "secret-leak")
 	require.NoError(t, err)

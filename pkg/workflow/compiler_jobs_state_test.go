@@ -309,6 +309,13 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.NotContains(t, stepsYAML, "GH_AW_STATE_APPEND_FILES", "steps should use the state file itself for append-only history")
 	assert.Contains(t, stepsYAML, "push_evals_state.cjs", "steps should guard the generic state writer with push_evals_state.cjs")
 	assert.NotContains(t, stepsYAML, "evals_status.json", "the not-evaluated marker must not be pushed as answer history")
+
+	assert.NotContains(t, job.Needs, string(constants.AgentJobName))
+	data.RoutingLearningMode = routingLearningObserve
+	job, err = compiler.buildPushEvalsStateJob(data)
+	require.NoError(t, err)
+	assert.Contains(t, job.Needs, string(constants.AgentJobName))
+	assert.Contains(t, job.If, "needs.agent.result == 'success'")
 }
 
 func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {

@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -293,6 +295,24 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 		}
 		assert.True(t, hasXPIA, "XPIA section should be included when feature flag is explicitly false")
 	})
+}
+
+func TestNonsecretFileAccessPrompt(t *testing.T) {
+	compiler := NewCompiler(WithNoEmit(true))
+	source := "---\non: workflow_dispatch\nengine: copilot\nnetwork: defaults\nstrict: true\n---\n\nDo the assigned work.\n"
+	path := filepath.Join(t.TempDir(), "test.md")
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	assert.Contains(t, lock, `GH_AW_COMPILED_STRICT: "true"`)
+	assert.Contains(t, lock, xpiaPromptFile)
+
+	prompt, err := os.ReadFile("../../actions/setup/md/" + xpiaPromptFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(prompt), "credential-like filename alone is not evidence")
+	assert.Contains(t, string(prompt), "does not permit credential discovery or access")
 }
 
 // TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency is a regression test that
