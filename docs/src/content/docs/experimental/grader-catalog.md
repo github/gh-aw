@@ -61,8 +61,10 @@ graders:
   retry-duration-overhead: {}
 ```
 
-The shared event-type index is built once. Each enabled family derives its
-stricter identity/receipt index from it once and reuses it across related
+The shared event-type index is built once. `eventsOfSource` builds a path
+index only when needed. `sourceInventoryIssue` compares normalized rows with
+the collector's warning and source-count records, before filtering for
+eligible items. Each enabled family reuses its analysis across related
 grades. None uses the legacy name-only tool join to certify a result, reads
 an artifact, inspects a checkout or calls a model. Historical replay stages
 and hashes the same runtime sources as the live built-ins. For diagnostic
@@ -71,16 +73,16 @@ metrics, specifying a threshold requires choosing a direction explicitly.
 | Grader / category | Formula, evidence and interpretation | Direction; attribution |
 |---|---|---|
 | `tool-result-coverage` / evidence | Distinct identifiable native tool starts with a matching result-bearing completion / distinct identifiable starts. An explicit error result counts; a bare success flag does not. Orphan terminals do not create invocations. Not a tool success rate. | Maximize; native. |
-| `subagent-trace-coverage` / evidence | Distinct identified `subagent.started` invocations with a matching terminal event / identified starts. Failed and cancelled terminals count; a configured or selected agent is not a launch. | Maximize; native. |
+| `subagent-trace-coverage` / evidence | Distinct identified `subagent.started` invocations with a matching terminal event / identified starts. A completion followed by cleanup cancellation is one covered invocation, not two outcomes. A configured agent is not a launch. | Maximize; native. |
 | `subagent-fanout` / context | Count distinct observed direct child launches, requiring explicit comparable depth or a proven root relationship. Nested launches are not direct children. | Diagnostic; adapted, R3 Appendix C Table 17 (calls in a depth-one harness, now direct launches in one trace). |
 | `recursion-depth` / context | Maximum explicit comparable spawn depth on the observed launches, root = 0. No inference from elapsed time or tool nesting. | Diagnostic; inspired, R3 §4.3 Table 6 (recursion setting, not a reported achieved-depth statistic). |
 | `token-accounting-coverage` / evidence | Distinct identified agent-phase AWF proxy requests with valid recorded input **and** output counts / distinct identified recorded requests. A valid zero count is evidence. Not coverage of requests that never reached the log. | Maximize; native. |
 | `peak-context-tokens` / context | Maximum logical input tokens at dispatch among the recorded proxy requests. This is neither the configured context window nor cumulative or simultaneous usage. | Diagnostic; inspired, R3 §2 Figure 2 and Appendix C Table 18 (per-rollout input volume, not peak context). |
-| `subagent-token-ratio` / context | Sum of logical input + output on explicitly child-attributed requests / sum on explicitly root- and child-attributed requests. Exclude the classifier; never add inclusive session or child totals. Shares measure caller declarations, not usefulness. | Diagnostic; adapted, R3 Appendix C Table 18 (token breakdown to a single-run share); inspired, R2 §6.4 Table 7 (the paper reports cost, not token share). |
+| `subagent-token-ratio` / context | Sum of logical input + output on explicitly child-attributed requests / sum on explicitly root- and child-attributed requests. Exclude the classifier; never add inclusive session or child totals. Shares measure caller declarations, not usefulness. | Diagnostic; adapted, R3 Appendix C Table 18 (token breakdown to a single-run share); inspired, R2 §6.4 p. 15, text accompanying Table 7 (child cost, not token share). |
 | `model-routing-call-count` / context | Count distinct recorded proxy request IDs with AWF-owned `routing_classification` purpose in a classified request population. No model is used to classify requests for the grader. | Diagnostic; inspired, R9 §§3.2–3.3: counts model-selection calls, not workflow-action choosers or gates. |
 | `model-routing-input-token-ratio` / context | Classifier logical input tokens / all logical input tokens on the classified proxy requests. A missing purpose is not generation. | Diagnostic; adapted, R9 §1 ¶2: same input-share idea, different decision and population. |
-| `retry-duration-overhead` / reliability | Sum `finishedAt − startedAt` in milliseconds for actual harness attempts numbered 2+ in closed, causally ordered chains. Exclude backoff, nested startup wrappers and API retries. Cumulative process time, not wall-clock delay or time saved. | Diagnostic; adapted, R10 §2.1 equation 2 (time of retries only, not population-level stopped spend). |
-| `retry-recovery-rate` / reliability | Closed failed-first process chains with a later terminal process success / closed failed-first chains that actually retried. One vote per chain. No eligible chains is not applicable. | Maximize; adapted, R10 §2.1 equation 1, §2.3 equation 11; inspired, R2 Appendix F.2 p. 31. Process success is not task correctness. |
+| `retry-duration-overhead` / reliability | Sum `finishedAt − startedAt` in milliseconds for reached harness attempts numbered 2+ in closed, causally ordered chains. Exclude backoff, nested startup wrappers and API retries. Cumulative harness callback time, not wall-clock delay or guaranteed subprocess time. | Diagnostic; adapted, R10 §2.1 equation 2 (time of retries only, not population-level stopped spend). |
+| `retry-recovery-rate` / reliability | Failed-first harness chains ending in a later success / failed-first chains that actually retried. One vote per chain. An unresolved eligible chain makes recovery unknown; a first-attempt cancellation does not enter the denominator. No eligible chains is not applicable. | Maximize; adapted, R10 §2.1 equation 1, §2.3 equation 11; inspired, R2 Appendix F.2 p. 31. A harness success is not task correctness. |
 | `repeated-failure-signature-count` / reliability | Per closed harness chain and failure signature, sum `max(0, occurrences − 1)`. Signature uses explicit exit code and a sorted distinct typed failure-class set. It is not a root-cause identifier. | Diagnostic; inspired, R10 §3.2 (paper records binary status, not signatures) and R2 Appendix F.2 (persistent protocol fault). |
 | `network-denial-count` / security | Count distinct explicitly denied access observations in the protected agent-phase firewall audit stream. A remote HTTP 403 is not a local enforcement decision. Not the number of policy violations or security incidents. | Diagnostic; inspired, R5 ¶3–4 (blocked network access) and R6 Appendix A.1.4 rule 3 (blocked vs executed). Neither defines this count. |
 | `repo-memory-saved-version-coverage` / memory | Distinct conclusion-reported `memory.push` saved memory IDs with a valid landing branch and full commit / distinct recorded saved memory IDs. Skipped and unchanged saves are in neither set. Does not measure item or retrieval provenance. | Maximize; adapted, R8 §3.2 p. 5: remote save receipt rather than source-session Git diff. |
@@ -89,7 +91,9 @@ metrics, specifying a threshold requires choosing a direction explicitly.
 Proxy accounting uses agent-phase `firewall.token_usage` records from
 `sandbox/firewall/{logs,audit}/api-proxy-logs/token-usage.jsonl`, not aggregate
 `usage.report` records. Mirrors with the same `data.requestId` count once.
-Missing identity invalidates the denominator; conflicting fields invalidate
+Missing or redacted identity invalidates the denominator. A protected stream
+with missing records, collector warnings or non-usage rows is not a complete
+request population. Conflicting accounting fields invalidate
 only dependent measurements. Logical input is `usage.inputTokens` when
 `inputTokensIncludeCache` is true. When false, add both explicit cache-read and
 cache-creation counts; when the flag is absent, both must be explicitly zero.
@@ -103,8 +107,8 @@ The other families use different units of observation:
 
 | UAS source | Population boundary |
 |---|---|
-| `tool.execution_start` / `tool.execution_complete`; `subagent.started` and terminals | Match an explicit tool-call or child-invocation identity within the source, attempt, session and parent/actor scope. A result payload (including `false`, `0` or an empty string) or integer exit code counts; a bare success flag does not. Older adapters may not retain whether a normalized ID was native or reconstructed; this is coverage of the **projected** evidence. |
-| `harness.attempt` and harness retry summaries | Wrapper startup attempts are not process retries. Use the expected reached attempt sequence, not a count of retry decisions. A failed last process can coexist with a successful summary exit; the latter does not establish recovery. |
+| `tool.execution_start` / `tool.execution_complete`; `subagent.started` and terminals | Match an explicit tool-call, child invocation, unique target or unique dispatch identity in its source/attempt/session/caller scope. A result payload (including `false`, `0` or an empty string) or integer exit code counts; a bare success flag does not. Coverage describes the **projected, identifiable starts**: a collector warning flags a partial ratio and withholds topology. Some adapters do not distinguish reconstructed from native IDs. |
+| `harness.attempt` and harness retry summaries | Count reached harness attempts, not outer startup attempts, provider retries or prospective retry decisions. A terminal harness success stops the retry loop. A failure-ending list requires the matching enclosing startup's non-cancelled terminal receipt and consistent clocks/outcome; otherwise it is indistinguishable from a snapshot during backoff. A summary exit alone does not seal a chain or prove recovery. |
 | `firewall.http_access` | Require one agent-phase protected AWF `audit.jsonl` stream. Count `TCP_DENIED` by source index. Replays at the same coordinate count once; repeated requests at different coordinates count separately. Recognized allow decisions can establish zero denials; `NONE` and an absent stream cannot. Warnings, unknown decisions or contradictory inventory preclude a count. |
 | `memory.push` | Use conclusion `usage/aw_session.jsonl`, `status: saved`, keyed by `memoryId`. A version needs a valid `branch` plus a nonzero, lowercase, 40- or 64-hex `commit`. A saved ID with no version stays in the denominator. |
 | `safe_output.result` | Use `safe_outputs` manifest `safe-output-items.jsonl` for `create_pull_request` and `push_to_pull_request_branch`. The manifest index distinguishes two pushes to the same PR. `revisionStatus: confirmed` requires a nonzero full `headSha`; `unavailable` is explicit negative evidence; omission is not. A collection warning for this manifest precludes a rate. |
@@ -161,7 +165,7 @@ duplicates/exclusions. Volumes and structural counts are diagnostic.
 |---|---|---|
 | `context-amplification` | `M/U`: delivered token positions across requests / distinct immutable source-span/version/offset positions. Requires complete segment provenance under one tokenizer. `working-set-rebuild-factor` divides by peak request size, not distinct positions. | Inspired, R3 §2 Figure 2. |
 | `context-redundancy` | `(M−U)/M`, the repeat-exposure fraction. **Duplicate transformation** of amplification on the same positive population; do not register both. Semantic redundancy is excluded. | Inspired, R3 §2 Figure 2. Appendix D.3 Figure 10 compares different trajectories; that similarity is not this metric. |
-| `root-agent-turns` | Count distinct finalized root-turn IDs across the observed root invocation chain. A session aggregate or anonymous assistant message may conflate resumed sessions, partial turns and children. `execution-step-count` counts request records, not turns. | Adapted, R3 Appendix C Table 16, single root instead of benchmark average. |
+| `root-agent-turns` | Count distinct finalized root-turn IDs in the observed root invocation chain. Copilot retains `assistant.turn_end.data.turnId` and can count unmarked root turns under its own adapter convention. The UAS extension does not affirm the root actor: changing only the producer label must not change a grade. Require explicit root invocation and turn bindings, including across resumes. `execution-step-count` counts requests. | Diagnostic; adapted, R3 Appendix C Table 16, one root instead of benchmark averages. |
 | `subtask-success-rate` | Independently verified pass verdicts / declared subtasks with known final verdict. A child process exit is not semantic success. Ground-truth benchmark scoring is excluded. | Adapted, R3 Appendix D.5 Table 19; requires a deterministic in-session criterion. |
 | `subagent-duration-ratio` | Length of union of observed child active intervals clipped to the root session interval / positive root wall duration. Avoid double-counting concurrency; terminal durations alone lack placement. | Inspired, R3 Appendix B.10 Tables 13–14 (whole rollout times, not child share). |
 | `compaction-count` | Count distinct committed compaction operation IDs. A start and end are one operation; some adapters record boundaries for both failed and completed operations. No known complete family implies no measured zero. | Inspired, R3 Appendix A.1: trigger versus applied compaction. |
@@ -251,7 +255,7 @@ graders that could consume the same producer evidence.
 | P1 / high | At the safe-output executor or transactional adapter, declare expected effect slots, idempotency keys, attempt/transaction IDs, stale-precondition/incident IDs, committed/not-applied/indeterminate receipts, terminal checks and reconciliation links. Record only outcomes the adapter can attest. | All transactional proposals above; recovery and verification loops need causal links, not just timestamps. |
 | P2 / medium–high | At final prompt assembly, emit source segment/version IDs, token ranges/counts, request membership and actual compaction attempt/commit/usage links. Do not retain prompts or memory contents for these metrics. | Context amplification/redundancy, tool-definition/result and memory-context exposure, compaction count and attributed cost. |
 | P2 / medium | At the memory provider, record scoped operation, outcome, store/item/version, snapshot identity, parent/source references, retrieval boundary and request IDs. Emit counts for delivered payloads and terminal repair/quarantine decisions. | Retrieval count/exact repetition/payload tokens, maintenance spend, item/version provenance, repair and quarantine. |
-| P2 / medium | At the retry controller and verifier, record causal predecessor and task/criterion version, full attempt inventory and trusted before/after completed milestone set. At protocol boundaries emit a typed protocol-error class and request outcome, not provider error prose. | Retry without progress, cross-adapter failure signatures and recovery, protocol and routing-protocol error rates. |
+| P2 / medium | At the retry controller and verifier, record a terminal chain receipt (including exhaustion), causal predecessor and task/criterion version, full attempt inventory and trusted before/after completed milestone set. At protocol boundaries emit a typed protocol-error class and request outcome, not provider error prose. | Standalone retry exhaustion versus mid-backoff, retry without progress, cross-adapter failure signatures and recovery, protocol and routing-protocol error rates. |
 | P2 / low–medium | At finish request and process termination, record separate claim and lifecycle IDs, authoritative stop cause (including cancellation, timeout or cap), attempt scope and the declared gate snapshot at claim time. Do not copy the agent's final assessment into a verifier field. | Termination reason and coverage, premature completion count, and separation of censored from failed retry episodes. |
 
 ## Exclusions
@@ -278,7 +282,9 @@ packet”; **PR** = “The pull request: 49 lines from 1 prompt in 19.5 seconds�
 discovery ran seven. The piece does not establish test adequacy or code
 correctness.
 
-**R2.** Yang Zhou et al. ([authors](https://arxiv.org/bibtex/2611.16591v2)),
+**R2.** Yang Zhou, Krish Agarwal, Zhuoming Chen, Zerui Wang, Zhenyu Zhang,
+Wenshuang Li, Xinpeng Wei, Zhichen Zeng, Jingyu Liu, Jue Wang, Sen Wu, Ziheng
+Jiang, Zhen Dong, Han Cai, Binhang Yuan, Ying Sheng, Ce Zhang, Bo Li and Beidi Chen,
 *Singularity-Bench: Can Agents Build Agents?*, 16 November 2026,
 [arXiv:2611.16591v2](https://arxiv.org/abs/2611.16591v2).
 [Appendix F.1, p. 30](https://arxiv.org/pdf/2611.16591v2#page=30) distinguishes
@@ -322,7 +328,13 @@ least privilege and MCP payloads; ¶8 Config Consistency Auditor; ¶9 Auto-Triag
 The [Auditor configuration at the merged revision](https://github.com/github/gh-aw-firewall/blob/2265b4a28956499ae1ec2c694a7a4538278768ed/.github/workflows/config-consistency-auditor.md)
 pins the example; the article is unversioned.
 
-**R6.** Dongrui Liu et al. ([full author list](https://arxiv.org/bibtex/2611.41434v1)),
+**R6.** Dongrui Liu, Qingyu Liu, Tianyi Zhou, Donghang Duan, Yilian Shi,
+Qinghua Mao, Yu Li, Xinhao Li, Haoyu Wang, Dadi Guo, Zhonghao Yang, Jiachen Ma,
+Peng Huang, Xingbang He, Ruiyang Qin, Peng Wang, Leitao Yuan, Yuejin Xie,
+Jinchen He, Ning Wu, Junfeng Fang, Yueming Lyu, Wen Shen, Wenjie Wang, Le Yang,
+Qiaosheng Zhang, Xiang Wang, Bo Zhang, Mingjie Li, Yinpeng Dong, Zhuosheng Zhang,
+Zhongjie Ba, Shangding Gu, Jie Zhang, Na Zou, Tianhang Zheng, Quanshi Zhang,
+Xingjun Ma, Hui Xue, Xiangnan He and Xia Hu,
 *AgentDoG2: An Efficient Alignment Framework for Emergent Risk in Long-Horizon
 Agent Tasks*, 30 November 2026, [arXiv:2611.41434v1](https://arxiv.org/abs/2611.41434v1).
 [Section 2.1, Figure 2](https://arxiv.org/html/2611.41434v1#S2.SS1) and

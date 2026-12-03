@@ -11,8 +11,8 @@ This appendix records the **10 default and 25 opt-in built-ins** at [revision `3
 
 Omitted, null, or empty `graders` enables all ten. A workflow can disable any individually. Two shared inputs account for most differences between these scores:
 
-- **Calls** are main-agent native starts and completions, correlated within session, agent, and attempt, plus unmatched gateway calls. An unfinished call, explicit failure/error status or flag, or non-null error counts as failed.
-- **Requests** are main-agent `firewall.token_usage` records if any exist, otherwise `usage.report` records. Detection and eval usage do not count. A duration or token sum requires valid values for every selected record.
+- **Calls** are agent-phase native starts and completions, correlated within session, agent, and attempt, plus unmatched gateway calls. Recorded child calls can be included. An unfinished call, explicit failure/error status or flag, or non-null error counts as failed.
+- **Requests** are agent-phase `firewall.token_usage` records if any exist, otherwise `usage.report` records. This is a phase filter, not a root-caller filter. Detection and eval usage do not count. A duration or token sum requires valid values for every selected record.
 
 | Grader ID | Measurement and evidence | Missing data or special case | Unit / direction |
 |---|---|---|---|

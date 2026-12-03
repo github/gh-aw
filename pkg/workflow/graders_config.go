@@ -73,7 +73,7 @@ var BuiltinGraderRegistry = []BuiltinGraderMeta{
 	{ID: "subagent-token-ratio", Name: "Subagent Token Ratio", Description: "Subagent share of explicitly attributed agent and subagent request tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
 	{ID: "model-routing-call-count", Name: "Model Routing Call Count", Description: "Recorded proxy requests explicitly attributed to the model-routing classifier", Unit: "count", Min: new(0.0)},
 	{ID: "model-routing-input-token-ratio", Name: "Model Routing Input Token Ratio", Description: "Model-routing classifier share of recorded proxy input tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
-	{ID: "retry-duration-overhead", Name: "Retry Duration Overhead", Description: "Cumulative process time spent in observed harness retries, excluding backoff", Unit: "ms", Min: new(0.0)},
+	{ID: "retry-duration-overhead", Name: "Retry Duration Overhead", Description: "Cumulative harness attempt time spent in recorded retries, excluding backoff", Unit: "ms", Min: new(0.0)},
 	{ID: "retry-recovery-rate", Name: "Retry Recovery Rate", Description: "Fraction of closed failed-first harness retry chains ending in process success", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "repeated-failure-signature-count", Name: "Repeated Failure Signature Count", Description: "Repeated exit-code and failure-class signatures within harness retry chains", Unit: "count", Min: new(0.0)},
 	{ID: "tool-result-coverage", Name: "Tool Result Coverage", Description: "Fraction of identifiable native tool starts with matching terminal evidence", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},

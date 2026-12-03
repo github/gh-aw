@@ -270,7 +270,7 @@
   "subagent-token-ratio": { "name": "Subagent Token Ratio", "description": "Subagent share of explicitly attributed agent and subagent request tokens", "unit": "ratio", "min": 0, "max": 1 },
   "model-routing-call-count": { "name": "Model Routing Call Count", "description": "Recorded proxy requests explicitly attributed to the model-routing classifier", "unit": "count", "min": 0 },
   "model-routing-input-token-ratio": { "name": "Model Routing Input Token Ratio", "description": "Model-routing classifier share of recorded proxy input tokens", "unit": "ratio", "min": 0, "max": 1 },
-  "retry-duration-overhead": { "name": "Retry Duration Overhead", "description": "Cumulative process time spent in observed harness retries, excluding backoff", "unit": "ms", "min": 0 },
+  "retry-duration-overhead": { "name": "Retry Duration Overhead", "description": "Cumulative harness attempt time spent in recorded retries, excluding backoff", "unit": "ms", "min": 0 },
   "retry-recovery-rate": { "name": "Retry Recovery Rate", "description": "Fraction of closed failed-first harness retry chains ending in process success", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
   "repeated-failure-signature-count": { "name": "Repeated Failure Signature Count", "description": "Repeated exit-code and failure-class signatures within harness retry chains", "unit": "count", "min": 0 },
   "tool-result-coverage": { "name": "Tool Result Coverage", "description": "Fraction of identifiable native tool starts with matching terminal evidence", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
