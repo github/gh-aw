@@ -17,6 +17,45 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-mkdirsync-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        `setTimeout(() => fs.mkdirSync(d), 0);`,
+        `const f = () => fs.mkdirSync(d);`,
+        `promise.then(() => fs.mkdirSync(d));`,
+        `try { setTimeout(() => fs.mkdirSync(d), 0); } catch (e) {}`,
+        `function f() { return () => fs.mkdirSync(d); }`,
+        `function f() { return setTimeout(() => fs.mkdirSync(d), 0); }`,
+      ].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
+  it("suggests wrapping only the statement inside a block-bodied callback", () => {
+    cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `setTimeout(() => { fs.mkdirSync(d); }, 0);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `setTimeout(() => { try {\n  fs.mkdirSync(d);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdirSync call.\n  throw new Error(\n    "fs.mkdirSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} }, 0);`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("valid: fs.mkdirSync inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
       valid: [

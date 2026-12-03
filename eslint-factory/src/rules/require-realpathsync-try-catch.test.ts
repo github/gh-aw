@@ -6,6 +6,16 @@ const cjsRuleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sou
 const esmRuleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: "module" } });
 
 describe("require-realpathsync-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-realpathsync-try-catch", requireRealpathSyncTryCatchRule, {
+      valid: [],
+      invalid: [`setTimeout(() => fs.realpathSync(path), 0);`, `const f = () => fs.realpathSync(path);`, `promise.then(() => fs.realpathSync(path));`].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
   it("allows calls inside try/catch and ignores non-fs receivers", () => {
     cjsRuleTester.run("require-realpathsync-try-catch", requireRealpathSyncTryCatchRule, {
       valid: [

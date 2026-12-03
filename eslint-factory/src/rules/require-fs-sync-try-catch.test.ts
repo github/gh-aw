@@ -17,6 +17,16 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-fs-sync-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [`setTimeout(() => fs.readFileSync(path), 0);`, `const f = () => fs.readFileSync(path);`, `promise.then(() => fs.readFileSync(path));`].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
   it("valid: fs.readFileSync inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
       valid: [

@@ -17,6 +17,16 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-rmsync-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [],
+      invalid: [`setTimeout(() => fs.rmSync(d), 0);`, `const f = () => fs.rmSync(d);`, `promise.then(() => fs.rmSync(d));`].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
   it("valid: fs.rmSync inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
       valid: [
