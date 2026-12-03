@@ -345,12 +345,12 @@ Advisory ranges that gh-aw cannot parse are reported as incomplete-check warning
 
 #### GitHub Enterprise Cloud with data residency and GitHub Enterprise Server
 
-Advisories for marketplace actions live in the github.com Advisory Database, so lookups always query `api.github.com`, even when `GH_HOST`, `GITHUB_SERVER_URL`, or the origin remote points to a `*.ghe.com` or GitHub Enterprise Server host. gh-aw does not send enterprise credentials to github.com. On GHE.com, `GH_TOKEN` and `GITHUB_TOKEN` hold the tenant credential, so neither is sent. On GitHub Enterprise Server, `gh` uses `GH_ENTERPRISE_TOKEN` for the instance, so a `GH_TOKEN` is sent to github.com, but `GITHUB_TOKEN` (the Actions runner's instance token) and a `GH_TOKEN` with the same value, such as `GH_TOKEN: ${{ github.token }}`, are not. To provide github.com credentials:
+Advisories for marketplace actions live in the github.com Advisory Database, so lookups always query `api.github.com`, even when `GH_HOST`, `GITHUB_SERVER_URL`, or the origin remote points to a `*.ghe.com` or GitHub Enterprise Server host. gh-aw does not send enterprise credentials to github.com. On these hosts, `GH_TOKEN` and `GITHUB_TOKEN` are treated as enterprise credentials, so neither is sent. To provide github.com credentials:
 
 - Set `GH_AW_GITHUB_COM_TOKEN` to a github.com token. It takes precedence over other credentials for github.com requests. A token with no scopes is enough to read public advisories and tags.
 - Run `gh auth login --hostname github.com` so `gh` has a stored github.com login.
 
-Without github.com credentials, requests are unauthenticated and limited to 60 per hour. The same credentials are used when action tags are resolved to SHAs on github.com during compilation, so set `GH_AW_GITHUB_COM_TOKEN` or log in to github.com on GHE.com and on GitHub Enterprise Server Actions runners to avoid rate-limit failures. Air-gapped instances that cannot reach `api.github.com` get one warning, and compilation continues. Actions hosted only on your enterprise instance are matched by `owner/repo` name, so an instance-local action that shares a name with a github.com action receives that action's advisories.
+Without github.com credentials, requests are unauthenticated and limited to 60 per hour. Anonymous REST advisory lookups still work, and GraphQL batching, which requires authentication, falls back to REST. The same credentials are used when action tags are resolved to SHAs on github.com during compilation, so set `GH_AW_GITHUB_COM_TOKEN` or log in to github.com on GHE.com and GitHub Enterprise Server to avoid rate-limit failures. Air-gapped instances that cannot reach `api.github.com` get one warning, and compilation continues. Actions hosted only on your enterprise instance are matched by `owner/repo` name, so an instance-local action that shares a name with a github.com action receives that action's advisories.
 
 ### Impostor commits
 

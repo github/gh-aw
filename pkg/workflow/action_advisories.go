@@ -36,8 +36,7 @@ const GitHubComTokenEnvVar = "GH_AW_GITHUB_COM_TOKEN"
 // ActionAdvisoryUnavailableHint explains how to enable advisory lookups, which
 // always query the github.com Advisory Database.
 const ActionAdvisoryUnavailableHint = "Advisory lookups query github.com: run 'gh auth login --hostname github.com' or set " +
-	GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com, where GH_TOKEN and GITHUB_TOKEN are not sent to github.com, " +
-	"and on GHES runners, where GITHUB_TOKEN is not sent), " +
+	GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com and GHES, where GH_TOKEN and GITHUB_TOKEN are not sent to github.com), " +
 	"and allow network access to api.github.com to enable known-vulnerable-actions"
 
 // ActionAdvisoryFetcher returns the GitHub Security Advisories for the actions

@@ -33,8 +33,8 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 			env:  map[string]string{"GH_HOST": "octo.ghe.com", "GH_TOKEN": "tenant-token", "GITHUB_TOKEN": "tenant-token"},
 		},
 		{
-			name: "GHES Actions runner drops GITHUB_TOKEN",
-			env:  map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GITHUB_TOKEN": "ghes-token"},
+			name: "GHES Actions runner drops GH_TOKEN and GITHUB_TOKEN",
+			env:  map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GH_TOKEN": "other-token", "GITHUB_TOKEN": "ghes-token"},
 		},
 		{
 			name:      "explicit github.com token wins on GHES",
@@ -51,29 +51,13 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 			env:  map[string]string{"GH_HOST": "octo.ghe.com", "GH_TOKEN": "tenant-token"},
 		},
 		{
-			name:      "GHES keeps distinct GH_TOKEN and drops GITHUB_TOKEN",
-			env:       map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "dotcom-token", "GITHUB_TOKEN": "ghes-token"},
-			wantToken: "dotcom-token",
-		},
-		{
-			name:      "GHES runner keeps distinct GH_TOKEN",
-			env:       map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GH_TOKEN": "dotcom-token"},
-			wantToken: "dotcom-token",
-		},
-		{
-			name: "GHES drops GH_TOKEN mirroring GITHUB_TOKEN",
-			env:  map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GH_TOKEN": "ghes-token", "GITHUB_TOKEN": "ghes-token"},
+			name: "GHES host drops GH_TOKEN",
+			env:  map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "ghes-token"},
 		},
 		{
 			name:     "GHES drops GITHUB_TOKEN copied into GH_TOKEN by setupGHCommand",
 			env:      map[string]string{"GH_HOST": "ghes.example.com", "GITHUB_TOKEN": "ghes-token"},
 			viaSetup: true,
-		},
-		{
-			name:      "GHES via setupGHCommand keeps distinct GH_TOKEN",
-			env:       map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "dotcom-token", "GITHUB_TOKEN": "ghes-token"},
-			viaSetup:  true,
-			wantToken: "dotcom-token",
 		},
 	}
 	for _, tt := range tests {
@@ -119,16 +103,9 @@ func TestForceGitHubComGHEnvUsesOriginRemoteHost(t *testing.T) {
 		wantDetect bool
 	}{
 		{
-			name:       "GHES origin drops GITHUB_TOKEN and keeps distinct GH_TOKEN",
+			name:       "GHES origin drops GH_TOKEN and GITHUB_TOKEN",
 			originHost: "ghes.example.com",
-			env:        map[string]string{"GH_TOKEN": "dotcom-token", "GITHUB_TOKEN": "ghes-token"},
-			wantToken:  "dotcom-token",
-			wantDetect: true,
-		},
-		{
-			name:       "GHES origin drops GH_TOKEN mirroring GITHUB_TOKEN",
-			originHost: "ghes.example.com",
-			env:        map[string]string{"GH_TOKEN": "ghes-token", "GITHUB_TOKEN": "ghes-token"},
+			env:        map[string]string{"GH_TOKEN": "other-token", "GITHUB_TOKEN": "ghes-token"},
 			wantDetect: true,
 		},
 		{

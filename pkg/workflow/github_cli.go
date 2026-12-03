@@ -302,32 +302,18 @@ func ForceGHHostEnv(cmd *exec.Cmd, host string) {
 
 // ForceGitHubComGHEnv targets github.com and selects github.com credentials for
 // gh subprocesses that must reach public GitHub (action pin resolution and
-// advisory lookups). GH_AW_GITHUB_COM_TOKEN takes precedence. Otherwise, when
-// the configured host (or, absent host configuration, the git origin remote
-// host) is not github.com, enterprise credentials are dropped
-// rather than sent to github.com, and gh falls back to its stored github.com
-// login, if any:
-//   - GHE.com: gh uses GH_TOKEN/GITHUB_TOKEN for the tenant, so both are dropped.
-//   - GHES: gh uses GH_ENTERPRISE_TOKEN for the instance, so GH_TOKEN is kept as
-//     a github.com credential. GITHUB_TOKEN (the Actions runner instance token)
-//     is dropped, as is GH_TOKEN when it merely mirrors GITHUB_TOKEN.
+// advisory lookups). GH_AW_GITHUB_COM_TOKEN takes precedence on every host.
+// Otherwise, when the configured host (or, absent host configuration, the git
+// origin remote host) is a GHE.com or GHES deployment, GH_TOKEN and
+// GITHUB_TOKEN are treated as enterprise credentials and are not sent to
+// github.com; gh then falls back to its stored github.com login, if any, or
+// makes anonymous requests.
 func ForceGitHubComGHEnv(cmd *exec.Cmd) {
 	ForceGHHostEnv(cmd, "github.com")
 	token := lookupProcessEnv(GitHubComTokenEnvVar)
 	enterpriseHost := configuredEnterpriseGitHubHost()
 	if token == "" && enterpriseHost == "" {
 		return
-	}
-	keepGHToken := ""
-	if token == "" && !isGHETenancyHost(enterpriseHost) {
-		ghToken := cmdEnvValue(cmd.Env, "GH_TOKEN")
-		githubToken := cmdEnvValue(cmd.Env, "GITHUB_TOKEN")
-		if githubToken == "" {
-			githubToken = lookupProcessEnv("GITHUB_TOKEN")
-		}
-		if ghToken != "" && ghToken != githubToken {
-			keepGHToken = ghToken
-		}
 	}
 	env := make([]string, 0, len(cmd.Env)+1)
 	for _, entry := range cmd.Env {
@@ -336,35 +322,13 @@ func ForceGitHubComGHEnv(cmd *exec.Cmd) {
 		}
 		env = append(env, entry)
 	}
-	switch {
-	case token != "":
+	if token != "" {
 		githubCLILog.Printf("Using %s for github.com request", GitHubComTokenEnvVar)
 		env = append(env, "GH_TOKEN="+token)
-	case keepGHToken != "":
-		githubCLILog.Printf("Configured host %s is GHES; using GH_TOKEN for github.com request and not sending GITHUB_TOKEN", enterpriseHost)
-		env = append(env, "GH_TOKEN="+keepGHToken)
-	default:
+	} else {
 		githubCLILog.Printf("Configured host %s is not github.com; not sending enterprise GH_TOKEN/GITHUB_TOKEN to github.com", enterpriseHost)
 	}
 	cmd.Env = env
-}
-
-// isGHETenancyHost reports whether host is a GHE.com (data residency) tenant,
-// for which gh reads GH_TOKEN/GITHUB_TOKEN as the tenant credential.
-func isGHETenancyHost(host string) bool {
-	return host == "ghe.com" || strings.HasSuffix(host, ".ghe.com")
-}
-
-// cmdEnvValue returns the last value of key in env, or "" when absent.
-func cmdEnvValue(env []string, key string) string {
-	prefix := key + "="
-	value := ""
-	for _, entry := range env {
-		if rest, ok := strings.CutPrefix(entry, prefix); ok {
-			value = rest
-		}
-	}
-	return value
 }
 
 // configuredEnterpriseGitHubHost returns the configured GHE.com or GHES host,
