@@ -38,8 +38,9 @@ describe("revision evidence graders", () => {
       skipped: { outcome: "skipped", jobResult: "success" },
     });
     const copy = events.find(event => event.type === "memory.push" && event.data.memoryId === "default");
-    const result = grades([...events, { ...copy, provenance: { ...copy.provenance, index: 50 } }])[MEMORY];
+    const result = grades([...events, structuredClone(copy)])[MEMORY];
     expect(result).toMatchObject({ value: 2 / 3, diagnostics: { savedMemories: 3, versionedMemories: 2, excludedMemories: 2 } });
+    expect(grades([...events, { ...copy, provenance: { ...copy.provenance, index: 50 } }])[MEMORY]).toMatchObject({ value: null, diagnostics: { incompleteInventory: true } });
   });
 
   it.each([
@@ -129,6 +130,36 @@ describe("revision evidence graders", () => {
     fs.appendFileSync(path.join(root, "safe-output-items.jsonl"), "{\n");
     const events = collect({ warn: () => {} });
     expect(grades(events)[PUBLICATION]).toMatchObject({ value: null, diagnostics: { confirmed: 1, incompleteManifest: true } });
+  });
+
+  it("checks all collected publication manifest coordinates before selecting successful PR items", () => {
+    log("create_pull_request", confirmed);
+    log("create_issue", { success: true, number: 7 });
+    log("push_to_pull_request_branch", { ...fork, revision_status: "unavailable" });
+    const events = collect({
+      safeJobNames: '["create_pull_request"]',
+      jobResults: JSON.stringify({ create_pull_request: { result: "success" } }),
+    });
+    const items = events.filter(event => event.type === "safe_output.result" && event.provenance.path === "safe-output-items.jsonl");
+    const replay = [...events, structuredClone(items[0])];
+    expect(grades(replay)[PUBLICATION]).toMatchObject({ value: 1 / 2, diagnostics: { confirmed: 1, unavailable: 1 } });
+    const interleaved = replay.map(event => (event === items[1] ? { ...event, type: "safe_output.metadata" } : event));
+    expect(grades(interleaved)[PUBLICATION].value).toBe(1 / 2);
+    for (const dropped of [items[1], items[2]]) {
+      expect(grades(replay.filter(event => event !== dropped))[PUBLICATION]).toMatchObject({ value: null, diagnostics: { incompleteManifest: true } });
+    }
+  });
+
+  it("checks all collected memory coordinates before selecting saved stores", () => {
+    const events = saveResults({ a: saved, b: { ...saved, status: "unchanged" }, c: { jobResult: "success", status: "saved" } });
+    const memories = events.filter(event => event.type === "memory.push");
+    const replay = [...events, structuredClone(memories[0])];
+    expect(grades(replay)[MEMORY]).toMatchObject({ value: 1 / 2, diagnostics: { savedMemories: 2, excludedMemories: 1 } });
+    const interleaved = replay.map(event => (event === memories[1] ? { ...event, type: "memory.metadata" } : event));
+    expect(grades(interleaved)[MEMORY].value).toBe(1 / 2);
+    for (const dropped of [memories[1], memories[2]]) {
+      expect(grades(replay.filter(event => event !== dropped))[MEMORY]).toMatchObject({ value: null, diagnostics: { incompleteInventory: true } });
+    }
   });
 
   it("separates the producer's explicit unavailable verdict from malformed or conflicting replay evidence", () => {

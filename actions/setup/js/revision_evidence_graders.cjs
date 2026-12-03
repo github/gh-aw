@@ -1,6 +1,11 @@
 // @ts-check
 
+const { sourceInventoryIssue } = require("./grader_session.cjs");
+
 /** @typedef {ReturnType<typeof import("./grader_session.cjs").createSessionLookups>} SessionLookups */
+
+const memoryPaths = new Set(["usage/aw_session.jsonl"]);
+const publicationPaths = new Set(["safe-output-items.jsonl"]);
 
 /** @param {unknown} value @returns {value is string} */
 function isKnownCommit(value) {
@@ -25,9 +30,10 @@ function observe(records, key, fingerprint, state) {
 /** @param {SessionLookups} lookups */
 function memoryCoverage(lookups) {
   const memories = new Map();
-  const counts = { savedMemories: 0, versionedMemories: 0, excludedMemories: 0, excludedSourceRecords: 0, malformedRecords: 0, conflictingMemories: 0 };
+  const issue = sourceInventoryIssue(lookups, "memory", "conclusion", memoryPaths, lookups.eventsOfSource("memory", "conclusion", memoryPaths));
+  const counts = { savedMemories: 0, versionedMemories: 0, excludedMemories: 0, excludedSourceRecords: 0, malformedRecords: 0, conflictingMemories: 0, incompleteInventory: issue !== null };
   for (const { data, provenance } of lookups.eventsOfType("memory.push")) {
-    if (provenance.component !== "memory" || provenance.phase !== "conclusion" || provenance.path !== "usage/aw_session.jsonl") {
+    if (provenance.component !== "memory" || provenance.phase !== "conclusion" || !memoryPaths.has(provenance.path)) {
       counts.excludedSourceRecords++;
       continue;
     }
@@ -48,6 +54,7 @@ function memoryCoverage(lookups) {
       if (state === "versioned") counts.versionedMemories++;
     }
   }
+  if (issue !== null) return { value: null, diagnostics: counts, message: `Unavailable: ${issue}` };
   if (counts.malformedRecords || counts.conflictingMemories) return { value: null, diagnostics: counts, message: "Unavailable: malformed or conflicting memory push evidence." };
   if (!counts.savedMemories) return { value: null, diagnostics: counts, message: "Unavailable: no recorded saved repo-memory IDs." };
   return { value: counts.versionedMemories / counts.savedMemories, diagnostics: counts };
@@ -67,13 +74,11 @@ function publicationState(data) {
 /** @param {SessionLookups} lookups */
 function publicationHeadRate(lookups) {
   const items = new Map();
-  const counts = { confirmed: 0, unavailable: 0, missing: 0, excluded: 0, malformed: 0, conflicting: 0, excludedSourceRecords: 0, incompleteManifest: false };
-  counts.incompleteManifest = lookups
-    .eventsOfType("session.collection_warning")
-    .some(({ provenance, data }) => provenance.component === "collector" && provenance.phase === "conclusion" && provenance.path === "usage/aw_session.jsonl" && data.path === "safe-output-items.jsonl");
+  const issue = sourceInventoryIssue(lookups, "safe_output", "safe_outputs", publicationPaths, lookups.eventsOfSource("safe_output", "safe_outputs", publicationPaths));
+  const counts = { confirmed: 0, unavailable: 0, missing: 0, excluded: 0, malformed: 0, conflicting: 0, excludedSourceRecords: 0, incompleteManifest: issue !== null };
   for (const { data, provenance } of lookups.eventsOfType("safe_output.result")) {
     if (data.type !== "create_pull_request" && data.type !== "push_to_pull_request_branch") continue;
-    if (provenance.component !== "safe_output" || provenance.phase !== "safe_outputs" || provenance.path !== "safe-output-items.jsonl") {
+    if (provenance.component !== "safe_output" || provenance.phase !== "safe_outputs" || !publicationPaths.has(provenance.path)) {
       counts.excludedSourceRecords++;
       continue;
     }
@@ -90,7 +95,8 @@ function publicationHeadRate(lookups) {
     observe(items, provenance.index, fingerprint, state);
   }
   for (const { state } of items.values()) counts[state]++;
-  if (counts.incompleteManifest || counts.malformed || counts.conflicting) return { value: null, diagnostics: counts, message: "Unavailable: incomplete, malformed or conflicting publication evidence." };
+  if (issue !== null) return { value: null, diagnostics: counts, message: `Unavailable: ${issue}` };
+  if (counts.malformed || counts.conflicting) return { value: null, diagnostics: counts, message: "Unavailable: malformed or conflicting publication evidence." };
   const eligible = counts.confirmed + counts.unavailable;
   if (!eligible) return { value: null, diagnostics: counts, message: "Unavailable: no successful executed publication items with an explicit revision verdict." };
   return { value: counts.unavailable / eligible, diagnostics: counts };
