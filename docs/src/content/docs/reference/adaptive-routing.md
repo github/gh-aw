@@ -78,6 +78,8 @@ After the agent starts on a learning run, the evals job asks two built-in questi
 
 The routing history keeps the quality answer for a pass, the environment answer and error categories for a failure, and neither answer for a skipped run. Check the routing history step summary or `gh aw routing status` to see the answers. The answers do not change routing, how a run counts, or its failure report. The evidence sent to the judge is not added to the evals artifact or routing history. If the workflow's own evals report that they could not be evaluated, the built-in judge does not run.
 
+If Decisions usage cannot be priced, the daily credit guard can count the run at its configured per-run credit limit. That is a conservative estimate, not measured billing.
+
 ## The branch
 
 Each workflow's history lives on its own branch, `memory/adaptive-routing/<workflow>`, named after the lock file without `.lock.yml`, so renaming the workflow file starts a new history. The first save creates the branch from its own root commit, and every commit is made through the GitHub API, which signs it. gh-aw never force-pushes or deletes the branch.

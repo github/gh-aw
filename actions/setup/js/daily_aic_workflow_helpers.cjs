@@ -268,7 +268,7 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
         const unpriced = error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED";
         if (options.strict || unpriced) {
           const unresolved = new Error(`Daily AIC accounting record could not be resolved${unpriced ? ": unpriced" : ""}`, { cause: error });
-          if (unpriced) Object.assign(unresolved, { code: "AIC_USAGE_UNPRICED" });
+          if (unpriced) Object.assign(unresolved, { code: "AIC_USAGE_UNPRICED", usageFile: filePath });
           throw unresolved;
         }
         // Ignore malformed lines.

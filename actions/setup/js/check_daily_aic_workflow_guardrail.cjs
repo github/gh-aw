@@ -826,8 +826,10 @@ async function main(options = {}) {
         created_at: entry.timestamp,
         conclusion: "completed",
         aic: entry.aic,
+        source: entry.source,
       }));
       const totalAIC = calculateDailyAICStats(countedRuns).total;
+      const estimatedAIC = countedRuns.reduce((sum, run) => sum + (run.source === "estimated" ? run.aic : 0), 0);
       const rateLimit = null;
       const summaryMeta = {
         candidateRunsCount: countedRuns.length,
@@ -835,7 +837,7 @@ async function main(options = {}) {
         truncatedByRateLimit: false,
       };
       core.setOutput("daily_ai_credits_total", String(totalAIC));
-      core.setOutput("daily_ai_credits_estimated", "0");
+      core.setOutput("daily_ai_credits_estimated", String(estimatedAIC));
       core.setOutput("daily_ai_credits_threshold", String(threshold));
       logDailyGuardrail("Completed repo-memory AIC ledger read", {
         countedRuns: countedRuns.length,

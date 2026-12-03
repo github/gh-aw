@@ -27,7 +27,7 @@ func (c *Compiler) generateDailyAICRepoMemoryLedgerSteps(data *WorkflowData, has
 		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(entry, PermissionRead, pushRepoMemoryJobName, "always()")...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
-	steps = append(steps, buildDailyAICRepoMemoryAppendStep(data, ledgerDir))
+	steps = append(steps, c.buildDailyAICRepoMemoryAppendStep(data, ledgerDir))
 	return steps
 }
 
@@ -76,7 +76,7 @@ func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hyd
 	}
 }
 
-func buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
+func (c *Compiler) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
 	var builder strings.Builder
 	builder.WriteString("      - name: Append daily AIC repo-memory ledger\n")
 	builder.WriteString("        if: always()\n")
@@ -85,6 +85,9 @@ func buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) str
 	builder.WriteString("        env:\n")
 	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, data.MaxDailyAICredits) {
 		builder.WriteString(line)
+	}
+	if c.routingJudgeEnabled(data) {
+		fmt.Fprintf(&builder, "          GH_AW_UNPRICED_EVALS_FALLBACK_AIC: %s\n", dailyAICMaxCreditsEnvValue(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	fmt.Fprintf(&builder, "          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID)         //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&builder, "          GH_AW_DAILY_AIC_REPO_MEMORY_DIR: %s\n", ledgerDir) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

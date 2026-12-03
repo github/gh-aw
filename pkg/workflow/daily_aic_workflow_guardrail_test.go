@@ -622,6 +622,7 @@ func TestDailyAICRepoMemoryIncludesRoutingJudgeUsage(t *testing.T) {
 	steps := strings.Join(job.Steps, "")
 	require.Contains(t, steps, "name: Download evals artifact")
 	require.Less(t, strings.Index(steps, "name: Download evals artifact"), strings.Index(steps, "name: Append daily AIC repo-memory ledger"))
+	require.Contains(t, steps, "GH_AW_UNPRICED_EVALS_FALLBACK_AIC: "+dailyAICMaxCreditsEnvValue(data))
 }
 
 func TestDailyAICRepoMemoryHydrationReplacesAgentFiles(t *testing.T) {

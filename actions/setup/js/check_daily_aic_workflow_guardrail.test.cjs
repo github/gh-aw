@@ -71,7 +71,7 @@ describe("check_daily_aic_workflow_guardrail", () => {
     }
   });
 
-  it("accepts a prior-run ledger when provenance is trusted and coverage has matured", async () => {
+  it.each([false, true])("uses a trusted, mature ledger with unpriced judge usage: %s", async unpricedEvals => {
     const outputs = {};
     const setFailed = vi.fn();
     global.core = {
@@ -89,6 +89,10 @@ describe("check_daily_aic_workflow_guardrail", () => {
     const usageRoot = path.join(scanCacheDirectory, "usage");
     fs.mkdirSync(usageRoot, { recursive: true });
     fs.writeFileSync(path.join(usageRoot, "agent_usage.jsonl"), `${JSON.stringify({ aic: 4 })}\n`, "utf8");
+    if (unpricedEvals) {
+      fs.mkdirSync(path.join(usageRoot, "evals"));
+      fs.writeFileSync(path.join(usageRoot, "evals", "token_usage.jsonl"), JSON.stringify({ provider: "unknown", model: "test-decisions", input_tokens: 100 }) + "\n");
+    }
     const now = Date.now();
     process.env.GH_AW_MAX_DAILY_AI_CREDITS = "100";
     process.env.GH_AW_MAX_DAILY_AI_CREDITS_BACKEND = "repo-memory";
@@ -98,6 +102,7 @@ describe("check_daily_aic_workflow_guardrail", () => {
     process.env.GITHUB_EVENT_NAME = "schedule";
     process.env.GITHUB_RUN_ID = "41";
     process.env.GITHUB_REPOSITORY = "test-owner/test-repo";
+    if (unpricedEvals) process.env.GH_AW_UNPRICED_EVALS_FALLBACK_AIC = "100";
     try {
       const ledgerModule = await import("./daily_aic_repo_memory_ledger.cjs");
       const ledger = ledgerModule.default || ledgerModule;
@@ -113,8 +118,9 @@ describe("check_daily_aic_workflow_guardrail", () => {
 
       await exports.main({ repoMemoryDir });
 
-      expect(outputs.daily_ai_credits_guardrail_status).toBe("under_budget");
-      expect(outputs.daily_ai_credits_total).toBe("4");
+      expect(outputs.daily_ai_credits_guardrail_status).toBe(unpricedEvals ? "exceeded" : "under_budget");
+      expect(outputs.daily_ai_credits_total).toBe(unpricedEvals ? "100" : "4");
+      expect(outputs.daily_ai_credits_estimated).toBe(unpricedEvals ? "100" : "0");
       expect(setFailed).not.toHaveBeenCalled();
     } finally {
       delete global.core;
@@ -128,6 +134,7 @@ describe("check_daily_aic_workflow_guardrail", () => {
       delete process.env.GITHUB_EVENT_NAME;
       delete process.env.GITHUB_RUN_ID;
       delete process.env.GITHUB_REPOSITORY;
+      delete process.env.GH_AW_UNPRICED_EVALS_FALLBACK_AIC;
     }
   });
 

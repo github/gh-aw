@@ -51,6 +51,7 @@ function readUsageTokens(usage, model, provider) {
  */
 function recordUsage(usage, model, provider) {
   const previous = fs.existsSync(USAGE_PATH) ? JSON.parse(fs.readFileSync(USAGE_PATH, "utf8")) : null;
+  /** @type {ReturnType<typeof readUsageTokens>} */
   let tokens = null;
   try {
     tokens = readUsageTokens(usage, model, provider);
@@ -136,6 +137,7 @@ function requestEvalsDecisions(questions, input) {
   const resolvedModel = modelID === "evals" ? stripProvider(require("./model_aliases.json").aliases.evals[0]) : modelID;
   const apiKey = process.env.GH_AW_DECISIONS_API_KEY;
   if (!apiKey?.trim()) throw new Error("GH_AW_DECISIONS_API_KEY is not set");
+  let awaitingUsage = false;
   return invokeDecisions({
     baseURL: process.env.GH_AW_DECISIONS_BASE_URL || "",
     apiKey,
@@ -146,7 +148,18 @@ function requestEvalsDecisions(questions, input) {
       { role: "user", content: JSON.stringify(input) },
     ],
     questions,
-    onUsage: (usage, responseModel) => recordUsage(usage, responseModel, provider),
+    fetchImpl: async (url, options) => {
+      const response = await fetch(url, options);
+      awaitingUsage = response.ok;
+      return response;
+    },
+    onUsage: (usage, responseModel) => {
+      awaitingUsage = false;
+      recordUsage(usage, responseModel, provider);
+    },
+  }).finally(() => {
+    // An accepted request can be billed even if its body never reached onUsage.
+    if (awaitingUsage) recordUsage(undefined, resolvedModel, provider);
   });
 }
 

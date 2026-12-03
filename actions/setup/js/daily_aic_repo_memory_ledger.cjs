@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const { findJSONLFiles, isDailyAICUsageJSONLFile, sumAICFromUsageJSONLFiles } = require("./daily_aic_workflow_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { parsePositiveCompactNumber } = require("./numeric_limits.cjs");
 
 const LEDGER_SUBDIR = "daily-aic-ledger";
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -128,14 +129,19 @@ function appendCurrentRunLedgerEntry({ repoMemoryDir, usageRoot = USAGE_STAGING_
   }
   const usageFiles = findJSONLFiles(usageRoot).filter(isDailyAICUsageJSONLFile);
   let aic;
+  let estimated = false;
   try {
     aic = sumAICFromUsageJSONLFiles(usageFiles);
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED") {
+    if (!(error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED")) throw error;
+    const fallbackAIC = parsePositiveCompactNumber(process.env.GH_AW_UNPRICED_EVALS_FALLBACK_AIC);
+    if (!fallbackAIC || !("usageFile" in error) || error.usageFile !== path.join(usageRoot, "evals", "token_usage.jsonl")) {
       core.warning("[daily-workflow-aic] Skipping repo-memory ledger write: usage is unpriced.");
       return;
     }
-    throw error;
+    aic = fallbackAIC;
+    estimated = true;
+    core.warning(`[daily-workflow-aic] Assuming the per-run maximum of ${aic} AI Credits for unpriced evals usage; this is not measured billing.`);
   }
   if (!Number.isFinite(aic) || aic < 0) {
     core.warning(`[daily-workflow-aic] Skipping repo-memory ledger write: computed AIC is ${aic}.`);
@@ -150,6 +156,7 @@ function appendCurrentRunLedgerEntry({ repoMemoryDir, usageRoot = USAGE_STAGING_
       run_url: process.env.GH_AW_RUN_URL || "",
       actor: process.env.GITHUB_TRIGGERING_ACTOR || process.env.GITHUB_ACTOR || "",
       aic,
+      ...(estimated ? { source: "estimated" } : {}),
       timestamp: new Date(now).toISOString(),
     },
     repoMemoryDir,

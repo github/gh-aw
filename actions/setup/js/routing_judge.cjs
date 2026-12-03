@@ -3,7 +3,7 @@
 "use strict";
 
 const fs = require("node:fs");
-const { isAgentExecutionEvent } = require("./agent_execution.cjs");
+const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
@@ -43,7 +43,7 @@ async function readRecentRuns() {
       outcome,
       counted,
       note: typeof note === "string" ? note : null,
-      errors: Array.isArray(errors) ? errors.filter(error => typeof error === "string") : undefined,
+      errors: Array.isArray(errors) ? errors.filter(isKnownAgentErrorCategory) : undefined,
     }));
   } catch (error) {
     if (error && typeof error === "object" && "status" in error && error.status === 404) {
@@ -87,7 +87,7 @@ function modelLabels(pairs, wireModel) {
 function readErrorCategories() {
   try {
     const execution = [...iterateJsonl(readAgentFile("agent-errors.jsonl"), { strict: true })].filter(isAgentExecutionEvent).at(-1);
-    return execution?.data.categories ?? [];
+    return execution?.data.categories.filter(isKnownAgentErrorCategory) ?? [];
   } catch {
     core.warning("Could not read agent error categories for the routing judge");
     return [];

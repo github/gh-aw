@@ -16,7 +16,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { isAgentExecutionEvent } = require("./agent_execution.cjs");
+const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { ERR_API, ERR_CONFIG, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
@@ -227,7 +227,7 @@ function sessionEvidence(events, subAgentModels) {
   const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
   let errors;
   try {
-    if (isAgentExecutionEvent(execution)) errors = execution.data.categories;
+    if (isAgentExecutionEvent(execution)) errors = execution.data.categories.filter(isKnownAgentErrorCategory);
   } catch {
     core.warning("Ignoring invalid agent execution categories in the routing history");
   }

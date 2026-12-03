@@ -181,14 +181,19 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		BuildStringLiteral("skipped"),
 	)
 	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
-	jobCondition := RenderCondition(BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished))
+	jobCondition := BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished)
+	needs := []string{string(constants.EvalsJobName), string(constants.ActivationJobName)}
+	if c.routingJudgeEnabled(data) {
+		jobCondition = BuildAnd(jobCondition, evalsAgentSucceeded())
+		needs = append(needs, string(constants.AgentJobName))
+	}
 
 	job := &Job{
 		Name:        pushEvalsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
-		If:          jobCondition,
+		If:          RenderCondition(jobCondition),
 		Permissions: "permissions:\n      contents: write",
-		Needs:       []string{string(constants.EvalsJobName), string(constants.ActivationJobName)},
+		Needs:       needs,
 		Steps:       steps,
 	}
 

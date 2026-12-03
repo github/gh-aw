@@ -242,6 +242,13 @@ const ENGINE_ERROR_SUMMARIES = Object.freeze({
   sandbox_runtime_crash: "Sandbox runtime crashed",
 });
 
+const KNOWN_AGENT_ERROR_CATEGORIES = new Set([...Object.keys(ENGINE_ERROR_SUMMARIES), "model_endpoint_mismatch_error", "unknown_model_ai_credits", "cancelled_or_timed_out", "harness_retry_path_invalid"]);
+
+/** @param {unknown} category @returns {category is string} */
+function isKnownAgentErrorCategory(category) {
+  return typeof category === "string" && KNOWN_AGENT_ERROR_CATEGORIES.has(category);
+}
+
 const DRIVER_STDERR_RECORD_PATTERN = /^\[[a-z][a-z0-9-]*-harness\] (?:\d{4}-\d{2}-\d{2}T\S+Z )?attempt \d+: driver stderr summary: exitCode=(\d{1,3}) category=([a-z0-9_]+) source=(stderr|stdout)$/;
 const DRIVER_STDERR_SUMMARIES = Object.freeze({
   ...Object.fromEntries(Object.entries(ENGINE_ERROR_SUMMARIES).map(([category, summary]) => [category, `Engine request/execution: ${summary} (${category})`])),
@@ -463,5 +470,6 @@ module.exports = {
   validateAgentExitCode,
   parseAgentExitCode,
   isAgentExecutionEvent,
+  isKnownAgentErrorCategory,
   hasCopilotModelCatalogRecovery,
 };

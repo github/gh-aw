@@ -367,7 +367,7 @@ describe("push_routing_history saves", () => {
     const remote = bareRemote();
     const session = sessionFile("judged", outcome);
     const result = (id, answer, component = "eval", phase = "evals") => ({ type: "eval.result", data: { id, answer }, provenance: { component, phase } });
-    const execution = (category, phase) => ({ type: "agent.execution", data: { categories: [category], errorTypes: [], errorCodes: [] }, provenance: { component: "execution", phase } });
+    const execution = (categories, phase) => ({ type: "agent.execution", data: { categories, errorTypes: [], errorCodes: [] }, provenance: { component: "execution", phase } });
     const events = [
       result("routing_quality", "YES"),
       result("routing_quality", "NO"),
@@ -375,8 +375,8 @@ describe("push_routing_history saves", () => {
       result("routing_environment", "YES"),
       result("routing_environment", "NO", "eval", "agent"),
       result("routing_environment", "invalid"),
-      execution("invocation_cap_exceeded", "agent"),
-      execution("fake_category", "evals"),
+      execution(["invocation_cap_exceeded", "UNTRUSTED DIAGNOSTIC"], "agent"),
+      execution(["model_policy_violation"], "evals"),
     ];
     fs.appendFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");
     await save(remote, 1, outcome, { session });

@@ -33,12 +33,12 @@ beforeEach(() => {
   stage("aw-prompts/prompt.txt", "<system>framework instructions</system>\nSummarize Alpha.Model-2 and Alpha.Model.");
   stage("agent_output.json", '{"proposal":"ALPHA.MODEL"}');
   stage("agent/awf-routing-outcome.json", { wire_model: "ALPHA.MODEL-2" });
-  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded"], errorTypes: [], errorCodes: [] } });
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded", "UNTRUSTED DIAGNOSTIC"], errorTypes: [], errorCodes: [] } });
   stage("agent-stdio.log", `line that should be dropped\n${"x".repeat(16000)}\n${"line\n".repeat(98)}stopped Alpha.Model-2\n`);
   const history = [
     { number: 10, pair: "copilot/forgotten@high" },
     ...Array.from({ length: 19 }, (_, i) => ({ number: i + 11, pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null, quality: "SECRET PRIOR QUALITY" })),
-    { number: 30, pair: "copilot/alpha.model-2@high", outcome: "failure", counted: true, note: "Alpha.Model-2", environment: "SECRET PRIOR ENVIRONMENT", errors: ["Alpha.Model"] },
+    { number: 30, pair: "copilot/alpha.model-2@high", outcome: "failure", counted: true, note: "Alpha.Model-2", environment: "SECRET PRIOR ENVIRONMENT", errors: ["model_policy_violation", "UNTRUSTED HISTORY DIAGNOSTIC"] },
   ];
   getContent = vi.fn(async () => ({ data: { content: Buffer.from(history.map(row => JSON.stringify(row)).join("\n")).toString("base64"), encoding: "base64" } }));
   fetch = vi.fn(response);
@@ -101,14 +101,14 @@ it("sends separate bounded, model-blind and pseudonymized requests and bills bot
   expect(environment.log_tail).not.toContain("line that should be dropped");
   expect(environment.recent_runs).toHaveLength(20);
   expect(environment.recent_runs[0].pair).toBe("Model A@low");
-  expect(environment.recent_runs.at(-1)).toEqual({ number: 30, pair: "Model B@high", outcome: "failure", counted: true, note: "Model B", errors: ["Model A"] });
-  expect(JSON.stringify(environment)).not.toMatch(/SECRET PRIOR|Alpha\.Model|forgotten/i);
+  expect(environment.recent_runs.at(-1)).toEqual({ number: 30, pair: "Model B@high", outcome: "failure", counted: true, note: "Model B", errors: ["model_policy_violation"] });
+  expect(JSON.stringify(environment)).not.toMatch(/SECRET PRIOR|Alpha\.Model|forgotten|UNTRUSTED/i);
   expect(rows()).toMatchObject([
     { id: "routing_quality", answer: "NO", model, runid: "123" },
     { id: "routing_environment", answer: "NO", model, runid: "123" },
   ]);
   expect(fs.readFileSync(path.join(root, "evals.jsonl"), "utf8")).not.toMatch(/Summarize|SECRET PRIOR|stopped Model/);
-  expect(cost()).toBeGreaterThan(0);
+  expect(cost()).toBeCloseTo((2 * (100 * 0.000002 + 3 * 0.000004)) / 0.01, 12);
   expect(read("evals_token_usage.jsonl").input_tokens).toBe(200);
 });
 
@@ -158,6 +158,20 @@ it("uses no history on 404 and records a refusal but not a missing answer", asyn
   expect(read("evals_token_usage.jsonl").input_tokens).toBe(200);
   expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
   expect(cost()).toBeGreaterThan(0);
+});
+
+it("keeps the cost unresolved when an accepted request has an unreadable response", async () => {
+  fetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => {
+      throw new SyntaxError("SYNTHETIC RESPONSE BODY");
+    },
+  });
+  await main();
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO" }]);
+  expect(read("evals_token_usage.jsonl")).not.toHaveProperty("ai_credits");
+  expect(() => cost()).toThrow(expect.objectContaining({ code: "AIC_USAGE_UNPRICED" }));
+  expect(JSON.stringify(core.warning.mock.calls)).not.toContain("SYNTHETIC RESPONSE BODY");
 });
 
 it.each([
