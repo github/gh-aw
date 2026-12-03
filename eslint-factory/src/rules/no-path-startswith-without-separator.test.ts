@@ -50,6 +50,8 @@ describe("no-path-startswith-without-separator", () => {
         `const { join: j, sep } = require("path"); dest.startsWith(j(root, sep));`,
         `const path = require("path"); dest.startsWith(path.posix.normalize("/repo/"));`,
         `const path = require("path"); dest.startsWith(path.win32.join(root, path.win32.sep));`,
+        String.raw`const p = require("path/win32"); dest.startsWith(p.normalize("C:\\repo\\")); dest.startsWith(p.join(root, "\\"));`,
+        String.raw`const { join } = require("node:path/win32"); dest.startsWith(join(root, "\\"));`,
         `const path = require("path"); dest.startsWith(path.join(root, "/"));`,
         `const path = require("path"); const root = path.resolve(base); { let path = other; dest.startsWith(root + path.sep); }`,
       ],
@@ -64,6 +66,10 @@ describe("no-path-startswith-without-separator", () => {
         `const path = require("path"); const { resolve: r } = path.posix; const root = r(base); dest.startsWith(root);`,
         `const p = require("path"); const alias = p; dest.startsWith(alias.resolve(root));`,
         `const path = require("path"); dest.startsWith(path.join(root, unrelated.sep));`,
+        `const p = require("path/posix"); dest.startsWith(p.resolve(root));`,
+        `const p = require("node:path/win32"); dest.startsWith(p.join(root));`,
+        String.raw`const p = require("path/posix"); dest.startsWith(p.join(root, "\\"));`,
+        `const path = require("path"); dest.startsWith(path.posix.join(root, path.win32.sep));`,
       ].map((code, index) => ({ code, errors: Array.from({ length: index === 2 ? 2 : 1 }, () => ({ messageId: "noBarePathPrefix" })) })),
     });
   });
@@ -81,6 +87,8 @@ describe("no-path-startswith-without-separator", () => {
         `import p from "node:path"; dest.startsWith(p.win32.join(root));`,
         `import * as p from "path"; dest.startsWith(p.normalize(root));`,
         `import { resolve as r } from "node:path"; dest.startsWith(r(root));`,
+        `import p from "node:path/posix"; dest.startsWith(p.resolve(root));`,
+        `import p from "path/win32"; dest.startsWith(p.resolve(root));`,
       ].map(code => ({ code, errors: [{ messageId: "noBarePathPrefix" }] })),
     });
   });

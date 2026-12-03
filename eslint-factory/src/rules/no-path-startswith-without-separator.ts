@@ -21,20 +21,32 @@ export const noPathStartsWithoutSeparatorRule = createRule({
   create(context) {
     const sourceCode = context.sourceCode;
 
-    function pathMember(name: string): string | null {
-      if (name === "posix" || name === "win32") return "module";
-      if (name === "sep" || PATH_METHODS.has(name)) return name;
+    function pathModule(specifier: unknown): string | null {
+      if (specifier === "path" || specifier === "node:path") return "module";
+      if (specifier === "path/posix" || specifier === "node:path/posix") return "posix";
+      if (specifier === "path/win32" || specifier === "node:path/win32") return "win32";
       return null;
+    }
+
+    function pathMember(name: string, module: string): string | null {
+      if (name === "posix" || name === "win32") return name;
+      if (name === "sep" || PATH_METHODS.has(name)) return `${module}:${name}`;
+      return null;
+    }
+
+    function isPathModule(binding: string | null): binding is string {
+      return binding === "module" || binding === "posix" || binding === "win32";
     }
 
     function resolvePathBinding(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): string | null {
       if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "require" && node.arguments.length === 1) {
         const arg = node.arguments[0];
         const requireBinding = ASTUtils.findVariable(sourceCode.getScope(node.callee), node.callee);
-        return arg.type === "Literal" && (arg.value === "path" || arg.value === "node:path") && !requireBinding?.defs.length ? "module" : null;
+        return arg.type === "Literal" && !requireBinding?.defs.length ? pathModule(arg.value) : null;
       }
       if (node.type === "MemberExpression" && !node.computed && node.property.type === "Identifier") {
-        return resolvePathBinding(node.object, seen) === "module" ? pathMember(node.property.name) : null;
+        const module = resolvePathBinding(node.object, seen);
+        return isPathModule(module) ? pathMember(node.property.name, module) : null;
       }
       if (node.type !== "Identifier") return null;
       const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
@@ -42,18 +54,22 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       const def = variable.defs[0];
       if (seen.has(def.node)) return null;
       seen.add(def.node);
-      if (def.type === "ImportBinding" && def.parent.type === "ImportDeclaration" && (def.parent.source.value === "path" || def.parent.source.value === "node:path")) {
-        if (def.node.type === "ImportDefaultSpecifier" || def.node.type === "ImportNamespaceSpecifier") return "module";
-        if (def.node.type === "ImportSpecifier" && def.node.imported.type === "Identifier") return pathMember(def.node.imported.name);
+      if (def.type === "ImportBinding" && def.parent.type === "ImportDeclaration") {
+        const module = pathModule(def.parent.source.value);
+        if (!module) return null;
+        if (def.node.type === "ImportDefaultSpecifier" || def.node.type === "ImportNamespaceSpecifier") return module;
+        if (def.node.type === "ImportSpecifier" && def.node.imported.type === "Identifier") return pathMember(def.node.imported.name, module);
       }
       if (def.type !== "Variable") return null;
       const declarator = def.node;
       if (!declarator.init) return null;
       if (declarator.id.type === "Identifier") return resolvePathBinding(declarator.init, seen);
-      if (declarator.id.type !== "ObjectPattern" || resolvePathBinding(declarator.init, seen) !== "module") return null;
+      if (declarator.id.type !== "ObjectPattern") return null;
+      const module = resolvePathBinding(declarator.init, seen);
+      if (!isPathModule(module)) return null;
       for (const prop of declarator.id.properties) {
         if (prop.type === "Property" && !prop.computed && prop.key.type === "Identifier" && prop.value.type === "Identifier" && prop.value.name === node.name) {
-          return pathMember(prop.key.name);
+          return pathMember(prop.key.name, module);
         }
       }
       return null;
@@ -62,27 +78,32 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     function pathCallMethod(node: TSESTree.Node): string | null {
       if (node.type !== "CallExpression") return null;
       const method = resolvePathBinding(node.callee);
-      return method && PATH_METHODS.has(method) ? method : null;
+      return method && PATH_METHODS.has(method.split(":")[1]) ? method : null;
     }
 
-    function isPathSeparator(node: TSESTree.Node): boolean {
-      if (resolvePathBinding(node) === "sep") return true;
+    function isPathSeparator(node: TSESTree.Node, module: string): boolean {
+      const binding = resolvePathBinding(node);
+      if (binding === `${module}:sep` || (module === "win32" && (binding === "posix:sep" || binding === "module:sep"))) return true;
       if (node.type === "Literal" && typeof node.value === "string") {
-        return node.value.endsWith("/");
+        return node.value.endsWith("/") || (module === "win32" && node.value.endsWith("\\"));
       }
-      return node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis[0]?.value.cooked?.endsWith("/") === true;
+      if (node.type !== "TemplateLiteral" || node.expressions.length !== 0) return false;
+      const value = node.quasis[0]?.value.cooked;
+      return value?.endsWith("/") === true || (module === "win32" && value?.endsWith("\\") === true);
     }
 
     function isSeparatorTerminatedPathCall(node: TSESTree.Node): boolean {
       if (node.type !== "CallExpression") return false;
-      const method = pathCallMethod(node);
+      const binding = pathCallMethod(node);
+      if (!binding) return false;
+      const [module, method] = binding.split(":");
       if (method === "join") {
         const lastArgument = node.arguments[node.arguments.length - 1];
-        return lastArgument != null && isPathSeparator(lastArgument);
+        return lastArgument != null && isPathSeparator(lastArgument, module);
       }
       if (method === "normalize") {
         const argument = node.arguments[0];
-        return argument != null && isPathSeparator(argument);
+        return argument != null && isPathSeparator(argument, module);
       }
       return false;
     }
