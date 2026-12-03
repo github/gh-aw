@@ -34,13 +34,20 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     }
 
     function isPathSeparator(node: TSESTree.Node): boolean {
+      if (node.type === "BinaryExpression" && node.operator === "+") {
+        return isPathSeparator(node.right);
+      }
       if (node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "path" && node.property.type === "Identifier") {
         return node.property.name === "sep";
       }
       if (node.type === "Literal" && typeof node.value === "string") {
-        return node.value.endsWith("/");
+        return node.value.endsWith("/") || node.value.endsWith("\\");
       }
-      return node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis[0]?.value.cooked?.endsWith("/") === true;
+      if (node.type === "TemplateLiteral") {
+        const tail = node.quasis[node.quasis.length - 1]?.value.cooked;
+        return tail?.endsWith("/") === true || tail?.endsWith("\\") === true;
+      }
+      return false;
     }
 
     function isSeparatorTerminatedPathCall(node: TSESTree.Node): boolean {
