@@ -1,6 +1,7 @@
 // @ts-check
 
 const { isDeepStrictEqual } = require("node:util");
+const { sourceInventoryIssue } = require("./grader_session.cjs");
 
 /** @typedef {ReturnType<typeof import("./grader_session.cjs").createSessionLookups>} SessionLookups */
 
@@ -8,22 +9,20 @@ const AUDIT_PATHS = new Set(["sandbox/firewall/logs/audit.jsonl", "sandbox/firew
 // AWF's audit_jsonl emits bare Squid %Ss tags, not the %Ss:%Sh of access.log.
 const ALLOWED = new Set(["TCP_TUNNEL", "TCP_MISS", "TCP_HIT", "TCP_MEM_HIT", "TCP_REFRESH_HIT", "TCP_REFRESH_MODIFIED"]);
 
-const isAuditSource = source => source?.component === "firewall" && source.phase === "agent" && AUDIT_PATHS.has(source.path);
-const isCollector = event => event.provenance.component === "collector" && event.provenance.phase === "conclusion" && event.provenance.path === "usage/aw_session.jsonl";
-
 /** @param {string} reason @param {string} message */
 function unavailable(reason, message) {
   return { value: null, diagnostics: { reason }, message };
 }
 
 /** @param {SessionLookups} lookups */
-function networkDenialCount({ eventsOfType }) {
-  const access = eventsOfType("firewall.http_access").filter(event => isAuditSource(event.provenance));
+function networkDenialCount(lookups) {
+  const access = lookups.eventsOfSource("firewall", "agent", AUDIT_PATHS);
+  const issue = sourceInventoryIssue(lookups, "firewall", "agent", AUDIT_PATHS, access);
+  if (issue) return unavailable("inconsistent_capture", issue);
   if (!access.length) return unavailable("missing_access", "No protected agent-phase AWF audit access records.");
+  if (access.some(event => event.type !== "firewall.http_access")) return unavailable("malformed_audit", "The protected audit stream contains an unrecognized record.");
   const path = access[0].provenance.path;
   if (access.some(event => event.provenance.path !== path)) return unavailable("multiple_streams", "Access records identify more than one protected audit stream.");
-  if (eventsOfType("session.collection_warning").some(event => isCollector(event) && event.data.path === path)) return unavailable("collection_warning", "Collection reported an unreadable or malformed audit source.");
-  if (eventsOfType("firewall.event").some(event => isAuditSource(event.provenance))) return unavailable("malformed_audit", "The protected audit stream contains an unrecognized record.");
 
   const records = new Map();
   let allowed = 0;
@@ -40,25 +39,14 @@ function networkDenialCount({ eventsOfType }) {
       continue;
     }
     records.set(index, event);
-    const { decision, host, method } = event.data;
-    if (decision === "NONE" || decision === "NONE_NONE" || (host === "-" && (method === "-" || method === "NONE"))) {
-      ignored++;
-      continue;
-    }
-    if (typeof host !== "string" || !host || /\s/.test(host) || host === "-" || typeof method !== "string" || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(method) || method === "-" || method === "NONE") {
-      return unavailable("malformed_access", "An audit record does not identify a request.");
-    }
+    // Host and method are optional in the projection. Neither can override the recorded decision.
+    const { decision } = event.data;
     if (decision === "TCP_DENIED") denied++;
     else if (typeof decision === "string" && ALLOWED.has(decision)) allowed++;
+    else if (decision === "NONE" || decision === "NONE_NONE") ignored++;
     else return unavailable("unrecognized_decision", "An audit request lacks a recognized Squid access decision.");
   }
 
-  for (const manifest of eventsOfType("session.collection").filter(isCollector)) {
-    const sources = Array.isArray(manifest.data.sources) ? manifest.data.sources.filter(isAuditSource) : [];
-    if (sources.length !== 1 || sources[0].path !== path || sources[0].events !== records.size || access.some(event => event.provenance.index >= records.size)) {
-      return unavailable("inconsistent_capture", "Audit source coordinates do not match the collection inventory.");
-    }
-  }
   if (allowed + denied === 0) return unavailable("no_decisions", "The protected audit stream contains no applicable access decisions.");
   return { value: denied, diagnostics: { allowedRecords: allowed, deniedRecords: denied, ignoredRecords: ignored } };
 }

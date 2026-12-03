@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { analyzeEnforcementEvidence } from "./enforcement_evidence_graders.cjs";
 import { createSessionLookups } from "./grader_session.cjs";
-import { collectUnifiedSession } from "./unified_session.cjs";
+import { collectUnifiedSession, mergeSessionSources, normalizeRuntimeEvent } from "./unified_session.cjs";
 import { serializeSessionArtifact } from "./session_artifact.cjs";
 
 const primary = "sandbox/firewall/logs/audit.jsonl";
@@ -37,7 +37,7 @@ describe("network-denial-count", () => {
       const replay = session.find(event => event.provenance.path === primary && event.provenance.index === 0);
       expect(grade([...session, structuredClone(replay)])).toMatchObject({ value: 2, diagnostics: { allowedRecords: 1, deniedRecords: 2, ignoredRecords: 1 } });
       fs.appendFileSync(path.join(rootDir, primary), "not json\n");
-      expect(grade(collectUnifiedSession({ rootDir, warn: () => {} }).events)).toMatchObject({ value: null, diagnostics: { reason: "collection_warning" } });
+      expect(grade(collectUnifiedSession({ rootDir, warn: () => {} }).events)).toMatchObject({ value: null, diagnostics: { reason: "inconsistent_capture" } });
     } finally {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }
@@ -49,6 +49,12 @@ describe("network-denial-count", () => {
     expect(grade(rows)).toMatchObject({ value: 0, diagnostics: { allowedRecords: allowed.length } });
     expect(grade([access(0, "NONE", { method: "-", host: "-" }), access(1, "NONE_NONE")]).value).toBeNull();
     expect(grade([]).value).toBeNull();
+  });
+
+  it("counts explicit denials even when the producer omits the method or writes placeholders", () => {
+    const records = [raw("TCP_TUNNEL"), { ts: 1790899201.25, host: "example.com", decision: "TCP_DENIED", status: 403, extra: false }, raw("TCP_DENIED", { host: "-", method: "-" }), raw("NONE_NONE", { host: "-", method: "-" })];
+    const session = mergeSessionSources([{ component: "firewall", phase: "agent", path: replica, timestampUnit: "seconds", events: records.map(record => normalizeRuntimeEvent("firewall", record, replica)) }]);
+    expect(grade(session)).toMatchObject({ value: 2, diagnostics: { allowedRecords: 1, deniedRecords: 2, ignoredRecords: 1 } });
   });
 
   it("does not accept detector, native agent, legacy, or lookalike paths as protected evidence", () => {
@@ -74,8 +80,6 @@ describe("network-denial-count", () => {
       expect(grade([first, conflicting]).value).toBeNull();
       expect(grade([conflicting, first]).value).toBeNull();
     }
-    expect(grade([access(0, "TCP_DENIED", { host: null })]).value).toBeNull();
-    expect(grade([access(0, "TCP_DENIED", { method: null })]).value).toBeNull();
   });
 
   it("does not grade a capture missing records named by its collector", () => {
@@ -86,5 +90,11 @@ describe("network-denial-count", () => {
     };
     expect(grade([inventory, access(0, "TCP_TUNNEL")]).value).toBeNull();
     expect(grade([inventory, access(0, "TCP_TUNNEL"), access(2, "TCP_TUNNEL")]).value).toBeNull();
+  });
+
+  it("does not filter away unexpected projected types at an audit coordinate", () => {
+    const allow = access(0, "TCP_TUNNEL");
+    const other = { ...allow, type: "firewall.steering", data: { threshold: 80 } };
+    expect(grade([allow, other]).value).toBeNull();
   });
 });
