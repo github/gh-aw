@@ -79,6 +79,130 @@ assert "worktree config extension removed" test -z "$(git -C "${D}" config --loc
 assert "agent changes committed" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
 echo ""
 
+echo "Test 2b: Inherited git config environment cannot run commands"
+D="${WORKSPACE}/test2b"
+SENTINEL_ENV_HOOK="${WORKSPACE}/env-hook-executed"
+SENTINEL_ENV_FSMONITOR="${WORKSPACE}/env-fsmonitor-executed"
+mkdir -p "${D}/env-hooks"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+cat > "${D}/env-hooks/pre-commit" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_ENV_HOOK}"
+EOF
+cat > "${WORKSPACE}/env-fsmonitor" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_ENV_FSMONITOR}"
+EOF
+chmod +x "${D}/env-hooks/pre-commit" "${WORKSPACE}/env-fsmonitor"
+printf 'content\n' > "${D}/agent-data"
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="${D}/env-hooks" \
+  GIT_CONFIG_PARAMETERS="'core.fsmonitor'='${WORKSPACE}/env-fsmonitor'" \
+  run_script "${D}" >/dev/null
+assert "hook from inherited config environment was not executed" test ! -e "${SENTINEL_ENV_HOOK}"
+assert "fsmonitor from inherited config environment was not executed" test ! -e "${SENTINEL_ENV_FSMONITOR}"
+assert "agent changes committed despite inherited config environment" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+echo ""
+
+echo "Test 2d: Inherited git install locations cannot redirect git"
+D="${WORKSPACE}/test2d"
+SENTINEL_EXEC_PATH="${WORKSPACE}/exec-path-command-executed"
+mkdir -p "${D}/repo" "${D}/exec-path" "${D}/templates/info"
+cat > "${D}/exec-path/git-injected" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_EXEC_PATH}"
+EOF
+chmod +x "${D}/exec-path/git-injected"
+printf 'template-marker\n' > "${D}/templates/info/injected"
+(
+  # shellcheck source=actions/setup/sh/safe_git.sh
+  source "${SCRIPT_DIR}/safe_git.sh"
+  GIT_EXEC_PATH="${D}/exec-path" safe_local_git -C "${D}/repo" injected >/dev/null 2>&1 || true
+  GIT_TEMPLATE_DIR="${D}/templates" safe_local_git -C "${D}/repo" init -q >/dev/null 2>&1 || true
+  safe_local_git --exec-path > "${D}/exec-path-used"
+)
+assert "command from inherited exec path was not executed" test ! -e "${SENTINEL_EXEC_PATH}"
+assert "inherited template directory was not used" test ! -e "${D}/repo/.git/info/injected"
+assert "git install exec path is preserved" test "$(cat "${D}/exec-path-used")" = "$(git --exec-path)"
+echo ""
+
+echo "Test 2c: A .git gitfile is removed instead of followed"
+D="${WORKSPACE}/test2c"
+mkdir -p "${D}"
+git init -q "${D}/redirected-git-src"
+mv "${D}/redirected-git-src/.git" "${D}/redirected-git"
+rm -rf "${D}/redirected-git-src"
+printf 'gitdir: redirected-git\n' > "${D}/.git"
+printf 'content\n' > "${D}/agent-data"
+OUTPUT="$(run_script "${D}")"
+assert "gitfile removed" test ! -e "${D}/.git"
+assert "redirected repository was not committed to" test -z "$(git --git-dir="${D}/redirected-git" rev-parse --verify -q HEAD || true)"
+assert "gitfile removal is reported" grep -q 'Removing cache-memory .git file that redirects git metadata' <<<"${OUTPUT}"
+echo ""
+
+echo "Test 2a: Local git config is reduced to an allowlist"
+D="${WORKSPACE}/test2a"
+mkdir -p "${D}/redirected"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+git -C "${D}" config custom.setting value
+git -C "${D}" config core.editor "${D}/editor"
+git -C "${D}" config pager.log "${D}/pager"
+git -C "${D}" config remote.origin.url "${D}/remote"
+git -C "${D}" config core.bare true
+echo "../redirected" > "${D}/.git/commondir"
+printf 'content\n' > "${D}/agent-data"
+run_script "${D}" >/dev/null
+UNEXPECTED_KEYS="$(git -C "${D}" config --local --name-only --list | grep -Ev '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|hookspath|fsmonitor)|user\.(name|email))$' || true)"
+assert "only allowlisted config keys remain" test -z "${UNEXPECTED_KEYS}"
+assert "core.bare reset to false" test "$(git -C "${D}" config --local --get core.bare)" = "false"
+assert "commondir redirect removed" test ! -e "${D}/.git/commondir"
+assert "agent changes committed with sanitized config" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+echo ""
+
+echo "Test 2e: Duplicate allowlisted config values do not abort the commit"
+D="${WORKSPACE}/test2e"
+mkdir -p "${D}"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+git -C "${D}" config --add user.email "other@example.com"
+git -C "${D}" config --add user.name "Other"
+printf 'content\n' > "${D}/agent-data"
+assert "script succeeds with duplicate user values" run_script "${D}"
+assert "user.email has a single value" test "$(git -C "${D}" config --local --get-all user.email)" = "gh-aw@github.com"
+assert "user.name has a single value" test "$(git -C "${D}" config --local --get-all user.name)" = "gh-aw"
+assert "agent changes committed with duplicate user values" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+echo ""
+
+echo "Test 2f: Malformed restored config is rebuilt instead of aborting"
+D="${WORKSPACE}/test2f"
+mkdir -p "${D}"
+git -C "${D}" init -q
+git -C "${D}" config user.email "test@example.com"
+git -C "${D}" config user.name "Test"
+touch "${D}/initial"
+git -C "${D}" add initial
+git -C "${D}" commit -qm initial
+printf '[core\n\tbroken = \n' >> "${D}/.git/config"
+printf 'content\n' > "${D}/agent-data"
+assert "script succeeds with malformed config" run_script "${D}"
+assert "config is parseable after sanitization" git -C "${D}" config --local --list
+assert "agent changes committed with malformed config" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
+assert "history preserved with malformed config" test "$(git -C "${D}" rev-list --count HEAD)" = "2"
+echo ""
+
 echo "Test 3: Symlinked git metadata is rejected without losing history"
 D="${WORKSPACE}/test3"
 REAL_GIT="${WORKSPACE}/test3-git"
@@ -137,6 +261,8 @@ test_private_commit_diagnostics() (
   ln -s "${case_root}/sentinel" "${tmp_dir}/gh-aw-commit-err"
   # Isolate the legacy fixed path too, so regressions never touch shared /tmp.
   sed "s|/tmp/gh-aw-commit-err|${tmp_dir}/gh-aw-commit-err|g" "$SCRIPT" > "${case_root}/commit.sh"
+  cp "${SCRIPT_DIR}/sanitize_cache_memory_git_config.sh" "${case_root}/"
+  cp "${SCRIPT_DIR}/safe_git.sh" "${case_root}/"
   cat > "${case_root}/bin/git" <<'EOF'
 #!/bin/bash
 if [[ " $* " == *" commit "* ]]; then
