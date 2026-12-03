@@ -62,8 +62,20 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 3
     permissions:
+      contents: read
       issues: write
     steps:
+      # Custom jobs get no compiler setup; install the report helpers that the alert script requires.
+      - name: Checkout actions folder
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          persist-credentials: false
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
       - name: Open smoke failure issue assigned to elefthei
         uses: actions/github-script@v9.0.0
         env:
@@ -73,7 +85,7 @@ jobs:
         with:
           script: |
             const path = require("node:path");
-            const { buildIssueReport, createReportIssue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/setup/js/issue_report.cjs"));
+            const { buildIssueReport, createReportIssue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/issue_report.cjs"));
             const text = value => ({ type: "text", value: String(value), agentTainted: false });
             const { owner, repo } = context.repo;
             const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}/attempts/${context.runAttempt ?? process.env.GITHUB_RUN_ATTEMPT}`;
