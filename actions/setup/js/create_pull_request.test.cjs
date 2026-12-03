@@ -2592,7 +2592,7 @@ ${diffs}
     const updateCall = global.github.rest.issues.update.mock.calls[0][0];
     expect(updateCall).toMatchObject({ issue_number: 76, title: "Test PR", state: "open" });
     expect(updateCall).not.toHaveProperty("labels");
-    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 76, labels: ["pull-request-fallback"] }));
+    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 76, labels: ["agentic-workflows", "pull-request-fallback"] }));
     expect(updateCall.body).toContain("https://github.com/test-owner/test-repo/actions/runs/123");
     expect(updateCall.body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);
     expect(global.github.rest.issues.update.mock.calls[1][0].body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);
