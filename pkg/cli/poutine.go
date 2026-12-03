@@ -424,7 +424,7 @@ func parseAndDisplayPoutineOutputForDirectory(stdout string, verbose bool, gitRo
 
 		// Check if the resolved path is within gitRoot
 		relPath, err := filepath.Rel(absGitRoot, absPath)
-		if err != nil || strings.HasPrefix(relPath, "..") {
+		if err != nil || !isLocalRelativePath(relPath) {
 			poutineLog.Printf("Skipping file outside git root: %s", filePath)
 			continue
 		}
@@ -444,6 +444,10 @@ func parseAndDisplayPoutineOutputForDirectory(stdout string, verbose bool, gitRo
 	}
 
 	return totalWarnings, nil
+}
+
+func isLocalRelativePath(relPath string) bool {
+	return relPath == "." || filepath.IsLocal(relPath)
 }
 
 // poutineFindingsToShared maps poutine's native findings onto the shared finding

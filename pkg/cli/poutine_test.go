@@ -294,6 +294,26 @@ func TestParseAndDisplayPoutineOutput(t *testing.T) {
 	}
 }
 
+func TestIsLocalRelativePath(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{name: "parent-like name", path: filepath.Join("..foo", "file.yml"), want: true},
+		{name: "parent directory", path: filepath.Join("..", "file.yml"), want: false},
+		{name: "current directory", path: ".", want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isLocalRelativePath(tt.path); got != tt.want {
+				t.Errorf("isLocalRelativePath(%q) = %t, want %t", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEnsurePoutineConfig(t *testing.T) {
 	// Create a temporary directory
 	tmpDir := testutil.TempDir(t, "test-*")
