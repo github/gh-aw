@@ -42,10 +42,9 @@ on:
     - cron: "37 */2 * * *"  # Every 2 hours (based on minimum expires: 1 days)
     - cron: "21 */4 * * *"  # Work queue dispatcher: every 4h (pools: code-scanning)
     - cron: "46 11 * * *"  # Work queue dispatcher: daily around 12:00 (pools: daily-reports)
-    - cron: "31 */1 * * *"  # Work queue dispatcher: every 1h (pools: default, issue-monster)
+    - cron: "31 */1 * * *"  # Work queue dispatcher: every 1h (pools: default, issue-monster, smoke-work-queue)
     - cron: "46 8 * * *"  # Work queue dispatcher: daily around 09:00 (pools: engine-conformance)
     - cron: "54 10 * * *"  # Work queue dispatcher: daily (pools: eslint-factory)
-    - cron: "52 */6 * * *"  # Work queue dispatcher: every 6h (pools: smoke-work-queue)
   push:
     branches:
       - main
@@ -2538,8 +2537,9 @@ jobs:
             await main();
 
   work_queue_dispatch_smoke_work_queue:
+    needs: work_queue_dispatch_issue_monster
     name: Dispatch work queue pool smoke-work-queue
-    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '52 */6 * * *' }}
+    if: ${{ !cancelled() && ((!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '31 */1 * * *') }}
     runs-on: ubuntu-slim
     # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues and pull requests.
     permissions:
@@ -2567,7 +2567,7 @@ jobs:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
           GH_AW_WORK_QUEUE_POLICY: "{\"version\":4,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[work queue]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"issue-monster-worker\",\"repo-tree-map\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"issue-monster\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1},\"smoke-work-queue\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3}}}"
-          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"smoke-work-queue\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 6h\"}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"smoke-work-queue\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 1h\"}"
         with:
           script: |
             const path = require('path');
