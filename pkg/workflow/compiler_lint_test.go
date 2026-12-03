@@ -160,6 +160,27 @@ Review the repository.
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestCompilerLintIgnoresDynamicSecretReferencesInFrontmatterComments(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "comment-secret.md")
+	source := `---
+on: workflow_dispatch
+strict: true
+# Avoid ${{ secrets[vars.NAME] }}
+checkout: false
+tools: {github: false}
+---
+Review the repository.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	compiler := NewCompiler(WithLint(true), WithNoEmit(true))
+	compiler.gitRoot = dir
+	compiler.SetReadOnly(true)
+	compiler.SetSkipValidation(true)
+	require.NoError(t, compiler.CompileWorkflow(path))
+}
+
 func TestCompilerLintDangerousTriggers(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

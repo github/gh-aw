@@ -173,6 +173,48 @@ func TestOverprovisionedSecretsAuthored(t *testing.T) {
 	}, got)
 }
 
+func TestOverprovisionedSecretsRuntimeCredentials(t *testing.T) {
+	t.Parallel()
+	for _, strict := range []string{"false", "true"} {
+		t.Run("strict="+strict, func(t *testing.T) {
+			t.Parallel()
+			document, err := aw.Parse("---\non: {workflow_dispatch: {}, github-token: '${{ secrets[vars.ON_TOKEN] }}'}\n" +
+				"strict: " + strict + "\n" +
+				"tools:\n  github:\n    github-token: ${{ secrets[vars.GITHUB_TOKEN] }}\n" +
+				"safe-outputs:\n" +
+				"  github-token: ${{ secrets[vars.SAFE_OUTPUTS_TOKEN] }}\n" +
+				"  add-comment:\n    github-token: ${{ secrets[vars.OUTPUT_TOKEN] }}\n" +
+				"  env: {TOKEN: '${{ secrets[vars.SAFE_OUTPUTS_ENV] }}'}\n" +
+				"  jobs:\n    notify:\n      env: {TOKEN: '${{ secrets[vars.SAFE_JOB_ENV] }}'}\n" +
+				"  steps:\n    - env: {TOKEN: '${{ secrets[vars.SAFE_STEP_ENV] }}'}\n" +
+				"mcp-servers:\n  fixture:\n" +
+				"    env: {TOKEN: '${{ secrets[vars.MCP_ENV] }}'}\n" +
+				"    headers: {Authorization: '${{ secrets[vars.MCP_HEADER] }}'}\n" +
+				"graders:\n  ignored:\n    script: \"${{ secrets[vars.GRADER] }}\"\n" +
+				"---\nPrompt: ${{ secrets[vars.PROMPT] }}\n")
+			require.NoError(t, err)
+
+			diagnostics := runOverprovisionedSecrets(t, Input{Document: document})
+			got := make(map[string]Severity, len(diagnostics))
+			for _, diagnostic := range diagnostics {
+				got[diagnostic.Path] = diagnostic.Severity
+			}
+			assert.Len(t, diagnostics, 9)
+			assert.Equal(t, map[string]Severity{
+				"on.github-token":                           Error,
+				"tools.github.github-token":                 Error,
+				"safe-outputs.github-token":                 Error,
+				"safe-outputs.add-comment.github-token":     Error,
+				"safe-outputs.env.TOKEN":                    Error,
+				"safe-outputs.jobs.notify.env.TOKEN":        Error,
+				"safe-outputs.steps[0].env.TOKEN":           Error,
+				"mcp-servers.fixture.env.TOKEN":             Error,
+				"mcp-servers.fixture.headers.Authorization": Error,
+			}, got)
+		})
+	}
+}
+
 func TestOverprovisionedSecretsSelectors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -196,6 +238,10 @@ func TestOverprovisionedSecretsSelectors(t *testing.T) {
 			expression: "(inputs.flags[vars.MODE] && SECRETS[('PRIMARY_TOKEN')]) || secrets.FALLBACK_TOKEN",
 		},
 		{
+			name:       "computed value access after explicit secret selection",
+			expression: "secrets.NAMED_TOKEN[inputs.character]",
+		},
+		{
 			name:       "quoted reference-like text and a property named secrets",
 			expression: "'secrets[inputs.name]' || fromJSON(vars.MAP).secrets[inputs.name]",
 		},
@@ -206,6 +252,12 @@ func TestOverprovisionedSecretsSelectors(t *testing.T) {
 		{
 			name:       "whole context inside selector",
 			expression: "secrets[fromJSON(toJSON(secrets))[github.repository]]",
+			dynamic:    true,
+			whole:      true,
+		},
+		{
+			name:       "computed selector through a JSON round trip",
+			expression: "fromJSON(toJSON(secrets))[inputs.name]",
 			dynamic:    true,
 			whole:      true,
 		},
@@ -254,6 +306,28 @@ func TestOverprovisionedSecretsSelectors(t *testing.T) {
 				assert.ElementsMatch(t, want, got)
 			}
 		})
+	}
+}
+
+func TestOverprovisionedSecretsRoundTripSelectorAlwaysErrors(t *testing.T) {
+	t.Parallel()
+	field := "    env:\n      TOKEN: ${{ fromJSON(toJSON(secrets))[inputs.name] }}\n"
+	workflow, err := actions.Parse([]byte(contractJob + field + contractSafeSteps))
+	require.NoError(t, err)
+	document, err := aw.Parse("---\non: issues\nstrict: false\njobs:\n  check:\n    runs-on: ubuntu-latest\n" +
+		field + contractSafeSteps + "---\nPrompt.\n")
+	require.NoError(t, err)
+	for _, input := range []Input{{Workflow: workflow}, {Document: document}} {
+		diagnostics := runOverprovisionedSecrets(t, input)
+		foundDynamic := false
+		for _, diagnostic := range diagnostics {
+			if diagnostic.Message == dynamicSecretMessage {
+				foundDynamic = true
+				assert.Equal(t, Error, diagnostic.Severity)
+				assert.Equal(t, "jobs.check.env.TOKEN", diagnostic.Path)
+			}
+		}
+		assert.True(t, foundDynamic, "computed secret selector must remain an error")
 	}
 }
 
