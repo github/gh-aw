@@ -25,7 +25,9 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), "name: Agentic Workqueue")
 	require.Contains(t, string(content), "  issues:\n    types: [closed]")
 	require.Contains(t, string(content), "  issue_comment:\n    types: [created]")
-	require.Contains(t, string(content), "cancel_work_queue_closed_issue.cjs")
+	require.Contains(t, string(content), "work_queue_issue_events.cjs")
+	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
+	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
 	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":4}"`)
 }
 
@@ -70,5 +72,5 @@ func TestGenerateWorkQueueEventWorkflowSeparatesIssueAndRunEvents(t *testing.T) 
 	require.NoError(t, err)
 	require.NotContains(t, string(content), "workflow_run")
 	require.NotContains(t, string(content), "worker_termination")
-	require.Contains(t, string(content), "cancel_work_queue_closed_issue.cjs")
+	require.Contains(t, string(content), "work_queue_issue_events.cjs")
 }

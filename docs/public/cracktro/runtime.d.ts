@@ -208,6 +208,8 @@ declare namespace CracktroDeck {
     captions(on?: boolean): boolean;
     /** Start (`true`), stop (`false`) or toggle the voice (V): the recorded voice track (`voice`) or browser speech synthesis reads the caption lines aloud; starting it starts kiosk mode, stopping kiosk mode stops it. Always `false` where the browser can play neither. Returns whether it is on. */
     voice(on?: boolean): boolean;
+    /** Turn animations on (`true`), off (`false`) or toggle them (Q); the choice is remembered. Off applies the deck's reduced-motion rules and finishes CSS animations and transitions at once. Returns whether animations are on. */
+    motion(on?: boolean): boolean;
   }
 
   interface API {
@@ -217,6 +219,8 @@ declare namespace CracktroDeck {
     create(config?: Config): Controller;
     /** The resolved family list for a type role, for canvas text (ctx.font cannot read CSS variables). */
     font(role?: "sans" | "display" | "mono"): string;
+    /** True when the viewer turned animations off (Q, a link's `motion=0`) or the system asks for reduced motion; slide code checks it instead of `matchMedia`. */
+    reducedMotion(): boolean;
     /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
     readonly embed: boolean;
   }

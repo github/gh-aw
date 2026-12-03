@@ -66,7 +66,7 @@ func workQueueIssuesConfig(data *WorkflowData) *WorkQueueIssuesConfig {
 	if !exists || value == false {
 		return nil
 	}
-	result := &WorkQueueIssuesConfig{Label: "work", TitlePrefix: "[work queue]", OrphanedAfterDays: 30}
+	result := &WorkQueueIssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}
 	if fields, ok := value.(map[string]any); ok {
 		if label, ok := fields["label"].(string); ok {
 			result.Label = label

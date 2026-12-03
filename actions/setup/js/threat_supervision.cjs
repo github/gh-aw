@@ -2,6 +2,7 @@
 "use strict";
 
 const { spawn } = require("node:child_process");
+const { streamTranscript } = require("./detection_transcript.cjs");
 const { Duplex } = require("node:stream");
 const { CATEGORIES, readSink } = require("./threat_report_result.cjs");
 
@@ -55,8 +56,7 @@ finally:
 sys.exit(0 if code is None else (code if code >= 0 else 128 - code))
 `;
 
-// Keep independent byte tails: a chatty stdout cannot evict an auth error
-// on stderr. Never interpret a truncated line as a Claude protocol record.
+// Bound the stdout tail used to recognize Claude's final protocol record.
 function capture(stream) {
   const limit = 64 * 1024;
   const ring = Buffer.alloc(limit);
@@ -108,7 +108,8 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
     const control = child.stdio[3];
     if (!(control instanceof Duplex)) throw new Error("Detector control pipe is unavailable");
     const stdout = capture(child.stdout);
-    child.stderr.resume(); // Drain without publishing model-authored or secret-bearing bytes.
+    const transcript = launch.streamTranscript === true ? streamTranscript([child.stdout, child.stderr], process.stderr).catch(err => err) : undefined;
+    if (!transcript) child.stderr.resume();
     let controlBuffer = "";
     let startedSeen = false;
     let spawnError = "";
@@ -142,15 +143,17 @@ function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
     child.stdin.on("error", pipeError);
     child.stdin.end(launch.mode === "direct" ? prompt : undefined);
     child.once("error", err => (error ??= err));
-    child.once("close", (exitCode, exitSignal) => {
+    child.once("close", async (exitCode, exitSignal) => {
       clearTimeout(timer);
       clearInterval(poll);
       signal?.removeEventListener("abort", abort);
+      const streamError = await transcript;
+      if (streamError) error ??= streamError;
       const lines = stdout();
       const cancelled = reason === "cancelled";
       const timedOut = reason === "timeout" || (!cancelled && launch.convention === "claude" && maxTurns(lines));
       // Only the trusted subreaper owns fd 3. AWF needs the startup marker
-      // on nonzero exits too (a finding exits 1); never relay engine output.
+      // on nonzero exits too (a finding exits 1).
       if (startedSeen) {
         if (["copilot", "claude", "codex", "imported"].includes(launch.convention)) process.stderr.write(`[${launch.convention}-harness] Detection harness started\n`);
       }

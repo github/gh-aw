@@ -59,6 +59,7 @@ type prefixFixture struct {
 		} `json:"late_migrate"`
 	} `json:"migration"`
 	Continuation ledgerFixture `json:"continuation"`
+	Steering     ledgerFixture `json:"steering"`
 }
 
 func loadFixture(t *testing.T, name string, target any) {
@@ -104,10 +105,11 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 	loadFixture(t, "canonical-prefix.json", &fixture)
 	require.Equal(t, Version, fixture.Version)
 	require.NotEmpty(t, fixture.Continuation.Commits)
+	require.NotEmpty(t, fixture.Steering.Commits)
 
 	// Each shared checkpoint folds exactly one Work no later commit reads.
-	dropped := map[string]string{"lifecycle": "c", "continuation": "p"}
-	for name, ledger := range map[string]ledgerFixture{"lifecycle": fixture.ledgerFixture, "continuation": fixture.Continuation} {
+	dropped := map[string]string{"lifecycle": "c", "continuation": "p", "steering": "t"}
+	for name, ledger := range map[string]ledgerFixture{"lifecycle": fixture.ledgerFixture, "continuation": fixture.Continuation, "steering": fixture.Steering} {
 		t.Run(name+" canonical wire", func(t *testing.T) { checkCanonicalWire(t, ledger) })
 		t.Run(name+" every prefix", func(t *testing.T) { checkLedgerPrefixes(t, ledger, fixture.NextParameters, fixture.NextRequestID) })
 		t.Run(name+" checkpoint", func(t *testing.T) { checkLedgerCheckpoint(t, ledger, dropped[name]) })

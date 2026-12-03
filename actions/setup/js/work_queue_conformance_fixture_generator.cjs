@@ -277,6 +277,58 @@ function continuationLedger() {
   };
 }
 
+/** Maintainer steering through the projector: recorded, replayed idempotently, bounded, delivered with a Claim. */
+function steeringLedger() {
+  const s = h.work("s");
+  const t = h.work("t");
+  const steer = (work, comment_id, message) => ({ kind: "WorkSteer", work_id: work.work_id, comment_id, message });
+  const link = operations => h.commit(log, h.projector, "issue_link", { operations }, operations);
+  let log = h.submit([], [s, t]);
+  log = link([{ kind: "IssueLink", work_id: s.work_id, resource: BACKING }, steer(s, "IC_10", "Only touch Go files")]);
+  const step = h.dispatchNext(log, NEXT_PARAMETERS, dispatcherRun("301"));
+  log = step.log;
+  const claimed = replayTransactions(log);
+  const dispatchOf = work => step.decision.dispatches.find(id => claimed.claims.get(claimed.dispatches.get(id).claims[0]).work_id === work.work_id);
+  const dispatchS = dispatchOf(s);
+  const dispatchT = dispatchOf(t);
+  log = h.launch(log, dispatchT, true, dispatcherRun("301"), "31");
+  log = h.bind(log, dispatchT, h.workerActor("31"));
+  log = h.finish(log, dispatchT, h.workerActor("31"));
+  log = h.launch(log, dispatchS, true, dispatcherRun("301"), "32");
+  log = h.bind(log, dispatchS, h.workerActor("32"));
+  log = link([steer(s, "IC_11", "Skip generated files")]);
+  log = link([steer(s, "IC_10", "Only touch Go files")]);
+  const state = replayTransactions(log);
+  const checkpoint = checkpointCommit(state, h.reconciler, 1);
+  let full = log;
+  for (let index = 20; index <= 25; index++) full = h.commit(full, h.projector, "issue_link", { operations: [steer(s, `IC_${index}`, `Note ${index}`)] }, [steer(s, `IC_${index}`, `Note ${index}`)]);
+  const ninth = [steer(s, "IC_26", "Note 26")];
+  const linked = operations => raw(log, h.projector, "issue_link", { operations }, operations);
+  const cases = [
+    { name: "steer of terminal Work", prefix: log, commit: linked([steer(t, "IC_12", "Too late")]), code: "work_terminal" },
+    { name: "steer by a producer", prefix: log, commit: raw(log, h.producer, "issue_link", { operations: [steer(s, "IC_13", "Not mine")] }, [steer(s, "IC_13", "Not mine")]), code: "unauthorized_operation" },
+    { name: "steer inside cancel_work", prefix: log, commit: raw(log, h.producer, "cancel_work", { work_ids: [s.work_id], reason: "operator" }, [steer(s, "IC_14", "Wrong request")]), code: "request_invalid" },
+    { name: "blank steer message", prefix: log, commit: linked([steer(s, "IC_15", "  \n")]), code: "request_invalid" },
+    { name: "oversized Unicode steer message", prefix: log, commit: linked([steer(s, "IC_16", "é".repeat(512))]), code: "resource_limit" },
+    { name: "ninth steering message", prefix: full, commit: raw(full, h.projector, "issue_link", { operations: ninth }, ninth), code: "resource_limit" },
+    { name: "steer of missing Work", prefix: log, commit: linked([steer(h.work("zz"), "IC_17", "Nobody home")]), code: "work_missing" },
+  ];
+  return {
+    commits: log,
+    canonical: h.ledgerText(log),
+    prefixes: log.map((_, index) => summary(replayTransactions(log.slice(0, index + 1)))),
+    projection: serializeProjection(state),
+    assignment: assignmentForDispatch(state, dispatchS),
+    checkpoint: { commit: checkpoint, projection: serializeProjection(replayTransactions([checkpoint])) },
+    // Each case replays steering.commits[0:base], then `extra`, then `commit`.
+    rejections: cases.map(({ name, prefix, commit, code }) => {
+      const diverged = prefix.findIndex((entry, index) => entry !== log[index]);
+      const base = diverged === -1 ? Math.min(prefix.length, log.length) : diverged;
+      return { name, base, extra: prefix.slice(base), commit, code };
+    }),
+  };
+}
+
 function buildFixtures() {
   const scenario = lifecycle();
   const { log } = scenario;
@@ -296,6 +348,7 @@ function buildFixtures() {
     rejections: rejections(log, scenario),
     migration: migration(),
     continuation: continuationLedger(),
+    steering: steeringLedger(),
   };
 }
 
