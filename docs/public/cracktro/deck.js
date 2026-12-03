@@ -631,14 +631,21 @@
   .awp button:hover, .awp button:focus-visible { color: #d2a8ff; border-bottom-color: #d2a8ff; }
   .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #010409b3; backdrop-filter: blur(14px); opacity: 0; transition: opacity .25s; }
   .awd.on { opacity: 1; }
-  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 2 / 3; max-width: 94vw; background: #0d1117; border: 6px solid #1c1c1e; border-radius: 30px; box-shadow: 0 0 0 1px #3d444d, 0 40px 120px #000c; overflow: hidden; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; transform: translateY(40px) scale(.96); transition: transform .35s cubic-bezier(.2,.9,.2,1); }
+  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; transform: translateY(40px) scale(.96); transition: transform .35s cubic-bezier(.2,.9,.2,1); }
+  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
+  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
+  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
+  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
+  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
+  .awd-sig { font-size: .8em; letter-spacing: .1em; }
+  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
   .awd.on .awd-ph { transform: none; }
   .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
   .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
   .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
   .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
   .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
-  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
   .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
   .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
@@ -26677,13 +26684,15 @@
       h(
         "div",
         { class: "awd-ph" },
+        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, "9:41"), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
         h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, wf), h("small", {}, " · Copilot session")), close),
         h(
           "div",
           { class: "awd-chat", tabindex: "0", role: "region", "aria-label": "Prompt" },
           h("div", { class: "awd-me" }, h("span", { class: "awd-chip" }, "/agentic-workflows"), full),
           h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, "✦"), h("div", {}, h("b", {}, "Copilot"), h("p", {}, `Started work on ${wf}…`)))
-        )
+        ),
+        h("i", { class: "awd-home" })
       )
     );
     phoneInert = [...document.body.children].filter(el => !el.inert);
