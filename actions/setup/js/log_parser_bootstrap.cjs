@@ -5,7 +5,7 @@ const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { generatePlainTextSummary, generateCopilotCliStyleSummary, wrapAgentLogInSection, formatSafeOutputsPreview } = require("./log_parser_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_API, ERR_CONFIG, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
-const { redactStepSummaryContent, redactSecrets } = require("./redact_secrets.cjs");
+const { redactStepSummaryContent } = require("./redact_secrets.cjs");
 const { collectAddMaskedValues, applyAddMaskRedaction } = require("./add_mask_redaction.cjs");
 const { collectArtifactSecretValues } = require("./safe_output_manifest.cjs");
 const { projectSessionResult, isSessionEvent, isNestedSessionEvent, isTokenCount, observedSessionModel, normalizeAgentSession } = require("./agent_session.cjs");
@@ -397,11 +397,7 @@ async function runLogParser(options) {
       core.warning(`Copilot session log from ${source} is partially malformed; retaining supported observations without claiming the missing records were recovered`);
       selectedWarnings.push({ type: "session.collection_warning", data: { path: source, code: "malformed_jsonl" } });
     }
-    const redactPublication = text => {
-      const redacted = redactStepSummaryContent(text);
-      const withConfiguredSecrets = protectedCapture ? redactSecrets(redacted, configuredSecretValues).content : redacted;
-      return applyAddMaskRedaction(withConfiguredSecrets, [...publicationMasks]);
-    };
+    const redactPublication = text => redactStepSummaryContent(text, configuredSecretValues, [...publicationMasks]);
 
     // Handle result that may be a simple string or an object with metadata
     let markdown = "";

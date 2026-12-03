@@ -48,8 +48,7 @@ const PR_HEAD_BASE_REF = "refs/remotes/origin/pr-head";
 
 /** @param {string} text */
 function redactCheckoutDiagnostics(text) {
-  const redactCredentials = value => value.replace(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@").replace(/(authorization:\s*(?:bearer|basic)\s+)\S+/gi, "$1[REDACTED]");
-  return redactCredentials(redactAndBoundDiagnostics(redactCredentials(text), { maskedValues: [process.env.GITHUB_TOKEN, process.env.GH_TOKEN].flatMap(value => (value ? [value] : [])) }));
+  return redactAndBoundDiagnostics(text, { maskedValues: [process.env.GITHUB_TOKEN, process.env.GH_TOKEN].flatMap(value => (value ? [value] : [])) });
 }
 
 class PRHeadFetchError extends Error {

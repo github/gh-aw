@@ -78,9 +78,9 @@ describe("create_security_advisory", () => {
     const preview = global.core.summary.addRaw.mock.calls[0][0];
     const payload = JSON.parse(preview.match(/```json\n([\s\S]*?)\n```/)[1]);
     expect(payload.summary).not.toContain(secret);
-    expect(payload.vulnerabilities[0].package.name).toBe("***");
+    expect(payload.vulnerabilities[0].package.name).toBe("[REDACTED]");
     expect(payload.vulnerabilities[0].vulnerable_functions[0]).not.toContain(token);
-    expect(output).toContain("***");
+    expect(output).toContain("[REDACTED]");
   });
 
   it("enforces max without creating another advisory", async () => {

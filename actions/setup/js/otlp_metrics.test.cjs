@@ -299,6 +299,29 @@ describe("buildBuiltinRunMetrics", () => {
     expect(serialized).not.toContain(githubToken);
     expect(serialized).not.toContain(awsKey);
   });
+
+  it("redacts an entire configured secret when a built-in token matches its prefix", () => {
+    const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", `X-Test=${secret}`);
+    const payload = metrics.buildOTLPMetricsPayload({
+      serviceName: "gh-aw",
+      metrics: [metrics.buildOTLPMetric({ name: "test", value: 1, description: `auth ${secret}` })],
+    });
+    const serialized = JSON.stringify(metrics.sanitizeOTLPMetricsPayload(payload));
+    expect(serialized).not.toContain(secret);
+    expect(serialized).not.toContain("b".repeat(16));
+  });
+
+  it("redacts Unicode-escaped header secrets from metric descriptions", () => {
+    const secret = "local-value-42";
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", `X-Test=${secret}`);
+    const payload = metrics.buildOTLPMetricsPayload({
+      serviceName: "gh-aw",
+      metrics: [metrics.buildOTLPMetric({ name: "test", value: 1, description: String.raw`{"label":"\u006cocal-value-42"}` })],
+    });
+
+    expect(JSON.stringify(metrics.sanitizeOTLPMetricsPayload(payload))).not.toContain(secret);
+  });
 });
 
 describe("OTLP metrics export", () => {
@@ -419,6 +442,20 @@ describe("OTLP metrics export", () => {
     await logMetric("my-tool.items_processed", 1, { type: "counter", unit: "{item}" });
     await metrics.flushCustomMetrics();
     expect(mirror.join("")).toContain('"my-tool.items_processed"');
+  });
+
+  it("rejects Unicode-escaped OTLP header secrets in custom metric descriptions", async () => {
+    vi.stubEnv("GH_AW_OTEL_METRICS", "true");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", "X-Test=local-value-42");
+    const mirror = mockOTLPMirror();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const logMetric = require("./otlp.cjs").logMetric;
+
+    await logMetric("custom.items", 1, { description: String.raw`{"label":"\u006cocal-value-42"}` });
+    await metrics.flushCustomMetrics();
+
+    expect(mirror).toHaveLength(0);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("records metric endpoint failures locally and exports the failure counter to healthy endpoints", async () => {

@@ -574,6 +574,8 @@ Require `fs.mkdirSync` calls to be wrapped in `try/catch`.
 
 Why: `mkdirSync` throws synchronously on permission errors, invalid paths, or unexpected filesystem state. An unhandled throw crashes the action without surfacing a useful diagnostic.
 
+For known non-recursive calls, the diagnostic and suggestion also note that an existing directory throws `EEXIST` and that the catch should inspect `err.code`. Calls with `{ recursive: true }` do not throw `EEXIST` for an existing directory; calls with unknown options or spreads use the generic diagnostic and suggestion.
+
 **Detected forms:**
 - `fs.mkdirSync(dir)` / `fs.mkdirSync(dir, { recursive: true })` — direct calls on a known `require("fs")` result.
 - `fs["mkdirSync"](dir, ...)` — computed string-literal property access.
@@ -616,7 +618,7 @@ A catch outside a known deferred callback, an async function, or a constructor c
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 
-**Suggestion limitations:** Variable declarations cannot be wrapped without changing the scope of their bindings. Expression-bodied callbacks, missing arguments, and spread arguments also receive no suggestion. Other `ExpressionStatement` and `ReturnStatement` suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
+**Suggestion limitations:** Single-identifier `const` and `let` declarations can be hoisted when the call is the initializer and the declaration has no comments or self-references. The suggestion changes `const` to `let`, making the binding reassignable; review this change before applying it. Other declarations, expression-bodied callbacks (including synchronous callbacks), missing arguments, and spread arguments receive no suggestion. Suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
 
 **Safe alternative:**
 ```js
@@ -1307,6 +1309,12 @@ const normalized = value.replace("_", "-");
 **Safe alternative:**
 ```js
 const normalized = value.replaceAll("_", "-");
+```
+
+**Intentional first-match uses:** Add an `eslint-disable-next-line` comment with a reason when the input is guaranteed to contain the character at most once:
+```js
+// eslint-disable-next-line no-single-char-string-replace -- This value contains at most one delimiter.
+const normalized = value.replace("|", "-");
 ```
 
 ### `no-dynamic-string-replacement`
