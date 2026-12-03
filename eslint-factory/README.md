@@ -237,15 +237,17 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `Math.max(...values)` / `Math.min(...values)` — identifier spread.
 - `Math.max(...stats.durations)` — member expression spread.
 - `Math.min(...runs.map(run => run.duration))` — call expression spread.
+- `Math.max(...(a || b))` — logical expression spread.
+- `Math.min(...a, ...b)` — one diagnostic for the call if any spread is unbounded, even with fixed arguments.
 - `Math["max"](...values)` — computed access to the same methods.
 
 **Out of scope:**
-- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments alongside the spread suggest an intentional, likely bounded call shape.
 - `Math.max(...[1, 2, 3])` — inline array literals are statically bounded by the source.
 - Calls where `Math` is shadowed by a local declaration.
 
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
+- For multiple spreads, reduce each array separately, then combine the results and any fixed arguments with the same Math method.
 
 ### `no-map-parseint-callback`
 

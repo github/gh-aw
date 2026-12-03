@@ -22,6 +22,8 @@ export const noMathMinMaxArraySpreadRule = createRule({
     messages: {
       noMathMinMaxArraySpread:
         "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `{{arg}}.reduce((a, b) => Math.{{method}}(a, b), {{identity}})` instead — the `{{identity}}` initializer preserves the same result as `{{invocation}}` on an empty array.",
+      multipleSpreads:
+        "Avoid {{invocation}} — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce each spread array with `Math.{{method}}` using `{{identity}}` as the initializer, then combine the results and any fixed arguments with `Math.{{method}}`.",
     },
   },
   defaultOptions: [],
@@ -103,6 +105,9 @@ export const noMathMinMaxArraySpreadRule = createRule({
         }
         return true;
       }
+      if (node.type === AST_NODE_TYPES.LogicalExpression) {
+        return !isBoundedArrayExpression(node.left) || !isBoundedArrayExpression(node.right);
+      }
       return node.type === AST_NODE_TYPES.MemberExpression || node.type === AST_NODE_TYPES.CallExpression;
     }
 
@@ -115,8 +120,20 @@ export const noMathMinMaxArraySpreadRule = createRule({
         if (hasLocalBinding(node, "Math")) return;
 
         // Fixed extra arguments (e.g. `Math.max(0, ...arr)`) are clamp/floor values, not a
-        // size bound on the spread array — they don't change the crash risk, so every
-        // spread argument is checked regardless of how many fixed arguments accompany it.
+        // size bound on any spread array. One unbounded spread is enough to report the call.
+        const spreads = node.arguments.filter(argument => argument.type === AST_NODE_TYPES.SpreadElement);
+        const unboundedSpread = spreads.find(({ argument }) => isUnboundedSpreadArgument(argument));
+        if (!unboundedSpread) return;
+
+        if (spreads.length > 1) {
+          context.report({
+            node,
+            messageId: "multipleSpreads",
+            data: { method, identity: IDENTITY_VALUE[method], invocation: sourceCode.getText(node) },
+          });
+          return;
+        }
+
         const fixedArgsText = node.arguments.filter(argument => argument.type !== AST_NODE_TYPES.SpreadElement).map(argument => sourceCode.getText(argument));
 
         // The reduce initializer must preserve the result of calling Math.min/max with the
@@ -125,19 +142,17 @@ export const noMathMinMaxArraySpreadRule = createRule({
         // fixed args are folded together with the same method first.
         const seed = fixedArgsText.length === 0 ? IDENTITY_VALUE[method] : fixedArgsText.length === 1 ? fixedArgsText[0] : `Math.${method}(${fixedArgsText.join(", ")})`;
 
-        for (const argument of node.arguments) {
-          if (argument.type !== AST_NODE_TYPES.SpreadElement) continue;
-          if (!isUnboundedSpreadArgument(argument.argument)) continue;
+        const { argument } = unboundedSpread;
+        const argText = sourceCode.getText(argument);
+        const { type } = argument;
+        const arg = type === AST_NODE_TYPES.Identifier || type === AST_NODE_TYPES.MemberExpression || type === AST_NODE_TYPES.CallExpression ? argText : `(${argText})`;
+        const invocation = `Math.${method}(${[...fixedArgsText, `...${arg}`].join(", ")})`;
 
-          const argText = sourceCode.getText(argument.argument);
-          const invocation = fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
-
-          context.report({
-            node,
-            messageId: "noMathMinMaxArraySpread",
-            data: { method, arg: argText, identity: seed, invocation },
-          });
-        }
+        context.report({
+          node,
+          messageId: "noMathMinMaxArraySpread",
+          data: { method, arg, identity: seed, invocation },
+        });
       },
     };
   },

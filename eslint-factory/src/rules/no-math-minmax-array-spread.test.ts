@@ -130,6 +130,36 @@ const largest = Math.max(...values);`,
     });
   });
 
+  it("parenthesizes logical spread operands and reports multiple spreads once", () => {
+    cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
+      valid: [`Math.max(...([1] || [2]));`, `Math.min(...[1], ...[2]);`],
+      invalid: [
+        {
+          code: `Math.max(...(a || b));`,
+          errors: [
+            {
+              message:
+                "Avoid Math.max(...(a || b)) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `(a || b).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...(a || b))` on an empty array.",
+            },
+          ],
+        },
+        {
+          code: `Math.min(...a, ...b);`,
+          errors: [
+            {
+              message:
+                "Avoid Math.min(...a, ...b) — spreading an array of unknown size can throw `RangeError: Maximum call stack size exceeded`. Reduce each spread array with `Math.min` using `Infinity` as the initializer, then combine the results and any fixed arguments with `Math.min`.",
+            },
+          ],
+        },
+        {
+          code: `Math.max(...[1], 0, ...a);`,
+          errors: [{ messageId: "multipleSpreads" }],
+        },
+      ],
+    });
+  });
+
   it("invalid: computed Math access is flagged and the message names the reduce fix", () => {
     cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
       valid: [],
