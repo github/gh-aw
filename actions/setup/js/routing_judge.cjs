@@ -85,7 +85,7 @@ function modelLabels(pairs, wireModel) {
     .sort((a, b) => b.length - a.length)
     .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|");
-  const matchingNames = pattern ? new RegExp(pattern, "gi") : null;
+  const matchingNames = pattern ? new RegExp(`(?<![\\w.-])(?:${pattern})(?![\\w-]|\\.[\\w])`, "gi") : null;
   return {
     current: labels.get(current) ?? null,
     /** @param {string} text */
@@ -117,34 +117,58 @@ function parseEvidenceJson(text, description) {
   }
 }
 
-/** @param {(text: string) => string} label */
-function readLogTail(label) {
+const REASONING_TYPES = new Set(["assistant.reasoning", "assistant.reasoning_delta", "reasoning", "thinking", "redacted_thinking", "thinking_delta", "signature_delta"]);
+const MODEL_FIELDS = new Set(["model", "modelId", "model_id", "resolvedModel"]);
+
+/** @param {string} text */
+function stripGenericReportReason(text) {
+  if (!text.includes("report_incomplete")) return text;
+  return text.replace(/"reason"\s*:\s*"infrastructure_error"\s*,\s*|,\s*"reason"\s*:\s*"infrastructure_error"|"reason"\s*:\s*"infrastructure_error"/g, "");
+}
+
+function readSessionTail() {
   const events = [];
   let malformed = false;
   for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
-    if (typeof event?.type !== "string" || event.type === "assistant.reasoning" || event.type === "assistant.reasoning_delta") continue;
+    if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
     events.push(event);
     if (events.length > 15) events.shift();
   }
   if (malformed) core.warning("Skipped malformed agent session records for the routing judge");
-  if (events.length > 0) {
-    return events
-      .map(event => {
-        // Copilot's native records can carry reasoning alongside visible content.
-        if (event.type === "assistant.message" || event.type === "assistant.refusal") {
-          delete event.data?.reasoningText;
-          delete event.data?.reasoningOpaque;
-        }
-        const text = label(JSON.stringify(event));
-        return text.length > 1000 ? text.slice(0, 1000) + "...[truncated]" : text;
+  const models = new Set();
+  const excerpts = events.map(event => {
+    const text = JSON.stringify(event, (key, value) => {
+      // Native envelopes and snapshots can carry reasoning alongside visible content.
+      if (key === "reasoningText" || key === "reasoningOpaque" || REASONING_TYPES.has(value?.type)) return undefined;
+      if (MODEL_FIELDS.has(key) && typeof value === "string") models.add(value);
+      return value;
+    });
+    const { exitCode, success } = event.data ?? {};
+    return {
+      text: stripGenericReportReason(text),
+      status: JSON.stringify({ exitCode: Number.isInteger(exitCode) ? exitCode : undefined, success: typeof success === "boolean" ? success : undefined }),
+    };
+  });
+  return { excerpts, models };
+}
+
+/** @param {ReturnType<typeof readSessionTail>["excerpts"]} excerpts @param {(text: string) => string} label */
+function formatLogTail(excerpts, label) {
+  if (excerpts.length > 0)
+    return excerpts
+      .map(({ text, status }) => {
+        const labeled = label(text);
+        const suffix = status === "{}" ? "" : ` ${status}`;
+        if (labeled.length <= 1000) return labeled;
+        const head = `${labeled.slice(0, 200)}...[truncated]...`;
+        return head + labeled.slice(-(1000 - head.length - suffix.length)) + suffix;
       })
-      .join("\n")
-      .slice(-16_000);
-  }
+      .join("\n");
   const log = readAgentFile("agent-stdio.log")
     .replace(/\r?\n$/, "")
     .split(/\r?\n/)
     .slice(-100)
+    .map(stripGenericReportReason)
     .join("\n");
   return label(log).slice(-16_000);
 }
@@ -200,23 +224,30 @@ async function buildQuestion() {
   }
 
   const runs = await readRecentRuns();
-  const labels = modelLabels(
-    runs.map(run => run.pair),
-    outcome.wire_model
-  );
+  const { excerpts, models } = readSessionTail();
+  const labels = modelLabels([...runs.map(run => run.pair), outcome.wire_model, ...models], outcome.wire_model);
   const incompleteReports = formatIncompleteReports(output?.items, labels.labeled);
+  const validationErrors = Array.isArray(output?.errors)
+    ? output.errors
+        .filter(error => typeof error === "string")
+        .slice(0, 8)
+        .map(error => labels.labeled(error).slice(0, 500))
+    : [];
+  const failureCause = summary?.failureCause;
   return {
     id: ENVIRONMENT_ID,
     text: ENVIRONMENT,
-    fields: "instructions, agent_job_result, error_categories, log_tail, this_run_model, recent_runs and any incomplete_reports",
+    fields: "instructions, agent_job_result, error_categories, log_tail, this_run_model, recent_runs and any incomplete_reports, validation_errors or collector_failure_cause",
     input: {
       instructions: labels.labeled(instructions).slice(0, 20_000),
       agent_job_result: agentResult,
       error_categories: readErrorCategories().map(labels.labeled),
-      log_tail: readLogTail(labels.labeled),
+      log_tail: formatLogTail(excerpts, labels.labeled),
       this_run_model: labels.current,
       recent_runs: runs.map(run => ({ ...run, pair: run.pair && labels.labeled(run.pair), note: run.note && labels.labeled(run.note), errors: run.errors?.map(labels.labeled) })),
       ...(incompleteReports === undefined ? {} : { incomplete_reports: incompleteReports }),
+      ...(validationErrors.length === 0 ? {} : { validation_errors: validationErrors }),
+      ...(failureCause === undefined ? {} : { collector_failure_cause: labels.labeled(failureCause).slice(0, 500) }),
     },
   };
 }

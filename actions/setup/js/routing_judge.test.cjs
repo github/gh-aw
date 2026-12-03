@@ -91,7 +91,7 @@ function cost() {
 
 it("asks only the fake-pass question without reading history or logs on a passing run", async () => {
   vi.stubEnv("GH_AW_AGENT_RESULT", "success");
-  stage("aw-prompts/prompt.txt", "x".repeat(19_990) + "Alpha.Model-2");
+  stage("aw-prompts/prompt.txt", "x".repeat(19_990) + " Alpha.Model-2");
   stage("agent_output.json", { ...passingOutput, padding: "x".repeat(20_000) });
 
   await main();
@@ -105,7 +105,7 @@ it("asks only the fake-pass question without reading history or logs on a passin
   }
   const { instructions, proposed_outputs } = input();
   expect(input()).toEqual({ instructions, proposed_outputs });
-  expect(instructions).toBe("x".repeat(19_990) + "the model");
+  expect(instructions).toBe("x".repeat(19_990) + " the model");
   expect(proposed_outputs).toHaveLength(20_000);
   expect(proposed_outputs).toContain('"message":"the model"');
   expect(rows()).toMatchObject([{ id: "routing_quality", answer: "NO", model, runid: "123" }]);
@@ -115,15 +115,15 @@ it("asks only the fake-pass question without reading history or logs on a passin
 it("masks other known models on passing runs using the local catalog instead of history", async () => {
   vi.stubEnv("GH_AW_AGENT_RESULT", "success");
   fs.mkdirSync(path.join(root, "sandbox/firewall"), { recursive: true });
-  stage("sandbox/firewall/awf-reflect.json", { endpoints: [{ provider: "github", configured: true, models: ["alpha.model"] }] });
-  stage("agent_output.json", { ...passingOutput, items: [{ type: "noop", message: "ALPHA.MODEL" }] });
+  stage("sandbox/firewall/awf-reflect.json", { endpoints: [{ provider: "github", configured: true, models: ["alpha.model", "o1", "o3"] }] });
+  stage("agent_output.json", { ...passingOutput, items: [{ type: "noop", message: "ALPHA.MODEL, o1 and github/o3. Leave octo/repo1 and foo3 unchanged." }] });
 
   await main();
 
   expect(getContent).not.toHaveBeenCalled();
   expect(input()).toEqual({
     instructions: expect.stringContaining("Summarize the model and the model."),
-    proposed_outputs: '{"items":[{"type":"noop","message":"the model"}],"errors":[]}',
+    proposed_outputs: '{"items":[{"type":"noop","message":"the model, the model and github/the model. Leave octo/repo1 and foo3 unchanged."}],"errors":[]}',
   });
 });
 
@@ -196,6 +196,15 @@ it("sends labeled incomplete reports after a clean exit without the generic infr
     ],
   });
 
+  it("includes bounded, labeled collector diagnostics when validation rejects otherwise terminal output", async () => {
+    vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+    stage("agent_output.json", { ...passingOutput, errors: ["Alpha.Model-2 rejected: " + "x".repeat(800)], collectorFailureCause: "validation_failed" });
+    await main();
+    expect(request().questions).toMatchObject([{ name: "routing_environment", instructions: expect.stringContaining("validation_errors or collector_failure_cause") }]);
+    expect(input().validation_errors).toEqual([("Model B rejected: " + "x".repeat(800)).slice(0, 500)]);
+    expect(input().collector_failure_cause).toBe("validation_failed");
+  });
+
   await main();
 
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -241,14 +250,12 @@ it("does not send fallback-only evidence when the current model cannot be anonym
   expect(cost()).toBe(0);
 });
 
-it("uses the last 15 usable session events, labeling model names before truncating them", async () => {
+it("uses the last 15 usable events, preserving labeled diagnostic tails and tool status", async () => {
   const events = Array.from({ length: 16 }, (_, data) => ({ type: "assistant.message", data }));
   const visibleMessage = { type: "assistant.message", data: { content: "Visible Copilot reply." } };
-  const prefix = JSON.stringify({ type: "assistant.message", data: "" }).slice(0, -2);
-  const padding = "x".repeat(995 - prefix.length);
   events.push(
     { ...visibleMessage, data: { ...visibleMessage.data, reasoningText: "private reasoning", reasoningOpaque: "opaque reasoning" } },
-    { type: "assistant.message", data: `${padding}Alpha.Model-2 and more text` },
+    { type: "tool.execution_complete", data: { success: false, exitCode: 126, output: "x".repeat(1500) + " Alpha.Model-2: Permission denied" } },
     { type: "assistant.reasoning", data: "projected reasoning" },
     { type: "assistant.reasoning_delta", data: { deltaContent: "native reasoning delta" } }
   );
@@ -259,8 +266,32 @@ it("uses the last 15 usable session events, labeling model names before truncati
   const lines = input().log_tail.split("\n");
   expect(lines).toHaveLength(15);
   expect(lines.slice(0, -1).map(JSON.parse)).toEqual([...events.slice(3, 16), visibleMessage]);
-  expect(lines.at(-1)).toBe(`${prefix}${padding}Model...[truncated]`);
+  expect(lines.at(-1)).toHaveLength(1000);
+  expect(lines.at(-1)).toContain("...[truncated]...");
+  expect(lines.at(-1)).toContain("Model B: Permission denied");
+  expect(lines.at(-1)).toMatch(/\{"exitCode":126,"success":false\}$/);
   expect(fs.readFileSync).not.toHaveBeenCalledWith("/tmp/gh-aw/agent-stdio.log", "utf8");
+});
+
+it("omits reasoning in native Claude envelopes and snapshots while labeling observed models", async () => {
+  const message = {
+    model: "new-subagent",
+    content: [
+      { type: "thinking", thinking: "private Claude thought" },
+      { type: "text", text: "Visible reply" },
+    ],
+  };
+  const events = [
+    { type: "assistant.message", data: { content: "Visible reply", message, snapshots: [{ message: { content: [{ type: "redacted_thinking", data: "opaque Claude thought" }] } }] } },
+    { type: "assistant.message_update", data: { event: { delta: { type: "thinking_delta", thinking: "private delta" } } } },
+    { type: "tool.execution_start", data: { toolName: "report_incomplete", input: { reason: "infrastructure_error", details: "new-subagent reached the cap" } } },
+  ];
+  stage("agent-session.jsonl", events.map(event => JSON.stringify(event)).join("\n"));
+  await main();
+  expect(input().log_tail).toContain('"model":"Model C"');
+  expect(input().log_tail).toContain("Visible reply");
+  expect(input().log_tail).toContain("Model C reached the cap");
+  expect(input().log_tail).not.toMatch(/new-subagent|private Claude|opaque Claude|private delta|infrastructure_error/);
 });
 
 it("falls back to bounded stdio when the session is empty and bounds labeled reports", async () => {
@@ -273,11 +304,12 @@ it("falls back to bounded stdio when the session is empty and bounds labeled rep
     ],
     errors: [],
   });
-  stage("agent-stdio.log", "Alpha.Model-2" + "x".repeat(15_995));
+  const padding = "x".repeat(15_995);
+  stage("agent-stdio.log", `${padding} Alpha.Model-2\nreport_incomplete {"reason":"infrastructure_error","details":"The source is missing."}`);
 
   await main();
 
-  expect(input().log_tail).toBe(("Model B" + "x".repeat(15_995)).slice(-16_000));
+  expect(input().log_tail).toBe(`${padding} Model B\nreport_incomplete {"details":"The source is missing."}`.slice(-16_000));
   expect(input().incomplete_reports.length).toBeLessThanOrEqual(4000);
   expect(JSON.parse(input().incomplete_reports)).toEqual([
     { type: "report_incomplete", reason: "missing_data", details: expect.stringMatching(/^Model B "source"\n\u0001+/) },
