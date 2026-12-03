@@ -142,6 +142,36 @@ func TestCommitReachability(t *testing.T) {
 	}
 }
 
+func TestCommitReachabilityMalformedReference(t *testing.T) {
+	for _, tt := range []struct{ name, baseRepo, sha string }{
+		{name: "parent segment repo", baseRepo: "octo/..", sha: reachSHA},
+		{name: "parent segment owner", baseRepo: "../action", sha: reachSHA},
+		{name: "missing repo", baseRepo: "octo", sha: reachSHA},
+		{name: "extra segment", baseRepo: "octo/action/sub", sha: reachSHA},
+		{name: "query characters", baseRepo: "octo/action?x=1", sha: reachSHA},
+		{name: "fragment characters", baseRepo: "octo/action#x", sha: reachSHA},
+		{name: "leading dash owner", baseRepo: "-octo/action", sha: reachSHA},
+		{name: "short sha", baseRepo: reachRepo, sha: reachSHA[:39]},
+		{name: "non-hex sha", baseRepo: reachRepo, sha: strings.Repeat("g", 40)},
+		{name: "sha with path", baseRepo: reachRepo, sha: reachSHA + "/x"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stub := &stubGHAPI{responses: impostorResponses()}
+			got, unavailable := verifyCommitReachability(context.Background(), stub.call, tt.baseRepo, tt.sha)
+			assert.Equal(t, workflowlint.CommitReachabilityUnknown, got)
+			assert.False(t, unavailable, "malformed references must not trip the breaker")
+			assert.Empty(t, stub.calls, "malformed references must not reach the API")
+		})
+	}
+
+	stub := &stubGHAPI{responses: impostorResponses()}
+	resolver := NewActionResolver(nil)
+	resolver.ghAPI = stub.call
+	assert.Equal(t, workflowlint.CommitReachabilityUnknown, resolver.CommitReachability(context.Background(), "octo/..", reachSHA))
+	assert.Empty(t, stub.calls)
+	assert.Equal(t, workflowlint.CommitReachabilityUnreachable, resolver.CommitReachability(context.Background(), reachRepo, reachSHA), "valid references are still verified")
+}
+
 func TestCommitReachabilityTrustAnchorsAndOffline(t *testing.T) {
 	stub := &stubGHAPI{responses: impostorResponses()}
 

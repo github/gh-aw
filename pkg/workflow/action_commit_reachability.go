@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
@@ -147,6 +148,12 @@ func verifyCommitReachability(ctx context.Context, api ghAPIFunc, baseRepo, sha 
 		commitReachabilityLog.Printf("Reachability %s failed for %s: %v", step, baseRepo, err)
 		return unknown, !isGHNotFound(err)
 	}
+	if !isQueryableCommit(baseRepo, sha) {
+		// A malformed reference must not reach the API or disable checks for
+		// valid references.
+		commitReachabilityLog.Printf("Skipping reachability check for malformed reference %q@%q", baseRepo, sha)
+		return unknown, false
+	}
 
 	// HEAD resolves to the default branch, including for renamed repositories.
 	status, err := api(ctx, fmt.Sprintf("/repos/%s/compare/HEAD...%s", baseRepo, sha), ".status")
@@ -191,6 +198,14 @@ func verifyCommitReachability(ctx context.Context, api ghAPIFunc, baseRepo, sha 
 	default:
 		return workflowlint.CommitReachabilityReachable, false
 	}
+}
+
+// isQueryableCommit reports whether baseRepo is exactly "owner/repo" and sha is a
+// full commit SHA, so both are safe to interpolate into API paths.
+func isQueryableCommit(baseRepo, sha string) bool {
+	owner, repo, ok := strings.Cut(baseRepo, "/")
+	return ok && parser.IsValidGitHubIdentifier(owner) && parser.IsValidGitHubRepositoryName(repo) &&
+		gitutil.IsValidFullSHACaseInsensitive(sha)
 }
 
 // branchCommitsJQ counts containing refs and rejects unexpected shapes so a
