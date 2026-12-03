@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.0<br>
+**Version**: 1.39.1<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-01<br>
+**Publication Date**: 2026-12-03<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -8726,6 +8726,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.39.1** (2026-12-03):
+
+- **Specified**: Issue-intent label additions use the additive GraphQL `addLabelsToLabelable` mutation instead of `updateIssue` and label merge/recovery, preserving existing labels. Pull requests continue to fall back to the additive REST endpoint without intent metadata.
 
 **Version 1.39.0** (2026-12-01):
 
