@@ -445,3 +445,61 @@ func TestActionAdvisoryCheckerFallsBackToRESTWhenBatchFails(t *testing.T) {
 	assert.Equal(t, 1, batchCalls, "a failed batch fetcher is not retried")
 	assert.Equal(t, 2, restCalls)
 }
+
+func TestActionAdvisoryCheckerStopsAfterBatchConnectivityFailure(t *testing.T) {
+	for name, batchErr := range map[string]error{
+		"deadline":   fmt.Errorf("query GitHub Security Advisories via GraphQL: %w (signal: killed)", context.DeadlineExceeded),
+		"no network": errors.New("query GitHub Security Advisories via GraphQL: exit status 1: error connecting to api.github.com"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			restCalls := 0
+			checker := NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &restCalls))
+			checker.batch = func(context.Context, []string) (map[string][]GitHubActionAdvisory, error) {
+				return nil, batchErr
+			}
+			content := "steps:\n  - uses: tj-actions/changed-files@" + tjActionsSHA + " # v45.0.7\n" +
+				"  - uses: actions/setup-node@v4.0.0\n"
+			index, err := checker.Index(context.Background(), nil, content)
+			require.ErrorIs(t, err, batchErr, "the prefetch failure is reported by Index")
+			assert.Empty(t, index)
+			_, err = checker.Index(context.Background(), nil, content)
+			require.NoError(t, err, "the failure is reported once")
+			assert.Zero(t, restCalls, "a connectivity failure does not wait on REST timeouts")
+		})
+	}
+}
+
+func TestActionAdvisoryIndexRecommendsVersionOutsideEveryRange(t *testing.T) {
+	advisory := func(ghsa, versionRange, patched string) GitHubActionAdvisory {
+		vulnerability := GitHubActionAdvisoryVulnerability{VulnerableVersionRange: versionRange, FirstPatchedVersion: patched}
+		vulnerability.Package.Ecosystem = "actions"
+		vulnerability.Package.Name = "owner/action"
+		return GitHubActionAdvisory{GHSAID: ghsa, Severity: "high", Vulnerabilities: []GitHubActionAdvisoryVulnerability{vulnerability}}
+	}
+	content := `name: Vulnerable
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: owner/action@v1.0.0
+`
+	lint := func(advisories ...GitHubActionAdvisory) error {
+		compiler := NewCompiler(WithLint(true))
+		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+			return advisories, nil
+		}))
+		return compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
+	}
+
+	err := lint(advisory("GHSA-aaaa", "< 2.0.0", "2.0.0"), advisory("GHSA-bbbb", ">= 2.0.0, < 3.0.0", "3.0.0"))
+	require.ErrorContains(t, err, "uses: owner/action@v3.0.0", "v2.0.0 is affected by another advisory")
+	assert.NotContains(t, err.Error(), "@v2.0.0")
+
+	err = lint(advisory("GHSA-aaaa", "< 2.0.0", "2.0.0"), advisory("GHSA-bbbb", ">= 2.0.0", ""))
+	require.ErrorContains(t, err, "No patched version clear of all known advisories is known")
+	assert.NotContains(t, err.Error(), "uses: owner/action@")
+}

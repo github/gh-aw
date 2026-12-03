@@ -229,6 +229,7 @@ func loadWorkflowLintInput(file string, javascript ...*taint.JavaScriptOptions) 
 		failures = append(failures, errors.New("could not parse workflow Actions AST"))
 	}
 	if base, paired := strings.CutSuffix(file, ".lock.yml"); paired {
+		input.CompiledWorkflow = true
 		source, readErr := os.ReadFile(base + ".md")
 		switch {
 		case readErr == nil:

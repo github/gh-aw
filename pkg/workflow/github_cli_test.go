@@ -20,6 +20,7 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 	tests := []struct {
 		name      string
 		env       map[string]string
+		viaSetup  bool
 		wantToken string
 	}{
 		{
@@ -40,6 +41,40 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 			env:       map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "ghes-token", GitHubComTokenEnvVar: "dotcom-token"},
 			wantToken: "dotcom-token",
 		},
+		{
+			name:      "explicit github.com token wins on GHE.com",
+			env:       map[string]string{"GH_HOST": "octo.ghe.com", "GH_TOKEN": "tenant-token", GitHubComTokenEnvVar: "dotcom-token"},
+			wantToken: "dotcom-token",
+		},
+		{
+			name: "GHE.com host drops GH_TOKEN",
+			env:  map[string]string{"GH_HOST": "octo.ghe.com", "GH_TOKEN": "tenant-token"},
+		},
+		{
+			name:      "GHES keeps distinct GH_TOKEN and drops GITHUB_TOKEN",
+			env:       map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "dotcom-token", "GITHUB_TOKEN": "ghes-token"},
+			wantToken: "dotcom-token",
+		},
+		{
+			name:      "GHES runner keeps distinct GH_TOKEN",
+			env:       map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GH_TOKEN": "dotcom-token"},
+			wantToken: "dotcom-token",
+		},
+		{
+			name: "GHES drops GH_TOKEN mirroring GITHUB_TOKEN",
+			env:  map[string]string{"GITHUB_SERVER_URL": "https://ghes.example.com", "GH_TOKEN": "ghes-token", "GITHUB_TOKEN": "ghes-token"},
+		},
+		{
+			name:     "GHES drops GITHUB_TOKEN copied into GH_TOKEN by setupGHCommand",
+			env:      map[string]string{"GH_HOST": "ghes.example.com", "GITHUB_TOKEN": "ghes-token"},
+			viaSetup: true,
+		},
+		{
+			name:      "GHES via setupGHCommand keeps distinct GH_TOKEN",
+			env:       map[string]string{"GH_HOST": "ghes.example.com", "GH_TOKEN": "dotcom-token", "GITHUB_TOKEN": "ghes-token"},
+			viaSetup:  true,
+			wantToken: "dotcom-token",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,6 +86,9 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 			}
 
 			cmd := exec.Command("gh", "api", "/advisories")
+			if tt.viaSetup {
+				cmd = setupGHCommand(context.Background(), "api", "/advisories")
+			}
 			ForceGitHubComGHEnv(cmd)
 
 			var tokens []string

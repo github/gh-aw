@@ -142,6 +142,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
+		CompiledWorkflow: true,
 	}
 }
 

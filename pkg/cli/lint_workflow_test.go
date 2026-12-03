@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
@@ -691,4 +692,35 @@ func TestWorkflowLintActionCacheFindsRepositoryRootForCustomPath(t *testing.T) {
 	require.NotNil(t, cache)
 	assert.Equal(t, cachePath, cache.GetCachePath())
 	require.Contains(t, cache.Entries, "owner/action@v1.2.3")
+}
+
+func TestRunWorkflowLintAttributesGeneratedLockSitesPerUse(t *testing.T) {
+	pin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
+	require.True(t, ok)
+	authoredSHA := strings.Repeat("a", 40)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ci.md"), []byte("---\non: push\nsteps:\n  - uses: actions/checkout@v4\n---\nBody\n"), 0o600))
+	lock := filepath.Join(dir, "ci.lock.yml")
+	require.NoError(t, os.WriteFile(lock, []byte("on: push\njobs:\n  agent:\n    runs-on: ubuntu-latest\n    steps:\n"+
+		"      - uses: actions/checkout@"+pin.SHA+" # "+pin.Version+"\n"+
+		"      - uses: actions/checkout@"+authoredSHA+" # v4.2.2\n"), 0o600))
+	checker := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+		var advisories []workflow.GitHubActionAdvisory
+		err := json.Unmarshal([]byte(`[{"ghsa_id": "GHSA-xxxx-xxxx-xxxx", "severity": "high", "vulnerabilities": [{
+  "package": {"ecosystem": "actions", "name": "actions/checkout"}, "vulnerable_version_range": "< 999.0.0"
+}]}]`), &advisories)
+		return advisories, err
+	})
+	runner, err := workflowlint.New(workflowlint.KnownVulnerableActionsRule())
+	require.NoError(t, err)
+	var output bytes.Buffer
+	err = runWorkflowLint(context.Background(), []string{lock}, runner, &output, true, workflowLintOptions{Advisories: checker})
+	require.ErrorContains(t, err, "workflow lint found 1 error")
+	var diagnostics []workflowLintDiagnostic
+	require.NoError(t, json.Unmarshal(output.Bytes(), &diagnostics))
+	require.Len(t, diagnostics, 2)
+	assert.Equal(t, workflowlint.Warning, diagnostics[0].Severity, "the generated checkout pin points to a gh-aw upgrade")
+	assert.Contains(t, diagnostics[0].Message, "upgrade gh-aw and recompile")
+	assert.Equal(t, workflowlint.Error, diagnostics[1].Severity, "the authored checkout keeps its severity")
+	assert.NotContains(t, diagnostics[1].Message, "upgrade gh-aw")
 }

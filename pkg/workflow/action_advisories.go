@@ -36,7 +36,8 @@ const GitHubComTokenEnvVar = "GH_AW_GITHUB_COM_TOKEN"
 // ActionAdvisoryUnavailableHint explains how to enable advisory lookups, which
 // always query the github.com Advisory Database.
 const ActionAdvisoryUnavailableHint = "Advisory lookups query github.com: run 'gh auth login --hostname github.com' or set " +
-	GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com and GHES, where GH_TOKEN is not sent to github.com), " +
+	GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com, where GH_TOKEN and GITHUB_TOKEN are not sent to github.com, " +
+	"and on GHES runners, where GITHUB_TOKEN is not sent), " +
 	"and allow network access to api.github.com to enable known-vulnerable-actions"
 
 // ActionAdvisoryFetcher returns the GitHub Security Advisories for the actions
@@ -78,6 +79,9 @@ type ActionAdvisoryChecker struct {
 	results     map[string][]GitHubActionAdvisory
 	packages    map[string][]GitHubActionAdvisory
 	unavailable error
+	// reported records whether unavailable has been returned to a caller, so
+	// a connectivity failure found during prefetch is still warned about once.
+	reported bool
 }
 
 // NewActionAdvisoryChecker creates a checker. A nil fetch uses the GitHub
@@ -148,9 +152,34 @@ func (c *ActionAdvisoryChecker) prefetch(ctx context.Context, actions []string) 
 	maps.Copy(c.packages, fetched)
 	actionAdvisoryLog.Printf("Batch-fetched advisories for %d/%d packages via GraphQL in %s", len(fetched), len(pending), time.Since(start))
 	if err != nil {
-		actionAdvisoryLog.Printf("Disabling batched advisory lookups and falling back to per-repository REST: %v", err)
 		c.batch = nil
+		if isActionAdvisoryConnectivityError(err) {
+			// REST would hit the same network with a fresh timeout; stop here.
+			actionAdvisoryLog.Printf("Disabling advisory lookups after batched GraphQL connectivity failure: %v", err)
+			c.unavailable = err
+			return
+		}
+		actionAdvisoryLog.Printf("Disabling batched advisory lookups and falling back to per-repository REST: %v", err)
 	}
+}
+
+// actionAdvisoryConnectivityMarkers identify gh failures that mean
+// api.github.com is unreachable, as opposed to authentication or GraphQL
+// errors that the anonymous REST endpoint may still serve.
+var actionAdvisoryConnectivityMarkers = []string{
+	"deadline exceeded", "i/o timeout", "timed out", "tls handshake timeout",
+	"error connecting to", "could not resolve host", "no such host",
+	"connection refused", "connection reset", "network is unreachable", "no route to host",
+}
+
+func isActionAdvisoryConnectivityError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	message := strings.ToLower(err.Error())
+	return slices.ContainsFunc(actionAdvisoryConnectivityMarkers, func(marker string) bool {
+		return strings.Contains(message, marker)
+	})
 }
 
 // Index scans workflow content (compiled lock YAML or authored Markdown) and
@@ -294,7 +323,19 @@ func collectAdvisoryAWReferences(root *ast.MappingNode, references *[]advisoryAc
 			collectAdvisoryYAMLStepUses(advisoryYAMLField(safeOutputs, section), references)
 		}
 		collectAdvisoryAWJobReferences(advisoryYAMLField(safeOutputs, "jobs"), references, true)
+		if detection := advisoryYAMLMappingValue(advisoryYAMLField(safeOutputs, "threat-detection")); detection != nil {
+			for _, section := range []string{"steps", "post-steps"} {
+				collectAdvisoryYAMLStepUses(advisoryYAMLField(detection, section), references)
+			}
+		}
+		if wrappers := advisoryYAMLMappingValue(advisoryYAMLField(safeOutputs, "actions")); wrappers != nil {
+			for _, entry := range wrappers.Values {
+				appendAdvisoryUse(advisoryYAMLField(advisoryYAMLMappingValue(entry), "uses"), references)
+			}
+		}
 	}
+	collectAdvisoryYAMLStepUses(advisoryYAMLField(advisoryYAMLMappingValue(advisoryYAMLField(root, "on")), "steps"), references)
+	collectAdvisoryYAMLStepUses(advisoryYAMLField(advisoryYAMLMappingValue(advisoryYAMLField(root, "secret-masking")), "steps"), references)
 }
 
 func collectAdvisoryAWJobReferences(field *ast.MappingValueNode, references *[]advisoryActionReference, safe bool) {
@@ -311,6 +352,7 @@ func collectAdvisoryAWJobReferences(field *ast.MappingValueNode, references *[]a
 		if job == nil {
 			continue
 		}
+		appendAdvisoryUse(advisoryYAMLField(job, "uses"), references)
 		for _, section := range sections {
 			collectAdvisoryYAMLStepUses(advisoryYAMLField(job, section), references)
 		}
@@ -397,15 +439,20 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, action string) ([]Gi
 		return advisories, nil
 	}
 	if c.unavailable != nil {
-		// Already reported; avoid repeated network timeouts and warnings.
 		actionAdvisoryLog.Printf("Skipping advisory lookup for %s: advisory API unavailable in this run", repo)
-		return nil, nil
+		if c.reported {
+			// Avoid repeated network timeouts and warnings.
+			return nil, nil
+		}
+		c.reported = true
+		return nil, fmt.Errorf("%s: %w", repo, c.unavailable)
 	}
 	start := time.Now()
 	advisories, err := c.fetch(ctx, repo)
 	if err != nil {
 		actionAdvisoryLog.Printf("Advisory lookup failed for %s after %s: %v", repo, time.Since(start), err)
 		c.unavailable = err
+		c.reported = true
 		return nil, fmt.Errorf("%s: %w", repo, err)
 	}
 	actionAdvisoryLog.Printf("Fetched %d advisories for %s in %s", len(advisories), repo, time.Since(start))
@@ -536,7 +583,46 @@ func matchActionAdvisories(action, version string, advisories []GitHubActionAdvi
 			break
 		}
 	}
+	if len(matched) > 0 {
+		recommended := safeActionAdvisoryVersion(action, version, advisories)
+		for i := range matched {
+			matched[i].RecommendedVersion = recommended
+			matched[i].NoSafeVersion = recommended == ""
+		}
+	}
 	return matched
+}
+
+// safeActionAdvisoryVersion returns the lowest first patched version above
+// version that no active advisory range for action contains, so a
+// recommendation never points at a release affected by another advisory.
+// Unsupported ranges cannot be evaluated and do not disqualify a candidate.
+func safeActionAdvisoryVersion(action, version string, advisories []GitHubActionAdvisory) string {
+	baseRepo := gitutil.ExtractBaseRepo(action)
+	var ranges, candidates []string
+	for _, advisory := range advisories {
+		if advisory.WithdrawnAt != nil && *advisory.WithdrawnAt != "" {
+			continue
+		}
+		for _, vulnerability := range advisory.Vulnerabilities {
+			name := vulnerability.Package.Name
+			if !strings.EqualFold(vulnerability.Package.Ecosystem, "actions") ||
+				(!strings.EqualFold(name, action) && !strings.EqualFold(name, baseRepo)) {
+				continue
+			}
+			ranges = append(ranges, vulnerability.VulnerableVersionRange)
+			if patched := vulnerability.FirstPatchedVersion; semverutil.IsValid(patched) && semverutil.Compare(patched, version) > 0 {
+				candidates = append(candidates, patched)
+			}
+		}
+	}
+	slices.SortFunc(candidates, semverutil.Compare)
+	for _, candidate := range candidates {
+		if !slices.ContainsFunc(ranges, func(versionRange string) bool { return advisoryRangeContains(versionRange, candidate) }) {
+			return candidate
+		}
+	}
+	return ""
 }
 
 // advisoryRangeContains reports whether version satisfies every comma-separated

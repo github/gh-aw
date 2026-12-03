@@ -2,9 +2,12 @@ package lint
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,4 +110,69 @@ func TestKnownVulnerableActionsCombinesAdvisoriesPerSite(t *testing.T) {
 
 func TestKnownVulnerableActionsWithoutAdvisoryIndexIsNoop(t *testing.T) {
 	assert.Empty(t, runKnownVulnerableActions(t, Input{Workflow: knownVulnerableWorkflow(t)}))
+}
+
+func TestKnownVulnerableActionsVisitsAuthoredExtraUses(t *testing.T) {
+	document, err := aw.Parse("---\non:\n  issues:\n  steps:\n    - uses: " + knownVulnerablePin + "\n" +
+		"secret-masking:\n  steps:\n    - uses: " + knownVulnerablePin + "\n" +
+		"safe-outputs:\n  threat-detection:\n    steps:\n      - uses: " + knownVulnerablePin + "\n" +
+		"  actions:\n    label-it:\n      uses: " + knownVulnerablePin + "\n---\nBody\n")
+	require.NoError(t, err)
+	diagnostics := runKnownVulnerableActions(t, Input{
+		Document:         document,
+		ActionAdvisories: map[string][]ActionAdvisory{knownVulnerablePin: {knownVulnerableAdvisory("critical", "46.0.1")}},
+	})
+	var paths []string
+	for _, diagnostic := range diagnostics {
+		assert.Equal(t, Error, diagnostic.Severity, "authored sites keep their severity")
+		paths = append(paths, diagnostic.Path)
+	}
+	assert.ElementsMatch(t, []string{
+		"on.steps[0].uses", "secret-masking.steps[0].uses",
+		"safe-outputs.threat-detection.steps[0].uses", "safe-outputs.actions.label-it.uses",
+	}, paths)
+}
+
+func TestKnownVulnerableActionsOwnershipPerUseSite(t *testing.T) {
+	pin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
+	require.True(t, ok)
+	generatedPin := "actions/checkout@" + pin.SHA
+	authoredPin := "actions/checkout@" + strings.Repeat("a", 40)
+	advisory := ActionAdvisory{ID: "GHSA-xxxx-xxxx-xxxx", Severity: "high", Package: "actions/checkout", Version: pin.Version, VulnerableRange: "<= 99", FixedVersion: "100.0.0"}
+	authoredAdvisory := advisory
+	authoredAdvisory.Version = "v4.2.2"
+	lock, err := actions.Parse([]byte("on: push\njobs:\n  agent:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: " + generatedPin +
+		"\n      - uses: " + authoredPin + "\n"))
+	require.NoError(t, err)
+	advisories := map[string][]ActionAdvisory{generatedPin: {advisory}, authoredPin: {authoredAdvisory}}
+	major := strings.SplitN(pin.Version, ".", 2)[0]
+
+	tests := []struct {
+		name     string
+		source   string
+		compiled bool
+		severity []Severity
+	}{
+		{name: "lock without source attributes the built-in pin to gh-aw", compiled: true, severity: []Severity{Warning, Error}},
+		{name: "plain workflow keeps built-in pin authored", severity: []Severity{Error, Error}},
+		{name: "authored v4 step keeps error beside generated pin", compiled: true, source: "actions/checkout@v4", severity: []Severity{Warning, Error}},
+		{name: "authored step sharing the generated pin keeps error", compiled: true, source: "actions/checkout@" + major, severity: []Severity{Error, Error}},
+		{name: "authored SHA sharing the generated pin keeps error", compiled: true, source: "Actions/Checkout@" + pin.SHA, severity: []Severity{Error, Error}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			input := Input{Workflow: lock, ActionAdvisories: advisories, CompiledWorkflow: test.compiled}
+			if test.source != "" {
+				document, err := aw.Parse("---\non: push\nsteps:\n  - uses: " + test.source + "\n---\nBody\n")
+				require.NoError(t, err)
+				input.Document = document
+			}
+			diagnostics := runKnownVulnerableActions(t, input)
+			require.Len(t, diagnostics, 2)
+			for index, diagnostic := range diagnostics {
+				assert.Equal(t, test.severity[index], diagnostic.Severity, diagnostic.Path)
+				assert.Equal(t, test.severity[index] == Warning, strings.Contains(diagnostic.Message, "upgrade gh-aw and recompile"), diagnostic.Path)
+			}
+		})
+	}
 }

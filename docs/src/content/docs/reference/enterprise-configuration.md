@@ -117,6 +117,8 @@ gh aw compile --ghes my-workflow.md
 
 For `gh` CLI configuration, host authentication, and `GH_HOST` setup on GHES, see [GitHub Enterprise Server Support](/gh-aw/setup/cli/#github-enterprise-server-support) in the CLI reference. For the `GH_HOST` requirement in org and enterprise `update` and `upgrade` rollouts, see [Organization and enterprise rollouts](/gh-aw/setup/cli/#organization-and-enterprise-rollouts).
 
+Compilation resolves action tags to SHAs on github.com without sending enterprise credentials there. Set `GH_AW_GITHUB_COM_TOKEN` to a github.com token, or run `gh auth login --hostname github.com`, to avoid the 60-requests-per-hour anonymous limit; see [GHE.com and GHES credentials](/gh-aw/reference/workflow-linters/#github-enterprise-cloud-with-data-residency-and-github-enterprise-server).
+
 ## Centralized Activation Admission
 
 Admission code is omitted by default. Set `"admission": true` in `.github/workflows/aw.json` and recompile to generate the check in `activation` and callback in `conclusion` repository-wide without changing either job's permissions. An explicit repository setting takes precedence over `on.admission` in workflow frontmatter.

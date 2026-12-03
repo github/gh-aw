@@ -2,6 +2,7 @@ package lint
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,11 @@ type ActionAdvisory struct {
 	URL          string `json:"url,omitempty"`
 	// RangeUnsupported marks advisories whose range cannot be evaluated safely.
 	RangeUnsupported bool `json:"range_unsupported,omitempty"`
+	// RecommendedVersion is the lowest patched version outside every active
+	// advisory range for the action; it is the same for all advisories of a reference.
+	RecommendedVersion string `json:"recommended_version,omitempty"`
+	// NoSafeVersion reports that no patched version clears every active advisory.
+	NoSafeVersion bool `json:"no_safe_version,omitempty"`
 }
 
 // KnownVulnerableActionsRule reports action references whose version falls in a
@@ -51,6 +57,12 @@ func checkKnownVulnerableActions(ctx context.Context, input Input) ([]Diagnostic
 		return nil, nil
 	}
 	var diagnostics []Diagnostic
+	var ownership *actionUseOwnership
+	var ownershipErr error
+	if input.Workflow != nil {
+		resolved, err := newActionUseOwnership(ctx, input)
+		ownership, ownershipErr = &resolved, err
+	}
 	report := func(raw any, path string) {
 		uses, ok := raw.(string)
 		if !ok {
@@ -60,7 +72,8 @@ func checkKnownVulnerableActions(ctx context.Context, input Input) ([]Diagnostic
 		if len(advisories) == 0 {
 			return
 		}
-		_, generated := input.GeneratedActionRefs[uses]
+		// Authored AW sites are never generated; compiled sites are decided per use.
+		generated := ownership != nil && ownership.generatedSite(uses, advisories)
 		diagnostics = append(diagnostics, knownVulnerableActionDiagnostic(uses, advisories, generated, path))
 	}
 	var err error
@@ -69,7 +82,7 @@ func checkKnownVulnerableActions(ctx context.Context, input Input) ([]Diagnostic
 	} else if input.Document != nil {
 		err = visitDocumentActionUses(ctx, input.Document, report)
 	}
-	return diagnostics, err
+	return diagnostics, errors.Join(err, ownershipErr)
 }
 
 func visitWorkflowActionUses(ctx context.Context, workflow *actions.Workflow, report func(any, string)) error {
@@ -115,7 +128,7 @@ func visitDocumentActionUses(ctx context.Context, document *aw.Document, report 
 			}
 		}
 	}
-	return err
+	return errors.Join(err, visitAuthoredExtraActionUses(ctx, document, report))
 }
 
 func sortedActionAdvisories(advisories []ActionAdvisory) []ActionAdvisory {
@@ -179,7 +192,12 @@ func knownVulnerableActionDiagnostic(uses string, advisories []ActionAdvisory, g
 		message.WriteString(". Advisory checking is incomplete for this reference; review the linked advisory range manually")
 	case unpatched:
 		message.WriteString(". No patched version is available; remove or replace this action")
+	case advisories[0].NoSafeVersion:
+		message.WriteString(". No patched version clear of all known advisories is known; review the linked advisories")
 	default:
+		if advisories[0].RecommendedVersion != "" {
+			fixed = advisories[0].RecommendedVersion
+		}
 		fixed = displayFixedActionVersion(fixed, version)
 		message.WriteString(". Upgrade to " + fixed + " or later, for example: uses: " + action + "@" + fixed + ", then recompile to refresh the pin")
 	}

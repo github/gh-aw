@@ -201,6 +201,10 @@ func runActionAdvisoryGraphQL(ctx context.Context, body []byte) ([]byte, error) 
 	cmd.Stdin = bytes.NewReader(body)
 	output, err := cmd.Output()
 	if err != nil {
+		if ctxErr := callCtx.Err(); ctxErr != nil {
+			// A killed gh process reports only "signal: killed"; keep the cause.
+			err = fmt.Errorf("%w (%w)", ctxErr, err)
+		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			if stderr := bytes.TrimSpace(exitErr.Stderr); len(stderr) > 0 {
