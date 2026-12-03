@@ -25511,14 +25511,6 @@ user-rate-limit:
 # (optional)
 strict: true
 
-# Tell the agent not to refuse assigned work on known nonsecret files in the
-# repository checkout based on a credential-like filename alone. Set in the
-# workflow's own frontmatter; imports cannot enable it. Changes prompt guidance
-# only and does not change credential restrictions, sandbox enforcement, or strict
-# mode.
-# (optional)
-allow-nonsecret-file-access: true
-
 # Mark the workflow as private, preventing it from being added to other
 # repositories via 'gh aw add'. A workflow with private: true is not meant to be
 # shared outside its repository.

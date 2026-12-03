@@ -870,17 +870,6 @@ To stop workflows from opting out, set `"strict": true` at the top level of `.gi
 
 See [Network Permissions - Strict Mode Validation](/gh-aw/reference/network/#strict-mode-validation) for details on network validation and [CLI Commands](/gh-aw/setup/cli/#compile) for compilation options.
 
-### Nonsecret File Access (`allow-nonsecret-file-access:`)
-
-Set `allow-nonsecret-file-access: true` in the workflow's own frontmatter if the agent refuses assigned work on a known nonsecret file, such as a test fixture, solely because its name resembles a credential file. The default is `false`, and imports cannot enable it.
-
-```aw wrap
-strict: true
-allow-nonsecret-file-access: true
-```
-
-This setting changes only the agent's prompt guidance. It does not permit credential discovery or access, reading `.env` files or credential stores, or inspecting the process environment. Strict-mode validation, sandbox restrictions, and other prompt-injection protections remain in effect.
-
 ## Learn More
 
 See also: [Trigger Events](/gh-aw/reference/triggers/), [AI Engines](/gh-aw/reference/engines/), [CLI Commands](/gh-aw/setup/cli/), [Workflow Structure](/gh-aw/reference/workflow-structure/), [Network Permissions](/gh-aw/reference/network/), [Feature Flags](/gh-aw/reference/feature-flags/), [Custom Steps and Jobs](/gh-aw/reference/steps-jobs/), [OpenTelemetry Guide](/gh-aw/reference/open-telemetry/), [Command Triggers](/gh-aw/reference/command-triggers/), [MCPs](/gh-aw/guides/mcps/), [Tools](/gh-aw/reference/tools/), and [Imports](/gh-aw/reference/imports/).
