@@ -197,6 +197,7 @@ func (c *ActionCache) PruneStaleContainerPins(knownImages map[string]struct {
 // Load loads the cache from disk
 func (c *ActionCache) Load() error {
 	actionCacheLog.Printf("Loading action cache from: %s", c.path)
+	start := time.Now()
 	data, err := os.ReadFile(c.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -225,7 +226,8 @@ func (c *ActionCache) Load() error {
 	// Mark cache as clean after successful load (it matches disk state)
 	c.dirty = false
 
-	actionCacheLog.Printf("Successfully loaded cache with %d entries, %d container pins", len(c.Entries), len(c.ContainerPins))
+	actionCacheLog.Printf("Successfully loaded cache with %d entries, %d container pins (%d bytes) in %s",
+		len(c.Entries), len(c.ContainerPins), len(data), time.Since(start))
 	return nil
 }
 
@@ -417,10 +419,11 @@ func (c *ActionCache) GetByCacheKey(key string) (string, bool) {
 func (c *ActionCache) FindEntryBySHA(repo, sha string) (ActionCacheEntry, bool) {
 	for key, entry := range c.Entries {
 		if entry.Repo == repo && entry.SHA == sha {
-			actionCacheLog.Printf("Found cache entry for %s with SHA %s: %s", repo, sha[:8], key)
+			actionCacheLog.Printf("Found cache entry for %s with SHA %s: %s", repo, truncateSHAForLog(sha), key)
 			return entry, true
 		}
 	}
+	actionCacheLog.Printf("No cache entry for %s with SHA %s (scanned %d entries)", repo, truncateSHAForLog(sha), len(c.Entries))
 	return ActionCacheEntry{}, false
 }
 

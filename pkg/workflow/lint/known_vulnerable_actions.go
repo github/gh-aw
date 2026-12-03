@@ -138,15 +138,15 @@ func knownVulnerableActionDiagnostic(uses string, advisories []ActionAdvisory, g
 	fixed := ""
 	var urls []string
 	for index, advisory := range advisories {
-		severity := strings.ToLower(strings.TrimSpace(advisory.Severity))
+		severity := strings.TrimSpace(advisory.Severity)
 		if severity == "" {
 			severity = "unknown"
 		}
 		if index > 0 {
 			message.WriteString(", ")
 		}
-		message.WriteString(advisory.ID + " (" + severity + " severity, vulnerable versions " + advisory.VulnerableRange + ")")
-		blocking = blocking || severity == "critical" || severity == "high"
+		message.WriteString(advisory.ID + " (" + strings.ToLower(severity) + " severity, vulnerable versions " + advisory.VulnerableRange + ")")
+		blocking = blocking || strings.EqualFold(severity, "critical") || strings.EqualFold(severity, "high")
 		switch {
 		case advisory.FixedVersion == "":
 			unpatched = true

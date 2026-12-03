@@ -124,10 +124,12 @@ func workflowLintActionCache(file string, caches map[string]*workflow.ActionCach
 	}
 	root := filepath.Dir(githubDir)
 	if cache, loaded := caches[root]; loaded {
+		lintCommandLog.Printf("Reusing %s for %s (loaded=%t)", workflow.CacheFileName, root, cache != nil)
 		return cache
 	}
 	cache := workflow.NewActionCache(root)
 	if err := cache.Load(); err != nil {
+		lintCommandLog.Printf("Ignoring unreadable %s for %s: %v", cache.GetCachePath(), root, err)
 		cache = nil
 	}
 	caches[root] = cache

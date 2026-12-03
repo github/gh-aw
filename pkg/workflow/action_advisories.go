@@ -107,15 +107,20 @@ func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, c
 	if c == nil {
 		return nil, nil
 	}
+	start := time.Now()
+	references := collectAdvisoryActionReferences(contents)
 	index := make(map[string][]workflowlint.ActionAdvisory)
 	var failures []error
-	for _, reference := range collectAdvisoryActionReferences(contents) {
+	skipped := 0
+	for _, reference := range references {
 		uses := reference.action + "@" + reference.ref
-		version := resolveAdvisoryActionVersion(reference.action, reference.ref, reference.comment, cache)
+		version, source := resolveAdvisoryActionVersion(reference.action, reference.ref, reference.comment, cache)
 		if version == "" {
-			actionAdvisoryLog.Printf("Skipping %s: no precise version available", uses)
+			skipped++
+			actionAdvisoryLog.Printf("Skipping %s: no precise version available (%s)", uses, source)
 			continue
 		}
+		actionAdvisoryLog.Printf("Resolved %s to %s from %s", uses, version, source)
 		advisories, err := c.lookup(ctx, gitutil.ExtractBaseRepo(reference.action))
 		if err != nil {
 			failures = append(failures, err)
@@ -125,6 +130,8 @@ func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, c
 			index[uses] = matched
 		}
 	}
+	actionAdvisoryLog.Printf("Indexed %d action references in %s: %d skipped, %d vulnerable, %d lookup failures",
+		len(references), time.Since(start), skipped, len(index), len(failures))
 	return index, errors.Join(failures...)
 }
 
@@ -161,41 +168,47 @@ func (c *ActionAdvisoryChecker) lookup(ctx context.Context, repo string) ([]GitH
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if advisories, cached := c.results[key]; cached {
+		actionAdvisoryLog.Printf("Advisory cache hit for %s (%d advisories)", repo, len(advisories))
 		return advisories, nil
 	}
 	if _, failed := c.failures[key]; failed {
 		// Already reported; avoid repeated network attempts and warnings.
+		actionAdvisoryLog.Printf("Skipping advisory lookup for %s: already failed in this run", repo)
 		return nil, nil
 	}
+	start := time.Now()
 	advisories, err := c.fetch(ctx, repo)
 	if err != nil {
-		actionAdvisoryLog.Printf("Advisory lookup failed for %s: %v", repo, err)
+		actionAdvisoryLog.Printf("Advisory lookup failed for %s after %s: %v", repo, time.Since(start), err)
 		c.failures[key] = err
 		return nil, fmt.Errorf("%s: %w", repo, err)
 	}
-	actionAdvisoryLog.Printf("Fetched %d advisories for %s", len(advisories), repo)
+	actionAdvisoryLog.Printf("Fetched %d advisories for %s in %s", len(advisories), repo, time.Since(start))
 	c.results[key] = advisories
 	return advisories, nil
 }
 
-func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCache) string {
+// resolveAdvisoryActionVersion maps a uses ref to a precise version and
+// reports where the version came from, or why none was found, for logging.
+func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCache) (version, source string) {
 	if !actionAdvisoryCommitPattern.MatchString(ref) {
 		if isPreciseAdvisoryVersion(ref) {
-			return ref
+			return ref, "ref"
 		}
-		return ""
+		return "", "floating ref"
 	}
 	if isPreciseAdvisoryVersion(comment) {
-		return comment
+		return comment, "version comment"
 	}
-	if cache != nil {
-		for _, repo := range []string{action, gitutil.ExtractBaseRepo(action)} {
-			if entry, found := cache.FindEntryBySHA(repo, ref); found && isPreciseAdvisoryVersion(entry.Version) {
-				return entry.Version
-			}
+	if cache == nil {
+		return "", "imprecise version comment and no " + CacheFileName
+	}
+	for _, repo := range []string{action, gitutil.ExtractBaseRepo(action)} {
+		if entry, found := cache.FindEntryBySHA(repo, ref); found && isPreciseAdvisoryVersion(entry.Version) {
+			return entry.Version, CacheFileName + " entry for " + repo
 		}
 	}
-	return ""
+	return "", "imprecise version comment and no precise " + CacheFileName + " entry"
 }
 
 func isPreciseAdvisoryVersion(version string) bool {
