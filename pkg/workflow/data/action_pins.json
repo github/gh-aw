@@ -43,6 +43,11 @@
       "version": "v7.0.1",
       "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1"
     },
+    "actions/create-github-app-token@v3.3.0": {
+      "repo": "actions/create-github-app-token",
+      "version": "v3.3.0",
+      "sha": "64ab729a6294000f5aa4a4bc0b73d1f32bc45510"
+    },
     "actions/create-github-app-token@v3.4.0": {
       "repo": "actions/create-github-app-token",
       "version": "v3.4.0",
@@ -73,6 +78,11 @@
       "version": "v6.1.0",
       "sha": "0f4a354dd5547a28c70b7853dbd95d5b67886e73"
     },
+    "actions/setup-go@v7.0.0": {
+      "repo": "actions/setup-go",
+      "version": "v7.0.0",
+      "sha": "b7ad1dad31e06c5925ef5d2fc7ad053ef454303e"
+    },
     "actions/setup-go@v7.1.0": {
       "repo": "actions/setup-go",
       "version": "v7.1.0",
@@ -82,6 +92,11 @@
       "repo": "actions/setup-java",
       "version": "v6.3.0",
       "sha": "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
+    },
+    "actions/setup-node@v7.1.0": {
+      "repo": "actions/setup-node",
+      "version": "v7.1.0",
+      "sha": "949feb2413d6458794dcd2491c4babbbce0c15c1"
     },
     "actions/setup-node@v7.2.0": {
       "repo": "actions/setup-node",
@@ -103,10 +118,15 @@
       "version": "v1.4.4",
       "sha": "2b21a77928be8d5168c2b9581a67f2adbebacc52"
     },
-    "anchore/sbom-action@v0.24.4": {
+    "anchore/sbom-action@v0.24.3": {
       "repo": "anchore/sbom-action",
-      "version": "v0.24.4",
-      "sha": "dfcb83b97731532d72be422cbc51ee64adb6fd56"
+      "version": "v0.24.3",
+      "sha": "66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c"
+    },
+    "astral-sh/setup-uv@v10.4.0": {
+      "repo": "astral-sh/setup-uv",
+      "version": "v10.4.0",
+      "sha": "1db35dd8eee11c5894872e0b383ae6c406cf738d"
     },
     "astral-sh/setup-uv@v10.4.1": {
       "repo": "astral-sh/setup-uv",
