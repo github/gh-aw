@@ -39,9 +39,9 @@ scenarios:
     codes: [GATE_TITLE_PREFIX]
     owning_stage: "5.5"
     result: skipped-without-run-failure
-  - scenario_id: set-labels-failure
-    category: REST setLabels failure
-    codes: [SETLABELS_FAILED]
+  - scenario_id: graph-ql-label-mutation-failure
+    category: GraphQL label mutation failure
+    codes: [LABEL_UPDATE_FAILED]
     owning_stage: "5.8"
     result: hard-error
   - scenario_id: rate-limit-exhausted

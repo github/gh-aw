@@ -630,8 +630,8 @@ type formalRunReplaceLabelOpts struct {
 }
 
 // formalRunReplaceLabel models the core execute path of the replace_label handler.
-// OnWrite is invoked exactly once when the handler would call the write API
-// (issues.setLabels). In staged mode the handler must return before reaching
+// OnWrite is invoked exactly once when the handler would call the label mutation.
+// In staged mode the handler must return before reaching
 // OnWrite; this is the invariant asserted by TestFormalStagedMode_NoWriteAPI.
 func formalRunReplaceLabel(opts formalRunReplaceLabelOpts) formalReplaceLabelOutcome {
 	if opts.Staged {
@@ -653,7 +653,7 @@ func TestFormalStagedMode_NoWriteAPI(t *testing.T) {
 	outcome := formalRunReplaceLabel(formalRunReplaceLabelOpts{Staged: true, LabelToAdd: "done", OnWrite: func() { writeCalls++ }})
 	assert.True(t, outcome.Success)
 	assert.True(t, outcome.Staged)
-	assert.Zero(t, writeCalls, "staged mode must not call the write API (setLabels)")
+	assert.Zero(t, writeCalls, "staged mode must not call the label mutation helper")
 }
 
 func TestFormalNonStagedMode_InvokesWriteAPI(t *testing.T) {
@@ -677,17 +677,15 @@ func TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI(t *
 	})
 
 	assert.False(t, outcome.Success)
-	assert.Zero(t, writeCalls, "label_to_add blocked before setLabels must be rejected without calling the write API")
+	assert.Zero(t, writeCalls, "label_to_add blocked before mutation must be rejected without calling the write API")
 }
 
-func TestFormalSingleRESTCall(t *testing.T) {
+func TestFormalTargetedLabelMutations(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(formalRepoRoot(t), "actions", "setup", "js", "replace_label.cjs"))
 	require.NoError(t, err)
 	src := string(data)
-	assert.Equal(t, 1, strings.Count(src, ".setLabels("))
-	assert.Zero(t, strings.Count(src, ".addLabels("))
-	assert.Zero(t, strings.Count(src, ".removeLabel("))
-	assert.Zero(t, strings.Count(src, ".removeLabels("))
+	assert.Contains(t, src, "applyIssueLabelChanges")
+	assert.Zero(t, strings.Count(src, ".setLabels("))
 }
 
 func TestFormalBlocklistSymmetry(t *testing.T) {
@@ -771,7 +769,7 @@ func TestFormalReplaceLabelErrorCategoryFixture(t *testing.T) {
 		"Label validation failure":           {Codes: []string{"LABEL_BLOCKED", "LABEL_NOT_ALLOWED"}, Stage: "5.4", Result: "soft-skip-warning"},
 		"Gate check (required-labels)":       {Codes: []string{"GATE_REQUIRED_LABELS"}, Stage: "5.5", Result: "skipped-without-run-failure"},
 		"Gate check (title prefix)":          {Codes: []string{"GATE_TITLE_PREFIX"}, Stage: "5.5", Result: "skipped-without-run-failure"},
-		"REST setLabels failure":             {Codes: []string{"SETLABELS_FAILED"}, Stage: "5.8", Result: "hard-error"},
+		"GraphQL label mutation failure":     {Codes: []string{"LABEL_UPDATE_FAILED"}, Stage: "5.8", Result: "hard-error"},
 		"Rate-limit exhausted after retries": {Codes: []string{"RATE_LIMIT_EXHAUSTED"}, Stage: "5.8", Result: "hard-error"},
 	}
 	require.Len(t, fixture.Scenarios, len(expected))

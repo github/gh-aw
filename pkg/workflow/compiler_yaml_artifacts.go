@@ -106,6 +106,9 @@ func recoveryArtifactScanRoots(paths []string) []string {
 		if artifactPath == conditionalOTLPMetricsArtifactPath || artifactPath == conditionalArcDindOTLPMetricsArtifactPath {
 			continue
 		}
+		if artifactPath == buildConditionalAWFReflectArtifactPath(false) || artifactPath == buildConditionalAWFReflectArtifactPath(true) {
+			continue
+		}
 		if wildcard := strings.IndexAny(artifactPath, "*?["); wildcard >= 0 {
 			artifactPath = path.Dir(artifactPath[:wildcard])
 		}

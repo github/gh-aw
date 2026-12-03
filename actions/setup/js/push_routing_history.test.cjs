@@ -359,6 +359,34 @@ describe("push_routing_history configuration", () => {
 });
 
 describe("push_routing_history saves", () => {
+  it.each([
+    ["success", { quality: "NO" }, "Routing judge: quality NO."],
+    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
+    ["skip", {}, null],
+  ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
+    const remote = bareRemote();
+    const session = sessionFile("judged", outcome);
+    const result = (id, answer, component = "eval", phase = "evals") => ({ type: "eval.result", data: { id, answer }, provenance: { component, phase } });
+    const execution = (categories, phase) => ({ type: "agent.execution", data: { categories, errorTypes: [], errorCodes: [] }, provenance: { component: "execution", phase } });
+    const events = [
+      result("routing_quality", "YES"),
+      result("routing_quality", "NO"),
+      result("routing_quality", "YES", "agent"),
+      result("routing_environment", "YES"),
+      result("routing_environment", "NO", "eval", "agent"),
+      result("routing_environment", "invalid"),
+      execution(["invocation_cap_exceeded", "transport_wedge", "UNTRUSTED DIAGNOSTIC"], "agent"),
+      execution(["model_policy_violation"], "evals"),
+    ];
+    fs.appendFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");
+    await save(remote, 1, outcome, { session });
+    const [{ quality, environment, errors }] = remoteRuns(remote);
+    expect({ ...(quality ? { quality } : {}), ...(environment ? { environment } : {}), ...(errors ? { errors } : {}) }).toEqual(expected);
+    const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
+    if (summary) expect(rendered).toContain(summary);
+    else expect(rendered).not.toContain("Routing judge:");
+  });
+
   it("creates the branch on the first write and records the run", async () => {
     const remote = bareRemote();
     await save(remote, 1, "success");

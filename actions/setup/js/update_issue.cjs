@@ -17,12 +17,13 @@ const { loadTemporaryIdMapFromResolved, loadTemporaryProjectMap, replaceTemporar
 const { parseIntTemplatable } = require("./templatable.cjs");
 const { tryEnforceArrayLimit } = require("./limit_enforcement_helpers.cjs");
 const { ERR_VALIDATION, ERR_API } = require("./error_codes.cjs");
-const { fetchIssueState, mergeIssueState } = require("./safe_output_execution_metadata.cjs");
+const { fetchIssueState, mergeIssueState, normalizeLabelNames } = require("./safe_output_execution_metadata.cjs");
 const { MAX_LABELS, MAX_ASSIGNEES } = require("./constants.cjs");
 const { fetchAllRepoLabels } = require("./github_api_helpers.cjs");
 const { buildIssueIntentLabelUpdates, getIssueIntentLabelNames, normalizeIssueIntentLabelSpecs } = require("./issue_intents.cjs");
 const { normalizeIssueArtifacts, sanitizeIssueArtifacts, prepareIssueArtifactUpsert, upsertIssueArtifacts } = require("./issue_artifacts.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { applyIssueLabelChanges } = require("./github_api_helpers.cjs");
 
 /**
  * Execute the issue update API call
@@ -55,6 +56,8 @@ async function executeIssueUpdate(github, context, issueNumber, updateData) {
 
   /** @type {any | null} */
   let currentIssue = null;
+  /** @type {Array<{id: string, name: string}>} */
+  let repositoryLabels = [];
 
   // Fetch current issue if needed (title prefix validation or body update)
   if (titlePrefix || rawBody !== undefined || useIssueIntentLabels || artifacts?.length) {
@@ -115,8 +118,8 @@ async function executeIssueUpdate(github, context, issueNumber, updateData) {
   /** @type {any} */
   let labelIntentUpdates = null;
   if (useIssueIntentLabels && labelSpecs) {
-    const repoLabels = await fetchAllRepoLabels(github, context.repo.owner, context.repo.repo);
-    const labelIdByName = new Map(repoLabels.map(label => [label.name.toLowerCase(), label.id]));
+    repositoryLabels = await fetchAllRepoLabels(github, context.repo.owner, context.repo.repo);
+    const labelIdByName = new Map(repositoryLabels.map(label => [label.name.toLowerCase(), label.id]));
     labelIntentUpdates = buildIssueIntentLabelUpdates(labelSpecs, labelIdByName);
     core.info(`Validated ${labelIntentUpdates.length} label(s) for issue #${issueNumber}`);
   }
@@ -135,34 +138,26 @@ async function executeIssueUpdate(github, context, issueNumber, updateData) {
     issueUpdated = true;
   }
 
-  if (useIssueIntentLabels && labelIntentUpdates) {
+  if (useIssueIntentLabels && labelSpecs && labelIntentUpdates) {
     const issueNodeId = issue?.node_id || currentIssue?.node_id;
     if (!issueNodeId) {
       throw new Error(`${ERR_API}: Failed to resolve GraphQL node ID for issue #${issueNumber}`);
     }
 
-    core.info("Using GraphQL intent path for label update with GraphQL-Features header");
-    const labels = labelIntentUpdates;
-    core.info(`Updating ${labels.length} label(s) on issue #${issueNumber} via GraphQL intent mutation`);
-    const result = await github.graphql(
-      `mutation($issueId: ID!, $labels: [LabelUpdateInput!]!) {
-        updateIssue(input: { id: $issueId, labels: $labels }) {
-          issue {
-            id
-            labels(first: 100) {
-              nodes {
-                name
-              }
-            }
-          }
-        }
-      }`,
-      { issueId: issueNodeId, labels, headers: { "GraphQL-Features": "update_issue_suggestions" } }
-    );
-
+    const desiredLabels = getIssueIntentLabelNames(labelSpecs);
+    core.info(`Adding ${desiredLabels.length} label(s) to issue #${issueNumber} with targeted mutations`);
+    const updatedLabels = await applyIssueLabelChanges(github, {
+      owner: context.repo.owner,
+      repo: context.repo.repo,
+      labelableId: issueNodeId,
+      labelsToRemove: [],
+      labelsToAdd: labelSpecs,
+      currentLabels: normalizeLabelNames(currentIssue?.labels),
+      repositoryLabels,
+    });
     issue = {
       ...(issue || currentIssue || {}),
-      labels: result?.updateIssue?.issue?.labels?.nodes || [],
+      labels: updatedLabels,
     };
     issueUpdated = true;
   }
