@@ -648,6 +648,49 @@ describe("update_discussion", () => {
   });
 
   describe("triggering context", () => {
+    it.each([
+      [undefined, 99, 42],
+      ["triggering", "aw_disc1", 42],
+      ["7", 99, 7],
+      ["7", "aw_missing", 7],
+    ])("honors configured target %s over message target %s", async (target, discussionNumber, expectedNumber) => {
+      mockGithub.graphql = vi.fn(async (query, variables) => {
+        graphqlCalls.push({ query, variables });
+        if (query.includes("discussion(number:")) {
+          return { repository: { discussion: { ...defaultDiscussion, id: `D_${variables.number}` } } };
+        }
+        return { updateDiscussion: { discussion: { ...defaultDiscussion, id: variables.discussionId } } };
+      });
+      const handler = await main({ target, allow_title: true });
+
+      const result = await handler({ type: "update_discussion", title: "Updated title", discussion_number: discussionNumber }, { aw_disc1: { repo: "testowner/testrepo", number: 99 } });
+
+      expect(result.success).toBe(true);
+      expect(graphqlCalls.filter(c => c.query.includes("discussion(number:")).map(c => c.variables.number)).toEqual([expectedNumber]);
+      expect(getUpdateDiscussionMutations().map(c => c.variables.discussionId)).toEqual([`D_${expectedNumber}`]);
+    });
+
+    it("does not use a message target when triggering context is absent", async () => {
+      mockContext.eventName = "schedule";
+      mockContext.payload = {};
+      const handler = await main({ allow_title: true });
+
+      const result = await handler({ type: "update_discussion", title: "Updated title", discussion_number: 99 }, {});
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("Not in discussion context");
+      expect(graphqlCalls).toHaveLength(0);
+    });
+
+    it("requires a discussion number for wildcard targeting", async () => {
+      const handler = await main({ target: "*", allow_title: true });
+
+      const result = await handler({ type: "update_discussion", title: "Updated title" }, {});
+
+      expect(result.success).toBe(false);
+      expect(graphqlCalls).toHaveLength(0);
+    });
+
     it("should use triggering discussion number when not explicitly provided", async () => {
       const handler = await main({
         target: "triggering",

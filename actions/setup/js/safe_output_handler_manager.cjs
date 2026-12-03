@@ -589,6 +589,7 @@ function getEffectiveTemporaryTargets(type, message, config) {
   }
 
   if (type === "update_discussion" || type === "close_discussion") {
+    if (type === "update_discussion" && configuredTarget !== "*") return [];
     return message.discussion_number == null ? [] : [{ field: "discussion_number", resolver: "strict" }];
   }
 

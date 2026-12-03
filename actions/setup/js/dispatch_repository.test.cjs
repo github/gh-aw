@@ -280,19 +280,59 @@ describe("dispatch_repository", () => {
       delete process.env.GITHUB_WORKFLOW_REF;
     });
 
-    it("should use message.repository over toolConfig.repository when both set", async () => {
+    it.each(["test-owner/override-repo", "test-owner/test-repo"])("rejects unauthorized repository override %s without consuming the dispatch limit", async repository => {
       const handler = await main({
         tools: {
-          deploy: { event_type: "deploy", repository: "test-owner/default-repo", max: 5 },
+          deploy: { event_type: "deploy", repository: "test-owner/default-repo", max: 1 },
         },
       });
 
-      const result = await handler({ tool_name: "deploy", repository: "test-owner/override-repo" }, {});
+      const rejected = await handler({ tool_name: "deploy", repository }, {});
+
+      expect(rejected.success).toBe(false);
+      expect(rejected.error).toContain("E004:");
+      expect(dispatchEventCalls).toHaveLength(0);
+
+      const result = await handler({ tool_name: "deploy", repository: "test-owner/default-repo" }, {});
+      expect(result.success).toBe(true);
+      expect(dispatchEventCalls).toHaveLength(1);
+      expect(dispatchEventCalls[0]).toMatchObject({ owner: "test-owner", repo: "default-repo" });
+    });
+
+    it.each([
+      ["test-owner/allowed-repo", true],
+      ["test-owner/test-repo", false],
+      ["attacker/other-repo", false],
+    ])("enforces allowed_repositories for message-selected %s", async (repository, success) => {
+      const handler = await main({
+        tools: { deploy: { event_type: "deploy", allowed_repositories: ["test-owner/allowed-repo"] } },
+      });
+
+      const result = await handler({ tool_name: "deploy", repository }, {});
+
+      expect(result.success).toBe(success);
+      expect(dispatchEventCalls).toHaveLength(success ? 1 : 0);
+      if (success) expect(dispatchEventCalls[0]).toMatchObject({ owner: "test-owner", repo: "allowed-repo" });
+    });
+
+    it("allows explicit additional repositories alongside the configured default", async () => {
+      const handler = await main({
+        tools: { deploy: { event_type: "deploy", repository: "test-owner/default-repo", allowed_repositories: ["test-owner/allowed-repo"] } },
+      });
+
+      const result = await handler({ tool_name: "deploy", repository: "test-owner/allowed-repo" }, {});
 
       expect(result.success).toBe(true);
-      expect(result.repository).toBe("test-owner/override-repo");
-      expect(dispatchEventCalls[0].owner).toBe("test-owner");
-      expect(dispatchEventCalls[0].repo).toBe("override-repo");
+      expect(dispatchEventCalls[0]).toMatchObject({ owner: "test-owner", repo: "allowed-repo" });
+    });
+
+    it("rejects message-only repositories without configured authorization", async () => {
+      const handler = await main({ tools: { deploy: { event_type: "deploy" } } });
+
+      const result = await handler({ tool_name: "deploy", repository: "test-owner/test-repo" }, {});
+
+      expect(result.success).toBe(false);
+      expect(dispatchEventCalls).toHaveLength(0);
     });
 
     it("should default to first allowed_repository when no target given", async () => {

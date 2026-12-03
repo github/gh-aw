@@ -241,6 +241,63 @@ describe("manager prepared authorization boundary", () => {
     expect(results[0].deferred).not.toBe(true);
   });
 
+  it.each([
+    ["triggering", 42],
+    ["7", 7],
+  ])("authorizes and updates configured discussion target %s without deferring an ignored temporary ID", async (target, expectedNumber) => {
+    vi.stubGlobal("context", { repo: { owner: "org", repo: "repo" }, eventName: "discussion", payload: { discussion: { number: 42 } } });
+    const mutations = [];
+    const client = {
+      rest: {},
+      graphql: vi.fn(async (query, variables) => {
+        if (query.includes("discussion(number:")) return { repository: { discussion: { id: `D_${variables.number}`, title: "Original", body: "", url: "https://github.com/org/repo/discussions/42" } } };
+        mutations.push(variables.discussionId);
+        return { updateDiscussion: { discussion: { id: variables.discussionId, title: variables.title, body: "", url: "https://github.com/org/repo/discussions/42" } } };
+      }),
+    };
+    vi.stubGlobal("github", client);
+    const authorize = allow();
+    const handlers = await loadHandlers({ update_discussion: { authorization: requirement, target, allow_title: true } });
+
+    const { results } = await processMessages(handlers, [{ type: "update_discussion", discussion_number: "AW_missing", title: "Updated" }]);
+
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(results[0]).toMatchObject({ success: true, authorization: { state: "allowed" } });
+    expect(mutations).toEqual([`D_${expectedNumber}`]);
+  });
+
+  it("defers a wildcard discussion update until production, then authorizes and mutates the resolved discussion once", async () => {
+    const mutations = [];
+    const authorize = allow();
+    const observedAtProduction = [];
+    vi.spyOn(nativeModule, "main").mockResolvedValue(async () => {
+      observedAtProduction.push({ authorityCalls: authorize.mock.calls.length, mutations: [...mutations] });
+      return { success: true, temporaryId: "aw_later", repo: "org/repo", number: 21 };
+    });
+    vi.stubGlobal("github", {
+      rest: {},
+      graphql: vi.fn(async (query, variables) => {
+        if (query.includes("discussion(number:")) return { repository: { discussion: { id: `D_${variables.number}`, title: "Original", body: "", url: "https://github.com/org/repo/discussions/21" } } };
+        mutations.push(variables.discussionId);
+        return { updateDiscussion: { discussion: { id: variables.discussionId, title: variables.title, body: "", url: "https://github.com/org/repo/discussions/21" } } };
+      }),
+    });
+    const handlers = await loadHandlers({
+      create_issue: {},
+      update_discussion: { authorization: requirement, target: "*", allow_title: true },
+    });
+
+    const { results } = await processMessages(handlers, [
+      { type: "update_discussion", discussion_number: "  #AW_later  ", title: "Updated" },
+      { type: "create_issue", title: "Producer" },
+    ]);
+
+    expect(observedAtProduction).toEqual([{ authorityCalls: 0, mutations: [] }]);
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(results.find(result => result.type === "update_discussion")).toMatchObject({ success: true, authorization: { state: "allowed" } });
+    expect(mutations).toEqual(["D_21"]);
+  });
+
   it("does not fall back to shared evidence storage when RUNNER_TEMP is missing", async () => {
     vi.stubEnv("RUNNER_TEMP", "");
     const factory = vi.spyOn(nativeModule, "main");

@@ -100,25 +100,22 @@ async function main(config = {}) {
       };
     }
 
-    // Validate cross-repo dispatch (SEC-005 pattern)
-    const isCrossRepo = targetRepoSlug !== contextRepoSlug;
-    if (isCrossRepo && allowedRepos.size > 0) {
-      const repoValidation = validateTargetRepo(targetRepoSlug, contextRepoSlug, allowedRepos);
-      if (!repoValidation.valid) {
-        core.warning(`dispatch_repository: cross-repo check failed for "${targetRepoSlug}": ${repoValidation.error}`);
-        return {
-          success: false,
-          error: `E004: ${repoValidation.error}`,
-        };
-      }
-    }
-
     const parsedRepo = parseRepoSlug(targetRepoSlug);
     if (!parsedRepo) {
       core.warning(`dispatch_repository: invalid repository slug "${targetRepoSlug}"`);
       return {
         success: false,
         error: `${SAFE_OUTPUT_E001}: Invalid repository slug "${targetRepoSlug}" (expected "owner/repo")`,
+      };
+    }
+
+    // The configured target and allowlist, not the execution repository, authorize dispatches.
+    const repoValidation = validateTargetRepo(targetRepoSlug, configuredRepo, allowedRepos);
+    if (!repoValidation.valid) {
+      core.warning(`dispatch_repository: repository check failed for "${targetRepoSlug}": ${repoValidation.error}`);
+      return {
+        success: false,
+        error: `E004: ${repoValidation.error}`,
       };
     }
 

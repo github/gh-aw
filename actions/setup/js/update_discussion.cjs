@@ -223,9 +223,11 @@ async function executeDiscussionUpdate(github, context, discussionNumber, update
  * @returns {{success: true, number: number} | {success: false, error: string}} Resolution result
  */
 function resolveDiscussionNumber(item, updateTarget, context, resolvedTemporaryIds) {
-  // Discussions are special - they have their own context type separate from issues/PRs
-  // We need to handle them differently
-  if (item.discussion_number !== undefined) {
+  // Only wildcard targeting permits the message to select a discussion.
+  if (updateTarget === "*") {
+    if (item.discussion_number === undefined) {
+      return { success: false, error: 'Target is "*" but no discussion_number specified' };
+    }
     const resolution = resolveNumberFromTemporaryId(item.discussion_number, resolvedTemporaryIds);
     if (resolution.errorMessage) {
       return { success: false, error: resolution.errorMessage };
