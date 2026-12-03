@@ -48,7 +48,9 @@ func analyzeAppendByteString(pass *analysis.Pass, n ast.Node, generatedFiles fil
 	}
 
 	// Match append(b, x...) with exactly 2 arguments and an ellipsis.
-	ident, ok := call.Fun.(*ast.Ident)
+	// astutil.UnwrapParenExpr handles a parenthesized callee, e.g.
+	// (append)(b, []byte(s)...).
+	ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 	if !ok || ident.Name != "append" {
 		return
 	}

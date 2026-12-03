@@ -69,6 +69,14 @@ func deleteFromNamedMap(k string) {
 	delete(namedMap, k) // want `package-level slice/map variable namedMap is mutated via delete\(\); mutating shared package state risks data races and can leak state across calls`
 }
 
+func parenDeleteFromGlobalMap(k string) {
+	(delete)(globalMap, k) // want `package-level slice/map variable globalMap is mutated via delete\(\); mutating shared package state risks data races and can leak state across calls`
+}
+
+func parenAppendToGlobal(v int) {
+	globalSlice = (append)(globalSlice, v) // want `package-level slice/map variable globalSlice is mutated via append\(\) re-assignment; mutating shared package state risks data races and can leak state across calls`
+}
+
 func readGlobal() int {
 	sum := 0
 	for _, v := range readOnlySlice {
