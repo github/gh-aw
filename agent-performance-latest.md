@@ -27,6 +27,16 @@
 - Search: `search_issues` for open pr-specification-reviewer issues returned one match, #82452. The integrity policy filtered it (lower than "approved"), so it is unreadable and unverified. No action taken.
 - Decision: noop. Weekly discussion published 11-29 (next due 2026-12-06). No new issue, since every finding is a snapshot artifact or already tracked by Workflow Health.
 
+## 2026-12-03 run (issue)
+- Data basis: live 24h `list_workflow_runs` sweep (58 pages, 5,718 runs in window; success 3627, skipped 1258, failure 442, action_required 270, cancelled 89). Last complete scored snapshot remains `daily/2026-11-17.json`.
+- Weekly discussion: last published 2026-11-29, so next due 2026-12-06. None due today.
+- New finding: `eslint-refiner` 0/24 and `eslint-monster` 0/22, created 2026-12-02T20:42Z (workflow_dispatch, main). Failing jobs are `work_queue_prepare_persist_eslint_memory_0` and `safe_outputs`; `activation`, `agent`, `detection`, and `evals` pass. This is plumbing, not agent logic. Step error text is integrity-filtered (`resource:get_job_logs` below "approved"), so the root cause is unverified.
+- New finding: `pr-triage-agent` 0/4 (scheduled, 12-03 00:47, 06:34, 12:29Z). Logs unreadable; root cause unverified.
+- Untracked: neither appears in shared-alerts, workflow-health-latest, or metrics. Open-issue search is inconclusive because integrity filtering removed results.
+- Prompt audit (bottom 10 by 24h success): eslint-monster 0/22, eslint-refiner 0/24, pr-triage-agent 0/4, auditor 8/24, contribution-check 2/6, daily-go-test-parallelizer 5/11, smoke-claude-dynamic 2/4, smoke-pi 2/3, auto-triage-issues 15/21, smoke-work-queue-dispatcher 3/4. Prompt deficiency for the eslint pair and pr-triage cannot be assessed until the step error is readable. The failure sits in plumbing that runs before the agent prompt.
+- Named verdicts re-checked: Design Decision Gate KEEP (55/56 pooled, Mandatory Stopping Criteria at L165, evals at L126). Matt Pocock REDESIGN (56/62, 90.3%): Completion Contract L85, Success Criteria L97, Investigation Budget L107, no explicit self-check. Impeccable path-gated, insufficient data (2 runs).
+- Decision: file one issue for the eslint pair and pr-triage (new, untracked, 0 successes). Duplicate search was inconclusive, so the issue says so.
+
 ## 2026-11-29 run (weekly discussion)
 - Data basis: `latest.json` (2026-11-29T03:12Z) is partial for logs, but the 24h run-count window is complete: 22 workflows with executed >= 3 (879 executed, 819 successful, 93.2%). Ecosystem: 1,023 executed, 906 successful (88.6%). Compared with the 11-17 scored snapshot, which remains the last complete one.
 - Bottom 10 (24h): code-scanning-dispatcher 1/6 (16.7%); daily-go-test-parallelizer 8/12 (66.7%); auto-triage-issues 10/12; contribution-check 5/6; auditor 21/24 (#81203 OPEN); ai-moderator 84/95 (88.4%, avg 227s vs `timeout-minutes: 5`); pr-specification-reviewer 144/159; design-decision-gate 39/43 (90.7%); mattpocock-skills-reviewer 35/38 (92.1%); pr-sous-chef 119/126 (94.4%).
