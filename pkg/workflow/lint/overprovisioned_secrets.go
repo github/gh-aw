@@ -114,8 +114,8 @@ func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diag
 				diagnostics = append(diagnostics, inheritDiagnostic(block.FieldPath("secrets"), uses))
 			}
 		}
-		// Only runner-interpolated execution fields; prompts and grader code
-		// are covered by other rules.
+		// Prompt expressions are subject to the compiler's allowlist, which
+		// rejects direct secrets access. Grader code is not an Actions field.
 		for _, key := range []string{"env", "with", "secrets", "outputs", "container", "services", "checkout"} {
 			failures = append(failures, walkExpressionScalars(ctx, block.Fields[key], block.FieldPath(key), visit))
 		}

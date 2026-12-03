@@ -155,7 +155,7 @@ func TestOverprovisionedSecretsAuthored(t *testing.T) {
 		"engine:\n  id: copilot\n  env: {ALL: '${{ toJSON(SECRETS) }}'}\n" +
 		"sandbox:\n  agent:\n    env: {PICK: '${{ " + "Secrets" + "[inputs.name] }}', OK: '${{ secrets.TOKEN }}', ALL: '${{ toJSON(secrets) }}'}\n" +
 		"steps:\n  - env: {ALL: '${{ toJSON(secrets) }}'}\n    run: ./setup.sh\n---\n" +
-		"Document a secret selector: `${{ secrets[vars.NAME] }}`.\n")
+		"Document a secret selector without interpolating it: `secrets[vars.NAME]`.\n")
 	require.NoError(t, err)
 	diagnostics := runOverprovisionedSecrets(t, Input{Document: document})
 	got := make(map[string]Severity, len(diagnostics))
