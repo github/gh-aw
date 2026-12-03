@@ -323,7 +323,7 @@ func packageShellLiteral(word *syntax.Word, script string, masked [][2]uint) str
 		for _, value := range values {
 			switch value := value.(type) {
 			case *syntax.Lit:
-				start, end := uint(value.Pos().Offset()), uint(value.End().Offset())
+				start, end := value.Pos().Offset(), value.End().Offset()
 				cursor := start
 				for _, span := range masked {
 					if span[0] >= end || span[1] <= start {
@@ -776,7 +776,7 @@ func pythonSpecMessage(action, spec, alternative string) (string, bool) {
 	}
 	requirement, _, _ := strings.Cut(spec, ";")
 	requirement = strings.TrimSpace(requirement)
-	name, directURL, isDirectReference := strings.Cut(requirement, " @ ")
+	_, directURL, isDirectReference := strings.Cut(requirement, " @ ")
 	if isDirectReference {
 		if !strings.HasPrefix(strings.TrimSpace(directURL), "git+") {
 			return "", false
@@ -795,7 +795,7 @@ func pythonSpecMessage(action, spec, alternative string) (string, bool) {
 		strings.HasSuffix(requirement, ".zip") {
 		return "", false
 	}
-	name = requirement
+	name := requirement
 	if index := strings.IndexAny(name, "[<>=!~ @"); index >= 0 {
 		name = name[:index]
 	}
