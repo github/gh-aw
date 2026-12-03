@@ -66,6 +66,23 @@ var BuiltinGraderRegistry = []BuiltinGraderMeta{
 	{ID: "code-read-precision", Name: "Code Read Precision", Description: "Fraction of distinct read or inspected files touched by the reference patch", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "code-edit-precision", Name: "Code Edit Precision", Description: "Fraction of distinct edited files touched by the reference patch", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "process-alignment-fitness", Name: "Process Alignment Fitness", Description: "Fraction of observed tool-sequence checks allowed by a configured process model", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
+	// Evidence diagnostics have no default thresholds. An empty direction
+	// means the measurement has no inherent optimization direction.
+	{ID: "peak-context-tokens", Name: "Peak Context Tokens", Description: "Maximum logical input tokens on a recorded agent-phase proxy request", Unit: "tokens", Min: new(0.0)},
+	{ID: "token-accounting-coverage", Name: "Token Accounting Coverage", Description: "Fraction of recorded proxy requests with input and output token counts", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
+	{ID: "subagent-token-ratio", Name: "Subagent Token Ratio", Description: "Subagent share of explicitly attributed agent and subagent request tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "model-routing-call-count", Name: "Model Routing Call Count", Description: "Recorded proxy requests explicitly attributed to the model-routing classifier", Unit: "count", Min: new(0.0)},
+	{ID: "model-routing-input-token-ratio", Name: "Model Routing Input Token Ratio", Description: "Model-routing classifier share of recorded proxy input tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "retry-duration-overhead", Name: "Retry Duration Overhead", Description: "Cumulative harness attempt time spent in recorded retries, excluding backoff", Unit: "ms", Min: new(0.0)},
+	{ID: "retry-recovery-rate", Name: "Retry Recovery Rate", Description: "Fraction of closed failed-first harness retry chains ending in process success", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
+	{ID: "repeated-failure-signature-count", Name: "Repeated Failure Signature Count", Description: "Repeated exit-code and failure-class signatures within harness retry chains", Unit: "count", Min: new(0.0)},
+	{ID: "tool-result-coverage", Name: "Tool Result Coverage", Description: "Fraction of identifiable native tool starts with matching terminal evidence", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
+	{ID: "subagent-trace-coverage", Name: "Subagent Trace Coverage", Description: "Fraction of identifiable recorded subagent starts with matching terminal evidence", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
+	{ID: "subagent-fanout", Name: "Subagent Fanout", Description: "Distinct recorded direct child launches with explicit root relationship", Unit: "count", Min: new(0.0)},
+	{ID: "recursion-depth", Name: "Recursion Depth", Description: "Maximum explicit spawn depth among identified recorded child launches", Unit: "count", Min: new(0.0)},
+	{ID: "repo-memory-saved-version-coverage", Name: "Saved Memory Version Coverage", Description: "Fraction of observed saved repo memories with a landing branch and full commit ID", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
+	{ID: "unconfirmed-publication-head-rate", Name: "Unconfirmed Publication Head Rate", Description: "Fraction of successful PR publication revision verdicts explicitly unconfirmed", Unit: "ratio", Direction: "lower_is_better", Min: new(0.0), Max: new(1.0)},
+	{ID: "network-denial-count", Name: "Network Denial Count", Description: "Explicitly denied access records in the recorded agent firewall audit stream", Unit: "count", Min: new(0.0)},
 }
 
 // BuiltinGraderIDs is the ordered list of built-in grader IDs (derived from registry).
@@ -255,8 +272,8 @@ func (c *Compiler) parseGradersFromFrontmatter(frontmatter map[string]any) (*Gra
 		if !isBuiltin && id != "operational-value" && def.Script == "" {
 			return nil, fmt.Errorf("graders.%s requires a JavaScript script over the in-memory session", id)
 		}
-		if !isBuiltin && def.Threshold != nil && def.Direction == "" {
-			return nil, fmt.Errorf("graders.%s.direction is required when a custom grader declares a threshold", id)
+		if def.Threshold != nil && def.Direction == "" {
+			return nil, fmt.Errorf("graders.%s.direction is required when declaring a threshold without a default direction", id)
 		}
 
 		cfg.Graders[id] = def
