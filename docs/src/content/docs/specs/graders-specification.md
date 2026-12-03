@@ -98,6 +98,10 @@ Trajectory analyses MUST remain opt-in. Reference-dependent results MUST be
 unavailable when the unified session does not contain the required evidence.
 Potentially quadratic trajectory analyses MUST retain bounded input sizes.
 The full registry is documented in the [Graders Reference](/gh-aw/experimental/trace-graders/).
+The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) distinguishes
+opt-in, reference-free measurements from proposals that require instrumentation.
+Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
+as coverage of operations the recorder did not observe.
 
 ## 5. Execution and artifacts
 
