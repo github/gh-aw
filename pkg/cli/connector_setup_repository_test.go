@@ -118,7 +118,7 @@ func TestConnectorSetupAuthenticationAndBindings(t *testing.T) {
 	require.NoError(t, err)
 	for _, expected := range []string{
 		"audience=https://api.example.test", "renewal=external", "tenant-bound OAuth",
-		"reader-secret: string", "writer-secret: string", "--grant issues=",
+		"reader-secret: string", "writer-secret: string", "--resource-grant issues=",
 		"api: https://api.example.test", "not fetched or added to network.allowed",
 		"Importing selects nothing", "exact declared native methods",
 		"token acquisition, consent, refresh and provider permissions remain external",

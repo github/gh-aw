@@ -141,7 +141,7 @@ var defaultsGetCurrentRepoSlug = GetCurrentRepoSlug
 func NewEnvCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "env",
-		Short: "Manage compiler defaults as GitHub Actions variables",
+		Short: "Manage compiler defaults as GitHub Actions variables and secrets",
 		Long: `Manage compiler default variables in bulk for a repository, organization, or enterprise scope.
 
 The YAML file is flat and uses default_-prefixed lowercase keys (e.g., default_max_turns).

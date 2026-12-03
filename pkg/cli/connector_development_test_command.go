@@ -32,7 +32,7 @@ func testDevelopmentConnector(ctx context.Context, output io.Writer, declaration
 	}
 	plan, capability, err := selectDevelopmentConnector(declaration, options)
 	if err != nil {
-		return fmt.Errorf("select connector capability: %w; supply exact --grant resource='[\"approved-id\"]' where required", err)
+		return fmt.Errorf("select connector capability: %w; supply exact --resource-grant resource='[\"approved-id\"]' where required", err)
 	}
 	encoded, err := plan.Encode()
 	if err != nil {

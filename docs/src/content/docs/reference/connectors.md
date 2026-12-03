@@ -643,8 +643,9 @@ Read tests validate frozen plans, arguments, grants, and provider response evide
 they are not offline tests. A denial is not a reason to expand grants or try a
 writer credential.
 
-`--input name=JSON` binds a declared input; `--grant resource=JSON-array` replaces
-that resource's exact allowlist rather than appending to it. Shorthand staging
+`--input name=JSON` binds a declared input; `--resource-grant resource=JSON-array` replaces
+that resource's exact allowlist rather than appending to it. The former `--grant`
+spelling is deprecated; use `--resource-grant` instead. Shorthand staging
 reports unresolved names without looking up UUIDs, and canonical identities stay
 unverified until authorized execution. `--file` selects a repository-owned declaration or wrapper, and
 `--root` selects its repository. Files are reread, so edits can be tested without rebuilding the compiler.

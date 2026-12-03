@@ -96,6 +96,7 @@ func TestNewLogsCommand(t *testing.T) {
 	assert.Contains(t, cacheBeforeFlag.Usage, "-1d", "cache-before flag should document day deltas")
 	assert.Contains(t, cacheBeforeFlag.Usage, "-30d", "cache-before flag should document explicit day-count deltas")
 	assert.Contains(t, cacheBeforeFlag.Usage, "(Cache eviction)", "cache-before flag usage should retain cache-eviction prefix text")
+	assert.False(t, strings.HasSuffix(cacheBeforeFlag.Usage, "."))
 
 	// Backward-compatible alias should remain registered but hidden from help output
 	afterAliasFlag := flags.Lookup("after")
