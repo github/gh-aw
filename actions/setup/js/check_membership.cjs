@@ -1,7 +1,7 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
-const { parseRequiredPermissions, parseAllowedBots, canonicalizeBotIdentifier, checkRepositoryPermission, checkBotStatus, isAllowedBot, isBotAccount, isConfusedDeputyAttack } = require("./check_permissions_utils.cjs");
+const { parseRequiredPermissions, parseAllowedBots, canonicalizeBotIdentifier, checkRepositoryPermission, checkBotStatus, isAllowedBot, getAccountType, isConfusedDeputyAttack } = require("./check_permissions_utils.cjs");
 const { writeDenialSummary } = require("./pre_activation_summary.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { withRetry, isTransientError } = require("./error_recovery.cjs");
@@ -28,10 +28,11 @@ function isCopilotPullRequestActor(eventName, actor) {
  * @param {string[]} allowedBots
  * @param {string} owner
  * @param {string} repo
- * @param {{ installationCheckOptional?: boolean }} [options] - When `installationCheckOptional`
+ * @param {{ installationCheckOptional?: boolean, accountType?: string }} [options] - When `installationCheckOptional`
  *   is true, an allowlisted bot is authorized even if the collaborator lookup does not report it
  *   as installed. This is used for `repository_dispatch`, where GitHub App identities are not
  *   listed as collaborators but sending the event already requires `contents: write` access.
+ *   `accountType` is a previously resolved account type for the actor; when omitted it is resolved here.
  * @returns {Promise<{ handled: boolean }>}
  */
 async function checkBotAllowlistAuthorization(actorToValidate, allowedBots, owner, repo, options = {}) {
@@ -41,7 +42,8 @@ async function checkBotAllowlistAuthorization(actorToValidate, allowedBots, owne
 
   core.info(`Actor '${actorToValidate}' matched the allowed bots list: ${allowedBots.join(", ")}`);
 
-  if (!(await isBotAccount(actorToValidate, context.payload))) {
+  const accountType = options.accountType ?? (await getAccountType(actorToValidate, context.payload));
+  if (accountType !== "Bot") {
     core.info(`Actor '${actorToValidate}' is not a Bot account; the bots allowlist does not apply`);
     return { handled: false };
   }
@@ -240,7 +242,18 @@ async function main() {
     ? pullRequestHeadRepository.id === pullRequestBaseRepository.id
     : typeof pullRequestHeadRepository?.full_name === "string" && pullRequestHeadRepository.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase();
   const pullRequestAuthor = context.payload?.pull_request?.user?.login;
-  const isAllowlistedBotSynchronizationMismatch = isPullRequestSynchronization && typeof pullRequestAuthor === "string" && pullRequestAuthor !== actorToValidate && isAllowedBot(actorToValidate, allowedBots);
+  let isAllowlistedBotSynchronizationMismatch = isPullRequestSynchronization && typeof pullRequestAuthor === "string" && pullRequestAuthor !== actorToValidate && isAllowedBot(actorToValidate, allowedBots);
+  // The name-only mismatch exists to require provenance for bots. A confirmed User account whose
+  // login matches the allowlist is not a bot, so it gets the normal roles check instead. Bots and
+  // unverifiable identities keep the provenance requirement (fail closed).
+  let actorAccountType;
+  if (isAllowlistedBotSynchronizationMismatch) {
+    actorAccountType = await getAccountType(actorToValidate, context.payload);
+    if (actorAccountType === "User") {
+      core.info(`Actor '${actorToValidate}' is a User account; the bots allowlist does not apply, continuing with the repository roles check`);
+      isAllowlistedBotSynchronizationMismatch = false;
+    }
+  }
   const canAuthorizeBotBeforeConfusedDeputyCheck = isAllowlistedBotSynchronizationMismatch && isSameRepositoryPullRequest && actorToValidate !== "dependabot[bot]";
   if (isAllowlistedBotSynchronizationMismatch) {
     core.info(
@@ -253,6 +266,7 @@ async function main() {
       core.info(`PR author '${pullRequestAuthor}' is trusted; checking whether bot '${actorToValidate}' is active`);
       const botResult = await checkBotAllowlistAuthorization(actorToValidate, allowedBots, owner, repo, {
         installationCheckOptional: isCopilotPullRequestActor(eventName, actorToValidate),
+        accountType: actorAccountType,
       });
       if (botResult.handled) {
         return;
@@ -284,6 +298,7 @@ async function main() {
   // authorized even when that lookup finds nothing.
   const botResult = await checkBotAllowlistAuthorization(actorToValidate, allowedBots, owner, repo, {
     installationCheckOptional: eventName === "repository_dispatch" || isCopilotPullRequestActor(eventName, actorToValidate),
+    accountType: actorAccountType,
   });
   if (botResult.handled) {
     return;

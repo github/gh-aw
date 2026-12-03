@@ -62,29 +62,48 @@ function isAllowedBot(actor, allowedBots) {
 }
 
 /**
+ * Resolve the verified GitHub account type of the actor (for example "Bot" or "User").
+ *
+ * Login names alone do not establish identity. The event sender is used when it
+ * identifies the actor; otherwise the account is looked up via the users API.
+ * Returns "unknown" when the account type cannot be verified.
+ * @param {string} actor - The login to verify
+ * @param {any|undefined} payload - The GitHub event payload (context.payload)
+ * @returns {Promise<string>}
+ */
+async function getAccountType(actor, payload) {
+  if (typeof actor !== "string" || actor === "") return "unknown";
+  const sender = payload?.sender;
+  if (sender && typeof sender.login === "string" && sender.login.toLowerCase() === actor.toLowerCase()) {
+    return typeof sender.type === "string" && sender.type !== "" ? sender.type : "unknown";
+  }
+  try {
+    const { data } = await github.rest.users.getByUsername({ username: actor });
+    if (typeof data?.login !== "string" || data.login.toLowerCase() !== actor.toLowerCase()) return "unknown";
+    return typeof data.type === "string" && data.type !== "" ? data.type : "unknown";
+  } catch (error) {
+    const message = `Unable to verify account type for '${actor}': ${getErrorMessage(error)}`;
+    // Some built-in identities are not resolvable via the users API, so a 404 stays quiet.
+    if ((error?.status ?? error?.response?.status) === 404) {
+      core.info(message);
+    } else {
+      core.warning(message);
+    }
+    return "unknown";
+  }
+}
+
+/**
  * Determine whether the actor is a GitHub Bot account.
  *
- * Login names alone do not establish identity: the on.bots allowlist must only
- * apply to accounts of type "Bot". The event sender is used when it identifies the
- * actor; otherwise the account is looked up via the users API. Fails closed
+ * The on.bots allowlist must only apply to accounts of type "Bot". Fails closed
  * (returns false) when the account type cannot be determined.
  * @param {string} actor - The login to verify
  * @param {any|undefined} payload - The GitHub event payload (context.payload)
  * @returns {Promise<boolean>}
  */
 async function isBotAccount(actor, payload) {
-  if (typeof actor !== "string" || actor === "") return false;
-  const sender = payload?.sender;
-  if (sender && typeof sender.login === "string" && sender.login.toLowerCase() === actor.toLowerCase()) {
-    return sender.type === "Bot";
-  }
-  try {
-    const { data } = await github.rest.users.getByUsername({ username: actor });
-    return data?.type === "Bot" && typeof data.login === "string" && data.login.toLowerCase() === actor.toLowerCase();
-  } catch (error) {
-    core.info(`Unable to verify account type for '${actor}': ${getErrorMessage(error)}`);
-    return false;
-  }
+  return (await getAccountType(actor, payload)) === "Bot";
 }
 
 /**
@@ -370,6 +389,7 @@ module.exports = {
   parseAllowedBots,
   canonicalizeBotIdentifier,
   isAllowedBot,
+  getAccountType,
   isBotAccount,
   readAllowBotAuthoredTriggerComment,
   isConfusedDeputyAttack,

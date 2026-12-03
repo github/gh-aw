@@ -45,7 +45,7 @@ sandboxed agent principal, even when GitHub Actions runs both in the same job.
 | Pull-request fork admission | [`PullRequestForkAdmission.tla`](PullRequestForkAdmission.tla) | Same-repository default, repository-pattern or explicit author-association admission, non-PR trigger preservation, and permission independence. |
 | `pull_request_target` checkout policy | [`PullRequestTargetCheckout.tla`](PullRequestTargetCheckout.tla) | Strict warning acknowledgment, explicit checkout disablement, trusted base checkout, exact allowlisted external checkout, and fail-closed `fetch` handling. |
 | PR checkout authorization | [`CommentTriggeredPRCheckout.tla`](CommentTriggeredPRCheckout.tla) | Same-repository Bot branch-event authorization for supported PR actions, including allow-listed `edited` events only when `changes` contains a non-null object-valued `body` field and no other fields; other edits and actions retain the collaborator permission floor, as does the stricter allow-listed comment/review exception. |
-| Pre-activation bot allowlist | [`BotAllowlistAdmission.tla`](BotAllowlistAdmission.tla) | `on.bots` matches only verified `Bot` accounts, User accounts fall through to `on.roles`, account-type lookups fail closed, and an uninstalled App is admitted only on `repository_dispatch`. |
+| Pre-activation bot allowlist | [`BotAllowlistAdmission.tla`](BotAllowlistAdmission.tla) | `on.bots` matches only verified `Bot` accounts, User accounts fall through to `on.roles`, account-type lookups fail closed, and an uninstalled Bot is admitted only on `repository_dispatch` or, for an allowlisted Copilot identity, on `pull_request` and `pull_request_target`. |
 | Patch/bundle application | [`SafeOutputTransport.tla`](SafeOutputTransport.tla) | Captured bytes, trusted transformations, private snapshots, publication retries, sticky failures, bounded local checking cost, and finally cleanup. |
 | Issue relationships | [`IssueRelationshipAuthorization.tla`](IssueRelationshipAuthorization.tla) | Resolved repository authorization before reads, writes, or per-item mention lookups; fixed/triggering parents, staged isolation, and deferred revalidation. |
 | Bundle Git operations | [`SafeOutputGit.tla`](SafeOutputGit.tla) | Explicit prerequisite recovery, offline optional discovery, bounded comparison/history work, credential roles, and separate size/protection provenance. |
@@ -675,6 +675,8 @@ same login. The model therefore enumerates the following:
 - Reserved `[bot]` logins, which are always Bot accounts.
 - Webhook senders equal to the actor, different from it (for example
   `github-actions[bot]` on centralized dispatches), or absent.
+- `repository_dispatch`, `pull_request` (standing for both `pull_request` and
+  `pull_request_target`), and other events, with Copilot and non-Copilot actors.
 - Users-API lookup results.
 - Installation status.
 - Role and permission-lookup outcomes.
@@ -683,8 +685,9 @@ same login. The model therefore enumerates the following:
 |---|---|
 | `AllowlistRequiresBotAccount` | `authorized_bot`, `bot_not_active`, and the `compute_text` allowlist write fallback apply only to a matched account of type `Bot`. |
 | `NonBotUsesRoles` | A User account is decided by `on.roles` alone, whatever its login. |
-| `AllowlistAdmissionRequiresInstallation` | An allowlisted Bot is admitted without an active installation only on `repository_dispatch` with a conclusive absent result (CTR-029). |
+| `AllowlistAdmissionRequiresInstallation` | An allowlisted Bot is admitted without an active installation only after a conclusive absent result, and only on `repository_dispatch` (CTR-029) or, for a Copilot identity listed in `GH_AW_COPILOT_BOT_NAMES`, on `pull_request` and `pull_request_target`. |
 | `VerifiedSenderBotAdmitted` | An installed allowlisted Bot that is the event sender is still admitted. |
+| `CopilotPullRequestBotAdmitted` | A verified, allowlisted Copilot Bot that is the event sender is admitted on `pull_request` events when the installation lookup conclusively reports it absent. |
 
 ```bash
 java -cp /path/to/tla2tools.jar tlc2.TLC \
@@ -701,12 +704,14 @@ TLC reports the listed invariant:
 | `"sender-mismatch-trust"` | Trust `sender.type` when the sender is not the actor. | `AllowlistRequiresBotAccount` |
 | `"lookup-fail-open"` | Treat a failed or missing users-API lookup as a Bot. | `AllowlistRequiresBotAccount` |
 | `"install-optional-everywhere"` | Skip the installation requirement on every trigger. | `AllowlistAdmissionRequiresInstallation` |
+| `"pr-install-optional-any-actor"` | Apply the Copilot `pull_request` exception to every allowlisted actor. | `AllowlistAdmissionRequiresInstallation` |
 
 Runtime conformance vectors live in
 [`check_membership.test.cjs`](../../actions/setup/js/check_membership.test.cjs)
 and [`compute_text.test.cjs`](../../actions/setup/js/compute_text.test.cjs).
-The model does not cover CTR-027 synchronization provenance or replay of
-centralized dispatch metadata.
+The model does not cover the CTR-027 confused-deputy and synchronization
+provenance checks that run before the allowlist decision on `pull_request`
+events, or replay of centralized dispatch metadata.
 
 | Predicate | Required safety condition | Architecture / threat rule | Compiler/runtime evidence |
 |---|---|---|---|
@@ -992,7 +997,7 @@ operational and environmental refinements outside those core boundaries.
 
 | Boundary not fully modeled | Priority | Owner / tracking | Target TLA+ module | Evidence / required refinement |
 |---|---|---|---|---|
-| Pre-activation actor authorization, bots, replay | P1 | gh-aw maintainers · [#76553](https://github.com/github/gh-aw/issues/76553) | `BotAllowlistAdmission.tla` | A:608–660,966–1012; CTR-027/029; `on.bots` account-type verification and CTR-029 installation handling are modeled. CTR-027 synchronization provenance, centralized-dispatch replay, and composition with the separate checkout gate in `CommentTriggeredPRCheckout.tla` remain. |
+| Pre-activation actor authorization, bots, replay | P1 | gh-aw maintainers · [#76553](https://github.com/github/gh-aw/issues/76553) | `BotAllowlistAdmission.tla` | A:608–660,966–1012; CTR-027/029; `on.bots` account-type verification and installation handling, including CTR-029 and the Copilot `pull_request` exception, are modeled. CTR-027 synchronization provenance, centralized-dispatch replay, and composition with the separate checkout gate in `CommentTriggeredPRCheckout.tla` remain. |
 | Compiler expressions and freshness | P1 | gh-aw maintainers · [#76553](https://github.com/github/gh-aw/issues/76553) | `CompiledWorkflow.tla` | CTR-010/016/018; model expression classification, manifest approvals, frontmatter/body hashes, legacy fallbacks, and status-function augmentation. |
 | Detection warning handling | P2 | gh-aw maintainers · [#76553](https://github.com/github/gh-aw/issues/76553) | `CompiledWorkflow.tla` | WTD1–3; disabled/conditional modes are modeled, but warning-mode annotated publication, push-to-PR conversion, and abort-only operations still need operation-specific refinement. |
 | Authorized custom steps/tools and augmented app grants | P1 | gh-aw maintainers · [#76553](https://github.com/github/gh-aw/issues/76553) | `CompiledWorkflow.tla` | CTR-017; agent-job host secrets and explicit tool grants are legitimate. Do not assume all job secrets or permission augmentation are forbidden. |

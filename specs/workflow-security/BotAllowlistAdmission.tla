@@ -10,18 +10,26 @@
 (* therefore the only trustworthy distinction between an App and a User    *)
 (* account whose login equals the App slug. GitHub reserves `[bot]` logins *)
 (* for App accounts; plain logins may be Users or built-in Bot identities. *)
+(*                                                                         *)
+(* `pull_request` covers both `pull_request` and `pull_request_target`.    *)
+(* On those events the runtime makes installation optional for an actor    *)
+(* whose canonical login is a Copilot name (GH_AW_COPILOT_BOT_NAMES). The  *)
+(* compiler emits that list only when on.bots names a Copilot identity,    *)
+(* and BotPath still requires a matched, verified Bot account. The CTR-027 *)
+(* confused-deputy guard that precedes this decision is not modeled.       *)
 (***************************************************************************)
 EXTENDS TLC
 
 CONSTANT Fault
 ASSUME Fault \in {"none", "type-check-bypass", "sender-mismatch-trust",
-                  "lookup-fail-open", "install-optional-everywhere"}
+                  "lookup-fail-open", "install-optional-everywhere",
+                  "pr-install-optional-any-actor"}
 
 Surfaces == {"membership", "compute-text"}
-Events == {"repository_dispatch", "other"}
-Actors == {"my-app", "my-app[bot]", "other"}
+Events == {"repository_dispatch", "pull_request", "other"}
+Actors == {"my-app", "my-app[bot]", "copilot-swe-agent", "copilot-swe-agent[bot]", "other"}
 Senders == Actors \cup {"github-actions[bot]", "absent"}
-AllowEntries == {"my-app", "my-app[bot]", "none"}
+AllowEntries == {"my-app", "my-app[bot]", "copilot-swe-agent", "none"}
 AccountTypes == {"Bot", "User"}
 Lookups == {"found", "not-found", "error"}
 InstallStatuses == {"active", "absent", "error"}
@@ -32,8 +40,13 @@ VARIABLES surface, event, actor, actorType, sender, senderType, allowEntry,
 vars == <<surface, event, actor, actorType, sender, senderType, allowEntry,
           lookup, install, roleOK, permissionLookup>>
 
-Canon(login) == IF login = "my-app[bot]" THEN "my-app" ELSE login
-ReservedBotLogin(login) == login \in {"my-app[bot]", "github-actions[bot]"}
+Canon(login) ==
+    CASE login = "my-app[bot]" -> "my-app"
+      [] login = "copilot-swe-agent[bot]" -> "copilot-swe-agent"
+      [] OTHER -> login
+ReservedBotLogin(login) ==
+    login \in {"my-app[bot]", "copilot-swe-agent[bot]", "github-actions[bot]"}
+CopilotNames == {"copilot-swe-agent"}
 
 Matched == allowEntry # "none" /\ Canon(actor) = Canon(allowEntry)
 
@@ -48,14 +61,20 @@ VerifiedBot ==
     ELSE Fault = "lookup-fail-open"
 
 BotPath == Matched /\ VerifiedBot
+\* isCopilotPullRequestActor(): a Copilot name on a pull_request event.
+CopilotPullRequestActor ==
+    event = "pull_request" /\
+    (Canon(actor) \in CopilotNames \/ Fault = "pr-install-optional-any-actor")
 InstallOptional ==
-    event = "repository_dispatch" \/ Fault = "install-optional-everywhere"
+    \/ event = "repository_dispatch"
+    \/ CopilotPullRequestActor
+    \/ Fault = "install-optional-everywhere"
 
 MembershipDecision ==
     IF BotPath /\ install = "active" THEN "authorized_bot"
     ELSE IF BotPath /\ install = "absent" /\ InstallOptional
          THEN "authorized_bot"
-    \* Lookup errors deny; they never satisfy the repository_dispatch exception.
+    \* Lookup errors deny; they never satisfy an install-optional exception.
     ELSE IF BotPath THEN "bot_not_active"
     ELSE IF roleOK THEN "authorized"
     ELSE "insufficient_permissions"
@@ -111,15 +130,26 @@ NonBotUsesRoles ==
     (surface = "membership" /\ actorType = "User") =>
         MembershipDecision = IF roleOK THEN "authorized" ELSE "insufficient_permissions"
 
-\* CTR-029: an uninstalled allowlisted App is admitted only on repository_dispatch,
-\* and only when the lookup conclusively reports it absent.
+\* CTR-029: an uninstalled allowlisted Bot is admitted only when the lookup
+\* conclusively reports it absent, and only on repository_dispatch or, for an
+\* allowlisted Copilot identity, on pull_request events.
 AllowlistAdmissionRequiresInstallation ==
     (surface = "membership" /\ MembershipDecision = "authorized_bot") =>
-        (install = "active" \/ (event = "repository_dispatch" /\ install = "absent"))
+        \/ install = "active"
+        \/ /\ install = "absent"
+           /\ \/ event = "repository_dispatch"
+              \/ event = "pull_request" /\ Canon(actor) \in CopilotNames
 
 \* Completeness: an installed, allowlisted Bot that sent the event is admitted.
 VerifiedSenderBotAdmitted ==
     (surface = "membership" /\ Matched /\ sender = actor /\ actorType = "Bot" /\
      install = "active") => MembershipDecision = "authorized_bot"
+
+\* Completeness: the Copilot pull_request exception remains reachable for a
+\* verified, allowlisted Copilot Bot whose installation is conclusively absent.
+CopilotPullRequestBotAdmitted ==
+    (surface = "membership" /\ event = "pull_request" /\ Matched /\
+     Canon(actor) \in CopilotNames /\ sender = actor /\ actorType = "Bot" /\
+     install = "absent") => MembershipDecision = "authorized_bot"
 
 =====================================================================================

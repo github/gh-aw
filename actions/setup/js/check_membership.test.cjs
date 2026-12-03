@@ -623,6 +623,69 @@ describe("check_membership.cjs", () => {
       expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
     });
 
+    const otherAuthorSamePrPayload = () => ({
+      action: "synchronize",
+      pull_request: {
+        user: { login: "human-author" },
+        head: { repo: { id: 123, full_name: "testorg/testrepo" } },
+        base: { repo: { id: 123, full_name: "testorg/testrepo" } },
+      },
+    });
+
+    it("should apply the roles check to a User account whose login matches the bots allowlist", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.eventName = "pull_request";
+      mockContext.payload = { ...otherAuthorSamePrPayload(), sender: { login: "my-app", type: "User" } };
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "write" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized");
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "confused_deputy");
+      expect(mockGithub.rest.users.getByUsername).not.toHaveBeenCalled();
+      expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledTimes(1);
+      expect(mockGithub.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: "testorg", repo: "testrepo", username: "my-app" });
+    });
+
+    it("should report insufficient permissions for a User account verified via the users API without the required role", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.eventName = "pull_request_target";
+      mockContext.payload = otherAuthorSamePrPayload();
+      mockGithub.rest.users.getByUsername.mockResolvedValueOnce({ data: { login: "my-app", type: "User" } });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "read" } });
+
+      await runScript();
+
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledTimes(1);
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "insufficient_permissions");
+      expect(mockCore.setOutput).not.toHaveBeenCalledWith("result", "confused_deputy");
+    });
+
+    it.each([
+      ["404", { status: 404, message: "Not Found" }, false],
+      ["500", { status: 500, message: "Server Error" }, true],
+    ])("should keep the synchronization denial when the account type is unverifiable (%s)", async (_label, lookupError, expectWarning) => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app[bot]";
+      mockContext.actor = "my-app";
+      mockContext.eventName = "pull_request";
+      mockContext.payload = otherAuthorSamePrPayload();
+      mockGithub.rest.users.getByUsername.mockRejectedValueOnce(lookupError);
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: "write" } });
+
+      await runScript();
+
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "confused_deputy");
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledTimes(1);
+      if (expectWarning) {
+        expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("Unable to verify account type for 'my-app'"));
+      } else {
+        expect(mockCore.warning).not.toHaveBeenCalledWith(expect.stringContaining("Unable to verify account type"));
+        expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Unable to verify account type for 'my-app'"));
+      }
+    });
+
     it.each(["pull_request", "pull_request_target"])("should deny allowlisted dependabot when actor differs from PR author (%s synchronize event)", async eventName => {
       process.env.GH_AW_ALLOWED_BOTS = "dependabot[bot]";
       mockContext.actor = "dependabot[bot]";
@@ -940,6 +1003,18 @@ describe("check_membership.cjs", () => {
 
       await runScript();
 
+      expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
+    });
+
+    it("should authorize an allowlisted App actor in [bot] form verified as a Bot via the users API", async () => {
+      process.env.GH_AW_ALLOWED_BOTS = "my-app";
+      mockContext.actor = "my-app[bot]";
+      mockGithub.rest.users.getByUsername.mockResolvedValueOnce({ data: { login: "my-app[bot]", type: "Bot" } });
+      mockGithub.rest.repos.getCollaboratorPermissionLevel.mockResolvedValueOnce({ data: { permission: "none" } });
+
+      await runScript();
+
+      expect(mockGithub.rest.users.getByUsername).toHaveBeenCalledWith({ username: "my-app[bot]" });
       expect(mockCore.setOutput).toHaveBeenCalledWith("result", "authorized_bot");
     });
 
