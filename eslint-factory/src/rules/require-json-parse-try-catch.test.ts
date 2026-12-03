@@ -17,6 +17,22 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-json-parse-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-json-parse-try-catch", requireJsonParseTryCatchRule, {
+      valid: [],
+      invalid: [
+        `setTimeout(() => JSON.parse(payload), 0);`,
+        `const f = () => JSON.parse(payload);`,
+        `promise.then(() => JSON.parse(payload));`,
+        `function f() { return () => JSON.parse(payload); }`,
+        `try { setTimeout(() => JSON.parse(payload), 0); } catch (e) {}`,
+      ].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
   it("valid: JSON.parse inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-json-parse-try-catch", requireJsonParseTryCatchRule, {
       valid: [`try { const x = JSON.parse(str); } catch (e) {}`, `try { return JSON.parse(str); } catch (e) {}`, `function f() { try { JSON.parse(str); } catch (e) {} }`, `try { const x = JSON["parse"](str); } catch (e) {}`],

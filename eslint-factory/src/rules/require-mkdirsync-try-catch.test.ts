@@ -24,6 +24,9 @@ describe("require-mkdirsync-try-catch", () => {
         `setTimeout(() => fs.mkdirSync(d), 0);`,
         `const f = () => fs.mkdirSync(d);`,
         `promise.then(() => fs.mkdirSync(d));`,
+        `items.forEach(x => fs.mkdirSync(x));`,
+        `items.forEach(async x => fs.mkdirSync(x));`,
+        `runLater(() => fs.mkdirSync(d));`,
         `try { setTimeout(() => fs.mkdirSync(d), 0); } catch (e) {}`,
         `function f() { return () => fs.mkdirSync(d); }`,
         `function f() { return setTimeout(() => fs.mkdirSync(d), 0); }`,
@@ -63,6 +66,7 @@ describe("require-mkdirsync-try-catch", () => {
         `const fs = require("fs"); try { fs.mkdirSync(dir); } catch (e) {}`,
         `const fs = require("fs"); function f() { try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {} }`,
         `const fs = require("fs"); try { fs["mkdirSync"](dir, { recursive: true }); } catch (e) {}`,
+        `try { items.forEach(x => fs.mkdirSync(x)); } catch (e) {}`,
       ],
       invalid: [],
     });

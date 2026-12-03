@@ -17,6 +17,16 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-new-url-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [`setTimeout(() => new URL(urlStr), 0);`, `promise.then(() => new URL(urlStr));`, `function f() { return () => new URL(urlStr); }`, `try { setTimeout(() => new URL(urlStr), 0); } catch (e) {}`].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
   it("valid: new URL with string literal is always safe (CommonJS)", () => {
     cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
       valid: [

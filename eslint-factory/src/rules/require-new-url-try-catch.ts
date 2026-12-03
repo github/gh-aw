@@ -1,5 +1,5 @@
 import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
-import { buildTryCatchSuggestion, isDeferredCallback, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
+import { buildTryCatchSuggestion, findEnclosingStatement, isDeferredCallback } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -62,21 +62,6 @@ export const requireNewUrlTryCatchRule = createRule({
       return false;
     }
 
-    // Only ExpressionStatement and ReturnStatement are safe to wrap: they are self-contained
-    // statements whose removal does not leave other code referencing out-of-scope bindings.
-    // VariableDeclaration is intentionally excluded: wrapping `const x = new URL(v)` would
-    // place subsequent uses of `x` outside the try block, leaving them unreachable.
-    function findEnclosingStatement(node: TSESTree.Node): TSESTree.Statement | null {
-      const ancestors = sourceCode.getAncestors(node);
-      for (let i = ancestors.length - 1; i >= 0; i--) {
-        const ancestor = ancestors[i];
-        if (SAFE_WRAPPABLE_STATEMENT_TYPES.has(ancestor.type)) {
-          return ancestor as TSESTree.Statement;
-        }
-      }
-      return null;
-    }
-
     /** Returns true when an expression is a compile-time constant string. */
     function isStaticStringExpression(arg: TSESTree.CallExpressionArgument): boolean {
       if (arg.type === AST_NODE_TYPES.Literal && typeof (arg as TSESTree.StringLiteral).value === "string") return true;
@@ -134,7 +119,9 @@ export const requireNewUrlTryCatchRule = createRule({
         // Show the first dynamic argument in the diagnostic message, or empty string for zero-arg calls.
         const reportArgNode = noArgs ? null : firstArgDynamic ? firstArg : (secondArg as TSESTree.CallExpressionArgument);
         const argText = reportArgNode !== null ? sourceCode.getText(reportArgNode as TSESTree.Node) : "";
-        const stmt = findEnclosingStatement(node);
+        // Only wrap expression/return statements: wrapping a declaration could hide its
+        // binding from subsequent uses outside the try block.
+        const stmt = findEnclosingStatement(sourceCode, node);
 
         context.report({
           node,

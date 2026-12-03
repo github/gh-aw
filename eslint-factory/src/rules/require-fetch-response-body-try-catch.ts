@@ -1,5 +1,5 @@
 import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
-import { buildTryCatchSuggestion, isDeferredCallback, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
+import { buildTryCatchSuggestion, findEnclosingStatement, isDeferredCallback, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -72,17 +72,6 @@ export const requireFetchResponseBodyTryCatchRule = createRule({
       }
 
       return false;
-    }
-
-    function findEnclosingStatement(node: TSESTree.Node): TSESTree.Statement | null {
-      const ancestors = sourceCode.getAncestors(node);
-      for (let i = ancestors.length - 1; i >= 0; i--) {
-        const ancestor = ancestors[i];
-        if (WRAPPABLE_STATEMENT_TYPES.has(ancestor.type)) {
-          return ancestor as TSESTree.Statement;
-        }
-      }
-      return null;
     }
 
     function canSuggestWrapStatement(stmt: TSESTree.Statement): boolean {
@@ -186,7 +175,7 @@ export const requireFetchResponseBodyTryCatchRule = createRule({
         if (isInsideTryBlock(node)) return;
 
         const callText = sourceCode.getText(argument);
-        const stmt = findEnclosingStatement(node);
+        const stmt = findEnclosingStatement(sourceCode, node, WRAPPABLE_STATEMENT_TYPES);
 
         context.report({
           node,

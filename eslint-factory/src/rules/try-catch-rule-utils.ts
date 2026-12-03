@@ -92,14 +92,15 @@ export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree
   return false;
 }
 
-export function findEnclosingStatement(sourceCode: TSESLint.SourceCode, node: TSESTree.Node): TSESTree.Statement | null {
+export function findEnclosingStatement(sourceCode: TSESLint.SourceCode, node: TSESTree.Node, wrappableStatementTypes: ReadonlySet<AST_NODE_TYPES> = SAFE_WRAPPABLE_STATEMENT_TYPES): TSESTree.Statement | null {
   const ancestors = sourceCode.getAncestors(node);
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const ancestor = ancestors[i];
+    // Unknown callback sinks may defer execution too; only suggest wrappers within this function.
     if (isFunctionExpressionLike(ancestor) || ancestor.type === AST_NODE_TYPES.FunctionDeclaration) {
       return null;
     }
-    if (SAFE_WRAPPABLE_STATEMENT_TYPES.has(ancestor.type)) {
+    if (wrappableStatementTypes.has(ancestor.type)) {
       return ancestor as TSESTree.Statement;
     }
   }

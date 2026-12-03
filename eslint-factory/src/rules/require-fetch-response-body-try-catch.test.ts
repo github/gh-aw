@@ -17,6 +17,22 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-fetch-response-body-try-catch", () => {
+  it("does not suggest wrapping statements outside expression-bodied arrows", () => {
+    cjsRuleTester.run("require-fetch-response-body-try-catch", requireFetchResponseBodyTryCatchRule, {
+      valid: [],
+      invalid: [
+        `setTimeout(async () => await fetch(url).json(), 0);`,
+        `const f = async () => await fetch(url).json();`,
+        `promise.then(async () => await fetch(url).json());`,
+        `function f() { return async () => await fetch(url).json(); }`,
+        `try { setTimeout(async () => await fetch(url).json(), 0); } catch (e) {}`,
+      ].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+      })),
+    });
+  });
+
   it("valid: direct chain wrapped in try/catch passes (CommonJS)", () => {
     cjsRuleTester.run("require-fetch-response-body-try-catch", requireFetchResponseBodyTryCatchRule, {
       valid: [`async function f() { try { const data = await fetch(url).json(); } catch (e) {} }`, `async function f() { try { const data = await fetch(url).text(); } catch (e) {} }`],
