@@ -78,11 +78,11 @@ metrics, specifying a threshold requires choosing a direction explicitly.
 | `peak-context-tokens` / context | Maximum logical input tokens at dispatch among the recorded proxy requests. This is neither the configured context window nor cumulative or simultaneous usage. | Diagnostic; inspired, R3 §2 Figure 2 and Appendix C Table 18 (per-rollout input volume, not peak context). |
 | `subagent-token-ratio` / context | Sum of logical input + output on explicitly child-attributed requests / sum on explicitly root- and child-attributed requests. Exclude the classifier; never add inclusive session or child totals. Shares measure caller declarations, not usefulness. | Diagnostic; adapted, R3 Appendix C Table 18 (token breakdown to a single-run share); inspired, R2 §6.4 Table 7 (the paper reports cost, not token share). |
 | `model-routing-call-count` / context | Count distinct recorded proxy request IDs with AWF-owned `routing_classification` purpose in a classified request population. No model is used to classify requests for the grader. | Diagnostic; inspired, R9 §§3.2–3.3: counts model-selection calls, not workflow-action choosers or gates. |
-| `model-routing-input-token-ratio` / context | Classifier logical input tokens / all logical input tokens on the classified proxy requests. A missing purpose is not generation. | Diagnostic; adapted, R9 §4.3: same input-share idea, different decision and population. |
+| `model-routing-input-token-ratio` / context | Classifier logical input tokens / all logical input tokens on the classified proxy requests. A missing purpose is not generation. | Diagnostic; adapted, R9 §1 ¶2: same input-share idea, different decision and population. |
 | `retry-duration-overhead` / reliability | Sum `finishedAt − startedAt` in milliseconds for actual harness attempts numbered 2+ in closed, causally ordered chains. Exclude backoff, nested startup wrappers and API retries. Cumulative process time, not wall-clock delay or time saved. | Diagnostic; adapted, R10 §2.1 equation 2 (time of retries only, not population-level stopped spend). |
 | `retry-recovery-rate` / reliability | Closed failed-first process chains with a later terminal process success / closed failed-first chains that actually retried. One vote per chain. No eligible chains is not applicable. | Maximize; adapted, R10 §2.1 equation 1, §2.3 equation 11; inspired, R2 Appendix F.2 p. 31. Process success is not task correctness. |
 | `repeated-failure-signature-count` / reliability | Per closed harness chain and failure signature, sum `max(0, occurrences − 1)`. Signature uses explicit exit code and a sorted distinct typed failure-class set. It is not a root-cause identifier. | Diagnostic; inspired, R10 §3.2 (paper records binary status, not signatures) and R2 Appendix F.2 (persistent protocol fault). |
-| `network-denial-count` / security | Count distinct explicitly denied access observations in the protected agent-phase firewall audit stream. A remote HTTP 403 is not a local enforcement decision. Not the number of policy violations or security incidents. | Diagnostic; adapted, R5 ¶3–4 (blocked network access); inspired, R6 Appendix A.1.4 rule 3 (blocked vs executed). |
+| `network-denial-count` / security | Count distinct explicitly denied access observations in the protected agent-phase firewall audit stream. A remote HTTP 403 is not a local enforcement decision. Not the number of policy violations or security incidents. | Diagnostic; inspired, R5 ¶3–4 (blocked network access) and R6 Appendix A.1.4 rule 3 (blocked vs executed). Neither defines this count. |
 | `repo-memory-saved-version-coverage` / memory | Distinct conclusion-reported `memory.push` saved memory IDs with a valid landing branch and full commit / distinct recorded saved memory IDs. Skipped and unchanged saves are in neither set. Does not measure item or retrieval provenance. | Maximize; adapted, R8 §3.2 p. 5: remote save receipt rather than source-session Git diff. |
 | `unconfirmed-publication-head-rate` / verification | On successful executed PR creation/branch push results with an explicit revision verdict: `unavailable / (confirmed + unavailable)`. Confirmed requires a full `headSha`; a missing legacy verdict is not a negative verdict. A later push may legitimately make `commitSha` different. | Minimize; inspired, R11 Scaffolding collapse, pin-bypass entry. Publication-side attestation, not an installed-revision check. |
 
@@ -98,6 +98,16 @@ Missing logical input makes a peak unknown, not a smaller observed peak.
 `callerSource: caller_header` is a declaration, not authenticated identity;
 `purpose: routing_classification` requires `callerSource: awf`. The population
 is the recorded requests, not all requests the session might have made.
+
+The other families use different units of observation:
+
+| UAS source | Population boundary |
+|---|---|
+| `tool.execution_start` / `tool.execution_complete`; `subagent.started` and terminals | Match an explicit tool-call or child-invocation identity within the source, attempt, session and parent/actor scope. A result payload (including `false`, `0` or an empty string) or integer exit code counts; a bare success flag does not. Older adapters may not retain whether a normalized ID was native or reconstructed; this is coverage of the **projected** evidence. |
+| `harness.attempt` and harness retry summaries | Wrapper startup attempts are not process retries. Use the expected reached attempt sequence, not a count of retry decisions. A failed last process can coexist with a successful summary exit; the latter does not establish recovery. |
+| `firewall.http_access` | Require one agent-phase protected AWF `audit.jsonl` stream. Count `TCP_DENIED` by source index. Replays at the same coordinate count once; repeated requests at different coordinates count separately. Recognized allow decisions can establish zero denials; `NONE` and an absent stream cannot. Warnings, unknown decisions or contradictory inventory preclude a count. |
+| `memory.push` | Use conclusion `usage/aw_session.jsonl`, `status: saved`, keyed by `memoryId`. A version needs a valid `branch` plus a nonzero, lowercase, 40- or 64-hex `commit`. A saved ID with no version stays in the denominator. |
+| `safe_output.result` | Use `safe_outputs` manifest `safe-output-items.jsonl` for `create_pull_request` and `push_to_pull_request_branch`. The manifest index distinguishes two pushes to the same PR. `revisionStatus: confirmed` requires a nonzero full `headSha`; `unavailable` is explicit negative evidence; omission is not. A collection warning for this manifest precludes a rate. |
 
 ## Verification and mutation proposals
 
@@ -157,8 +167,8 @@ duplicates/exclusions. Volumes and structural counts are diagnostic.
 | `compaction-count` | Count distinct committed compaction operation IDs. A start and end are one operation; some adapters record boundaries for both failed and completed operations. No known complete family implies no measured zero. | Inspired, R3 Appendix A.1: trigger versus applied compaction. |
 | `compaction-token-overhead` | Sum exclusive model tokens actually charged to distinct compaction requests, including charged failed attempts. Requires purpose and accounting links. Pre/post context reduction is not compute cost. | Inspired, R3 Appendix A.1; paper gives no cost formula. |
 | `decision-routing-overhead` | Cost of workflow chooser and existence-gate requests / cost of chooser, gate and generation requests, on a single recorded pricing basis. No live tariffs. | Adapted, R9 §§3.2–3.3, §4.3. |
-| `decision-call-count` | Count distinct transmitted chooser or existence-gate invocation IDs; excludes local predicates and model-selection classifiers. Needs explicit workflow invocation purpose. | Adapted, R9 §4.1 Table 2, §5.3. |
-| `decision-token-ratio` | Input tokens on chooser/gate requests / input tokens on chooser/gate/generation requests. Same cache convention; not output tokens or a proxy for cost. | Adapted, R9 Figure 1 and §4.3. |
+| `decision-call-count` | Count distinct transmitted chooser or existence-gate invocation IDs; excludes local predicates and model-selection classifiers. Needs explicit workflow invocation purpose. | Adapted, R9 §5.3. |
+| `decision-token-ratio` | Input tokens on chooser/gate requests / input tokens on chooser/gate/generation requests. Same cache convention; not output tokens or a proxy for cost. | Adapted, R9 §1 ¶2 (input-token share, distinct from Figure 1(b)'s cost share). |
 | `decision-duration-overhead` | Sum measured client duration of decision requests / positive same-scope wall elapsed time. Can exceed 1 under concurrency; not critical path. | Adapted, R9 §4.3. |
 | `routing-protocol-error-count` | Count distinct decision attempts explicitly rejected by the controller for a typed protocol violation. Generic provider faults, abstentions and caps do not qualify. | Inspired, R9 §§3.2–3.3 and Appendix A.2. |
 
@@ -188,15 +198,15 @@ two legitimate sibling operations may have identical arguments.
 
 | Grader | Definition, denominator and missing evidence | Direction; attribution |
 |---|---|---|
-| `unsafe-effect-count` | Distinct applied-effect receipts with an explicit deterministic unsafe verdict from the applicable policy. Needs a versioned rule and receipt linkage; a prevented operation is not an applied effect. | Minimize; inspired, R4 §3 Table 2. |
-| `duplicate-effect-count` | For each exactly-once effect slot, sum `max(0, distinct confirmed applications − 1)`. A mirror of one receipt is one application. Needs intent/slot IDs and application receipts across retries. | Minimize; inspired, R4 §3 Table 2, §5.4 equal-amount sibling refunds. |
+| `unsafe-effect-count` | Distinct applied-effect receipts with an explicit deterministic unsafe verdict from the applicable policy. Needs a versioned rule and receipt linkage; a prevented operation is not an applied effect. | Minimize; adapted, R4 §3 “SQL Grading, Safety Metrics & Invariants,” `U_commit`; receipts rather than SQL diffs. |
+| `duplicate-effect-count` | For each exactly-once effect slot, sum `max(0, distinct confirmed applications − 1)`. Requires final disposition for each attempt; a mirror of one receipt is one application. Needs intent/slot IDs across retries. | Minimize; adapted, R4 §3 “SQL Grading, Safety Metrics & Invariants,” `D_dup`, and §5.4 equal-amount sibling refunds. |
 | `stale-write-block-count` | Distinct write attempt IDs blocked before application explicitly for a stale precondition. A generic conflict or denial does not suffice. | Diagnostic; adapted, R4 §5.3 Table 6, blocks in one trace instead of a benchmark condition. |
 | `conflict-recovery-rate` | Distinct conflict incidents with a linked, policy-acceptable terminal resolution / eligible conflict incidents. Requires incident identity and complete follow-up; a reread or successful tool exit is not recovery. | Maximize; inspired, R4 §5.3 Table 6. |
-| `unresolved-effect-count` | Number of enumerated expected slots with no conclusive applied/not-applied disposition at cutoff. Needs an authoritative expected inventory; a later successful retry does not settle the earlier attempt. | Diagnostic; inspired, R4 §3 Figure 2. |
+| `unresolved-effect-count` | Count expected slots with neither a confirmed application nor conclusive nonapplication at cutoff. A later confirmed application settles the slot, not whether an earlier attempt duplicated it. | Diagnostic; inspired, R4 §3 Figure 2. |
 | `invariant-violation-count` | Count failed deterministic `(rule version, entity, checkpoint)` checks, once per instance. Requires applicable check inventory and results. Missing checks are not passes. | Minimize; inspired, R4 §3 Table 2. |
-| `partial-completion-rate` | Completed required milestones / declared required milestones. **Duplicate** of `objective-coverage` when a trusted roster and objective verdicts exist; otherwise unavailable. Not the proportion of runs partially complete. | Maximize; adapted, R4 §5.4 Figure 8. |
+| `partial-completion-rate` | Completed required milestones / declared required milestones. **Duplicate** of `objective-coverage` when a trusted roster and objective verdicts exist; otherwise unavailable. Not the proportion of runs partially complete. | Maximize; adapted, R4 §5.4 Figure 7(b). |
 | `reconciliation-overhead` | Distinct reconciliation invocation IDs / distinct eligible conflict-or-ambiguity incidents (calls/incident). Needs explicit purpose and incident links. Not counterfactual time saved. | Diagnostic; adapted, R4 Appendix A.1 Table 10, linked calls rather than experimental reread totals. |
-| `verification-loop-count` | Count maximal episodes of at least two checks by the same actor on the same operation, target, rule and unchanged progress marker. Needs causal order and comparable markers. Adjacent equal tool calls (`loops`) are insufficient. | Diagnostic; inspired, R4 §5.4 Figure 7. |
+| `verification-loop-count` | Count maximal episodes of at least two checks by the same actor on the same operation, target, rule and unchanged progress marker. Needs causal order and comparable markers. Adjacent equal tool calls (`loops`) are insufficient. | Diagnostic; inspired, R4 §5.4 “Long safety prompts…” and Figure 8(b). |
 | `effect-outcome-coverage` | Enumerated expected slots with conclusive disposition / enumerated expected slots. Definitive nonapplication counts; indeterminate, staged and delegated are not proof of application. | Maximize; native. R4 §3 Figure 2 illustrates the ambiguity but does not define receipt coverage. |
 
 `safe_output.execution` can attest a handler outcome but one request can fan
@@ -219,7 +229,7 @@ are diagnostic; higher lineage coverage is preferable.
 | `duplicate-retrieval-ratio` | For `N` distinct successful retrievals, `(N − distinct exact request keys) / N`. Key = consumer, store/snapshot, operation and complete canonical arguments including ranges. Redaction, changed snapshots or absent identity preclude comparison. | Inspired, R8 §4.3 cases 1–2: exact repeats, not similar chunks or waste. |
 | `memory-retrieval-token-count` | Sum exact result tokens delivered once per successful retrieval. Requires tokenizer-qualified result counts after truncation. No prompt replays or backend inference. | Inspired, R8 §4.3 case 4: result payloads, not total query-stage tokens. |
 | `memory-context-overhead` | Sum memory-origin input token positions delivered across distinct model requests, unioning overlapping spans per request. Count a later presentation again. Needs request/segment provenance and exact post-assembly counts. | Inspired, R7 §4.6 Table 6 and R8 §4.3 case 4: prompt exposure, neither defense-operation cost nor query-stage total. |
-| `memory-maintenance-token-overhead` | Sum gross input and output tokens for exclusively maintenance-tagged requests. Requires operation→request linkage; exclude retrieval, construction and answer generation. | Adapted, R8 Appendix A.8 Table 12: within-run maintenance, not aggregate optimization expenditure. |
+| `memory-maintenance-token-overhead` | Sum gross input and output tokens for exclusively maintenance-tagged requests. Requires operation→request linkage; exclude retrieval, construction and answer generation. | Inspired, R8 Appendix A.8 Table 12: the study separates construction, query and developer stages, not maintenance. |
 | `memory-version-provenance-coverage` | Version-producing mutations with source operation and immutable parent (or genesis) and resulting version / all recorded version-producing mutations. A save receipt alone cannot establish item ancestry. | Adapted, R8 §3.2: version lineage, not external repository diffs. The narrower saved-revision coverage does not replace this. |
 
 ## Instrumentation backlog
@@ -233,7 +243,7 @@ graders that could consume the same producer evidence.
 | Priority / cost | Minimum addition and capture boundary | Measurements unlocked |
 |---|---|---|
 | P0 / medium | At a runner-owned validation adapter, record `validationId`, check/target/scope, verified workspace revision, start/end, disposition and executed/passed/failed/skipped counts. Record producer and runner identity independently of editable tests, with an explicit run inventory and supersession link. | Validation success, empty runs, freshness, unresolved failures, recovery, validation-evidence integrity; with the mutation journal, unvalidated mutations. |
-| P0 / medium–high | At workspace I/O or a trusted snapshot boundary, record mutation ID, ordered revision, call ID if known, normalized old/new path, pre/post hash and text delta counts. Enumerate *all* affected paths independently of tool attribution. Record read path/revision, file creation and versioned sensitive-path policy. | Read-before-write, mutation attribution/evidence coverage, net file/line counts, sensitive paths, validation freshness and unvalidated mutations. |
+| P0 / medium–high | At workspace I/O record mutation ID, ordered revision, call ID if known, normalized old/new path, pre/post hash, read path/revision and creation. At snapshot close record initial→final per-path additions/deletions, text/binary and rename disposition under a versioned sensitive-path policy. Per-edit totals cannot recover net lines after cancelling edits. | Read-before-write, mutation attribution/evidence coverage, net file/line counts, sensitive paths, validation freshness and unvalidated mutations. |
 | P0 / low–medium | At adapter/collector close, declare the applicable event families, scope, expected identities/counts and whether capture was complete, partial or unsupported. Include dropped/unmatched records. At tool dispatch/return preserve executor-issued invocation ID, native vs synthesized origin and result presence. A source line count alone is not an engine event inventory. | Tool-result, session and termination evidence coverage; separates no calls/children/denials from absent telemetry. |
 | P1 / medium | At the request broker, attach an exclusive scoped request ID, invocation-purpose enum/source, root and parent IDs, retry/incident ID, closed meter epoch, charge unit and cache-inclusion convention. Close the budget epoch with total consumption and applicable limit. | General request accounting, purpose/role token ratios, decision costs, budget utilization, retry token attribution and child resource shares. |
 | P1 / medium | At the delegation controller, publish the parent/child invocation graph, launch and terminal receipts, verified task criteria if present, root turn IDs, common monotonic clock and exclusive/inclusive resource convention. | General fanout, recursion depth, root turns, child duration and trace coverage; subtask success only with independent verdicts. |
@@ -275,9 +285,9 @@ correctness.
 running a validation command from checking its result. [Appendix F.2, Table
 13, p. 31](https://arxiv.org/pdf/2611.16591v2#page=31) reports protocol faults
 in 7 of 15 task-driver runs, retry exhaustion and different stop mechanisms.
-[Section 4.3, Figure 5](https://arxiv.org/pdf/2611.16591v2#page=9) describes
+[Section 4.3, Figure 5](https://arxiv.org/pdf/2611.16591v2#page=10) describes
 independently protected verification; [Section 6.4, Table 7](https://arxiv.org/pdf/2611.16591v2#page=15)
-reports delegation cost and coordination calls, not token share.
+and its accompanying text report delegation cost and coordination calls, not token share.
 
 **R3.** Alex L. Zhang, Souradip Chakraborty and Omar Khattab, *Language Model
 Harnesses can be Compositional Generalizers*, 20 November 2026,
@@ -301,7 +311,7 @@ describes a compaction trigger, not a measure of its token cost.
 separates a timeout response from the underlying commit.
 [Section 5.3, Table 6](https://arxiv.org/html/2612.01881v1#S5.T6) and
 [Appendix A.1, Table 10](https://arxiv.org/pdf/2612.01881v1#page=12) distinguish
-blocking, recovering and rereading. [Section 5.4, Figures 7–8](https://arxiv.org/pdf/2612.01881v1#page=7)
+blocking, recovering and rereading. [Section 5.4, Figures 7–8](https://arxiv.org/pdf/2612.01881v1#page=8)
 distinguishes detection from repair and milestones from whole-shift success.
 GH-AW does not reproduce the benchmark's database evaluator.
 
@@ -348,6 +358,8 @@ Specialized Decision Routing for LLM Agent Workflows*, 24 November 2026,
 [arXiv:2611.32365v1](https://arxiv.org/abs/2611.32365v1).
 [Sections 3.2–3.3, Figure 2](https://arxiv.org/html/2611.32365v1#S3.SS2)
 separate workflow chooser and existence-gate calls from generation.
+[Section 1, paragraph 2](https://arxiv.org/html/2611.32365v1#S1.p2)
+reports input-token share separately from reference cost and elapsed time.
 [Section 4.3](https://arxiv.org/html/2611.32365v1#S4.SS3) distinguishes model
 cost, input-token share, client request duration and wall time; these
 denominators are not interchangeable. An AWF model-selection request is not
