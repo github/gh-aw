@@ -142,6 +142,20 @@ describe("getFailedNonBuiltinJobs", () => {
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
   });
 
+  it("suppresses judge-only failures without suppressing workflow evals failures", async () => {
+    vi.stubEnv("GH_AW_JOB_RESULTS", JSON.stringify({ evals: { result: "failure" } }));
+    vi.stubEnv("GH_AW_JOB_DISPLAY_NAMES", JSON.stringify({ evals: "evals" }));
+    vi.stubEnv("GH_AW_REPORT_EVALS_FAILURE", "false");
+    expect(await getFailedNonBuiltinJobs()).toEqual([]);
+    expect(global.github.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+
+    vi.stubEnv("GH_AW_REPORT_EVALS_FAILURE", "true");
+    global.github.rest.actions.listJobsForWorkflowRun.mockResolvedValue({
+      data: { jobs: [{ name: "evals", conclusion: "failure", html_url: "https://example.com/evals" }] },
+    });
+    expect(await getFailedNonBuiltinJobs()).toEqual([{ name: "evals", html_url: "https://example.com/evals" }]);
+  });
+
   it("does not suppress a custom job whose display name is a builtin ID", async () => {
     vi.stubEnv("GH_AW_JOB_RESULTS", JSON.stringify({ agent: { result: "success" }, build: { result: "failure" } }));
     vi.stubEnv("GH_AW_JOB_DISPLAY_NAMES", JSON.stringify({ agent: "Agent", build: "agent" }));
