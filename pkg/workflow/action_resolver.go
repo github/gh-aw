@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
 var resolverLog = logger.New("workflow:action_resolver")
@@ -22,6 +24,13 @@ type ActionResolver struct {
 	cache             *ActionCache
 	failedResolutions map[string]struct{} // tracks failed resolution attempts in current run (key: "repo@version")
 	usedCacheKeys     map[string]struct{} // tracks cache keys that were hit or newly set during this run
+
+	// Impostor-commit verification state (see action_commit_reachability.go).
+	ghAPI                   ghAPIFunc // nil uses the gh CLI; tests inject a stub
+	reachabilityMu          sync.Mutex
+	reachability            map[string]workflowlint.CommitReachability // key: "owner/repo@sha"
+	reachabilityUnavailable bool                                       // set after the first transport/auth failure
+	reachabilityGeneration  uint64                                     // prevents stale in-flight requests from updating a new batch
 }
 
 // NewActionResolver creates a new action resolver

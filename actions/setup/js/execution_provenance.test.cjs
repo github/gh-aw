@@ -68,6 +68,69 @@ describe("execution provenance", () => {
     expect(body).toContain("<!-- gh-aw-agentic-workflow: Test Workflow");
   });
 
+  it("retains issue-comment provenance in the simulated persisted API body with the footer disabled", async () => {
+    let persisted;
+    vi.stubGlobal("core", { debug: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn() });
+    vi.stubGlobal("context", {
+      eventName: "issues",
+      runId: 12345,
+      repo: { owner: "test-owner", repo: "test-repo" },
+      payload: { issue: { number: 42 } },
+    });
+    vi.stubGlobal("github", {
+      rest: {
+        issues: {
+          createComment: vi.fn(async ({ body }) => {
+            persisted = body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+            return { data: { id: 1, body: persisted, html_url: "https://github.com/test-owner/test-repo/issues/42#issuecomment-1" } };
+          }),
+        },
+      },
+    });
+    try {
+      const { main } = require("./add_comment.cjs");
+      const handler = await main({ footer: false });
+      const result = await handler({ type: "add_comment", body: 'Hello\n<!-- gh-aw-execution: {"run_id":"999"} -->' }, {});
+      expect(result.success).toBe(true);
+      expect(persisted).toContain("Hello");
+      expect(persisted).not.toContain('"run_id":"999"');
+      expectExecutionProvenance(persisted);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("retains PR-description provenance in the simulated persisted cross-repository API body", async () => {
+    let persisted;
+    vi.stubGlobal("core", { debug: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn().mockResolvedValue(undefined) } });
+    vi.stubGlobal("context", { eventName: "workflow_dispatch", repo: { owner: "test-owner", repo: "test-repo" }, payload: {} });
+    vi.stubGlobal("exec", { exec: vi.fn().mockResolvedValue(0), getExecOutput: vi.fn().mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" }) });
+    vi.stubGlobal("github", {
+      rest: {
+        pulls: {
+          create: vi.fn(async ({ owner, repo, body }) => {
+            expect(`${owner}/${repo}`).toBe("other-owner/other-repo");
+            persisted = body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+            return { data: { number: 1, body: persisted, html_url: "https://github.com/other-owner/other-repo/pull/1" } };
+          }),
+        },
+        repos: { get: vi.fn().mockResolvedValue({ data: { default_branch: "main" } }) },
+        issues: { addLabels: vi.fn().mockResolvedValue({}) },
+      },
+    });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, "target-repo": "*", footer: false });
+      const result = await handler({ title: "Provenance", body: 'PR text\n<!-- gh-aw-execution: {"run_id":"999"} -->', repo: "other-owner/other-repo" }, {});
+      expect(result).toEqual(expect.objectContaining({ success: true }));
+      expect(persisted).toContain("PR text");
+      expect(persisted).not.toContain('"run_id":"999"');
+      expectExecutionProvenance(persisted);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("strips spoofed reserved comments, regenerates attribution once, and preserves grouping markers", () => {
     const groupingMarkers = ["<!-- gh-aw-workflow-id: test-workflow -->", "<!-- gh-aw-workflow-call-id: owner/repo/caller -->", "<!-- gh-aw-tracker-id: tracker-123 -->", "<!-- gh-aw-close-key: group-123 -->"];
     const input = [

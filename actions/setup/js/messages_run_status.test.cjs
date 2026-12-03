@@ -32,6 +32,9 @@ describe("messages_run_status", () => {
     delete process.env.GH_AW_SAFE_OUTPUT_MESSAGES;
     delete process.env.GH_AW_DETECTION_REASON;
     delete process.env.GH_AW_DETECTION_THREAT_KINDS;
+    delete process.env.GH_AW_DETECTION_MODELS;
+    delete process.env.GH_AW_RUN_DETECTION;
+    delete process.env.GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE;
   });
 
   describe("getRunStartedMessage", () => {
@@ -115,6 +118,61 @@ describe("messages_run_status", () => {
       expect(body).not.toContain("secret leak");
       expect(body).not.toContain("PRIVATE_TEXT");
       expect(JSON.stringify(children)).toContain('"agentTainted":false');
+    });
+
+    it.each([getDetectionFailureBlocks, getDetectionWarningBlocks])("attributes the detector separately from the agent model", buildBlocks => {
+      process.env.GH_AW_DETECTION_MODELS = JSON.stringify(["github-copilot/gpt-5.6-luna", "claude-haiku-5.5", "claude-haiku-5.5"]);
+      process.env.GH_AW_RUN_DETECTION = "true";
+      const children = buildBlocks({ workflowName: WORKFLOW, runUrl: RUN_URL, reason: "threat_detected" });
+      const body = renderSizedReport({ type: "report", title: "Detection", children }).body;
+
+      expect(body).toContain("Detection performed by: `claude-haiku-5.5`, `github-copilot/gpt-5.6-luna`");
+      expect(body).not.toContain("main-agent");
+    });
+
+    it("distinguishes disabled inference from unavailable usage evidence", () => {
+      const disabled = renderSizedReport({
+        type: "report",
+        title: "Detection",
+        children: getDetectionWarningBlocks({ workflowName: WORKFLOW, runUrl: RUN_URL, reason: "agent_failure", detectionModels: "[]", runDetection: "false" }),
+      }).body;
+      const unavailable = renderSizedReport({
+        type: "report",
+        title: "Detection",
+        children: getDetectionWarningBlocks({ workflowName: WORKFLOW, runUrl: RUN_URL, reason: "agent_failure", detectionModels: "[]", runDetection: "true" }),
+      }).body;
+
+      expect(disabled).toContain("no Detection inference ran");
+      expect(unavailable).toContain("no successful inference usage was recorded");
+    });
+
+    it("distinguishes checkpoint usage with unavailable model names", () => {
+      const body = renderSizedReport({
+        type: "report",
+        title: "Detection",
+        children: getDetectionWarningBlocks({
+          workflowName: WORKFLOW,
+          runUrl: RUN_URL,
+          reason: "agent_failure",
+          detectionModels: "[]",
+          runDetection: "true",
+          modelNamesUnavailable: "true",
+        }),
+      }).body;
+
+      expect(body).toContain("model names unavailable: usage was observed, but model names were not recorded");
+      expect(body).not.toContain("no successful inference usage was recorded");
+    });
+
+    it("reports invalid model usage evidence as unavailable", () => {
+      const body = renderSizedReport({
+        type: "report",
+        title: "Detection",
+        children: getDetectionWarningBlocks({ workflowName: WORKFLOW, runUrl: RUN_URL, reason: "agent_failure", detectionModels: "not-json" }),
+      }).body;
+
+      expect(body).toContain("model usage evidence was invalid");
+      expect(mockCore.warning).toHaveBeenCalledWith("Detection model attribution unavailable because model usage evidence was invalid");
     });
 
     it("supplies safe category and description placeholders in configured failure templates", () => {

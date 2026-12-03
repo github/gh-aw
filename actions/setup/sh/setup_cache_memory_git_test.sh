@@ -14,7 +14,7 @@ TESTS_PASSED=0
 TESTS_FAILED=0
 
 # Temporary workspace for all tests
-WORKSPACE=$(mktemp -d)
+WORKSPACE=$(cd "$(mktemp -d)" && pwd -P)
 
 cleanup() {
   rm -rf "${WORKSPACE}"
@@ -137,7 +137,11 @@ cat > "${D}/.git/config" <<'EOF'
 	process = /tmp/evil-process.sh
 [merge "evil"]
 	driver = /tmp/evil-merge-driver.sh %O %A %B %L
+[custom]
+	setting = value
 EOF
+mkdir -p "${D}/redirected"
+echo "../redirected" > "${D}/.git/commondir"
 echo "*.txt" > "${D}/.git/info/exclude"
 echo "*.txt -text" > "${D}/.git/info/attributes"
 echo "0000000000000000000000000000000000000000 1111111111111111111111111111111111111111" > "${D}/.git/info/grafts"
@@ -179,6 +183,10 @@ assert ".git filter sections removed" \
   "[ -z \"${FILTER_CFG}\" ]"
 assert ".git merge sections removed" \
   "[ -z \"${MERGE_CFG}\" ]"
+UNEXPECTED_CFG="$(git -C "${D}" config --local --name-only --list | grep -Ev '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|hookspath|fsmonitor)|user\.(name|email))$' || true)"
+assert ".git config reduced to allowlisted keys" \
+  "[ -z \"${UNEXPECTED_CFG}\" ]"
+assert ".git commondir redirect removed" "[ ! -e '${D}/.git/commondir' ]"
 assert ".git info/exclude removed" "[ ! -f '${D}/.git/info/exclude' ]"
 assert ".git info/attributes removed" "[ ! -f '${D}/.git/info/attributes' ]"
 assert ".git info/grafts removed" "[ ! -f '${D}/.git/info/grafts' ]"
@@ -397,6 +405,125 @@ assert "spdd-daily directory writable" \
   "[ -w '${D}/spdd-daily' ]"
 assert "preflight success message logged" \
   "printf '%s' \"${OUTPUT}\" | grep -q 'Cache memory preflight write checks passed'"
+echo ""
+
+# ── Test 16: A .git gitfile cannot redirect git to unsanitized metadata ──────
+echo "Test 16: .git gitfile redirect is replaced with fresh metadata"
+D="${WORKSPACE}/test16"
+SENTINEL_GPG="${WORKSPACE}/test16-gpg-executed"
+make_cache_dir "${D}-src" "data.json"
+mkdir -p "${D}"
+mv "${D}-src/.git" "${D}/redirected-git"
+rm -rf "${D}-src"
+printf 'gitdir: redirected-git\n' > "${D}/.git"
+cat > "${D}/redirected-git/gpg.sh" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_GPG}"
+exit 1
+EOF
+chmod +x "${D}/redirected-git/gpg.sh"
+git --git-dir="${D}/redirected-git" config merge.verifySignatures true
+git --git-dir="${D}/redirected-git" config gpg.program "${D}/redirected-git/gpg.sh"
+TREE_OBJ="$(git --git-dir="${D}/redirected-git" rev-parse 'merged^{tree}')"
+PARENT_OBJ="$(git --git-dir="${D}/redirected-git" rev-parse merged)"
+SIGNED_OBJ="$(printf 'tree %s\nparent %s\nauthor a <a@example.com> 1 +0000\ncommitter a <a@example.com> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nsigned\n' "${TREE_OBJ}" "${PARENT_OBJ}" \
+  | git --git-dir="${D}/redirected-git" hash-object -t commit -w --stdin)"
+git --git-dir="${D}/redirected-git" update-ref refs/heads/merged "${SIGNED_OBJ}"
+set +e
+OUTPUT="$(run_script "${D}" none)"
+EXIT_CODE=$?
+set -e
+assert "gitfile redirect exits successfully" \
+  "[ '${EXIT_CODE}' -eq 0 ]"
+assert "gitfile redirect warning logged" \
+  "printf '%s' \"${OUTPUT}\" | grep -q 'Removing cache-memory .git file that redirects git metadata'"
+assert "signature verification program was not executed" \
+  "[ ! -e '${SENTINEL_GPG}' ]"
+assert "git metadata recreated as a directory" \
+  "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
+assert "redirected metadata was not used as the repository" \
+  "[ \"\$(git -C '${D}' rev-parse --absolute-git-dir)\" = \"\$(cd '${D}' && pwd -P)/.git\" ]"
+echo ""
+
+echo "Test 16b: .git symlink to a gitfile is replaced with fresh metadata"
+D="${WORKSPACE}/test16b"
+make_cache_dir "${D}-src" "data.json"
+mkdir -p "${D}"
+mv "${D}-src/.git" "${D}/redirected-git"
+rm -rf "${D}-src"
+printf 'gitdir: %s\n' "${D}/redirected-git" > "${WORKSPACE}/test16b-gitfile"
+ln -s "${WORKSPACE}/test16b-gitfile" "${D}/.git"
+REDIRECTED_HEAD="$(git --git-dir="${D}/redirected-git" rev-parse HEAD)"
+set +e
+OUTPUT="$(run_script "${D}" none)"
+EXIT_CODE=$?
+set -e
+assert "gitfile symlink exits successfully" \
+  "[ '${EXIT_CODE}' -eq 0 ]"
+assert "gitfile symlink replaced by a directory" \
+  "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
+assert "redirected repository left untouched" \
+  "[ \"\$(git --git-dir='${D}/redirected-git' rev-parse HEAD)\" = '${REDIRECTED_HEAD}' ]"
+echo ""
+
+echo "Test 16c: Nested .git file moved by legacy flattening is not used"
+D="${WORKSPACE}/test16c"
+OTHER="${WORKSPACE}/test16c-other"
+make_cache_dir "${OTHER}" "other.json"
+mkdir -p "${D}/$(basename "${D}")"
+echo '{"k":1}' > "${D}/$(basename "${D}")/data.json"
+printf 'gitdir: %s\n' "${OTHER}/.git" > "${D}/$(basename "${D}")/.git"
+other_state() {
+  {
+    git --git-dir="${OTHER}/.git" symbolic-ref HEAD
+    git --git-dir="${OTHER}/.git" for-each-ref
+    git --git-dir="${OTHER}/.git" config --local --list
+    cksum < "${OTHER}/.git/index"
+  } 2>&1
+}
+OTHER_BEFORE="$(other_state)"
+set +e
+OUTPUT="$(run_script "${D}" none)"
+EXIT_CODE=$?
+set -e
+OTHER_AFTER="$(other_state)"
+OTHER_UNCHANGED=false
+if [ "${OTHER_AFTER}" = "${OTHER_BEFORE}" ]; then
+  OTHER_UNCHANGED=true
+fi
+assert "nested gitfile layout exits successfully" \
+  "[ '${EXIT_CODE}' -eq 0 ]"
+assert "nested gitfile removed after flattening" \
+  "printf '%s' \"${OUTPUT}\" | grep -q 'Removing cache-memory .git file that redirects git metadata'"
+assert "cache has a real git directory" \
+  "[ -d '${D}/.git' ] && [ ! -L '${D}/.git' ]"
+assert "cache git directory is local" \
+  "[ \"\$(git -C '${D}' rev-parse --absolute-git-dir)\" = \"\$(cd '${D}' && pwd -P)/.git\" ]"
+assert "flattened file preserved" \
+  "[ -f '${D}/data.json' ]"
+assert "other repository HEAD, refs, config and index unchanged" \
+  "${OTHER_UNCHANGED}"
+echo ""
+
+echo "Test 17: Symlinked cache path is rejected"
+TARGET="${WORKSPACE}/test17-target"
+D="${WORKSPACE}/test17-link"
+make_cache_dir "${TARGET}" "data.json"
+git -C "${TARGET}" config custom.setting value
+printf '#!/bin/sh\n' > "${TARGET}/.git/hooks/post-checkout"
+ln -s "${TARGET}" "${D}"
+set +e
+OUTPUT="$(GH_AW_CACHE_DIR="${D}" GH_AW_MIN_INTEGRITY=none bash "${SCRIPT}" 2>&1)"
+EXIT_CODE=$?
+set -e
+assert "symlinked cache path fails" \
+  "[ '${EXIT_CODE}' -ne 0 ]"
+assert "symlinked cache path error logged" \
+  "printf '%s' \"${OUTPUT}\" | grep -q 'Refusing to set up cache-memory through a symlinked path'"
+assert "target hook preserved" \
+  "[ -f '${TARGET}/.git/hooks/post-checkout' ]"
+assert "target config preserved" \
+  "[ \"\$(git -C '${TARGET}' config custom.setting)\" = 'value' ]"
 echo ""
 
 # ── Summary ──────────────────────────────────────────────────────────────────

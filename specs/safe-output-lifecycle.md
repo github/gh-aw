@@ -35,12 +35,27 @@ Missing evidence MUST NOT imply zero deliveries. An executed empty manifest or
 a verified skipped safe-output job can establish an empty selection. Unsupported
 custom types can establish delivery but not adoption.
 
+A `create_pull_request` fallback issue MUST persist only the handler's exact
+`fallback_used: true` result in metadata; implementations MUST NOT infer fallback
+status from the issue URL or pre-existing metadata. Unified-session
+`safe_output.result` events MUST retain this boolean as `data.metadata.fallback_used`,
+without retaining arbitrary metadata or request-side fallback markers, so session-only
+evidence preserves the same fallback classification. The lifecycle evaluator MUST
+process only records carrying that discriminator, validate that the issue URL uses
+the execution host, identifies the target repository, and contains a valid issue
+number, and classify the record as `create_pull_request_fallback_issue`, not as a
+delivered PR. The evaluator MUST NOT issue PR or issue adoption queries for that
+record. Its adoption status is `not_applicable`; it MUST NOT establish adoption
+or merge evidence. An issue URL without the discriminator MUST remain conflicting
+PR evidence.
+
 ## Adoption registry
 
 `gh-aw-adoption-v1` records each built-in type's effect class, parent resource,
 human-decision, rejection and reversal signals, explicit delivery fallback,
 value eligibility, and survival requirement. The registry includes proposal,
-publication, mutation, delegation, and infrastructure classes.
+publication, mutation, delegation, infrastructure, and non-value-eligible fallback
+classes.
 
 The lifecycle adoption states are `pending`, `accepted`, `rejected`, `lifecycle`,
 `not_applicable`, and `unknown`. API availability is coverage, not a decision.
@@ -77,6 +92,8 @@ remain pending/unobserved; unsupported effect survival remains unknown.
 ## Merge and survival
 
 Replayed delivery MUST NOT overwrite stronger or later provider evidence.
+Retained replay MUST preserve `create_pull_request_fallback_issue` classification
+and MUST NOT reclassify a marked fallback issue as a delivered PR.
 Conflicting identities, delivery clocks, rule versions, or equal-clock decisions
 MUST fail explicitly. API failure, including 404, MUST NOT fabricate deletion.
 
@@ -162,7 +179,10 @@ No webhook delivery or agent classification is required for reconciliation.
 ## Verification
 
 Core tests cover registry defaults, distinct actions/attempts, verified decisions,
-reopening, replay, and equal-clock conflicts. CLI tests cover evidence acquisition,
+reopening, replay, and equal-clock conflicts. Focused JavaScript and Go tests MUST
+cover fallback-flag persistence, URL host/repository/number validation, fallback
+classification, absence of PR/issue adoption queries, `not_applicable` adoption,
+and retained-replay type preservation. CLI tests cover evidence acquisition,
 host/resource binding, cached observations, provider availability, and budgets.
 Real-run trials MUST use completed workflows unless a separately authorized
 dry-run execution satisfies the repository dispatch gates.

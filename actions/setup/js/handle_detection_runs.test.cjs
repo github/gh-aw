@@ -76,6 +76,21 @@ describe("handle_detection_runs", () => {
     expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['["claude-haiku-5.5","github-copilot/gpt-5.6-luna"]', "true", "Detection performed by: `claude-haiku-5.5`, `github-copilot/gpt-5.6-luna`"],
+    ["[]", "false", "Detection model attribution unavailable: no Detection inference ran for this workflow item."],
+    ["[]", "true", "Detection model attribution unavailable: no successful inference usage was recorded."],
+  ])("includes accurate detector model attribution in tracking comments", async (models, runDetection, expectedText) => {
+    process.env.GH_AW_DETECTION_MODELS = models;
+    process.env.GH_AW_RUN_DETECTION = runDetection;
+    process.env.GH_AW_DETECTION_CONCLUSION = "warning";
+    process.env.GH_AW_DETECTION_REASON = "threat_detected";
+
+    await main();
+
+    expect(mockGithub.rest.issues.createComment.mock.lastCall[0].body).toContain(expectedText);
+  });
+
   it.each(["private prompt and tool result: threat_detected agent_failure", "detection_skipped", "future_reason"])("does not publish or log unrecognized problem reason %s", async privateText => {
     process.env.GH_AW_DETECTION_REASON = privateText;
     process.env.GH_AW_DETECTION_CONCLUSION = "failure";
