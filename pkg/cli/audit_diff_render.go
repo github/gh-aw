@@ -82,6 +82,15 @@ func renderSingleAuditDiffPretty(diff *AuditDiff) {
 		return
 	}
 
+	renderAuditDiffPrettySummary(diff)
+	fmt.Fprintln(os.Stderr)
+
+	renderFirewallDiffPrettySection(diff.FirewallDiff)
+	renderMCPToolsDiffPrettySection(diff.MCPToolsDiff)
+	renderRunMetricsDiffPrettySection(diff.Run1ID, diff.Run2ID, diff.RunMetricsDiff)
+}
+
+func renderAuditDiffPrettySummary(diff *AuditDiff) {
 	// Collect top-level summary across all sections
 	var summaryParts []string
 	anomalyCount := 0
@@ -129,11 +138,6 @@ func renderSingleAuditDiffPretty(diff *AuditDiff) {
 	if anomalyCount > 0 {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("%d anomalies detected", anomalyCount)))
 	}
-	fmt.Fprintln(os.Stderr)
-
-	renderFirewallDiffPrettySection(diff.FirewallDiff)
-	renderMCPToolsDiffPrettySection(diff.MCPToolsDiff)
-	renderRunMetricsDiffPrettySection(diff.Run1ID, diff.Run2ID, diff.RunMetricsDiff)
 }
 
 // renderFirewallDiffMarkdownSection renders the firewall diff sub-section as markdown
