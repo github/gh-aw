@@ -15,9 +15,14 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var gitLog = logger.New("cli:git")
+
+func init() {
+	workflow.SetOriginRemoteHostDetector(getHostFromOriginRemote)
+}
 
 // isSafeGitRevisionArg reports whether ref cannot be misinterpreted as a git
 // CLI flag or terminal input by rejecting empty strings, values starting with

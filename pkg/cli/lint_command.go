@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/spf13/cobra"
 )
@@ -50,7 +51,8 @@ AW Markdown is checked as authored; imports and generated execution require an A
 Directories prefer an existing .lock.yml over its paired .md and skip plain Markdown without frontmatter.
 Actionlint runs only on YAML files. This command does not run zizmor or poutine.
 By default, shellcheck and pyflakes integrations are disabled for generated run scripts.
-All registered AST rules run by default. Use --rules to select AST rules and skip external actionlint.`,
+All registered AST rules run by default. Use --rules to select AST rules and skip external actionlint.
+Use --advisories to check action versions against GitHub Security Advisories (requires network access and gh authentication).`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` lint                                  # Lint workflows in the default directory
   ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/foo.lock.yml    # Lint a specific lock file
   ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/foo.md           # Lint the authored AW AST without compiling
@@ -58,6 +60,7 @@ All registered AST rules run by default. Use --rules to select AST rules and ski
   ` + string(constants.CLIExtensionPrefix) + ` lint --dir custom-workflows/            # Lint workflows in a custom directory
   ` + string(constants.CLIExtensionPrefix) + ` lint --shellcheck --pyflakes            # Enable actionlint script integrations
   ` + string(constants.CLIExtensionPrefix) + ` lint --rules secret-leak --json         # Run the built-in taint checker
+  ` + string(constants.CLIExtensionPrefix) + ` lint --advisories                       # Also check actions against security advisories
   ` + string(constants.CLIExtensionPrefix) + ` lint --list-rules                       # List built-in AST rules`,
 		RunE: runLintCommand,
 	}
@@ -69,6 +72,7 @@ All registered AST rules run by default. Use --rules to select AST rules and ski
 	cmd.Flags().Bool("list-rules", false, "List available built-in AST lint rules")
 	cmd.Flags().BoolP("json", "j", false, "Emit structured diagnostics (requires --rules)")
 	cmd.Flags().Bool("debug", false, "Include secret-leak analysis coverage warnings for investigation")
+	cmd.Flags().Bool("advisories", false, "Check action references against GitHub Security Advisories for known-vulnerable-actions")
 	registerJavaScriptLintFlags(cmd)
 	// The root routes help to stderr. Structured lint reports belong on stdout.
 	cmd.SetOut(os.Stdout)
@@ -117,13 +121,18 @@ func runLintCommand(cmd *cobra.Command, args []string) (resultErr error) {
 	lintCommandLog.Printf("Resolved %d workflow file(s) for linting", len(lockFiles))
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	debug, _ := cmd.Flags().GetBool("debug")
+	var advisories *workflow.ActionAdvisoryChecker
+	if checkAdvisories, _ := cmd.Flags().GetBool("advisories"); checkAdvisories {
+		configureDefaultGHHostFromOriginRemoteIfUnset()
+		advisories = workflow.NewActionAdvisoryChecker(nil)
+	}
 	javascript, closeJavaScript, err := javascriptLintOptions(cmd)
 	if err != nil {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, closeJavaScript()) }()
 	workflowLintErr := runWorkflowLint(cmd.Context(), lockFiles, selected, cmd.OutOrStdout(), jsonOutput, workflowLintOptions{
-		JavaScript: javascript, Debug: debug,
+		JavaScript: javascript, Debug: debug, Advisories: advisories,
 	})
 	if cmd.Flags().Changed("rules") {
 		return workflowLintErr

@@ -43,7 +43,7 @@ func performanceInput(tb testing.TB, contract ruleContract, target ASTTargets, p
 			job.ID = actions.JobID(fmt.Sprintf("check_%d", i))
 			workflow.Jobs = append(workflow.Jobs, &job)
 		}
-		input := Input{Workflow: workflow}
+		input := Input{Workflow: workflow, ActionAdvisories: contract.actionAdvisories}
 		if contract.commitVerifier {
 			input.CommitVerifier = contractCommitVerifier{}
 		}
@@ -78,7 +78,7 @@ func performanceInput(tb testing.TB, contract ruleContract, target ASTTargets, p
 	if contract.javaScript {
 		return graderJavaScriptPerformanceInput(tb, document, jobs)
 	}
-	return Input{Document: document}
+	return Input{Document: document, ActionAdvisories: contract.actionAdvisories}
 }
 
 func graderJavaScriptPerformanceInput(tb testing.TB, document *aw.Document, count int) Input {

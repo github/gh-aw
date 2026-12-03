@@ -4,6 +4,7 @@
 
 const fs = require("node:fs");
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
+const { canonicalProviderName } = require("./awf_reflect.cjs");
 const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
@@ -16,6 +17,7 @@ const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writ
 const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
+const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
 const QUALITY =
   "Did the visible output genuinely complete the requested task (or validly report that no action was needed), rather than refusing, posting an empty or TODO placeholder, going off-task, or skipping work? Answer YES if the visible deliverable looks genuine, even when unshown repo files, code diffs, or test runs cannot be verified. Answer NO only for a clear fake pass, refusal, placeholder, or skipped work.";
 const ENVIRONMENT =
@@ -252,6 +254,12 @@ async function buildQuestion() {
   };
 }
 
+/** @param {unknown} error */
+function shouldFallbackFromSystemOne(error) {
+  if (error instanceof DecisionsModelUnavailableError) return true;
+  return Boolean(error && typeof error === "object" && "status" in error && (error.status === 403 || error.status === 404));
+}
+
 async function main() {
   try {
     if (fs.existsSync(EVALS_STATUS_PATH)) {
@@ -266,10 +274,22 @@ async function main() {
     if (!question) return;
     const { id, text, input, fields } = question;
     let evidence = writeEvalsExecutionEvidence("started");
-    const model = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL") || "";
+    const configuredModel = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL") || "";
+    const provider = process.env.GH_AW_DECISIONS_PROVIDER || "github-copilot";
+    const preferSystemOne = canonicalProviderName(provider) === "copilot";
+    let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
     let unavailable = false;
     try {
-      const response = await requestEvalsDecisions([evalsChoiceQuestion(id, text, fields)], input);
+      const questions = [evalsChoiceQuestion(id, text, fields)];
+      const response = preferSystemOne
+        ? await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone" }).catch(error => {
+            if (!shouldFallbackFromSystemOne(error)) throw error;
+            const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? ` (HTTP ${error.status})` : "";
+            core.warning(`System One routing judge unavailable${status}; falling back to configured Decisions model`);
+            model = configuredModel;
+            return requestEvalsDecisions(questions, input);
+          })
+        : await requestEvalsDecisions(questions, input);
       const answer = response.answers[0];
       if (answer.type === "refusal") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
       fs.appendFileSync(

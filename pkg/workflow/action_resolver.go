@@ -107,6 +107,7 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 // Returns the SHA and an error if resolution fails
 func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
 	resolverLog.Printf("Resolving SHA for action: %s@%s", repo, version)
+	start := time.Now()
 
 	// Create a cache key for tracking failed resolutions and cache lookups.
 	// Computed once here and reused below to avoid duplicate allocation.
@@ -121,11 +122,11 @@ func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (
 
 	// Check cache first using the pre-computed key to avoid a second key allocation.
 	if sha, found := r.cache.GetByCacheKey(cacheKey); found {
-		resolverLog.Printf("Cache hit for %s@%s: %s", repo, version, sha)
+		resolverLog.Printf("Resolved %s@%s from %s cache in %s: %s", repo, version, CacheFileName, time.Since(start), sha)
 		return sha, nil
 	}
 
-	resolverLog.Printf("Cache miss for %s@%s, checking embedded action pins", repo, version)
+	resolverLog.Printf("%s cache miss for %s@%s, checking embedded action pins", CacheFileName, repo, version)
 
 	// Check embedded action pins for a semver-compatible version before making
 	// a network call. Note: we intentionally do NOT call r.cache.Set() for
@@ -133,6 +134,7 @@ func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (
 	// on-disk cache would create root-owned files inside Docker containers
 	// (e.g. the Alpine CI test), preventing cleanup by the host.
 	if sha, found := lookupEmbeddedActionPin(repo, version); found {
+		resolverLog.Printf("Resolved %s@%s from embedded action pins in %s", repo, version, time.Since(start))
 		return sha, nil
 	}
 
@@ -145,14 +147,14 @@ func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (
 	// Resolve using GitHub CLI
 	sha, err := r.resolveFromGitHub(ctx, repo, version)
 	if err != nil {
-		resolverLog.Printf("Failed to resolve %s@%s: %v", repo, version, err)
+		resolverLog.Printf("Failed to resolve %s@%s via GitHub API after %s: %v", repo, version, time.Since(start), err)
 		// Mark this resolution as failed for this compilation run
 		r.failedResolutions[cacheKey] = struct{}{}
 		resolverLog.Printf("Marked %s as failed, will not retry in this run", cacheKey)
 		return "", err
 	}
 
-	resolverLog.Printf("Successfully resolved %s@%s to SHA: %s", repo, version, sha)
+	resolverLog.Printf("Resolved %s@%s via GitHub API in %s: %s", repo, version, time.Since(start), sha)
 
 	// Cache the result
 	resolverLog.Printf("Caching result: %s@%s → %s", repo, version, sha)
@@ -231,7 +233,7 @@ func (r *ActionResolver) resolveFromGitHub(ctx context.Context, repo, version st
 	// Annotated tags have type "tag" and their SHA points to the tag object,
 	// not the underlying commit. We must peel to get the commit SHA.
 	cmd := ExecGHContext(callCtx, "api", apiPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	ForceGHHostEnv(cmd, "github.com")
+	ForceGitHubComGHEnv(cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		// Tag lookup failed. The ref may be a branch name rather than a tag.
@@ -312,7 +314,7 @@ func resolveCommitRefSHA(ctx context.Context, repoSlug, ref string) (string, err
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", commitsPath, "--jq", ".sha")
-	ForceGHHostEnv(cmd, "github.com")
+	ForceGitHubComGHEnv(cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", enrichGHError(err)
@@ -335,7 +337,7 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	peelCtx, peelCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer peelCancel()
 	cmd := ExecGHContext(peelCtx, "api", tagPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	ForceGHHostEnv(cmd, "github.com")
+	ForceGitHubComGHEnv(cmd)
 	output, peelErr := cmd.Output()
 	if peelErr != nil {
 		return "", "", fmt.Errorf("failed to peel annotated tag %s@%s: %w", repo, version, peelErr)

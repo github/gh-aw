@@ -36,6 +36,7 @@ func TestRuleRegistrationAndSelection(t *testing.T) {
 		"insecure-commands",
 		"dangerous-triggers",
 		"remote-script-execution",
+		"known-vulnerable-actions",
 		"impostor-commit",
 		"unpinned-package-exec",
 	}, ruleIDs)
