@@ -145,7 +145,7 @@ async function getModifiedPullRequestFiles(githubClient, pullRequestNumber, expe
     pull_number: pullRequestNumber,
     per_page: 100,
   });
-  if (!Array.isArray(files) || files.some(file => typeof file?.filename !== "string" || (file.previous_filename != null && typeof file.previous_filename !== "string"))) {
+  if (!Array.isArray(files) || files.some(file => typeof file?.filename !== "string" || (file.previous_filename != null && (typeof file.previous_filename !== "string" || file.previous_filename === "")))) {
     throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify modified files for pull request #${pullRequestNumber}`);
   }
   // The pull request files API returns at most 3,000 files; fail closed when the list is incomplete.

@@ -420,6 +420,19 @@ describe("approve_workflow_run", () => {
     expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
   });
 
+  it("fails when a renamed file has an empty previous filename", async () => {
+    mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
+    mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: "", status: "renamed" }] });
+    const { main } = require("./approve_workflow_run.cjs");
+    const handler = await main({ ...externalTokenConfig, protected_path_prefixes: [".github/"] });
+
+    const result = await handler({ run_id: 123 }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("E007: Unable to verify modified files");
+    expect(mockApproveWorkflowRun).not.toHaveBeenCalled();
+  });
+
   it("rejects a run when a pull request renames a protected file to an unprotected path", async () => {
     mockGetPullRequest.mockResolvedValue(pullRequestData({}, { changed_files: 1 }));
     mockListFiles.mockResolvedValue({ data: [{ filename: "docs/ci.yml", previous_filename: ".github/workflows/ci.yml", status: "renamed" }] });
