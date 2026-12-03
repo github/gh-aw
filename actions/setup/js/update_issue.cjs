@@ -138,7 +138,7 @@ async function executeIssueUpdate(github, context, issueNumber, updateData) {
     issueUpdated = true;
   }
 
-  if (useIssueIntentLabels && labelIntentUpdates) {
+  if (useIssueIntentLabels && labelSpecs && labelIntentUpdates) {
     const issueNodeId = issue?.node_id || currentIssue?.node_id;
     if (!issueNodeId) {
       throw new Error(`${ERR_API}: Failed to resolve GraphQL node ID for issue #${issueNumber}`);
