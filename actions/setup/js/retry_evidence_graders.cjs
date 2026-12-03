@@ -1,6 +1,6 @@
 // @ts-check
 
-const { stableStringify } = require("./grader_session.cjs");
+const { stableStringify, startupScope: sharedStartupScope } = require("./grader_session.cjs");
 const { normalizeHarnessAttemptData, normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 
 /** @typedef {import("./types/unified_session").HarnessRetryAttemptData} Attempt */
@@ -12,7 +12,7 @@ const manifestPath = path => (path === "usage/agent/harness_retry.json" ? "agent
 
 /** @param {Attempt} attempt */
 function startupScope(attempt) {
-  return attempt.startupAttemptId ?? /^(startup:\d+):harness:/.exec(attempt.attemptId ?? "")?.[1] ?? "";
+  return sharedStartupScope(attempt.attemptId, attempt.startupAttemptId) ?? "";
 }
 
 /** Both accepted ID spellings refer to the same process within a manifest and startup scope. @param {Attempt} attempt */
@@ -221,4 +221,4 @@ function analyzeRetryEvidence(lookups) {
   };
 }
 
-module.exports = { analyzeRetryEvidence };
+module.exports = { analyzeRetryEvidence, startupScope };

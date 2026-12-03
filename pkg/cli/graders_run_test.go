@@ -7,12 +7,40 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStageGraderRuntimeIncludesLocalImports(t *testing.T) {
+	directory, err := stageGraderRuntime(t.TempDir())
+	require.NoError(t, err)
+
+	staged := make(map[string]struct{}, len(graderRuntimeSources))
+	for _, name := range graderRuntimeSources {
+		staged[name] = struct{}{}
+	}
+	localRequire := regexp.MustCompile(`require\(["']\./([^"']+)["']\)`)
+	for _, name := range graderRuntimeSources {
+		content, err := os.ReadFile(filepath.Join(directory, name))
+		require.NoError(t, err)
+		for _, match := range localRequire.FindAllSubmatch(content, -1) {
+			target := string(match[1])
+			if _, ok := staged[target]; !ok {
+				t.Errorf("%s requires unstaged grader runtime source %s", name, target)
+			}
+		}
+	}
+	for _, match := range localRequire.FindAllSubmatch(gradersRunScript, -1) {
+		target := string(match[1])
+		if _, ok := staged[target]; !ok {
+			t.Errorf("graders_run.cjs requires unstaged grader runtime source %s", target)
+		}
+	}
+}
 
 func writeGraderRunWorkflow(t *testing.T, content string) string {
 	t.Helper()
@@ -41,7 +69,7 @@ func TestStageGraderRuntimeLoadsDependencies(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, flag, "--allow-fs-read="+directory, "--eval", `
 const path = require("node:path");
-for (const name of ["trace_graders.cjs", "custom_graders.cjs", "custom_grader_worker.cjs"]) {
+for (const name of ["trace_graders.cjs", "custom_graders_runtime.cjs", "custom_grader_worker.cjs"]) {
   require(path.join(process.argv[1], name));
 }
 `, directory)

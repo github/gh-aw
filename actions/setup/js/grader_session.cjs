@@ -1,7 +1,7 @@
 // @ts-check
 
 const { isDeepStrictEqual } = require("node:util");
-const { calculateWorkingSetFromEntries } = require("./working_set_metrics.cjs");
+const { calculateWorkingSetFromEntries } = require("./working_set_metrics_core.cjs");
 const { ERR_GRADER_SESSION_INVALID } = require("./error_codes.cjs");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
@@ -426,4 +426,4 @@ function serializeLookupsForWorker(lookups) {
   };
 }
 
-module.exports = { createSessionLookups, serializeLookupsForWorker, stableStringify, isToolFailure, isRecord, sourceInventoryIssue };
+module.exports = { createSessionLookups, serializeLookupsForWorker, stableStringify, isToolFailure, isRecord, sourceInventoryIssue, startupScope };

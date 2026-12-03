@@ -188,8 +188,21 @@ describe("native invocation evidence", () => {
   it("reports collector warnings only for native agent sources", () => {
     const collector = { component: "collector", phase: "conclusion" };
     const warn = path => event("session.collection_warning", { path, code: "malformed_jsonl" }, {}, collector);
-    const summary = event("session.collection", { sources: [{ ...source, path: "other-native" }] }, {}, collector);
-    const records = [start("x"), end("x", { output: 0 }), launch("child", { spawnDepth: 1 }), terminal("child"), warn("stats.json"), summary];
+    const summary = event(
+      "session.collection",
+      {
+        sources: [
+          { ...source, events: 4 },
+          { ...source, path: "other-native", events: 0 },
+        ],
+      },
+      {},
+      collector
+    );
+    const records = [start("x"), end("x", { output: 0 }), launch("child", { spawnDepth: 1 }), terminal("child"), warn("stats.json"), summary].map((record, index) => ({
+      ...record,
+      provenance: { ...record.provenance, index },
+    }));
     expect(analyze(records)["tool-result-coverage"]).toMatchObject({ value: 1, diagnostics: { captureWarnings: 0 } });
     expect(analyze([...records, warn(source.path), warn("other-native")])).toMatchObject({
       "tool-result-coverage": { value: 1, diagnostics: { captureWarnings: 2 }, message: /partial capture/ },
@@ -198,6 +211,33 @@ describe("native invocation evidence", () => {
       "subagent-fanout": { value: null, message: /incomplete/ },
     });
     expect(analyze([summary, warn("other-native")])["tool-result-coverage"]).toMatchObject({ value: null, message: /incomplete/ });
+  });
+
+  it("reconciles sparse collector indexes and deduplicates records within attempt scopes", () => {
+    const child = (type, target, attemptId, index) => event(type, { spawnDepth: 1 }, { agentId: target }, { ...source, attemptId, index });
+    const records = [
+      child("subagent.started", "a", "harness:1", 17),
+      child("subagent.started", "a", "harness:1", 17),
+      child("subagent.completed", "a", "harness:1", 40),
+      child("subagent.started", "b", "harness:2", 17),
+      child("subagent.completed", "b", "harness:2", 40),
+      event("session.collection", { sources: [{ ...source, events: 4 }] }, {}, { component: "collector", phase: "conclusion" }),
+    ];
+    expect(analyze(records)).toMatchObject({
+      "subagent-trace-coverage": { value: 1, diagnostics: { captureWarnings: 0 } },
+      "recursion-depth": { value: 1 },
+      "subagent-fanout": { value: 2 },
+    });
+  });
+
+  it("withholds topology grades when retained native records disagree with the collector inventory", () => {
+    const child = (type, index) => event(type, { spawnDepth: 1 }, { agentId: "a" }, { ...source, index });
+    const records = [child("subagent.started", 23), child("subagent.completed", 60), event("session.collection", { sources: [{ ...source, events: 3 }] }, {}, { component: "collector", phase: "conclusion" })];
+    expect(analyze(records)).toMatchObject({
+      "subagent-trace-coverage": { value: 1, message: /partial capture/, diagnostics: { captureWarnings: 1 } },
+      "recursion-depth": { value: null, message: /incomplete native agent evidence/, diagnostics: { captureWarnings: 1 } },
+      "subagent-fanout": { value: null, message: /incomplete native agent evidence/, diagnostics: { captureWarnings: 1 } },
+    });
   });
 
   it.each([

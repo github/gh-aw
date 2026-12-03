@@ -261,6 +261,56 @@ function topology({ starts, diagnostics }, emptyMessage) {
   };
 }
 
+/**
+ * Compare the retained native source records to collector counts without assuming
+ * source indexes are dense or globally unique across attempt scopes.
+ * @param {SessionLookups} lookups
+ * @param {Event[]} collections
+ * @param {Set<string>} paths
+ */
+function inventoryMismatches(lookups, collections, paths) {
+  let mismatches = 0;
+  for (const { data } of collections) {
+    if (!Array.isArray(data.sources)) {
+      mismatches++;
+      continue;
+    }
+    const expected = new Map();
+    for (const source of data.sources) {
+      if (source?.component !== "agent" || source.phase !== "agent") continue;
+      const { path, events } = source;
+      if (typeof path !== "string" || !path || !Number.isSafeInteger(events) || events < 0 || expected.has(path)) {
+        mismatches++;
+        continue;
+      }
+      expected.set(path, events);
+      paths.add(path);
+    }
+    const actual = new Map([...expected.keys()].map(path => [path, new Set()]));
+    for (const event of lookups.eventsOfSource("agent", "agent", paths)) {
+      const { path, index, attemptId, startupAttemptId } = event.provenance;
+      if (!expected.has(path)) {
+        mismatches++;
+        continue;
+      }
+      if (!Number.isSafeInteger(index) || index < 0) {
+        mismatches++;
+        continue;
+      }
+      const indexes = actual.get(path);
+      if (!indexes) {
+        mismatches++;
+        continue;
+      }
+      indexes.add(JSON.stringify([attemptId ?? "", startupAttemptId ?? "", index]));
+    }
+    for (const [path, events] of expected) {
+      if ((actual.get(path)?.size ?? 0) !== events) mismatches++;
+    }
+  }
+  return mismatches;
+}
+
 /** @param {SessionLookups} lookups */
 function analyzeInvocationEvidence(lookups) {
   const tools = indexInvocations(lookups, false);
@@ -269,12 +319,14 @@ function analyzeInvocationEvidence(lookups) {
   const collections = lookups.eventsOfType("session.collection").filter(e => e.provenance.component === "collector" && e.provenance.phase === "conclusion");
   for (const { data } of collections) {
     for (const source of Array.isArray(data.sources) ? data.sources : []) {
-      if (source?.component === "agent" && source.phase === "agent") nativePaths.add(source.path);
+      if (source?.component === "agent" && source.phase === "agent" && typeof source.path === "string") nativePaths.add(source.path);
     }
   }
-  const warnings = lookups
-    .eventsOfType("session.collection_warning")
-    .filter(e => (e.provenance.component === "agent" && e.provenance.phase === "agent") || (e.provenance.component === "collector" && e.provenance.phase === "conclusion" && nativePaths.has(e.data.path))).length;
+  const warnings =
+    lookups
+      .eventsOfType("session.collection_warning")
+      .filter(e => (e.provenance.component === "agent" && e.provenance.phase === "agent") || (e.provenance.component === "collector" && e.provenance.phase === "conclusion" && nativePaths.has(e.data.path))).length +
+    inventoryMismatches(lookups, collections, nativePaths);
   tools.diagnostics.captureWarnings = children.diagnostics.captureWarnings = warnings;
   let emptyReason;
   if (collections.some(e => Array.isArray(e.data.absentComponents) && e.data.absentComponents.includes("agent"))) {

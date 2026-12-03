@@ -1,8 +1,8 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { analyzeRetryEvidence } = require("./retry_evidence_graders.cjs");
-const { createSessionLookups } = require("./grader_session.cjs");
+const { analyzeRetryEvidence, startupScope } = require("./retry_evidence_graders.cjs");
+const { createSessionLookups, startupScope: sharedStartupScope } = require("./grader_session.cjs");
 const { recordStartupAttempt, runHarnessRetryLoop } = require("./harness_retry_runner.cjs");
 const { collectUnifiedSession } = require("./unified_session.cjs");
 
@@ -32,6 +32,13 @@ const values = events => {
   return ["retry-duration-overhead", "retry-recovery-rate", "repeated-failure-signature-count"].map(id => grades[id].value);
 };
 const missing = [null, null, null];
+
+it("uses the shared startup-scope parser for the zero boundary", () => {
+  const attemptId = "startup:0:harness:1";
+  expect(sharedStartupScope(attemptId)).toBeUndefined();
+  expect(startupScope({ attemptId })).toBe("");
+  expect(startupScope({ attemptId: "startup:1:harness:1" })).toBe("startup:1");
+});
 
 it.each([
   [false, 0, [18, 1, 1]],
