@@ -12,7 +12,7 @@ var (
 	claimStates         = []string{"open", "completed", "cancelled"}
 	dispatchStates      = []string{"reserved", "started", "bound", "closed"}
 	workRecordRequired  = append(slices.Clone(workRequired), "state", "position", "attempts")
-	workRecordOptional  = append(slices.Clone(workOptional), "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "issue_comment")
+	workRecordOptional  = append(slices.Clone(workOptional), "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "issue_comment", "steering")
 	claimRecordRequired = []string{"claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"}
 	claimRecordOptional = []string{"terminal_commit_id", "cancellation_reason", "effects", "issue_comment"}
 	dispatchFields      = []string{"dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"}
@@ -270,6 +270,11 @@ func restoreWorks(state *Projection, works object, commits int64) error {
 		}
 		if err := validateRecordFields(record, []string{"claim_id", "completion_id", "cancellation_commit_id", "issue_comment"}, WorkCancellationReasons, "Work"); err != nil {
 			return err
+		}
+		if has(record, "steering") {
+			if err := validateSteeringValue(record["steering"]); err != nil {
+				return err
+			}
 		}
 		definition := object{}
 		for _, field := range append(slices.Clone(workRequired), workOptional...) {

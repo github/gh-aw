@@ -15,6 +15,9 @@ const CONTINUATION_ROUTES = ["workqueue", "issue"];
 // A continuation message is bounded remaining-work context, never a payload extension.
 const CONTINUATION_MESSAGE_BYTES = 16384;
 const CONTINUATION_REMAINING_MAX = 15;
+// A steering message is one maintainer instruction, rejected rather than truncated.
+const STEER_MESSAGE_BYTES = 1024;
+const STEER_MESSAGES = 8;
 // JavaScript `\s`; pkg/workqueue mirrors this exact set.
 const BLANK = /^\s*$/u;
 
@@ -72,6 +75,28 @@ function validateContinuation(continuation) {
     throw queueError("request_invalid", `continuation remaining must be an integer 0..${CONTINUATION_REMAINING_MAX}`);
   if (continuation.route === "issue" && continuation.remaining !== 0) throw queueError("request_invalid", "an issue-routed continuation carries no automatic budget");
   return continuation;
+}
+
+/** Validation of one WorkSteer message: nonblank and bounded in canonical bytes. */
+function validateSteerMessage(message) {
+  validString(message);
+  if (BLANK.test(message)) throw queueError("request_invalid", "steer message must be nonblank");
+  boundedBytes(message, STEER_MESSAGE_BYTES, "steer message");
+  return message;
+}
+
+/** Structural validation of a Work's recorded `steering` list. */
+function validateSteering(entries) {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > STEER_MESSAGES) throw queueError("checkpoint_invalid", `checkpoint Work steering must hold 1..${STEER_MESSAGES} messages`);
+  const seen = new Set();
+  for (const entry of entries) {
+    closed(entry, ["comment_id", "message"], [], "checkpoint Work steering", "checkpoint_invalid");
+    identity(entry.comment_id, "comment_id");
+    validateSteerMessage(entry.message);
+    if (seen.has(entry.comment_id)) throw queueError("checkpoint_invalid", "checkpoint Work steering repeats a comment");
+    seen.add(entry.comment_id);
+  }
+  return entries;
 }
 
 function edgeKey(dependency) {
@@ -311,6 +336,8 @@ module.exports = {
   CONTINUATION_REMAINING_MAX,
   CONTINUATION_ROUTES,
   ISSUE_CONDITIONS,
+  STEER_MESSAGES,
+  STEER_MESSAGE_BYTES,
   WORK_OPTIONAL,
   WORK_REQUIRED,
   approvalGate,
@@ -329,6 +356,8 @@ module.exports = {
   validateGraphAdmission,
   validateResource,
   validateContinuation,
+  validateSteerMessage,
+  validateSteering,
   validateWork,
   workDefinition,
 };

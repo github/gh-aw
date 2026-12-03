@@ -6833,5 +6833,1623 @@
         "code": "issue_binding_conflict"
       }
     ]
+  },
+  "steering": {
+    "commits": [
+      {
+        "version": 4,
+        "id": "q_d661fe9feca8dd426573746a00f9ec7b5150cc990cd215a3042d887bcf338224",
+        "previous": null,
+        "request": {
+          "id": "request:e0ae8c0ead454e81d9ad0965382f6390001777ec17fbd501d5b157d22b9b696c",
+          "kind": "submit",
+          "parameters": {
+            "work_ids": ["2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0", "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d"]
+          }
+        },
+        "actor": {
+          "role": "producer",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/producer.lock.yml",
+          "run_id": "10",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Work",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "graph_id": "graph",
+            "node_key": "s",
+            "pool": "default",
+            "priority": 3,
+            "fairness_key": "",
+            "worker_profile": "worker",
+            "payload": {
+              "task": "s"
+            },
+            "depends_on": []
+          },
+          {
+            "kind": "Work",
+            "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d",
+            "graph_id": "graph",
+            "node_key": "t",
+            "pool": "default",
+            "priority": 3,
+            "fairness_key": "",
+            "worker_profile": "worker",
+            "payload": {
+              "task": "t"
+            },
+            "depends_on": []
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_6342f6f317f1aab026cfa7b634654e234cfbcf6bf0a67ab94f32a58baa04c0d1",
+        "previous": "q_d661fe9feca8dd426573746a00f9ec7b5150cc990cd215a3042d887bcf338224",
+        "request": {
+          "id": "request:866dc485759a5a9d4947389fddb6e72f857813cbbb19822009ff143c163ea225",
+          "kind": "issue_link",
+          "parameters": {
+            "operations": [
+              {
+                "kind": "IssueLink",
+                "resource": {
+                  "host": "github.com",
+                  "kind": "issue",
+                  "number": "8",
+                  "repository": "owner/repo",
+                  "repository_id": "1",
+                  "resource_id": "8"
+                },
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+              },
+              {
+                "comment_id": "IC_10",
+                "kind": "WorkSteer",
+                "message": "Only touch Go files",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+              }
+            ]
+          }
+        },
+        "actor": {
+          "role": "projector",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/dispatcher.lock.yml",
+          "run_id": "100",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "IssueLink",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "resource": {
+              "kind": "issue",
+              "host": "github.com",
+              "repository": "owner/repo",
+              "repository_id": "1",
+              "resource_id": "8",
+              "number": "8"
+            }
+          },
+          {
+            "kind": "WorkSteer",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "comment_id": "IC_10",
+            "message": "Only touch Go files"
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+        "previous": "q_6342f6f317f1aab026cfa7b634654e234cfbcf6bf0a67ab94f32a58baa04c0d1",
+        "request": {
+          "id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+          "kind": "dispatch_next",
+          "parameters": {
+            "concurrency": 2,
+            "max_claims": 16,
+            "max_dispatches": 16,
+            "per_account_limit": 0,
+            "pool": "default",
+            "profiles": {
+              "worker": {
+                "workflow": ".github/workflows/worker.lock.yml"
+              }
+            }
+          }
+        },
+        "actor": {
+          "role": "dispatcher",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/dispatcher.lock.yml",
+          "run_id": "301",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Claim",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "handle": "h1"
+          },
+          {
+            "kind": "Claim",
+            "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d",
+            "claim_id": "c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+            "handle": "h1"
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_61f55a8e83a477f6f1f1451da40eb886abd5228fc0f3ee466866f56b83d3d941",
+        "previous": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+        "request": {
+          "id": "request:4c70d5bf0cff1174b6ea6da4ddecf486d49a43d5dc77ff1ce2c1c3d2061eb5a9",
+          "kind": "launch",
+          "parameters": {
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1"
+          }
+        },
+        "actor": {
+          "role": "dispatcher",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/dispatcher.lock.yml",
+          "run_id": "301",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Dispatch",
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+            "state": "started",
+            "run_id": "31",
+            "revision": "cccccccccccccccccccccccccccccccccccccccc"
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_e365744df939b300381d92c0b199eb550c2b5361fc605dbc5cae0560517b50e1",
+        "previous": "q_61f55a8e83a477f6f1f1451da40eb886abd5228fc0f3ee466866f56b83d3d941",
+        "request": {
+          "id": "request:fd0a3084d965736989e86f20f7cc1f50b0c45e99927cfdf23be367e589b20e99",
+          "kind": "bind",
+          "parameters": {
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1"
+          }
+        },
+        "actor": {
+          "role": "worker",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/worker.lock.yml",
+          "run_id": "31",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Bound",
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+            "run_id": "31",
+            "run_attempt": 1
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521",
+        "previous": "q_e365744df939b300381d92c0b199eb550c2b5361fc605dbc5cae0560517b50e1",
+        "request": {
+          "id": "request:c07081bdc69e4d38b401d51a7dd26e5988ee168d7245bc5b16757f8364927644",
+          "kind": "finish",
+          "parameters": {
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1"
+          }
+        },
+        "actor": {
+          "role": "worker",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/worker.lock.yml",
+          "run_id": "31",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Completion",
+            "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d",
+            "claim_id": "c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+            "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+            "claim_handle": "h1",
+            "effects": []
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_cb8b9c6a2742e7599c2589ae508a2191c57448a902baf03a38daffbf489fecf1",
+        "previous": "q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521",
+        "request": {
+          "id": "request:5eb37c9f0501d3112c7d1977187fd49268f6618d12c9e9e45d3999ae88f01a59",
+          "kind": "launch",
+          "parameters": {
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"
+          }
+        },
+        "actor": {
+          "role": "dispatcher",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/dispatcher.lock.yml",
+          "run_id": "301",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Dispatch",
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "state": "started",
+            "run_id": "32",
+            "revision": "cccccccccccccccccccccccccccccccccccccccc"
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_5c3a4acd84b282dc30d0bdc363c6a11eec16af3a3cf768d8436d578a2adb062c",
+        "previous": "q_cb8b9c6a2742e7599c2589ae508a2191c57448a902baf03a38daffbf489fecf1",
+        "request": {
+          "id": "request:c61d17d0fab3109f066242ca22a25c24e592591f14f2ebe8731956d33bf1c4af",
+          "kind": "bind",
+          "parameters": {
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"
+          }
+        },
+        "actor": {
+          "role": "worker",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/worker.lock.yml",
+          "run_id": "32",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Bound",
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "run_id": "32",
+            "run_attempt": 1
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_b274ce863415328f0ac26ab888476c8f116b6c5e0d70d45534c02d132a52bae4",
+        "previous": "q_5c3a4acd84b282dc30d0bdc363c6a11eec16af3a3cf768d8436d578a2adb062c",
+        "request": {
+          "id": "request:be838a71886c0a4b1c506fd6f453d359cccbc1303c79d3a51f55eb9783403906",
+          "kind": "issue_link",
+          "parameters": {
+            "operations": [
+              {
+                "comment_id": "IC_11",
+                "kind": "WorkSteer",
+                "message": "Skip generated files",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+              }
+            ]
+          }
+        },
+        "actor": {
+          "role": "projector",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/dispatcher.lock.yml",
+          "run_id": "100",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "WorkSteer",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "comment_id": "IC_11",
+            "message": "Skip generated files"
+          }
+        ]
+      },
+      {
+        "version": 4,
+        "id": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+        "previous": "q_b274ce863415328f0ac26ab888476c8f116b6c5e0d70d45534c02d132a52bae4",
+        "request": {
+          "id": "request:6f42af8b229cb8a325b3bf747d73fc32546d72baa080979c5cfefe26cf6ed369",
+          "kind": "issue_link",
+          "parameters": {
+            "operations": [
+              {
+                "comment_id": "IC_10",
+                "kind": "WorkSteer",
+                "message": "Only touch Go files",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+              }
+            ]
+          }
+        },
+        "actor": {
+          "role": "projector",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/dispatcher.lock.yml",
+          "run_id": "100",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "WorkSteer",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "comment_id": "IC_10",
+            "message": "Only touch Go files"
+          }
+        ]
+      }
+    ],
+    "canonical": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1,\"id\":\"q_d661fe9feca8dd426573746a00f9ec7b5150cc990cd215a3042d887bcf338224\",\"operations\":[{\"depends_on\":[],\"fairness_key\":\"\",\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"s\",\"payload\":{\"task\":\"s\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"fairness_key\":\"\",\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"t\",\"payload\":{\"task\":\"t\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:e0ae8c0ead454e81d9ad0965382f6390001777ec17fbd501d5b157d22b9b696c\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\",\"75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d\"]}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"projector\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_6342f6f317f1aab026cfa7b634654e234cfbcf6bf0a67ab94f32a58baa04c0d1\",\"operations\":[{\"kind\":\"IssueLink\",\"resource\":{\"host\":\"github.com\",\"kind\":\"issue\",\"number\":\"8\",\"repository\":\"owner/repo\",\"repository_id\":\"1\",\"resource_id\":\"8\"},\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"},{\"comment_id\":\"IC_10\",\"kind\":\"WorkSteer\",\"message\":\"Only touch Go files\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"}],\"previous\":\"q_d661fe9feca8dd426573746a00f9ec7b5150cc990cd215a3042d887bcf338224\",\"request\":{\"id\":\"request:866dc485759a5a9d4947389fddb6e72f857813cbbb19822009ff143c163ea225\",\"kind\":\"issue_link\",\"parameters\":{\"operations\":[{\"kind\":\"IssueLink\",\"resource\":{\"host\":\"github.com\",\"kind\":\"issue\",\"number\":\"8\",\"repository\":\"owner/repo\",\"repository_id\":\"1\",\"resource_id\":\"8\"},\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"},{\"comment_id\":\"IC_10\",\"kind\":\"WorkSteer\",\"message\":\"Only touch Go files\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"}]}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"301\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103\",\"operations\":[{\"claim_id\":\"c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1\",\"dispatch_id\":\"d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"},{\"claim_id\":\"c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\",\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d\"}],\"previous\":\"q_6342f6f317f1aab026cfa7b634654e234cfbcf6bf0a67ab94f32a58baa04c0d1\",\"request\":{\"id\":\"request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099\",\"kind\":\"dispatch_next\",\"parameters\":{\"concurrency\":2,\"max_claims\":16,\"max_dispatches\":16,\"per_account_limit\":0,\"pool\":\"default\",\"profiles\":{\"worker\":{\"workflow\":\".github/workflows/worker.lock.yml\"}}}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"301\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_61f55a8e83a477f6f1f1451da40eb886abd5228fc0f3ee466866f56b83d3d941\",\"operations\":[{\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"31\",\"state\":\"started\"}],\"previous\":\"q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103\",\"request\":{\"id\":\"request:4c70d5bf0cff1174b6ea6da4ddecf486d49a43d5dc77ff1ce2c1c3d2061eb5a9\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\"}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"31\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_e365744df939b300381d92c0b199eb550c2b5361fc605dbc5cae0560517b50e1\",\"operations\":[{\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"31\"}],\"previous\":\"q_61f55a8e83a477f6f1f1451da40eb886abd5228fc0f3ee466866f56b83d3d941\",\"request\":{\"id\":\"request:fd0a3084d965736989e86f20f7cc1f50b0c45e99927cfdf23be367e589b20e99\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\"}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"31\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521\",\"operations\":[{\"claim_handle\":\"h1\",\"claim_id\":\"c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\",\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\",\"effects\":[],\"kind\":\"Completion\",\"work_id\":\"75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d\"}],\"previous\":\"q_e365744df939b300381d92c0b199eb550c2b5361fc605dbc5cae0560517b50e1\",\"request\":{\"id\":\"request:c07081bdc69e4d38b401d51a7dd26e5988ee168d7245bc5b16757f8364927644\",\"kind\":\"finish\",\"parameters\":{\"dispatch_id\":\"d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1\"}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"301\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_cb8b9c6a2742e7599c2589ae508a2191c57448a902baf03a38daffbf489fecf1\",\"operations\":[{\"dispatch_id\":\"d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"32\",\"state\":\"started\"}],\"previous\":\"q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521\",\"request\":{\"id\":\"request:5eb37c9f0501d3112c7d1977187fd49268f6618d12c9e9e45d3999ae88f01a59\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1\"}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"32\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_5c3a4acd84b282dc30d0bdc363c6a11eec16af3a3cf768d8436d578a2adb062c\",\"operations\":[{\"dispatch_id\":\"d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"32\"}],\"previous\":\"q_cb8b9c6a2742e7599c2589ae508a2191c57448a902baf03a38daffbf489fecf1\",\"request\":{\"id\":\"request:c61d17d0fab3109f066242ca22a25c24e592591f14f2ebe8731956d33bf1c4af\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1\"}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"projector\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_b274ce863415328f0ac26ab888476c8f116b6c5e0d70d45534c02d132a52bae4\",\"operations\":[{\"comment_id\":\"IC_11\",\"kind\":\"WorkSteer\",\"message\":\"Skip generated files\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"}],\"previous\":\"q_5c3a4acd84b282dc30d0bdc363c6a11eec16af3a3cf768d8436d578a2adb062c\",\"request\":{\"id\":\"request:be838a71886c0a4b1c506fd6f453d359cccbc1303c79d3a51f55eb9783403906\",\"kind\":\"issue_link\",\"parameters\":{\"operations\":[{\"comment_id\":\"IC_11\",\"kind\":\"WorkSteer\",\"message\":\"Skip generated files\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"}]}},\"version\":4}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"projector\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998\",\"operations\":[{\"comment_id\":\"IC_10\",\"kind\":\"WorkSteer\",\"message\":\"Only touch Go files\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"}],\"previous\":\"q_b274ce863415328f0ac26ab888476c8f116b6c5e0d70d45534c02d132a52bae4\",\"request\":{\"id\":\"request:6f42af8b229cb8a325b3bf747d73fc32546d72baa080979c5cfefe26cf6ed369\",\"kind\":\"issue_link\",\"parameters\":{\"operations\":[{\"comment_id\":\"IC_10\",\"kind\":\"WorkSteer\",\"message\":\"Only touch Go files\",\"work_id\":\"2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0\"}]}},\"version\":4}\n",
+    "prefixes": [
+      {
+        "tip": "q_d661fe9feca8dd426573746a00f9ec7b5150cc990cd215a3042d887bcf338224",
+        "commits": 1,
+        "stats": {
+          "work": 2,
+          "available": 2,
+          "claimed": 0,
+          "completed": 0,
+          "cancelled": 0,
+          "claims": 0,
+          "dispatches": 0,
+          "transactions": 1,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "available",
+            "attempts": 0
+          },
+          "t": {
+            "state": "available",
+            "attempts": 0
+          }
+        },
+        "dispatches": {},
+        "next": {
+          "keys": ["s", "t"],
+          "reason": "prefix_complete"
+        }
+      },
+      {
+        "tip": "q_6342f6f317f1aab026cfa7b634654e234cfbcf6bf0a67ab94f32a58baa04c0d1",
+        "commits": 2,
+        "stats": {
+          "work": 2,
+          "available": 2,
+          "claimed": 0,
+          "completed": 0,
+          "cancelled": 0,
+          "claims": 0,
+          "dispatches": 0,
+          "transactions": 2,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "available",
+            "attempts": 0
+          },
+          "t": {
+            "state": "available",
+            "attempts": 0
+          }
+        },
+        "dispatches": {},
+        "next": {
+          "keys": ["s", "t"],
+          "reason": "prefix_complete"
+        }
+      },
+      {
+        "tip": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+        "commits": 3,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 2,
+          "completed": 0,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 2,
+          "transactions": 3,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "claimed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "reserved",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "reserved"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_61f55a8e83a477f6f1f1451da40eb886abd5228fc0f3ee466866f56b83d3d941",
+        "commits": 4,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 2,
+          "completed": 0,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 2,
+          "transactions": 4,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "claimed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "reserved",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "started"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_e365744df939b300381d92c0b199eb550c2b5361fc605dbc5cae0560517b50e1",
+        "commits": 5,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 2,
+          "completed": 0,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 2,
+          "transactions": 5,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "claimed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "reserved",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "bound"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521",
+        "commits": 6,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 1,
+          "completed": 1,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 1,
+          "transactions": 6,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "completed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "reserved",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "closed"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_cb8b9c6a2742e7599c2589ae508a2191c57448a902baf03a38daffbf489fecf1",
+        "commits": 7,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 1,
+          "completed": 1,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 1,
+          "transactions": 7,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "completed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "started",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "closed"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_5c3a4acd84b282dc30d0bdc363c6a11eec16af3a3cf768d8436d578a2adb062c",
+        "commits": 8,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 1,
+          "completed": 1,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 1,
+          "transactions": 8,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "completed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "bound",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "closed"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_b274ce863415328f0ac26ab888476c8f116b6c5e0d70d45534c02d132a52bae4",
+        "commits": 9,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 1,
+          "completed": 1,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 1,
+          "transactions": 9,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "completed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "bound",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "closed"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      },
+      {
+        "tip": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+        "commits": 10,
+        "stats": {
+          "work": 2,
+          "available": 0,
+          "claimed": 1,
+          "completed": 1,
+          "cancelled": 0,
+          "claims": 2,
+          "dispatches": 1,
+          "transactions": 10,
+          "nodes": 2
+        },
+        "works": {
+          "s": {
+            "state": "claimed",
+            "attempts": 0
+          },
+          "t": {
+            "state": "completed",
+            "attempts": 0
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": "bound",
+          "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": "closed"
+        },
+        "next": {
+          "keys": [],
+          "reason": "no_work"
+        }
+      }
+    ],
+    "projection": {
+      "repository": "owner/repo",
+      "tip": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+      "commits": 10,
+      "works": {
+        "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0": {
+          "kind": "Work",
+          "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+          "graph_id": "graph",
+          "node_key": "s",
+          "pool": "default",
+          "priority": 3,
+          "fairness_key": "",
+          "worker_profile": "worker",
+          "payload": {
+            "task": "s"
+          },
+          "depends_on": [],
+          "state": "claimed",
+          "position": {
+            "commit": 0,
+            "operation": 0
+          },
+          "attempts": 0,
+          "backing_issue": {
+            "kind": "issue",
+            "host": "github.com",
+            "repository": "owner/repo",
+            "repository_id": "1",
+            "resource_id": "8",
+            "number": "8"
+          },
+          "steering": [
+            {
+              "comment_id": "IC_10",
+              "message": "Only touch Go files"
+            },
+            {
+              "comment_id": "IC_11",
+              "message": "Skip generated files"
+            }
+          ],
+          "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"
+        },
+        "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d": {
+          "kind": "Work",
+          "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d",
+          "graph_id": "graph",
+          "node_key": "t",
+          "pool": "default",
+          "priority": 3,
+          "fairness_key": "",
+          "worker_profile": "worker",
+          "payload": {
+            "task": "t"
+          },
+          "depends_on": [],
+          "state": "completed",
+          "position": {
+            "commit": 0,
+            "operation": 1
+          },
+          "attempts": 0,
+          "claim_id": "c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+          "effects": [],
+          "completion_id": "q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521"
+        }
+      },
+      "claims": {
+        "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": {
+          "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+          "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+          "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+          "handle": "h1",
+          "state": "open",
+          "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+          "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099"
+        },
+        "c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": {
+          "claim_id": "c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+          "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d",
+          "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+          "handle": "h1",
+          "state": "completed",
+          "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+          "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+          "terminal_commit_id": "q_680c6db871a0883a154825bec41ba30834f0596295d18b94e61460bfb6c9d521",
+          "effects": []
+        }
+      },
+      "dispatches": {
+        "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": {
+          "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+          "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+          "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+          "pool": "default",
+          "worker_profile": "worker",
+          "workflow": ".github/workflows/worker.lock.yml",
+          "reserved_by": {
+            "run_id": "301",
+            "run_attempt": 1
+          },
+          "state": "bound",
+          "run": {
+            "run_id": "32",
+            "run_attempt": 1
+          },
+          "launch": {
+            "run_id": "32",
+            "revision": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "claims": ["c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"]
+        },
+        "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1": {
+          "dispatch_id": "d_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1",
+          "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+          "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+          "pool": "default",
+          "worker_profile": "worker",
+          "workflow": ".github/workflows/worker.lock.yml",
+          "reserved_by": {
+            "run_id": "301",
+            "run_attempt": 1
+          },
+          "state": "closed",
+          "run": {
+            "run_id": "31",
+            "run_attempt": 1
+          },
+          "launch": {
+            "run_id": "31",
+            "revision": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "claims": ["c_b65561300390f18188fdeb9757e5a08811c3efe58a1fc9c903b5a808108fc1bb_1"]
+        }
+      },
+      "observations": {},
+      "requests": [
+        "request:4c70d5bf0cff1174b6ea6da4ddecf486d49a43d5dc77ff1ce2c1c3d2061eb5a9",
+        "request:5eb37c9f0501d3112c7d1977187fd49268f6618d12c9e9e45d3999ae88f01a59",
+        "request:6f42af8b229cb8a325b3bf747d73fc32546d72baa080979c5cfefe26cf6ed369",
+        "request:866dc485759a5a9d4947389fddb6e72f857813cbbb19822009ff143c163ea225",
+        "request:be838a71886c0a4b1c506fd6f453d359cccbc1303c79d3a51f55eb9783403906",
+        "request:c07081bdc69e4d38b401d51a7dd26e5988ee168d7245bc5b16757f8364927644",
+        "request:c61d17d0fab3109f066242ca22a25c24e592591f14f2ebe8731956d33bf1c4af",
+        "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+        "request:e0ae8c0ead454e81d9ad0965382f6390001777ec17fbd501d5b157d22b9b696c",
+        "request:fd0a3084d965736989e86f20f7cc1f50b0c45e99927cfdf23be367e589b20e99"
+      ],
+      "work_creators": {
+        "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0": {
+          "role": "producer",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/producer.lock.yml",
+          "run_id": "10",
+          "run_attempt": 1
+        },
+        "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d": {
+          "role": "producer",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/producer.lock.yml",
+          "run_id": "10",
+          "run_attempt": 1
+        }
+      }
+    },
+    "assignment": {
+      "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+      "claims": [
+        {
+          "handle": "h1",
+          "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+          "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+          "work": {
+            "task": "s"
+          },
+          "result_refs": [],
+          "steering": [
+            {
+              "comment_id": "IC_10",
+              "message": "Only touch Go files"
+            },
+            {
+              "comment_id": "IC_11",
+              "message": "Skip generated files"
+            }
+          ]
+        }
+      ]
+    },
+    "checkpoint": {
+      "commit": {
+        "version": 4,
+        "id": "q_11e527151b1312e92e2eed0c9a45eb817acf3bf411e580c11c1f848d332a0329",
+        "previous": null,
+        "request": {
+          "id": "request:be2d9efc56fbd4243f24d9e09f1b252883fa64895df8f05e156a30c0b27abfe6",
+          "kind": "checkpoint",
+          "parameters": {
+            "prior_tip": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998"
+          }
+        },
+        "actor": {
+          "role": "reconciler",
+          "repository": "owner/repo",
+          "workflow": ".github/workflows/agentics-maintenance.yml",
+          "run_id": "300",
+          "run_attempt": 1
+        },
+        "at": 1,
+        "operations": [
+          {
+            "kind": "Checkpoint",
+            "prior_tip": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+            "state": {
+              "repository": "owner/repo",
+              "tip": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+              "commits": 10,
+              "works": {
+                "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0": {
+                  "kind": "Work",
+                  "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                  "graph_id": "graph",
+                  "node_key": "s",
+                  "pool": "default",
+                  "priority": 3,
+                  "fairness_key": "",
+                  "worker_profile": "worker",
+                  "payload": {
+                    "task": "s"
+                  },
+                  "depends_on": [],
+                  "state": "claimed",
+                  "position": {
+                    "commit": 0,
+                    "operation": 0
+                  },
+                  "attempts": 0,
+                  "backing_issue": {
+                    "kind": "issue",
+                    "host": "github.com",
+                    "repository": "owner/repo",
+                    "repository_id": "1",
+                    "resource_id": "8",
+                    "number": "8"
+                  },
+                  "steering": [
+                    {
+                      "comment_id": "IC_10",
+                      "message": "Only touch Go files"
+                    },
+                    {
+                      "comment_id": "IC_11",
+                      "message": "Skip generated files"
+                    }
+                  ],
+                  "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"
+                }
+              },
+              "claims": {
+                "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": {
+                  "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+                  "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                  "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+                  "handle": "h1",
+                  "state": "open",
+                  "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+                  "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099"
+                }
+              },
+              "dispatches": {
+                "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": {
+                  "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+                  "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+                  "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+                  "pool": "default",
+                  "worker_profile": "worker",
+                  "workflow": ".github/workflows/worker.lock.yml",
+                  "reserved_by": {
+                    "run_id": "301",
+                    "run_attempt": 1
+                  },
+                  "state": "bound",
+                  "run": {
+                    "run_id": "32",
+                    "run_attempt": 1
+                  },
+                  "launch": {
+                    "run_id": "32",
+                    "revision": "cccccccccccccccccccccccccccccccccccccccc"
+                  },
+                  "claims": ["c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"]
+                }
+              },
+              "observations": {},
+              "requests": [
+                "request:4c70d5bf0cff1174b6ea6da4ddecf486d49a43d5dc77ff1ce2c1c3d2061eb5a9",
+                "request:5eb37c9f0501d3112c7d1977187fd49268f6618d12c9e9e45d3999ae88f01a59",
+                "request:6f42af8b229cb8a325b3bf747d73fc32546d72baa080979c5cfefe26cf6ed369",
+                "request:866dc485759a5a9d4947389fddb6e72f857813cbbb19822009ff143c163ea225",
+                "request:be838a71886c0a4b1c506fd6f453d359cccbc1303c79d3a51f55eb9783403906",
+                "request:c07081bdc69e4d38b401d51a7dd26e5988ee168d7245bc5b16757f8364927644",
+                "request:c61d17d0fab3109f066242ca22a25c24e592591f14f2ebe8731956d33bf1c4af",
+                "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+                "request:e0ae8c0ead454e81d9ad0965382f6390001777ec17fbd501d5b157d22b9b696c",
+                "request:fd0a3084d965736989e86f20f7cc1f50b0c45e99927cfdf23be367e589b20e99"
+              ],
+              "work_creators": {
+                "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0": {
+                  "role": "producer",
+                  "repository": "owner/repo",
+                  "workflow": ".github/workflows/producer.lock.yml",
+                  "run_id": "10",
+                  "run_attempt": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "projection": {
+        "repository": "owner/repo",
+        "tip": "q_11e527151b1312e92e2eed0c9a45eb817acf3bf411e580c11c1f848d332a0329",
+        "commits": 11,
+        "works": {
+          "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0": {
+            "kind": "Work",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "graph_id": "graph",
+            "node_key": "s",
+            "pool": "default",
+            "priority": 3,
+            "fairness_key": "",
+            "worker_profile": "worker",
+            "payload": {
+              "task": "s"
+            },
+            "depends_on": [],
+            "state": "claimed",
+            "position": {
+              "commit": 0,
+              "operation": 0
+            },
+            "attempts": 0,
+            "backing_issue": {
+              "kind": "issue",
+              "host": "github.com",
+              "repository": "owner/repo",
+              "repository_id": "1",
+              "resource_id": "8",
+              "number": "8"
+            },
+            "steering": [
+              {
+                "comment_id": "IC_10",
+                "message": "Only touch Go files"
+              },
+              {
+                "comment_id": "IC_11",
+                "message": "Skip generated files"
+              }
+            ],
+            "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"
+          }
+        },
+        "claims": {
+          "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": {
+            "claim_id": "c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "handle": "h1",
+            "state": "open",
+            "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+            "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099"
+          }
+        },
+        "dispatches": {
+          "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1": {
+            "dispatch_id": "d_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1",
+            "request_id": "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+            "commit_id": "q_3049681a8b5b06a97941d8a70205cfdf805cae870222d5b0590054f0e5e4e103",
+            "pool": "default",
+            "worker_profile": "worker",
+            "workflow": ".github/workflows/worker.lock.yml",
+            "reserved_by": {
+              "run_id": "301",
+              "run_attempt": 1
+            },
+            "state": "bound",
+            "run": {
+              "run_id": "32",
+              "run_attempt": 1
+            },
+            "launch": {
+              "run_id": "32",
+              "revision": "cccccccccccccccccccccccccccccccccccccccc"
+            },
+            "claims": ["c_2d4b9451f690fb268a4dee5a02919bb4f851bb792cb0b454c080e8e5a061f94b_1"]
+          }
+        },
+        "observations": {},
+        "requests": [
+          "request:4c70d5bf0cff1174b6ea6da4ddecf486d49a43d5dc77ff1ce2c1c3d2061eb5a9",
+          "request:5eb37c9f0501d3112c7d1977187fd49268f6618d12c9e9e45d3999ae88f01a59",
+          "request:6f42af8b229cb8a325b3bf747d73fc32546d72baa080979c5cfefe26cf6ed369",
+          "request:866dc485759a5a9d4947389fddb6e72f857813cbbb19822009ff143c163ea225",
+          "request:be2d9efc56fbd4243f24d9e09f1b252883fa64895df8f05e156a30c0b27abfe6",
+          "request:be838a71886c0a4b1c506fd6f453d359cccbc1303c79d3a51f55eb9783403906",
+          "request:c07081bdc69e4d38b401d51a7dd26e5988ee168d7245bc5b16757f8364927644",
+          "request:c61d17d0fab3109f066242ca22a25c24e592591f14f2ebe8731956d33bf1c4af",
+          "request:dbcc674a5ec429f9f3c4b44183d362eda1c7bc510c741ac292fdf9e3f4788099",
+          "request:e0ae8c0ead454e81d9ad0965382f6390001777ec17fbd501d5b157d22b9b696c",
+          "request:fd0a3084d965736989e86f20f7cc1f50b0c45e99927cfdf23be367e589b20e99"
+        ],
+        "work_creators": {
+          "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0": {
+            "role": "producer",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/producer.lock.yml",
+            "run_id": "10",
+            "run_attempt": 1
+          }
+        }
+      }
+    },
+    "rejections": [
+      {
+        "name": "steer of terminal Work",
+        "base": 10,
+        "extra": [],
+        "commit": {
+          "version": 4,
+          "id": "q_f69fc3a549518ae1bdca3d1d16d1ff5a7762e6bdc15ce08d83d6bb57241b7ab7",
+          "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+          "request": {
+            "id": "request:2da34b1ace3e5cd703db1bed565418a67c9ee13fa7b26b44b981b652b6fc5312",
+            "kind": "issue_link",
+            "parameters": {
+              "operations": [
+                {
+                  "comment_id": "IC_12",
+                  "kind": "WorkSteer",
+                  "message": "Too late",
+                  "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d"
+                }
+              ]
+            }
+          },
+          "actor": {
+            "role": "projector",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/dispatcher.lock.yml",
+            "run_id": "100",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "75b61e191f4be1a4cf1093b9117745d019f89938dbde3e7ae21cd3b95c7a256d",
+              "comment_id": "IC_12",
+              "message": "Too late"
+            }
+          ]
+        },
+        "code": "work_terminal"
+      },
+      {
+        "name": "steer by a producer",
+        "base": 10,
+        "extra": [],
+        "commit": {
+          "version": 4,
+          "id": "q_0c36468855a664e2131998b9d272e1870cf2ee83922988f1d79acf9a146bb4b8",
+          "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+          "request": {
+            "id": "request:eef7d82b9b7b0395c4930cd81e90c6f467a9bf487c5ab607115c5a05eb4746b8",
+            "kind": "issue_link",
+            "parameters": {
+              "operations": [
+                {
+                  "comment_id": "IC_13",
+                  "kind": "WorkSteer",
+                  "message": "Not mine",
+                  "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                }
+              ]
+            }
+          },
+          "actor": {
+            "role": "producer",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/producer.lock.yml",
+            "run_id": "10",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+              "comment_id": "IC_13",
+              "message": "Not mine"
+            }
+          ]
+        },
+        "code": "unauthorized_operation"
+      },
+      {
+        "name": "steer inside cancel_work",
+        "base": 10,
+        "extra": [],
+        "commit": {
+          "version": 4,
+          "id": "q_c4186eb7d4786c70ca7392d8e051461ec289704d4168026a908d8c450045fedd",
+          "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+          "request": {
+            "id": "request:1dc1e065ed9f7d0a4e39a9b63303ca09234240fa828ae53d6343bb38fc1ad5d7",
+            "kind": "cancel_work",
+            "parameters": {
+              "reason": "operator",
+              "work_ids": ["2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"]
+            }
+          },
+          "actor": {
+            "role": "producer",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/producer.lock.yml",
+            "run_id": "10",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+              "comment_id": "IC_14",
+              "message": "Wrong request"
+            }
+          ]
+        },
+        "code": "request_invalid"
+      },
+      {
+        "name": "blank steer message",
+        "base": 10,
+        "extra": [],
+        "commit": {
+          "version": 4,
+          "id": "q_59d1ea31354fbb578170aaaa33feee3b40c6212ca51d4c7fcec9d006617f21f2",
+          "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+          "request": {
+            "id": "request:e8d48be83781918db29ae3ba0db67df24b1089041516330913d6ae21b4b7d8e1",
+            "kind": "issue_link",
+            "parameters": {
+              "operations": [
+                {
+                  "comment_id": "IC_15",
+                  "kind": "WorkSteer",
+                  "message": "  \n",
+                  "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                }
+              ]
+            }
+          },
+          "actor": {
+            "role": "projector",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/dispatcher.lock.yml",
+            "run_id": "100",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+              "comment_id": "IC_15",
+              "message": "  \n"
+            }
+          ]
+        },
+        "code": "request_invalid"
+      },
+      {
+        "name": "oversized Unicode steer message",
+        "base": 10,
+        "extra": [],
+        "commit": {
+          "version": 4,
+          "id": "q_5886eb76b4e9f94dae15d496f9ff10a87cdf308458ce997eb8ddd46d3df2c502",
+          "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+          "request": {
+            "id": "request:cdbd2330e71aaa508e072ada598ee6ed71f3a01ade60ad8b38cc730887979d38",
+            "kind": "issue_link",
+            "parameters": {
+              "operations": [
+                {
+                  "comment_id": "IC_16",
+                  "kind": "WorkSteer",
+                  "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+                  "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                }
+              ]
+            }
+          },
+          "actor": {
+            "role": "projector",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/dispatcher.lock.yml",
+            "run_id": "100",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+              "comment_id": "IC_16",
+              "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+            }
+          ]
+        },
+        "code": "resource_limit"
+      },
+      {
+        "name": "ninth steering message",
+        "base": 10,
+        "extra": [
+          {
+            "version": 4,
+            "id": "q_30dfef5589b5f4686fd31fce1340c80f5a033101b641ffe694ce28b5a0337434",
+            "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+            "request": {
+              "id": "request:8e8bb9e93969afeb1a320aea5dee9ca5bcdc17aa84ba86380e2521b7b99ad183",
+              "kind": "issue_link",
+              "parameters": {
+                "operations": [
+                  {
+                    "comment_id": "IC_20",
+                    "kind": "WorkSteer",
+                    "message": "Note 20",
+                    "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                  }
+                ]
+              }
+            },
+            "actor": {
+              "role": "projector",
+              "repository": "owner/repo",
+              "workflow": ".github/workflows/dispatcher.lock.yml",
+              "run_id": "100",
+              "run_attempt": 1
+            },
+            "at": 1,
+            "operations": [
+              {
+                "kind": "WorkSteer",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                "comment_id": "IC_20",
+                "message": "Note 20"
+              }
+            ]
+          },
+          {
+            "version": 4,
+            "id": "q_cbc85821f3e882c14fd5939b4d53b5d332898fc4b910db964bcefb6b20dcd135",
+            "previous": "q_30dfef5589b5f4686fd31fce1340c80f5a033101b641ffe694ce28b5a0337434",
+            "request": {
+              "id": "request:6e426ee037758f02f37c6b2959282337d387427f9721e36bcfe235b0ae4a9c9b",
+              "kind": "issue_link",
+              "parameters": {
+                "operations": [
+                  {
+                    "comment_id": "IC_21",
+                    "kind": "WorkSteer",
+                    "message": "Note 21",
+                    "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                  }
+                ]
+              }
+            },
+            "actor": {
+              "role": "projector",
+              "repository": "owner/repo",
+              "workflow": ".github/workflows/dispatcher.lock.yml",
+              "run_id": "100",
+              "run_attempt": 1
+            },
+            "at": 1,
+            "operations": [
+              {
+                "kind": "WorkSteer",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                "comment_id": "IC_21",
+                "message": "Note 21"
+              }
+            ]
+          },
+          {
+            "version": 4,
+            "id": "q_19883374cdfde69b5f88c29e85c63bffdf8ca06b09b43782e3b415a6dad43e8c",
+            "previous": "q_cbc85821f3e882c14fd5939b4d53b5d332898fc4b910db964bcefb6b20dcd135",
+            "request": {
+              "id": "request:2f60f368801a113f809ebe0bce7fd863f4322a9d33a86f135822676798db1f58",
+              "kind": "issue_link",
+              "parameters": {
+                "operations": [
+                  {
+                    "comment_id": "IC_22",
+                    "kind": "WorkSteer",
+                    "message": "Note 22",
+                    "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                  }
+                ]
+              }
+            },
+            "actor": {
+              "role": "projector",
+              "repository": "owner/repo",
+              "workflow": ".github/workflows/dispatcher.lock.yml",
+              "run_id": "100",
+              "run_attempt": 1
+            },
+            "at": 1,
+            "operations": [
+              {
+                "kind": "WorkSteer",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                "comment_id": "IC_22",
+                "message": "Note 22"
+              }
+            ]
+          },
+          {
+            "version": 4,
+            "id": "q_74f446fff9ada190014c543bde3e17d28f3e649f19833a603788fde0e69a1d54",
+            "previous": "q_19883374cdfde69b5f88c29e85c63bffdf8ca06b09b43782e3b415a6dad43e8c",
+            "request": {
+              "id": "request:445f68bb6be7c00be0f6c10d5d3bd659a45f9d31ac97d1f8799ae2a60541c26e",
+              "kind": "issue_link",
+              "parameters": {
+                "operations": [
+                  {
+                    "comment_id": "IC_23",
+                    "kind": "WorkSteer",
+                    "message": "Note 23",
+                    "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                  }
+                ]
+              }
+            },
+            "actor": {
+              "role": "projector",
+              "repository": "owner/repo",
+              "workflow": ".github/workflows/dispatcher.lock.yml",
+              "run_id": "100",
+              "run_attempt": 1
+            },
+            "at": 1,
+            "operations": [
+              {
+                "kind": "WorkSteer",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                "comment_id": "IC_23",
+                "message": "Note 23"
+              }
+            ]
+          },
+          {
+            "version": 4,
+            "id": "q_be3734ad96968b0db45c691850fe84abdeb491bbacfa3bf874f42d4fe6014021",
+            "previous": "q_74f446fff9ada190014c543bde3e17d28f3e649f19833a603788fde0e69a1d54",
+            "request": {
+              "id": "request:7c61ba9f59bf7c9eb115ac19a20e8a1c18abd6778ee7dea69963b3f0848b5c21",
+              "kind": "issue_link",
+              "parameters": {
+                "operations": [
+                  {
+                    "comment_id": "IC_24",
+                    "kind": "WorkSteer",
+                    "message": "Note 24",
+                    "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                  }
+                ]
+              }
+            },
+            "actor": {
+              "role": "projector",
+              "repository": "owner/repo",
+              "workflow": ".github/workflows/dispatcher.lock.yml",
+              "run_id": "100",
+              "run_attempt": 1
+            },
+            "at": 1,
+            "operations": [
+              {
+                "kind": "WorkSteer",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                "comment_id": "IC_24",
+                "message": "Note 24"
+              }
+            ]
+          },
+          {
+            "version": 4,
+            "id": "q_1efb6e40fe0fa91515873efacfe6635cf1ca227bb33314eafde9db2df3a5887f",
+            "previous": "q_be3734ad96968b0db45c691850fe84abdeb491bbacfa3bf874f42d4fe6014021",
+            "request": {
+              "id": "request:b410fe88c84bc0ed4522580295dea2743286b3a3fd8ebb86e494f96f97c398ca",
+              "kind": "issue_link",
+              "parameters": {
+                "operations": [
+                  {
+                    "comment_id": "IC_25",
+                    "kind": "WorkSteer",
+                    "message": "Note 25",
+                    "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                  }
+                ]
+              }
+            },
+            "actor": {
+              "role": "projector",
+              "repository": "owner/repo",
+              "workflow": ".github/workflows/dispatcher.lock.yml",
+              "run_id": "100",
+              "run_attempt": 1
+            },
+            "at": 1,
+            "operations": [
+              {
+                "kind": "WorkSteer",
+                "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+                "comment_id": "IC_25",
+                "message": "Note 25"
+              }
+            ]
+          }
+        ],
+        "commit": {
+          "version": 4,
+          "id": "q_9e6032318c2bd12cd5c2b93b2287d5c4dcf17c6e31f2b6541a639feb49e3b724",
+          "previous": "q_1efb6e40fe0fa91515873efacfe6635cf1ca227bb33314eafde9db2df3a5887f",
+          "request": {
+            "id": "request:bc6fb754844b7832084a14aa804798f009d20689babd730d3d67ea9ffc7e171e",
+            "kind": "issue_link",
+            "parameters": {
+              "operations": [
+                {
+                  "comment_id": "IC_26",
+                  "kind": "WorkSteer",
+                  "message": "Note 26",
+                  "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0"
+                }
+              ]
+            }
+          },
+          "actor": {
+            "role": "projector",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/dispatcher.lock.yml",
+            "run_id": "100",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "2540d9c975018970b61313848dfa1f5db11d4aace34c13dfca7d07f9558b11c0",
+              "comment_id": "IC_26",
+              "message": "Note 26"
+            }
+          ]
+        },
+        "code": "resource_limit"
+      },
+      {
+        "name": "steer of missing Work",
+        "base": 10,
+        "extra": [],
+        "commit": {
+          "version": 4,
+          "id": "q_74ba9f3d719fb6175c4246db56f8aacff164accd77dc6d8e74ce007c5bfefbc7",
+          "previous": "q_973f0e30c7b7e104bc0f6c023e1b30ab52d13e829da8f6e00ac344c6e1e4a998",
+          "request": {
+            "id": "request:4a54d4051f1902a349800e296c53885af52a32956de5137896722ab6ea3b12f8",
+            "kind": "issue_link",
+            "parameters": {
+              "operations": [
+                {
+                  "comment_id": "IC_17",
+                  "kind": "WorkSteer",
+                  "message": "Nobody home",
+                  "work_id": "464306b7b46d9cd85632631d49c89e16c7b69cbb1e8f34596ee77570f681f9a4"
+                }
+              ]
+            }
+          },
+          "actor": {
+            "role": "projector",
+            "repository": "owner/repo",
+            "workflow": ".github/workflows/dispatcher.lock.yml",
+            "run_id": "100",
+            "run_attempt": 1
+          },
+          "at": 1,
+          "operations": [
+            {
+              "kind": "WorkSteer",
+              "work_id": "464306b7b46d9cd85632631d49c89e16c7b69cbb1e8f34596ee77570f681f9a4",
+              "comment_id": "IC_17",
+              "message": "Nobody home"
+            }
+          ]
+        },
+        "code": "work_missing"
+      }
+    ]
   }
 }

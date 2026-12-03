@@ -110,6 +110,8 @@ type AWFCommandConfig struct {
 	// engine harness has started. This is used by engine harnesses so failures
 	// outside the harness still consume the bounded startup retry budget.
 	RetryStartupFailures bool
+	// StreamOutput pauses Actions workflow commands while tee streams AWF stdio.
+	StreamOutput bool
 
 	// ProtectLogCapture uses AWF's native host-only command output capture.
 	// Raw streams are never copied into LogFile.

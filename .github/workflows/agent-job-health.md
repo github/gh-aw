@@ -16,6 +16,8 @@ tracker-id: agent-job-health
 
 
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github
