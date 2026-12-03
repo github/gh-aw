@@ -21,7 +21,7 @@ function entryExists(filename) {
     fs.lstatSync(filename);
     return true;
   } catch (err) {
-    return /** @type {NodeJS.ErrnoException} */ (err)?.code !== "ENOENT";
+    return !(err && typeof err === "object" && "code" in err && err.code === "ENOENT");
   }
 }
 
