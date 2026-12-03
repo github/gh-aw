@@ -99,7 +99,7 @@ Use [`safe-outputs.create-issue`](/gh-aw/reference/safe-outputs/) to publish age
 
 ## Sandboxed Run Steps (Experimental)
 
-Add `network:` or `sandbox:` to a `run:` step in `pre-steps:`, `steps:`, `pre-agent-steps:`, or `post-steps:` to run its script inside AWF (the Agent Workflow Firewall). The compiler removes these keys, compiles them into an AWF config passed in the step's `env:`, and sets a [custom shell](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#custom-shell) that runs the script with `awf --config`.
+Add `network:` or `sandbox:` to a `run:` step in `pre-steps:`, `steps:`, `pre-agent-steps:`, `post-steps:`, or a custom job's `jobs.<job-id>.pre-steps:` or `jobs.<job-id>.steps:` to run its script inside AWF (the Agent Workflow Firewall). The compiler removes these keys, compiles them into an AWF config passed in the step's `env:`, and sets a [custom shell](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#custom-shell) that runs the script with `awf --config`.
 
 ```yaml wrap
 steps:
@@ -146,7 +146,7 @@ Behavior and limitations:
 - Only `run:` steps are supported, on Linux runners. Supported shells are the default (`bash -e`), `bash`, `sh`, `python`, and single-line custom templates containing `{0}`. Custom templates must be literal: expressions, `$`, backticks, and braces other than `{0}` are rejected. `pwsh`, `powershell`, and `cmd` are rejected.
 - The step's environment is forwarded into the sandbox, except `GH_AW_AWF_CONFIG` and `GH_AW_AWF_RUN` (reserved), the OIDC token request variables (`ACTIONS_ID_TOKEN_REQUEST_*`), OTLP exporter variables, and host temp paths. With AWF versions that predate `excludeEnv`, these variables are unset before the script runs. The script runs in `$GITHUB_WORKSPACE`, or in a literal `working-directory:` relative to it. Expressions in `working-directory:` are rejected.
 - The compiler installs AWF before the first sandboxed step. When that step is in `pre-steps:` or `steps:`, the agent reuses the same install.
-- Sandboxed steps are not supported in `jobs.<name>.steps`.
+- In a custom job that contains sandboxed steps, the compiler injects the gh-aw setup action (unless `restore-memory` already added it) and the AWF install after the compiler host setup and before `pre-steps`. Sandboxed steps are rejected in `jobs.<job-id>.setup-steps`, which run before AWF is installed.
 - Sandboxed steps run sequentially. `background:` on a sandboxed step, and sandboxed steps inside a `parallel:` group, are rejected because all sandboxed steps share one AWF staging directory.
 - The sandbox restricts network egress, not file access. `$GITHUB_WORKSPACE`, `/tmp/gh-aw`, and home tool directories that AWF mounts read-write (such as `~/.local/bin` and `~/.npm`) stay writable, so changes persist into later host steps, and the script and config remain in `/tmp/gh-aw/sandboxed-run` after the step. Do not rely on sandboxed steps to protect files from untrusted code, and avoid running concurrent jobs on a self-hosted runner that shares `/tmp`.
 
@@ -236,8 +236,9 @@ Use this map to see where compiler-inserted steps land for each job type.
 1. `jobs.<job-id>.setup-steps`
 2. Compiler host setup (`Configure GH_HOST for enterprise compatibility`)
 3. `restore-memory` injected setup/restore steps (when enabled)
-4. `jobs.<job-id>.pre-steps`
-5. `jobs.<job-id>.steps`
+4. gh-aw setup and AWF install (when the job has [sandboxed run steps](#sandboxed-run-steps-experimental))
+5. `jobs.<job-id>.pre-steps`
+6. `jobs.<job-id>.steps`
 
 Set `jobs.<job-id>.restore-memory: true` to restore configured `cache-memory`, `repo-memory`, and `comment-memory` stores before deterministic job steps run. This is read-only: gh-aw never emits cache save, repo push, or safe-output write-back steps for custom jobs.
 

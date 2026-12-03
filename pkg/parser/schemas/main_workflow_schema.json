@@ -3033,6 +3033,12 @@
                     }
                   ]
                 },
+                "network": {
+                  "$ref": "#/$defs/runStepNetwork"
+                },
+                "sandbox": {
+                  "$ref": "#/$defs/runStepSandbox"
+                },
                 "timeout-minutes": {
                   "description": "The maximum number of minutes to run the step before killing the process.",
                   "oneOf": [

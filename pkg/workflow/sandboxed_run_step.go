@@ -543,18 +543,9 @@ func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 	if len(workflowData.sandboxedRunStepSections) == 0 {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
-	version := ""
-	if firewallConfig != nil {
-		version = firewallConfig.Version
-	}
-	installCfg := &AgentSandboxConfig{Runtime: AgentRuntimeDocker}
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
-		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
-	}
-	install := generateAWFInstallationStep(version, installCfg)
-	if len(install) != 2 {
-		return fmt.Errorf("internal error: unexpected AWF install step shape (%d lines)", len(install))
+	install, err := sandboxedRunAWFInstallStep(workflowData)
+	if err != nil {
+		return err
 	}
 	stepYAML, err := yaml.Marshal([]any{map[string]any{
 		"name": strings.TrimPrefix(strings.TrimSpace(install[0]), "- name: "),
@@ -584,6 +575,25 @@ func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 		return nil
 	}
 	return nil
+}
+
+// sandboxedRunAWFInstallStep returns the AWF install step shared by the agent
+// job and custom jobs that contain sandboxed run steps.
+func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, error) {
+	firewallConfig := getFirewallConfig(workflowData)
+	version := ""
+	if firewallConfig != nil {
+		version = firewallConfig.Version
+	}
+	installCfg := &AgentSandboxConfig{Runtime: AgentRuntimeDocker}
+	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
+	}
+	install := generateAWFInstallationStep(version, installCfg)
+	if len(install) != 2 {
+		return nil, fmt.Errorf("internal error: unexpected AWF install step shape (%d lines)", len(install))
+	}
+	return install, nil
 }
 
 func sandboxedRunStepSectionYAML(workflowData *WorkflowData, section string) *string {

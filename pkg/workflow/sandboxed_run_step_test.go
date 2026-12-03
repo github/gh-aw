@@ -343,3 +343,87 @@ post-steps:
 	require.NotEqual(t, -1, post)
 	assert.NotContains(t, steps[post], "shell")
 }
+
+func TestSandboxedRunStepsCompileInCustomJob(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "sandboxed-run-steps-job")
+	workflowContent := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: claude
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Plain step
+        run: echo hi
+      - name: Process data
+        run: python3 process.py
+        network:
+          allowed: [python]
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo plain
+---
+
+# Sandboxed run steps in custom jobs
+`
+	workflowFile := filepath.Join(tmpDir, "sandboxed-run-steps-job.md")
+	require.NoError(t, os.WriteFile(workflowFile, []byte(workflowContent), 0644))
+
+	compiler := NewCompiler()
+	require.NoError(t, compiler.CompileWorkflow(workflowFile))
+	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "sandboxed-run-steps-job.lock.yml"))
+	require.NoError(t, err)
+
+	var lock struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(lockContent, &lock))
+
+	stepIndex := func(steps []map[string]any, name string) int {
+		for i, step := range steps {
+			if step["name"] == name {
+				return i
+			}
+		}
+		return -1
+	}
+
+	steps := lock.Jobs["prepare"].Steps
+	setup, install, plain, process := stepIndex(steps, "Setup Scripts"), stepIndex(steps, "Install AWF binary"), stepIndex(steps, "Plain step"), stepIndex(steps, "Process data")
+	require.NotEqual(t, -1, setup, "custom job with sandboxed steps needs the setup action for the AWF installer")
+	require.NotEqual(t, -1, install)
+	require.NotEqual(t, -1, process)
+	assert.Less(t, setup, install)
+	assert.Less(t, install, plain, "AWF must be installed before the job's own steps")
+	assert.Contains(t, steps[install]["run"], "--rootless")
+	assert.NotContains(t, steps[process], "network")
+	processConfig, _ := decodeSandboxedRunStep(t, steps[process])
+	assert.Contains(t, processConfig.Network.AllowDomains, "pypi.org")
+	assert.NotContains(t, steps[plain], "shell")
+
+	plainSteps := lock.Jobs["plain"].Steps
+	assert.Equal(t, -1, stepIndex(plainSteps, "Install AWF binary"), "jobs without sandboxed steps must not install AWF")
+	assert.Equal(t, -1, stepIndex(plainSteps, "Setup Scripts"))
+
+	agentSteps := lock.Jobs["agent"].Steps
+	installs := 0
+	for _, step := range agentSteps {
+		if step["name"] == "Install AWF binary" {
+			installs++
+		}
+	}
+	assert.Equal(t, 1, installs, "custom job sandboxed steps must not affect the agent's AWF install")
+}
+
+func TestSandboxedRunStepsRejectedInCustomJobSetupSteps(t *testing.T) {
+	_, _, err := expandCustomJobSandboxedRunSteps("prepare", map[string]any{
+		"setup-steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}},
+	}, &WorkflowData{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "jobs.prepare.setup-steps[0]")
+}
