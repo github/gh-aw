@@ -105,6 +105,32 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.Contains(t, text.String(), "Recent runs (last 3): 1 counted; did not count: infrastructure 1, no_agent 1")
 }
 
+func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
+	api := exampleRoutingAPI()
+	api.files["abc123:runs.jsonl"] = `{"run":"1","number":810,"outcome":"success","counted":true,"quality":"NO"}
+{"run":"2","number":811,"outcome":"failure","counted":true,"environment":"YES","errors":["invocation_cap_exceeded"]}
+{"run":"3","number":812,"outcome":"success","counted":true,"quality":"UNKNOWN"}
+`
+	var text, data bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", &data, true))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(data.Bytes(), &status))
+	require.NoError(t, printRoutingStatus(&text, status))
+	assert.Contains(t, text.String(), "judge: quality NO 1, UNKNOWN 1; environment YES 1")
+	require.Len(t, status.Recent.Lines, 3)
+	for _, line := range status.Recent.Lines {
+		switch line.Number {
+		case 811:
+			require.NotNil(t, line.Environment)
+			assert.Equal(t, "YES", *line.Environment)
+			assert.Equal(t, []string{"invocation_cap_exceeded"}, line.Errors)
+		case 812:
+			require.NotNil(t, line.Quality)
+			assert.Equal(t, "UNKNOWN", *line.Quality)
+		}
+	}
+}
+
 func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	liveState := `{"v": 2, "workflow": "pr-finisher", "seq": 10,
 	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 25, "unexplained": 0,
