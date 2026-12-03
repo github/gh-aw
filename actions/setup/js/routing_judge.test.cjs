@@ -196,15 +196,6 @@ it("sends labeled incomplete reports after a clean exit without the generic infr
     ],
   });
 
-  it("includes bounded, labeled collector diagnostics when validation rejects otherwise terminal output", async () => {
-    vi.stubEnv("GH_AW_AGENT_RESULT", "success");
-    stage("agent_output.json", { ...passingOutput, errors: ["Alpha.Model-2 rejected: " + "x".repeat(800)], collectorFailureCause: "validation_failed" });
-    await main();
-    expect(request().questions).toMatchObject([{ name: "routing_environment", instructions: expect.stringContaining("validation_errors or collector_failure_cause") }]);
-    expect(input().validation_errors).toEqual([("Model B rejected: " + "x".repeat(800)).slice(0, 500)]);
-    expect(input().collector_failure_cause).toBe("validation_failed");
-  });
-
   await main();
 
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -216,6 +207,15 @@ it("sends labeled incomplete reports after a clean exit without the generic infr
     { type: "report_incomplete", reason: "missing_data", details: "The source record was unavailable." },
     { type: "report_incomplete", details: "Model B reached the call cap." },
   ]);
+});
+
+it("includes bounded, labeled collector diagnostics when validation rejects otherwise terminal output", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent_output.json", { ...passingOutput, errors: ["Alpha.Model-2 rejected: " + "x".repeat(800)], collectorFailureCause: "validation_failed" });
+  await main();
+  expect(request().questions).toMatchObject([{ name: "routing_environment", instructions: expect.stringContaining("validation_errors or collector_failure_cause") }]);
+  expect(input().validation_errors).toEqual([("Model B rejected: " + "x".repeat(800)).slice(0, 500)]);
+  expect(input().collector_failure_cause).toBe("validation_failed");
 });
 
 it("withholds evidence from the judge when secret redaction failed", async () => {
