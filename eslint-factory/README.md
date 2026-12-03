@@ -247,7 +247,7 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
-- For multiple spreads, reduce each array separately, then combine the results and any fixed arguments with the same Math method.
+- For calls with fixed arguments or multiple spreads, reduce each array separately, then combine the results and fixed arguments with the same Math method. Preserve the original argument evaluation and iteration order when rewriting calls with side effects.
 
 ### `no-map-parseint-callback`
 
