@@ -55,6 +55,7 @@ Threat IDs refer to the [Compiler Threat Detection Specification](https://github
 | `privileged-checkout` | — | AW, Actions | Privileged triggers warn on enabled or dynamic `allow-unsafe-pr-checkout`, PR-head, dispatch, or upstream-head checkout selectors, literal `refs/pull/` refs, and direct `gh pr checkout` or Git calls selecting them. Trusted base checkouts are not flagged. |
 | `artifact-execution` | — | AW, Actions | `workflow_run` warns when cross-run downloads extract into the workspace or an unknown path, or when later direct execution uses their literal destination. |
 | `remote-script-execution` | — | AW, Actions | Bash/sh `run` scripts do not execute `curl` or `wget` output directly: pipes into a shell or interpreter, process substitution (`bash <(curl …)`), command substitution as code (`sh -c "$(curl …)"`, `eval`), and stdin redirects. Downloads to files, and pipes into data tools such as `jq` or `tee`, are not flagged. |
+| `impostor-commit` | — | Actions (compile) | Remote actions and reusable workflows pinned to a full commit SHA use a commit that a branch or tag of the referenced repository contains, not one that exists only in a fork. Runs during `gh aw compile` with GitHub access; silent offline, without credentials, and in `gh aw lint`. |
 
 ### Suppressing a diagnostic
 
@@ -143,6 +144,7 @@ These checks build on the audits, rule names, and remediation guidance of [zizmo
 | Overbroad permission placement ([`excessive-permissions`](https://docs.zizmor.sh/audits/#excessive-permissions)) | [#5229](https://github.com/github/gh-aw/pull/5229) | Workflow-wide writes. `permission-scope` already checks blanket grants. |
 | Literal-expression obfuscation ([`obfuscation`](https://docs.zizmor.sh/audits/#obfuscation)) | [#4398](https://github.com/github/gh-aw/pull/4398), [#14257](https://github.com/github/gh-aw/pull/14257) | Expression roots in outputs, environment bindings, and other runner fields. |
 | Executable template injection ([`template-injection`](https://docs.zizmor.sh/audits/#template-injection)) | [#2871](https://github.com/github/gh-aw/pull/2871), [#9147](https://github.com/github/gh-aw/pull/9147), [#25888](https://github.com/github/gh-aw/pull/25888) | Shell and heredoc checks, plus `actions/github-script` inputs, without a JavaScript parser. |
+| Fork-network commit pins ([`impostor-commit`](https://docs.zizmor.sh/audits/#impostor-commit)) | This rule | Compiled step and reusable-workflow `uses` pinned to full SHAs. |
 | Mutable action references ([`unpinned-uses`](https://docs.zizmor.sh/audits/#unpinned-uses)) | [#2686](https://github.com/github/gh-aw/pull/2686), [#55641](https://github.com/github/gh-aw/pull/55641) | `action-pin` remains authoritative; no duplicate rule is registered. |
 
 The four newer rules warn in strict and non-strict mode. They flag reviewable configuration, not proven credential disclosure or cache compromise. Cache checks do not infer publishing from job names. Known pre-v4 Go and pre-v5 Node tags keep their disabled automatic-cache defaults, and SHA-pinned versions with unknown defaults need an explicit cache opt-out to avoid warnings. Explicit Node `cache` still enables restoration even with `package-manager-cache: false`.
@@ -324,6 +326,12 @@ The opening parenthesis avoids a Bash 3.2 command-substitution parsing ambiguity
 curl -fsSLo tool.tar.gz "https://example.com/tool-v1.2.3.tar.gz"
 echo "<sha256>  tool.tar.gz" | sha256sum -c -
 ```
+
+### Impostor commits
+
+GitHub serves every commit in a fork network through each member repository, so `uses: owner/repo@<sha>` can run code that `owner/repo` never published. `impostor-commit` fails compilation when no branch or tag of the referenced repository contains the pinned commit. SHAs from the embedded pins or `.github/aw/actions-lock.json` are trusted without network calls. Other pins are checked once per compile run with `gh`: first against the default branch through the REST API, then through github.com's branch and tag containment lookup.
+
+The rule never reports uncertain results. Commits that do not exist, offline or `--verify-authorization` compiles, missing credentials, rate limits, and unexpected responses are skipped, and the first failure stops further checks for the run. `gh aw lint` performs no network access, so it never reports this rule. A commit only on a deleted branch is reported too; re-pin to a released tag's commit.
 
 ### Comparing compiler revisions
 

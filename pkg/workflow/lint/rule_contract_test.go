@@ -27,6 +27,20 @@ type ruleContract struct {
 	actionsUnsafe       string
 	actionsSafe         string
 	actionsPath         string
+	commitVerifier      bool
+}
+
+// contractImpostorSHA is the only commit the contract verifier reports as
+// unreachable; every other pinned commit is treated as reachable.
+const contractImpostorSHA = "1111111111111111111111111111111111111111"
+
+type contractCommitVerifier struct{}
+
+func (contractCommitVerifier) CommitReachability(_ context.Context, _ string, sha string) CommitReachability {
+	if sha == contractImpostorSHA {
+		return CommitReachabilityUnreachable
+	}
+	return CommitReachabilityReachable
 }
 
 const contractJob = "jobs:\n  check:\n    runs-on: ubuntu-latest\n"
@@ -76,6 +90,12 @@ func builtInRuleContracts() map[string]ruleContract {
 			unsafe: "on: pull_request_target\n" + contractJob + "    if: github.actor == 'dependabot[bot]'\n" + contractSafeSteps,
 			safe:   "on: pull_request_target\n" + contractJob + "    if: github.event.pull_request.user.login == 'dependabot[bot]'\n" + contractSafeSteps,
 			path:   "jobs.check.if",
+		},
+		"impostor-commit": {
+			targets: ActionsAST, commitVerifier: true,
+			unsafe: contractJob + "    steps:\n      - uses: actions/checkout@" + contractImpostorSHA + "\n",
+			safe:   contractJob + "    steps:\n      - uses: actions/checkout@2222222222222222222222222222222222222222\n",
+			path:   "jobs.check.steps[0].uses",
 		},
 		"remote-script-execution": {
 			targets: ActionsAST | AWAST, severity: Warning,
@@ -411,6 +431,9 @@ func runRuleContractPair(t *testing.T, id string, contract ruleContract, target 
 			input := ruleContractInput(t, test.source, target, nonstrict)
 			if contract.javaScript {
 				input.JavaScript = nativeGraderJavaScriptOptions(t)
+			}
+			if contract.commitVerifier {
+				input.CommitVerifier = contractCommitVerifier{}
 			}
 			if input.Document != nil && test.prompt != "" {
 				input.Document.Markdown = test.prompt

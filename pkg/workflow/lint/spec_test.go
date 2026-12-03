@@ -193,6 +193,7 @@ func TestSpec_PublicAPI_DefaultBuiltInRules(t *testing.T) {
 		{"ArtifactExecutionRule", lint.ArtifactExecutionRule},
 		{"InsecureCommandsRule", lint.InsecureCommandsRule},
 		{"RemoteScriptExecutionRule", lint.RemoteScriptExecutionRule},
+		{"ImpostorCommitRule", lint.ImpostorCommitRule},
 		{"ArtipackedRule", lint.ArtipackedRule},
 		{"CachePoisoningRule", lint.CachePoisoningRule},
 		{"EnvironmentFileInjectionRule", lint.EnvironmentFileInjectionRule},

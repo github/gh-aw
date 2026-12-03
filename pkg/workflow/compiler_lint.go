@@ -118,12 +118,19 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		enabled := isSandboxEnabled(data.SandboxConfig, data.NetworkPermissions)
 		resolvedAgentSandbox = &enabled
 	}
-	return workflowlint.Input{
+	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 	}
+	// Authorization verification compiles offline; impostor-commit needs the network.
+	if !c.verifyAuthorization {
+		if resolver := c.GetSharedActionResolver(); resolver != nil {
+			input.CommitVerifier = resolver
+		}
+	}
+	return input
 }
 
 func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {

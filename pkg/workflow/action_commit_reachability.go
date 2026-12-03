@@ -1,0 +1,199 @@
+package workflow
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/logger"
+	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+)
+
+var commitReachabilityLog = logger.New("workflow:action_commit_reachability")
+
+const (
+	commitReachabilityCallTimeout = 30 * time.Second
+)
+
+// ghAPIFunc performs `gh api <path> --jq <jq>` and returns trimmed output.
+type ghAPIFunc func(ctx context.Context, path, jq string) (string, error)
+
+func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
+	callCtx, cancel := context.WithTimeout(ctx, commitReachabilityCallTimeout)
+	defer cancel()
+	args := []string{"api", path, "--jq", jq}
+	if strings.HasPrefix(path, "https://github.com/") {
+		args = append(args, "-H", "Accept: application/json")
+	}
+	cmd := ExecGHContext(callCtx, args...)
+	ForceGHHostEnv(cmd, "github.com")
+	output, err := cmd.Output()
+	if err != nil {
+		return "", enrichGHError(err)
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
+// isGHNotFound reports API responses that mean "no such object" rather than a
+// transport, authentication, or rate-limit failure.
+func isGHNotFound(err error) bool {
+	message := err.Error()
+	return strings.Contains(message, "HTTP 404") || strings.Contains(message, "HTTP 422")
+}
+
+// CommitReachability implements workflowlint.CommitVerifier. It reports whether
+// sha is reachable from a branch or tag of the repository that owns action
+// ("owner/repo" or "owner/repo/path"). GitHub serves commits from the whole fork
+// network through any member, so a SHA pin may name code that the upstream
+// repository never published (an impostor commit).
+//
+// Embedded pins and action-cache entries were resolved from upstream tags or
+// branches and are trusted without network access. Results are memoized per
+// run. Without credentials, offline, under WASM, or on any inconclusive check
+// the result is Unknown so compilation is never blocked by availability.
+func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha string) workflowlint.CommitReachability {
+	if r == nil || !gitutil.IsValidFullSHACaseInsensitive(sha) {
+		return workflowlint.CommitReachabilityUnknown
+	}
+	sha = strings.ToLower(sha)
+	baseRepo := gitutil.ExtractBaseRepo(action)
+	if r.isTrustedCommit(action, baseRepo, sha) {
+		commitReachabilityLog.Printf("Trusted pin for %s@%s", baseRepo, sha[:8])
+		return workflowlint.CommitReachabilityReachable
+	}
+
+	key := baseRepo + "@" + sha
+	r.reachabilityMu.Lock()
+	if result, ok := r.reachability[key]; ok {
+		r.reachabilityMu.Unlock()
+		return result
+	}
+	disabled := r.offline || r.reachabilityUnavailable
+	r.reachabilityMu.Unlock()
+	if disabled {
+		return workflowlint.CommitReachabilityUnknown
+	}
+
+	api := r.ghAPI
+	if api == nil {
+		api = defaultGHAPI
+	}
+	result, unavailable := verifyCommitReachability(ctx, api, baseRepo, sha)
+	commitReachabilityLog.Printf("Commit reachability for %s@%s: result=%d, unavailable=%t", baseRepo, sha[:8], result, unavailable)
+
+	r.reachabilityMu.Lock()
+	defer r.reachabilityMu.Unlock()
+	if unavailable {
+		// Stop querying after the first transport, auth, or rate-limit failure
+		// so later references do not each wait for the same failure.
+		r.reachabilityUnavailable = true
+	}
+	if r.reachability == nil {
+		r.reachability = make(map[string]workflowlint.CommitReachability)
+	}
+	r.reachability[key] = result
+	return result
+}
+
+func (r *ActionResolver) isTrustedCommit(action, baseRepo, sha string) bool {
+	for _, repo := range []string{action, baseRepo} {
+		for _, pin := range actionpins.GetActionPinsByRepo(repo) {
+			if strings.EqualFold(pin.SHA, sha) {
+				return true
+			}
+		}
+		if r.cache != nil {
+			if _, found := r.cache.FindEntryBySHA(repo, sha); found {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// verifyCommitReachability returns Unreachable only when github.com reports
+// that no branch or tag of baseRepo contains an existing commit. unavailable
+// reports failures that should disable further network checks for this run.
+func verifyCommitReachability(ctx context.Context, api ghAPIFunc, baseRepo, sha string) (result workflowlint.CommitReachability, unavailable bool) {
+	unknown := workflowlint.CommitReachabilityUnknown
+	failed := func(step string, err error) (workflowlint.CommitReachability, bool) {
+		commitReachabilityLog.Printf("Reachability %s failed for %s: %v", step, baseRepo, err)
+		return unknown, err == nil || !isGHNotFound(err)
+	}
+
+	// Commits absent from the whole fork network are not impostors; leave them
+	// to action resolution and runtime failures.
+	found, err := api(ctx, fmt.Sprintf("/repos/%s/commits/%s", baseRepo, sha), ".sha")
+	if err != nil {
+		return failed("commit lookup", err)
+	}
+	if !strings.EqualFold(found, sha) {
+		// Unexpected output (for example the WASM gh stub) is not evidence.
+		return failed("commit lookup", nil)
+	}
+
+	defaultBranch, err := api(ctx, "/repos/"+baseRepo, ".default_branch")
+	if err != nil || defaultBranch == "" {
+		return failed("default branch lookup", err)
+	}
+	contained, err := compareContainsCommit(ctx, api, baseRepo, escapeRefPath(defaultBranch), sha)
+	if err != nil {
+		return failed("default branch compare", err)
+	}
+	if contained {
+		return workflowlint.CommitReachabilityReachable, false
+	}
+
+	// The REST API cannot list the refs containing a commit, and walking every
+	// branch and tag is too slow for popular repositories. github.com answers
+	// the same question in one request (the endpoint zizmor uses); it lists
+	// only refs of this repository, never other fork-network members.
+	count, err := api(ctx, fmt.Sprintf("https://github.com/%s/branch_commits/%s", baseRepo, sha), branchCommitsJQ)
+	if err != nil {
+		return failed("branch_commits lookup", err)
+	}
+	switch count {
+	case "invalid", "":
+		return failed("branch_commits lookup", fmt.Errorf("unexpected response shape %q", count))
+	case "0":
+		return workflowlint.CommitReachabilityUnreachable, false
+	default:
+		return workflowlint.CommitReachabilityReachable, false
+	}
+}
+
+// branchCommitsJQ counts containing refs and rejects unexpected shapes so a
+// format change never turns into a false impostor finding.
+const branchCommitsJQ = `if (.branches|type) == "array" and (.tags|type) == "array" then ((.branches|length) + (.tags|length)) else "invalid" end`
+
+// compareContainsCommit reports whether sha is an ancestor of (or equal to) base.
+// A 404 means the two commits share no history in this repository.
+func compareContainsCommit(ctx context.Context, api ghAPIFunc, baseRepo, base, sha string) (bool, error) {
+	status, err := api(ctx, fmt.Sprintf("/repos/%s/compare/%s...%s", baseRepo, base, sha), ".status")
+	if err != nil {
+		if isGHNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	switch status {
+	case "behind", "identical":
+		return true, nil
+	case "ahead", "diverged":
+		return false, nil
+	default:
+		return false, fmt.Errorf("unexpected compare status %q", status)
+	}
+}
+
+func escapeRefPath(ref string) string {
+	segments := strings.Split(ref, "/")
+	for i, segment := range segments {
+		segments[i] = url.PathEscape(segment)
+	}
+	return strings.Join(segments, "/")
+}
