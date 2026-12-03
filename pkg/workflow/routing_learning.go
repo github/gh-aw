@@ -251,29 +251,15 @@ func routingLearningPullRequestTriggers(onSection string) ([]string, bool) {
 	}
 	var excluded []string
 	hasOther := false
-	classify := func(name string) {
-		name = strings.TrimSpace(name)
+	for _, rawName := range rawOnSectionTriggerNames(onValue) {
+		name := strings.TrimSpace(rawName)
 		if name == "" {
-			return
+			continue
 		}
 		if strings.HasPrefix(name, "pull_request") && name != "pull_request_target" {
 			excluded = append(excluded, name)
 		} else {
 			hasOther = true
-		}
-	}
-	switch v := onValue.(type) {
-	case string:
-		classify(v)
-	case []any:
-		for _, item := range v {
-			if s, ok := item.(string); ok {
-				classify(s)
-			}
-		}
-	case map[string]any:
-		for k := range v {
-			classify(k)
 		}
 	}
 	slices.Sort(excluded)
