@@ -23,15 +23,14 @@ function tokenCount(value, field) {
 }
 
 /**
- * Persist one response's usage and explicitly configured cost for downstream accounting.
  * @param {unknown} usage
  * @param {string} model
  * @param {string} provider
  */
-function recordUsage(usage, model, provider) {
+function readUsageTokens(usage, model, provider) {
   if (!usage || typeof usage !== "object" || !("input_tokens" in usage) || !("output_tokens" in usage)) {
     core.warning("Decisions response has no token usage; evals AIC cost is unavailable");
-    return;
+    return null;
   }
   const input = tokenCount(usage.input_tokens, "input_tokens");
   const output = tokenCount(usage.output_tokens, "output_tokens");
@@ -41,26 +40,44 @@ function recordUsage(usage, model, provider) {
   const written = tokenCount(inputDetails && typeof inputDetails === "object" && "cache_write_tokens" in inputDetails ? inputDetails.cache_write_tokens : 0, "cache_write_tokens");
   const reasoning = tokenCount(outputDetails && typeof outputDetails === "object" && "reasoning_tokens" in outputDetails ? outputDetails.reasoning_tokens : 0, "reasoning_tokens");
   if (cached + written > input || reasoning > output) throw new Error("Decisions usage detail counts exceed token totals");
-  const tokens = { provider, model, inputTokens: input, outputTokens: output - reasoning, cacheReadTokens: cached, cacheWriteTokens: written, reasoningTokens: reasoning, inputTokensIncludeCache: true };
-  const pricing = findModelPricing(provider, model);
-  if (!pricing) core.warning(`No pricing for Decisions model '${model}'; evals AIC cost is unavailable`);
+  return { provider, model, inputTokens: input, outputTokens: output - reasoning, cacheReadTokens: cached, cacheWriteTokens: written, reasoningTokens: reasoning, inputTokensIncludeCache: true };
+}
+
+/**
+ * Persist one job-wide usage record without publishing a partial cost.
+ * @param {unknown} usage
+ * @param {string} model
+ * @param {string} provider
+ */
+function recordUsage(usage, model, provider) {
   const previous = fs.existsSync(USAGE_PATH) ? JSON.parse(fs.readFileSync(USAGE_PATH, "utf8")) : null;
-  fs.writeFileSync(
-    USAGE_PATH,
-    JSON.stringify({
-      provider,
-      model,
-      input_tokens: input + (previous?.input_tokens ?? 0),
-      output_tokens: output - reasoning + (previous?.output_tokens ?? 0),
-      cache_read_tokens: cached + (previous?.cache_read_tokens ?? 0),
-      cache_write_tokens: written + (previous?.cache_write_tokens ?? 0),
-      reasoning_tokens: reasoning + (previous?.reasoning_tokens ?? 0),
-      input_tokens_include_cache: true,
-      ...(pricing && (!previous || typeof previous.ai_credits === "number") ? { ai_credits: computeInferenceAIC(tokens) + (previous?.ai_credits ?? 0), cost_usd: computeInferenceCostUSD(tokens) + (previous?.cost_usd ?? 0) } : {}),
-      timestamp: new Date().toISOString(),
-    }) + "\n",
-    { mode: 0o600 }
-  );
+  let tokens = null;
+  try {
+    tokens = readUsageTokens(usage, model, provider);
+  } finally {
+    const pricing = tokens && findModelPricing(provider, model);
+    if (tokens && !pricing) core.warning(`No pricing for Decisions model '${model}'; evals AIC cost is unavailable`);
+    const costsComplete = pricing && !previous?.aic_unresolved && (!previous || (typeof previous.ai_credits === "number" && typeof previous.cost_usd === "number"));
+    // The ledger can reprice a single model, but cannot infer missing tokens or price a mixed total.
+    const cannotReprice = !tokens || previous?.aic_unresolved || (!costsComplete && previous && (previous.model !== model || previous.provider !== provider));
+    fs.writeFileSync(
+      USAGE_PATH,
+      JSON.stringify({
+        provider,
+        model,
+        input_tokens: (tokens?.inputTokens ?? 0) + (previous?.input_tokens ?? 0),
+        output_tokens: (tokens?.outputTokens ?? 0) + (previous?.output_tokens ?? 0),
+        cache_read_tokens: (tokens?.cacheReadTokens ?? 0) + (previous?.cache_read_tokens ?? 0),
+        cache_write_tokens: (tokens?.cacheWriteTokens ?? 0) + (previous?.cache_write_tokens ?? 0),
+        reasoning_tokens: (tokens?.reasoningTokens ?? 0) + (previous?.reasoning_tokens ?? 0),
+        input_tokens_include_cache: true,
+        ...(cannotReprice ? { aic_unresolved: true } : {}),
+        ...(tokens && costsComplete ? { ai_credits: computeInferenceAIC(tokens) + (previous?.ai_credits ?? 0), cost_usd: computeInferenceCostUSD(tokens) + (previous?.cost_usd ?? 0) } : {}),
+        timestamp: new Date().toISOString(),
+      }) + "\n",
+      { mode: 0o600 }
+    );
+  }
 }
 
 /**

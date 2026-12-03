@@ -22,18 +22,21 @@ func (c *Compiler) buildEvalsJobSteps(data *WorkflowData) []string {
 		return nil
 	}
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
-	steps = append(steps, buildPrepareEvalsFilesStep()...)
-	steps = append(steps, c.buildTokenBrokerRequestStep(c.buildEvalsDecisionData(data), "")...)
 	judge := c.routingJudgeEnabled(data)
-	if data.Evals.HasEvals() {
-		execute := c.buildEvalsDecisionSteps(data)
-		parse := c.buildParseEvalsResultsStep(data)
-		if judge {
-			steps = append(steps, injectStepCondition([]string{strings.Join(execute, ""), strings.Join(parse, "")}, evalsAgentSucceeded())...)
-		} else {
-			steps = append(steps, execute...)
-			steps = append(steps, parse...)
-		}
+	var workflowEvalsCondition ConditionNode
+	if judge {
+		workflowEvalsCondition = evalsAgentSucceeded()
+	}
+	hasWorkflowEvals := data.Evals.HasEvals()
+	if hasWorkflowEvals {
+		steps = append(steps, injectStepCondition([]string{strings.Join(buildPrepareEvalsFilesStep(), "")}, workflowEvalsCondition)...)
+	}
+	steps = append(steps, c.buildTokenBrokerRequestStep(c.buildEvalsDecisionData(data), "")...)
+	if hasWorkflowEvals {
+		steps = append(steps, injectStepCondition([]string{
+			strings.Join(c.buildEvalsDecisionSteps(data), ""),
+			strings.Join(c.buildParseEvalsResultsStep(data), ""),
+		}, workflowEvalsCondition)...)
 	}
 	if judge {
 		steps = append(steps, c.buildRoutingJudgeStep(data)...)

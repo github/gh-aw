@@ -401,7 +401,7 @@ func conclusionMayCreateIssue(data *WorkflowData) bool {
 // usage artifact: the safe-outputs items manifest (used by
 // generate_usage_activity_summary.cjs), the experiment artifact when the workflow declares
 // experiments (experimentArtifactName is non-empty), and the evals artifact when the
-// workflow declares evals. Grader results need no dedicated download because the
+// evals job exists. Grader results need no dedicated download because the
 // conclusion job already downloads the unified agent artifact, which contains them.
 func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experimentArtifactName string, pinAction func(string) string) []string {
 	safeOutputsItemsArtifactName := prefix + constants.SafeOutputItemsArtifactName.String()

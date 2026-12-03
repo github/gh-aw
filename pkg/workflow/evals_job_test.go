@@ -48,7 +48,7 @@ func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 	assert.Equal(t, "always() && (needs.agent.result == 'success' || needs.agent.result == 'failure')", job.If)
 	steps := strings.Join(job.Steps, "")
 	assert.Contains(t, steps, "name: Initialize evals execution evidence")
-	assert.Contains(t, steps, "name: Prepare evals files")
+	assert.NotContains(t, steps, "name: Prepare evals files")
 	assert.Contains(t, steps, "name: Ask the routing judge")
 	assert.NotContains(t, steps, "Execute BinEval Decisions")
 	assert.NotContains(t, steps, "Parse BinEval results")

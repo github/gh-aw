@@ -203,6 +203,9 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
           if (options.strict) throw new Error("Invalid daily AIC accounting record");
           continue;
         }
+        if (parsed.aic_unresolved === true) {
+          throw Object.assign(new Error("Daily AIC usage cannot be priced from incomplete accounting"), { code: "AIC_USAGE_UNPRICED" });
+        }
 
         const usage = normalizeUsageRecord(parsed.usage);
         if (options.strict) {

@@ -11,6 +11,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
+	compiler := NewCompiler()
+	data := evalsTestData()
+	render := func() string {
+		steps, err := compiler.buildConclusionReportFailedJobsStep(data, "agent", false)
+		require.NoError(t, err)
+		return strings.Join(steps, "")
+	}
+	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
+	data.RoutingLearningMode = routingLearningObserve
+	require.Contains(t, render(), "GH_AW_REPORT_EVALS_FAILURE: ${{ needs.agent.result == 'success' }}")
+	data.Evals = nil
+	require.Contains(t, render(), `GH_AW_REPORT_EVALS_FAILURE: "false"`)
+}
+
 func TestConclusionMemorySaveEnvironment(t *testing.T) {
 	compiler := NewCompiler()
 	for _, memories := range [][]RepoMemoryEntry{nil, {{ID: "default"}, {ID: "notes"}}} {

@@ -958,6 +958,13 @@ func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJ
 	} else {
 		envVars = append(envVars, "          GH_AW_REPORT_FAILED_JOBS: \"true\"\n")
 	}
+	if c.routingJudgeEnabled(data) {
+		reportEvalsFailure := `"false"`
+		if data.Evals.HasEvals() {
+			reportEvalsFailure = "${{ " + RenderCondition(evalsAgentSucceeded()) + " }}"
+		}
+		envVars = append(envVars, "          GH_AW_REPORT_EVALS_FAILURE: "+reportEvalsFailure+"\n")
+	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:              "Report failed jobs",
 		StepID:                "report_failed_jobs",

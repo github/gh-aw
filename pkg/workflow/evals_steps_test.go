@@ -113,7 +113,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 			assert.Contains(t, parse.If, "always()")
 			assert.Empty(t, judge.If)
 			assert.Equal(t, "always()", steps[got["Initialize evals execution evidence"]].If)
-			assert.Empty(t, steps[got["Prepare evals files"]].If)
+			assert.Equal(t, execute.If, steps[got["Prepare evals files"]].If)
 			assert.Greater(t, got["Ask the routing judge"], got["Parse BinEval results"])
 			assert.Greater(t, got["Redact secrets in evals results"], got["Ask the routing judge"])
 			for _, name := range []string{"GH_AW_EVALS_MODEL", "GH_AW_MODEL_FALLBACK", "GH_AW_DECISIONS_PROVIDER", "GH_AW_DECISIONS_BASE_URL", "GH_AW_DECISIONS_API_KEY"} {

@@ -26,7 +26,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 	steps := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
 	_, hasConsolidatedSafeOutputsJob := c.jobManager.GetJob(string(constants.SafeOutputsJobName))
 	steps = append(steps, c.buildPushRepoMemoryDownloadSteps(data, hasConsolidatedSafeOutputsJob)...)
-	hasEvals := data.Evals != nil && data.Evals.HasEvals()
+	hasEvals := c.hasEvalsJob(data)
 	steps = append(steps, c.generateDailyAICRepoMemoryLedgerSteps(data, hasEvals)...)
 
 	contentsPermission := "read"
