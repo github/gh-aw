@@ -83,6 +83,9 @@ type Input struct {
 	// Document does not author and that match gh-aw's built-in pins are
 	// attributed to gh-aw by known-vulnerable-actions.
 	CompiledWorkflow bool
+	// CommitVerifier optionally checks that SHA-pinned remote references are
+	// reachable from the referenced repository. Nil disables impostor-commit.
+	CommitVerifier CommitVerifier `json:"-"`
 }
 
 type Diagnostic struct {
@@ -304,6 +307,7 @@ func Default() *Runner {
 		SandboxConfigRule(),
 		ImageArgumentRule(),
 		UnpinnedImagesRule(),
+		HardcodedContainerCredentialsRule(),
 		EnvironmentFileInjectionRule(),
 		CheckoutModeRule(),
 		ForkAssociationRule(),
@@ -332,6 +336,7 @@ func Default() *Runner {
 		InsecureCommandsRule(),
 		RemoteScriptExecutionRule(),
 		KnownVulnerableActionsRule(),
+		ImpostorCommitRule(),
 		UnpinnedPackageExecRule(),
 	}}
 }

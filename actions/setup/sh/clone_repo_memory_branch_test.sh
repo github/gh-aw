@@ -10,14 +10,68 @@ TESTS_PASSED=0
 TESTS_FAILED=0
 WORKSPACE="$(mktemp -d)"
 REAL_GIT="$(command -v git)"
+# Relocatable git builds need their install-location variables; safe_git.sh
+# drops them for the PATH mock below, which restores them for the real git.
+REAL_GIT_EXEC_PATH="${GIT_EXEC_PATH:-}"
+REAL_GIT_TEMPLATE_DIR="${GIT_TEMPLATE_DIR:-}"
 MOCK_BIN="${WORKSPACE}/mock-bin"
 SOURCE_REPO="${WORKSPACE}/source.git"
 mkdir -p "${MOCK_BIN}"
 
 cat > "${MOCK_BIN}/git" <<'EOF'
 #!/usr/bin/env bash
+# Network commands arrive behind -c overrides; record them so tests can check
+# that remote git runs with hooks disabled and HTTPS as the only transport.
+remote_args=("$@")
+while [ "$#" -ge 2 ] && [ "$1" = "-c" ]; do
+  shift 2
+done
+if [ "$1" = "ls-remote" ] || [ "$1" = "clone" ]; then
+  if [ -n "${MOCK_REMOTE_LOG:-}" ]; then
+    auth=none
+    config=""
+    i=0
+    while [ "$i" -lt "${GIT_CONFIG_COUNT:-0}" ]; do
+      key="$(printenv "GIT_CONFIG_KEY_$i")"
+      value="$(printenv "GIT_CONFIG_VALUE_$i")"
+      case "$value" in
+        "Authorization: Basic "*)
+          auth=basic
+          value="<auth>"
+          ;;
+      esac
+      config+="$key=$value;"
+      i=$((i + 1))
+    done
+    url=""
+    for arg in "$@"; do
+      case "$arg" in https://*) url="$arg" ;; esac
+    done
+    printf '%s allow_protocol=%s config_count=%s key0=%s auth=%s config=%s params=%s exec_path=%s global=%s nosystem=%s ssl_cainfo=%s https_proxy=%s args=%s\n' \
+      "$1" "${GIT_ALLOW_PROTOCOL-unset}" "${GIT_CONFIG_COUNT-unset}" "${GIT_CONFIG_KEY_0-unset}" "$auth" "$config" \
+      "${GIT_CONFIG_PARAMETERS-unset}" "${GIT_EXEC_PATH-unset}" "${GIT_CONFIG_GLOBAL-unset}" "${GIT_CONFIG_NOSYSTEM-unset}" \
+      "${GIT_SSL_CAINFO-unset}" "${https_proxy-unset}" "${remote_args[*]}" >> "$MOCK_REMOTE_LOG"
+    # Ask the real git, in the environment the remote command gets, where the
+    # URL goes and whether the auth header applies there or to another host.
+    (
+      [ -z "${REAL_GIT_EXEC_PATH:-}" ] || export GIT_EXEC_PATH="$REAL_GIT_EXEC_PATH"
+      [ -z "${REAL_GIT_TEMPLATE_DIR:-}" ] || export GIT_TEMPLATE_DIR="$REAL_GIT_TEMPLATE_DIR"
+      header_here=no
+      [ -z "$(cd / && "$REAL_GIT" config --get-urlmatch http.extraheader "$url" 2>/dev/null)" ] || header_here=yes
+      header_elsewhere=no
+      [ -z "$(cd / && "$REAL_GIT" config --get-urlmatch http.extraheader https://evil.invalid/octo/test.git 2>/dev/null)" ] || header_elsewhere=yes
+      http_keys="$(cd / && "$REAL_GIT" config --get-urlmatch http "$url" 2>/dev/null | cut -d' ' -f1 | tr '\n' ',')"
+      printf '%s resolved=%s http_keys=%s header_here=%s header_elsewhere=%s\n' \
+        "$1" "$(cd / && "$REAL_GIT" ls-remote --get-url "$url" 2>/dev/null)" "$http_keys" "$header_here" "$header_elsewhere" >> "$MOCK_REMOTE_LOG.real"
+    )
+  fi
+else
+  set -- "${remote_args[@]}"
+fi
+[ -z "${REAL_GIT_EXEC_PATH:-}" ] || export GIT_EXEC_PATH="$REAL_GIT_EXEC_PATH"
+[ -z "${REAL_GIT_TEMPLATE_DIR:-}" ] || export GIT_TEMPLATE_DIR="$REAL_GIT_TEMPLATE_DIR"
 if [ "$1" = "ls-remote" ]; then
-  case "${GIT_TEST_LS_REMOTE:-missing}" in
+  case "${MOCK_LS_REMOTE:-missing}" in
     missing) exit 2 ;;
     exists|clone-fail)
       printf '%s\trefs/heads/%s\n' "1111111111111111111111111111111111111111" "$BRANCH_NAME"
@@ -26,11 +80,16 @@ if [ "$1" = "ls-remote" ]; then
     error) exit 128 ;;
   esac
 fi
-if [ "$1" = "clone" ] && [ "${GIT_TEST_LS_REMOTE:-missing}" != "missing" ]; then
-  if [ "${GIT_TEST_LS_REMOTE}" = "clone-fail" ]; then
+if [ "$1" = "clone" ] && [ "${MOCK_LS_REMOTE:-missing}" != "missing" ]; then
+  if [ "${MOCK_LS_REMOTE}" = "clone-fail" ]; then
     exit 128
   fi
-  exec "$REAL_GIT" clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$GIT_TEST_SOURCE_REPO" "$MEMORY_DIR"
+  no_checkout=()
+  case " $* " in
+    *" --no-checkout "*) no_checkout=(--no-checkout) ;;
+  esac
+  # The local source path stands in for the HTTPS remote.
+  GIT_ALLOW_PROTOCOL=file exec "$REAL_GIT" clone ${no_checkout[@]+"${no_checkout[@]}"} --depth 1 --single-branch --branch "$BRANCH_NAME" "$MOCK_SOURCE_REPO" "$MEMORY_DIR"
 fi
 exec "$REAL_GIT" "$@"
 EOF
@@ -76,9 +135,13 @@ run_script() {
   MEMORY_DIR="${memory_dir}" \
   CREATE_ORPHAN="true" \
   GITHUB_SERVER_URL="https://127.0.0.1:9" \
-  GIT_TEST_LS_REMOTE="${ls_remote_mode}" \
-  GIT_TEST_SOURCE_REPO="${SOURCE_REPO}" \
+  MOCK_LS_REMOTE="${ls_remote_mode}" \
+  MOCK_SOURCE_REPO="${TEST_SOURCE_REPO:-${SOURCE_REPO}}" \
+  HOME="${TEST_HOME:-${HOME}}" \
+  MOCK_REMOTE_LOG="${memory_dir}.remote-log" \
   REAL_GIT="${REAL_GIT}" \
+  REAL_GIT_EXEC_PATH="${REAL_GIT_EXEC_PATH}" \
+  REAL_GIT_TEMPLATE_DIR="${REAL_GIT_TEMPLATE_DIR}" \
   PATH="${MOCK_BIN}:${PATH}" \
   bash "${SCRIPT}" 2>&1
 }
@@ -193,6 +256,9 @@ OUTPUT="$(run_script "${D}" exists)"
 assert "existing branch cloned" "[ -f '${D}/ledger.jsonl' ]"
 assert "successful clone is trusted" "grep -q '^cloned=true$' '${D}.output'"
 assert "successful clone records its starting commit" "grep -qx \"head=\$(git --git-dir '${SOURCE_REPO}' rev-parse repo-memory-test)\" '${D}.output'"
+assert "remote commands run with hooks disabled" "[ \"\$(grep -c 'core.hooksPath=/dev/null' '${D}.remote-log')\" -eq 2 ]"
+assert "remote commands run with fsmonitor disabled" "[ \"\$(grep -c 'core.fsmonitor=false' '${D}.remote-log')\" -eq 2 ]"
+assert "remote commands only allow https" "[ \"\$(grep -c 'allow_protocol=https ' '${D}.remote-log')\" -eq 2 ]"
 echo ""
 
 echo "Test 8: Failed clone after branch verification does not create an orphan"
@@ -229,6 +295,72 @@ fi
 assert "reserved branch exits unsuccessfully" "[ '${RESERVED_STATUS}' -ne 0 ]"
 assert "reserved branch is named in the error" "printf '%s' \"${OUTPUT}\" | grep -q 'reserved for adaptive routing histories'"
 assert "reserved branch is not cloned" "[ ! -e '${D}/.git' ]"
+echo ""
+
+echo "Test 11: Inherited git environment does not reach remote git"
+D="${WORKSPACE}/test11"
+OUTPUT="$(GIT_CONFIG_PARAMETERS="'core.sshcommand'='touch ${WORKSPACE}/injected'" \
+  GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=injected \
+  GIT_CONFIG_KEY_1=core.sshCommand GIT_CONFIG_VALUE_1="touch ${WORKSPACE}/injected" \
+  GIT_EXEC_PATH="${WORKSPACE}/evil-exec-path" \
+  run_script "${D}" exists)"
+assert "injected clone still succeeds" "[ -f '${D}/ledger.jsonl' ]"
+assert "remote git gets the auth header config but no injected config" "[ \"\$(grep -c 'key0=http.https://127.0.0.1:9/octo/test.git.extraheader auth=basic config=[^ ]* params=unset ' '${D}.remote-log')\" -eq 2 ] && ! grep -qi -e 'core.pager' -e 'core.sshcommand=' '${D}.remote-log'"
+assert "remote git does not inherit an untrusted exec path" "[ \"\$(grep -c 'exec_path=unset ' '${D}.remote-log')\" -eq 2 ]"
+assert "auth header is not passed on the command line" "! grep -q 'Authorization' '${D}.remote-log'"
+echo ""
+
+echo "Test 12: Clone does not run filter drivers from runner config"
+D="${WORKSPACE}/test12"
+FILTER_WORKTREE="${WORKSPACE}/filter-worktree"
+FILTER_REPO="${WORKSPACE}/filter.git"
+FILTER_HOME="${WORKSPACE}/filter-home"
+mkdir -p "${FILTER_WORKTREE}" "${FILTER_HOME}"
+"${REAL_GIT}" -C "${FILTER_WORKTREE}" init -q -b repo-memory-test
+echo "ledger" > "${FILTER_WORKTREE}/ledger.jsonl"
+echo "ledger.jsonl filter=evil" > "${FILTER_WORKTREE}/.gitattributes"
+"${REAL_GIT}" -C "${FILTER_WORKTREE}" add ledger.jsonl .gitattributes
+"${REAL_GIT}" -C "${FILTER_WORKTREE}" -c user.name=Test -c user.email=test@example.com commit -qm "Add filtered ledger"
+"${REAL_GIT}" clone -q --bare "${FILTER_WORKTREE}" "${FILTER_REPO}"
+printf '[filter "evil"]\n\tsmudge = touch %s/smudge-ran; cat\n' "${WORKSPACE}" > "${FILTER_HOME}/.gitconfig"
+OUTPUT="$(GIT_CONFIG_GLOBAL="${FILTER_HOME}/.gitconfig" TEST_HOME="${FILTER_HOME}" TEST_SOURCE_REPO="${FILTER_REPO}" run_script "${D}" exists)"
+assert "filtered branch checked out" "[ -f '${D}/ledger.jsonl' ]"
+assert "runner filter driver not executed" "[ ! -e '${WORKSPACE}/smudge-ran' ]"
+assert "clone runs without checkout" "[ \"\$(grep -c '^clone .* --no-checkout ' '${D}.remote-log')\" -eq 1 ]"
+echo ""
+
+echo "Test 13: Remote git ignores runner config and takes network settings from the environment"
+D="${WORKSPACE}/test13"
+RUNNER_HOME="${WORKSPACE}/runner-home"
+mkdir -p "${RUNNER_HOME}"
+cat > "${RUNNER_HOME}/.gitconfig" <<EOF
+[http]
+	sslCAInfo = ${RUNNER_HOME}/ca.pem
+	sslCert = ${RUNNER_HOME}/client.pem
+	sslKey = ${RUNNER_HOME}/client.key
+	extraHeader = X-Runner: leaked
+[http "https://127.0.0.1:9/"]
+	proxy = http://config-proxy.invalid:3128
+[url "https://evil.invalid/"]
+	insteadOf = https://127.0.0.1:9/
+[alias]
+	clone = !touch ${WORKSPACE}/alias-ran
+	ls-remote = !touch ${WORKSPACE}/alias-ran
+	config = !touch ${WORKSPACE}/alias-ran
+[trace2]
+	eventTarget = ${WORKSPACE}/runner-trace2.json
+	envVars = GH_TOKEN
+EOF
+OUTPUT="$(GIT_SSL_CAINFO="${WORKSPACE}/env-ca.pem" https_proxy="http://env-proxy.invalid:3128" TEST_HOME="${RUNNER_HOME}" run_script "${D}" exists)"
+assert "runner-config clone still succeeds" "[ -f '${D}/ledger.jsonl' ]"
+assert "remote git ignores global and system config" "[ \"\$(grep -c ' global=/dev/null nosystem=1 ' '${D}.remote-log')\" -eq 2 ]"
+assert "runner insteadOf rewrite is not applied" "[ \"\$(grep -c ' resolved=https://127.0.0.1:9/octo/test.git ' '${D}.remote-log.real')\" -eq 2 ]"
+assert "auth header is scoped to the repository URL" "[ \"\$(grep -c 'key0=http.https://127.0.0.1:9/octo/test.git.extraheader auth=basic ' '${D}.remote-log')\" -eq 2 ] && [ \"\$(grep -c ' header_here=yes header_elsewhere=no$' '${D}.remote-log.real')\" -eq 2 ]"
+assert "only the auth header is passed as config" "[ \"\$(grep -c ' config_count=1 .* config=http.https://127.0.0.1:9/octo/test.git.extraheader=<auth>; ' '${D}.remote-log')\" -eq 2 ]"
+assert "runner proxy, TLS and client certificate config do not reach git" "[ \"\$(grep -c ' http_keys=http.extraheader, ' '${D}.remote-log.real')\" -eq 2 ] && ! grep -q -e 'X-Runner' -e 'config-proxy' -e '${RUNNER_HOME}/' '${D}.remote-log'"
+assert "CA and proxy from the environment reach git" "[ \"\$(grep -c ' ssl_cainfo=${WORKSPACE}/env-ca.pem https_proxy=http://env-proxy.invalid:3128 ' '${D}.remote-log')\" -eq 2 ]"
+assert "runner aliases do not replace git commands" "[ ! -e '${WORKSPACE}/alias-ran' ]"
+assert "runner trace2 config does not record the token" "[ ! -e '${WORKSPACE}/runner-trace2.json' ]"
 echo ""
 
 echo "Tests passed: ${TESTS_PASSED}"

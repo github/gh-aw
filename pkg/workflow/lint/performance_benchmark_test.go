@@ -43,7 +43,11 @@ func performanceInput(tb testing.TB, contract ruleContract, target ASTTargets, p
 			job.ID = actions.JobID(fmt.Sprintf("check_%d", i))
 			workflow.Jobs = append(workflow.Jobs, &job)
 		}
-		return Input{Workflow: workflow, ActionAdvisories: contract.actionAdvisories}
+		input := Input{Workflow: workflow, ActionAdvisories: contract.actionAdvisories}
+		if contract.commitVerifier {
+			input.CommitVerifier = contractCommitVerifier{}
+		}
+		return input
 	}
 	document, err := aw.Parse("---\n" + source + "---\nPublic performance-test prompt.\n")
 	require.NoError(tb, err)

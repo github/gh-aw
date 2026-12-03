@@ -131,6 +131,7 @@ function projectSafeOutputData(source, includeRevision = false) {
   if (typeof source.execution_trace === "string" && source.execution_trace.length <= 1024 && /^[A-Za-z]{4}(?:_[A-Za-z]{4})*$/.test(source.execution_trace)) data.execution_trace = source.execution_trace;
   if (source.operation_outcome === "indeterminate") data.operation_outcome = "indeterminate";
   if (includeRevision) {
+    if (source.type === "create_pull_request" && source.metadata?.fallback_used === true) data.metadata = { fallback_used: true };
     const headRepo = canonicalSafeOutputRepo(source.head_repo ?? source.headRepo);
     const normalizeFullCommitSHA = value => (typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value) ? value : undefined);
     const commitSha = source.commit_sha_unconfirmed === true ? undefined : normalizeFullCommitSHA(source.commit_sha ?? source.commitSha);

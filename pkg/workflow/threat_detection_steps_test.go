@@ -90,6 +90,9 @@ func TestThreatDetectionInlineStepsDependencies(t *testing.T) {
 	if !strings.Contains(joined, "parse_threat_detection_results.cjs") {
 		t.Error("Expected inline steps to reference parse_threat_detection_results.cjs in combined conclusion step")
 	}
+	if !strings.Contains(joined, "id: parse_detection_token_usage") || !strings.Contains(joined, "GH_AW_PHASE: detection") {
+		t.Error("Expected inline detection fallback to collect Detection-phase usage evidence")
+	}
 }
 
 func TestThreatDetectionStepsOrdering(t *testing.T) {

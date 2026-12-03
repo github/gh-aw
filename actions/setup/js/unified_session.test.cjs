@@ -441,6 +441,16 @@ describe("Unified conclusion session", () => {
       })
     );
     logResult(
+      extractCreatedItemFromResult("create_pull_request", {
+        success: true,
+        repo: "product/app",
+        issue_number: 42,
+        issue_url: "https://github.com/product/app/issues/42",
+        fallback_used: true,
+        metadata: { private: "PRIVATE_METADATA" },
+      })
+    );
+    logResult(
       extractCreatedItemFromResult("push_to_pull_request_branch", {
         success: true,
         repo: "product/app",
@@ -464,9 +474,11 @@ describe("Unified conclusion session", () => {
     expect(results).toEqual([
       { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "product/app", provider: "github", status: "success", commitSha, headSha, revisionStatus: "confirmed" },
       { type: "create_pull_request", repo: "product/app", headRepo: "automation/app-fork", provider: "github", status: "success", commitSha, revisionStatus: "unavailable" },
+      { type: "create_pull_request", repo: "product/app", provider: "github", number: 42, url: "https://github.com/product/app/issues/42", status: "success", metadata: { fallback_used: true } },
       { type: "push_to_pull_request_branch", repo: "product/app", headRepo: "automation/app-fork", provider: "github", status: "success", revisionStatus: "unavailable" },
     ]);
     expect(JSON.stringify(results)).not.toContain("c".repeat(40));
+    expect(JSON.stringify(results)).not.toContain("PRIVATE_METADATA");
     expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
   });
 

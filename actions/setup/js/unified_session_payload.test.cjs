@@ -1001,6 +1001,25 @@ describe("essential unified session payloads", () => {
     ).toEqual({ type, data: { model: "fixture" } });
   });
 
+  it.each([
+    ["safe_output.result", "create_pull_request", true, { fallback_used: true }],
+    ["safe_output.result", "create_pull_request", false, undefined],
+    ["safe_output.result", "create_pull_request", "true", undefined],
+    ["safe_output.result", "create_pull_request", undefined, undefined],
+    ["safe_output.result", "create_issue", true, undefined],
+    ["safe_output.request", "create_pull_request", true, undefined],
+    ["safe_output.execution", "create_pull_request", true, undefined],
+    ["safe_output.error", "create_pull_request", true, undefined],
+  ])("restricts fallback evidence to explicit create-PR result metadata (%s, %s, %s)", (type, outputType, marker, expected) => {
+    const event = normalizeUnifiedSessionEvent({
+      type,
+      data: { type: outputType, url: "https://github.com/acme/repo/issues/42", metadata: { fallback_used: marker, private: "PRIVATE_METADATA" } },
+    });
+    expect(event.data.metadata).toEqual(expected);
+    expect(JSON.stringify(event)).not.toContain("PRIVATE_METADATA");
+    expect(normalizeUnifiedSessionEvent(event)).toEqual(event);
+  });
+
   it("flattens RPC metadata but excludes arguments, response bodies, and error context", () => {
     const events = [
       { type: "mcp.rpc.request", data: { server_id: "github", session_id: "resumed-session", payload: { id: 0, method: "tools/call", params: { name: "list_issues", arguments: { token: "PRIVATE_RPC_ARGUMENT" } } } } },
