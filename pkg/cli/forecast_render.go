@@ -139,7 +139,7 @@ func printRunSamplesSection(workflows []ForecastWorkflowResult) {
 		return
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Sampled runs used in computation:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Sampled runs used in computation:"))
 	for _, wf := range workflows {
 		if len(wf.RunSamples) == 0 {
 			continue
@@ -170,7 +170,7 @@ func printEvalBreakdown(workflows []ForecastWorkflowResult) {
 		InCI        string `json:"in_ci"          console:"header:In 80% CI?"`
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Backtesting evaluation (actual vs forecasted):"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Backtesting evaluation (actual vs forecasted):"))
 	var rows []evalRow
 	for _, wf := range workflows {
 		ev := wf.Evaluation
