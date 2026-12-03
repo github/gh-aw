@@ -63,7 +63,7 @@ safe-outputs:
   create-issue:
     expires: 2d
     title-prefix: "[ast-grep] "
-    labels: [code-quality, ast-grep, cookie]
+    labels: [code-quality, ast-grep, scooby-snack]
     max: 1
 strict: true
 

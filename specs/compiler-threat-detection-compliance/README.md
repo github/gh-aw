@@ -38,7 +38,7 @@ Baseline rule implementation and test-file locations are maintained in [spec §7
 | CTR-029 | T-CTR-044 |
 | CTR-030 | T-CTR-045 |
 | CTR-031 | T-CTR-046 |
-| CTR-032 | T-CTR-047; partial persisted-body coverage in [`execution_provenance.test.cjs`](../../actions/setup/js/execution_provenance.test.cjs); review-comment/reply coverage remains open. |
+| CTR-032 | T-CTR-047 |
 | CTR-033 | T-CTR-048 |
 | CTR-034 | T-CTR-049 |
 | CTR-035 | T-CTR-050 |
@@ -47,6 +47,8 @@ Baseline rule implementation and test-file locations are maintained in [spec §7
 | CTR-038 | T-CTR-053 |
 | CTR-039 | T-CTR-054 |
 | CTR-040 | T-CTR-055 |
+
+`T-CTR-047` has partial persisted-body coverage in [`execution_provenance.test.cjs`](../../actions/setup/js/execution_provenance.test.cjs). Coverage for review comments and replies remains open.
 
 Note: `CTR-025`–`CTR-030` map to `T-CTR-039` and `T-CTR-041`–`T-CTR-045` because `T-CTR-024` through `T-CTR-038` and `T-CTR-040` were already allocated to Section 6 false-positive and optimizer protocol norms. The shared `T-CTR-*` sequence is intentionally non-sequential with respect to `CTR-*` rule IDs.
 

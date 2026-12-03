@@ -35,7 +35,7 @@ imports:
     with:
       title-prefix: "[graft-intelligence] "
       expires: 2d
-      labels: [automated-analysis, cookie]
+      labels: [automated-analysis, scooby-snack]
   - shared/gh.md
   - shared/graft.md
   - shared/noop-reminder.md

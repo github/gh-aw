@@ -44,7 +44,7 @@ safe-outputs:
   create-issue:
     expires: 7d
     title-prefix: "[aw-failures] "
-    labels: [agentic-workflows, automation, cookie]
+    labels: [agentic-workflows, automation, scooby-snack]
     max: 2
     group: true
   close-issue:

@@ -21,7 +21,7 @@ imports:
     - refactoring
     - code-health
     - automated-analysis
-    - cookie
+    - scooby-snack
     - "backlog:engineering-quality"
     title-prefix: "[file-diet] "
 - shared/go-source-analysis.md

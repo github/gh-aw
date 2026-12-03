@@ -56,6 +56,7 @@ func TestLatestEpisodeOutcomesConflictingFields(t *testing.T) {
 		{"reversal", func(item *EpisodeOutcomeObservation) { item.ReversalSignal = "reopened" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			for _, legacy := range []bool{false, true} {
 				if legacy && (tc.name == "target" || tc.name == "type") {
 					continue
@@ -231,6 +232,7 @@ func TestBuildEpisodeOutcomesCostAndEvidence(t *testing.T) {
 		{name: "usage warnings", costs: map[int64]episodeOutcomeCost{1: {aic: episodeCost(2).aic, warnings: []string{"unpriced usage"}}}, status: OutcomeStatusAccepted, costCoverage: "partial", observed: episodeCost(2).aic},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			input := []EpisodeOutcomeObservation{episodeObservation(1, "item-1", tc.status)}
 			if tc.missingEvidence {
 				input = nil

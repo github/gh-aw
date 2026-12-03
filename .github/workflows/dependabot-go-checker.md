@@ -35,7 +35,7 @@ safe-outputs:
   create-issue:
     expires: 2d
     title-prefix: "[deps]"
-    labels: [dependencies, go, cookie]
+    labels: [dependencies, go, scooby-snack]
     max: 10
     group: true
 

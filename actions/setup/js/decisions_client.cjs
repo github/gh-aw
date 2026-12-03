@@ -94,22 +94,97 @@ function validateDecisionResponse(response, questions) {
 }
 
 /**
- * Invoke an OpenAI-compatible Decisions endpoint with one POST for the entire batch.
+ * Build the textual state expected by `/systemone` from string or message-array input.
+ * @param {string | object[]} input
+ * @returns {string}
+ */
+function buildSystemOneState(input) {
+  if (typeof input === "string") return input;
+  if (!Array.isArray(input)) throw new Error("System One requires string input or messages with string content");
+  const messages = input.map(message => {
+    /** @type {{role?: unknown, content?: unknown}} */
+    const entry = message && typeof message === "object" ? message : {};
+    if (typeof entry.content !== "string") {
+      throw new Error("System One requires string input or messages with string content");
+    }
+    const role = typeof entry.role === "string" ? entry.role : undefined;
+    return { role, content: entry.content };
+  });
+  // Keep the evidence inside its message even when it contains role markers.
+  return JSON.stringify(messages);
+}
+
+/**
+ * Translate choice questions into System One's keyed `questions` map.
+ * @param {DecisionQuestion[]} questions
+ */
+function buildSystemOneQuestions(questions) {
+  // Use Object.fromEntries so names like "__proto__" become own JSON-serializable properties.
+  return Object.fromEntries(
+    questions.map(question => {
+      if (question.type !== "choice") {
+        throw new Error(`System One only supports choice questions (got '${question.type}' for '${question.name}')`);
+      }
+      if (typeof question.instructions !== "string") {
+        throw new Error(`System One requires string instructions for '${question.name}'`);
+      }
+      if (question.choices.some(choice => typeof choice.value !== "string")) {
+        throw new Error(`System One only supports string choices for '${question.name}'`);
+      }
+      return [
+        question.name,
+        {
+          type: "choice",
+          instructions: question.instructions,
+          criteria: Object.fromEntries(question.choices.map(choice => [String(choice.value), choice.description ?? null])),
+        },
+      ];
+    })
+  );
+}
+
+/**
+ * Normalize System One's keyed `answers` object into the Decisions array shape
+ * and attribute the returned model to the requested ID.
+ * @param {unknown} result
+ * @param {string} requestedModel
+ */
+function normalizeSystemOneResponse(result, requestedModel) {
+  if (!result || typeof result !== "object" || Array.isArray(result) || !("answers" in result) || !result.answers || typeof result.answers !== "object" || Array.isArray(result.answers)) {
+    throw new Error("Decisions response must contain an answers object keyed by question name");
+  }
+  const answers = Object.entries(result.answers).map(([name, answer]) => {
+    if (!answer || typeof answer !== "object" || Array.isArray(answer)) {
+      throw new Error(`Invalid System One answer for '${name}'`);
+    }
+    if (answer.type === "refusal") return { type: "refusal", name };
+    if (answer.type === "choice") return { ...answer, type: "choice", name };
+    return { ...answer, name };
+  });
+  return { ...result, answers, model: requestedModel };
+}
+
+/**
+ * Invoke an OpenAI-compatible Decisions endpoint (or Microsoft System One `/systemone`)
+ * with one POST for the entire batch.
  * No SDK, Actions globals, agent engine, automatic retries, or credential discovery.
  * Refusals are returned to the caller; transport and protocol failures throw.
  *
- * @param {{baseURL: string, apiKey?: string, integrationId?: string, model: string, input: string | object[], questions: DecisionQuestion[], timeoutMs?: number, fetchImpl?: typeof fetch, onUsage?: (usage: unknown, model: string) => void}} options
+ * @param {{baseURL: string, apiKey?: string, integrationId?: string, model: string, input: string | object[], questions: DecisionQuestion[], protocol?: "decisions" | "systemone", timeoutMs?: number, fetchImpl?: typeof fetch, onUsage?: (usage: unknown, model: string) => void}} options
  * @returns {Promise<DecisionResponse>}
  */
-async function invokeDecisions({ baseURL, apiKey, integrationId, model, input, questions, timeoutMs = 120000, fetchImpl = fetch, onUsage }) {
+async function invokeDecisions({ baseURL, apiKey, integrationId, model, input, questions, protocol = "decisions", timeoutMs = 120000, fetchImpl = fetch, onUsage }) {
   validateQuestions(questions);
   if (typeof model !== "string" || !model.trim()) throw new Error("Decisions requires a model");
+  if (protocol !== "decisions" && protocol !== "systemone") throw new Error(`Unsupported Decisions protocol '${protocol}'`);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("Decisions timeout must be positive");
   const url = new URL(baseURL);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new Error("Decisions base URL must be an HTTP(S) URL without credentials, query, or fragment");
   }
-  url.pathname = url.pathname.replace(/\/+$/, "") + "/decisions";
+  const isSystemOne = protocol === "systemone";
+  const body = isSystemOne ? JSON.stringify({ model, state: buildSystemOneState(input), questions: buildSystemOneQuestions(questions) }) : JSON.stringify({ model, input, questions });
+  url.pathname = url.pathname.replace(/\/+$/, "") + (isSystemOne ? "/systemone" : "/decisions");
   const response = await fetchImpl(url.toString(), {
     method: "POST",
     headers: {
@@ -117,7 +192,7 @@ async function invokeDecisions({ baseURL, apiKey, integrationId, model, input, q
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       ...(integrationId ? { "Copilot-Integration-Id": integrationId } : {}),
     },
-    body: JSON.stringify({ model, input, questions }),
+    body,
     signal: AbortSignal.timeout(timeoutMs),
     redirect: "error",
   });
@@ -125,25 +200,27 @@ async function invokeDecisions({ baseURL, apiKey, integrationId, model, input, q
   if (!response.ok) {
     // A 404 may come from routing infrastructure, even with a model error code.
     if ([400, 422].includes(response.status)) {
-      let body;
+      let errorBody;
       try {
-        body = await response.json();
+        errorBody = await response.json();
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
       }
-      const code = body?.error?.code ?? body?.code;
+      const code = errorBody?.error?.code ?? errorBody?.code;
       if (["model_not_supported", "model_not_found", "model_not_available", "model_unavailable", "unsupported_model"].includes(code)) {
         throw new DecisionsModelUnavailableError(response.status);
       }
     }
-    throw new Error(`Decisions request failed (HTTP ${response.status})`);
+    throw Object.assign(new Error(`Decisions request failed (HTTP ${response.status})`), { status: response.status });
   }
   const result = await response.json();
   // Account for billed requests even if the answer batch fails validation.
+  // System One echoes a dotted model name (e.g. microsoft-decision-1.1); always attribute to the requested ID.
   if (onUsage && result && typeof result === "object") {
-    onUsage("usage" in result ? result.usage : undefined, "model" in result && typeof result.model === "string" ? result.model : model);
+    const responseModel = isSystemOne ? model : "model" in result && typeof result.model === "string" ? result.model : model;
+    onUsage("usage" in result ? result.usage : undefined, responseModel);
   }
-  return validateDecisionResponse(result, questions);
+  return validateDecisionResponse(isSystemOne ? normalizeSystemOneResponse(result, model) : result, questions);
 }
 
 module.exports = { invokeDecisions, validateDecisionResponse, validateQuestions, MAX_DECISION_QUESTIONS, DecisionsModelUnavailableError };

@@ -65,6 +65,7 @@ func TestEpisodeOutcomeCostAvailability(t *testing.T) {
 		{"positive cost", `{"ai_credits":2.5}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "agent_usage.json"), []byte(tc.content), 0o600))
 			usage, err := analyzeTokenUsageAICOnly(dir, false)

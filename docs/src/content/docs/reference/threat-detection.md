@@ -145,6 +145,23 @@ safe-outputs:
 | `continue-on-error` | boolean | When `true` (default), detected threats and detection engine failures apply the warn-mode policy (annotate reviewable outputs, convert branch pushes, abort non-reviewable outputs) instead of blocking all safe outputs. When `false`, they fail the detection job and safe outputs are not applied. |
 | `report-as-issue` | boolean | When `true` (default), detection warnings/failures create or update the `[aw] Detection Runs` tracking issue. Set to `false` to keep threat detection and its enforcement enabled while skipping the tracking issue; results remain visible in the GitHub Actions run logs. |
 
+### npm lockfile verification
+
+To check lockfile updates for specific public packages with the default JavaScript detector, name the packages and allow the npm registry:
+
+```yaml
+network:
+  allowed: [registry.npmjs.org]
+safe-outputs:
+  create-pull-request:
+  threat-detection:
+    npm-lockfile-packages: [semver, "@types/node"]
+```
+
+On runs with a patch, a runner step requests metadata for the named packages (up to eight). It never sends patch contents, requests tarballs, uses npm credentials, or follows redirects. The detector compares visible `version`, `resolved`, and `integrity` values offline. The model receives comparison results, not registry access. The `node` network grant also permits these lookups; blocked registry access or custom firewall restrictions leave verification unavailable.
+
+Verification covers up to 32 changed tuples visible in individual diff hunks of standard npm v2/v3 `package-lock.json` files, including inspectable bundle diffs. Incomplete hunks, unsupported formats, oversized metadata, and failed lookups do not establish that an update is malicious. A match confirms the recorded metadata, not that the package is safe. Without `npm-lockfile-packages` the verifier makes no requests.
+
 ### Issue reporting permissions
 
 When detection is runnable and `report-as-issue` is enabled (the default), the

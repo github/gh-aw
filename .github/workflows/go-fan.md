@@ -22,7 +22,7 @@ imports:
     expires: 1d
     labels:
     - automation
-    - cookie
+    - scooby-snack
     title-prefix: "[go-fan] "
 - shared/go-source-analysis.md
 - shared/otlp.md

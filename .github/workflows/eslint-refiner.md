@@ -26,7 +26,7 @@ safe-outputs:
     expires: 7d
     labels:
     - eslint
-    - cookie
+    - scooby-snack
     max: 3
   noop:
 description: Queue worker for ESLint rule refinement using diagnostics trends from actions/setup/js
