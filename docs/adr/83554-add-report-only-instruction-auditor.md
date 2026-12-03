@@ -9,7 +9,7 @@
 
 Agent instructions in this repository are executable policy. They include workflow Markdown, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/`, skill `SKILL.md` files, and the `.github/aw/` guidance. Contradictions, ambiguous rules, references to unavailable tools, missing validation, and missing stop conditions in these files currently surface only when an agent run misbehaves.
 
-The PR adds `.github/workflows/instruction-auditor.md`, its audit contract at `.github/aw/instruction-auditor.md`, a compiled lock file, Go boundary tests, and a scenario fixture. The forces are:
+The PR adds `.github/workflows/instruction-auditor.md` with the audit contract as an inline `instruction-auditor` skill, its compiled lock file, Go boundary tests, and a scenario fixture. The forces are:
 
 - Audited files and their examples are untrusted data. The auditor must not execute them or the candidate checks it generates.
 - The reSHARMA/InstructGuard (ContextCov) project offers a useful mapping shape for candidate checks. Its generator executes generated Python during validation, and its AST and import-graph analyzers cover JS, TS, and Python but not Go. This repository is primarily Go.
@@ -52,7 +52,7 @@ Go structural checks stay with the native Go analyzers. The PR does not promise 
 - The coverage caps mean large PRs get only partial audits. The workflow discloses this, but it does not fix it.
 - Each eligible PR event consumes AI credits, and the path filter covers only the listed globs.
 - Live runs and the six scenario evaluations have not been executed, so the behavior is unverified.
-- The 2,884-line generated lock file adds review burden.
+- The generated lock file adds review burden.
 - Artifacts expire after 7 days.
 
 **Open items (not inferable from current evidence):**
