@@ -250,6 +250,7 @@ or bypass profiles/effect scope.
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
 | `work_queue_graph_limit`|Nodes in the submitted graph.|Split the graph into bounded submissions.|
 | `work_queue_intent_invalid`|Staged queue intent shape and tool calls.|Correct the malformed intent; do not replay invalid input.|
+| `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Correct the dispatcher configuration and recompile the workflow.|
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
 | `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile and recompile the workflow.|
 | `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Add the worker to the dispatcher allowlist and recompile.|
