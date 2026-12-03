@@ -24,7 +24,10 @@ const questionOf = (body = request()) => {
   const [name, question] = Object.entries(body.questions)[0];
   return { name, ...question };
 };
-const input = (body = request()) => (typeof body.state === "string" ? JSON.parse(body.state.split("\n\n").slice(1).join("\n\n")) : JSON.parse(body.input[1].content));
+const input = (body = request()) => {
+  const messages = typeof body.state === "string" ? JSON.parse(body.state) : body.input;
+  return JSON.parse(messages[1].content);
+};
 function response(url, init) {
   const body = JSON.parse(init.body);
   const { name } = questionOf(body);
