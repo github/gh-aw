@@ -6,6 +6,8 @@ sidebar:
 ---
 
 import Video from '../../../components/Video.astro';
+import { Image } from 'astro:assets';
+import triggeringCiFlow from '../../../assets/diagrams/triggering-ci-2026-12-03.svg';
 
 By default, pull requests created using the default `GITHUB_TOKEN` in GitHub Actions **do not trigger CI workflow runs**. This is a GitHub Actions feature to prevent event cascades.
 
@@ -56,6 +58,8 @@ To trigger CI checks on PRs created by agentic workflows, configure additional a
    ```
 
 When configured, the token will be used to push an extra empty commit to the PR branch after PR creation. This will trigger `push` and `pull_request` events normally, even when checkout persisted credentials from a previous step.
+
+<Image src={triggeringCiFlow} alt="A PR created with the default token does not start CI. An extra empty commit pushed with a PAT or GitHub App token generates push and pull request events that can start matching CI workflows." />
 
 If CI still does not start, inspect workflow runs for the empty-commit SHA and confirm the run `actor` is your PAT/App identity (not `github-actions[bot]`).
 

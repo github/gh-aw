@@ -1511,7 +1511,8 @@
       history.replaceState(null, "", hashFor(n));
     }
     // Left/right walk the main line of slides (column heads, never their examples) and wrap across bands;
-    // up/down walk a column, and past its ends (or off any column) move to the band above/below, keeping the horizontal position.
+    // up/down walk a column, and past its ends (or off any column) move to the band above (keeping the horizontal position)
+    // or to the first slide of the band below.
     // In a tour only its slides count (an example is only ever in a tour together with its pattern).
     const pat = n => (slides[n].parent ? slides.indexOf(slides[n].parent) : -1);
     const onMain = i => vis(i) && pat(i) < 0;
@@ -1535,15 +1536,15 @@
     // the visible main line of band b (header first, then column heads and plain slides, never examples)
     const mainLine = b => slides.reduce((a, s, i) => (s.band === b && onMain(i) && a.push(i), a), []);
     const posOf = n => mainLine(slides[n].band).indexOf(top(n));
-    // Like a text cursor, up/down keep the horizontal position: `goal` is the main-line position of the last
-    // slide reached any other way, and a band move lands on that position, clamped to the band's length.
+    // Down always lands on the first slide of the band below. Up works like a text cursor: `goal` is the main-line
+    // position of the last slide reached any other way, and moving up lands on that position, clamped to the band's length.
     let goal = 0,
       goalKeep = -1;
     const band = d => {
       const i = bandTo(slides[cur].band, d);
       if (i == null) return;
       const line = mainLine(slides[i].band),
-        to = line.length ? line[Math.min(goal, line.length - 1)] : i;
+        to = line.length ? line[d > 0 ? 0 : Math.min(goal, line.length - 1)] : i;
       goalKeep = to;
       go(to);
     };
@@ -1797,7 +1798,13 @@
           const value = decodeURIComponent(p.slice(k + 1));
           if (key === "tour") q.tour = value;
           else if (key === "view") q.view = value;
-          else (q.launch ||= {})[key] = !/^(0|off|false|no)$/i.test(value);
+          else {
+            const enabled = !/^(0|off|false|no)$/i.test(value);
+            if (key === "kiosk") (q.launch ||= {}).kiosk = enabled;
+            else if (key === "sound") (q.launch ||= {}).sound = enabled;
+            else if (key === "cc") (q.launch ||= {}).cc = enabled;
+            else if (key === "voice") (q.launch ||= {}).voice = enabled;
+          }
         } catch {}
       }
       let id = head.includes("=") ? "" : head;
@@ -2127,8 +2134,8 @@
           [["Alt+←", "Alt+→", "⌘+←", "⌘+→"], "Previous or next slide, skipping in-slide steps"],
           [["→", "Space", "Enter"], "Next step in the slide, then next slide"],
           [["←", "Backspace"], "Previous step in the slide, then previous slide"],
-          [["↑", "↓"], "Up or down a column, or to the next band; keeps your place in the line"],
-          [["Shift+↑", "Shift+↓", "PgUp", "PgDn"], "Previous or next band"],
+          [["↑", "↓"], "Up or down a column; past it, ↓ opens the next band at its start and ↑ keeps your place in the line"],
+          [["Shift+↑", "Shift+↓", "PgUp", "PgDn"], "Previous band (same place) or start of the next band"],
           [["U"], "Back to the pattern of an example"],
         ],
       ],

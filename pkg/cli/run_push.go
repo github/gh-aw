@@ -509,7 +509,7 @@ func pushWorkflowFiles(ctx context.Context, workflowName string, files []string,
 		fmt.Fprintln(os.Stderr, "")
 		fmt.Fprintln(os.Stderr, console.FormatErrorMessage("Cannot proceed: there are already staged files in git that are not part of this workflow"))
 		fmt.Fprintln(os.Stderr, "")
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Extra staged files:"))
+		fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Extra staged files:"))
 		for _, file := range extraStagedFiles {
 			fmt.Fprintf(os.Stderr, "  - %s\n", file)
 		}
@@ -527,7 +527,7 @@ func pushWorkflowFiles(ctx context.Context, workflowName string, files []string,
 
 	// Show what will be committed and ask for confirmation using console helper
 	fmt.Fprintln(os.Stderr, "")
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Ready to commit and push the following files:"))
+	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("Ready to commit and push the following files:"))
 	for _, file := range files {
 		fmt.Fprintf(os.Stderr, "  - %s\n", file)
 	}

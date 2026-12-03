@@ -59,8 +59,22 @@ describe("skip-if-decision", () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("task.md");
   });
 
-  it.each(["Work is complete.", "The token budget is 100.", "A password is required.", '{"token":""}', "status: done"])("preserves benign evidence", text => {
+  it.each([
+    "Work is complete.",
+    "The token budget is 100.",
+    "A password is required.",
+    '{"token":""}',
+    "status: done",
+    ["Use a ", "Bearer", " token to authenticate"].join(""),
+    "ghp_xxx",
+    "https://git@github.com/o/r",
+    "Use ::add-mask:: to hide a value",
+  ])("preserves benign evidence", text => {
     expect(containsSensitiveContent(text)).toBe(false);
+  });
+
+  it("does not treat short configured values as credentials", () => {
+    expect(containsSensitiveContent("main", ["main"])).toBe(false);
   });
 
   it("blocks the entire sensitive question and preserves safe named decisions", async () => {

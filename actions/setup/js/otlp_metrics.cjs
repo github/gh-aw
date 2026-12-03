@@ -188,10 +188,8 @@ function buildOTLPMetricsPayload({ serviceName, scopeVersion, resourceAttributes
  * @returns {string}
  */
 function redactMetricString(value, secretValues) {
-  const { redactArtifactMaskedValues } = require("./add_mask_redaction.cjs");
-  const { redactBuiltInPatterns, redactSecrets } = require("./redact_secrets.cjs");
-  const redacted = redactSecrets(redactBuiltInPatterns(value).content, secretValues).content;
-  return redactArtifactMaskedValues(redacted, secretValues);
+  const { redactArtifactContent } = require("./redact_secrets.cjs");
+  return redactArtifactContent(value, secretValues, secretValues).content;
 }
 
 /**

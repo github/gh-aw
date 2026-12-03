@@ -3,6 +3,8 @@ package lint
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -12,13 +14,13 @@ import (
 	"github.com/rhysd/actionlint"
 )
 
-// OverprovisionedSecretsRule reports authored constructs that expose the whole
-// secrets context instead of the named secrets a job or step actually needs.
+// OverprovisionedSecretsRule reports constructs that expose the whole secrets
+// context or select secrets whose names are not explicit.
 func OverprovisionedSecretsRule() Rule {
 	return Rule{
 		ID:           "overprovisioned-secrets",
 		ThreatRuleID: "CTR-017",
-		Description:  "Detect secrets: inherit and expressions that materialize the whole secrets context",
+		Description:  "Detect secrets: inherit, whole-context exposure, and dynamic secret names",
 		Severity:     Error,
 		Targets:      ActionsAST | AWAST,
 		Check:        checkOverprovisionedSecrets,
@@ -27,6 +29,7 @@ func OverprovisionedSecretsRule() Rule {
 
 const (
 	secretsContextMessage = "Expression exposes the entire secrets context; reference only the named secrets this value needs (for example secrets.NAME)"
+	dynamicSecretMessage  = "Dynamic secret names are not allowed; reference each secret explicitly with secrets.NAME or secrets['NAME']"
 	remoteInheritMessage  = "Reusable workflow outside this repository receives every caller secret via secrets: inherit; pass only the named secrets it declares"
 	localInheritMessage   = "Reusable workflow receives every caller secret via secrets: inherit; pass only the named secrets it declares"
 )
@@ -36,8 +39,8 @@ func checkOverprovisionedSecrets(ctx context.Context, input Input) ([]Diagnostic
 		return nil, err
 	}
 	diagnostics, err := overprovisionedSecretsDiagnostics(ctx, input)
-	// Mirror validateSecretsSerializationExpressions: errors require strict AW
-	// policy; strict: false and Actions-only input without policy report warnings.
+	// Whole-context exposure and inheritance follow strict AW policy. Dynamic
+	// lookups are always errors because the secret names must be statically known.
 	strict := input.Document != nil
 	if strict {
 		if value, ok := input.Document.Frontmatter["strict"].(bool); ok {
@@ -46,7 +49,9 @@ func checkOverprovisionedSecrets(ctx context.Context, input Input) ([]Diagnostic
 	}
 	if !strict {
 		for i := range diagnostics {
-			diagnostics[i].Severity = Warning
+			if diagnostics[i].Severity == "" {
+				diagnostics[i].Severity = Warning
+			}
 		}
 	}
 	return diagnostics, err
@@ -54,18 +59,38 @@ func checkOverprovisionedSecrets(ctx context.Context, input Input) ([]Diagnostic
 
 func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diagnostic, error) {
 	var diagnostics []Diagnostic
+	type visitedExpression struct {
+		path string
+		text string
+	}
+	visited := make(map[visitedExpression]struct{})
 	visit := func(path, text string) error {
-		reported := false
+		key := visitedExpression{path: path, text: text}
+		if _, ok := visited[key]; ok {
+			return ctx.Err()
+		}
+		visited[key] = struct{}{}
+		var reportedContext, reportedDynamic bool
 		return taint.VisitInterpolations(ctx, text, path, func(_, _, line int, node actionlint.ExprNode) error {
-			if reported || !materializesSecretsContext(node) {
+			if reportedContext && reportedDynamic {
 				return ctx.Err()
 			}
-			reported = true
-			diagnostic := Diagnostic{Path: path, Message: secretsContextMessage}
+			diagnostic := Diagnostic{Path: path}
 			if strings.HasSuffix(path, ".run") || strings.HasSuffix(path, ".with.script") {
 				diagnostic.Line = line
 			}
-			diagnostics = append(diagnostics, diagnostic)
+			wholeContext, dynamicIndex := inspectSecretAccesses(node)
+			if wholeContext && !reportedContext {
+				diagnostic.Message = secretsContextMessage
+				diagnostics = append(diagnostics, diagnostic)
+				reportedContext = true
+			}
+			if dynamicIndex && !reportedDynamic {
+				diagnostic.Message = dynamicSecretMessage
+				diagnostic.Severity = Error
+				diagnostics = append(diagnostics, diagnostic)
+				reportedDynamic = true
+			}
 			return ctx.Err()
 		})
 	}
@@ -94,16 +119,20 @@ func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diag
 	}
 
 	blocks, err := aw.ExecutionBlocks(ctx, input.Document)
-	failures := []error{err, walkOverprovisionedSecretsEnv(ctx, input.Document, visit)}
+	failures := []error{
+		err,
+		walkOverprovisionedSecretsEnv(ctx, input.Document, visit),
+		walkOverprovisionedSecretsRuntimeCredentials(ctx, input.Document, visit),
+	}
 	for _, block := range blocks {
 		if secrets, ok := block.Fields["secrets"].(string); ok && strings.EqualFold(strings.TrimSpace(secrets), "inherit") {
 			if uses, ok := block.Fields["uses"].(string); ok {
 				diagnostics = append(diagnostics, inheritDiagnostic(block.FieldPath("secrets"), uses))
 			}
 		}
-		// Only runner-interpolated execution fields; prompts and grader code
-		// are covered by other rules.
-		for _, key := range []string{"env", "with", "secrets", "outputs", "container", "services"} {
+		// Prompt expressions are subject to the compiler's allowlist, which
+		// rejects direct secrets access. Grader code is not an Actions field.
+		for _, key := range []string{"env", "with", "secrets", "outputs", "container", "services", "checkout"} {
 			failures = append(failures, walkExpressionScalars(ctx, block.Fields[key], block.FieldPath(key), visit))
 		}
 		for _, step := range block.Steps {
@@ -111,6 +140,78 @@ func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diag
 		}
 	}
 	return diagnostics, errors.Join(failures...)
+}
+
+func walkOverprovisionedSecretsRuntimeCredentials(ctx context.Context, document *aw.Document, visit func(string, string) error) error {
+	if document == nil {
+		return nil
+	}
+	var failures []error
+	visitPath := func(root map[string]any, key, path string) {
+		if value, ok := root[key]; ok {
+			failures = append(failures, walkExpressionScalars(ctx, value, path, visit))
+		}
+	}
+	frontmatter := document.Frontmatter
+
+	if on, ok := frontmatter["on"].(map[string]any); ok {
+		visitPath(on, "github-token", "on.github-token")
+	}
+	if tools, ok := frontmatter["tools"].(map[string]any); ok {
+		if github, ok := tools["github"].(map[string]any); ok {
+			visitPath(github, "github-token", "tools.github.github-token")
+		}
+	}
+	if safeOutputs, ok := frontmatter["safe-outputs"].(map[string]any); ok {
+		failures = append(failures, walkOverprovisionedSecretsCredentialFields(ctx, safeOutputs, "safe-outputs", visit, true))
+	}
+	if mcpServers, ok := frontmatter["mcp-servers"].(map[string]any); ok {
+		for _, name := range slices.Sorted(maps.Keys(mcpServers)) {
+			server, ok := mcpServers[name].(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, key := range []string{"env", "headers"} {
+				if value, ok := server[key]; ok {
+					path := "mcp-servers." + name + "." + key
+					failures = append(failures, walkExpressionScalars(ctx, value, path, visit))
+				}
+			}
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func walkOverprovisionedSecretsCredentialFields(ctx context.Context, value any, path string, visit func(string, string) error, includeEnv bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var failures []error
+	switch value := value.(type) {
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(value)) {
+			fieldPath := path + "." + key
+			switch key {
+			case "github-token":
+				failures = append(failures, walkExpressionScalars(ctx, value[key], fieldPath, visit))
+			case "env":
+				if includeEnv {
+					failures = append(failures, walkExpressionScalars(ctx, value[key], fieldPath, visit))
+				}
+			default:
+				failures = append(failures, walkOverprovisionedSecretsCredentialFields(ctx, value[key], fieldPath, visit, includeEnv))
+			}
+		}
+	case []any:
+		for index, item := range value {
+			failures = append(failures, walkOverprovisionedSecretsCredentialFields(ctx, item, fmt.Sprintf("%s[%d]", path, index), visit, includeEnv))
+		}
+	case []map[string]any:
+		for index, item := range value {
+			failures = append(failures, walkOverprovisionedSecretsCredentialFields(ctx, item, fmt.Sprintf("%s[%d]", path, index), visit, includeEnv))
+		}
+	}
+	return errors.Join(failures...)
 }
 
 func walkOverprovisionedSecretsEnv(ctx context.Context, document *aw.Document, visit func(string, string) error) error {
@@ -179,13 +280,11 @@ func inheritDiagnostic(path, uses string) Diagnostic {
 	return Diagnostic{Path: path, Message: remoteInheritMessage}
 }
 
-// materializesSecretsContext reports whether node evaluates the secrets
-// context as a whole rather than selecting one property. Dynamic indexes select
-// one secret too, but their expressions are still visited for whole-context use.
-func materializesSecretsContext(node actionlint.ExprNode) bool {
-	found := false
+// inspectSecretAccesses distinguishes whole-context use from computed indexes,
+// including when a selector itself references the secrets context.
+func inspectSecretAccesses(node actionlint.ExprNode) (wholeContext, dynamicIndex bool) {
 	actionlint.VisitExprNode(node, func(child, parent actionlint.ExprNode, entering bool) {
-		if found || !entering {
+		if !entering || (wholeContext && dynamicIndex) {
 			return
 		}
 		variable, ok := child.(*actionlint.VariableNode)
@@ -199,10 +298,39 @@ func materializesSecretsContext(node actionlint.ExprNode) bool {
 			}
 		case *actionlint.IndexAccessNode:
 			if parent.Operand == child {
+				if _, literal := parent.Index.(*actionlint.StringNode); !literal {
+					dynamicIndex = true
+				}
 				return
 			}
 		}
-		found = true
+		wholeContext = true
 	})
-	return found
+	actionlint.VisitExprNode(node, func(child, _ actionlint.ExprNode, entering bool) {
+		if !entering {
+			return
+		}
+		index, ok := child.(*actionlint.IndexAccessNode)
+		if !ok {
+			return
+		}
+		if _, literal := index.Index.(*actionlint.StringNode); literal || !isSecretsJSONRoundTrip(index.Operand) {
+			return
+		}
+		dynamicIndex = true
+	})
+	return wholeContext, dynamicIndex
+}
+
+func isSecretsJSONRoundTrip(node actionlint.ExprNode) bool {
+	fromJSON, ok := node.(*actionlint.FuncCallNode)
+	if !ok || !strings.EqualFold(fromJSON.Callee, "fromJSON") || len(fromJSON.Args) != 1 {
+		return false
+	}
+	toJSON, ok := fromJSON.Args[0].(*actionlint.FuncCallNode)
+	if !ok || !strings.EqualFold(toJSON.Callee, "toJSON") || len(toJSON.Args) != 1 {
+		return false
+	}
+	secrets, ok := toJSON.Args[0].(*actionlint.VariableNode)
+	return ok && strings.EqualFold(secrets.Name, "secrets")
 }

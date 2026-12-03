@@ -238,18 +238,21 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `Math.max(...stats.durations)` — member expression spread.
 - `Math.min(...runs.map(run => run.duration))` — call expression spread.
 - `Math["max"](...values)` — computed access to the same methods.
+- `Math.min.apply(Math, values)` / `Math.max.apply(null, values)` — unbounded argument arrays passed to `apply`.
+- `Math.max.call(null, 0, ...values)` — unbounded spread after the `this` argument, with or without fixed arguments.
 
 **Out of scope:**
-- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments alongside the spread suggest an intentional, likely bounded call shape.
-- `Math.max(...[1, 2, 3])` — inline array literals are statically bounded by the source.
+- `Math.max(...[1, 2, 3])` — inline array literals without spread elements are statically bounded by the source.
 - Calls where `Math` is shadowed by a local declaration.
+- Destructured aliases such as `const { max } = Math; max(...values)`.
 
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
+- For array-like `apply` arguments such as `arguments`, use `Array.from(arguments).reduce(...)` to create an array before reducing.
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves any `thisArg`.
+Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves `thisArg` and any other trailing arguments.
 
 ### `no-path-startswith-without-separator`
 
@@ -574,6 +577,8 @@ Require `fs.mkdirSync` calls to be wrapped in `try/catch`.
 
 Why: `mkdirSync` throws synchronously on permission errors, invalid paths, or unexpected filesystem state. An unhandled throw crashes the action without surfacing a useful diagnostic.
 
+For known non-recursive calls, the diagnostic and suggestion also note that an existing directory throws `EEXIST` and that the catch should inspect `err.code`. Calls with `{ recursive: true }` do not throw `EEXIST` for an existing directory; calls with unknown options or spreads use the generic diagnostic and suggestion.
+
 **Detected forms:**
 - `fs.mkdirSync(dir)` / `fs.mkdirSync(dir, { recursive: true })` — direct calls on a known `require("fs")` result.
 - `fs["mkdirSync"](dir, ...)` — computed string-literal property access.
@@ -616,7 +621,7 @@ A catch outside a known deferred callback, an async function, or a constructor c
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 
-**Suggestion limitations:** Variable declarations cannot be wrapped without changing the scope of their bindings. Expression-bodied callbacks, missing arguments, and spread arguments also receive no suggestion. Other `ExpressionStatement` and `ReturnStatement` suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
+**Suggestion limitations:** Single-identifier `const` and `let` declarations can be hoisted when the call is the initializer and the declaration has no comments or self-references. The suggestion changes `const` to `let`, making the binding reassignable; review this change before applying it. Other declarations, expression-bodied callbacks (including synchronous callbacks), missing arguments, and spread arguments receive no suggestion. Suggestions capture the prefix once at the call site; if it is not a string or its evaluation fails, the message uses `<unavailable>`.
 
 **Safe alternative:**
 ```js
@@ -1307,6 +1312,12 @@ const normalized = value.replace("_", "-");
 **Safe alternative:**
 ```js
 const normalized = value.replaceAll("_", "-");
+```
+
+**Intentional first-match uses:** Add an `eslint-disable-next-line` comment with a reason when the input is guaranteed to contain the character at most once:
+```js
+// eslint-disable-next-line no-single-char-string-replace -- This value contains at most one delimiter.
+const normalized = value.replace("|", "-");
 ```
 
 ### `no-dynamic-string-replacement`

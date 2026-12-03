@@ -14,8 +14,9 @@ import "embed"
 //go:embed js/skill_inventory.cjs js/markdown_metadata.cjs js/error_recovery.cjs js/github_rate_limit_logger.cjs
 //go:embed js/github_api_quota.cjs js/github_api_diagnostics.cjs
 //go:embed js/unified_session_order.cjs js/unified_session_otel.cjs
-//go:embed js/trace_graders.cjs js/grader_session.cjs js/grader_artifacts.cjs js/trajectory_graders.cjs js/builtin_graders.json js/working_set_metrics.cjs
-//go:embed js/custom_graders.cjs js/custom_grader_worker.cjs
+//go:embed js/trace_graders.cjs js/grader_session.cjs js/grader_artifacts.cjs js/trajectory_graders.cjs js/builtin_graders.json js/working_set_metrics.cjs js/working_set_metrics_core.cjs
+//go:embed js/*_evidence_graders.cjs
+//go:embed js/custom_graders.cjs js/custom_graders_runtime.cjs js/custom_grader_worker.cjs
 //go:embed js/workflow_job_durations.cjs
 //go:embed js/mcp_configuration.cjs js/symlink_guard.cjs
 //go:embed js/mcp_rate_limit.cjs
@@ -31,6 +32,7 @@ import "embed"
 //go:embed js/langgraph_session.cjs
 //go:embed js/pi_session.cjs js/pi_session_redaction.cjs js/session_artifact.cjs
 //go:embed js/log_parser_bootstrap.cjs js/log_parser_format.cjs js/log_parser_shared.cjs
+//go:embed js/sanitized_logging.cjs
 //go:embed js/protected_command_output.cjs
 //go:embed js/log_parser_step_summary_builder.cjs js/markdown_unfencing.cjs
 //go:embed js/report_ast.cjs js/sanitize_content_core.cjs js/markdown_code_region_balancer.cjs

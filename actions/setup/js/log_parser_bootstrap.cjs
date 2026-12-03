@@ -5,7 +5,7 @@ const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { generatePlainTextSummary, generateCopilotCliStyleSummary, wrapAgentLogInSection, formatSafeOutputsPreview } = require("./log_parser_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_API, ERR_CONFIG, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
-const { redactStepSummaryContent, redactSecrets } = require("./redact_secrets.cjs");
+const { redactStepSummaryContent } = require("./redact_secrets.cjs");
 const { collectAddMaskedValues, applyAddMaskRedaction } = require("./add_mask_redaction.cjs");
 const { collectArtifactSecretValues } = require("./safe_output_manifest.cjs");
 const { projectSessionResult, isSessionEvent, isNestedSessionEvent, isTokenCount, observedSessionModel, normalizeAgentSession } = require("./agent_session.cjs");
@@ -16,6 +16,7 @@ const { collectAgentExecution, parseAgentExitCode, isAgentExecutionEvent } = req
 const { hasCopilotConversation, hasMalformedJsonl, deduplicateCopilotFallback } = require("./copilot_session.cjs");
 const { readProtectedCommandOutput, writeVerifiedExitCode, discardUntrustedSessionArtifacts, removeProtectedFallbackFile, writeProtectedFallbackFile } = require("./protected_command_output.cjs");
 const { sessionTimestamp } = require("./unified_session_order.cjs");
+const { safeInfo } = require("./sanitized_logging.cjs");
 const INFERENCE_ACCESS_ERROR_PATTERN = /Access denied by policy settings|invalid access to inference/i;
 const CLAUDE_RATE_LIMIT_PATTERN = /rate_limit_error|429 Too Many Requests|"api_error_status"\s*:\s*429|request rejected \(429\)|rate limit/i;
 const CLAUDE_OVERLOAD_PATTERN = /overloaded_error|"overloaded"/i;
@@ -397,11 +398,7 @@ async function runLogParser(options) {
       core.warning(`Copilot session log from ${source} is partially malformed; retaining supported observations without claiming the missing records were recovered`);
       selectedWarnings.push({ type: "session.collection_warning", data: { path: source, code: "malformed_jsonl" } });
     }
-    const redactPublication = text => {
-      const redacted = redactStepSummaryContent(text);
-      const withConfiguredSecrets = protectedCapture ? redactSecrets(redacted, configuredSecretValues).content : redacted;
-      return applyAddMaskRedaction(withConfiguredSecrets, [...publicationMasks]);
-    };
+    const redactPublication = text => redactStepSummaryContent(text, configuredSecretValues, [...publicationMasks]);
 
     // Handle result that may be a simple string or an object with metadata
     let markdown = "";
@@ -564,13 +561,13 @@ async function runLogParser(options) {
           model: model === undefined ? undefined : redactPublication(model),
           parserName,
         });
-        core.info(redactPublication(plainTextSummary));
+        safeInfo(redactPublication(plainTextSummary));
 
         // Add safe outputs preview to core.info
         if (safeOutputsContent) {
           const safeOutputsPlainText = formatSafeOutputsPreview(safeOutputsContent, { isPlainText: true });
           if (safeOutputsPlainText) {
-            core.info(redactPublication(safeOutputsPlainText));
+            safeInfo(redactPublication(safeOutputsPlainText));
           }
         }
 
@@ -604,7 +601,7 @@ async function runLogParser(options) {
         if (safeOutputsContent) {
           const safeOutputsPlainText = formatSafeOutputsPreview(safeOutputsContent, { isPlainText: true });
           if (safeOutputsPlainText) {
-            core.info(redactPublication(safeOutputsPlainText));
+            safeInfo(redactPublication(safeOutputsPlainText));
           }
         }
 

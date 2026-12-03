@@ -52,6 +52,7 @@ const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 const { collectUnifiedSession, isModelEndpointMismatchData } = require("./unified_session.cjs");
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
+const { holdNotice, selectionReceipt } = require("./push_routing_history.cjs");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -421,8 +422,8 @@ function readUnifiedFailureEvents() {
   }
 }
 
-function readModelEndpointMismatch() {
-  const matches = readUnifiedFailureEvents().filter(
+function readModelEndpointMismatch(events = readUnifiedFailureEvents()) {
+  const matches = events.filter(
     event =>
       event.type === "model_endpoint.mismatch" &&
       event.provenance?.component === "model_endpoint" &&
@@ -433,8 +434,7 @@ function readModelEndpointMismatch() {
   return matches.at(-1)?.data;
 }
 
-function readCopilotAuthenticationFailure() {
-  const events = readUnifiedFailureEvents();
+function readCopilotAuthenticationFailure(events = readUnifiedFailureEvents()) {
   const execution = events.find(event => event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent");
   try {
     if (!execution || !isAgentExecutionEvent(execution) || !execution.data.categories.includes("copilot_authentication_failed")) return undefined;
@@ -517,6 +517,12 @@ function buildModelEndpointMismatchContext(mismatch, detectionJobResult = proces
     ].join("\n")
   );
   return [{ type: "alert", kind: "WARNING", children: [nodes.paragraph([nodes.strong([nodes.text("Model/Endpoint Mismatch")])]), nodes.codeBlock(text)], agentTainted: false }];
+}
+
+/** @param {unknown[]} events @param {string} workflowID @returns {ReportBlock[]} */
+function buildAdaptiveRoutingContext(events, workflowID) {
+  const notice = holdNotice(selectionReceipt(events), workflowID);
+  return notice ? [{ type: "alert", kind: "NOTE", children: [notice], agentTainted: false }] : [];
 }
 
 /**
@@ -4545,7 +4551,8 @@ async function main() {
     const aiCreditsRateLimitError = agentConclusion === "failure" && detectedAICreditsRateLimitError;
     const inferenceAccessError = process.env.GH_AW_INFERENCE_ACCESS_ERROR === "true";
     const modelEndpointMismatchSignal = process.env.GH_AW_MODEL_ENDPOINT_MISMATCH_ERROR === "true";
-    const signaledModelEndpointMismatch = modelEndpointMismatchSignal ? readModelEndpointMismatch() : undefined;
+    let unifiedFailureEvents = modelEndpointMismatchSignal ? readUnifiedFailureEvents() : undefined;
+    const signaledModelEndpointMismatch = unifiedFailureEvents ? readModelEndpointMismatch(unifiedFailureEvents) : undefined;
     // A sub-agent that hit a mismatch and recovered does not fail a successful run;
     // only a failed agent job or startup mismatch evidence is reported.
     const modelEndpointMismatchError = modelEndpointMismatchSignal && (agentConclusion !== "success" || signaledModelEndpointMismatch?.phase === "startup");
@@ -4980,14 +4987,15 @@ async function main() {
     }
 
     // Only the collector-written root metadata is trusted; report_incomplete.reason is agent-controlled.
-    const modelEndpointMismatchCandidate = modelEndpointMismatchSignal ? signaledModelEndpointMismatch : readModelEndpointMismatch();
+    unifiedFailureEvents ??= readUnifiedFailureEvents();
+    const modelEndpointMismatchCandidate = modelEndpointMismatchSignal ? signaledModelEndpointMismatch : readModelEndpointMismatch(unifiedFailureEvents);
     const modelEndpointMismatch = agentConclusion === "success" && modelEndpointMismatchCandidate?.phase !== "startup" ? undefined : modelEndpointMismatchCandidate;
     const hasModelEndpointMismatch = modelEndpointMismatchError || Boolean(modelEndpointMismatch);
     const modelEndpointMismatchContext = buildModelEndpointMismatchContext(modelEndpointMismatch);
     // A model mismatch explains generic empty output, but not a fatal final runtime signal.
     const hasModelConfigurationError = hasModelEndpointMismatch || modelNotSupportedError;
     const collectorFailureCause = agentOutputResult.success ? agentOutputResult.collectorFailureCause : undefined;
-    const authCandidate = agentConclusion === "failure" ? readCopilotAuthenticationFailure() : undefined;
+    const authCandidate = agentConclusion === "failure" ? readCopilotAuthenticationFailure(unifiedFailureEvents) : undefined;
     const copilotAuthenticationFailure = authCandidate && (authCandidate.modelCatalog || collectorFailureCause === "request_rejection") ? authCandidate : undefined;
     const copilotAuthenticationFailed = Boolean(copilotAuthenticationFailure) && !failureDiagnostics.secretRedactionFailed;
     const modelConfigurationExplainsEmptyOutput = hasModelConfigurationError && !failureDiagnostics.secretRedactionFailed && !["agent_startup_failure", "driver_crash"].includes(collectorFailureCause);
@@ -5234,6 +5242,7 @@ async function main() {
     }
 
     const agentOutputItems = reportItems;
+    const adaptiveRoutingContext = buildAdaptiveRoutingContext(unifiedFailureEvents, workflowID);
     const needsFailureDiagnostics =
       failureCategories.includes("agent_failure") ||
       failureCategories.includes("engine_driver_failure") ||
@@ -5427,6 +5436,7 @@ async function main() {
           mcp_policy_error_context: mcpPolicyErrorContext,
           model_not_supported_error_context: modelNotSupportedErrorContext,
           model_endpoint_mismatch_context: modelEndpointMismatchContext,
+          adaptive_routing_context: adaptiveRoutingContext,
           http_400_response_error_context: http400ResponseErrorContext,
           ai_credits_rate_limit_error_context: aiCreditsRateLimitErrorContext,
           unknown_model_ai_credits_context: unknownModelAICreditsContext,
@@ -5677,6 +5687,7 @@ async function main() {
           mcp_policy_error_context: mcpPolicyErrorContext,
           model_not_supported_error_context: modelNotSupportedErrorContext,
           model_endpoint_mismatch_context: modelEndpointMismatchContext,
+          adaptive_routing_context: adaptiveRoutingContext,
           http_400_response_error_context: http400ResponseErrorContext,
           ai_credits_rate_limit_error_context: aiCreditsRateLimitErrorContext,
           unknown_model_ai_credits_context: unknownModelAICreditsContext,

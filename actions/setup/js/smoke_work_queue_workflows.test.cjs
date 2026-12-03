@@ -328,7 +328,14 @@ describe("native work queue smoke verification", () => {
   });
 
   it("publishes the dispatcher alert from a typed issue report", async () => {
-    const script = readWorkflow("dispatcher").jobs.report_smoke_failure.steps[0].with.script;
+    const { steps } = readWorkflow("dispatcher").jobs.report_smoke_failure;
+    // Custom jobs get no compiler setup: the job must install the helpers where its script loads them.
+    const setupIndex = steps.findIndex(step => step.uses === "./actions/setup");
+    expect(steps[setupIndex]?.with?.destination).toBe("${{ runner.temp }}/gh-aw/actions");
+    const reportIndex = steps.findIndex(step => step.with?.script?.includes("createReportIssue"));
+    expect(setupIndex).toBeGreaterThan(-1);
+    expect(reportIndex).toBeGreaterThan(setupIndex);
+    const script = steps[reportIndex].with.script;
     const issueReport = requireSetup("./issue_report.cjs");
     let report;
     const publications = [];
@@ -352,7 +359,7 @@ describe("native work queue smoke verification", () => {
     await runInNewContext(`(async () => {\n${script}\n})()`, {
       require: name => {
         if (name === "node:path") return path;
-        if (name.endsWith("issue_report.cjs")) return modules;
+        if (name === "/tmp/runner/gh-aw/actions/issue_report.cjs") return modules;
         throw new Error(`Unexpected module ${name}`);
       },
       process: {

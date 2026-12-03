@@ -1,9 +1,26 @@
-import { ESLintUtils } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 import { buildTryCatchSuggestion, createFsSyncMethodResolver, findEnclosingStatement, isInsideTryBlock } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
 const FS_SYNC_METHODS = new Set(["mkdirSync"]);
+
+function isKnownNonRecursive(node: TSESTree.CallExpression): boolean {
+  if (node.arguments.some(arg => arg.type === AST_NODE_TYPES.SpreadElement)) return false;
+  const options = node.arguments[1];
+  if (!options) return true;
+  if (options.type === AST_NODE_TYPES.Literal) return typeof options.value === "number" || options.value === null;
+  if (options.type !== AST_NODE_TYPES.ObjectExpression) return false;
+
+  for (const property of options.properties) {
+    if (property.type === AST_NODE_TYPES.SpreadElement || property.computed) return false;
+    const name = property.key.type === AST_NODE_TYPES.Identifier ? property.key.name : property.key.type === AST_NODE_TYPES.Literal ? property.key.value : null;
+    // In object literals, __proto__ sets the prototype and can inherit recursive: true.
+    if (name === "__proto__") return false;
+    if (name === "recursive" && (property.kind !== "init" || property.value.type !== AST_NODE_TYPES.Literal || property.value.value !== false)) return false;
+  }
+  return true;
+}
 
 export const requireMkdirSyncTryCatchRule = createRule({
   name: "require-mkdirsync-try-catch",
@@ -20,6 +37,8 @@ export const requireMkdirSyncTryCatchRule = createRule({
     messages: {
       requireTryCatch:
         "Wrap fs.mkdirSync({{arg}}) in try/catch — mkdirSync throws on permission denied, invalid path, or filesystem errors; without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.",
+      requireTryCatchNonRecursive:
+        "Wrap fs.mkdirSync({{arg}}) in try/catch — non-recursive mkdirSync throws EEXIST when the directory exists; inspect err.code and handle filesystem errors while preserving the original error as `{ cause }`.",
       wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err } to preserve context.",
     },
   },
@@ -36,10 +55,11 @@ export const requireMkdirSyncTryCatchRule = createRule({
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
         const stmt = findEnclosingStatement(sourceCode, node);
+        const nonRecursive = isKnownNonRecursive(node);
 
         context.report({
           node,
-          messageId: "requireTryCatch",
+          messageId: nonRecursive ? "requireTryCatchNonRecursive" : "requireTryCatch",
           data: { arg: argText },
           suggest: stmt
             ? [
@@ -54,7 +74,7 @@ export const requireMkdirSyncTryCatchRule = createRule({
                       stmt,
                       buildTryCatchSuggestion(stmtText, {
                         indent,
-                        todoComment: "TODO: handle filesystem failure for this fs.mkdirSync call.",
+                        todoComment: nonRecursive ? "TODO: inspect err.code for EEXIST and handle filesystem failure for this fs.mkdirSync call." : "TODO: handle filesystem failure for this fs.mkdirSync call.",
                         errorPrefix: "fs.mkdirSync failed: ",
                       })
                     );

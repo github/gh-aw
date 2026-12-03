@@ -22,6 +22,7 @@ const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
+const { renderReport } = require("./report_ast.cjs");
 const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
 const { BOUNDS, applyRun, emptyState, legacyReconciliationFloor, receiptBound, trimRuns } = require("./routing_history.cjs");
 const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
@@ -134,6 +135,17 @@ function isProtectedReceiptPath(p) {
   return typeof p === "string" && PROTECTED_RECEIPT_PATHS.has(p.replace(/\\/g, "/"));
 }
 
+/** @param {unknown[]} events */
+function selectionReceipt(events) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)) {
+      return event.data;
+    }
+  }
+  return null;
+}
+
 /** @param {string} provider */
 const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : provider);
 
@@ -185,14 +197,7 @@ function sessionEvidence(events, subAgentModels) {
   /** @type {Record<string, any>[]} */
   const routing = agentRecords("firewall.model_routing").map(record => ({ ...record, request_id: record.requestId, requested_model: record.requestedModel }));
   const usage = agentRecords("firewall.token_usage");
-  const rawReceipt =
-    events
-      .flatMap(event =>
-        isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)
-          ? [event.data]
-          : []
-      )
-      .at(-1) || null;
+  const rawReceipt = selectionReceipt(events);
   /** @type {Record<string, any> | null} */
   const receipt = rawReceipt
     ? {
@@ -890,6 +895,32 @@ async function main(options = {}) {
 }
 
 /**
+ * @param {ReturnType<typeof selectionReceipt> | undefined} receipt
+ * @param {string} workflow
+ * @returns {import("./report_ast.cjs").ReportBlock | null}
+ */
+function holdNotice(receipt, workflow) {
+  if (receipt?.reason !== "all_suspended" || (receipt.role !== "serve" && receipt.role !== "observe")) return null;
+  const live = receipt.role === "serve";
+  const pair = live ? receipt.selected : receipt.would;
+  if (typeof pair !== "string" || !pair.trim()) return null;
+  const opening = live ? "Adaptive routing is holding this workflow on " : "With live learning, adaptive routing would be holding this workflow on ";
+  const cause = "because the models it would try have all failed since the workflow last succeeded. This usually means the workflow itself is broken rather than the models.";
+  const next = live ? "The hold ends after the next successful run or when the workflow is edited." : "Observe mode doesn't change which model runs.";
+  return {
+    type: "paragraph",
+    children: [
+      { type: "text", value: opening, agentTainted: false },
+      { type: "code", value: pair },
+      { type: "text", value: `${live ? ", its best-known model," : ","} ${cause} ${next} See `, agentTainted: false },
+      { type: "code", value: `gh aw routing status ${workflow}` },
+      { type: "text", value: ".", agentTainted: false },
+    ],
+    agentTainted: false,
+  };
+}
+
+/**
  * Render the Markdown run summary for `push_routing_history`.
  * @param {{ runId: string, branch: string, mode: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
  */
@@ -909,8 +940,10 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     if (typeof receipt.reason === "string") details.push(`reason: \`${receipt.reason}\``);
     if (config.exploreReason) details.push(`explore: \`${config.exploreReason}\``);
     if (details.length > 0) lines.push(``, details.join(", ") + ".");
-    if (receipt.reason === "all_suspended") {
-      lines.push(``, `> **Warning:** all eligible candidates are suspended (\`all_suspended\`). Every candidate failing usually indicates a workflow issue rather than a model regression.`);
+    const notice = holdNotice(receipt, config.workflow);
+    if (notice) {
+      const { body } = renderReport({ type: "report", title: "Routing history", children: [notice], agentTainted: false });
+      lines.push(``, `> **Warning:** ${body.trimEnd()}`);
     } else if (receipt.reason === "selection_rejected") {
       lines.push(``, `Routing learning selection was rejected by a per-model guard (\`selection_rejected\`); AWF served ordinary routing.`);
     } else if (receipt.reason === "router_fallback") {
@@ -940,4 +973,4 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, sessionEvidence };
+module.exports = { checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, selectionReceipt, sessionEvidence };

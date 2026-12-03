@@ -47,7 +47,9 @@ func analyzeAppendOneElement(pass *analysis.Pass, n ast.Node, generatedFiles fil
 		return
 	}
 
-	ident, ok := call.Fun.(*ast.Ident)
+	// astutil.UnwrapParenExpr handles a parenthesized callee, e.g.
+	// (append)(s, []int{3}...).
+	ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 	if !ok || ident.Name != "append" {
 		return
 	}

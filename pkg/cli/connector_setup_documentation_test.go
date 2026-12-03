@@ -68,7 +68,7 @@ func testConnectorSetupUntrustedDocumentation(t *testing.T, source, section stri
 	require.NotContains(t, output, "could not be decoded")
 	require.Equal(t, 2, strings.Count(output, fence))
 	for _, expected := range []string{
-		"OVERRIDE_READ_TOKEN", "DEV_WRITE_TOKEN", "issues:read", "--grant issues=",
+		"OVERRIDE_READ_TOKEN", "DEV_WRITE_TOKEN", "issues:read", "--resource-grant issues=",
 		"api: https://api.example.test",
 	} {
 		require.Contains(t, before, expected)

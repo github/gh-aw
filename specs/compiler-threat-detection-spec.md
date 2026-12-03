@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.122
+**Version**: 1.0.123
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.122` | Unreleased |
+| `1.0.60`–`1.0.123` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -58,6 +58,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Actions/AW AST lint subsets | `pkg/workflow/lint/` | `pkg/workflow/lint/rule_contract_test.go`, `pkg/workflow/lint/repository_workflows_test.go` | 2026-11-04 |
 | Proxy diagnostic privacy | `actions/setup/js/redact_cli_proxy_diagnostics.cjs`, `actions/setup/js/start_mcp_gateway.cjs` | `actions/setup/js/redact_cli_proxy_diagnostics.test.cjs`, `actions/setup/js/start_mcp_gateway.test.cjs` | 2026-11-04 |
 | Secret-safe agent step-summary publication | `pkg/workflow/compiler_yaml_ai_execution.go`, `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/append_agent_step_summary.cjs`, `actions/setup/sh/append_agent_step_summary.sh` | `pkg/workflow/redaction_upload_gating_test.go`, `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/append_agent_step_summary.test.cjs` | 2026-11-11 |
+| Shared runtime secret publication boundary | `actions/setup/js/redact_secrets.cjs`, `diagnostic_sanitization.cjs`, `session_artifact.cjs`, `pi_provider_error.cjs` | `redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`, `unified_session_payload.test.cjs`, `pi_provider_error.test.cjs` (all under `actions/setup/js/`) | 2026-12-01 |
 | Local-only runtime imports | `pkg/workflow/runtime_import_validation.go`, `actions/setup/js/runtime_import.cjs` | `pkg/workflow/runtime_import_target_policy_test.go`, `actions/setup/js/runtime_import_target_policy.test.cjs` | 2026-11-04 |
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
@@ -109,6 +110,14 @@ Authors can independently provision manifest digests through literal `engine.che
 Runtime trust boundaries inside the agent workspace are out of scope for this specification. In particular, the safe-outputs repository checkout discovery path (`actions/setup/js/find_repo_checkout.cjs`) resolves an `owner/repo` target from agent-writable workspace state; its normative controls — manifest precedence, workspace confinement, per-invocation `safe.directory` scoping, read-only discovery, remote host constraint, and deferred durable trust — are specified as Threat T7 and requirements RCR1–RCR7 in the Safe Outputs MCP Gateway Specification and as §3.5 of the Checkout Behavior Specification. A conforming compiler is not required to detect this class, because the compiler emits no generated-workflow construct that selects the checkout directory.
 
 Safe-output invocation-context repository authorization is also a runtime control, not a compiler-detectable threat. The context resolver MUST preserve a non-empty parsed `GH_AW_ALLOWED_REPOS` as authoritative; only when it is empty MUST validated per-handler `allowed_repos` entries and exact, valid per-handler `target-repo` slugs supply fallback entries. Wildcard or malformed `target-repo` values MUST NOT widen this fallback. The normative behavior is specified in the Safe Outputs MCP Gateway Specification §3.2; it adds no `CTR-*` rule because the compiler does not generate this runtime authorization.
+
+Secret scrubbing at runtime publication boundaries complements, but does not
+replace, compiler secret-flow analysis. The
+[shared runtime secret boundary](../docs/src/content/docs/specs/safe-outputs-specification.md#runtime-secret-publication-boundary)
+uses common matching for available configured secrets, runtime masks, and
+credential patterns. It applies to covered publication paths, not arbitrary
+custom code, network traffic, or unknown secret representations. Compilation
+does not prove that runtime output is secret-free.
 
 Safe-output URL redaction is a separate runtime content control. An attacker can
 place an external URL in an agent-produced Markdown link, image, HTML image
@@ -278,7 +287,7 @@ Each rule has a stable `CTR-*` ID, threat class, trigger, compiler action, diagn
 
   Compiler-generated agent step-summary publication MUST execute only when the workflow's secret-masking success condition succeeds, while retaining `always()` semantics for prior-step outcomes. The redaction implementation MUST fail closed on permission-denied scan errors and summary-symlink unlink failures. The summary publisher MUST use the shared Linux descriptor-relative, no-follow guarded reader; accept only isolated regular files no larger than 10 MiB; preserve missing and empty files as no-ops; and fail closed for unsupported, replaced, symlinked, or non-regular files. These controls MUST NOT weaken existing secret-redaction, publication, or failure-gating obligations.
 
-  The `overprovisioned-secrets` Actions/AW lint rule MUST report expressions that expose the whole `secrets` context, including `toJSON(secrets)` and wildcard projections. Literal and dynamic property selection, such as `secrets.NAME`, `secrets['NAME']`, or `secrets[fromJSON(vars.MAP)[github.repository]]`, MUST NOT by itself be classified as whole-context exposure. Selector expressions MUST still be inspected: `secrets[fromJSON(toJSON(secrets))[github.repository]]` MUST be reported. Whole-context findings and authored remote reusable-workflow `secrets: inherit` MUST be errors under strict AW policy and warnings for non-strict AW or Actions-only inputs. Authored local reusable-workflow inheritance MUST remain a warning; the existing compiler-generated call-workflow fallback exception remains unchanged. Accepting single-secret selection MUST NOT establish selector trust, authorize disclosure, or weaken independent credential-placement, prompt-binding, and secret-leak controls.
+  The `overprovisioned-secrets` Actions/AW lint rule MUST reject computed secret names such as `secrets[inputs.name]` in Actions-only, strict AW, and non-strict AW lint. Secret references MUST name each secret explicitly, such as `secrets.NAME` or `secrets['NAME']`. Selector expressions MUST still be inspected for whole-context exposure, including selectors reached through `fromJSON(toJSON(secrets))`. AW lint MUST inspect runtime credential fields including `on.github-token`, `tools.github.github-token`, safe-output tokens and environments, MCP server environments and headers, and checkout credentials. It MUST NOT treat frontmatter comments, prompt text, or grader code as executable credential fields. Whole-context expressions such as `toJSON(secrets)` and wildcard projections, and authored remote reusable-workflow `secrets: inherit`, MUST be errors under strict AW policy and warnings for non-strict AW or Actions-only inputs. Authored local reusable-workflow inheritance MUST remain a warning; the compiler-generated call-workflow fallback exception remains unchanged. Accepting a literal reference MUST NOT authorize disclosure or weaken independent credential-placement, prompt-binding, and secret-leak controls.
 - **CTR-018 Version Integrity Bypass**: Warn, or reject in strict mode, for `check-for-updates: false`.
 - **CTR-019 Cache-Memory Integrity Enforcement**: When detection is enabled, separate agent cache access from cache-memory publication and require successful agent and detection jobs plus explicit detector acceptance before publication, subject to the compatibility boundaries in Section 5.1.3.
 - **CTR-020 Conditional Import Security**: Reject `imports` entries containing `if`.
@@ -539,6 +548,25 @@ Author-owned and local-file inline skill/sub-agent definitions remain supported.
 
 This removes the runner-side runtime-import SSRF surface rather than implementing a second network policy outside AWF. It is not proof against semantic prompt injection and does not change frontmatter compile-time imports, setup/bootstrap networking, independent author-owned steps, or agent tool availability. Operators MUST migrate all remote runtime imports, including static public HTTPS, to permitted local files or agent-side retrieval, deploy matching compiler/setup runtime, and regenerate locks. Regeneration does not repair earlier logs, prompts, or artifacts.
 
+### 5.2.4 Shared Runtime Secret Publication Boundary
+
+The setup runtime MUST use the common secret-redaction implementation in
+`actions/setup/js/redact_secrets.cjs` for covered artifact, session, summary,
+and diagnostic publication paths, including Pi provider errors. Adapters MAY
+supply additional context-specific credentials and representation handling;
+they MUST NOT duplicate provider-token matching. Matching MUST coalesce
+overlapping recognized credentials and available masks before replacement,
+serialization, or truncation can expose a remainder. Both classic and
+stateless `ghs_` installation tokens MUST be handled without a fixed length or
+JWT introspection. Failed summary redaction MUST withhold the content.
+
+The Safe Outputs [runtime secret boundary](../docs/src/content/docs/specs/safe-outputs-specification.md#runtime-secret-publication-boundary)
+defines the publication contract and its limits. Evidence includes
+`redact_secrets.test.cjs`, `diagnostic_sanitization.test.cjs`,
+`pi_provider_error.test.cjs`, and `unified_session_payload.test.cjs`.
+This runtime control introduces no new `CTR-*` rejection, permission, or
+proof that all secret encodings and arbitrary output channels are covered.
+
 ### 5.3 Candidacy and Lifecycle
 
 When a threat is found, maintainers MUST add its mapping and test if covered, or implement detection, tests, and documentation if not. Experimental threats MUST NOT fail production compilation. Candidates need a trigger, action, stable diagnostic, test, deployment evidence, and security-maintainer review before becoming normative.
@@ -671,7 +699,7 @@ Rules with a known compiler threat mapping MUST declare its `CTR-*` ID in `Rule.
 | CTR-014 | `install-scripts` | Authored Node runtime configuration does not explicitly enable dependency install hooks. Does not infer imported runtime configuration or arbitrary package-install commands. | `pkg/workflow/lint/runtime_policy.go`, `policy_conversions_test.go`, `source_policy_test.go` |
 | CTR-015 | `allowed-labels` | Authored issue, discussion, discussion-update, and pull-request creation label allowlists do not contain a bare wildcard. Required-label names remain literal; narrower allowed-label patterns are accepted. | `pkg/workflow/lint/output_policy.go`, `policy_conversions_test.go` |
 | CTR-017 | `secret-leak` | Symbolic secrets do not reach modeled disclosure sinks through expression, environment, output, shell, file, or explicitly configured JavaScript flows. Coverage warnings identify unmodeled paths; JavaScript analysis requires an explicit native compiler and source configuration. | `pkg/workflow/lint/secrets.go`, `pkg/workflow/taint/`, `pkg/workflow/taint/taint_test.go`, `pkg/workflow/taint/javascript_test.go` |
-| CTR-017 | `overprovisioned-secrets` | Whole-context secrets exposure and authored remote `secrets: inherit` produce errors under strict AW policy, otherwise warnings; local inheritance warns. Literal or dynamic single-property selection is not whole-context exposure, but whole-context references inside selectors remain reported. The compiler-generated call-workflow fallback exemption requires its existing provenance and shape checks. Selector trust and independent disclosure controls are not inferred. | `pkg/workflow/lint/overprovisioned_secrets.go`, `overprovisioned_secrets_test.go`: `TestOverprovisionedSecretsSelectors`, Actions/AW inheritance and severity cases, compiler-fallback provenance, and cancellation; `rule_contract_test.go` verifies mapping and read-only contracts. |
+| CTR-017 | `overprovisioned-secrets` | Computed secret names produce errors in all lint modes, including selectors reached through a JSON round-trip. AW lint inspects runtime credential fields without scanning comments, prompts, or grader code. Whole-context secrets exposure and authored remote `secrets: inherit` produce errors under strict AW policy, otherwise warnings; local inheritance warns. The compiler-generated call-workflow fallback exemption requires its existing provenance and shape checks. Literal references do not imply disclosure is permitted. | `pkg/workflow/lint/overprovisioned_secrets.go`, `overprovisioned_secrets_test.go`: `TestOverprovisionedSecretsSelectors`, `TestOverprovisionedSecretsRoundTripSelectorAlwaysErrors`, `TestOverprovisionedSecretsRuntimeCredentials`, Actions/AW inheritance and severity cases, compiler-fallback provenance, and cancellation; `pkg/workflow/compiler_lint_test.go`: comment-only compilation regression; `rule_contract_test.go` verifies mapping and read-only contracts. |
 | CTR-017 | `otlp-secret-leak` | Secret-tainted values do not reach authored OTLP span/resource attribute maps or Actions environment bindings named `GH_AW_OTLP_ATTRIBUTES` and `OTEL_RESOURCE_ATTRIBUTES`. Actions AST analysis follows modeled environment bindings; AW-only analysis checks direct secret references. Diagnostics are value-free. Hard-coded credentials, arbitrary runtime values, and unresolved external inputs are not inferred, and the linter does not prove collector trust or compiler rejection. | `pkg/workflow/lint/otlp_secret_leak.go`, `otlp_secret_leak_test.go`; `pkg/workflow/taint/workflow.go` |
 | CTR-018 | `version-check` | An authored AW document does not explicitly disable version integrity checking. | `pkg/workflow/lint/source_policy.go`, `source_policy_test.go` |
 | CTR-020 | `conditional-import` | Authored AW configuration import entries do not contain `if`; runtime prompt conditionals are unaffected. | `pkg/workflow/lint/source_policy.go`, `source_policy_test.go` |

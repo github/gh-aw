@@ -338,6 +338,28 @@ func TestAuditEngineStepFailure_ErrorLineSanitized(t *testing.T) {
 	assert.NotContains(t, description, "ANTHROPIC_API_KEY", "secret names must not reach the finding")
 }
 
+func TestAuditEngineStepFailure_InstallationTokenRedacted(t *testing.T) {
+	stateless := "gh" + "s_123456_" + strings.Repeat("aZ_-", 38) + ".FOO_BAR." + strings.Repeat("Q9_-", 90)
+	for _, tt := range []struct {
+		name   string
+		prefix string
+		token  string
+	}{
+		{name: "classic", token: "gh" + "s_" + strings.Repeat("Ab12", 9)},
+		{name: "stateless", token: stateless},
+		{name: "stateless adjacent to text", prefix: "prefix", token: stateless},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			failed, diagnostic := engineStepFailureFromLog([]string{
+				"[health-check][ERROR] Rejected " + tt.prefix + tt.token + " by server",
+				"##[error]Process completed with exit code 1.",
+			})
+			require.True(t, failed)
+			assert.Equal(t, "Rejected "+tt.prefix+"[REDACTED] by server", diagnostic)
+		})
+	}
+}
+
 func TestAuditEngineStepFailure_EvalsSummaryOnlyAuditedRun(t *testing.T) {
 	runDir := t.TempDir()
 	olderRunRow := `{"id":"legacy_question","question":"Removed question","answer":"YES","model":"","timestamp":"2026-10-20T10:00:00.000Z","runid":"40000000000"}` + "\n"

@@ -1636,20 +1636,23 @@ func TestConclusionUsageArtifactIncludesDetectionOutcome(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	job, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	steps := strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "Download detection artifact")
+	assert.Contains(t, steps, "/tmp/gh-aw/usage/detection/detection_result.json")
+
+	beforeGeneration, generationAndFollowing, found := strings.Cut(steps, "      - name: Generate usage activity summary and unified session\n")
+	require.True(t, found, "the conclusion must generate the unified session")
+	generation, _, _ := strings.Cut(generationAndFollowing, "\n      - name:")
+	_, collection, found := strings.Cut(beforeGeneration, "      - name: Collect usage artifact files\n")
+	require.True(t, found, "the conclusion must collect usage files before generating the unified session")
 	for _, expected := range []string{
-		"Download detection artifact",
 		"GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}",
 		"GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}",
 		"GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}",
-		"/tmp/gh-aw/usage/detection/detection_result.json",
 	} {
-		if !strings.Contains(steps, expected) {
-			t.Errorf("expected conclusion step to contain %q", expected)
-		}
+		assert.Contains(t, generation, expected)
+		assert.NotContains(t, collection, expected)
 	}
 }
 
@@ -2028,22 +2031,24 @@ func TestUsageArtifactDownloadsUseExactNamesWithDownloadArtifactV3(t *testing.T)
 	}
 }
 
+func TestUsageArtifactPublishGenerationIncludesDetectionEnvironment(t *testing.T) {
+	generated := buildUsageArtifactPublishSteps("", true, false, false, func(action string) string { return action })
+	steps := parseGeneratedSteps(t, strings.Join(generated, ""))
+	generation := slices.IndexFunc(steps, func(step map[string]any) bool {
+		return step["name"] == "Generate usage activity summary and unified session"
+	})
+	require.NotEqual(t, -1, generation, "usage artifact publishing must generate the unified session")
+	assert.Subset(t, steps[generation]["env"], map[string]any{
+		"GH_AW_DETECTION_JOB_RESULT": "${{ needs.detection.result }}",
+		"GH_AW_DETECTION_CONCLUSION": "${{ needs.detection.outputs.detection_conclusion }}",
+		"GH_AW_DETECTION_REASON":     "${{ needs.detection.outputs.detection_reason }}",
+	})
+}
+
 func TestUsageArtifactDoesNotReceiveAgentLedgerCompaction(t *testing.T) {
 	steps := strings.Join(buildUsageArtifactUploadSteps("", false, "", false, func(action string) string { return action }), "")
 	if strings.Contains(steps, "GH_AW_LEDGER_COMPACTION") {
 		t.Fatalf("expected agent workflows not to wire ledger compaction (owned by agentic maintenance):\n%s", steps)
-	}
-}
-
-func TestUsageArtifactCollectionIncludesDetectionEnvironment(t *testing.T) {
-	steps := strings.Join(buildUsageArtifactCollectionStep(true), "")
-	if strings.Count(steps, "        env:\n") != 1 {
-		t.Fatalf("expected one environment mapping for collection inputs:\n%s", steps)
-	}
-	for _, key := range []string{"GH_AW_DETECTION_JOB_RESULT", "GH_AW_DETECTION_CONCLUSION", "GH_AW_DETECTION_REASON"} {
-		if !strings.Contains(steps, key+":") {
-			t.Errorf("expected collection environment to include %s:\n%s", key, steps)
-		}
 	}
 }
 

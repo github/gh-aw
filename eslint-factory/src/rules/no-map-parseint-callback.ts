@@ -12,8 +12,7 @@ export const noMapParseIntCallbackRule = createRule({
     },
     schema: [],
     messages: {
-      noMapParseInt:
-        'Do not pass parseInt directly to .map(); the index becomes the radix (["10","10","10"].map(parseInt) yields [10, NaN, 2]). Supply radix 10 in a callback; .map(Number) is not equivalent: Number parses the whole string (12px becomes NaN, an empty string becomes 0, 1.5 stays 1.5) while parseInt(value, 10) reads a leading integer.',
+      noMapParseInt: "Do not pass parseInt directly to .map() because the index becomes the radix; use a callback with radix 10 (.map(Number) is not equivalent).",
       wrapWithExplicitRadix: "Wrap parseInt in a callback that supplies radix 10.",
     },
   },

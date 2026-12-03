@@ -431,7 +431,7 @@ describe("parse_mcp_scripts_logs.cjs", () => {
     });
 
     it("should process log files and generate summaries", async () => {
-      const logContent = "[2025-12-31T15:43:54.000Z] [mcp-scripts] Starting mcp-scripts MCP Server\n[2025-12-31T15:43:55.000Z] [mcp-scripts] Registering tool: create_issue\n";
+      const logContent = "[2025-12-31T15:43:54.000Z] [mcp-scripts] Starting mcp-scripts MCP Server\n[2025-12-31T15:43:55.000Z] [mcp-scripts] Tool text: ##[error]quoted text\n";
 
       // Mock fs functions
       vi.spyOn(fs, "existsSync").mockReturnValue(true);
@@ -443,7 +443,8 @@ describe("parse_mcp_scripts_logs.cjs", () => {
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Found 1 mcp-scripts log file"));
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Parsing mcp-scripts log: server.log"));
       expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Starting mcp-scripts MCP Server"));
-      expect(mockCore.summary.addRaw).toHaveBeenCalled();
+      expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("Tool text: ##\\[error]quoted text"));
+      expect(mockCore.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Tool text: ##[error]quoted text"));
       expect(mockCore.summary.write).toHaveBeenCalled();
       expect(mockCore.setFailed).not.toHaveBeenCalled();
     });

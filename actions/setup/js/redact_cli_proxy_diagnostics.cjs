@@ -9,6 +9,7 @@ const MAX_DIAGNOSTIC_MASKS = 1024;
 /**
  * @param {string} content
  * @param {NodeJS.ProcessEnv} env
+ * @param {Array<{pattern: RegExp, replacement: string}>} [credentialPatterns] - Patterns capture the prefix and credential separately
  * @returns {string}
  */
 function redactCliProxyDiagnostics(content, env, credentialPatterns = []) {
@@ -42,13 +43,13 @@ function redactCliProxyDiagnostics(content, env, credentialPatterns = []) {
     .map(line => {
       const patternMatches = credentialPatterns.flatMap(({ pattern, replacement }) =>
         Array.from(line.matchAll(pattern), match => ({
-          start: match.index,
-          end: match.index + match[0].length,
-          value: match[0],
-          replacement: match[0].replace(pattern, replacement),
+          start: match.index + match[1].length,
+          end: match.index + match[1].length + match[2].length,
+          value: match[2],
+          replacement,
         }))
       );
-      return redactArtifactContent(line, [], values, { patternMatches }).content;
+      return redactArtifactContent(line, [], values, { diagnosticPatterns: true, patternMatches }).content;
     })
     .join("\n");
 }
