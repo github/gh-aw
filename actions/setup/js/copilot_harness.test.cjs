@@ -4644,13 +4644,26 @@ process.exit(1);`
       expect(logs.join("\n")).not.toContain("source=AWF /reflect");
     });
 
-    it("preserves a model-name preference when both endpoints are supported", () => {
-      process.env.COPILOT_MODEL = "gpt-5-unknown";
+    it.each([
+      ["gpt-5-unknown", "gpt-5-unknown"],
+      ["mai-code-2", "mai-code-2"],
+      ["mai-code-2-flash", "mai-code-2-flash"],
+      ["MAI-CODE-2-FLASH?effort=high", "mai-code-2-flash"],
+    ])("preserves the model-name preference for %s when both endpoints are supported", (model, modelId) => {
+      process.env.COPILOT_MODEL = model;
       const logs = [];
-      applyCopilotWireAPI({ modelsJson: null, awfReflectData: reflectModels([["gpt-5-unknown", ["/chat/completions", "/responses"]]]), logger: message => logs.push(message) });
+      applyCopilotWireAPI({ modelsJson: null, awfReflectData: reflectModels([[modelId, ["/chat/completions", "/responses"]]]), logger: message => logs.push(message) });
       expect(process.env.COPILOT_PROVIDER_WIRE_API).toBe("responses");
       expect(logs.join("\n")).toContain("source=model-name rule");
       expect(logs.join("\n")).not.toContain("source=AWF /reflect");
+    });
+
+    it.each(["mai-code-1.1-flash", "mai-code-2-preview"])("retains the CLI completions default for %s when both endpoints are supported", model => {
+      process.env.COPILOT_MODEL = model;
+      const logs = [];
+      applyCopilotWireAPI({ modelsJson: null, awfReflectData: reflectModels([[model, ["/chat/completions", "/responses"]]]), logger: message => logs.push(message) });
+      expect(process.env.COPILOT_PROVIDER_WIRE_API).toBe("completions");
+      expect(logs.join("\n")).toContain("source=CLI default");
     });
 
     it("labels a routing-selected endpoint as routing rather than an override", () => {

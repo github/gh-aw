@@ -195,7 +195,7 @@ func writeConnectorDevelopmentCapabilities(text *strings.Builder, registration w
 			fmt.Fprintf(text, "    --args field %s: %s (%s)\n", input, inputs[input].Type, required) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
 		}
 		for _, resource := range slices.Sorted(maps.Keys(resources)) {
-			fmt.Fprintf(text, "    --grant %s='[\"approved-id\"]' (exact constraint for %s)\n", resources[resource], resource) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
+			fmt.Fprintf(text, "    --resource-grant %s='[\"approved-id\"]' (exact constraint for %s)\n", resources[resource], resource) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
 		}
 	}
 	if registration.Spec == nil {
@@ -252,7 +252,7 @@ func writeConnectorLookupCapabilities(text *strings.Builder, name, capabilityPha
 		}
 	}
 	for _, resource := range slices.Sorted(maps.Keys(grants)) {
-		fmt.Fprintf(text, "    --grant %s='[\"approved-id\"]' (conditional lookup grant, independent of canonical grants)\n", resource) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
+		fmt.Fprintf(text, "    --resource-grant %s='[\"approved-id\"]' (conditional lookup grant, independent of canonical grants)\n", resource) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
 	}
 	text.WriteString("    Staging keeps aliases unresolved and makes no lookup requests.\n")
 }

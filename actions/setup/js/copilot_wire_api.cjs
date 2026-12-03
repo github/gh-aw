@@ -44,7 +44,8 @@ function applyCopilotWireAPI({ modelsJson, awfReflectData = null, configuredMode
   const supported = getSupportedEndpoints(awfReflectData, model);
   const catalog = getCatalogModelEntry(modelsJson, model, "github-copilot");
   const catalogAPI = typeof catalog?.wire_api === "string" ? catalog.wire_api : null;
-  const nameAPI = /^gpt-(?:[5-9]|\d{2,})(?:[.-]|$)/i.test(model.split("?")[0]) ? "responses" : null;
+  // Copilot advertises Chat Completions for MAI Code 2 models but does not serve it.
+  const nameAPI = /^(?:gpt-(?:[5-9]|\d{2,})(?:[.-]|$)|mai-code-2(?:-flash)?$)/i.test(model.split("?")[0]) ? "responses" : null;
   let wireAPI = override || catalogAPI || nameAPI;
   let source = override ? overrideSource : catalogAPI ? "catalog" : nameAPI ? "model-name rule" : "CLI default";
   if (supported !== null) {
