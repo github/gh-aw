@@ -29,8 +29,9 @@ reachable breach as a counterexample.
   `~/.local/bin`, tamper with the AWF install, and overwrite the post-step's
   staged script or config between staging and launch.
 - **Host launches.** A launch executes a tampered AWF, a planted helper
-  resolved through `PATH`, and, for the post-step, a poisoned staging
-  directory. Each such execution is recorded in `compromised`.
+  resolved through `PATH` when the system `PATH` is not fixed, and, for the
+  post-step, a poisoned staging directory. Each such execution is recorded in
+  `compromised`.
 
 | Constant | Mitigation | Spec |
 | --- | --- | --- |
@@ -58,8 +59,8 @@ reproduces a breach.
 | `DiscoverSharedInstall` | `NoStepToHost` | The pre-step overwrites `awf` in `$HOME/.local`; the agent's launch runs it. | SRS-T1 |
 | `DiscoverPathPlant` | `NoStepToHost` | Without `--home`, the pre-step plants `~/.local/bin/docker`; the agent's AWF resolves it. | SRS-T2 |
 | `DiscoverStaging` | `NoStepToHost` | Lingering pre-step code swaps the post-step's script at the fixed staging path after staging. | SRS-T3 |
-| `BrokenInstallAgentReuse` | `NoAgentToHost` | With `--home` but the shared install, the agent tampers with `awf` and the post-step's launch runs it. | SRS-T10 (open) |
-| `DiscoverAgentPathPlant` | `NoAgentToHost` | The agent plants `~/.local/bin/docker`; the post-step's host AWF launch resolves it. | SRS-T10 (open) |
+| `BrokenInstallAgentReuse` | `NoAgentToHost` | With `--home` but a shared writable install, the agent tampers with `awf` and the post-step's launch runs it. | SRS-T10 (counterfactual: `FixInstall` off) |
+| `DiscoverAgentPathPlant` | `NoAgentToHost` | The agent plants `~/.local/bin/docker`; the post-step's host AWF launch resolves it when `FixHostPath` is off. | SRS-T10 (counterfactual: `FixHostPath` off) |
 | `Broken` | `NoStepToHost` | No mitigations. | All |
 
 `WitnessSequentialStaging` passes: without lingering code, the fixed staging
@@ -69,12 +70,13 @@ path is wiped before each launch, so SRS-T3 needs a step that outlives itself.
 `IsolationHonored`, `NoStepToHost` and `Terminates`. `HardenedHostPath` also
 enables `FixHostPath` and passes `NoAgentToHost`.
 
-`Implemented` matches the current compiler: placement checks, `--home` and
-per-step staging, but the rootless AWF install under `$HOME/.local` resolved
-through `PATH` (`FixInstall` and `FixHostPath` off). It passes
-`IsolationHonored`, `NoStepToHost` and `Terminates`, so code inside a
-sandboxed step cannot reach the host. `BrokenInstallAgentReuse` and
-`DiscoverAgentPathPlant` show that the agent still can (SRS-T10).
+`Implemented` matches the current compiler: placement checks, `--home`,
+per-step staging, and a dedicated AWF install under
+`$RUNNER_TEMP/gh-aw-sandboxed-run-awf`, invoked by absolute path with a fixed
+system `PATH` (`FixInstall` and `FixHostPath` on). It passes
+`IsolationHonored`, `NoStepToHost`, `NoAgentToHost` and `Terminates`.
+`BrokenInstallAgentReuse` and `DiscoverAgentPathPlant` show the
+counterfactual SRS-T10 breaches when either protection is disabled.
 
 ## Limits
 

@@ -44,7 +44,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/goccy/go-yaml"
 )
 
 var sandboxedRunStepLog = logger.New("workflow:sandboxed_run_step")
@@ -581,31 +580,23 @@ func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	if len(install) != 3 {
-		return fmt.Errorf("internal error: unexpected private AWF install step shape (%d lines)", len(install))
-	}
-	stepYAML, err := yaml.Marshal([]any{map[string]any{
-		"name":  strings.TrimPrefix(strings.TrimSpace(install[0]), "- name: "),
-		"shell": strings.TrimSpace(strings.TrimPrefix(install[1], "        shell: ")),
-		"run":   strings.TrimSpace(strings.TrimPrefix(install[2], "        run: ")),
-	}})
-	if err != nil {
-		return fmt.Errorf("failed to marshal AWF install step for sandboxed run steps: %w", err)
-	}
 	for _, section := range sandboxedRunStepSectionOrder {
 		if !workflowData.sandboxedRunStepSections[section] {
 			continue
 		}
 		target := sandboxedRunStepSectionYAML(workflowData, section)
 		if *target == "" {
-			// Sandboxed steps from imported engine prerequisites are emitted elsewhere.
-			continue
+			return fmt.Errorf("cannot inject private AWF install step into %s: sandboxed run steps from imported engine prerequisites are emitted in separate jobs", section)
 		}
 		header, body, found := strings.Cut(*target, "\n")
 		if !found || !strings.HasSuffix(strings.TrimSpace(header), ":") {
 			return fmt.Errorf("internal error: unexpected %s YAML layout for AWF install injection", section)
 		}
-		*target = header + "\n" + string(stepYAML) + body
+		installLines := make([]string, len(install))
+		for i, line := range install {
+			installLines[i] = strings.TrimPrefix(line, "      ")
+		}
+		*target = header + "\n" + strings.Join(installLines, "\n") + "\n" + body
 		sandboxedRunStepLog.Printf("Injected AWF install step into %s", section)
 		return nil
 	}
@@ -625,9 +616,6 @@ func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, e
 		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
 	}
 	install := generateSandboxedRunAWFInstallationStep(version, installCfg)
-	if len(install) != 3 {
-		return nil, fmt.Errorf("internal error: unexpected private AWF install step shape (%d lines)", len(install))
-	}
 	return install, nil
 }
 
