@@ -2697,6 +2697,12 @@ async function main(config = {}) {
             const response = await withRetry(
               async () => {
                 transport.assertUnchanged();
+                await githubClient.rest.issues.addLabels({
+                  owner: issueRepoParts.owner,
+                  repo: issueRepoParts.repo,
+                  issue_number: existingIssue.number,
+                  labels: issueLabels,
+                });
                 const result = await githubClient.rest.issues.update({
                   owner: issueRepoParts.owner,
                   repo: issueRepoParts.repo,
@@ -2704,12 +2710,6 @@ async function main(config = {}) {
                   title,
                   body: renderSizedReport(existingIssueBody).body,
                   state: "open",
-                });
-                await githubClient.rest.issues.addLabels({
-                  owner: issueRepoParts.owner,
-                  repo: issueRepoParts.repo,
-                  issue_number: existingIssue.number,
-                  labels: issueLabels,
                 });
                 transport.assertUnchanged();
                 return result;

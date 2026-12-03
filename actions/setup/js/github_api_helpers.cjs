@@ -160,17 +160,18 @@ async function fetchAllRepoLabels(githubClient, owner, repo) {
  * }} params
  * @returns {Promise<string[]>}
  */
-async function applyIssueLabelChanges(githubClient, { owner, repo, labelableId, labelsToAdd, labelsToRemove, currentLabels = [], repositoryLabels }) {
+async function applyIssueLabelChanges(githubClient, { owner, repo, labelableId, labelsToAdd, labelsToRemove, currentLabels, repositoryLabels }) {
   const allLabels = repositoryLabels || (await fetchAllRepoLabels(githubClient, owner, repo));
   const labelIdByName = new Map(allLabels.map(label => [label.name.toLowerCase(), label.id]));
-  const resolveLabelId = name => {
-    const labelId = labelIdByName.get(name.toLowerCase());
-    if (!labelId) {
-      throw new Error(`Label ${JSON.stringify(name)} not found in ${owner}/${repo}`);
-    }
-    return labelId;
-  };
-  const removeLabelIds = [...new Set(labelsToRemove.map(resolveLabelId))];
+  const currentLabelNames = Array.isArray(currentLabels) ? new Set(currentLabels.map(name => name.toLowerCase())) : null;
+  const removeLabelIds = [
+    ...new Set(
+      labelsToRemove
+        .filter(name => !currentLabelNames || currentLabelNames.has(name.toLowerCase()))
+        .map(name => labelIdByName.get(name.toLowerCase()))
+        .filter(Boolean)
+    ),
+  ];
   const labelUpdates = buildIssueIntentLabelUpdates(labelsToAdd, labelIdByName);
   const hasIntentMetadata = labelsToAdd.some(label => label.rationale || label.confidence || label.suggest);
 
@@ -225,7 +226,7 @@ async function applyIssueLabelChanges(githubClient, { owner, repo, labelableId, 
   }
 
   if (mutations.length === 0) {
-    return currentLabels;
+    return currentLabels || [];
   }
 
   const result = await githubClient.graphql(`mutation(${variableDefinitions.join(", ")}) { ${mutations.join("\n")} }`, variables);

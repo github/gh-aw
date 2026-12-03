@@ -242,13 +242,8 @@ const main = createCountGatedHandler({
         };
       }
 
-      // Compute the new label set: current labels minus labelToRemove, plus labelToAdd (deduped).
-      // If labelToRemove is not on the issue we still proceed — it simply won't appear in the set.
-      const currentLabelNames = (item.labels || []).map(/** @param {any} l */ l => (typeof l === "string" ? l : l.name || "")).filter(Boolean);
-      let labelToRemoveIsPresent = currentLabelNames.includes(labelToRemove);
-      if (!labelToRemoveIsPresent) {
-        core.info(`Label "${labelToRemove}" is not present on ${contextType} #${itemNumber} in ${itemRepo} — will only add "${labelToAdd}"`);
-      }
+      // Re-read label state before the targeted mutations to avoid acting on stale gate-check data.
+      let labelToRemoveIsPresent = false;
 
       try {
         let beforeState;
@@ -275,8 +270,8 @@ const main = createCountGatedHandler({
               owner: repoParts.owner,
               repo: repoParts.repo,
               labelableId: item.node_id,
-              labelsToRemove: labelToRemove === labelToAdd ? [] : [labelToRemove],
-              labelsToAdd: beforeWriteLabelNames.includes(labelToAdd) ? [] : [{ name: labelToAdd }],
+              labelsToRemove: labelToRemove === labelToAdd || !labelToRemoveIsPresent ? [] : [labelToRemove],
+              labelsToAdd: [{ name: labelToAdd }],
               currentLabels: beforeWriteLabelNames,
             });
           },
@@ -297,6 +292,9 @@ const main = createCountGatedHandler({
           return { success: false, error };
         }
 
+        if (!labelToRemoveIsPresent) {
+          core.info(`Label "${labelToRemove}" is not present on ${contextType} #${itemNumber} in ${itemRepo} — will only add "${labelToAdd}"`);
+        }
         core.info(`Successfully replaced label "${labelToRemove}" → "${labelToAdd}" on ${contextType} #${itemNumber} in ${itemRepo}`);
         core.info(`Updated labels: ${JSON.stringify(updatedLabelNames)}`);
 

@@ -192,14 +192,14 @@ or to a specific evidence gap. This index is complete when every requirement in
 §§5–8 of `specs/replace-label-spec.md` appears below with a test mapping or an
 explicit gap; completion does not depend on an owner or a review date.
 
-The remaining evidence gaps are **pipeline** (RL-033), **observability**
-(RL-027), and **security** (RL-051, RL-054, RL-055). The RL-054 formal
+The remaining evidence gaps are **observability** (RL-027) and **security**
+(RL-051, RL-054, RL-055). The RL-054 formal
 predicate is not implementation evidence. Each
 accepted gap below has a rationale.
 
 | Requirement | Test ID(s) or documented gap | Implementation evidence |
 |---|---|---|
-| §5 ordered processing pipeline | **Partial:** handler test verifies read → read → write order and one gate-skip cutoff; schema, count, target, label, staged, computation, and mutation-failure cutoffs remain untested. | “executes the label pipeline in order and stops before writes on a gate skip” does not establish early-stop behavior for all eight stages. **Owner:** replace-label maintainers. **Close when:** handler tests cover each stage's early-stop/no-write behavior and show requested deltas are based on the live stage-5 REST response. |
+| §5 ordered processing pipeline | **Partial:** handler test verifies read → read → write order and one gate-skip cutoff; schema, count, target, label, staged, computation, and mutation-failure cutoffs remain untested. | “executes the label pipeline in order and stops before writes on a gate skip” does not establish early-stop behavior for all eight stages. **Owner:** replace-label maintainers. **Close when:** handler tests cover each stage's early-stop/no-write behavior and show requested deltas are based on the immediate pre-write REST reread. |
 | RL-008 | T-RL-001–006 | `TestFormalSchemaRequiredFields` |
 | RL-009 | T-RL-009 | `TestFormalReplaceLabelRL009_CommonValidationConfig` checks that the shared validation-config generator emits the configured `replace_label` entry and field rules. |
 | RL-010 | T-RL-010–011 | `TestFormalCountGate` |
@@ -223,7 +223,7 @@ accepted gap below has a rationale.
 | RL-027 | T-RL-060–061; **Gap [Observability]:** preview log text is not asserted directly; operators need a verified record of the proposed change. | `T-RL-060 does not call the mutation helper in staged mode`. **Owner:** replace-label maintainers. **Close when:** a staged-mode test asserts the complete proposed before/after change in the operator-visible preview log. |
 | RL-028 | T-RL-062 | `TestFormalReplaceLabelP9_StagedHandlerResult`; staged handler test |
 | RL-029 | T-RL-040, T-RL-056 | `TestFormalLabelSetComputation`; `github_api_helpers.test.cjs` preserves a concurrent unrelated label |
-| RL-033 | T-RL-045; **Gap [Pipeline]:** targeted operations are not tied by handler-level evidence to the live stage-5 REST response; stale or agent-supplied state must not drive the write. | `replace_label.test.cjs` verifies current REST labels; **Owner:** replace-label maintainers. **Close when:** handler-level coverage proves the mutation choices consume the live REST response and stale or agent-supplied state cannot drive the write. |
+| RL-033 | T-RL-045 | `replace_label.test.cjs` verifies that the pre-write REST reread determines source presence and omits removals absent from the repository label map. |
 | RL-034 | T-RL-044 | `TestFormalReplaceLabelP11_IdempotentMissingRemove`; JS missing-remove test |
 | RL-036 | T-RL-050 | `TestFormalTargetedLabelMutations`; shared-helper test verifies specific label IDs |
 | RL-037 | T-RL-037, T-RL-054 | Handler tests cover 403/429, 5xx, transport timeout, and retry exhaustion. |

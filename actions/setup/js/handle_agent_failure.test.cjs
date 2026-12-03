@@ -2827,10 +2827,45 @@ describe("handle_agent_failure", () => {
       );
       expect(updateIssueMock.mock.calls[0][0]).not.toHaveProperty("labels");
       expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, labels: ["agentic-workflows"] }));
+      expect(global.github.rest.issues.addLabels.mock.invocationCallOrder[0]).toBeLessThan(updateIssueMock.mock.invocationCallOrder[0]);
       expect(createIssueMock).not.toHaveBeenCalled();
       expect(searchMock.mock.calls.some(([options]) => options.q.includes('"gh-aw-agentic-workflow:"'))).toBe(false);
       expect(global.core.setOutput).toHaveBeenCalledWith("failure_issue_number", "42");
       expect(global.core.setOutput).toHaveBeenCalledWith("failure_issue_url", "https://github.com/owner/repo/issues/42");
+    });
+
+    it("publishes the reused failure issue when adding its identifying label fails", async () => {
+      process.env.GH_AW_FAILURE_ISSUE_NUMBER = "42";
+      const updateIssueMock = vi.fn();
+      const addLabelsMock = vi.fn().mockRejectedValue(new Error("label update failed"));
+      global.github = {
+        rest: {
+          search: { issuesAndPullRequests: vi.fn(async () => ({ data: { total_count: 0, items: [] } })) },
+          issues: {
+            get: vi.fn(async () => ({
+              data: {
+                number: 42,
+                html_url: "https://github.com/owner/repo/issues/42",
+                node_id: "issue-node",
+                state: "open",
+                labels: [],
+              },
+            })),
+            update: updateIssueMock,
+            addLabels: addLabelsMock,
+          },
+          pulls: { get: vi.fn() },
+        },
+        graphql: vi.fn(),
+      };
+
+      await main();
+
+      expect(addLabelsMock).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, labels: ["agentic-workflows"] }));
+      expect(updateIssueMock).not.toHaveBeenCalled();
+      expect(global.core.setOutput).toHaveBeenCalledWith("failure_issue_number", "42");
+      expect(global.core.setOutput).toHaveBeenCalledWith("failure_issue_url", "https://github.com/owner/repo/issues/42");
+      expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Could not add the identifying label to reused failure issue #42"));
     });
 
     it("skips failure issue creation when the runtime report flag resolves to false", async () => {

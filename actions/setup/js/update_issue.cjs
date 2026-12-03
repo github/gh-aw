@@ -145,14 +145,12 @@ async function executeIssueUpdate(github, context, issueNumber, updateData) {
     }
 
     const desiredLabels = getIssueIntentLabelNames(labelSpecs);
-    const desiredNames = new Set(desiredLabels.map(name => name.toLowerCase()));
-    const labelsToRemove = normalizeLabelNames(currentIssue?.labels).filter(name => !desiredNames.has(name.toLowerCase()));
-    core.info(`Reconciling ${desiredLabels.length} replacement label(s) on issue #${issueNumber} with targeted mutations`);
+    core.info(`Adding ${desiredLabels.length} label(s) to issue #${issueNumber} with targeted mutations`);
     const updatedLabels = await applyIssueLabelChanges(github, {
       owner: context.repo.owner,
       repo: context.repo.repo,
       labelableId: issueNodeId,
-      labelsToRemove,
+      labelsToRemove: [],
       labelsToAdd: labelSpecs,
       currentLabels: normalizeLabelNames(currentIssue?.labels),
       repositoryLabels,

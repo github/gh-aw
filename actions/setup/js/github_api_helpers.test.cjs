@@ -414,6 +414,53 @@ describe("github_api_helpers.cjs", () => {
         addLabelIds: ["LA_new"],
       });
     });
+
+    it("ignores removals absent from the current labels or repository while still adding labels", async () => {
+      const repositoryLabels = [
+        { id: "LA_existing", name: "existing" },
+        { id: "LA_not_current", name: "not-current" },
+        { id: "LA_new", name: "new" },
+      ];
+      const graphql = vi.fn(async () => ({
+        addLabelsToLabelable: {
+          labelable: { labels: { nodes: [{ name: "existing" }, { name: "new" }] } },
+        },
+      }));
+
+      const result = await applyIssueLabelChanges(
+        { graphql },
+        {
+          owner: "owner",
+          repo: "repo",
+          labelableId: "I_issue",
+          labelsToRemove: ["not-current", "deleted"],
+          labelsToAdd: [{ name: "new" }],
+          currentLabels: ["existing", "deleted"],
+          repositoryLabels,
+        }
+      );
+
+      expect(result).toEqual(["existing", "new"]);
+      expect(graphql).toHaveBeenCalledTimes(1);
+      expect(graphql.mock.calls[0][0]).not.toContain("removeLabelsFromLabelable");
+      expect(graphql.mock.calls[0][1]).toMatchObject({ addLabelIds: ["LA_new"] });
+    });
+
+    it("still rejects an add label missing from the repository", async () => {
+      await expect(
+        applyIssueLabelChanges(
+          { graphql: vi.fn() },
+          {
+            owner: "owner",
+            repo: "repo",
+            labelableId: "I_issue",
+            labelsToRemove: [],
+            labelsToAdd: [{ name: "missing" }],
+            repositoryLabels: [],
+          }
+        )
+      ).rejects.toThrow('Label "missing" not found. Set "create-if-missing: true" to automatically create missing labels, or ensure the label exists in the target repository.');
+    });
   });
 
   describe("resolveTopLevelDiscussionCommentId", () => {

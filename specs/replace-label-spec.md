@@ -371,13 +371,13 @@ Gate checks require fetching the current state of the target item via the GitHub
 
 ### 5.7 Stage 7: Label Set Computation
 
-Immediately before writing, the implementation re-reads the target's current labels and computes only the requested add/remove operations. It resolves repository label IDs through the shared label helper; it does not construct or write a replacement label set.
+Immediately before writing, the implementation re-reads the target's current state and computes only the requested add/remove operations from that response. This pre-write response is authoritative for whether `label_to_remove` is present; the Stage 5 response is used for gate checks. The implementation resolves repository label IDs through the shared label helper and does not construct or write a replacement label set.
 
-**RL-029**: The implementation MUST remove only `label_to_remove` (when present) and add only `label_to_add` (when absent). It MUST NOT send the full current label set as a write, so labels added by another actor after the state read are preserved.
+**RL-029**: The implementation MUST remove only `label_to_remove` when present and MUST issue an idempotent add for `label_to_add` regardless of whether it appears in the state snapshot. This ensures a concurrent removal of the destination label is repaired. It MUST NOT send the full current label set as a write, so labels added by another actor after the state read are preserved.
 
-**RL-033**: The presence of `label_to_remove` on the item MUST be determined from the current labels returned by the `GET /repos/{owner}/{repo}/issues/{issue_number}` REST call already performed in Stage 5.
+**RL-033**: The presence of `label_to_remove` on the item MUST be determined from the current labels returned by the pre-write `GET /repos/{owner}/{repo}/issues/{issue_number}` REST call. The Stage 5 response MUST NOT be used as the label-state source for the write.
 
-**RL-034**: When `label_to_remove` is not currently attached to the target item, the implementation MUST proceed with the operation, producing a new label set that simply adds `label_to_add` without removing anything. The operation MUST NOT fail in this case (see §1.3, Design Goal 2).
+**RL-034**: When `label_to_remove` is not currently attached to the target item, the implementation MUST proceed with the operation, issue no removal mutation, and add `label_to_add`. The operation MUST NOT fail in this case (see §1.3, Design Goal 2).
 
 ### 5.8 Stage 8: REST Label Update
 
@@ -442,7 +442,7 @@ When label-intent metadata is present, the add mutation uses `LabelUpdateInput` 
 | Label validation failure | `LABEL_BLOCKED` or `LABEL_NOT_ALLOWED` | 5.4 — Label Validation | Skip message with warning; do not fail run |
 | Gate check (required-labels) | `GATE_REQUIRED_LABELS` | 5.5 — Gate Checks | Skip message (`skipped=true`); do not fail run |
 | Gate check (title prefix) | `GATE_TITLE_PREFIX` | 5.5 — Gate Checks | Skip message (`skipped=true`); do not fail run |
-| GraphQL label mutation failure | `GRAPHQL_LABEL_UPDATE_FAILED` | 5.8 — GraphQL Label Update | Return hard error; message fails |
+| GraphQL label mutation failure | `LABEL_UPDATE_FAILED` | 5.8 — GraphQL Label Update | Return hard error; message fails |
 | Rate-limit exhausted after retries | `RATE_LIMIT_EXHAUSTED` | 5.8 — GraphQL Label Update | Return hard error; message fails |
 
 **RL-044**: A conforming implementation MUST NOT mark the workflow run as failed for soft-skip errors (schema invalid, count gate, target unresolvable, repo not allowed, label validation failure, gate check failures). These errors MUST be surfaced as workflow warnings only.
@@ -604,7 +604,7 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 - **T-RL-040**: Verify that when `label_to_remove` is on the item, it is removed and `label_to_add` is added.
 - **T-RL-041**: Verify that when `label_to_add` does not exist in the repository, ID resolution fails with a hard error.
 - **T-RL-044**: Verify that when `label_to_remove` is not on the item, the handler adds `label_to_add` without removing any label.
-- **T-RL-045**: Verify that the handler derives current labels from the REST response when `label_to_remove` is absent.
+- **T-RL-045**: Verify that the handler derives label presence from the immediate pre-write REST reread, not the earlier Stage 5 gate-check response, and adds `label_to_add` when the source is absent from both the pre-write response and repository.
 
 #### 9.2.7 GraphQL Label Mutation Tests
 
@@ -671,7 +671,7 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 | RL-050 Cross-repo restrictions | T-RL-070 – T-RL-072 | 1 | Required |
 | RL-052 missing repository label ID fails | T-RL-041 | 1 | Required |
 | RL-049a Recheck blocklist before write | T-RL-026 | 1 | Required |
-| RL-033 Use current REST response for label state | T-RL-045 | 1 | Required |
+| RL-033 Use pre-write REST response for label state | T-RL-045 | 1 | Required |
 
 ### 9.4 Normative MUST Coverage Index (§§5–8)
 
@@ -706,7 +706,7 @@ records the implementation test or remaining gap.
 | RL-027 | T-RL-060–061; **gap:** the staged-preview log text is not asserted directly. |
 | RL-028 | T-RL-062; `TestFormalReplaceLabelP9_StagedHandlerResult` |
 | RL-029 | T-RL-040; `TestFormalLabelSetComputation` |
-| RL-033 | T-RL-045; `replace_label.test.cjs` uses a mocked current REST response. |
+| RL-033 | T-RL-045 verifies that the pre-write REST reread, rather than the earlier Stage 5 gate-check response, determines label presence. |
 | RL-034 | T-RL-044; `TestFormalReplaceLabelP11_IdempotentMissingRemove` |
 | RL-036 | T-RL-050; `TestFormalTargetedLabelMutations` |
 | RL-037 | T-RL-054 covers 403/429; `replace_label.test.cjs` retries 5xx and transport timeout, and verifies hard failure after exhaustion. |
