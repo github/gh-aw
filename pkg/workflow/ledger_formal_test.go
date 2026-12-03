@@ -43,6 +43,14 @@ func TestLedgerFormalEnumerations(t *testing.T) {
 	_, err := parseLedgerToolConfig(map[string]any{"records": map[string]any{"storage": "s3"}})
 	require.ErrorContains(t, err, "storage must be git or comment-memory")
 
+	for _, storage := range []string{"git", "comment-memory"} {
+		t.Run(storage, func(t *testing.T) {
+			config, err := parseLedgerToolConfig(map[string]any{"records": map[string]any{"storage": storage}})
+			require.NoErrorf(t, err, "storage %q should be accepted", storage)
+			require.Equal(t, storage, config.Ledgers[0].Storage)
+		})
+	}
+
 	for _, kind := range []string{"log", "set", "map", "counter", "notes"} {
 		_, err := parseLedgerToolConfig(map[string]any{"records": map[string]any{"type": kind}})
 		require.NoErrorf(t, err, "type %q should be accepted", kind)
