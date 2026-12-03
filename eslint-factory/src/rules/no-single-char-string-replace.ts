@@ -13,6 +13,7 @@ export const noSingleCharStringReplaceRule = createRule({
     schema: [],
     messages: {
       singleCharReplace: 'replace("{{pattern}}", ...) only replaces the first occurrence. Use replaceAll() (or a global RegExp) to replace every occurrence.',
+      regexEscapeReplace: 'replace("{{pattern}}", ...) looks like regex-escaping intent, but only replaces the first occurrence. Use replaceAll() (or a global RegExp) to escape every occurrence.',
       useReplaceAll: "Use replaceAll() instead of replace().",
     },
   },
@@ -32,9 +33,23 @@ export const noSingleCharStringReplaceRule = createRule({
         if (value == null || [...value].length !== 1) {
           return;
         }
+        const receiver = callee.object;
+        if (
+          value === "T" &&
+          receiver.type === "CallExpression" &&
+          receiver.callee.type === "MemberExpression" &&
+          !receiver.callee.computed &&
+          receiver.callee.property.type === "Identifier" &&
+          receiver.callee.property.name === "toISOString"
+        ) {
+          return;
+        }
+        const replacement = node.arguments[1];
+        const replacementValue =
+          replacement.type === "Literal" && typeof replacement.value === "string" ? replacement.value : replacement.type === "TemplateLiteral" && replacement.expressions.length === 0 ? replacement.quasis[0].value.cooked : null;
         context.report({
           node: callee.property,
-          messageId: "singleCharReplace",
+          messageId: replacementValue?.includes("\\") ? "regexEscapeReplace" : "singleCharReplace",
           data: { pattern: value },
           suggest: [
             {
