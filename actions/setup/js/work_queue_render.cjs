@@ -117,7 +117,7 @@ function renderBoard(state, works) {
   // Array.prototype.sort is stable: equal priorities keep FIFO order.
   const lanes = [lane("available").sort((a, b) => a.priority - b.priority), lane("claimed"), lane("completed")];
   let out = `| Pending (${lanes[0].length}) | Running (${lanes[1].length}) | Completed (${lanes[2].length}) |\n| --- | --- | --- |\n`;
-  const rows = Math.max(...lanes.map(column => Math.min(column.length, RENDER_BOARD_ROWS) + (column.length > RENDER_BOARD_ROWS ? 1 : 0)));
+  const rows = lanes.reduce((most, column) => Math.max(most, Math.min(column.length, RENDER_BOARD_ROWS) + (column.length > RENDER_BOARD_ROWS ? 1 : 0)), 0);
   for (let row = 0; row < rows; row++) {
     const cells = lanes.map(column => {
       if (row < Math.min(column.length, RENDER_BOARD_ROWS)) return card(state, column[row]);

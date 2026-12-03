@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"testing"
 	"time"
 
@@ -76,14 +77,14 @@ func renderCapLedger(t *testing.T) []QueueCommit {
 				work.DependsOn = append(work.DependsOn, Dependency{Kind: "work", WorkID: works[index-back].WorkID})
 			}
 			if index%10 == 0 {
-				resource := issueResource(fmt.Sprint(80 + index%3))
+				resource := issueResource(strconv.Itoa(80 + index%3))
 				work.DependsOn = append(work.DependsOn, Dependency{Kind: "issue", Resource: &resource, Condition: "completed"})
 			}
 		})
 		works = append(works, work)
 	}
 	for index := range 40 {
-		resource := issueResource(fmt.Sprint(80 + index%3))
+		resource := issueResource(strconv.Itoa(80 + index%3))
 		works = append(works, testWork(t, fmt.Sprintf(`a b|c<d>"é😀#@x%d`, index), func(work *WorkDefinition) {
 			work.GraphID = fmt.Sprintf("single %d", index)
 			if index%2 == 0 {
