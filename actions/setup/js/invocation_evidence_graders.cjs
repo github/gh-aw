@@ -25,16 +25,17 @@ function nativeId(id) {
  */
 function identity(event, child) {
   const { data, provenance, agentId: envelope } = event;
-  const id = child ? (data.invocationId ?? envelope) : data.toolCallId;
+  const kind = !child || data.invocationId != null ? "invocation" : envelope != null ? "target" : "dispatch";
+  const id = child ? (data.invocationId ?? envelope ?? data.toolCallId) : data.toolCallId;
   const actor = child ? data.agentId : (data.agentId ?? envelope);
   const source = [provenance.path, provenance.startupAttemptId, provenance.attemptId, data.sessionId];
   const scope = [...source, actor, data.parentToolUseId, data.parentToolCallId];
-  if (!nativeId(id) || !nativeId(provenance.path) || !scope.every(part => part == null || nativeId(part)) || (envelope != null && !nativeId(envelope))) return null;
+  if (!nativeId(provenance.path) || !scope.every(part => part == null || nativeId(part))) return null;
   if (!child && envelope != null && envelope !== actor) return null;
   // Keep the producer's explicit null (root) distinct from an absent scope.
   const encode = parts => JSON.stringify(parts.map(part => (part === undefined ? false : part)));
-  const key = encode([...scope, child && data.invocationId == null ? "target" : "invocation", id]);
-  return { key, source: encode(source), target: child && envelope != null ? encode([...scope, "target", envelope]) : undefined };
+  const key = nativeId(id) && (envelope == null || nativeId(envelope)) ? encode([...scope, kind, id]) : null;
+  return { key, source: encode(source), target: child && nativeId(envelope) ? encode([...scope, "target", envelope]) : undefined, dispatch: child && nativeId(data.toolCallId) ? encode([...scope, "dispatch", data.toolCallId]) : undefined };
 }
 
 /** Repeated observations may fill omitted fields, never overwrite contradictions.
@@ -78,6 +79,7 @@ function indexInvocations(lookups, child) {
     conflictingTerminals: 0,
     missingTerminals: 0,
     missingResults: 0,
+    captureWarnings: 0,
   };
   /** @type {Map<string, {source: string, firstIndex: number, start: Fields, topology: Fields, terminal: Fields, startConflict: boolean, topologyConflict: boolean, terminalConflict: boolean, ended: boolean, covered: boolean}>} */
   const starts = new Map();
@@ -85,11 +87,20 @@ function indexInvocations(lookups, child) {
   // alias only when exactly one observed invocation owns it in this scope.
   /** @type {Map<string, string|null>} */
   const targets = new Map();
+  /** @type {Map<string, string|null>} */
+  const dispatches = new Map();
+  const paths = new Set();
+  /** @param {Map<string,string|null>} aliases @param {string|undefined} alias @param {string|null} key */
+  const claim = (aliases, alias, key) => {
+    if (alias) aliases.set(alias, aliases.has(alias) && aliases.get(alias) !== key ? null : key);
+  };
   const fields = child ? CHILD_IDENTITY : TOOL_IDENTITY;
   const native = type => lookups.eventsOfType(type).filter(event => event.provenance.phase === "agent" && event.provenance.component === "agent");
   for (const event of native(child ? "subagent.started" : "tool.execution_start")) {
+    paths.add(event.provenance.path);
     const ids = identity(event, child);
-    if (!ids) {
+    if (ids) claim(dispatches, ids.dispatch, ids.key);
+    if (!ids?.key) {
       diagnostics.unidentifiedStarts++;
       continue;
     }
@@ -99,23 +110,30 @@ function indexInvocations(lookups, child) {
       starts.set(ids.key, entry);
     } else {
       diagnostics.duplicateStarts++;
+      if (ids.key === ids.dispatch && (!nativeId(event.id) || event.id !== entry.start.recordId)) entry.startConflict = true;
       entry.firstIndex = Math.min(entry.firstIndex, event.provenance.index);
     }
     const observed = { ...event.data, target: event.agentId };
+    // A dispatch can fan out. Without a target or invocation ID a second
+    // start can only be deduplicated by the same native start record ID.
+    if (ids.key === ids.dispatch) entry.start.recordId = event.id;
     if (!compatible(entry.start, observed, child ? CHILD_IDENTITY : TOOL_START)) entry.startConflict = true;
     if (child && !compatible(entry.topology, observed, ["target", "spawnDepth", "parentId", "agentId", "parentToolUseId"])) entry.topologyConflict = true;
-    if (ids.target) targets.set(ids.target, targets.has(ids.target) && targets.get(ids.target) !== ids.key ? null : ids.key);
+    claim(targets, ids.target, ids.key);
   }
   // If both an unqualified target start and separately identified invocations
   // claim that target, we cannot deduplicate the population objectively.
-  for (const [target, unique] of targets) {
-    const entry = starts.get(target);
-    if (entry && unique === null) entry.startConflict = true;
+  for (const aliases of [targets, dispatches]) {
+    for (const [alias, unique] of aliases) {
+      const entry = starts.get(alias);
+      if (entry && unique === null) entry.startConflict = true;
+    }
   }
   for (const type of child ? ["subagent.completed", "subagent.failed"] : ["tool.execution_complete"]) {
     for (const event of native(type)) {
+      paths.add(event.provenance.path);
       const ids = identity(event, child);
-      if (!ids) {
+      if (!ids?.key) {
         diagnostics.unidentifiedTerminals++;
         continue;
       }
@@ -129,6 +147,14 @@ function indexInvocations(lookups, child) {
         // Never replace an explicitly different invocation ID with an actor match.
         if (key && (event.data.invocationId == null || key === ids.target)) entry = starts.get(key);
       }
+      if (!entry && ids.dispatch) {
+        const key = dispatches.get(ids.dispatch);
+        if (key === null && ids.key === ids.dispatch) {
+          diagnostics.conflictingTerminals++;
+          continue;
+        }
+        if (key && (ids.key === ids.dispatch || key === ids.dispatch)) entry = starts.get(key);
+      }
       if (!entry || event.provenance.index < entry.firstIndex) {
         diagnostics.orphanTerminals++;
         continue;
@@ -140,7 +166,9 @@ function indexInvocations(lookups, child) {
       if (!compatible(entry.start, observed, fields)) entry.terminalConflict = true;
       if (child) {
         const outcome = childOutcome(event);
-        if (!outcome || !compatible(entry.terminal, { outcome }, ["outcome"])) entry.terminalConflict = true;
+        // A later cancellation/cleanup can follow a recorded completion. Both
+        // prove a terminal was observed; this metric does not classify success.
+        if (!outcome) entry.terminalConflict = true;
         else entry.covered = true;
       } else {
         if (!compatible(entry.terminal, observed, TOOL_TERMINAL)) entry.terminalConflict = true;
@@ -156,7 +184,7 @@ function indexInvocations(lookups, child) {
     else if (!entry.covered) diagnostics.missingResults++;
     if (entry.covered && !entry.startConflict && !entry.terminalConflict) diagnostics.numerator++;
   }
-  return { starts, diagnostics };
+  return { starts, diagnostics, paths };
 }
 
 /** @param {ReturnType<typeof indexInvocations>["diagnostics"]} diagnostics @param {string|undefined} emptyReason */
@@ -167,7 +195,7 @@ function coverage(diagnostics, emptyReason) {
     const message = unidentifiedStarts || unidentifiedTerminals || orphanTerminals ? "unavailable: no identifiable native starts for the observed evidence" : (emptyReason ?? "not applicable: no native starts observed");
     return { value: null, diagnostics, message };
   }
-  return { value: numerator / denominator, diagnostics };
+  return { value: numerator / denominator, diagnostics, ...(diagnostics.captureWarnings ? { message: "partial capture: coverage of recorded identifiable native starts only" } : {}) };
 }
 
 /**
@@ -181,15 +209,34 @@ function topology({ starts, diagnostics }, emptyMessage) {
   let withDepth = 0;
   let direct = 0;
   let classified = 0;
-  const childActors = new Set();
-  for (const { source, topology } of starts.values()) {
-    if (nativeId(topology.target)) childActors.add(JSON.stringify([source, topology.target]));
+  const parentsById = new Map();
+  for (const entry of starts.values()) {
+    for (const [kind, id] of [
+      ["actor", entry.topology.target],
+      ["launcher", entry.start.toolCallId],
+    ]) {
+      if (!nativeId(id)) continue;
+      const key = JSON.stringify([entry.source, kind, id]);
+      parentsById.set(key, parentsById.has(key) ? null : entry);
+    }
   }
   for (const entry of starts.values()) {
     const { spawnDepth, parentId, agentId, parentToolUseId } = entry.topology;
     const hasDepth = typeof spawnDepth === "number" && Number.isSafeInteger(spawnDepth) && spawnDepth >= 1;
     const parents = [parentId, agentId].filter(id => id != null);
-    const nested = nativeId(parentToolUseId) || parents.some(id => childActors.has(JSON.stringify([entry.source, id])));
+    const linked = [...parents.map(id => ["actor", id]), ["launcher", parentToolUseId]]
+      .filter(([, id]) => nativeId(id))
+      .map(([kind, id]) => parentsById.get(JSON.stringify([entry.source, kind, id])))
+      .filter(parent => parent !== undefined);
+    // A real parent is already running and is exactly one level shallower.
+    // Strict source-local launch order on every observed edge rules out cycles.
+    if (
+      new Set(parents).size > 1 ||
+      new Set(linked).size > 1 ||
+      linked.some(parent => !parent || parent.firstIndex >= entry.firstIndex || (hasDepth && typeof parent.topology.spawnDepth === "number" && parent.topology.spawnDepth + 1 !== spawnDepth))
+    )
+      continue;
+    const nested = nativeId(parentToolUseId) || linked.length > 0;
     const root = parentId === null || parentToolUseId === null;
     if (entry.topologyConflict || !parents.every(nativeId) || parents.some(id => id === entry.topology.target) || (nested && root) || (spawnDepth !== undefined && !hasDepth) || (hasDepth && (spawnDepth === 1 ? nested : root))) continue;
     if (hasDepth) {
@@ -201,12 +248,12 @@ function topology({ starts, diagnostics }, emptyMessage) {
       if (hasDepth ? spawnDepth === 1 : root) direct++;
     }
   }
-  const { denominator, unidentifiedStarts, conflictingStarts } = diagnostics;
-  const population = denominator > 0 && unidentifiedStarts === 0 && conflictingStarts === 0;
+  const { denominator, unidentifiedStarts, conflictingStarts, captureWarnings } = diagnostics;
+  const population = denominator > 0 && unidentifiedStarts === 0 && conflictingStarts === 0 && captureWarnings === 0;
   const measure = (value, classifiedStarts, message) => {
-    const counts = { identifiedStarts: denominator, unidentifiedStarts, conflictingStarts, classifiedStarts };
+    const counts = { identifiedStarts: denominator, unidentifiedStarts, conflictingStarts, classifiedStarts, captureWarnings };
     if (population && classifiedStarts === denominator) return { value, diagnostics: counts };
-    return { value: null, diagnostics: counts, message: denominator || unidentifiedStarts ? message : emptyMessage };
+    return { value: null, diagnostics: counts, message: captureWarnings ? "unavailable: incomplete native agent evidence" : denominator || unidentifiedStarts ? message : emptyMessage };
   };
   return {
     "recursion-depth": measure(maxDepth, withDepth, "unavailable: expected an explicit consistent spawnDepth for every distinct native launch"),
@@ -214,115 +261,29 @@ function topology({ starts, diagnostics }, emptyMessage) {
   };
 }
 
-/** @param {Event} event */
-function turnActor({ data, agentId }) {
-  const ids = [agentId, data.agentId, data.parentToolUseId, data.parentToolCallId].filter(id => id != null);
-  if (!ids.every(nativeId) || (agentId != null && data.agentId != null && agentId !== data.agentId)) return "unknown";
-  return ids.length ? "child" : "unmarked";
-}
-
-/**
- * Copilot leaves the main actor unmarked *inside its root session*. Bind that
- * namespace to a native root start and a producer identity before counting
- * turn_end. Neither an unmarked extension nor session.result.numTurns proves it.
- * @param {SessionLookups} lookups @param {string|undefined} incomplete
- */
-function rootTurns(lookups, incomplete) {
-  const diagnostics = { finalizedRootTurns: 0, duplicateEnds: 0, excludedChildEnds: 0 };
-  const unavailable = reason => ({ value: null, diagnostics, message: `unavailable: ${reason}` });
-  const native = type => lookups.eventsOfType(type).filter(e => e.provenance.component === "agent" && e.provenance.phase === "agent");
-  if (incomplete) return { value: null, diagnostics, message: incomplete };
-  const attempts = lookups.trace.attempts.filter(a => a.provenance.phase === "agent");
-  if (
-    native("session.resume").length ||
-    attempts.some(a => a.strategy === "resume") ||
-    lookups.eventsOfType("durable.session").some(e => e.provenance.component === "durable" && e.provenance.phase === "agent" && e.data.status === "resumed")
-  ) {
-    return unavailable("resumed session may replay turns");
-  }
-  const retried = attempts.some(a => a.attempt > 1) || lookups.eventsOfType("harness.retry").some(e => e.provenance.component === "harness" && e.provenance.phase === "agent" && Number(e.data.attempts) > 1);
-  /** @param {Event["provenance"]} provenance */
-  const scopeOf = ({ path, attemptId, startupAttemptId }) =>
-    nativeId(path) && (attemptId === undefined || nativeId(attemptId)) && (startupAttemptId === undefined || nativeId(startupAttemptId)) && (!retried || attemptId || startupAttemptId)
-      ? JSON.stringify([path, startupAttemptId, attemptId])
-      : null;
-  const roots = new Map();
-  const sessions = new Map();
-  const paths = new Set();
-  for (const type of ["session.start", "session.init"]) {
-    for (const e of native(type)) {
-      const actor = turnActor(e);
-      if (actor === "child") continue;
-      const scope = scopeOf(e.provenance);
-      const id = e.data.sessionId;
-      if (!scope || actor === "unknown" || !nativeId(id)) return unavailable("unbound root session identity");
-      const root = roots.get(scope) ?? { sessionId: id, evidence: {}, first: null, startId: undefined };
-      if (root.sessionId !== id || (sessions.has(id) && sessions.get(id) !== scope)) return unavailable("colliding root sessions or attempts");
-      if (!compatible(root.evidence, e.data, ["sourceEngine"])) return unavailable("conflicting root producer evidence");
-      if (type === "session.start") {
-        if (root.first !== null && (!nativeId(e.id) || e.id !== root.startId)) return unavailable("ambiguous repeated root session start");
-        root.first = root.first === null ? e.provenance.index : Math.min(root.first, e.provenance.index);
-        root.startId = e.id;
-      }
-      sessions.set(id, scope);
-      roots.set(scope, root);
-      paths.add(e.provenance.path);
-    }
-  }
-  if (lookups.eventsOfType("session.collection_warning").some(e => e.provenance.component === "collector" && paths.has(e.data.path))) return unavailable("incomplete native turn capture");
-  const turns = new Map();
-  const observations = new Map();
-  for (const type of ["assistant.turn_start", "assistant.turn_end"]) {
-    for (const e of native(type)) {
-      const actor = turnActor(e);
-      if (actor === "child") {
-        if (type === "assistant.turn_end") diagnostics.excludedChildEnds++;
-        continue;
-      }
-      const scope = scopeOf(e.provenance);
-      const root = roots.get(scope);
-      if (!root || root.first === null || e.provenance.index < root.first || actor === "unknown" || root.evidence.sourceEngine !== "copilot" || (e.data.sessionId !== undefined && e.data.sessionId !== root.sessionId)) {
-        return unavailable("turn not bound to a native Copilot root session");
-      }
-      if (!nativeId(e.data.turnId) || e.data.partial === true || e.data.truncated === true) return unavailable("missing turn ID or partial native turn capture");
-      const key = JSON.stringify([scope, e.data.turnId]);
-      const turn = turns.get(key) ?? { start: {}, end: {}, correlation: {}, first: null, last: null };
-      const isEnd = type === "assistant.turn_end";
-      if (e.id !== undefined) {
-        const eventKey = JSON.stringify([scope, e.id]);
-        const record = JSON.stringify([type, key]);
-        if (!nativeId(e.id) || (observations.has(eventKey) && observations.get(eventKey) !== record)) return unavailable("colliding native turn event ID");
-        observations.set(eventKey, record);
-      }
-      if (!compatible(isEnd ? turn.end : turn.start, e, ["id", "timestamp"]) || !compatible(turn.correlation, e.data, ["interactionId"])) return unavailable("conflicting observations for a root turn ID");
-      if (isEnd) {
-        if (turn.last !== null) diagnostics.duplicateEnds++;
-        turn.last = turn.last === null ? e.provenance.index : Math.min(turn.last, e.provenance.index);
-      } else {
-        turn.first = turn.first === null ? e.provenance.index : Math.min(turn.first, e.provenance.index);
-      }
-      turns.set(key, turn);
-    }
-  }
-  for (const turn of turns.values()) {
-    if (turn.last === null || (turn.first !== null && turn.last < turn.first)) return unavailable("incomplete root turn lifecycle");
-  }
-  diagnostics.finalizedRootTurns = turns.size;
-  return turns.size ? { value: turns.size, diagnostics } : { value: null, diagnostics, message: "not applicable: no finalized native root turns observed" };
-}
-
 /** @param {SessionLookups} lookups */
 function analyzeInvocationEvidence(lookups) {
   const tools = indexInvocations(lookups, false);
   const children = indexInvocations(lookups, true);
+  const nativePaths = new Set([...tools.paths, ...children.paths]);
+  const collections = lookups.eventsOfType("session.collection").filter(e => e.provenance.component === "collector" && e.provenance.phase === "conclusion");
+  for (const { data } of collections) {
+    for (const source of Array.isArray(data.sources) ? data.sources : []) {
+      if (source?.component === "agent" && source.phase === "agent") nativePaths.add(source.path);
+    }
+  }
+  const warnings = lookups
+    .eventsOfType("session.collection_warning")
+    .filter(e => (e.provenance.component === "agent" && e.provenance.phase === "agent") || (e.provenance.component === "collector" && e.provenance.phase === "conclusion" && nativePaths.has(e.data.path))).length;
+  tools.diagnostics.captureWarnings = children.diagnostics.captureWarnings = warnings;
   let emptyReason;
-  if (lookups.eventsOfType("session.collection").some(e => e.provenance.component === "collector" && Array.isArray(e.data.absentComponents) && e.data.absentComponents.includes("agent"))) {
+  if (collections.some(e => Array.isArray(e.data.absentComponents) && e.data.absentComponents.includes("agent"))) {
     emptyReason = "unavailable: native agent source not collected";
-  } else if (lookups.eventsOfType("session.collection_warning").some(e => e.provenance.phase === "agent" && e.provenance.component === "agent")) {
+  } else if (warnings) {
     emptyReason = "unavailable: incomplete native agent evidence";
   }
   const childCoverage = coverage(children.diagnostics, emptyReason);
-  return { "tool-result-coverage": coverage(tools.diagnostics, emptyReason), "subagent-trace-coverage": childCoverage, ...topology(children, childCoverage.message), "root-agent-turns": rootTurns(lookups, emptyReason) };
+  return { "tool-result-coverage": coverage(tools.diagnostics, emptyReason), "subagent-trace-coverage": childCoverage, ...topology(children, childCoverage.message) };
 }
 
 module.exports = { analyzeInvocationEvidence };
