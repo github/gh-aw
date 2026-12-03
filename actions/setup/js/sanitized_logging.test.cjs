@@ -68,6 +68,10 @@ describe("sanitized_logging", () => {
       expect(neutralizeWorkflowCommands(input)).toBe(" \t: :error::First\r\n\u0085: :error::Second");
     });
 
+    it("should leave ordinary E-prefixed text unchanged", () => {
+      expect(neutralizeWorkflowCommands("E::message")).toBe("E::message");
+    });
+
     it("should neutralize legacy command prefixes anywhere in a line", () => {
       const input = "preview: ##[error]quoted text ##[warning]another quote\n##[error]new line";
       expect(neutralizeWorkflowCommands(input)).toBe("preview: ##\\[error]quoted text ##\\[warning]another quote\n##\\[error]new line");
