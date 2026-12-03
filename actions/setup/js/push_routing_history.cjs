@@ -137,15 +137,13 @@ function isProtectedReceiptPath(p) {
 
 /** @param {unknown[]} events */
 function selectionReceipt(events) {
-  return (
-    events
-      .flatMap(event =>
-        isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)
-          ? [event.data]
-          : []
-      )
-      .at(-1) || null
-  );
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)) {
+      return event.data;
+    }
+  }
+  return null;
 }
 
 /** @param {string} provider */
