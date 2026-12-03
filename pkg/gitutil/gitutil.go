@@ -226,7 +226,7 @@ func ReadFileFromHEAD(filePath, gitRoot string) (string, error) {
 	}
 
 	// Reject paths that escape the repository (e.g. "../secret").
-	if strings.HasPrefix(relPath, "..") {
+	if relPath != "." && !filepath.IsLocal(relPath) {
 		return "", fmt.Errorf("path %q is outside the git repository root %q", filePath, gitRoot)
 	}
 
