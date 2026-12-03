@@ -52,6 +52,7 @@ const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 const { collectUnifiedSession, isModelEndpointMismatchData } = require("./unified_session.cjs");
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
+const { holdNotice, selectionReceipt } = require("./push_routing_history.cjs");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -517,6 +518,12 @@ function buildModelEndpointMismatchContext(mismatch, detectionJobResult = proces
     ].join("\n")
   );
   return [{ type: "alert", kind: "WARNING", children: [nodes.paragraph([nodes.strong([nodes.text("Model/Endpoint Mismatch")])]), nodes.codeBlock(text)], agentTainted: false }];
+}
+
+/** @param {string} workflowID @returns {ReportBlock[]} */
+function buildAdaptiveRoutingContext(workflowID) {
+  const notice = holdNotice(selectionReceipt(readUnifiedFailureEvents()), workflowID);
+  return notice ? [{ type: "alert", kind: "NOTE", children: [notice], agentTainted: false }] : [];
 }
 
 /**
@@ -5234,6 +5241,7 @@ async function main() {
     }
 
     const agentOutputItems = reportItems;
+    const adaptiveRoutingContext = buildAdaptiveRoutingContext(workflowID);
     const needsFailureDiagnostics =
       failureCategories.includes("agent_failure") ||
       failureCategories.includes("engine_driver_failure") ||
@@ -5427,6 +5435,7 @@ async function main() {
           mcp_policy_error_context: mcpPolicyErrorContext,
           model_not_supported_error_context: modelNotSupportedErrorContext,
           model_endpoint_mismatch_context: modelEndpointMismatchContext,
+          adaptive_routing_context: adaptiveRoutingContext,
           http_400_response_error_context: http400ResponseErrorContext,
           ai_credits_rate_limit_error_context: aiCreditsRateLimitErrorContext,
           unknown_model_ai_credits_context: unknownModelAICreditsContext,
@@ -5677,6 +5686,7 @@ async function main() {
           mcp_policy_error_context: mcpPolicyErrorContext,
           model_not_supported_error_context: modelNotSupportedErrorContext,
           model_endpoint_mismatch_context: modelEndpointMismatchContext,
+          adaptive_routing_context: adaptiveRoutingContext,
           http_400_response_error_context: http400ResponseErrorContext,
           ai_credits_rate_limit_error_context: aiCreditsRateLimitErrorContext,
           unknown_model_ai_credits_context: unknownModelAICreditsContext,
