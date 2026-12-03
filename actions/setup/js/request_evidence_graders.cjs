@@ -1,6 +1,8 @@
 // @ts-check
 
 const { isTokenCount } = require("./agent_session.cjs");
+const { sourceInventoryIssue } = require("./grader_session.cjs");
+const { MASK_REPLACEMENT } = require("./mask_value_matcher.cjs");
 
 const PROTECTED_USAGE_PATHS = new Set(["sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl"]);
 
@@ -33,16 +35,20 @@ function requestEvidence(data) {
 }
 
 /** @param {ReturnType<typeof import("./grader_session.cjs").createSessionLookups>} lookups */
-function analyzeRequestEvidence({ eventsOfType }) {
+function analyzeRequestEvidence(lookups) {
   /** @type {Map<string, ReturnType<typeof requestEvidence>>} */
   const requests = new Map();
   let unidentifiedRows = 0;
   let duplicateRows = 0;
-  for (const event of eventsOfType("firewall.token_usage")) {
-    const { component, phase, path } = event.provenance;
-    if (event.type !== "firewall.token_usage" || component !== "firewall" || phase !== "agent" || !PROTECTED_USAGE_PATHS.has(path)) continue;
+  const rows = lookups.eventsOfSource("firewall", "agent", PROTECTED_USAGE_PATHS);
+  let sourceIssue = sourceInventoryIssue(lookups, "firewall", "agent", PROTECTED_USAGE_PATHS, rows);
+  for (const event of rows) {
+    if (event.type !== "firewall.token_usage") {
+      sourceIssue ??= "Unexpected record type in a protected token-usage source.";
+      continue;
+    }
     const id = event.data.requestId;
-    if (typeof id !== "string" || !id.trim() || id !== id.trim()) {
+    if (typeof id !== "string" || !id.trim() || id !== id.trim() || id.includes(MASK_REPLACEMENT)) {
       unidentifiedRows++;
       continue;
     }
@@ -63,7 +69,7 @@ function analyzeRequestEvidence({ eventsOfType }) {
   }
 
   const recordedRequests = requests.size;
-  const populationError = unidentifiedRows ? "Protected request rows lack a stable request ID." : !recordedRequests ? "No protected agent-phase request rows were recorded." : null;
+  const populationError = sourceIssue ?? (unidentifiedRows ? "Protected request rows lack a stable request ID." : !recordedRequests ? "No protected agent-phase request rows were recorded." : null);
   /** @param {number|null} value @param {string} unavailable @param {Record<string, number|null>} [details] */
   function result(value, unavailable, details = {}) {
     const reason = populationError ?? (value === null ? unavailable : null);

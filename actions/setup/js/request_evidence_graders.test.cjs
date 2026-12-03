@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const { analyzeRequestEvidence } = require("./request_evidence_graders.cjs");
 const { createSessionLookups } = require("./grader_session.cjs");
-const { normalizeRuntimeEvent } = require("./unified_session.cjs");
+const { collectUnifiedSession, normalizeRuntimeEvent } = require("./unified_session.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
-const { readJsonlFile } = require("./jsonl_helpers.cjs");
+const { iterateJsonl, readJsonlFile } = require("./jsonl_helpers.cjs");
+const { serializeSessionArtifact } = require("./session_artifact.cjs");
 
 const GOLDENS = path.join(__dirname, "../../../pkg/cli/testdata/model_routing_golden");
 const LOG = "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl";
@@ -26,6 +29,18 @@ function row(id, input, output, purpose = "agent", usage = {}) {
 const grade = events => analyzeRequestEvidence(createSessionLookups(events));
 const values = results => Object.fromEntries(Object.entries(results).map(([id, result]) => [id, result.value]));
 
+function collected(lines) {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "request-evidence-"));
+  try {
+    const file = path.join(rootDir, LOG);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${lines.join("\n")}\n`);
+    return collectUnifiedSession({ rootDir, warn: vi.fn() }).events;
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+}
+
 describe("protected request evidence", () => {
   it("counts logical input once per request, including child traffic but excluding the classifier from the subagent share", () => {
     const main = row("main", 80, 10, "agent", { cacheReadInputTokens: 64, reasoningOutputTokens: 5, totalTokens: 9999 });
@@ -34,9 +49,9 @@ describe("protected request evidence", () => {
     const classifier = row("classifier", 10, 300, "routing_classification", { inputTokensIncludeCache: undefined, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 });
     const mirror = { ...child, provenance: { ...provenance, path: AUDIT, index: 9 }, data: { ...child.data, aic: 100 } };
     const lookups = createSessionLookups([main, child, mirror, classifier]);
-    const eventsOfType = vi.spyOn(lookups, "eventsOfType");
+    const eventsOfSource = vi.spyOn(lookups, "eventsOfSource");
     const results = analyzeRequestEvidence(lookups);
-    expect(eventsOfType.mock.calls).toEqual([["firewall.token_usage"]]);
+    expect(eventsOfSource.mock.calls).toEqual([["firewall", "agent", new Set([LOG, AUDIT])]]);
     expect(values(results)).toEqual({ [coverage]: 1, [peak]: 80, [share]: 75 / 165, [calls]: 1, [routing]: 10 / 160 });
     expect(results[coverage].diagnostics).toMatchObject({ coveredRequests: 3, recordedRequests: 3, duplicateRows: 1 });
     expect(grade([classifier, mirror, main, child])).toEqual(results);
@@ -45,9 +60,9 @@ describe("protected request evidence", () => {
   it("accepts only canonical protected evidence, never aliases, file suffixes, other phases, or native totals", () => {
     const main = row("main", 9, 2);
     const irrelevant = [
-      { type: "usage.report" },
-      { type: "session.result" },
-      { type: "firewall.model_routing" },
+      { type: "usage.report", provenance: { ...provenance, component: "usage", path: "agent_usage.json" } },
+      { type: "session.result", provenance: { ...provenance, component: "agent", path: "agent-session.jsonl" } },
+      { type: "firewall.model_routing", provenance: { ...provenance, path: LOG.replace("token-usage.jsonl", "model-routing.jsonl") } },
       { provenance: { ...provenance, component: "agent" } },
       { provenance: { ...provenance, phase: "detection" } },
       { provenance: { ...provenance, phase: "evals" } },
@@ -63,6 +78,45 @@ describe("protected request evidence", () => {
   it.each([undefined, null, "", " ", " padded ", 0])("does not invent a denominator when a protected row has ambiguous identity (%j)", id => {
     const results = grade([row("ok", 4, 1), row(id, 4, 1)]);
     for (const result of Object.values(results)) expect(result).toMatchObject({ value: null, diagnostics: { recordedRequests: 1, unidentifiedRows: 1, reason: expect.stringMatching(/request ID/) } });
+  });
+
+  it.each([
+    ["", "***", "mask"],
+    ["request-", "request-***", "mask"],
+    ["", "***REDACTED***", "secret"],
+    ["request-", "request-***REDACTED***", "secret"],
+  ])("rejects published ID collisions (%j becoming %j)", (prefix, maskedID, method) => {
+    const masked = ["first-secret-value", "second-secret-value"];
+    const events = masked.map(s => row(prefix + s, 9, 2));
+    const published = [...iterateJsonl(serializeSessionArtifact(events, method === "mask" ? masked : [], { secretValues: method === "secret" ? masked : [] }))];
+    expect(published.map(event => event.data.requestId)).toEqual([maskedID, maskedID]);
+    expect(grade(events)[coverage].diagnostics.recordedRequests).toBe(2);
+    for (const result of Object.values(grade(published))) expect(result).toMatchObject({ value: null, diagnostics: { unidentifiedRows: 2 } });
+  });
+
+  const valid = JSON.stringify({ event: "token_usage", request_id: "r1", input_tokens: 4, output_tokens: 1, cache_read_tokens: 0, cache_write_tokens: 0, purpose: "agent", caller_source: "caller_header" });
+
+  it("fails closed on a real collector warning for a lost input line, but not a warning from another source", () => {
+    const events = collected([valid, "not json"]);
+    const warning = events.find(event => event.type === "session.collection_warning");
+    expect(warning).toMatchObject({ data: { path: LOG, code: "malformed_jsonl", line: 2 }, provenance: { component: "collector", phase: "conclusion" } });
+    for (const result of Object.values(grade(events))) expect(result).toMatchObject({ value: null, message: expect.stringMatching(/incomplete/i) });
+    expect(grade(events.map(event => (event === warning ? { ...event, provenance: { ...event.provenance, component: "agent" } } : event)))[coverage].value).toBe(1);
+  });
+
+  it("rejects a truncated session even when all remaining request rows are valid", () => {
+    const events = collected([valid, valid.replace("r1", "r2")]);
+    expect(grade(events)[coverage].value).toBe(1);
+    for (const result of Object.values(grade(events.filter(event => event.data.requestId !== "r2")))) expect(result).toMatchObject({ value: null, message: expect.stringMatching(/inventory/i) });
+  });
+
+  it.each([
+    [{ request_id: "r2", input_tokens: 5 }, "firewall.event"],
+    [{ event: "model_routing", request_id: "r2" }, "firewall.model_routing"],
+  ])("rejects a non-usage object in the protected stream: %j", (object, normalizedType) => {
+    const events = collected([valid, JSON.stringify(object)]);
+    expect(events.filter(event => event.provenance.path === LOG).map(event => event.type)).toEqual(["firewall.token_usage", normalizedType]);
+    for (const result of Object.values(grade(events))) expect(result).toMatchObject({ value: null, message: expect.stringMatching(/unexpected/i) });
   });
 
   it("invalidates only measurements that rely on the conflicting request field", () => {
