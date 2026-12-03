@@ -67,15 +67,8 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 	}
 
 	key := baseRepo + "@" + sha
-	r.reachabilityMu.Lock()
-	if result, ok := r.reachability[key]; ok {
-		r.reachabilityMu.Unlock()
+	if result, done := r.cachedReachability(key); done {
 		return result
-	}
-	disabled := r.offline || r.reachabilityUnavailable
-	r.reachabilityMu.Unlock()
-	if disabled {
-		return workflowlint.CommitReachabilityUnknown
 	}
 
 	api := r.ghAPI
@@ -97,6 +90,20 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 	}
 	r.reachability[key] = result
 	return result
+}
+
+// cachedReachability returns a memoized result, or Unknown when network checks
+// are disabled. done is false when the caller must query the network.
+func (r *ActionResolver) cachedReachability(key string) (result workflowlint.CommitReachability, done bool) {
+	r.reachabilityMu.Lock()
+	defer r.reachabilityMu.Unlock()
+	if result, ok := r.reachability[key]; ok {
+		return result, true
+	}
+	if r.offline || r.reachabilityUnavailable {
+		return workflowlint.CommitReachabilityUnknown, true
+	}
+	return workflowlint.CommitReachabilityUnknown, false
 }
 
 func (r *ActionResolver) isTrustedCommit(action, baseRepo, sha string) bool {
