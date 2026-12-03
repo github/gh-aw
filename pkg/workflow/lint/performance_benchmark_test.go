@@ -144,18 +144,20 @@ func TestLintPerformanceBudget(t *testing.T) {
 				} else {
 					require.Zero(t, findings, "the safe fixture must not introduce findings")
 				}
-				// Time only rule execution, not AllocsPerRun's GC/accounting.
-				var samples [4]time.Duration
-				sample := 0
-				allocations[index] = testing.AllocsPerRun(3, func() {
+				allocations[index] = testing.AllocsPerRun(3, run)
+				// Average short batches so scheduler pauses do not dominate the
+				// timing comparison between differently sized inputs.
+				const runsPerSample = 5
+				var samples [3]time.Duration
+				for sample := range samples {
 					started := time.Now()
-					run()
-					samples[sample] = time.Since(started)
-					sample++
-				})
-				measured := samples[1:] // Discard the allocation warm-up.
-				slices.Sort(measured)
-				durations[index] = measured[len(measured)/2]
+					for range runsPerSample {
+						run()
+					}
+					samples[sample] = time.Since(started) / runsPerSample
+				}
+				slices.Sort(samples[:])
+				durations[index] = samples[len(samples)/2]
 				require.NoError(t, runErr)
 				t.Logf("jobs=%d duration=%s allocs/op=%.0f", jobs, durations[index], allocations[index])
 				require.Less(t, durations[index], 250*time.Millisecond, "AST-only checks must stay below the generous loaded-CI budget; profile with BenchmarkLintRules")

@@ -177,6 +177,7 @@ func TestEvalUpdatePullRequestReplaced(t *testing.T) {
 }
 
 func TestEvalRetainedUpdateMissingExecutionStateUsesEvidenceNone(t *testing.T) {
+	t.Parallel()
 	report := evalUpdateIssue(context.Background(), CreatedItemReport{
 		Type:   "update_issue",
 		Number: 12,

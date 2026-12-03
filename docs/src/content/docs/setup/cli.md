@@ -1443,7 +1443,7 @@ Org mode (`--org`) previews or creates workflow update pull requests across ever
 
 ##### Organization and enterprise rollouts
 
-Both `update` and `upgrade` accept `--org ORGANIZATION` or `--enterprise ENTERPRISE`, together with `--repos` glob filters. Enterprise discovery includes accessible organizations and requires permission to view the enterprise's organization inventory. Run from a Git checkout and authenticate `gh` for the target host. Workers use the checkout's origin host only for `github.com` by default; for GitHub Enterprise Server, set `GH_HOST` explicitly or opt in to using the origin host with `GH_AW_ALLOW_UNTRUSTED_GH_HOST=1`.
+Both `update` and `upgrade` accept `--org ORGANIZATION` or `--enterprise ENTERPRISE`, together with `--repos` glob filters. Enterprise discovery includes accessible organizations and requires permission to view the enterprise's organization inventory. Run from a Git checkout and authenticate `gh` for the target host. Workers use the checkout's origin host only for `github.com` by default; for GitHub Enterprise Server, set `GH_HOST` explicitly or opt in to using the origin host with `GH_AW_ALLOW_UNTRUSTED_GH_HOST=1`. See [GitHub Enterprise Server CLI Setup](/gh-aw/reference/enterprise-configuration/#github-enterprise-server-cli-setup) for GHES host configuration.
 
 ```bash wrap
 gh aw update ci-doctor --org my-org --dry-run
@@ -1851,7 +1851,9 @@ gh aw logs workflow --repo github.enterprise.com/owner/repo      # Use with comm
 
 For GHE Cloud with data residency (`*.ghe.com`), see the dedicated [Debugging GHE Cloud guide](/gh-aw/troubleshooting/debug-ghe/).
 
-Commands that support `--create-pull-request`, including `gh aw add`, `gh aw init`, `gh aw update`, and `gh aw upgrade`, auto-detect the enterprise host from the git remote and route PR creation to the correct GHES instance. `gh aw audit` and `gh aw add-wizard` do the same, so running them inside a GHES repository usually does not require setting `GH_HOST` manually.
+Repository-scope `gh aw add` and `gh aw init` detect the enterprise host from the git remote when creating pull requests. This does not apply to org and enterprise `gh aw update` or `gh aw upgrade` rollouts: on GHES, set `GH_HOST` explicitly or opt in to using the checkout's origin host with `GH_AW_ALLOW_UNTRUSTED_GH_HOST=1`. See [Organization and enterprise rollouts](#organization-and-enterprise-rollouts) for details.
+
+`gh aw audit` and `gh aw add-wizard` also detect the enterprise host from the git remote, so running them inside a GHES repository usually does not require setting `GH_HOST` manually.
 
 #### Configuring `gh` CLI on GHES
 
