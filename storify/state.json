@@ -1,18 +1,17 @@
 {
   "last_run_window": {
-    "start": "2026-11-30T07:55:14Z",
-    "end": "2026-12-01T07:55:14Z",
-    "coverage": "Partial: 238 cached runs created 2026-12-01T01:47:44Z through 07:55:14Z, including current run; count limit; earlier requested window missing."
+    "start": "2026-12-02T07:55:58Z",
+    "end": "2026-12-03T07:55:58Z",
+    "coverage": "Partial: 339 cached runs created 2026-12-03T02:15:01Z to 07:55:58Z including current run; count limit, earlier requested window missing."
   },
   "key_themes": [
-    "Attribution repair merged and one subsequent scheduled run completed successfully",
-    "PR smoke fan-out had mixed results; queue workers later failed validation",
-    "Publication processing failures recur; Auditor agent skipped in six sampled runs"
+    "Docs accessibility report prompted automated assignment and linked PR, with visual checker failing",
+    "Six ESLint refiner runs failed claim adapter preparation and output processing",
+    "Other publication and agent-routing failures remain distinct, causes unknown"
   ],
   "carry_forward_questions": [
-    "Does attribution remain successful across future scheduled runs?",
-    "What caused three work queue worker validation failures and is there any relationship to PR 82770 or the dispatcher?",
-    "Do safe-output processing failures persist and what prevented delivery?",
-    "Why did Auditor skip agents and do collection failures recur?"
+    "Did PR 83759 receive review and pass visual checks?",
+    "What caused repeated ESLint claim adapter preparation and safe output failures?",
+    "Do provider routing failures and Step Name Alignment token generation failures recur?"
   ]
 }
