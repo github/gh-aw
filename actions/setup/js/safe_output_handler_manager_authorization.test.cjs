@@ -266,6 +266,121 @@ describe("manager prepared authorization boundary", () => {
     expect(mutations).toEqual([`D_${expectedNumber}`]);
   });
 
+  it.each([
+    ["update_discussion", "triggering", 42],
+    ["close_discussion", "triggering", 42],
+    ["close_discussion", "7", 7],
+  ])("binds the %s %s discussion before authorization", async (type, target, expectedNumber) => {
+    vi.stubGlobal("context", { repo: { owner: "org", repo: "repo" }, eventName: "discussion", payload: { discussion: { number: 42 } } });
+    const mutations = [];
+    vi.stubGlobal("github", {
+      rest: {},
+      graphql: vi.fn(async (query, variables) => {
+        if (query.includes("repository(owner")) {
+          const number = variables.number ?? variables.num;
+          return {
+            repository: {
+              discussion: { id: `D_${number}`, title: "Original", body: "", closed: false, category: { name: "General" }, labels: { nodes: [], pageInfo: { hasNextPage: false } }, url: `https://github.com/org/repo/discussions/${number}` },
+            },
+          };
+        }
+        if (query.includes("updateDiscussion")) {
+          mutations.push(variables.discussionId);
+          return { updateDiscussion: { discussion: { id: variables.discussionId, title: "Updated", url: "https://github.com/org/repo/discussions/42" } } };
+        }
+        mutations.push(variables.dId);
+        return { closeDiscussion: { discussion: { id: variables.dId, url: "https://github.com/org/repo/discussions/42" } } };
+      }),
+    });
+    const authorize = vi.spyOn(protocol, "authorizePreparedInvocation").mockImplementation(async ({ invocation }) => {
+      global.context.payload.discussion.number = 999;
+      return { state: "allowed", invocation_id: invocation.invocation_id, decision_id: "decision-1", expires_at: new Date(Date.now() + 30000).toISOString() };
+    });
+    const handlers = await loadHandlers({ [type]: { authorization: requirement, target, allow_title: true } });
+    const { results } = await processMessages(handlers, [{ type, discussion_number: "AW_missing", title: "Updated" }]);
+
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(authorize.mock.calls[0][0].invocation.scope.refs).toContain(`validated-discussion-selector:org/repo#${expectedNumber}`);
+    expect(results[0]).toMatchObject({ success: true, authorization: { state: "allowed" } });
+    expect(mutations).toEqual([`D_${expectedNumber}`]);
+  });
+
+  it("uses the routed discussion context for protected updates", async () => {
+    vi.stubGlobal("context", {
+      repo: { owner: "org", repo: "repo" },
+      eventName: "workflow_dispatch",
+      payload: { inputs: { aw_context: JSON.stringify({ event_type: "discussion", item_type: "discussion", item_number: 31 }) } },
+    });
+    const targets = [];
+    vi.stubGlobal("github", {
+      rest: {},
+      graphql: vi.fn(async (query, variables) => {
+        if (query.includes("discussion(number:")) {
+          targets.push(variables.number);
+          return { repository: { discussion: { id: `D_${variables.number}`, title: "Original", body: "", url: "https://github.com/org/repo/discussions/31" } } };
+        }
+        return { updateDiscussion: { discussion: { id: variables.discussionId, title: "Updated", url: "https://github.com/org/repo/discussions/31" } } };
+      }),
+    });
+    const authorize = allow();
+    const handlers = await loadHandlers({ update_discussion: { authorization: requirement, allow_title: true } });
+    const { results } = await processMessages(handlers, [{ type: "update_discussion", discussion_number: 999, title: "Updated" }]);
+
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(authorize.mock.calls[0][0].invocation.scope.refs).toContain("validated-discussion-selector:org/repo#31");
+    expect(results[0].success).toBe(true);
+    expect(targets).toEqual([31]);
+  });
+
+  it("does not adopt a discussion introduced during authorization", async () => {
+    vi.stubGlobal("context", { repo: { owner: "org", repo: "repo" }, eventName: "schedule", payload: {} });
+    const graphql = vi.fn();
+    vi.stubGlobal("github", { rest: {}, graphql });
+    vi.spyOn(protocol, "authorizePreparedInvocation").mockImplementation(async ({ invocation }) => {
+      global.context.eventName = "discussion";
+      global.context.payload.discussion = { number: 99 };
+      return { state: "allowed", invocation_id: invocation.invocation_id, decision_id: "decision-1", expires_at: new Date(Date.now() + 30000).toISOString() };
+    });
+    const handlers = await loadHandlers({ update_discussion: { authorization: requirement, allow_title: true } });
+    const { results } = await processMessages(handlers, [{ type: "update_discussion", title: "Updated" }]);
+    expect(results[0]).toMatchObject({ success: false, error: "Not in discussion context" });
+    expect(graphql).not.toHaveBeenCalled();
+  });
+
+  it("defers a wildcard discussion close until its temporary target exists", async () => {
+    const mutations = [];
+    const authorize = allow();
+    const observedAtProduction = [];
+    vi.spyOn(nativeModule, "main").mockResolvedValue(async () => {
+      observedAtProduction.push({ authorityCalls: authorize.mock.calls.length, mutations: [...mutations] });
+      return { success: true, temporaryId: "aw_later", repo: "org/repo", number: 21 };
+    });
+    vi.stubGlobal("github", {
+      rest: {},
+      graphql: vi.fn(async (query, variables) => {
+        if (query.includes("repository(owner")) {
+          return {
+            repository: {
+              discussion: { id: `D_${variables.num}`, title: "Original", closed: false, category: { name: "General" }, labels: { nodes: [], pageInfo: { hasNextPage: false } }, url: "https://github.com/org/repo/discussions/21" },
+            },
+          };
+        }
+        mutations.push(variables.dId);
+        return { closeDiscussion: { discussion: { id: variables.dId, url: "https://github.com/org/repo/discussions/21" } } };
+      }),
+    });
+    const handlers = await loadHandlers({ create_issue: {}, close_discussion: { authorization: requirement, target: "*" } });
+    const { results } = await processMessages(handlers, [
+      { type: "close_discussion", discussion_number: "#AW_later" },
+      { type: "create_issue", title: "Producer" },
+    ]);
+
+    expect(observedAtProduction).toEqual([{ authorityCalls: 0, mutations: [] }]);
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(results.find(result => result.type === "close_discussion")).toMatchObject({ success: true, authorization: { state: "allowed" } });
+    expect(mutations).toEqual(["D_21"]);
+  });
+
   it("defers a wildcard discussion update until production, then authorizes and mutates the resolved discussion once", async () => {
     const mutations = [];
     const authorize = allow();

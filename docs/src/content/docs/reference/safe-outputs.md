@@ -1671,6 +1671,8 @@ safe-outputs:
 
 **Target**: `"triggering"` (requires discussion event), `"*"` (any discussion), or number (specific discussion).
 
+Triggering and fixed targets ignore agent-supplied `discussion_number` values. With `target: "*"`, the agent must provide a discussion number or supported temporary ID.
+
 **Resolution Reasons**: `RESOLVED`, `DUPLICATE`, `OUTDATED`, `ANSWERED`.
 
 **`allow-body: false`**: When set, any `body` field the agent provides is dropped (a warning is logged) and the discussion is closed without posting a comment. Use this when you want to guarantee a clean close with no duplicate comment — for example, when a prior `add-comment` step already posted the summary.

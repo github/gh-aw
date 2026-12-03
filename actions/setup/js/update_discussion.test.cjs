@@ -682,6 +682,16 @@ describe("update_discussion", () => {
       expect(graphqlCalls).toHaveLength(0);
     });
 
+    it("resolves the triggering discussion from routed workflow_dispatch context", async () => {
+      mockContext.eventName = "workflow_dispatch";
+      mockContext.payload = { inputs: { aw_context: JSON.stringify({ event_type: "discussion", item_type: "discussion", item_number: 31 }) } };
+      const handler = await main({ allow_title: true, "target-repo": "other/repo" });
+      const result = await handler({ title: "Updated", discussion_number: 99 }, {});
+
+      expect(result.success).toBe(true);
+      expect(graphqlCalls.find(c => c.query.includes("discussion(number:")).variables).toMatchObject({ owner: "other", repo: "repo", number: 31 });
+    });
+
     it("requires a discussion number for wildcard targeting", async () => {
       const handler = await main({ target: "*", allow_title: true });
 

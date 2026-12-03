@@ -15,7 +15,7 @@ const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { ERR_NOT_FOUND } = require("./error_codes.cjs");
-const { resolveNumberFromTemporaryId } = require("./temporary_id.cjs");
+const { resolveDiscussionTarget } = require("./update_context_helpers.cjs");
 const { resolveDefaultMentions, resolveMentionsForItem } = require("./resolve_mentions_from_payload.cjs");
 const { parseIntTemplatable } = require("./templatable.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo } = require("./repo_helpers.cjs");
@@ -230,33 +230,12 @@ async function main(config = {}) {
     const allowedMentionAliases = await resolveMentionsForItem(context, githubClient, core, config.mentions, defaultMentionAliases, defaultTargetRepo, repoResult);
 
     // Determine discussion number
-    let discussionNumber;
-    if (item.discussion_number !== undefined) {
-      const resolution = resolveNumberFromTemporaryId(item.discussion_number, resolvedTemporaryIds);
-      if (resolution.errorMessage) {
-        if (resolution.wasTemporaryId) {
-          core.warning(`Unresolved temporary ID for discussion_number: ${item.discussion_number}`);
-        } else {
-          core.warning(resolution.errorMessage);
-        }
-        return { success: false, error: resolution.errorMessage };
-      }
-      discussionNumber = /** @type {number} */ resolution.resolved;
-      if (resolution.wasTemporaryId) {
-        core.info(`Resolved temporary ID '${item.discussion_number}' to discussion #${discussionNumber}`);
-      }
-    } else {
-      // Use context discussion if available
-      const contextDiscussion = context.payload?.discussion?.number;
-      if (!contextDiscussion) {
-        core.warning("No discussion_number provided and not in discussion context");
-        return {
-          success: false,
-          error: "No discussion number available",
-        };
-      }
-      discussionNumber = contextDiscussion;
+    const target = resolveDiscussionTarget(item, config.target || "triggering", context, resolvedTemporaryIds);
+    if (!target.success) {
+      core.warning(target.error);
+      return { success: false, error: target.error };
     }
+    const discussionNumber = target.number;
 
     try {
       // Fetch discussion details

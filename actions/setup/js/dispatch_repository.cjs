@@ -10,7 +10,7 @@ const HANDLER_TYPE = "dispatch_repository";
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
-const { parseRepoSlug, validateTargetRepo, parseAllowedRepos } = require("./repo_helpers.cjs");
+const { parseRepoSlug, isExactRepoSlug, validateTargetRepo, parseAllowedRepos } = require("./repo_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { buildAwContext } = require("./aw_context.cjs");
@@ -85,6 +85,8 @@ async function main(config = {}) {
     const allowedReposConfig = toolConfig.allowed_repositories || [];
     const allowedRepos = parseAllowedRepos(allowedReposConfig);
 
+    const authorizedDefaultRepo = configuredRepo && isExactRepoSlug(parseRepoSlug(configuredRepo)) ? configuredRepo : "";
+
     let targetRepoSlug = messageRepo || configuredRepo;
 
     if (!targetRepoSlug && allowedReposConfig.length > 0) {
@@ -101,7 +103,7 @@ async function main(config = {}) {
     }
 
     const parsedRepo = parseRepoSlug(targetRepoSlug);
-    if (!parsedRepo) {
+    if (!isExactRepoSlug(parsedRepo)) {
       core.warning(`dispatch_repository: invalid repository slug "${targetRepoSlug}"`);
       return {
         success: false,
@@ -110,7 +112,7 @@ async function main(config = {}) {
     }
 
     // The configured target and allowlist, not the execution repository, authorize dispatches.
-    const repoValidation = validateTargetRepo(targetRepoSlug, configuredRepo, allowedRepos);
+    const repoValidation = validateTargetRepo(targetRepoSlug.toLowerCase(), authorizedDefaultRepo.toLowerCase(), new Set(Array.from(allowedRepos, repo => repo.toLowerCase())));
     if (!repoValidation.valid) {
       core.warning(`dispatch_repository: repository check failed for "${targetRepoSlug}": ${repoValidation.error}`);
       return {
