@@ -75,6 +75,9 @@ type Input struct {
 	GeneratedActionRefs map[string]struct{}
 	// SafeOutputJobs includes imported integration jobs resolved by the compiler.
 	SafeOutputJobs []string
+	// CommitVerifier optionally checks that SHA-pinned remote references are
+	// reachable from the referenced repository. Nil disables impostor-commit.
+	CommitVerifier CommitVerifier `json:"-"`
 }
 
 type Diagnostic struct {
@@ -323,6 +326,7 @@ func Default() *Runner {
 		UnsoundContainsRule(),
 		InsecureCommandsRule(),
 		RemoteScriptExecutionRule(),
+		ImpostorCommitRule(),
 		UnpinnedPackageExecRule(),
 	}}
 }

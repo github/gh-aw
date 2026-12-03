@@ -36,6 +36,7 @@ func TestRuleRegistrationAndSelection(t *testing.T) {
 		"insecure-commands",
 		"dangerous-triggers",
 		"remote-script-execution",
+		"impostor-commit",
 		"unpinned-package-exec",
 	}, ruleIDs)
 	selected, err := runner.Select("secret-leak", "secret-leak")
