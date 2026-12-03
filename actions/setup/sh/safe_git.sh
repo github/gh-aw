@@ -7,8 +7,8 @@
 #
 # Shell counterpart of execLocalGitSync/offlineGitOptions in
 # actions/setup/js/git_helpers.cjs. Command-line -c overrides take precedence
-# over repository config, so hooks, fsmonitor, credential helpers, filters,
-# signing, submodule recursion and automatic maintenance stay disabled even if
+# over repository config, so hooks, fsmonitor, credential helpers, askpass,
+# filters, signing, submodule recursion and automatic maintenance stay disabled even if
 # the repository config was not (or could not be) sanitized first.
 
 SAFE_GIT_CONFIG_OVERRIDES=(
@@ -21,25 +21,59 @@ SAFE_GIT_CONFIG_OVERRIDES=(
   -c merge.verifySignatures=false
   -c submodule.recurse=false
   -c maintenance.auto=false
+  -c core.askPass=
 )
 
-# _safe_git_offline_env <git args...>
-# Runs git with inherited GIT_* variables removed (except the install-location
-# variables GIT_EXEC_PATH and GIT_TEMPLATE_DIR used by relocatable git builds),
-# system/global config ignored, every transport denied, and inert pager/editor.
-_safe_git_offline_env() {
-  local name
-  local -a unset_args=()
-  # env -u rather than unset: unset on a caller's temporary VAR=value binding
-  # would expose an outer value instead of removing the variable.
-  while IFS= read -r name; do
-    case "$name" in
-      GIT_EXEC_PATH | GIT_TEMPLATE_DIR) ;;
-      *) unset_args+=(-u "$name") ;;
-    esac
-  done < <(compgen -e -X '!GIT_*')
+# _safe_git_prepare_env [<GIT_* name to keep>...]
+# Fills _SAFE_GIT_ENV_UNSET with `env -u` arguments that remove every inherited
+# GIT_* variable except the named ones, and _SAFE_GIT_ENV_SET with the locked
+# install-location variables. GIT_EXEC_PATH and GIT_TEMPLATE_DIR are kept only
+# when they point into the installation of the git found on PATH (as
+# relocatable builds require), so they cannot redirect git to other helper
+# programs or templates.
+_safe_git_prepare_env() {
+  local name keep git_bin prefix="" expected value
+  _SAFE_GIT_ENV_UNSET=()
+  _SAFE_GIT_ENV_SET=()
 
-  env ${unset_args[@]+"${unset_args[@]}"} \
+  git_bin="$(command -v git 2>/dev/null)" || git_bin=""
+  case "$git_bin" in
+    /*/git) prefix="$(cd "${git_bin%/*}/.." 2>/dev/null && pwd -P)" || prefix="" ;;
+  esac
+
+  while IFS= read -r name; do
+    for keep in "$@"; do
+      [ "$name" = "$keep" ] && continue 2
+    done
+    case "$name" in
+      GIT_EXEC_PATH | GIT_TEMPLATE_DIR)
+        if [ "$name" = GIT_EXEC_PATH ]; then
+          expected="$prefix/libexec/git-core"
+          value="$GIT_EXEC_PATH"
+        else
+          expected="$prefix/share/git-core/templates"
+          value="$GIT_TEMPLATE_DIR"
+        fi
+        value="$(cd "$value" 2>/dev/null && pwd -P)" || value=""
+        if [ -n "$prefix" ] && [ "$value" = "$expected" ]; then
+          _SAFE_GIT_ENV_SET+=("$name=$value")
+        fi
+        ;;
+    esac
+    # env -u rather than unset: unset on a caller's temporary VAR=value
+    # binding would expose an outer value instead of removing the variable.
+    _SAFE_GIT_ENV_UNSET+=(-u "$name")
+  done < <(compgen -e -X '!GIT_*')
+}
+
+# _safe_git_offline_env <git args...>
+# Runs git with inherited GIT_* variables removed (install-location variables
+# are locked as above), system/global config ignored, every transport denied,
+# and inert pager/editor.
+_safe_git_offline_env() {
+  _safe_git_prepare_env
+  env ${_SAFE_GIT_ENV_UNSET[@]+"${_SAFE_GIT_ENV_UNSET[@]}"} \
+    ${_SAFE_GIT_ENV_SET[@]+"${_SAFE_GIT_ENV_SET[@]}"} \
     GIT_CONFIG_NOSYSTEM=1 \
     GIT_CONFIG_GLOBAL=/dev/null \
     GIT_ALLOW_PROTOCOL= \
@@ -114,9 +148,35 @@ safe_local_git() {
 
 # safe_remote_git <command> [args...]
 # Runs a network git command (clone, ls-remote) with the same command-line
-# overrides and HTTPS as the only transport. Runner-level config and
-# environment (CA bundles, proxies, transient auth headers) are preserved.
+# overrides and HTTPS as the only transport. Inherited GIT_* variables are
+# removed except the TLS trust anchors GIT_SSL_CAINFO and GIT_SSL_CAPATH.
+# System and global config stay readable because runners keep CA bundles and
+# proxies there; program-running keys reachable over HTTPS are overridden on
+# the command line. clone always runs with --no-checkout so filter drivers
+# from that config cannot run; check out afterwards with safe_local_git.
+# The optional HTTP auth header is read from the shell variable
+# SAFE_GIT_REMOTE_AUTH_HEADER and reaches git through the environment only,
+# so it never appears in a process argument list.
 safe_remote_git() {
-  GIT_ALLOW_PROTOCOL=https GIT_TERMINAL_PROMPT=0 \
+  local -a git_command=("$1")
+  shift
+  [ "${git_command[0]}" = clone ] && git_command+=(--no-checkout)
+
+  _safe_git_prepare_env GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_SSL_CAINFO GIT_SSL_CAPATH
+  if [ -n "${SAFE_GIT_REMOTE_AUTH_HEADER:-}" ]; then
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="$SAFE_GIT_REMOTE_AUTH_HEADER" \
+      _safe_git_remote_env "${git_command[@]}" "$@"
+  else
+    _SAFE_GIT_ENV_UNSET+=(-u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0)
+    _safe_git_remote_env "${git_command[@]}" "$@"
+  fi
+}
+
+_safe_git_remote_env() {
+  env ${_SAFE_GIT_ENV_UNSET[@]+"${_SAFE_GIT_ENV_UNSET[@]}"} \
+    -u SAFE_GIT_REMOTE_AUTH_HEADER \
+    ${_SAFE_GIT_ENV_SET[@]+"${_SAFE_GIT_ENV_SET[@]}"} \
+    GIT_ALLOW_PROTOCOL=https \
+    GIT_TERMINAL_PROMPT=0 \
     git "${SAFE_GIT_CONFIG_OVERRIDES[@]}" -c gc.auto=0 "$@"
 }

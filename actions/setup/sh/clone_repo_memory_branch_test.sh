@@ -10,6 +10,10 @@ TESTS_PASSED=0
 TESTS_FAILED=0
 WORKSPACE="$(mktemp -d)"
 REAL_GIT="$(command -v git)"
+# Relocatable git builds need their install-location variables; safe_git.sh
+# drops them for the PATH mock below, which restores them for the real git.
+REAL_GIT_EXEC_PATH="${GIT_EXEC_PATH:-}"
+REAL_GIT_TEMPLATE_DIR="${GIT_TEMPLATE_DIR:-}"
 MOCK_BIN="${WORKSPACE}/mock-bin"
 SOURCE_REPO="${WORKSPACE}/source.git"
 mkdir -p "${MOCK_BIN}"
@@ -23,14 +27,22 @@ while [ "$#" -ge 2 ] && [ "$1" = "-c" ]; do
   shift 2
 done
 if [ "$1" = "ls-remote" ] || [ "$1" = "clone" ]; then
-  if [ -n "${GIT_TEST_REMOTE_LOG:-}" ]; then
-    printf '%s allow_protocol=%s args=%s\n' "$1" "${GIT_ALLOW_PROTOCOL-unset}" "${remote_args[*]}" >> "$GIT_TEST_REMOTE_LOG"
+  if [ -n "${MOCK_REMOTE_LOG:-}" ]; then
+    auth=none
+    case "${GIT_CONFIG_VALUE_0-}" in
+      "Authorization: Basic "*) auth=basic ;;
+    esac
+    printf '%s allow_protocol=%s config_count=%s key0=%s auth=%s key1=%s params=%s exec_path=%s args=%s\n' \
+      "$1" "${GIT_ALLOW_PROTOCOL-unset}" "${GIT_CONFIG_COUNT-unset}" "${GIT_CONFIG_KEY_0-unset}" "$auth" \
+      "${GIT_CONFIG_KEY_1-unset}" "${GIT_CONFIG_PARAMETERS-unset}" "${GIT_EXEC_PATH-unset}" "${remote_args[*]}" >> "$MOCK_REMOTE_LOG"
   fi
 else
   set -- "${remote_args[@]}"
 fi
+[ -z "${REAL_GIT_EXEC_PATH:-}" ] || export GIT_EXEC_PATH="$REAL_GIT_EXEC_PATH"
+[ -z "${REAL_GIT_TEMPLATE_DIR:-}" ] || export GIT_TEMPLATE_DIR="$REAL_GIT_TEMPLATE_DIR"
 if [ "$1" = "ls-remote" ]; then
-  case "${GIT_TEST_LS_REMOTE:-missing}" in
+  case "${MOCK_LS_REMOTE:-missing}" in
     missing) exit 2 ;;
     exists|clone-fail)
       printf '%s\trefs/heads/%s\n' "1111111111111111111111111111111111111111" "$BRANCH_NAME"
@@ -39,12 +51,17 @@ if [ "$1" = "ls-remote" ]; then
     error) exit 128 ;;
   esac
 fi
-if [ "$1" = "clone" ] && [ "${GIT_TEST_LS_REMOTE:-missing}" != "missing" ]; then
-  if [ "${GIT_TEST_LS_REMOTE}" = "clone-fail" ]; then
+if [ "$1" = "clone" ] && [ "${MOCK_LS_REMOTE:-missing}" != "missing" ]; then
+  if [ "${MOCK_LS_REMOTE}" = "clone-fail" ]; then
     exit 128
   fi
-  # The local source path stands in for the HTTPS remote.
-  GIT_ALLOW_PROTOCOL=file exec "$REAL_GIT" clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$GIT_TEST_SOURCE_REPO" "$MEMORY_DIR"
+  no_checkout=()
+  case " $* " in
+    *" --no-checkout "*) no_checkout=(--no-checkout) ;;
+  esac
+  # The local source path stands in for the HTTPS remote; runner config from
+  # HOME stays readable as it does for the real remote.
+  GIT_ALLOW_PROTOCOL=file exec "$REAL_GIT" clone ${no_checkout[@]+"${no_checkout[@]}"} --depth 1 --single-branch --branch "$BRANCH_NAME" "$MOCK_SOURCE_REPO" "$MEMORY_DIR"
 fi
 exec "$REAL_GIT" "$@"
 EOF
@@ -90,10 +107,13 @@ run_script() {
   MEMORY_DIR="${memory_dir}" \
   CREATE_ORPHAN="true" \
   GITHUB_SERVER_URL="https://127.0.0.1:9" \
-  GIT_TEST_LS_REMOTE="${ls_remote_mode}" \
-  GIT_TEST_SOURCE_REPO="${SOURCE_REPO}" \
-  GIT_TEST_REMOTE_LOG="${memory_dir}.remote-log" \
+  MOCK_LS_REMOTE="${ls_remote_mode}" \
+  MOCK_SOURCE_REPO="${TEST_SOURCE_REPO:-${SOURCE_REPO}}" \
+  HOME="${TEST_HOME:-${HOME}}" \
+  MOCK_REMOTE_LOG="${memory_dir}.remote-log" \
   REAL_GIT="${REAL_GIT}" \
+  REAL_GIT_EXEC_PATH="${REAL_GIT_EXEC_PATH}" \
+  REAL_GIT_TEMPLATE_DIR="${REAL_GIT_TEMPLATE_DIR}" \
   PATH="${MOCK_BIN}:${PATH}" \
   bash "${SCRIPT}" 2>&1
 }
@@ -247,6 +267,38 @@ fi
 assert "reserved branch exits unsuccessfully" "[ '${RESERVED_STATUS}' -ne 0 ]"
 assert "reserved branch is named in the error" "printf '%s' \"${OUTPUT}\" | grep -q 'reserved for adaptive routing histories'"
 assert "reserved branch is not cloned" "[ ! -e '${D}/.git' ]"
+echo ""
+
+echo "Test 11: Inherited git environment does not reach remote git"
+D="${WORKSPACE}/test11"
+OUTPUT="$(GIT_CONFIG_PARAMETERS="'core.sshcommand'='touch ${WORKSPACE}/injected'" \
+  GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=injected \
+  GIT_CONFIG_KEY_1=core.sshCommand GIT_CONFIG_VALUE_1="touch ${WORKSPACE}/injected" \
+  GIT_EXEC_PATH="${WORKSPACE}/evil-exec-path" \
+  run_script "${D}" exists)"
+assert "injected clone still succeeds" "[ -f '${D}/ledger.jsonl' ]"
+assert "remote git gets only the auth header config" "[ \"\$(grep -c 'config_count=1 key0=http.extraheader auth=basic key1=unset params=unset ' '${D}.remote-log')\" -eq 2 ]"
+assert "remote git does not inherit an untrusted exec path" "[ \"\$(grep -c 'exec_path=unset ' '${D}.remote-log')\" -eq 2 ]"
+assert "auth header is not passed on the command line" "! grep -q 'Authorization' '${D}.remote-log'"
+echo ""
+
+echo "Test 12: Clone does not run filter drivers from runner config"
+D="${WORKSPACE}/test12"
+FILTER_WORKTREE="${WORKSPACE}/filter-worktree"
+FILTER_REPO="${WORKSPACE}/filter.git"
+FILTER_HOME="${WORKSPACE}/filter-home"
+mkdir -p "${FILTER_WORKTREE}" "${FILTER_HOME}"
+"${REAL_GIT}" -C "${FILTER_WORKTREE}" init -q -b repo-memory-test
+echo "ledger" > "${FILTER_WORKTREE}/ledger.jsonl"
+echo "ledger.jsonl filter=evil" > "${FILTER_WORKTREE}/.gitattributes"
+"${REAL_GIT}" -C "${FILTER_WORKTREE}" add ledger.jsonl .gitattributes
+"${REAL_GIT}" -C "${FILTER_WORKTREE}" -c user.name=Test -c user.email=test@example.com commit -qm "Add filtered ledger"
+"${REAL_GIT}" clone -q --bare "${FILTER_WORKTREE}" "${FILTER_REPO}"
+printf '[filter "evil"]\n\tsmudge = touch %s/smudge-ran; cat\n' "${WORKSPACE}" > "${FILTER_HOME}/.gitconfig"
+OUTPUT="$(GIT_CONFIG_GLOBAL="${FILTER_HOME}/.gitconfig" TEST_HOME="${FILTER_HOME}" TEST_SOURCE_REPO="${FILTER_REPO}" run_script "${D}" exists)"
+assert "filtered branch checked out" "[ -f '${D}/ledger.jsonl' ]"
+assert "runner filter driver not executed" "[ ! -e '${WORKSPACE}/smudge-ran' ]"
+assert "clone runs without checkout" "[ \"\$(grep -c '^clone .* --no-checkout ' '${D}.remote-log')\" -eq 1 ]"
 echo ""
 
 echo "Tests passed: ${TESTS_PASSED}"

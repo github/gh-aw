@@ -108,6 +108,28 @@ assert "fsmonitor from inherited config environment was not executed" test ! -e 
 assert "agent changes committed despite inherited config environment" test "$(git -C "${D}" log -1 --format=%s)" = "run-test-run"
 echo ""
 
+echo "Test 2d: Inherited git install locations cannot redirect git"
+D="${WORKSPACE}/test2d"
+SENTINEL_EXEC_PATH="${WORKSPACE}/exec-path-command-executed"
+mkdir -p "${D}/repo" "${D}/exec-path" "${D}/templates/info"
+cat > "${D}/exec-path/git-injected" <<EOF
+#!/usr/bin/env bash
+touch "${SENTINEL_EXEC_PATH}"
+EOF
+chmod +x "${D}/exec-path/git-injected"
+printf 'template-marker\n' > "${D}/templates/info/injected"
+(
+  # shellcheck source=actions/setup/sh/safe_git.sh
+  source "${SCRIPT_DIR}/safe_git.sh"
+  GIT_EXEC_PATH="${D}/exec-path" safe_local_git -C "${D}/repo" injected >/dev/null 2>&1 || true
+  GIT_TEMPLATE_DIR="${D}/templates" safe_local_git -C "${D}/repo" init -q >/dev/null 2>&1 || true
+  safe_local_git --exec-path > "${D}/exec-path-used"
+)
+assert "command from inherited exec path was not executed" test ! -e "${SENTINEL_EXEC_PATH}"
+assert "inherited template directory was not used" test ! -e "${D}/repo/.git/info/injected"
+assert "git install exec path is preserved" test "$(cat "${D}/exec-path-used")" = "$(git --exec-path)"
+echo ""
+
 echo "Test 2c: A .git gitfile is removed instead of followed"
 D="${WORKSPACE}/test2c"
 mkdir -p "${D}"

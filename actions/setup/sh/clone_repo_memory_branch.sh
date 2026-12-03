@@ -139,12 +139,9 @@ SAFE_ORIGIN_URL="https://${SERVER_HOST}/${TARGET_REPO}.git"
 
 # Authenticate via a transient HTTP extra header instead of embedding the
 # token in the remote URL, so the credential is never written to .git/config.
-# The header is passed via GIT_CONFIG_* environment variables (rather than
-# `git -c ...`) so it never appears in the process argument list.
-AUTH_HEADER="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-export GIT_CONFIG_COUNT=1
-export GIT_CONFIG_KEY_0="http.extraheader"
-export GIT_CONFIG_VALUE_0="$AUTH_HEADER"
+# safe_remote_git passes the header to git through the environment only, so it
+# never appears in the process argument list.
+SAFE_GIT_REMOTE_AUTH_HEADER="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
 
 write_clone_output false
 
@@ -164,7 +161,6 @@ else
   fi
   CLONE_SUCCEEDED=false
 fi
-unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
 if [ "$CLONE_SUCCEEDED" = "false" ]; then
   # The remote confirmed that the branch does not exist.
@@ -194,8 +190,7 @@ else
     echo "WARNING: Detected symlinked repo-memory git metadata; recloning branch"
     cd ..
     rm -rf "$MEMORY_DIR"
-    if ! GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.extraheader" GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
-      safe_remote_git clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$SAFE_ORIGIN_URL" "$MEMORY_DIR" 2>/dev/null; then
+    if ! safe_remote_git clone --depth 1 --single-branch --branch "$BRANCH_NAME" "$SAFE_ORIGIN_URL" "$MEMORY_DIR" 2>/dev/null; then
       echo "ERROR: failed to re-clone repo-memory branch after symlink metadata detection" >&2
       exit 1
     fi
@@ -204,13 +199,19 @@ else
   safe_local_git remote remove origin >/dev/null 2>&1 || true
   safe_local_git remote add origin "$SAFE_ORIGIN_URL"
   harden_repo_memory_git_state "$MEMORY_DIR" "$SAFE_ORIGIN_URL"
+  # safe_remote_git clones without a checkout; populate the work tree here so
+  # no filter driver or hook can run.
+  if ! safe_local_git checkout -q -f "$BRANCH_NAME" --; then
+    echo "ERROR: failed to check out the cloned repo-memory branch" >&2
+    exit 1
+  fi
   if ! CLONED_HEAD="$(safe_local_git rev-parse --verify HEAD)" || [ -z "$CLONED_HEAD" ]; then
     echo "ERROR: failed to read the cloned repo-memory commit" >&2
     exit 1
   fi
   write_clone_output true "$CLONED_HEAD"
 fi
-unset AUTH_HEADER
+unset SAFE_GIT_REMOTE_AUTH_HEADER
 
 # Ensure memory directory exists
 mkdir -p "$MEMORY_DIR"
