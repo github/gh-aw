@@ -83,7 +83,7 @@ describe("image attribute boundaries before decoding", () => {
     const source = '<img src="https://github.com/image.png" alt="review-&#34;secret&#34;-fixture" width="120">\n\nreview-**"secret"**-fixture';
     for (const body of [renderReport(parse(source)).body, publish(source)]) {
       expect(body).not.toContain("secret");
-      expect(body).toContain("***");
+      expect(body).toContain("[REDACTED]");
     }
   });
 

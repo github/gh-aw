@@ -68,11 +68,12 @@ describe("otlp_header_helpers.cjs", () => {
 
     const values = getOTLPSecretValues();
     const content = JSON.stringify({ values: placeholders });
-    const expected = JSON.stringify({ values: placeholders.map(() => "***") });
+    const expectedArtifact = JSON.stringify({ values: placeholders.map(() => "***") });
+    const expectedSummary = JSON.stringify({ values: placeholders.map(() => "[REDACTED]") });
 
     expect(values.sort()).toEqual([...placeholders].sort());
-    expect(redactArtifactContent(content, [], values).content).toBe(expected);
-    expect(redactStepSummaryContent(content)).toBe(expected);
+    expect(redactArtifactContent(content, [], values).content).toBe(expectedArtifact);
+    expect(redactStepSummaryContent(content)).toBe(expectedSummary);
   });
 
   it("keeps eval verification rejecting unredacted OTLP credentials", () => {
@@ -101,6 +102,29 @@ describe("otlp_header_helpers.cjs", () => {
     verifyRedaction();
 
     expect(content).not.toContain(password);
+    expect(core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it("keeps eval verification rejecting escaped configured secrets", () => {
+    const { verifyRedaction } = require("./redact_evals_results.cjs");
+    const { redactArtifactContent } = require("./redact_secrets.cjs");
+    const secret = 'synthetic-eval-"credential\\value';
+    vi.stubEnv("GH_AW_SECRET_NAMES", "EVALS_SECRET");
+    vi.stubEnv("SECRET_EVALS_SECRET", secret);
+    const core = { setFailed: vi.fn(), warning: vi.fn() };
+    vi.stubGlobal("core", core);
+    let content = JSON.stringify({ question: secret });
+    vi.spyOn(fs, "existsSync").mockImplementation(file => String(file).endsWith("/evals.jsonl"));
+    vi.spyOn(fs, "readFileSync").mockImplementation(file => {
+      if (!String(file).endsWith("/evals.jsonl")) throw new Error("Unexpected fixture read");
+      return content;
+    });
+
+    verifyRedaction();
+    expect(core.setFailed).toHaveBeenCalledOnce();
+    core.setFailed.mockClear();
+    content = redactArtifactContent(content, [secret], []).content;
+    verifyRedaction();
     expect(core.setFailed).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,9 @@ afterEach(() => {
 
 describe("Pi coding-agent SDK driver", () => {
   it("opens the exact restored native session with current models, policy and workflow instructions", async () => {
+    for (const name of Object.keys(process.env)) {
+      if (/(?:TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|PWD)/i.test(name)) vi.stubEnv(name, "");
+    }
     const root = path.join(dir, "state");
     const sessionDirectory = path.join(root, "durable-sessions/pi");
     const sessionFile = path.join(sessionDirectory, "session.jsonl");

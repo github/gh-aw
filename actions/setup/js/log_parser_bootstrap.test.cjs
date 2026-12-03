@@ -1093,7 +1093,7 @@ describe("log_parser_bootstrap.cjs", () => {
         expect(summaryCall).toBeDefined();
         expect(summaryCall[0]).not.toContain(FAKE_PAT);
         expect(summaryCall[0]).not.toContain(FAKE_AWS_KEY);
-        expect(summaryCall[0]).toContain("***REDACTED***");
+        expect(summaryCall[0]).toContain("[REDACTED]");
       } finally {
         fs.unlinkSync(logFile);
         fs.rmdirSync(tmpDir);
@@ -1127,7 +1127,7 @@ describe("log_parser_bootstrap.cjs", () => {
         expect(summaryCall).toBeDefined();
         expect(summaryCall[0]).not.toContain(FAKE_PAT);
         expect(summaryCall[0]).not.toContain(FAKE_AWS_KEY);
-        expect(summaryCall[0]).toContain("***REDACTED***");
+        expect(summaryCall[0]).toContain("[REDACTED]");
       } finally {
         fs.unlinkSync(logFile);
         fs.rmdirSync(tmpDir);

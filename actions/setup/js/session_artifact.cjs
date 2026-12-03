@@ -25,7 +25,7 @@ function removeFailedSessionArtifacts(files, originalError) {
  */
 function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   const secretValues = options.secretValues ?? collectArtifactSecretValues();
-  const redacted = redactManifestValue(events, secretValues);
+  const redacted = redactManifestValue(events, secretValues, { maskedValues, maskKeys: !!options.rejectStructuralRedaction });
   if (!Array.isArray(redacted)) throw new Error(`${ERR_VALIDATION}: Expected a session event array`);
   const maskedSourceClocks = redacted.map((event, index) => {
     const sourceTimestamp = events[index]?.timestamp;
@@ -33,13 +33,7 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   });
   const serialized = redacted.map((event, index) => {
     const serializableEvent = maskedSourceClocks[index] && event?.provenance && typeof event.provenance === "object" ? { ...event, provenance: { ...event.provenance, timestampMs: undefined } } : event;
-    return JSON.stringify(serializableEvent, (_key, value) => {
-      if (typeof value === "string") return redactMaskedValues(value, maskedValues);
-      if (options.rejectStructuralRedaction && value && typeof value === "object" && !Array.isArray(value)) {
-        return Object.fromEntries(Object.entries(value).map(([key, nested]) => [redactMaskedValues(key, maskedValues), nested]));
-      }
-      return value;
-    });
+    return JSON.stringify(serializableEvent);
   });
   if (options.rejectStructuralRedaction) {
     try {

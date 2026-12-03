@@ -356,8 +356,8 @@ function redactArtifactMaskedValues(content, maskedValues, redactJSONValue, repl
   const replacement = replacementForValue || (() => MASK_REPLACEMENT);
   const preserveUnexpandedMaskSources = !!options.preserveUnexpandedMaskSources;
   if (options.textMode && preserveLexemes) {
-    // Only multiline credentials can overlap a removed command-line boundary.
-    if (!maskedValues.some(value => /[\r\n]/.test(value))) {
+    // Preserve original offsets for precomputed matches and multiline credentials.
+    if (!options.patternMatches?.length && !maskedValues.some(value => /[\r\n]/.test(value))) {
       content = content
         .split("\n")
         .filter(line => !isAddMaskCommandLine(line, preserveUnexpandedMaskSources))

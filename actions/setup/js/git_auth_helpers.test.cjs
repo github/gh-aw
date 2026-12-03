@@ -310,6 +310,13 @@ describe("git_auth_helpers.cjs", () => {
       expect(mockExec.exec).toHaveBeenCalledWith("git", ["config", "--local", "--replace-all", EXTRAHEADER_KEY, expected], expect.objectContaining({ silent: true }));
     });
 
+    it("forwards the complete stateless installation token in the authorization header", async () => {
+      const token = `ghs_123456_header.payload_${"a-".repeat(250)}.signature`;
+      await overridePersistedExtraheader(SERVER_URL, token);
+      const expected = `Authorization: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+      expect(mockExec.exec).toHaveBeenCalledWith("git", ["config", "--local", "--replace-all", EXTRAHEADER_KEY, expected], expect.objectContaining({ silent: true }));
+    });
+
     it("should log the number of existing values before overriding", async () => {
       const header = `Authorization: basic ${Buffer.from("x-access-token:tok").toString("base64")}`;
       mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {

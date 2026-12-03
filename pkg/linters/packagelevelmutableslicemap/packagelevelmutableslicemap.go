@@ -203,7 +203,7 @@ func matchWholesaleReassign(pass *analysis.Pass, stmt *ast.AssignStmt, targets m
 
 // isBuiltinCall reports whether call invokes the named Go builtin.
 func isBuiltinCall(pass *analysis.Pass, call *ast.CallExpr, name string) bool {
-	ident, ok := call.Fun.(*ast.Ident)
+	ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 	if !ok || ident.Name != name {
 		return false
 	}

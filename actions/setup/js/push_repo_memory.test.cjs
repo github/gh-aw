@@ -284,6 +284,19 @@ describe("push_repo_memory.cjs - validation failure details", () => {
     }
   });
 
+  it("redacts a full installation token when a configured token overlaps one segment", () => {
+    const segment = "overlapping-segment";
+    const token = `ghs_123456_header.${segment}.${"suffix_".repeat(50)}`;
+    const previousToken = process.env.GH_TOKEN;
+    process.env.GH_TOKEN = segment;
+    try {
+      expect(redactFailureSummary(`Failure includes ${token}`)).toBe("Failure includes [REDACTED]");
+    } finally {
+      if (previousToken === undefined) delete process.env.GH_TOKEN;
+      else process.env.GH_TOKEN = previousToken;
+    }
+  });
+
   it("logs and reports failures without configured credentials", async () => {
     const environmentVariable = "GITHUB_APP_TOKEN";
     const secret = "github-app-token-secret";
