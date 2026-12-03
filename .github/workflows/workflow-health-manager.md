@@ -27,7 +27,7 @@ safe-outputs:
     max: 10
     expires: 1d
     group: true
-    labels: [cookie]
+    labels: [scooby-snack]
   add-comment:
     max: 15
   update-issue:

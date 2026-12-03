@@ -37,7 +37,7 @@ tools:
 safe-outputs:
   create-issue:
     title-prefix: "[terminal-stylist] "
-    labels: [cookie]
+    labels: [scooby-snack]
     max: 1
   noop:
     report-as-issue: false
@@ -142,7 +142,7 @@ instructions. Do not duplicate work already tracked or completed.
 
 If there are verified, actionable, untracked findings, use `create-issue` to
 create one consolidated issue, not a discussion. The configured safe output
-applies the `cookie` label. Include:
+applies the `scooby-snack` label. Include:
 - A concise summary and a link to the previous audit when relevant.
 - A task checklist grouped by finding, with affected file locations, evidence,
   the expected behavior, and specific fixes and tests or acceptance criteria.
