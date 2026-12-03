@@ -1200,6 +1200,8 @@
   .sfm-c { margin-top: 6px; color: #6e7681; font-size: 12.5px; white-space: nowrap; }
   .pm-src { color: #79c0ff; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
   .pm-src:hover { color: #f0f6fc; }
+  .gf-src { color: #79c0ff; text-decoration: underline; text-underline-offset: 4px; }
+  .gf-src:hover { color: #f0f6fc; }
   .pm-tabs { position: absolute; left: 110px; top: 262px; display: flex; gap: 20px; opacity: 0; }
   .active .pm-tabs { animation: settle .6s .3s both; }
   .pm-tab { display: flex; align-items: center; gap: 16px; width: 560px; padding: 16px 22px; border: 2px solid #3d444d; border-radius: 14px; background: #0d1117d0; color: #9198a1; text-align: left; cursor: pointer; font: inherit; transition: border-color .3s, background .3s, color .3s, box-shadow .3s; }
@@ -24037,7 +24039,7 @@
       group: "process",
       under: "improvers",
       notes:
-        "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it: ignored APIs, deprecated calls, changed defaults. It files one review issue; maintainers assign good ones to Copilot. Measured from gh-aw history, February to November 2026: 121 review issues covering 28 modules; 43 merged Copilot pull requests closed them, changing 16,372 lines. Titles are shortened; earlier reviews were discussions and are not counted.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
+        "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it: ignored APIs, deprecated calls, changed defaults. It files one review issue; maintainers assign good ones to Copilot. Measured from gh-aw history, February to November 2026: 121 review issues covering 28 modules; 43 merged Copilot pull requests closed them, changing 16,372 lines. Titles are shortened; earlier reviews were discussions and are not counted. Example: the lipgloss review ranked one recommendation High, honoring NO_COLOR and degrading colour depth through a colour-profile writer; Copilot's merged pull request 42945 shipped it across 17 files (+205 −56), linked in the caption.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
       enter() {
         t0 = 0;
         cyc = -1;
@@ -24091,7 +24093,12 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Learn your libraries · keep up with every release"), h("h2", {}, letters("Go "), letters("Fan", "l-grad"))),
         svg,
         stats,
-        h("div", { class: "ct-src" }, "mined from gh-aw [go-fan] issues and the merged PRs that closed them · Feb–Nov 2026")
+        h(
+          "div",
+          { class: "ct-src" },
+          "mined from gh-aw [go-fan] issues and the merged PRs that closed them · Feb–Nov 2026 · e.g. lipgloss review (High: honor NO_COLOR) → ",
+          h("a", { class: "gf-src", href: "https://github.com/github/gh-aw/pull/42945", target: "_blank", rel: "noopener" }, "PR #42945")
+        )
       ),
     });
   }
