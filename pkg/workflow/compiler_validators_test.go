@@ -1117,3 +1117,21 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateConcurrencyAndResourcesConfiguration(t *testing.T) {
+	compiler := NewCompiler()
+	require.NoError(t, compiler.validateConcurrencyConfiguration(&WorkflowData{}, "test.md"))
+
+	workflowData := &WorkflowData{
+		Concurrency:                 "group: ${{ github.workflow }}-${{ github.ref }}\ncancel-in-progress: false",
+		ConcurrencyJobDiscriminator: "${{ github.run_id }}",
+		EngineConfig: &EngineConfig{
+			Concurrency: "group: ${{ github.workflow }}\ncancel-in-progress: false",
+		},
+		SafeOutputs: &SafeOutputsConfig{
+			ConcurrencyGroup: "${{ github.run_id }}",
+		},
+	}
+	require.NoError(t, compiler.validateConcurrencyConfiguration(workflowData, "test.md"))
+	require.NoError(t, compiler.validateResourcesAndDispatches(&WorkflowData{}, "test.md"))
+}

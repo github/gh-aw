@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/goccy/go-yaml"
 )
 
 var validationHelpersLog = logger.New("workflow:validation_helpers")
@@ -252,4 +253,18 @@ func containsTrigger(onSection any, triggerName string) bool {
 	}
 	validationHelpersLog.Printf("containsTrigger: trigger=%s, found=%t", triggerName, found)
 	return found
+}
+
+func parseEnvYAMLSection(envYAML string) map[string]any {
+	if strings.TrimSpace(envYAML) == "" {
+		return nil
+	}
+	var raw map[string]any
+	if err := yaml.Unmarshal([]byte(envYAML), &raw); err != nil {
+		return nil
+	}
+	if envMap, ok := raw["env"].(map[string]any); ok {
+		return envMap
+	}
+	return raw
 }
