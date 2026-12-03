@@ -56,13 +56,15 @@ func TestSandboxedRunStepShell(t *testing.T) {
 	assert.NotContains(t, withoutPlaceholder, "}", "custom shell must not contain format braces besides {0}")
 	command, args, found := strings.Cut(shell, " ")
 	require.True(t, found)
-	assert.Equal(t, "bash", command)
-	assert.Equal(t, []string{
-		"-c",
-		`umask 077 && d=$(mktemp -d "$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX") && trap 'rm -rf "$d"' EXIT && mkdir "$d/home" && cp "$1" "$d/step" && printf '%s' "$GH_AW_AWF_CONFIG" > "$d/config.json" && set -f && awf --config "$d/config.json" --home "$d/home" --mount "$d/step:/tmp/gh-aw-sandboxed-run/step:ro" $GH_AW_AWF_MOUNTS -- "$GH_AW_AWF_RUN"`,
-		"awf",
-		"/runner/temp/script",
-	}, parseDotNetUnixArguments(strings.ReplaceAll(args, "{0}", "/runner/temp/script")))
+	assert.Equal(t, "/bin/bash", command)
+	argv := parseDotNetUnixArguments(strings.ReplaceAll(args, "{0}", "/runner/temp/script"))
+	require.Len(t, argv, 4)
+	assert.Equal(t, "-c", argv[0])
+	assert.Contains(t, argv[1], "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset ")
+	assert.Contains(t, argv[1], `umask 077 && d=$(mktemp -d "$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX")`)
+	assert.Contains(t, argv[1], `"$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf"`)
+	assert.Equal(t, "awf", argv[2])
+	assert.Equal(t, "/runner/temp/script", argv[3])
 }
 
 func TestExpandSandboxedRunSteps(t *testing.T) {
@@ -89,6 +91,9 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_URL")
 				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_HEADERS")
+				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+				assert.Contains(t, config.Environment.ExcludeEnv, "GITHUB_SERVER_URL")
+				assert.Contains(t, config.Environment.ExcludeEnv, "OPENAI_API_TARGET")
 				assert.NotEmpty(t, config.Schema)
 				assert.NotEmpty(t, config.Container.ImageTag)
 				assert.Nil(t, config.Logging)
@@ -346,17 +351,19 @@ post-steps:
 
 	installCount := 0
 	for _, step := range steps {
-		if step["name"] == "Install AWF binary" {
+		if step["name"] == "Install AWF binary for sandboxed run steps" {
 			installCount++
+			assert.Contains(t, step["run"], "--sandboxed-run")
+			assert.Contains(t, step["run"], "--rootless")
+			assert.Contains(t, step["shell"], "/bin/bash")
 		}
 	}
-	assert.Equal(t, 1, installCount, "the engine should reuse the AWF install injected for sandboxed run steps")
-	install, probe, deps := stepIndex("Install AWF binary"), stepIndex("Probe without network"), stepIndex("Install dependencies")
+	assert.Equal(t, 1, installCount, "sandboxed run steps need a dedicated private AWF install")
+	install, probe, deps := stepIndex("Install AWF binary for sandboxed run steps"), stepIndex("Probe without network"), stepIndex("Install dependencies")
 	require.NotEqual(t, -1, install)
 	require.NotEqual(t, -1, probe)
 	require.NotEqual(t, -1, deps)
 	assert.Equal(t, install+1, probe, "AWF must be installed immediately before the first sandboxed pre-step")
-	assert.Contains(t, steps[install]["run"], "--rootless")
 
 	probeConfig, _ := decodeSandboxedRunStep(t, steps[probe])
 	assert.Equal(t, []string{}, probeConfig.Network.AllowDomains)
@@ -420,20 +427,20 @@ jobs:
 	}
 
 	steps := lock.Jobs["prepare"].Steps
-	setup, install, plain, process := stepIndex(steps, "Setup Scripts"), stepIndex(steps, "Install AWF binary"), stepIndex(steps, "Plain step"), stepIndex(steps, "Process data")
+	setup, install, plain, process := stepIndex(steps, "Setup Scripts"), stepIndex(steps, "Install AWF binary for sandboxed run steps"), stepIndex(steps, "Plain step"), stepIndex(steps, "Process data")
 	require.NotEqual(t, -1, setup, "custom job with sandboxed steps needs the setup action for the AWF installer")
 	require.NotEqual(t, -1, install)
 	require.NotEqual(t, -1, process)
 	assert.Less(t, setup, install)
 	assert.Less(t, install, plain, "AWF must be installed before the job's own steps")
-	assert.Contains(t, steps[install]["run"], "--rootless")
+	assert.Contains(t, steps[install]["run"], "--rootless --sandboxed-run")
 	assert.NotContains(t, steps[process], "network")
 	processConfig, _ := decodeSandboxedRunStep(t, steps[process])
 	assert.Contains(t, processConfig.Network.AllowDomains, "pypi.org")
 	assert.NotContains(t, steps[plain], "shell")
 
 	plainSteps := lock.Jobs["plain"].Steps
-	assert.Equal(t, -1, stepIndex(plainSteps, "Install AWF binary"), "jobs without sandboxed steps must not install AWF")
+	assert.Equal(t, -1, stepIndex(plainSteps, "Install AWF binary for sandboxed run steps"), "jobs without sandboxed steps must not install AWF")
 	assert.Equal(t, -1, stepIndex(plainSteps, "Setup Scripts"))
 
 	agentSteps := lock.Jobs["agent"].Steps

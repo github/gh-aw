@@ -133,13 +133,13 @@ type sandboxedRunResult struct {
 }
 
 // runSandboxedStepLikeRunner executes a compiled sandboxed run step the way the
-// runner would: the step env is applied, binDir (holding `awf`) leads PATH and
-// RUNNER_TEMP is runnerTemp. It also checks that the custom shell removed its
-// staging directory.
+// runner would: the step env is applied, binDir (with an untrusted `awf`) leads
+// PATH and RUNNER_TEMP is runnerTemp. It also checks that the custom shell
+// removes its staging directory.
 func runSandboxedStepLikeRunner(t *testing.T, step map[string]any, binDir, runnerTemp string, env []string) sandboxedRunResult {
 	t.Helper()
 	command, argv, scriptPath := runnerCustomShellInvocation(t, step, runnerTemp)
-	require.Equal(t, "bash", command)
+	require.Equal(t, "/bin/bash", command)
 	cmd := exec.Command(command, argv...)
 	cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"), "RUNNER_TEMP="+runnerTemp)
 	cmd.Env = append(cmd.Env, env...)

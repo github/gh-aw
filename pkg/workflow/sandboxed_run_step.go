@@ -390,6 +390,9 @@ const (
 	// sandboxedRunStepContainerDir is the sandbox directory where the step
 	// script is mounted read-only.
 	sandboxedRunStepContainerDir = "/tmp/gh-aw-sandboxed-run"
+	// sandboxedRunStepAWFPath is the runner-side AWF binary installed outside
+	// paths mounted into the sandbox.
+	sandboxedRunStepAWFPath = "$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf"
 	// sandboxedRunStepScript is the step script path inside AWF.
 	sandboxedRunStepScript = sandboxedRunStepContainerDir + "/step"
 	// sandboxedRunStepConfigEnv carries the AWF config JSON to the custom shell.
@@ -412,8 +415,9 @@ const (
 // $GH_AW_AWF_MOUNTS is split into words with globbing disabled; the compiler
 // only emits mounts without whitespace or glob characters.
 func sandboxedRunStepShell() string {
-	return fmt.Sprintf(`bash -c "umask 077 && d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && trap 'rm -rf \"$d\"' EXIT && mkdir \"$d/home\" && cp \"$1\" \"$d/step\" && printf '%%s' \"$%[1]s\" > \"$d/config.json\" && set -f && %[2]s --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/step:%[3]s:ro\" $%[4]s -- \"$%[5]s\"" %[2]s {0}`,
-		sandboxedRunStepConfigEnv, constants.AWFDefaultCommand, sandboxedRunStepScript, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv)
+	hostEnvToClear := append(slices.Clone(otlpSandboxExcludedEnvVarNames), sandboxedRunStepHostPolicyEnvVarNames...)
+	return fmt.Sprintf(`/bin/bash -c "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset %[1]s; umask 077 && d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && trap 'rm -rf \"$d\"' EXIT && mkdir \"$d/home\" && cp \"$1\" \"$d/step\" && printf '%%s' \"$%[2]s\" > \"$d/config.json\" && set -f && \"%[3]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/step:%[4]s:ro\" $%[5]s -- \"$%[6]s\"" awf {0}`,
+		strings.Join(hostEnvToClear, " "), sandboxedRunStepConfigEnv, sandboxedRunStepAWFPath, sandboxedRunStepScript, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv)
 }
 
 // buildSandboxedRunStepMountArgs returns the user mounts as sorted AWF --mount
@@ -499,7 +503,8 @@ func sandboxedRunStepExcludedEnvVarNames() []string {
 	names := append(slices.Clone(awfHostRuntimeTmpEnvVarNames),
 		sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv,
 		"ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
-	return append(names, otlpSandboxExcludedEnvVarNames...)
+	names = append(names, otlpSandboxExcludedEnvVarNames...)
+	return append(names, sandboxedRunStepHostPolicyEnvVarNames...)
 }
 
 // buildSandboxedRunStepAWFConfig builds the AWF config JSON for a sandboxed run
@@ -565,10 +570,9 @@ func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts s
 	return env, nil
 }
 
-// injectSandboxedRunAWFInstall prepends a rootless AWF install step to the
-// earliest step section (in execution order) that contains a sandboxed run step.
-// When that section runs before the engine installation, the engine skips an
-// identical AWF install step.
+// injectSandboxedRunAWFInstall prepends a private rootless AWF install step to
+// the earliest step section (in execution order) that contains a sandboxed run
+// step. The dedicated install is not shared with the agent's AWF executable.
 func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 	if len(workflowData.sandboxedRunStepSections) == 0 {
 		return nil
@@ -577,9 +581,13 @@ func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 	if err != nil {
 		return err
 	}
+	if len(install) != 3 {
+		return fmt.Errorf("internal error: unexpected private AWF install step shape (%d lines)", len(install))
+	}
 	stepYAML, err := yaml.Marshal([]any{map[string]any{
-		"name": strings.TrimPrefix(strings.TrimSpace(install[0]), "- name: "),
-		"run":  strings.TrimPrefix(strings.TrimSpace(install[1]), "run: "),
+		"name":  strings.TrimPrefix(strings.TrimSpace(install[0]), "- name: "),
+		"shell": strings.TrimSpace(strings.TrimPrefix(install[1], "        shell: ")),
+		"run":   strings.TrimSpace(strings.TrimPrefix(install[2], "        run: ")),
 	}})
 	if err != nil {
 		return fmt.Errorf("failed to marshal AWF install step for sandboxed run steps: %w", err)
@@ -598,17 +606,14 @@ func injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
 			return fmt.Errorf("internal error: unexpected %s YAML layout for AWF install injection", section)
 		}
 		*target = header + "\n" + string(stepYAML) + body
-		if section == "pre-steps" || section == "steps" {
-			workflowData.sandboxedRunAWFInstallStep = install
-		}
 		sandboxedRunStepLog.Printf("Injected AWF install step into %s", section)
 		return nil
 	}
 	return nil
 }
 
-// sandboxedRunAWFInstallStep returns the AWF install step shared by the agent
-// job and custom jobs that contain sandboxed run steps.
+// sandboxedRunAWFInstallStep returns the private AWF install step used only by
+// sandboxed run steps in agent and custom jobs.
 func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, error) {
 	firewallConfig := getFirewallConfig(workflowData)
 	version := ""
@@ -619,9 +624,9 @@ func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, e
 	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
 	}
-	install := generateAWFInstallationStep(version, installCfg)
-	if len(install) != 2 {
-		return nil, fmt.Errorf("internal error: unexpected AWF install step shape (%d lines)", len(install))
+	install := generateSandboxedRunAWFInstallationStep(version, installCfg)
+	if len(install) != 3 {
+		return nil, fmt.Errorf("internal error: unexpected private AWF install step shape (%d lines)", len(install))
 	}
 	return install, nil
 }
@@ -637,11 +642,4 @@ func sandboxedRunStepSectionYAML(workflowData *WorkflowData, section string) *st
 	default:
 		return &workflowData.PostSteps
 	}
-}
-
-// isSandboxedRunAWFInstallStep reports whether step duplicates the AWF install
-// already injected before the engine installation for sandboxed run steps.
-func isSandboxedRunAWFInstallStep(workflowData *WorkflowData, step GitHubActionStep) bool {
-	return workflowData != nil && len(workflowData.sandboxedRunAWFInstallStep) > 0 &&
-		slices.Equal(workflowData.sandboxedRunAWFInstallStep, step)
 }

@@ -91,7 +91,10 @@ func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
 	// A fake awf records its invocation, then runs the command argument with
 	// bash -c, as AWF does inside its sandbox, with the script mount applied.
 	binDir := testutil.TempDir(t, "sandboxed-run-bin")
-	require.NoError(t, os.WriteFile(filepath.Join(binDir, "awf"), []byte(`#!/bin/bash
+	runnerTemp := testutil.TempDir(t, "sandboxed-run-runner-temp")
+	privateAWFDir := filepath.Join(runnerTemp, "gh-aw-sandboxed-run-awf", "bin")
+	require.NoError(t, os.MkdirAll(privateAWFDir, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(privateAWFDir, "awf"), []byte(`#!/bin/bash
 fail() { echo "fake awf: $*" >&2; exit 90; }
 config= home= mounts=() separator=
 while [ $# -gt 0 ] && [ -z "$separator" ]; do
@@ -107,6 +110,7 @@ done
 [ "$(ls -A "$home")" = "" ] || fail "home is not empty"
 cp "$config" "$FAKE_AWF_RECORD/config.json"
 printf '%s\n' "${mounts[@]}" > "$FAKE_AWF_RECORD/mounts"
+env > "$FAKE_AWF_RECORD/host-env"
 ls -ld "$home" | cut -c1-10 > "$FAKE_AWF_RECORD/home-mode"
 command=$1
 for mount in "${mounts[@]}"; do
@@ -120,15 +124,21 @@ for mount in "${mounts[@]}"; do
     command=${command//$target/$source}
   fi
 done
-HOME=$home exec /bin/bash -c "$command"
+HOME=$home PATH="$FAKE_AWF_INTERPRETER_DIR:$PATH" exec /bin/bash -c "$command"
 `), 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "awf"), []byte("#!/bin/sh\necho 'untrusted AWF found on PATH' >&2\nexit 91\n"), 0755))
 	if python := findWorkingPython(); python != "" {
 		require.NoError(t, os.WriteFile(filepath.Join(binDir, "python"), []byte("#!/bin/sh\nexec \""+python+"\" \"$@\"\n"), 0755))
 	}
 	workspace := testutil.TempDir(t, "sandboxed-run-workspace")
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "packages", "app"), 0755))
-	runnerTemp := testutil.TempDir(t, "sandboxed-run-runner-temp")
-	env := []string{"GITHUB_WORKSPACE=" + workspace, "GREETING_NAME=sandbox"}
+	env := []string{
+		"GITHUB_WORKSPACE=" + workspace,
+		"GREETING_NAME=sandbox",
+		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://otlp.example.test:4317",
+		"OPENAI_API_TARGET=https://api.example.test",
+		"GITHUB_SERVER_URL=https://tenant.ghe.com",
+	}
 
 	type recorded struct {
 		Config AWFConfigFile
@@ -139,13 +149,19 @@ HOME=$home exec /bin/bash -c "$command"
 		step, ok := steps[name]
 		require.True(t, ok, "missing compiled step %q", name)
 		record := testutil.TempDir(t, "sandboxed-run-record")
-		result := runSandboxedStepLikeRunner(t, step, binDir, runnerTemp, append(slices.Clone(env), "FAKE_AWF_RECORD="+record))
+		runEnv := append(slices.Clone(env), "FAKE_AWF_RECORD="+record, "FAKE_AWF_INTERPRETER_DIR="+binDir)
+		result := runSandboxedStepLikeRunner(t, step, binDir, runnerTemp, runEnv)
 		readRecord := func(file string) string {
 			data, err := os.ReadFile(filepath.Join(record, file))
 			require.NoError(t, err, "fake awf did not record %s: %s", file, result.Output)
 			return string(data)
 		}
 		configJSON := readRecord("config.json")
+		hostEnv := readRecord("host-env")
+		assert.NotContains(t, hostEnv, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=")
+		assert.NotContains(t, hostEnv, "OPENAI_API_TARGET=")
+		assert.NotContains(t, hostEnv, "GITHUB_SERVER_URL=")
+		assert.Contains(t, hostEnv, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n")
 		require.NoError(t, validateAWFConfigJSON(configJSON))
 		var rec recorded
 		require.NoError(t, json.Unmarshal([]byte(configJSON), &rec.Config))
