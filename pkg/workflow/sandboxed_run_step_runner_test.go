@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,51 +125,30 @@ func parseDotNetUnixArguments(arguments string) []string {
 	return results
 }
 
-// withSandboxedRunStepDir returns a copy of a compiled sandboxed run step whose
-// fixed sandbox directory is moved to dir, since tests cannot write /tmp.
-func withSandboxedRunStepDir(t *testing.T, step map[string]any, dir string) map[string]any {
-	t.Helper()
-	moved := maps.Clone(step)
-	shell, ok := step["shell"].(string)
-	require.True(t, ok)
-	moved["shell"] = strings.ReplaceAll(shell, sandboxedRunStepDir, dir)
-	env, ok := step["env"].(map[string]any)
-	require.True(t, ok)
-	movedEnv := make(map[string]any, len(env))
-	for name, value := range env {
-		if text, ok := value.(string); ok {
-			value = strings.ReplaceAll(text, sandboxedRunStepDir, dir)
-		}
-		movedEnv[name] = value
-	}
-	moved["env"] = movedEnv
-	return moved
-}
-
 // sandboxedRunResult is the outcome of running a step like the runner.
 type sandboxedRunResult struct {
 	Output     string
-	ConfigJSON string
 	ScriptPath string
 	Err        error
 }
 
 // runSandboxedStepLikeRunner executes a compiled sandboxed run step the way the
 // runner would: the step env is applied, binDir (holding `awf`) leads PATH and
-// the sandbox directory is moved to sandboxDir.
-func runSandboxedStepLikeRunner(t *testing.T, step map[string]any, binDir, runnerTemp, sandboxDir string, env []string) sandboxedRunResult {
+// RUNNER_TEMP is runnerTemp. It also checks that the custom shell removed its
+// staging directory.
+func runSandboxedStepLikeRunner(t *testing.T, step map[string]any, binDir, runnerTemp string, env []string) sandboxedRunResult {
 	t.Helper()
-	step = withSandboxedRunStepDir(t, step, sandboxDir)
 	command, argv, scriptPath := runnerCustomShellInvocation(t, step, runnerTemp)
 	require.Equal(t, "bash", command)
 	cmd := exec.Command(command, argv...)
-	cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"), "RUNNER_TEMP="+runnerTemp)
 	cmd.Env = append(cmd.Env, env...)
 	for name, value := range step["env"].(map[string]any) {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%v", name, value))
 	}
 	out, err := cmd.CombinedOutput()
-	configJSON, readErr := os.ReadFile(filepath.Join(sandboxDir, "config.json"))
-	require.NoError(t, readErr, "the custom shell must write the AWF config file: %s", out)
-	return sandboxedRunResult{Output: string(out), ConfigJSON: string(configJSON), ScriptPath: scriptPath, Err: err}
+	leftovers, globErr := filepath.Glob(filepath.Join(runnerTemp, "gh-aw-sandboxed-run.*"))
+	require.NoError(t, globErr)
+	require.Empty(t, leftovers, "the custom shell must remove its staging directory: %s", out)
+	return sandboxedRunResult{Output: string(out), ScriptPath: scriptPath, Err: err}
 }

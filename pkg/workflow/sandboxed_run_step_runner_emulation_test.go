@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,12 +88,39 @@ func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
         - %s:/opt/data/data.txt:ro
 `, dataFile))
 
-	// A fake awf checks the invocation, then runs the command argument with
-	// bash -c, as AWF does inside its sandbox.
+	// A fake awf records its invocation, then runs the command argument with
+	// bash -c, as AWF does inside its sandbox, with the script mount applied.
 	binDir := testutil.TempDir(t, "sandboxed-run-bin")
-	require.NoError(t, os.WriteFile(filepath.Join(binDir, "awf"), []byte(`#!/bin/sh
-[ "$1" = "--config" ] && [ -f "$2" ] && [ "$3" = "--" ] && [ $# -eq 4 ] || { echo "fake awf: unexpected arguments: $*" >&2; exit 90; }
-exec /bin/bash -c "$4"
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "awf"), []byte(`#!/bin/bash
+fail() { echo "fake awf: $*" >&2; exit 90; }
+config= home= mounts=() separator=
+while [ $# -gt 0 ] && [ -z "$separator" ]; do
+  case "$1" in
+    --config) config=$2; shift 2 ;;
+    --home) home=$2; shift 2 ;;
+    --mount) mounts+=("$2"); shift 2 ;;
+    --) separator=1; shift ;;
+    *) fail "unexpected argument: $1" ;;
+  esac
+done
+[ -n "$separator" ] && [ $# -eq 1 ] && [ -f "$config" ] && [ -d "$home" ] || fail "unexpected arguments"
+[ "$(ls -A "$home")" = "" ] || fail "home is not empty"
+cp "$config" "$FAKE_AWF_RECORD/config.json"
+printf '%s\n' "${mounts[@]}" > "$FAKE_AWF_RECORD/mounts"
+ls -ld "$home" | cut -c1-10 > "$FAKE_AWF_RECORD/home-mode"
+command=$1
+for mount in "${mounts[@]}"; do
+  source=${mount%%:*}
+  [ -e "$source" ] || fail "mount host path does not exist: $source"
+  rest=${mount#*:}
+  target=${rest%%:*}
+  if [ "$target" = /tmp/gh-aw-sandboxed-run/step ]; then
+    ls -l "$source" | cut -c1-10 > "$FAKE_AWF_RECORD/step-mode"
+    cp "$source" "$FAKE_AWF_RECORD/step"
+    command=${command//$target/$source}
+  fi
+done
+HOME=$home exec /bin/bash -c "$command"
 `), 0755))
 	if python := findWorkingPython(); python != "" {
 		require.NoError(t, os.WriteFile(filepath.Join(binDir, "python"), []byte("#!/bin/sh\nexec \""+python+"\" \"$@\"\n"), 0755))
@@ -100,27 +128,37 @@ exec /bin/bash -c "$4"
 	workspace := testutil.TempDir(t, "sandboxed-run-workspace")
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "packages", "app"), 0755))
 	runnerTemp := testutil.TempDir(t, "sandboxed-run-runner-temp")
-	sandboxDir := filepath.Join(testutil.TempDir(t, "sandboxed-run-dir"), "sandboxed-run")
 	env := []string{"GITHUB_WORKSPACE=" + workspace, "GREETING_NAME=sandbox"}
 
-	run := func(t *testing.T, name string) (string, AWFConfigFile, error) {
+	type recorded struct {
+		Config AWFConfigFile
+		Mounts []string
+	}
+	run := func(t *testing.T, name string) (string, recorded, error) {
 		t.Helper()
 		step, ok := steps[name]
 		require.True(t, ok, "missing compiled step %q", name)
-		result := runSandboxedStepLikeRunner(t, step, binDir, runnerTemp, sandboxDir, env)
-		require.NoError(t, validateAWFConfigJSON(result.ConfigJSON))
-		var config AWFConfigFile
-		require.NoError(t, json.Unmarshal([]byte(result.ConfigJSON), &config))
-		require.NotNil(t, config.Container)
-		assert.Contains(t, config.Container.Mounts, sandboxDir+":"+sandboxDir+":ro", "the script directory must be mounted into the sandbox")
-		for _, mount := range config.Container.Mounts {
-			_, err := os.Stat(strings.Split(mount, ":")[0])
-			require.NoError(t, err, "AWF aborts when a mount host path does not exist")
+		record := testutil.TempDir(t, "sandboxed-run-record")
+		result := runSandboxedStepLikeRunner(t, step, binDir, runnerTemp, append(slices.Clone(env), "FAKE_AWF_RECORD="+record))
+		readRecord := func(file string) string {
+			data, err := os.ReadFile(filepath.Join(record, file))
+			require.NoError(t, err, "fake awf did not record %s: %s", file, result.Output)
+			return string(data)
 		}
-		script, err := os.ReadFile(filepath.Join(sandboxDir, "step"))
-		require.NoError(t, err)
-		assert.Equal(t, step["run"], string(script), "the runner script must be copied verbatim")
-		return result.Output, config, result.Err
+		configJSON := readRecord("config.json")
+		require.NoError(t, validateAWFConfigJSON(configJSON))
+		var rec recorded
+		require.NoError(t, json.Unmarshal([]byte(configJSON), &rec.Config))
+		require.NotNil(t, rec.Config.Container)
+		assert.Empty(t, rec.Config.Container.Mounts, "mounts are passed with --mount, which replaces config mounts")
+		rec.Mounts = strings.Fields(readRecord("mounts"))
+		require.NotEmpty(t, rec.Mounts)
+		assert.True(t, strings.HasPrefix(rec.Mounts[0], filepath.Join(runnerTemp, "gh-aw-sandboxed-run.")), "the script must be staged under RUNNER_TEMP: %s", rec.Mounts[0])
+		assert.True(t, strings.HasSuffix(rec.Mounts[0], "/step:"+sandboxedRunStepScript+":ro"), "the script must be mounted read-only: %s", rec.Mounts[0])
+		assert.Equal(t, "drwx------\n", readRecord("home-mode"), "AWF rejects a --home writable by others")
+		assert.Equal(t, "-rw-------\n", readRecord("step-mode"), "the staged script must be private")
+		assert.Equal(t, step["run"], readRecord("step"), "the runner script must be copied verbatim")
+		return result.Output, rec, result.Err
 	}
 	exitCode := func(err error) int {
 		var exitErr *exec.ExitError
@@ -131,16 +169,17 @@ exec /bin/bash -c "$4"
 	}
 
 	t.Run("default shell passes env and script verbatim", func(t *testing.T) {
-		out, config, err := run(t, "Default shell")
+		out, rec, err := run(t, "Default shell")
 		require.NoError(t, err, out)
 		assert.Equal(t, "hello sandbox\nquotes \"double\" {braces} back\\slash $dollar\n"+workspace+"\n", out)
-		assert.Equal(t, []string{}, config.Network.AllowDomains)
+		assert.Equal(t, []string{}, rec.Config.Network.AllowDomains)
+		assert.Len(t, rec.Mounts, 1)
 	})
 	t.Run("working directory", func(t *testing.T) {
-		out, config, err := run(t, "Working directory")
+		out, rec, err := run(t, "Working directory")
 		require.NoError(t, err, out)
 		assert.Equal(t, filepath.Join(workspace, "packages", "app")+"\n", out)
-		assert.Contains(t, config.Network.AllowDomains, "registry.npmjs.org")
+		assert.Contains(t, rec.Config.Network.AllowDomains, "registry.npmjs.org")
 	})
 	t.Run("bash -e stops on first failure", func(t *testing.T) {
 		out, _, err := run(t, "Fails fast")
@@ -156,10 +195,10 @@ exec /bin/bash -c "$4"
 		assert.Equal(t, 3, exitCode(err))
 	})
 	t.Run("sh shell", func(t *testing.T) {
-		out, config, err := run(t, "POSIX shell")
+		out, rec, err := run(t, "POSIX shell")
 		require.NoError(t, err, out)
 		assert.Equal(t, "sh ok\n", out)
-		assert.Equal(t, "2g", config.Container.MemoryLimit)
+		assert.Equal(t, "2g", rec.Config.Container.MemoryLimit)
 	})
 	t.Run("python shell", func(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(binDir, "python")); err != nil {
@@ -169,9 +208,23 @@ exec /bin/bash -c "$4"
 		require.NoError(t, err, out)
 		assert.Equal(t, "python ok\n", out)
 	})
+	t.Run("fails closed when the staging directory cannot be created", func(t *testing.T) {
+		record := testutil.TempDir(t, "sandboxed-run-record")
+		command, argv, _ := runnerCustomShellInvocation(t, steps["Default shell"], runnerTemp)
+		cmd := exec.Command(command, argv...)
+		cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+			"RUNNER_TEMP="+filepath.Join(runnerTemp, "missing"), "FAKE_AWF_RECORD="+record)
+		for name, value := range steps["Default shell"]["env"].(map[string]any) {
+			cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%v", name, value))
+		}
+		out, err := cmd.CombinedOutput()
+		require.Error(t, err, string(out))
+		assert.NoFileExists(t, filepath.Join(record, "config.json"), "awf must not run without a private staging directory")
+	})
 	t.Run("user mount", func(t *testing.T) {
-		out, config, err := run(t, "Extra mount")
+		out, rec, err := run(t, "Extra mount")
 		require.NoError(t, err, out)
-		assert.Contains(t, config.Container.Mounts, dataFile+":/opt/data/data.txt:ro")
+		assert.Equal(t, dataFile+":/opt/data/data.txt:ro", rec.Mounts[len(rec.Mounts)-1])
+		assert.Len(t, rec.Mounts, 2)
 	})
 }

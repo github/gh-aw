@@ -44,6 +44,8 @@ func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, s
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
 	command, ok := env[sandboxedRunStepCommandEnv].(string)
 	require.True(t, ok)
+	_, ok = env[sandboxedRunStepMountsEnv].(string)
+	require.True(t, ok, "the mounts variable must always be set so job env cannot add mounts")
 	return config, command
 }
 
@@ -57,14 +59,14 @@ func TestSandboxedRunStepShell(t *testing.T) {
 	assert.Equal(t, "bash", command)
 	assert.Equal(t, []string{
 		"-c",
-		`mkdir -p /tmp/gh-aw && rm -rf /tmp/gh-aw/sandboxed-run && mkdir /tmp/gh-aw/sandboxed-run && cp "$1" /tmp/gh-aw/sandboxed-run/step && printf '%s' "$GH_AW_AWF_CONFIG" > /tmp/gh-aw/sandboxed-run/config.json && exec awf --config /tmp/gh-aw/sandboxed-run/config.json -- "$GH_AW_AWF_RUN"`,
+		`umask 077 && d=$(mktemp -d "$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX") && trap 'rm -rf "$d"' EXIT && mkdir "$d/home" && cp "$1" "$d/step" && printf '%s' "$GH_AW_AWF_CONFIG" > "$d/config.json" && set -f && awf --config "$d/config.json" --home "$d/home" --mount "$d/step:/tmp/gh-aw-sandboxed-run/step:ro" $GH_AW_AWF_MOUNTS -- "$GH_AW_AWF_RUN"`,
 		"awf",
 		"/runner/temp/script",
 	}, parseDotNetUnixArguments(strings.ReplaceAll(args, "{0}", "/runner/temp/script")))
 }
 
 func TestExpandSandboxedRunSteps(t *testing.T) {
-	const defaultCommand = `cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw/sandboxed-run/step`
+	const defaultCommand = `cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw-sandboxed-run/step`
 	tests := []struct {
 		name     string
 		stepYAML string
@@ -78,10 +80,11 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 			check: func(t *testing.T, config AWFConfigFile) {
 				assert.Equal(t, []string{}, config.Network.AllowDomains)
 				assert.Empty(t, config.Network.BlockDomains)
-				assert.Equal(t, []string{"/tmp/gh-aw/sandboxed-run:/tmp/gh-aw/sandboxed-run:ro"}, config.Container.Mounts)
+				assert.Empty(t, config.Container.Mounts, "mounts are passed with --mount, which replaces config mounts")
 				assert.True(t, config.Environment.EnvAll)
 				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_CONFIG")
 				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_RUN")
+				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_MOUNTS")
 				assert.Contains(t, config.Environment.ExcludeEnv, "TMPDIR")
 				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_URL")
 				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
@@ -113,37 +116,29 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 			},
 		},
 		{
-			name:     "mounts are sorted after the script mount",
-			stepYAML: "- run: ls\n  sandbox:\n    mounts: [/z:/z:ro, /a:/a]\n",
-			command:  defaultCommand,
-			check: func(t *testing.T, config AWFConfigFile) {
-				assert.Equal(t, []string{"/tmp/gh-aw/sandboxed-run:/tmp/gh-aw/sandboxed-run:ro", "/a:/a", "/z:/z:ro"}, config.Container.Mounts)
-			},
-		},
-		{
 			name:     "explicit bash keeps the runner bash flags",
 			stepYAML: "- run: echo hi\n  shell: bash\n  network: {}\n",
-			command:  `cd "$GITHUB_WORKSPACE" && exec bash --noprofile --norc -eo pipefail /tmp/gh-aw/sandboxed-run/step`,
+			command:  `cd "$GITHUB_WORKSPACE" && exec bash --noprofile --norc -eo pipefail /tmp/gh-aw-sandboxed-run/step`,
 		},
 		{
 			name:     "python shell",
 			stepYAML: "- run: print(1)\n  shell: python\n  network: {}\n",
-			command:  `cd "$GITHUB_WORKSPACE" && exec python /tmp/gh-aw/sandboxed-run/step`,
+			command:  `cd "$GITHUB_WORKSPACE" && exec python /tmp/gh-aw-sandboxed-run/step`,
 		},
 		{
 			name:     "custom shell template",
 			stepYAML: "- run: print 1\n  shell: perl -w {0}\n  network: {}\n",
-			command:  `cd "$GITHUB_WORKSPACE" && exec perl -w /tmp/gh-aw/sandboxed-run/step`,
+			command:  `cd "$GITHUB_WORKSPACE" && exec perl -w /tmp/gh-aw-sandboxed-run/step`,
 		},
 		{
 			name:     "relative working directory",
 			stepYAML: "- run: ls\n  working-directory: ./web\n  network: {}\n",
-			command:  `cd "$GITHUB_WORKSPACE/web" && exec bash -e /tmp/gh-aw/sandboxed-run/step`,
+			command:  `cd "$GITHUB_WORKSPACE/web" && exec bash -e /tmp/gh-aw-sandboxed-run/step`,
 		},
 		{
 			name:     "absolute working directory",
 			stepYAML: "- run: ls\n  working-directory: /opt/app\n  network: {}\n",
-			command:  `cd "/opt/app" && exec bash -e /tmp/gh-aw/sandboxed-run/step`,
+			command:  `cd "/opt/app" && exec bash -e /tmp/gh-aw-sandboxed-run/step`,
 		},
 	}
 	for _, tt := range tests {
@@ -207,18 +202,47 @@ func expandSandboxedRunStepWithFirewallVersion(t *testing.T, version string) (ma
 	return expanded[0].(map[string]any), nil
 }
 
-func TestExpandSandboxedRunStepUnsetsExcludedEnvOnOldAWF(t *testing.T) {
-	step, err := expandSandboxedRunStepWithFirewallVersion(t, "v0.25.0")
+func TestExpandSandboxedRunStepsPassesMountsAsSortedFlags(t *testing.T) {
+	step, _, err := expandSingleSandboxedRunStep(t, "- run: ls\n  sandbox:\n    mounts: [/z:/z:ro, /a:/a]\n")
 	require.NoError(t, err)
-	config, command := decodeSandboxedRunStep(t, step)
-	assert.Empty(t, config.Environment.ExcludeEnv, "AWF before excludeEnv support must not receive excludeEnv")
-	assert.True(t, strings.HasPrefix(command, "unset "), "old AWF forwards all env, so the command must unset excluded variables: %s", command)
-	assert.Contains(t, command, " ACTIONS_ID_TOKEN_REQUEST_TOKEN ")
-	assert.True(t, strings.HasSuffix(command, `; cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw/sandboxed-run/step`))
+	config, _ := decodeSandboxedRunStep(t, step)
+	assert.Empty(t, config.Container.Mounts)
+	assert.Equal(t, "--mount /a:/a --mount /z:/z:ro", step["env"].(map[string]any)[sandboxedRunStepMountsEnv])
+}
+
+func TestExpandSandboxedRunStepRequiresAWFHomeSupport(t *testing.T) {
+	for _, version := range []string{"v0.25.0", "v0.29.14", "main"} {
+		t.Run(version, func(t *testing.T) {
+			_, err := expandSandboxedRunStepWithFirewallVersion(t, version)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "require AWF v0.29.15 or newer")
+			assert.Contains(t, err.Error(), "The effective AWF version is "+version)
+		})
+	}
+	for _, version := range []string{"v0.29.15", "latest"} {
+		t.Run(version, func(t *testing.T) {
+			step, err := expandSandboxedRunStepWithFirewallVersion(t, version)
+			require.NoError(t, err)
+			config, _ := decodeSandboxedRunStep(t, step)
+			assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+		})
+	}
+}
+
+func TestExpandSandboxedRunStepRejectsArcDind(t *testing.T) {
+	var steps []any
+	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
+	data := &WorkflowData{RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind}}
+	_, err := expandSandboxedRunSteps(steps, "steps", data)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not supported on ARC/DinD runners")
 }
 
 func TestExpandSandboxedRunStepRejectsExpressionsInGeneratedEnv(t *testing.T) {
-	_, err := expandSandboxedRunStepWithFirewallVersion(t, "${{ github.event.issue.title }}")
+	var steps []any
+	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
+	data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{"agent": "${{ vars.AGENT_IMAGE }}"}}}}
+	_, err := expandSandboxedRunSteps(steps, "steps", data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must not contain GitHub Actions expressions")
 }
@@ -234,13 +258,15 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"powershell", "- run: dir\n  shell: pwsh\n  network: {}\n", "only support Linux shells"},
 		{"shell without placeholder", "- run: x\n  shell: perl\n  network: {}\n", "template containing {0}"},
 		{"reserved env", "- run: x\n  env:\n    GH_AW_AWF_RUN: x\n  network: {}\n", "reserved for sandboxed run steps"},
+		{"reserved mounts env", "- run: x\n  env:\n    GH_AW_AWF_MOUNTS: --mount /:/host\n  network: {}\n", "reserved for sandboxed run steps"},
 		{"root mount", "- run: x\n  sandbox:\n    mounts: [\"/:/host\"]\n", "canonical absolute literal paths"},
 		{"dot root mount", "- run: x\n  sandbox:\n    mounts: [\"/./:/hostroot:rw\"]\n", "canonical absolute literal paths"},
 		{"double slash root mount", "- run: x\n  sandbox:\n    mounts: [\"//:/hostroot\"]\n", "canonical absolute literal paths"},
 		{"parent traversal mount", "- run: x\n  sandbox:\n    mounts: [\"/tmp/..:/hostroot\"]\n", "canonical absolute literal paths"},
 		{"docker socket mount", "- run: x\n  sandbox:\n    mounts: [\"/var/run/docker.sock:/tmp/d.sock:rw\"]\n", "host Docker socket"},
 		{"docker socket parent mount", "- run: x\n  sandbox:\n    mounts: [\"/run:/x:ro\"]\n", "host Docker socket"},
-		{"mount over script directory", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp/gh-aw:rw\"]\n", "is reserved"},
+		{"mount over script directory", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp/gh-aw-sandboxed-run:rw\"]\n", "is reserved"},
+		{"mount over script parent", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp:rw\"]\n", "is reserved"},
 		{"expression in custom shell", "- run: x\n  shell: perl -e 'print \"${{ github.event.issue.title }}\"' {0}\n  network: {}\n", "must not contain expressions"},
 		{"variable in custom shell", "- run: x\n  shell: $INTERP {0}\n  network: {}\n", "must not contain expressions"},
 		{"extra braces in custom shell", "- run: x\n  shell: perl {1} {0}\n  network: {}\n", "must not contain expressions"},

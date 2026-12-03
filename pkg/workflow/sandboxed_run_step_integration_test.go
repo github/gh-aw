@@ -47,6 +47,12 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
     run: curl -sS --max-time 20 https://example.com
     network:
       allowed: []
+  - name: Home isolation
+    run: |
+      test "$HOME" != "$GH_AW_TEST_REAL_HOME"
+      for dir in .cache .local .cargo .npm .config; do test ! -e "$GH_AW_TEST_REAL_HOME/$dir"; done
+    network:
+      allowed: []
   - name: Allowed egress
     run: curl -sS --max-time 30 -o /dev/null -w '%{http_code}' https://api.github.com/zen
     network:
@@ -66,10 +72,9 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 	// The compiled shell resolves `awf` on PATH.
 	binDir := testutil.TempDir(t, "sandboxed-run-bin")
 	require.NoError(t, os.Symlink(awfPath, filepath.Join(binDir, "awf")))
-	sandboxDir := filepath.Join(testutil.TempDir(t, "sandboxed-run-dir"), "sandboxed-run")
 	run := func(t *testing.T, name string, env []string) (string, error) {
 		t.Helper()
-		result := runSandboxedStepLikeRunner(t, steps[name], binDir, runnerTemp, sandboxDir, env)
+		result := runSandboxedStepLikeRunner(t, steps[name], binDir, runnerTemp, env)
 		return result.Output, result.Err
 	}
 
@@ -97,6 +102,12 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 	t.Run("deny-all network blocks egress", func(t *testing.T) {
 		out, err := run(t, "Denied egress", env)
 		require.Error(t, err, out)
+	})
+	t.Run("runner home is not visible", func(t *testing.T) {
+		realHome, err := os.UserHomeDir()
+		require.NoError(t, err)
+		out, err := run(t, "Home isolation", append(slices.Clone(env), "GH_AW_TEST_REAL_HOME="+realHome))
+		require.NoError(t, err, out)
 	})
 	t.Run("allowed domain is reachable", func(t *testing.T) {
 		out, err := run(t, "Allowed egress", env)

@@ -10,6 +10,12 @@ func awfSupportsExcludeEnv(firewallConfig *FirewallConfig) bool {
 	return awfVersionAtLeast(firewallConfig, constants.AWFExcludeEnvMinVersion)
 }
 
+// awfSupportsHome returns true when the effective AWF version supports --home
+// (introduced in AWF v0.29.15).
+func awfSupportsHome(firewallConfig *FirewallConfig) bool {
+	return awfVersionAtLeast(firewallConfig, constants.AWFHomeMinVersion)
+}
+
 // awfSupportsSessionStateDir returns true when the effective AWF version supports
 // --session-state-dir (introduced in AWF v0.25.15).
 func awfSupportsSessionStateDir(firewallConfig *FirewallConfig) bool {
