@@ -19,6 +19,12 @@ const attempt = (i, code, fields) => ({
   ...fields,
 });
 const manifest = (rows, extra = {}, provenance = source) => event("harness.retry", { attempts: rows.length, exitCode: rows.at(-1)?.exitCode ?? 1, attemptResults: rows, ...extra }, provenance);
+const wrapped = (rows, exitCode = 1, provenance = source) =>
+  manifest(
+    rows.map(row => ({ ...row, startupAttemptId: "startup:1" })),
+    { exitCode, startupAttemptResults: [attempt(1, exitCode, { attemptId: "startup:1", startedAt: 0, finishedAt: 1000, failureClasses: [] })] },
+    provenance
+  );
 const projection = (row, extra = {}, provenance = source) => event("harness.attempt", { layer: "harness", ...row, ...extra }, provenance);
 const grade = events => analyzeRetryEvidence(createSessionLookups(events));
 const values = events => {
@@ -27,7 +33,12 @@ const values = events => {
 };
 const missing = [null, null, null];
 
-it("measures producer manifests through UAS collection and replay, excluding initial process, backoff, startup, detection, and API retries", async () => {
+it.each([
+  [false, 0, [18, 1, 1]],
+  [false, 17, missing],
+  [true, 0, [18, 1, 1]],
+  [true, 17, [18, 0, 2]],
+])("distinguishes real mid-backoff and terminal manifests (wrapped=%s final exit=%s)", async (withWrapper, finalCode, expected) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-retry-grade-"));
   const file = path.join(root, "agent/harness_retry.json");
   let now = 0;
@@ -35,11 +46,14 @@ it("measures producer manifests through UAS collection and replay, excluding ini
   try {
     vi.stubEnv("GH_AW_HARNESS_TELEMETRY_DIR", path.dirname(file));
     vi.stubEnv("GH_AW_PHASE", "agent");
-    recordStartupAttempt("start", 1, 0);
-    now = 50;
-    recordStartupAttempt("finish", 1, 1, true);
-    now = 100;
-    recordStartupAttempt("start", 2, 50);
+    if (withWrapper) {
+      recordStartupAttempt("start", 1, 0);
+      now = 50;
+      recordStartupAttempt("finish", 1, 1, true);
+      now = 100;
+      recordStartupAttempt("start", 2, 50);
+    }
+    let midBackoff;
     await runHarnessRetryLoop({
       telemetryPath: file,
       harnessName: "test",
@@ -52,15 +66,18 @@ it("measures producer manifests through UAS collection and replay, excluding ini
       log() {},
       evaluateDecision: async () => null,
       sleepFn: async ms => {
+        if (ms === 2000) midBackoff = collectUnifiedSession({ rootDir: root, engine: "claude" }).events;
         now += ms;
       },
       runAttempt: async i => {
         now += [40, 13, 5][i];
-        return { exitCode: i < 2 ? 17 : 0, output: "", hasOutput: true, failureClasses: i === 0 ? ["watchdog", "server_error"] : ["server_error", "watchdog", "server_error"] };
+        return { exitCode: i < 2 ? 17 : finalCode, output: "", hasOutput: true, failureClasses: i === 0 ? ["watchdog", "server_error"] : ["server_error", "watchdog", "server_error"] };
       },
       handleFailure: () => ({ action: "retry" }),
     });
-    recordStartupAttempt("finish", 2, 0);
+    expect(midBackoff.find(item => item.type === "harness.retry").data).toMatchObject({ attempts: 2, exitCode: 17 });
+    expect(values([...midBackoff, event("workflow.job_result", { jobId: "agent", result: "success" }), event("execution.result", { conclusion: "success", exitCode: 0 })])).toEqual(missing);
+    if (withWrapper) recordStartupAttempt("finish", 2, finalCode);
     const { events } = collectUnifiedSession({ rootDir: root, engine: "claude" });
     const replay = JSON.parse(JSON.stringify(events));
     replay.push(
@@ -68,7 +85,7 @@ it("measures producer manifests through UAS collection and replay, excluding ini
       event("execution.result", { conclusion: "failure" }, { ...source, component: "execution" }),
       manifest([attempt(1, 1), attempt(2, 1)], {}, { ...source, phase: "detection" })
     );
-    expect(values(replay)).toEqual([18, 1, 1]);
+    expect(values(replay)).toEqual(expected);
   } finally {
     clock.mockRestore();
     vi.unstubAllEnvs();
@@ -81,7 +98,14 @@ it("keeps local attempt IDs and failure signatures scoped, including multiple ne
   const a = local(1),
     b = local(2);
   // The wrapper can report success (e.g. after a denied next invocation) without recovering the failed process.
-  const events = [manifest(a, { exitCode: 0 }), manifest(b), ...a.map(row => projection(row)), ...b.map(row => projection(row, { attemptId: `startup:2:${row.attemptId}` }))].reverse();
+  const firstWrapper = attempt(1, 1, { attemptId: "startup:1", startedAt: 1000, finishedAt: 1300, failureClasses: [] });
+  const secondWrapper = attempt(2, 0, { attemptId: "startup:2", startedAt: 2000, finishedAt: 2300 });
+  const events = [
+    manifest(a, { exitCode: 0, startupAttemptResults: [firstWrapper] }),
+    manifest(b, { startupAttemptResults: [firstWrapper, secondWrapper] }),
+    ...a.map(row => projection(row)),
+    ...b.map(row => projection(row, { attemptId: `startup:2:${row.attemptId}` })),
+  ].reverse();
   const result = grade(events);
   expect(result["retry-duration-overhead"]).toMatchObject({ value: 20, diagnostics: { retries: 2 } });
   expect(result["retry-recovery-rate"]).toMatchObject({ value: 0.5, diagnostics: { recovered: 1, eligible: 2 } });
@@ -92,7 +116,7 @@ it("counts repeats beyond the first per set and exit code, not consecutive error
   const c = ["server_error", "watchdog"];
   const rows = [attempt(1, 7, { failureClasses: c }), attempt(2, 8, { failureClasses: c }), attempt(3, 7), attempt(4, 7, { failureClasses: [...c].reverse() }), attempt(5, 7, { failureClasses: [...c, "watchdog"] })];
   const other = { ...source, path: "separate.json" };
-  const outcomes = [manifest(rows, { exitCode: 0 }), manifest([attempt(1, 7, { failureClasses: c })], {}, other), event("session.result", { success: true })];
+  const outcomes = [wrapped(rows, 0), wrapped([attempt(1, 7, { failureClasses: c })], 1, other), event("session.result", { success: true })];
   expect(values(outcomes)).toEqual([40, 0, 2]);
 });
 
@@ -106,9 +130,16 @@ it("deduplicates equivalent manifests, canonical events, reordered sets and comp
 
 it("separates measured zero and no recovery opportunity from missing evidence", () => {
   expect(values([manifest([attempt(1, 0)])])).toEqual([0, null, 0]);
-  expect(values([manifest([attempt(1, 1)])])).toEqual([0, null, 0]);
+  expect(values([wrapped([attempt(1, 1)])])).toEqual([0, null, 0]);
   expect(values([manifest([attempt(1, 1, { startedAt: 0, finishedAt: 0 }), attempt(2, 0, { startedAt: 0, finishedAt: 0 })])])).toEqual([0, 1, 0]);
   for (const events of [[], [event("engine.retry", { attempt: 1 })], [projection(attempt(1, 0))], [manifest([])], [manifest([attempt(1, 0)], {}, { ...source, component: "agent" })]]) expect(values(events)).toEqual(missing);
+});
+
+it("does not use another invocation's finished wrapper to seal a failure-ending retry list", () => {
+  const rows = [attempt(1, 1), attempt(2, 1)];
+  const unsealed = wrapped(rows);
+  delete unsealed.data.startupAttemptResults[0].finishedAt;
+  expect(values([unsealed, wrapped(rows, 1, { ...source, path: "other.json" })])).toEqual(missing);
 });
 
 it("preserves independently knowable metrics when optional timestamps or a required failure signature are absent", () => {
@@ -117,7 +148,7 @@ it("preserves independently knowable metrics when optional timestamps or a requi
   delete failed.finishedAt;
   delete recovered.startedAt;
   expect(values([manifest([failed, recovered])])).toEqual([null, 1, 0]);
-  expect(values([manifest([attempt(1, 8, { failureClasses: [], reason: "watchdog" }), attempt(2, 8)])])).toEqual([10, 0, null]);
+  expect(values([wrapped([attempt(1, 8, { failureClasses: [], reason: "watchdog" }), attempt(2, 8)])])).toEqual([10, 0, null]);
 });
 
 it.each([

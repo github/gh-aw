@@ -33,6 +33,7 @@ function readChains({ eventsOfType, trace }) {
   const expected = new Map();
   const manifests = new Map();
   const sources = new Map();
+  const finishedWrappers = new Set();
   const key = (path, layer, attempt) => JSON.stringify([path, layer, startupScope(attempt), attempt.attempt]);
   for (const { data, provenance } of eventsOfType("harness.retry")) {
     if (!inScope(provenance)) continue;
@@ -47,6 +48,8 @@ function readChains({ eventsOfType, trace }) {
     const shape = stableStringify([manifest.exitCode, children.map(fingerprint), parents.map(fingerprint)]);
     if (manifests.has(childKey) && manifests.get(childKey) !== shape) return { error: "conflicting harness manifests" };
     manifests.set(childKey, shape);
+    const wrapper = parents.find(parent => parent.attemptId === scope);
+    if (wrapper?.finishedAt != null && (wrapper.outcome === "success" || wrapper.outcome === "failure")) finishedWrappers.add(childKey);
 
     const source = sources.get(path) ?? { scopes: new Set(), parents: new Map() };
     sources.set(path, source);
@@ -132,7 +135,7 @@ function readChains({ eventsOfType, trace }) {
       if (startupError) return { error: startupError };
     }
   }
-  return { chains };
+  return { chains, finishedWrappers };
 }
 
 /** The ordinal is causal within one producer chain; available clocks must agree with it. @param {Attempt[]} chain */
@@ -155,7 +158,7 @@ function validateSequence(chain) {
  * @param {SessionLookups} lookups
  */
 function analyzeRetryEvidence(lookups) {
-  const { chains, error } = readChains(lookups);
+  const { chains, finishedWrappers, error } = readChains(lookups);
   const missing = reason => Object.fromEntries(ids.map(id => [id, unavailable(reason)]));
   if (!chains?.size) return missing(error ?? "no reached harness process");
   let retryMs = 0;
@@ -168,9 +171,13 @@ function analyzeRetryEvidence(lookups) {
   let unsigned = 0;
   let censored = 0;
   let censoredRetries = 0;
-  for (const chain of chains.values()) {
+  for (const [key, chain] of chains) {
     const sequenceError = validateSequence(chain);
     if (sequenceError) return missing(sequenceError);
+    const outcome = chain.at(-1)?.outcome;
+    // Both the attempt exit and the summary exit are written before backoff. Only a
+    // terminal enclosing wrapper in this same snapshot seals a failure-ending list.
+    if (outcome === "failure" && !finishedWrappers.has(key)) return missing("failure-ending harness manifest lacks a completed enclosing wrapper");
     const signatures = new Set();
     for (const attempt of chain) {
       if (attempt.attempt > 1) {
@@ -188,7 +195,6 @@ function analyzeRetryEvidence(lookups) {
       if (signatures.has(signature)) repeats++;
       signatures.add(signature);
     }
-    const outcome = chain.at(-1)?.outcome;
     if (outcome === "cancelled" || outcome === "interrupted") {
       censored++;
       if (chain.length > 1) censoredRetries++;
