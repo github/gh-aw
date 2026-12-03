@@ -207,88 +207,20 @@ omit `data`; never fabricate assignment state for them.
 
 ## Eligibility and cost
 
-Read `/tmp/gh-aw/agent/pr-sous-chef-candidates-compact.json` first. The deterministic
-prefilter has already inspected comments, review threads, checks, dependency-bot
-authors, and active agent workflow runs. It polls every five minutes, excluding
-draft, closed, opted-out (`broccoli`), stale, or recently updated PRs before
-expensive detail reads. `prs` contains at most four actionable PRs,
-ordered by conflicts, failing checks or completed-task CI follow-ups, unresolved feedback, stalled zero-diff PRs,
-then branch/review cleanup. Process them directly; do not launch sub-agents, scan
-the remaining backlog, fetch diffs, or re-fetch metadata already in the file.
-An entry requires a new implementation nudge (`nudge_needed`), a guarded CI
-approval (`approve_runs`), resolved-review cleanup (`dismiss_reviews`), or a
-completed-task CI follow-up (`ci_follow_up`).
-Human-only approval blockers do not start the agent. Already-requested work
-does not prevent independent approval or review cleanup, but never re-nudge it.
+Read `/tmp/gh-aw/agent/pr-sous-chef-candidates-compact.json`. Process only
+its `prs`; no backlog scans, sub-agents, diffs, or metadata refetch. Trust the
+deterministic prefilter; do not broaden eligibility or repeat nudges.
 
-Before any PR lookup, and between PRs, the script checks the current GitHub REST,
-GraphQL and search budgets. At or below 10% remaining (minimum one request), it
-returns an empty queue with `rate_limit.low: true`, remaining counts and reset
-times. The workflow skips agent startup on low budgets and on empty queues;
-the prefilter step summary records the reason and reset times without using AI.
-Explicit `/souschef` or `/cook` invocations may start the agent for acknowledgement only
-when the API budgets are healthy. If a refresh finds this flag true, call `noop`
-with those budget/reset details and stop
-without any writes, including a slash-command acknowledgement or report issue.
-The same rule applies to each fresh eligibility check and simulation. GitHub CLI
-reads retry transient failures at most twice with exponential backoff and jitter;
-authentication and permission errors fail immediately. An exhausted API read or
-malformed rate-limit response is a failed read, not a successful no-op.
+On refresh/simulation, if `rate_limit.low` is true, call `noop` with budget/reset
+details; no writes. Failed/malformed reads require `report_incomplete`, not `noop`.
 
-PRs are idle only after at least ten minutes without a commit, PR update, comment,
-review, or reply. A fresh Copilot request also restarts this ten-minute interval.
-An unresolved thread is not necessarily unanswered: the prefilter excludes feedback
-with a later nonempty PR-author/coding-Copilot reply. New reviewer feedback after
-that reply becomes actionable again. Do not re-add answered or resolved feedback.
-
-Unchanged fingerprints are excluded even after the idle interval, except when the
-branch is genuinely `CONFLICTING` or `BEHIND`. Those branches may be nudged again
-once idle, no agent is active, and the latest PR conversation comment is not from
-PR Sous Chef. The prefilter scans all comment pages and selects the latest by
-creation time, not array order or edit time. If that comment is from PR Sous Chef,
-do not post another work summary or assignment, even for a changed head, new
-blockers, a failed assignment, or an acknowledgement without a state marker.
-Independent CI approval and review cleanup may still proceed.
-`BLOCKED`, `DIRTY`, `UNKNOWN`, failing checks, and
-pending human approval alone do not justify repeating the same nudge.
-Bot replies, sous-chef comments/body edits, human chatter, and elapsed time alone
-are not new implementation work and do not change the fingerprint.
-The structured head/work fields also suppress already-requested work when some
-reviews are answered or checks pass; shrinking the blocker list is not a reason
-to repeat the remaining requests on the same head.
-Dependency-bot PRs and PRs with no substantive activity for 14 days are excluded.
-Active agents block action regardless of how long they have been running.
-After an assigned Copilot coding task completes successfully and has been idle
-for ten minutes, remaining CI failures may receive one Copilot-addressed follow-up per
-completed task. This includes unchanged failures and a last conversation comment
-from PR Sous Chef. A successful task can cover its recorded work across the head
-it pushed, even after a normal completion comment; new review/check tokens,
-later commits, and branch conflicts or behind status remain actionable.
-Completion evidence must not predate the matching request (or running
-acknowledgement when no request is recorded). It does not start another assignment
-for the same work.
-The prefilter checks up to 100 recent completed dynamic runs on that PR branch
-only when prior assignment data and concrete CI failures warrant a follow-up.
-Already-reported completions, unrelated agents, failed tasks, and approval-only
-checks do not qualify. Missing older completion evidence is not assumed.
-Legacy `Sous-chef ci-follow-up: <run-id>` comments still deduplicate completions;
-new follow-ups publish the structured envelope instead.
-Short-running pending CI also blocks action.
-PRs that only need human approval or a maintainer CI re-trigger need no agent nudge.
-
-If invoked by `/souschef` or `/cook`, acknowledge the triggering PR exactly once via
-`add_comment`, without `@copilot` or a state fingerprint. An acknowledgement is
-not a nudge and may still be posted when that PR is ineligible, unless its latest
-conversation comment is already from PR Sous Chef. Before acknowledging, fetch
-all PR comments with `gh api repos/github/gh-aw/issues/<N>/comments?per_page=100
---paginate --slurp` and select the latest by creation time (highest ID breaks ties).
-Recognize trusted sous-chef comments by their workflow provenance, nudge marker,
-or visible state marker, not just the shared bot/maintainer author.
-If the latest is from PR Sous Chef, do not add an acknowledgement.
-Resolve its number
-from `github.aw.context.item_number`; if unavailable, report the missing context.
-Do not clean up reviews on slash-command runs. Never use a slash command to bypass
-dependency-bot, stale, deduplication, or active-agent gates.
+For `/souschef` or `/cook`, acknowledge the PR once via `add_comment` (no
+`@copilot` or state fingerprint). Fetch all comments with
+`gh api repos/github/gh-aw/issues/<N>/comments?per_page=100 --paginate --slurp`;
+select newest by creation time (ID breaks ties). Treat Sous Chef as such
+only by provenance, nudge marker, or state marker (not shared author); skip if
+newest. Use `github.aw.context.item_number`; report if absent. No review cleanup
+or gate bypass.
 
 If `prs` is empty, call `noop` and stop; do not create a report issue.
 
@@ -375,6 +307,8 @@ may receive progress actions.
    Preserve `kind: "ci-follow-up"` and `completed_task` for deduplication. This
    guarded follow-up is the only exception to the last-sous-chef-comment rule;
    it does not relax the guards on implementation assignments.
+
+<!-- instruction-prefix-end -->
 
 ## Run summary
 
