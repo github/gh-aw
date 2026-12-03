@@ -330,13 +330,13 @@ echo "<sha256>  tool.tar.gz" | sha256sum -c -
 
 `known-vulnerable-actions` checks action references against [GitHub Security Advisories](https://github.com/advisories?query=ecosystem%3Aactions) for the `actions` ecosystem, for example the `tj-actions/changed-files` compromise (GHSA-mrrh-fwg8-r2c3). The check needs network access, so it runs only with `gh aw compile --validate` (including `gh aw validate`) or `gh aw lint --advisories`, and uses the current `gh` authentication for `github.com`.
 
-A precise `vX.Y.Z` tag is checked directly. A SHA pin is mapped to its version through the `# vX.Y.Z` comment, or through the action cache during compilation. Floating tags such as `v4`, branches, and SHAs without a known version are skipped. Each finding names the advisory ID, severity, vulnerable range, and first patched version:
+A precise `vX.Y.Z` tag is checked directly. A SHA pin is mapped to its version through the `# vX.Y.Z` comment, or through the repository's `.github/aw/actions-lock.json` cache when the comment is missing or names only a major version. Floating tags such as `v4`, branches, and SHAs without a known version are skipped. Each finding names the advisory ID, severity, vulnerable range, and first patched version:
 
 ```text
 tj-actions/changed-files v45.0.7 is affected by GHSA-mrrh-fwg8-r2c3 (high severity, vulnerable versions <= 45.0.7). Upgrade to v46.0.1 or later, for example: uses: tj-actions/changed-files@v46.0.1, then recompile to refresh the pin. See https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
 ```
 
-Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are cached per repository for the current command. If a lookup fails (offline, unauthenticated, or WebAssembly builds), the command prints one warning and skips the check instead of failing.
+When several advisories affect one reference, they are combined into one finding that recommends the highest patched version. Critical and high advisories are errors, and medium and low advisories are warnings. Findings on gh-aw-generated references are warnings that ask you to upgrade gh-aw. Advisory lookups are cached per repository for the current command. If a lookup fails (offline, unauthenticated, or WebAssembly builds), the command prints one warning and skips the check instead of failing.
 
 ### Comparing compiler revisions
 

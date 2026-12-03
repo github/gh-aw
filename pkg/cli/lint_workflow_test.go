@@ -648,3 +648,28 @@ func TestWorkflowLintPreservesDiagnosticsOnRuleFailure(t *testing.T) {
 	assert.Equal(t, "partial-check", diagnostics[1].RuleID)
 	assert.NotContains(t, output.String(), "threat_rule_id", "unmapped extension rules do not invent compiler threat references")
 }
+
+func TestWorkflowLintAdvisoriesUsesRepositoryActionCache(t *testing.T) {
+	root := t.TempDir()
+	const sha = "0e58ed8671d6b60d0890c21b07f8835ace038e67"
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".github", "aw"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "aw", workflow.CacheFileName), []byte(`{"entries":{
+  "tj-actions/changed-files@v45.0.7": {"repo": "tj-actions/changed-files", "version": "v45.0.7", "sha": "`+sha+`"}
+}}`), 0o644))
+	file := filepath.Join(workflowsDir, "ci.yml")
+	require.NoError(t, os.WriteFile(file, []byte("jobs:\n  a:\n    steps:\n      - uses: tj-actions/changed-files@"+sha+"\n"), 0o644))
+
+	checker := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+		var advisories []workflow.GitHubActionAdvisory
+		err := json.Unmarshal([]byte(`[{"ghsa_id": "GHSA-mrrh-fwg8-r2c3", "severity": "high", "vulnerabilities": [{
+  "package": {"ecosystem": "actions", "name": "tj-actions/changed-files"}, "vulnerable_version_range": "<= 45.0.7"
+}]}]`), &advisories)
+		return advisories, err
+	})
+	caches := make(map[string]*workflow.ActionCache)
+	index := workflowLintAdvisories(context.Background(), file, checker, caches)
+	require.Len(t, index["tj-actions/changed-files@"+sha], 1, "uncommented SHA resolves through the repository's actions-lock.json")
+	assert.Len(t, caches, 1, "the repository cache is loaded once and memoized")
+}

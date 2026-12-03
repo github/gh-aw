@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -36,7 +37,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 		configuration = options[0]
 	}
 	diagnostics := make([]workflowLintDiagnostic, 0)
-	var failures []error
+	failures, actionCaches := []error(nil), make(map[string]*workflow.ActionCache)
 	if err := primeWorkflowLintJavaScript(ctx, files, runner, configuration); err != nil {
 		return err
 	}
@@ -53,7 +54,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 			continue
 		}
 		if configuration.Advisories != nil {
-			input.ActionAdvisories = workflowLintAdvisories(ctx, file, configuration.Advisories)
+			input.ActionAdvisories = workflowLintAdvisories(ctx, file, configuration.Advisories, actionCaches)
 		}
 		current, err := runner.Run(ctx, input)
 		if err != nil {
@@ -95,17 +96,42 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 
 // workflowLintAdvisories resolves the file's action references. Lookup
 // failures only warn so that offline or unauthenticated lint still completes.
-func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.ActionAdvisoryChecker) map[string][]workflowlint.ActionAdvisory {
+func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.ActionAdvisoryChecker, caches map[string]*workflow.ActionCache) map[string][]workflowlint.ActionAdvisory {
 	content, err := os.ReadFile(file)
 	if err != nil {
 		return nil
 	}
-	index, err := checker.Index(ctx, nil, string(content))
+	index, err := checker.Index(ctx, workflowLintActionCache(file, caches), string(content))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for some actions: "+err.Error()+
 			". Run 'gh auth login' and check network access to enable known-vulnerable-actions."))
 	}
 	return index
+}
+
+// workflowLintActionCache loads the actions-lock.json of the repository that
+// owns file so uncommented SHA pins can still be mapped to versions. Caches are
+// memoized per repository root; a missing or unreadable cache yields nil.
+func workflowLintActionCache(file string, caches map[string]*workflow.ActionCache) *workflow.ActionCache {
+	absolute, err := filepath.Abs(file)
+	if err != nil {
+		return nil
+	}
+	workflowsDir := filepath.Dir(absolute)
+	githubDir := filepath.Dir(workflowsDir)
+	if filepath.Base(workflowsDir) != "workflows" || filepath.Base(githubDir) != ".github" {
+		return nil
+	}
+	root := filepath.Dir(githubDir)
+	if cache, loaded := caches[root]; loaded {
+		return cache
+	}
+	cache := workflow.NewActionCache(root)
+	if err := cache.Load(); err != nil {
+		cache = nil
+	}
+	caches[root] = cache
+	return cache
 }
 
 func primeWorkflowLintJavaScript(ctx context.Context, files []string, runner *workflowlint.Runner, configuration workflowLintOptions) error {

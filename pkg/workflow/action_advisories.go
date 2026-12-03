@@ -108,32 +108,52 @@ func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, c
 		return nil, nil
 	}
 	index := make(map[string][]workflowlint.ActionAdvisory)
-	seen := make(map[string]struct{})
 	var failures []error
-	for _, content := range contents {
-		for _, match := range actionAdvisoryUsesPattern.FindAllStringSubmatch(content, -1) {
-			action, ref, comment := match[1], match[2], match[3]
-			uses := action + "@" + ref
-			if _, done := seen[uses]; done {
-				continue
-			}
-			seen[uses] = struct{}{}
-			version := resolveAdvisoryActionVersion(action, ref, comment, cache)
-			if version == "" {
-				actionAdvisoryLog.Printf("Skipping %s: no precise version available", uses)
-				continue
-			}
-			advisories, err := c.lookup(ctx, gitutil.ExtractBaseRepo(action))
-			if err != nil {
-				failures = append(failures, err)
-				continue
-			}
-			if matched := matchActionAdvisories(action, version, advisories); len(matched) > 0 {
-				index[uses] = matched
-			}
+	for _, reference := range collectAdvisoryActionReferences(contents) {
+		uses := reference.action + "@" + reference.ref
+		version := resolveAdvisoryActionVersion(reference.action, reference.ref, reference.comment, cache)
+		if version == "" {
+			actionAdvisoryLog.Printf("Skipping %s: no precise version available", uses)
+			continue
+		}
+		advisories, err := c.lookup(ctx, gitutil.ExtractBaseRepo(reference.action))
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if matched := matchActionAdvisories(reference.action, version, advisories); len(matched) > 0 {
+			index[uses] = matched
 		}
 	}
 	return index, errors.Join(failures...)
+}
+
+type advisoryActionReference struct {
+	action, ref, comment string
+}
+
+// collectAdvisoryActionReferences deduplicates uses references in first-seen
+// order. A precise version comment on any occurrence of a pin applies to every
+// occurrence, so an uncommented repeat does not hide a resolvable version.
+func collectAdvisoryActionReferences(contents []string) []advisoryActionReference {
+	var references []advisoryActionReference
+	positions := make(map[string]int)
+	for _, content := range contents {
+		for _, match := range actionAdvisoryUsesPattern.FindAllStringSubmatch(content, -1) {
+			reference := advisoryActionReference{action: match[1], ref: match[2], comment: match[3]}
+			uses := reference.action + "@" + reference.ref
+			position, seen := positions[uses]
+			if !seen {
+				positions[uses] = len(references)
+				references = append(references, reference)
+				continue
+			}
+			if !isPreciseAdvisoryVersion(references[position].comment) && isPreciseAdvisoryVersion(reference.comment) {
+				references[position].comment = reference.comment
+			}
+		}
+	}
+	return references
 }
 
 func (c *ActionAdvisoryChecker) lookup(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {

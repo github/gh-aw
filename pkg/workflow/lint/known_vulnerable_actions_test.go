@@ -78,6 +78,19 @@ func TestKnownVulnerableActionsSeverityAndOwnership(t *testing.T) {
 	}
 }
 
+func TestKnownVulnerableActionsCombinesAdvisoriesPerSite(t *testing.T) {
+	older := knownVulnerableAdvisory("medium", "41")
+	older.ID, older.VulnerableRange, older.URL = "GHSA-mcph-m25j-8j63", "< 41", "https://github.com/advisories/GHSA-mcph-m25j-8j63"
+	diagnostics := runKnownVulnerableActions(t, Input{
+		Workflow:         knownVulnerableWorkflow(t),
+		ActionAdvisories: map[string][]ActionAdvisory{knownVulnerablePin: {knownVulnerableAdvisory("high", "46.0.1"), older}},
+	})
+	require.Len(t, diagnostics, 1, "one diagnostic per uses site, not per advisory")
+	assert.Equal(t, Error, diagnostics[0].Severity, "the most severe advisory decides the severity")
+	assert.Contains(t, diagnostics[0].Message, "is affected by 2 GitHub Security Advisories: GHSA-mcph-m25j-8j63 (medium severity, vulnerable versions < 41), GHSA-mrrh-fwg8-r2c3 (high severity")
+	assert.Contains(t, diagnostics[0].Message, "Upgrade to v46.0.1 or later", "the highest fixed version clears every advisory")
+}
+
 func TestKnownVulnerableActionsWithoutAdvisoryIndexIsNoop(t *testing.T) {
 	assert.Empty(t, runKnownVulnerableActions(t, Input{Workflow: knownVulnerableWorkflow(t)}))
 }

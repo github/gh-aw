@@ -112,6 +112,21 @@ func TestActionAdvisoryIndexMapsVersionsToAdvisories(t *testing.T) {
 	assert.Equal(t, 2, calls, "repeat lookups use the in-memory cache")
 }
 
+func TestActionAdvisoryIndexUsesPreciseCommentFromAnyOccurrence(t *testing.T) {
+	calls := 0
+	checker := NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls))
+	content := `steps:
+  - uses: tj-actions/changed-files@` + tjActionsSHA + `
+  - uses: tj-actions/changed-files@` + tjActionsSHA + ` # v45
+  - uses: tj-actions/changed-files@` + tjActionsSHA + ` # v45.0.7
+`
+	index, err := checker.Index(context.Background(), nil, content)
+	require.NoError(t, err)
+	advisories := index["tj-actions/changed-files@"+tjActionsSHA]
+	require.Len(t, advisories, 1, "a later precise comment resolves an earlier uncommented pin")
+	assert.Equal(t, "v45.0.7", advisories[0].Version)
+}
+
 func TestActionAdvisoryIndexDegradesWhenLookupFails(t *testing.T) {
 	calls := 0
 	checker := NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
