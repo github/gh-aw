@@ -10,7 +10,7 @@ import { VERSION } from "./safe_output_authorization.cjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const { withSafeOutputInvocation } = createRequire(import.meta.url)("./safe_output_execution.cjs");
-const { directoriesHaveSameContents } = createRequire(import.meta.url)("./staging_conflicts.cjs");
+const { copyFileExclusive, directoriesHaveSameContents } = createRequire(import.meta.url)("./staging_conflicts.cjs");
 
 const TEST_ROOT = path.join(fs.realpathSync(process.cwd()), `.gh-aw-upload-artifact-${process.pid}`);
 const STAGING_DIR = path.join(TEST_ROOT, "gh-aw", "safeoutputs", "upload-artifacts") + path.sep;
@@ -867,10 +867,10 @@ describe("upload_artifact.cjs", () => {
       writeWorkspace("retry-output/a.txt", "first file");
       writeWorkspace("retry-output/sub/b.txt", "second file");
       const sourceDir = path.join(WORKSPACE_DIR, "retry-output");
-      const failingFile = path.join(sourceDir, "sub", "b.txt");
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, dest) => {
-        if (source === failingFile) throw new Error("disk full");
-        fs.writeFileSync(dest, fs.readFileSync(source));
+      const originalOpen = fs.openSync;
+      const copySpy = vi.spyOn(fs, "openSync").mockImplementation((filename, ...args) => {
+        if (String(filename).endsWith(`${path.sep}b.txt`)) throw new Error("disk full");
+        return originalOpen(filename, ...args);
       });
 
       const failedResult = await runHandler(buildConfig(), [{ type: "upload_artifact", path: sourceDir }]);
@@ -917,6 +917,31 @@ describe("upload_artifact.cjs", () => {
         fs.unlinkSync(sourceParent);
         fs.renameSync(originalParent, sourceParent);
       }
+    });
+
+    it("does not copy through a source file swapped for a symlink after validation", () => {
+      const sourceDir = path.join(TEST_ROOT, "swap-source");
+      const destDir = path.join(TEST_ROOT, "swap-destination");
+      const secretPath = path.join(TEST_ROOT, "swap-secret.txt");
+      const sourcePath = path.join(sourceDir, "report.txt");
+      fs.mkdirSync(sourceDir, { recursive: true });
+      fs.mkdirSync(destDir, { recursive: true });
+      fs.writeFileSync(sourcePath, "approved");
+      fs.writeFileSync(secretPath, "forbidden");
+      const originalOpen = fs.openSync;
+      let swapped = false;
+      vi.spyOn(fs, "openSync").mockImplementation((filename, ...args) => {
+        if (!swapped && String(filename).endsWith(`${path.sep}report.txt`)) {
+          swapped = true;
+          fs.unlinkSync(sourcePath);
+          fs.symlinkSync(secretPath, sourcePath);
+        }
+        return originalOpen(filename, ...args);
+      });
+
+      expect(() => copyFileExclusive(sourcePath, path.join(destDir, "report.txt"))).toThrow();
+      expect(swapped).toBe(true);
+      expect(fs.existsSync(path.join(destDir, "report.txt"))).toBe(false);
     });
 
     it("rejects directory equality when file metadata changes during comparison", () => {

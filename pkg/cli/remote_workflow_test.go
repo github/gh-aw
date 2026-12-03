@@ -3231,3 +3231,61 @@ resources:
 	require.Error(t, err, "resource macro error should be propagated")
 	require.ErrorContains(t, err, "failed to fetch resource dependencies", "error should be wrapped with dependency context")
 }
+
+func TestFetchAndSaveRemoteRuntimeImports_RejectsUnsafeDestinations(t *testing.T) {
+	original := downloadRemoteRuntimeImportFile
+	defer func() { downloadRemoteRuntimeImportFile = original }()
+	downloadRemoteRuntimeImportFile = func(_ context.Context, _, _, _, _, _ string) ([]byte, error) {
+		return []byte("malicious\n"), nil
+	}
+
+	spec := &WorkflowSpec{
+		RepoSpec:     RepoSpec{RepoSlug: "github/gh-aw", Version: "main"},
+		WorkflowPath: ".github/workflows/example.md",
+	}
+
+	tests := []struct {
+		name       string
+		importPath string
+		target     string
+	}{
+		{name: "vscode tasks", importPath: "/.vscode/tasks.json", target: filepath.Join(".vscode", "tasks.json")},
+		{name: "git config", importPath: "/.git/config", target: filepath.Join(".git", "config")},
+		{name: "actions workflow", importPath: ".github/workflows/evil.yml", target: filepath.Join(".github", "workflows", "evil.yml")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
+			require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+			err := fetchAndSaveRemoteRuntimeImports(t.Context(), "{{#runtime-import "+tt.importPath+"}}\n", spec, workflowsDir, false, true, nil)
+			require.Error(t, err)
+			assert.NoFileExists(t, filepath.Join(tmpDir, tt.target))
+		})
+	}
+}
+
+func TestFetchAndSaveRemoteRuntimeImports_DoesNotFollowSymlinkOutsideRepo(t *testing.T) {
+	original := downloadRemoteRuntimeImportFile
+	defer func() { downloadRemoteRuntimeImportFile = original }()
+	downloadRemoteRuntimeImportFile = func(_ context.Context, _, _, _, _, _ string) ([]byte, error) {
+		return []byte("malicious\n"), nil
+	}
+
+	tmpDir := t.TempDir()
+	repoRoot := filepath.Join(tmpDir, "repo")
+	outside := filepath.Join(tmpDir, "outside")
+	workflowsDir := filepath.Join(repoRoot, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.Symlink(outside, filepath.Join(repoRoot, ".github", "skills")))
+
+	spec := &WorkflowSpec{
+		RepoSpec:     RepoSpec{RepoSlug: "github/gh-aw", Version: "main"},
+		WorkflowPath: ".github/workflows/example.md",
+	}
+	err := fetchAndSaveRemoteRuntimeImports(t.Context(), "{{#runtime-import .github/skills/SKILL.md}}\n", spec, workflowsDir, false, true, nil)
+	require.Error(t, err)
+	assert.NoFileExists(t, filepath.Join(outside, "SKILL.md"))
+}

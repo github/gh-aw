@@ -90,6 +90,58 @@ function pathExists(filePath) {
 }
 
 /**
+ * Check if a path exists without following a symlink at the final component
+ * @param {string} filePath - Path to check
+ * @returns {boolean}
+ */
+function lpathExists(filePath) {
+  try {
+    fs.lstatSync(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Read a regular file without following symlinks. The file is opened with
+ * O_NOFOLLOW and verified via fstat so a symlink cannot redirect the read.
+ * @param {string} filePath - File to read
+ * @returns {Buffer}
+ */
+function readRegularFileNoFollow(filePath) {
+  if (fs.constants.O_NOFOLLOW === undefined) {
+    throw new Error(`${ERR_SYSTEM}: O_NOFOLLOW is not available on this platform; cannot read ${filePath} safely`);
+  }
+  const fd = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) {
+      throw new Error(`${ERR_VALIDATION}: Not a regular file: ${filePath}`);
+    }
+    return fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Copy a regular file without following symlinks at the source or destination.
+ * The destination is created exclusively so an existing entry is never overwritten.
+ * @param {string} sourceFile - Source file path
+ * @param {string} destFile - Destination file path
+ */
+function copyRegularFileNoFollow(sourceFile, destFile) {
+  const content = readRegularFileNoFollow(sourceFile);
+  const fd = fs.openSync(destFile, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o644);
+  try {
+    fs.writeFileSync(fd, content);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
  * Recursively get all files in a directory
  * @param {string} dir - Directory to scan
  * @param {string} baseDir - Base directory for relative paths
@@ -110,15 +162,20 @@ function getAllFiles(dir, baseDir = dir) {
     const fullPath = path.join(dir, item);
     let stat;
     try {
-      stat = fs.statSync(fullPath);
+      // lstat (not stat) so repository-controlled symlinks are never dereferenced.
+      stat = fs.lstatSync(fullPath);
     } catch (err) {
       throw new Error(`${ERR_SYSTEM}: Failed to inspect path ${fullPath}: ${getErrorMessage(err)}`, { cause: err });
     }
 
-    if (stat.isDirectory()) {
+    if (stat.isSymbolicLink()) {
+      core.warning(`Skipping symbolic link in imported .github folder: ${path.relative(baseDir, fullPath)}`);
+    } else if (stat.isDirectory()) {
       files.push(...getAllFiles(fullPath, baseDir));
-    } else {
+    } else if (stat.isFile()) {
       files.push(path.relative(baseDir, fullPath));
+    } else {
+      core.warning(`Skipping non-regular file in imported .github folder: ${path.relative(baseDir, fullPath)}`);
     }
   }
 
@@ -256,14 +313,14 @@ function mergeGithubFolder(sourcePath, destPath) {
     const sourceFile = path.join(sourcePath, relativePath);
     const destFile = path.join(destPath, relativePath);
 
-    // Check if destination file exists
-    if (pathExists(destFile)) {
+    // Check if destination file exists (without following a symlink at the final component)
+    if (lpathExists(destFile)) {
       // Compare file contents
       let sourceContent;
       let destContent;
       try {
-        sourceContent = fs.readFileSync(sourceFile);
-        destContent = fs.readFileSync(destFile);
+        sourceContent = readRegularFileNoFollow(sourceFile);
+        destContent = readRegularFileNoFollow(destFile);
       } catch (err) {
         throw new Error(`${ERR_SYSTEM}: Failed to read file for merge conflict detection: ${getErrorMessage(err)}`, { cause: err });
       }
@@ -287,7 +344,7 @@ function mergeGithubFolder(sourcePath, destPath) {
       }
 
       try {
-        fs.copyFileSync(sourceFile, destFile);
+        copyRegularFileNoFollow(sourceFile, destFile);
       } catch (err) {
         throw new Error(`${ERR_SYSTEM}: Failed to copy file ${sourceFile} to ${destFile}: ${getErrorMessage(err)}`, { cause: err });
       }

@@ -84,6 +84,35 @@ func fetchAndSaveRemoteRuntimeImports(ctx context.Context, content string, spec 
 }
 
 func fetchRemoteRuntimeImportsRecursive(ctx context.Context, content, currentBaseDir string, opts runtimeImportOpts) error {
+	root, err := os.OpenRoot(opts.repoRoot)
+	if err != nil {
+		return fmt.Errorf("failed to open runtime import destination root: %w", err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			remoteWorkflowLog.Printf("Failed to close runtime import destination root: %v", err)
+		}
+	}()
+	return fetchRemoteRuntimeImportsInRoot(ctx, root, content, currentBaseDir, opts)
+}
+
+// validateRuntimeImportDestination mirrors runtime_import.cjs, which only reads
+// runtime imports from .github/ or .agents/, and refuses to materialize
+// GitHub Actions workflow definitions from an untrusted remote workflow body.
+func validateRuntimeImportDestination(remoteFilePath string) error {
+	if !strings.HasPrefix(remoteFilePath, ".github/") && !strings.HasPrefix(remoteFilePath, ".agents/") {
+		return fmt.Errorf("runtime-import path %q must be within .github/ or .agents/", remoteFilePath)
+	}
+	if path.Dir(remoteFilePath) == ".github/workflows" {
+		switch strings.ToLower(path.Ext(remoteFilePath)) {
+		case ".yml", ".yaml":
+			return fmt.Errorf("runtime-import path %q must not be a GitHub Actions workflow file", remoteFilePath)
+		}
+	}
+	return nil
+}
+
+func fetchRemoteRuntimeImportsInRoot(ctx context.Context, root *os.Root, content, currentBaseDir string, opts runtimeImportOpts) error {
 	body := content
 	if parsed, err := parser.ExtractFrontmatterFromContent(content); err == nil {
 		body = parsed.Markdown
@@ -105,6 +134,9 @@ func fetchRemoteRuntimeImportsRecursive(ctx context.Context, content, currentBas
 		if remoteFilePath == "." || remoteFilePath == ".." || strings.HasPrefix(remoteFilePath, "../") {
 			return fmt.Errorf("runtime-import path %q escapes repository root", imp.Path)
 		}
+		if err := validateRuntimeImportDestination(remoteFilePath); err != nil {
+			return fmt.Errorf("refusing to write runtime import: %w", err)
+		}
 		if setutil.Contains(opts.seen, remoteFilePath) {
 			continue
 		}
@@ -114,9 +146,13 @@ func fetchRemoteRuntimeImportsRecursive(ctx context.Context, content, currentBas
 		if err := fileutil.ValidatePathWithinBase(opts.repoRoot, targetPath); err != nil {
 			return fmt.Errorf("refusing to write runtime import outside repository root: %w", err)
 		}
+		relPath := filepath.FromSlash(remoteFilePath)
 
 		fileExists := false
-		if fileutil.FileExists(targetPath) {
+		if info, statErr := root.Lstat(relPath); statErr == nil {
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("refusing to write runtime import %s: destination is not a regular file", remoteFilePath)
+			}
 			fileExists = true
 			if !opts.force {
 				continue
@@ -127,10 +163,11 @@ func fetchRemoteRuntimeImportsRecursive(ctx context.Context, content, currentBas
 		if err != nil {
 			return fmt.Errorf("failed to fetch runtime import %s: %w", remoteFilePath, err)
 		}
-		if err := os.MkdirAll(filepath.Dir(targetPath), constants.DirPermPublic); err != nil {
+		// os.Root confines writes to repoRoot, including through symlinked path components.
+		if err := root.MkdirAll(filepath.Dir(relPath), constants.DirPermPublic); err != nil {
 			return fmt.Errorf("failed to create directory for runtime import %s: %w", remoteFilePath, err)
 		}
-		if err := os.WriteFile(targetPath, importContent, constants.FilePermSensitive); err != nil {
+		if err := root.WriteFile(relPath, importContent, constants.FilePermSensitive); err != nil {
 			return fmt.Errorf("failed to write runtime import %s: %w", remoteFilePath, err)
 		}
 		if opts.tracker != nil {
@@ -141,7 +178,7 @@ func fetchRemoteRuntimeImportsRecursive(ctx context.Context, content, currentBas
 			}
 		}
 
-		if err := fetchRemoteRuntimeImportsRecursive(ctx, string(importContent), path.Dir(remoteFilePath), opts); err != nil {
+		if err := fetchRemoteRuntimeImportsInRoot(ctx, root, string(importContent), path.Dir(remoteFilePath), opts); err != nil {
 			return err
 		}
 	}
