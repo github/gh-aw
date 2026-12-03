@@ -17,6 +17,7 @@ type ruleContract struct {
 	unsafe       string
 	safe         string
 	path         string
+	paths        []string
 	severity     Severity
 	strictPolicy bool
 	// findingThreatRuleID overrides threatRuleID for rules that map findings individually.
@@ -315,6 +316,12 @@ func builtInRuleContracts() map[string]ruleContract {
 			safe:         contractJob + "    container:\n      image: 'registry.example/app:1'\n" + contractSafeSteps,
 			path:         "jobs.check.container.image",
 		},
+		"hardcoded-container-credentials": {
+			targets: ActionsAST | AWAST,
+			unsafe:  contractJob + "    container:\n      image: registry.example/app:1\n      credentials:\n        username: user\n        password: pass\n" + contractSafeSteps,
+			safe:    contractJob + "    container:\n      image: registry.example/app:1\n      credentials:\n        username: ${{ secrets.REGISTRY_USERNAME }}\n        password: ${{ secrets.REGISTRY_PASSWORD }}\n" + contractSafeSteps,
+			paths:   []string{"jobs.check.container.credentials.username", "jobs.check.container.credentials.password"},
+		},
 		"checkout-mode": {
 			threatRuleID: "CTR-033",
 			targets:      AWAST,
@@ -492,11 +499,17 @@ func assertRuleContractDiagnostics(t *testing.T, id string, contract ruleContrac
 		if contract.strictPolicy && (nonstrict || target == ActionsAST) {
 			severity = Warning
 		}
-		path := contract.path
-		if target == ActionsAST && contract.actionsPath != "" {
-			path = contract.actionsPath
+		paths := contract.paths
+		if len(paths) == 0 {
+			path := contract.path
+			if target == ActionsAST && contract.actionsPath != "" {
+				path = contract.actionsPath
+			}
+			paths = []string{path}
 		}
-		want[path] = severity
+		for _, path := range paths {
+			want[path] = severity
+		}
 	}
 
 	require.Len(t, diagnostics, len(want), "positive cases must detect the violation; negative cases must reject false positives")
