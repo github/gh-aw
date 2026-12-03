@@ -13,6 +13,7 @@
  */
 
 const fs = require("fs");
+const zlib = require("zlib");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
@@ -131,9 +132,10 @@ function buildExcludePathspecs(excludedFiles) {
  *   - A new "diff " line flushes the current file's net contribution and resets
  *     per-file counters.
  *   - Binary files carry no hunks. For a "GIT binary patch" (`git diff --binary`)
- *     the size of the first (forward) "literal N" / "delta N" block is counted as
- *     added bytes. A bare "Binary files ... differ" line has no size information, so
- *     the result is Infinity to fail closed against any size limit.
+ *     the resulting file size from the first (forward) block is counted as added
+ *     bytes: N for "literal N", or the target size decoded from a "delta N" block
+ *     (N is only the delta payload size). An undecodable delta or a bare
+ *     "Binary files ... differ" line yields Infinity to fail closed.
  *
  * @param {string} patchContent - Output of `git diff` (unified diff format)
  * @returns {number} Sum of per-file net added bytes (≥ 0), or Infinity when a binary size is unknown
@@ -142,11 +144,20 @@ function getPatchDiffSizeBytes(patchContent) {
   let inHunk = false;
   let inBinaryPatch = false;
   let binaryCounted = false;
+  /** @type {{ size: number, lines: string[] } | null} */
+  let pendingDelta = null;
   let fileAdd = 0;
   let fileDel = 0;
   let total = 0;
+  const flushDelta = () => {
+    if (pendingDelta) {
+      fileAdd += getGitBinaryDeltaTargetSize(pendingDelta.lines, pendingDelta.size);
+      pendingDelta = null;
+    }
+  };
   for (const line of patchContent.split("\n")) {
     if (line.startsWith("diff ")) {
+      flushDelta();
       total += Math.max(0, fileAdd - fileDel);
       fileAdd = 0;
       fileDel = 0;
@@ -162,10 +173,23 @@ function getPatchDiffSizeBytes(patchContent) {
       continue;
     }
     if (inBinaryPatch) {
-      const sizeMatch = line.match(/^(?:literal|delta) (\d+)$/);
+      if (pendingDelta) {
+        if (line === "") {
+          flushDelta();
+        } else {
+          pendingDelta.lines.push(line);
+        }
+        continue;
+      }
+      const sizeMatch = line.match(/^(literal|delta) (\d+)$/);
       if (sizeMatch && !binaryCounted) {
-        fileAdd += Number(sizeMatch[1]);
         binaryCounted = true;
+        if (sizeMatch[1] === "literal") {
+          fileAdd += Number(sizeMatch[2]);
+        } else {
+          // "delta N" gives the delta payload size, not the resulting file size.
+          pendingDelta = { size: Number(sizeMatch[2]), lines: [] };
+        }
       }
       continue;
     }
@@ -177,8 +201,67 @@ function getPatchDiffSizeBytes(patchContent) {
       }
     }
   }
+  flushDelta();
   total += Math.max(0, fileAdd - fileDel);
   return total;
+}
+
+const GIT_BASE85_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~";
+
+/**
+ * Decode the resulting (target) file size from a "GIT binary patch" delta block.
+ *
+ * Each data line is a length character (A-Z = 1-26, a-z = 27-52 bytes) followed
+ * by git base85 data; the decoded bytes are a zlib stream whose inflated payload
+ * starts with two varints: the source size and the target size.
+ *
+ * @param {string[]} lines - Encoded data lines of the delta block
+ * @param {number} deltaSize - Declared inflated delta size
+ * @returns {number} Target file size, or Infinity when the block cannot be decoded
+ */
+function getGitBinaryDeltaTargetSize(lines, deltaSize) {
+  try {
+    /** @type {number[]} */
+    const bytes = [];
+    for (const line of lines) {
+      const lenChar = line.charCodeAt(0);
+      let len;
+      if (lenChar >= 65 && lenChar <= 90) len = lenChar - 64;
+      else if (lenChar >= 97 && lenChar <= 122) len = lenChar - 96 + 26;
+      else return Infinity;
+      const data = line.slice(1);
+      if (data.length !== Math.ceil(len / 4) * 5) return Infinity;
+      const lineBytes = [];
+      for (let i = 0; i < data.length; i += 5) {
+        let acc = 0;
+        for (let j = 0; j < 5; j++) {
+          const digit = GIT_BASE85_ALPHABET.indexOf(data[i + j]);
+          if (digit < 0) return Infinity;
+          acc = acc * 85 + digit;
+        }
+        if (acc > 0xffffffff) return Infinity;
+        lineBytes.push((acc >>> 24) & 0xff, (acc >>> 16) & 0xff, (acc >>> 8) & 0xff, acc & 0xff);
+      }
+      bytes.push(...lineBytes.slice(0, len));
+    }
+    const inflated = zlib.inflateSync(Buffer.from(bytes), { maxOutputLength: Math.max(1, deltaSize) });
+    let pos = 0;
+    const readVarint = () => {
+      let value = 0;
+      let shift = 0;
+      for (;;) {
+        if (pos >= inflated.length || shift > 49) throw new Error("truncated delta header");
+        const byte = inflated[pos++];
+        value += (byte & 0x7f) * 2 ** shift;
+        shift += 7;
+        if (!(byte & 0x80)) return value;
+      }
+    };
+    readVarint();
+    return readVarint();
+  } catch {
+    return Infinity;
+  }
 }
 
 /**

@@ -419,6 +419,30 @@ describe("getStagedPatchDiffSizeBytes", () => {
       cleanupRepo(repoDir);
     }
   });
+
+  it("counts the resulting size of a large modified binary encoded as a small delta", () => {
+    const repoDir = createTestRepo();
+    try {
+      const payload = Buffer.alloc(256 * 1024);
+      for (let i = 0; i < payload.length; i++) payload[i] = (i * 2654435761) >>> 24;
+      payload[0] = 0;
+      fs.writeFileSync(path.join(repoDir, "blob.bin"), payload);
+      execGit(["add", "blob.bin"], { cwd: repoDir });
+      execGit(["commit", "-m", "add blob"], { cwd: repoDir });
+      payload[1000] ^= 0xff;
+      fs.writeFileSync(path.join(repoDir, "blob.bin"), payload);
+      execGit(["add", "blob.bin"], { cwd: repoDir });
+      const execGitSyncFn = (/** @type {string[]} */ args, /** @type {any} */ opts) => execGit(args, { cwd: opts.cwd, maxBuffer: 16 * 1024 * 1024 }).stdout;
+
+      const diff = execGitSyncFn(["diff", "--cached", "--no-renames", "--binary"], { cwd: repoDir });
+      const deltaMatch = diff.match(/^delta (\d+)$/m);
+      expect(deltaMatch).not.toBeNull();
+      expect(Number(deltaMatch?.[1])).toBeLessThan(1024);
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBe(payload.length);
+    } finally {
+      cleanupRepo(repoDir);
+    }
+  });
 });
 
 describe("getPatchDiffSizeBytes binary handling", () => {
@@ -430,6 +454,11 @@ describe("getPatchDiffSizeBytes binary handling", () => {
   it("counts only the forward block of a GIT binary patch", () => {
     const diff = ["diff --git a/blob.bin b/blob.bin", "index abc..def 100644", "GIT binary patch", "literal 5000", "zcmeAS", "", "literal 10", "zcmeAS", ""].join("\n");
     expect(getPatchDiffSizeBytes(diff)).toBe(5000);
+  });
+
+  it("fails closed when a delta block cannot be decoded", () => {
+    const diff = ["diff --git a/blob.bin b/blob.bin", "index abc..def 100644", "GIT binary patch", "delta 20", "zcmeAS", "", "delta 20", "zcmeAS", ""].join("\n");
+    expect(getPatchDiffSizeBytes(diff)).toBe(Infinity);
   });
 });
 
