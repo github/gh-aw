@@ -2881,6 +2881,15 @@ describe("sanitize_content.cjs", () => {
   });
 
   describe("HTML entity decoding for @mention bypass prevention", () => {
+    it.each(['<img src="https&colon;//attacker.example/path">', "<img src=https&colon;&sol;&sol;attacker.example/p>", "![x](https&amp;colon;//attacker.example/a.png)", "see https&colon;//attacker&period;example/x"])(
+      "decodes ASCII named entities before URL filtering: %s",
+      input => {
+        const result = sanitizeContent(input);
+        expect(result).not.toMatch(/attacker\.example\/(?!redacted)/);
+        expect(result).toContain("(attacker.example/redacted)");
+      }
+    );
+
     it("should decode &commat; and neutralize resulting @mention", () => {
       const result = sanitizeContent("Please review &commat;pelikhan");
       expect(result).toBe("Please review `@pelikhan`");

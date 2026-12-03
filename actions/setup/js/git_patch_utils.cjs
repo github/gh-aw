@@ -130,12 +130,18 @@ function buildExcludePathspecs(excludedFiles) {
  *     before the first "@@" and are never inside a hunk.
  *   - A new "diff " line flushes the current file's net contribution and resets
  *     per-file counters.
+ *   - Binary files carry no hunks. For a "GIT binary patch" (`git diff --binary`)
+ *     the size of the first (forward) "literal N" / "delta N" block is counted as
+ *     added bytes. A bare "Binary files ... differ" line has no size information, so
+ *     the result is Infinity to fail closed against any size limit.
  *
  * @param {string} patchContent - Output of `git diff` (unified diff format)
- * @returns {number} Sum of per-file net added bytes (≥ 0)
+ * @returns {number} Sum of per-file net added bytes (≥ 0), or Infinity when a binary size is unknown
  */
 function getPatchDiffSizeBytes(patchContent) {
   let inHunk = false;
+  let inBinaryPatch = false;
+  let binaryCounted = false;
   let fileAdd = 0;
   let fileDel = 0;
   let total = 0;
@@ -145,8 +151,23 @@ function getPatchDiffSizeBytes(patchContent) {
       fileAdd = 0;
       fileDel = 0;
       inHunk = false;
+      inBinaryPatch = false;
+      binaryCounted = false;
     } else if (line.startsWith("@@")) {
       inHunk = true;
+    } else if (!inHunk && line.startsWith("Binary files ") && line.endsWith(" differ")) {
+      return Infinity;
+    } else if (!inHunk && line === "GIT binary patch") {
+      inBinaryPatch = true;
+      continue;
+    }
+    if (inBinaryPatch) {
+      const sizeMatch = line.match(/^(?:literal|delta) (\d+)$/);
+      if (sizeMatch && !binaryCounted) {
+        fileAdd += Number(sizeMatch[1]);
+        binaryCounted = true;
+      }
+      continue;
     }
     if (inHunk) {
       if (line.startsWith("+")) {
@@ -177,7 +198,7 @@ function getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd, pathspecs }) {
   if (Array.isArray(pathspecs) && pathspecs.length === 0) {
     return 0;
   }
-  const args = ["diff", "--cached", "--no-renames"];
+  const args = ["diff", "--cached", "--no-renames", "--binary"];
   if (Array.isArray(pathspecs)) {
     args.push("--", ...pathspecs);
   }

@@ -14,7 +14,7 @@
 "use strict";
 
 const path = require("path");
-const { extractCommandNamesFromPipeline, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
+const { extractCommandNamesFromPipeline, getRestrictedAssignmentNames, isExecutionSensitiveAssignmentName, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
 
 /** @const {number} Default maximum number of permission denials before the session is stopped. */
 const MAX_TOOL_DENIALS_DEFAULT = 5;
@@ -270,7 +270,8 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
   function isNonExecutableShellSegment(segmentText) {
     if (/[$][(]|[`]|[<>][(]/.test(segmentText)) return false;
     if (skipRestrictedAssignmentWords(segmentText) === "") return true;
-    if (/^(?:for|select)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s+in(?:\s+.*)?)?$/.test(segmentText)) return true;
+    const loopMatch = segmentText.match(/^(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+in(?:\s+.*)?)?$/);
+    if (loopMatch) return !isExecutionSensitiveAssignmentName(loopMatch[1]);
     if (/^case\s+.+\s+in$/.test(segmentText)) return true;
     return /^(?:then|else|do|fi|done|esac|\{|\})$/.test(segmentText);
   }
@@ -300,6 +301,17 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
     // assignment value cannot make a later argument look like the command name.
     const commandText = skipRestrictedAssignmentWords(trimmedSegment);
     if (commandText === null) return false;
+    // Assignments such as PATH=./payload or BASH_ENV=... change which code runs, either
+    // for the prefixed command or (standalone) for every later segment. Only an exact or
+    // multiword rule that itself spells out the assignment can authorize them.
+    const assignmentNames = getRestrictedAssignmentNames(trimmedSegment) || [];
+    if (assignmentNames.some(isExecutionSensitiveAssignmentName)) {
+      return shellRules.some(rule => {
+        const prefix = rule.endsWith(":*") ? rule.slice(0, -2).trim() : rule;
+        if (!/^[A-Za-z_][A-Za-z0-9_]*=/.test(prefix)) return false;
+        return rule.endsWith(":*") ? segmentStartsWithPrefix(trimmedSegment, prefix) : trimmedSegment.replace(/\s+/g, " ") === prefix.replace(/\s+/g, " ");
+      });
+    }
     const name = extractCommandNamesFromPipeline(commandText)[0];
     if (!name) {
       const keywordMatch = trimmedSegment.match(/^(if|while|until|time|coproc)\b\s*(.*)$/s);

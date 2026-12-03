@@ -345,6 +345,20 @@ describe("comment parser security boundaries", () => {
     expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("reject");
   });
 
+  it.each(["PATH=./payload ls", "PATH=./payload:$PATH ls -la", "X=1 BASH_ENV=./payload.sh ls", "LD_PRELOAD=./evil.so ls", "IFS=/ ls", "PATH=./payload; ls", "PATH=./payload\nls", "for PATH in ./payload; do ls; done"])(
+    "rejects execution-sensitive assignments under shell(ls:*): %j",
+    fullCommandText => {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(ls:*)"] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+    }
+  );
+
+  it("allows an execution-sensitive assignment only when a rule spells it out", () => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(GIT_PAGER=cat git log:*)"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText: "GIT_PAGER=cat git log --oneline" }).kind).toBe("approve-once");
+    expect(handler({ kind: "shell", fullCommandText: "GIT_PAGER=./evil git log --oneline" }).kind).toBe("reject");
+  });
+
   it.each([
     "echo ok & echo done &",
     "echo ok & # Background command\ncat data.json",

@@ -2080,6 +2080,56 @@ function applyTruncation(content, maxLength, maxLines) {
 }
 
 /**
+ * HTML5 named character references whose expansion contains ASCII, excluding
+ * amp/lt/gt (decoded explicitly) and quot/apos (kept inert so image attribute
+ * boundaries stay stable; see preserveImageAttributeQuotes). Names are case-sensitive.
+ * Generated from the WHATWG entity table.
+ * @type {Record<string, string>}
+ */
+const ASCII_NAMED_ENTITIES = {
+  ast: "*",
+  bne: "=\u20E5",
+  bsol: "\\",
+  colon: ":",
+  comma: ",",
+  DiacriticalGrave: "`",
+  dollar: "$",
+  equals: "=",
+  excl: "!",
+  fjlig: "fj",
+  grave: "`",
+  Hat: "^",
+  lbrace: "{",
+  lbrack: "[",
+  lcub: "{",
+  lowbar: "_",
+  lpar: "(",
+  lsqb: "[",
+  midast: "*",
+  NewLine: "\n",
+  num: "#",
+  nvgt: ">\u20D2",
+  nvlt: "<\u20D2",
+  percnt: "%",
+  period: ".",
+  plus: "+",
+  quest: "?",
+  rbrace: "}",
+  rbrack: "]",
+  rcub: "}",
+  rpar: ")",
+  rsqb: "]",
+  semi: ";",
+  sol: "/",
+  Tab: "\t",
+  UnderBar: "_",
+  verbar: "|",
+  vert: "|",
+  VerticalLine: "|",
+};
+const ASCII_NAMED_ENTITY_REGEX = new RegExp(`&(?:amp;)?(${Object.keys(ASCII_NAMED_ENTITIES).join("|")});`, "g");
+
+/**
  * Decodes HTML entities to prevent bypass of @mention detection and to ensure
  * HTML-encoded characters do not persist in sanitized output (e.g. &gt; in titles).
  * Handles named entities (e.g., &commat;, &gt;, &lt;, &amp;, &shy;, &zwnj;, &zwj;,
@@ -2110,6 +2160,11 @@ function decodeHtmlEntities(text) {
   result = result.replace(/&(?:amp;)?lt;/gi, "<");
   // &amp; and &amp;amp; → & (decoded after gt/lt so &amp;gt; is already handled above)
   result = result.replace(/&(?:amp;)?amp;/gi, "&");
+
+  // Decode every other HTML5 named entity that yields ASCII (e.g. &colon;, &sol;,
+  // &period;). Renderers decode these, so leaving them encoded would let
+  // https&colon;//evil.example bypass URL protocol and domain filtering.
+  result = result.replace(ASCII_NAMED_ENTITY_REGEX, (_match, name) => ASCII_NAMED_ENTITIES[name]);
 
   // Decode named entities for invisible/formatting characters that are stripped in
   // hardenUnicodeText Step 3. Without this, the named-entity forms survive entity

@@ -613,7 +613,22 @@ function extractCommandNamesFromPipeline(commandText) {
   return names;
 }
 
+// Shell variables whose assignment changes which executable runs, how the shell or
+// a common tool resolves and loads code, or how later words are split. Names ending
+// in PATH are included wholesale (PATH, CDPATH, MANPATH, CLASSPATH, GOPATH, ...).
+const EXECUTION_SENSITIVE_ASSIGNMENT_RE =
+  /^(?:[A-Za-z0-9_]*PATH|BASH_[A-Za-z0-9_]*|BASHOPTS|SHELLOPTS|ENV|IFS|PS4|PROMPT_COMMAND|GLOBIGNORE|HOME|GIT_[A-Za-z0-9_]+|LD_[A-Za-z0-9_]+|DYLD_[A-Za-z0-9_]+|NODE_OPTIONS|PYTHONHOME|PYTHONSTARTUP|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|PAGER|MANPAGER|LESSOPEN|LESSCLOSE|EDITOR|VISUAL)$/;
+
+/**
+ * @param {string} name - Shell variable name
+ * @returns {boolean} True when assigning the variable can redirect command execution
+ */
+function isExecutionSensitiveAssignmentName(name) {
+  return EXECUTION_SENSITIVE_ASSIGNMENT_RE.test(name);
+}
+
 module.exports = {
+  isExecutionSensitiveAssignmentName,
   splitOnPipelineOperators,
   extractCommandName,
   extractCommandNamesFromPipeline,

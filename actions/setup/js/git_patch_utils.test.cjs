@@ -381,7 +381,7 @@ describe("getStagedPatchDiffSizeBytes", () => {
 
     getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: "/memory/dir" });
     expect(calls).toHaveLength(1);
-    expect(calls[0].args).toEqual(["diff", "--cached", "--no-renames"]);
+    expect(calls[0].args).toEqual(["diff", "--cached", "--no-renames", "--binary"]);
     expect(calls[0].opts.cwd).toBe("/memory/dir");
   });
 
@@ -394,7 +394,7 @@ describe("getStagedPatchDiffSizeBytes", () => {
 
     getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: "/memory/dir", pathspecs: [":(literal)state.json"] });
 
-    expect(calls).toEqual([["diff", "--cached", "--no-renames", "--", ":(literal)state.json"]]);
+    expect(calls).toEqual([["diff", "--cached", "--no-renames", "--binary", "--", ":(literal)state.json"]]);
   });
 
   it("returns zero without running git when the pathspec list is empty", () => {
@@ -402,6 +402,34 @@ describe("getStagedPatchDiffSizeBytes", () => {
 
     expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: "/memory/dir", pathspecs: [] })).toBe(0);
     expect(execGitSyncFn).not.toHaveBeenCalled();
+  });
+
+  it("counts staged binary files containing NUL bytes against the size budget", () => {
+    const repoDir = createTestRepo();
+    try {
+      const payload = Buffer.alloc(64 * 1024);
+      for (let i = 0; i < payload.length; i++) payload[i] = (i * 2654435761) >>> 24;
+      payload[0] = 0;
+      fs.writeFileSync(path.join(repoDir, "blob.bin"), payload);
+      execGit(["add", "blob.bin"], { cwd: repoDir });
+      const execGitSyncFn = (/** @type {string[]} */ args, /** @type {any} */ opts) => execGit(args, { cwd: opts.cwd, maxBuffer: 16 * 1024 * 1024 }).stdout;
+
+      expect(getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd: repoDir })).toBeGreaterThanOrEqual(payload.length);
+    } finally {
+      cleanupRepo(repoDir);
+    }
+  });
+});
+
+describe("getPatchDiffSizeBytes binary handling", () => {
+  it("fails closed when a binary file has no size information", () => {
+    const diff = ["diff --git a/blob.bin b/blob.bin", "new file mode 100644", "index 0000000..abc1234", "Binary files /dev/null and b/blob.bin differ"].join("\n");
+    expect(getPatchDiffSizeBytes(diff)).toBe(Infinity);
+  });
+
+  it("counts only the forward block of a GIT binary patch", () => {
+    const diff = ["diff --git a/blob.bin b/blob.bin", "index abc..def 100644", "GIT binary patch", "literal 5000", "zcmeAS", "", "literal 10", "zcmeAS", ""].join("\n");
+    expect(getPatchDiffSizeBytes(diff)).toBe(5000);
   });
 });
 
