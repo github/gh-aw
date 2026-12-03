@@ -12,27 +12,39 @@ function readWorkflow(id) {
 describe("Issue Monster scheduling contract", () => {
   const { frontmatter, prompt } = readWorkflow("issue-monster");
 
-  it("checks for work every fifteen minutes and fills the bounded batch", () => {
-    expect(frontmatter).toContain("schedule: every 15m");
-    expect(prompt).toContain("every 15 minutes");
-    expect(prompt).not.toContain("every 30 minutes");
-    expect(prompt).toContain("Fill all three slots when suitable independent issues are available");
-    expect(prompt).toContain("continue down the prioritized list rather than stopping early");
-    expect(frontmatter).toContain("max: 3");
+  it("admits cookie issues hourly to the work queue instead of assigning directly", () => {
+    expect(frontmatter).toContain("schedule: every 1h");
+    expect(frontmatter).toContain("workflows: [issue-monster-worker]");
+    expect(frontmatter).toContain("work-queue: true");
+    expect(frontmatter).toContain("issue_monster_portfolio.cjs");
+    expect(frontmatter).toContain("searchCandidateIssues(github, core, context.repo)");
+    expect(frontmatter).not.toContain("assign-to-agent");
+    expect(prompt).not.toContain("assign_to_agent(");
+    expect(prompt).not.toContain("every 15 minutes");
   });
 
-  it("retains approval, concurrency, and no-op safeguards", () => {
-    expect(frontmatter).toContain("required-labels: [cookie]");
+  it("retains approval, concurrency, and rate-limit gates", () => {
     expect(frontmatter).toContain("cancel-in-progress: false");
     expect(frontmatter).toContain("max: 5");
     expect(frontmatter).toContain('query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"');
     expect(frontmatter).toContain("- build\n      - test\n      - lint-go\n      - lint-js");
     expect(frontmatter).toContain("id: search");
     expect(frontmatter).toContain("if (rateLimitDetected)");
-    expect(frontmatter).toContain("copilot-retry-blocked");
-    expect(frontmatter).toContain("label:cookie");
-    expect(prompt).toContain("Do not force assignments just to reach the maximum");
-    expect(prompt).toContain("No overlapping file changes expected");
+  });
+
+  it("assigns Copilot to one cookie issue per worker Claim", () => {
+    const worker = readWorkflow("issue-monster-worker");
+    expect(worker.frontmatter).toContain("worker: true");
+    expect(worker.frontmatter).toContain("require-assignment: true");
+    expect(worker.frontmatter).toContain("required-labels: [cookie]");
+    expect(worker.frontmatter).toContain("allowed: [copilot]");
+    expect(worker.frontmatter).toContain("max: 1");
+    expect(worker.prompt).toContain("work_queue_claim_finish");
+  });
+
+  it("configures a three-wide, single-attempt, hourly pool", () => {
+    const aw = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../.github/workflows/aw.json"), "utf8"));
+    expect(aw.work_queue.pools["issue-monster"]).toEqual({ concurrency: 3, retry: { max_attempts: 1 }, frequency: "every 1h" });
   });
 
   it("receives domains-audit findings as cookie-approved queue items", () => {
