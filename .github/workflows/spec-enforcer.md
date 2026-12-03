@@ -37,6 +37,8 @@ description: Generates and maintains specification-driven test suites for each G
 emoji: 📋
 max-turns: 100
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: codex
   model-provider: github

@@ -63,7 +63,7 @@ import "embed"
 //go:embed js/work_queue_reconciler.cjs
 //go:embed js/work_queue_git_tree_adapter.cjs js/work_queue_graphql_adapter.cjs js/work_queue_rest_adapter.cjs
 //go:embed js/work_queue_graph.cjs js/work_queue_limits.cjs js/work_queue_scheduler.cjs
-//go:embed js/work_queue_issues.cjs js/work_queue_issue_api.cjs js/work_queue_issue_messages.cjs
+//go:embed js/work_queue_issues.cjs js/work_queue_issue_api.cjs js/work_queue_issue_messages.cjs js/work_queue_render.cjs
 //go:embed js/issue_report.cjs js/report_redaction.cjs js/report_markdown.cjs js/report_size.cjs
 //go:embed js/comment_limit_helpers.cjs js/messages_footer.cjs js/missing_messages_helper.cjs js/firewall_blocked_domains.cjs js/gateway_difc_filtered.cjs js/compact_numbers.cjs js/messages_run_status.cjs
 //go:embed js/render_template.cjs js/is_truthy.cjs js/template_branch.cjs

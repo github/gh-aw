@@ -78,8 +78,9 @@ jobs:
 }
 
 func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, setupActionRef string, resolver SHAResolver, policy string) {
+	// Comments from bots (the projector's own included) never steer Work, so they skip the job.
 	b.WriteString(`  issue_events:
-    if: ${{ github.event.issue.pull_request == null && !(github.event.repository.fork) }}
+    if: ${{ github.event.issue.pull_request == null && !(github.event.repository.fork) && github.event.comment.user.type != 'Bot' }}
     name: Handle work queue Issue events
     runs-on: ubuntu-slim
     permissions:
@@ -91,13 +92,21 @@ func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, set
 	writeMaintenanceConditionalActionsCheckoutStep(b, buildMaintenanceWorkflowYAMLOptions{actionMode: actionMode})
 	writeMaintenanceSetupScriptsStep(b, setupActionRef)
 	b.WriteString(`      - name: Process work queue Issue event
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + "\n")
-	writeWorkQueueRepositoryPolicyEnvironment(b, policy)
+        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + `
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentic-workqueue"
+`)
+	if policy != "" {
+		for _, line := range workQueuePolicyJSONEnvironment(policy) {
+			b.WriteString(line)
+		}
+	}
 	b.WriteString(`        with:
           script: |
             const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/cancel_work_queue_closed_issue.cjs');
+            const { main } = require('${{ runner.temp }}/gh-aw/actions/work_queue_issue_events.cjs');
             await main();
 `)
 }

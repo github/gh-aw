@@ -23,6 +23,7 @@ const launch = {
   args: [path.join(root, "actions", `${engine}_harness.cjs`), ...argv],
   convention: bundled ? engine : "imported",
   configFiles,
+  streamTranscript: process.argv.at(-1) === "--stream-transcript",
   model: process.env[`GH_AW_MODEL_DETECTION_${engine.toUpperCase().replace(/-/g, "_")}`]?.trim() || nativeModel[engine],
 };
 fs.writeFileSync(path.join(runtime, "launch.json"), JSON.stringify(launch), { flag: "wx" });

@@ -30,6 +30,7 @@ var opFields = map[string]operationFields{
 	"Checkpoint":        {[]string{"kind", "prior_tip", "state"}, nil},
 	"IssueLink":         {[]string{"kind", "work_id", "resource"}, []string{"claim_id"}},
 	"IssueComment":      {[]string{"kind", "work_id", "comment_id"}, []string{"claim_id"}},
+	"WorkSteer":         {[]string{"kind", "work_id", "comment_id", "message"}, nil},
 }
 
 var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "prior_tip"}
@@ -161,6 +162,8 @@ func validateOperationFields(kind string, operation object) error {
 		if resource, err = validateResourceValue(operation["resource"]); err == nil && resource.Kind != "issue" {
 			err = queueError("resource_invalid", "IssueLink requires an Issue")
 		}
+	case "WorkSteer":
+		err = validateSteerMessage(operation["message"])
 	}
 	return err
 }

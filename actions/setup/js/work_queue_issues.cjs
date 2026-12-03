@@ -1,11 +1,26 @@
 // @ts-check
 "use strict";
 
-const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
+const { loadQueue, maxAttempts, publishRequest } = require("./work_queue_binding.cjs");
 const { readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { fifoCompare } = require("./work_queue_scheduler.cjs");
-const { addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, writerId } = require("./work_queue_issue_api.cjs");
-const { claimComment, commentMarker, issueBody, issueTitle, markedWorkId, orphanComment, terminalComment, workQueueFooter } = require("./work_queue_issue_messages.cjs");
+const { dependencyStatus } = require("./work_queue_graph.cjs");
+const { addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, updateIssue, writeBoard, writerId } = require("./work_queue_issue_api.cjs");
+const {
+  BOARD_LABEL,
+  boardContent,
+  cardDigest,
+  claimComment,
+  commentMarker,
+  issueBody,
+  issueTitle,
+  markedBoardPool,
+  markedWorkId,
+  orphanComment,
+  renderedDigest,
+  terminalComment,
+  workQueueFooter,
+} = require("./work_queue_issue_messages.cjs");
 
 // Work items projected per invocation; the rest wait for the next projection.
 const MAX_PROJECTED_WORK = 50;
@@ -18,13 +33,15 @@ function message(error) {
 /**
  * Best-effort Issue projection of the queue state. Never throws: every failure
  * becomes a warning. Each Issue mutation is followed by its own `issue_link` commit.
+ * Task Issues the projector created are kept as cards of their Work; each configured
+ * pool with Work gets one board Issue showing its graph and kanban.
  * @param {{githubClient: any, context: any, core?: any, policy: import("./work_queue_policy.cjs").PolicyEnv | null | undefined, state?: any, branch?: string}} options
- * @returns {Promise<{created: number, commented: number, closed: number, warnings: string[]}>}
+ * @returns {Promise<{created: number, commented: number, closed: number, updated: number, warnings: string[]}>}
  */
 async function projectIssues({ githubClient, context, core: coreApi = undefined, policy, state = undefined, branch = undefined }) {
   /** @type {string[]} */
   const warnings = [];
-  const result = { created: 0, commented: 0, closed: 0, warnings };
+  const result = { created: 0, commented: 0, closed: 0, updated: 0, warnings };
   /** @param {string} text */
   const warn = text => {
     result.warnings.push(text);
@@ -37,10 +54,14 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     const repository = `${repo.owner}/${repo.repo}`;
     const workflowName = process.env.GH_AW_WORKFLOW_NAME || context.workflow || process.env.GITHUB_WORKFLOW || "Work queue";
     const queue = { githubClient, context, role: "projector", core: coreApi, ...(branch === undefined ? {} : { branch }) };
-    const current = state ?? (await loadQueue({ ...queue, policy })).state;
+    let current = state ?? (await loadQueue({ ...queue, policy })).state;
 
-    /** @param {any} operation @param {(state: any) => boolean} absent */
-    const link = (operation, absent) => publishRequest({ ...queue, kind: "issue_link", parameters: { operations: [operation] }, operationsFor: latest => (absent(latest) ? [operation] : []) });
+    /** Publish one `issue_link` operation; later views render from the published state. @param {any} operation @param {(state: any) => boolean} absent */
+    const link = async (operation, absent) => {
+      const published = await publishRequest({ ...queue, kind: "issue_link", parameters: { operations: [operation] }, operationsFor: latest => (absent(latest) ? [operation] : []) });
+      current = published.state;
+      return published;
+    };
 
     // Markers are editable text anyone can copy: only Issues and comments authored by the
     // token's own principal are reused. It is resolved once, and only for a marked candidate;
@@ -91,6 +112,91 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       if (workId && !marked.has(workId) && (await byProjector(issue.user?.id))) marked.set(workId, issue);
     }
 
+    // Cards and boards are rewritten in place, so only Issues the projector (or the Actions
+    // bot whose token it may run with) authored qualify; a user-supplied backing Issue never does.
+    /** @param {any} issue */
+    const automated = async issue => issue.user?.type === "Bot" || (await byProjector(issue.user?.id));
+    /** @type {Map<string, any>} */
+    const cards = new Map();
+    for (const issue of labelled) {
+      const workId = markedWorkId(issue.body);
+      if (workId && !cards.has(workId) && current.works.get(workId)?.backing_issue?.resource_id === String(issue.id) && (await automated(issue))) cards.set(workId, issue);
+    }
+
+    const configured = Object.keys(policy.pools).sort();
+    /** @type {Map<string, any>} pool -> its board Issue */
+    const boards = new Map();
+    try {
+      const candidates = new Map(labelled.map(issue => [issue.number, issue]));
+      for (const issue of await listLabelledOpenIssues(githubClient, repo, BOARD_LABEL)) candidates.set(issue.number, issue);
+      for (const issue of [...candidates.values()].sort((a, b) => a.number - b.number)) {
+        const pool = markedBoardPool(issue.body);
+        if (!pool || !(await automated(issue))) continue;
+        if (!boards.has(pool)) {
+          boards.set(pool, issue);
+          continue;
+        }
+        try {
+          await closeIssue(githubClient, repo, issue.number);
+          result.closed++;
+        } catch (error) {
+          warn(`Work queue duplicate board Issue #${issue.number} could not be closed: ${message(error)}`);
+        }
+      }
+    } catch (error) {
+      warn(`Work queue board listing failed: ${message(error)}`);
+    }
+    /** @param {string} pool @param {number | undefined} number */
+    const publishBoard = async (pool, number) => {
+      const content = boardContent(current, pool, config, repository);
+      const board = boards.get(pool);
+      if (board && renderedDigest(board.body) === content.digest && board.title === content.title) return;
+      const data = await writeBoard(githubClient, repo, { number, title: content.title, view: content.view, tail: [...content.tail, ...workQueueFooter(context)], labels: [config.label, BOARD_LABEL], workflowName });
+      boards.set(pool, data);
+      if (number === undefined) result.created++;
+      else result.updated++;
+    };
+    for (const pool of configured) {
+      if (boards.has(pool) || ![...current.works.values()].some(work => work.pool === pool)) continue;
+      try {
+        await publishBoard(pool, undefined);
+      } catch (error) {
+        warn(`Work queue board for pool ${pool} could not be created: ${message(error)}`);
+      }
+    }
+
+    // Card positions are recomputed whenever a publication replaced the projection.
+    /** @type {any} */
+    let indexed;
+    /** @type {Map<string, {ordinal: number, total: number}>} */
+    let positions = new Map();
+    /** @param {any} work @returns {import("./work_queue_issue_messages.cjs").CardView} */
+    const viewOf = work => {
+      if (indexed !== current) {
+        indexed = current;
+        positions = new Map();
+        /** @type {Map<string, any[]>} */
+        const pools = new Map();
+        for (const item of current.works.values()) pools.set(item.pool, [...(pools.get(item.pool) ?? []), item]);
+        for (const members of pools.values()) members.sort(fifoCompare).forEach((item, index) => positions.set(item.work_id, { ordinal: index + 1, total: members.length }));
+      }
+      const claim = work.state === "claimed" ? current.claims.get(work.claim_id) : undefined;
+      const dispatch = claim?.state === "open" ? current.dispatches.get(claim.dispatch_id) : undefined;
+      return {
+        repository,
+        board: boards.get(work.pool)?.number,
+        ...(positions.get(work.work_id) ?? { ordinal: 1, total: 1 }),
+        maxAttempts: maxAttempts(policy, work.pool),
+        ready: dependencyStatus(current, work).ready,
+        run: dispatch?.state === "bound" ? dispatch.run : undefined,
+        creator: current.workCreators.get(work.work_id),
+      };
+    };
+    /** @param {any} work */
+    const cardBody = work => [...issueBody(work, viewOf(work), config), ...workQueueFooter(context)];
+    /** Work whose card this run already wrote. @type {Set<string>} */
+    const written = new Set();
+
     /** @param {any} work @returns {(() => Promise<void>) | undefined} */
     const projection = work => {
       if (!work.backing_issue) {
@@ -99,8 +205,9 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           const id = await localRepoId();
           let issue = marked.get(work.work_id);
           if (!issue) {
-            issue = await createIssue(githubClient, repo, { title: issueTitle(work, config), body: [...issueBody(work, repository), ...workQueueFooter(context)], label: config.label, workflowName });
+            issue = await createIssue(githubClient, repo, { title: issueTitle(work, config), body: cardBody(work), label: config.label, workflowName });
             result.created++;
+            written.add(work.work_id);
           }
           const resource = issueResource(issue, repository, id);
           await link({ kind: "IssueLink", work_id: work.work_id, resource }, latest => !latest.works.get(work.work_id)?.backing_issue);
@@ -119,17 +226,20 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       if ((work.state === "completed" || work.state === "cancelled") && work.issue_comment === undefined) {
         return async () => {
           const { comment, issue } = await commentOnce(target, commentMarker(work.work_id, work.state), terminalComment(work));
-          if (issue.state === "open") {
-            await closeIssue(githubClient, repo, target.number);
-            result.closed++;
-          }
+          // The final card: an Issue the projector created for this Work is rewritten and closed together.
+          const card = markedWorkId(issue.body) === work.work_id && (await automated(issue));
+          if (card) {
+            await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, config), body: cardBody(work), state: "closed", workflowName });
+            written.add(work.work_id);
+          } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number);
+          if (issue.state === "open") result.closed++;
           await link({ kind: "IssueComment", work_id: work.work_id, comment_id: String(comment.id) }, latest => latest.works.get(work.work_id)?.issue_comment === undefined);
         };
       }
       return undefined;
     };
 
-    const pools = new Set(Object.keys(policy.pools));
+    const pools = new Set(configured);
     const works = [...current.works.values()].filter(work => pools.has(work.pool)).sort(fifoCompare);
     /** @type {Array<{work: any, run: () => Promise<void>}>} */
     const tasks = [];
@@ -149,6 +259,32 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
         await task.run();
       } catch (error) {
         warn(`Work queue Issue projection failed for Work ${task.work.work_id}: ${message(error)}`);
+      }
+    }
+
+    // Card refresh spends what the lifecycle tasks left of the per-run budget, oldest first.
+    let budget = MAX_PROJECTED_WORK - Math.min(tasks.length, MAX_PROJECTED_WORK);
+    for (const work of [...current.works.values()].filter(work => pools.has(work.pool)).sort(fifoCompare)) {
+      if (budget <= 0) break;
+      const issue = cards.get(work.work_id);
+      if (!issue || written.has(work.work_id) || (work.state !== "available" && work.state !== "claimed")) continue;
+      const title = issueTitle(work, config);
+      if (renderedDigest(issue.body) === cardDigest(work, viewOf(work), title) && issue.title === title) continue;
+      budget--;
+      try {
+        await updateIssue(githubClient, repo, issue.number, { title, body: cardBody(work), workflowName });
+        result.updated++;
+      } catch (error) {
+        warn(`Work queue card #${issue.number} could not be refreshed: ${message(error)}`);
+      }
+    }
+
+    // Boards render the latest projection, after every link this run published.
+    for (const [pool, board] of [...boards].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      try {
+        await publishBoard(pool, board.number);
+      } catch (error) {
+        warn(`Work queue board #${board.number} could not be updated: ${message(error)}`);
       }
     }
 

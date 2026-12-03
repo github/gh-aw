@@ -4833,7 +4833,8 @@
     let t0 = 0,
       last = 0,
       k = -1,
-      turn = 0;
+      turn = 0,
+      still = false;
     const reset = () => {
       k = -1;
       rows.forEach(r => r.classList.remove("on", "done"));
@@ -4878,11 +4879,30 @@
       enter() {
         t0 = last = 0;
         turn = 0;
+        still = false;
         spin.style.transition = "none";
         spin.style.transform = "rotate(0deg)";
         reset();
       },
       tick(t) {
+        // animations off: the final generation at once
+        if (CracktroDeck.reducedMotion()) {
+          if (!still) {
+            still = true;
+            show(MUT.length * 3 - 1);
+            spin.style.transition = "none";
+            nodes.forEach(x => x.classList.remove("on"));
+            mid.classList.add("ok");
+            genNo.textContent = "today";
+            genLab.textContent = "still evolving";
+          }
+          return;
+        }
+        if (still) {
+          still = false;
+          t0 = 0;
+          reset();
+        }
         if (!t0) t0 = t + 1000;
         if (t - last < 110) return;
         last = t;
@@ -20928,7 +20948,7 @@
       enter() {
         t0 = 0;
         lastMonth = lastFlag = -1;
-        p = matchMedia("(prefers-reduced-motion: reduce)").matches ? PEND : P0;
+        p = CracktroDeck.reducedMotion() ? PEND : P0;
         render();
       },
       tick(t) {
@@ -21098,7 +21118,7 @@
       enter() {
         t0 = 0;
         lastBin = -1;
-        u = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+        u = CracktroDeck.reducedMotion() ? 1 : 0;
         render(u);
       },
       tick(t) {
@@ -21253,7 +21273,7 @@
       enter() {
         t0 = 0;
         lastMonth = -1;
-        u = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+        u = CracktroDeck.reducedMotion() ? 1 : 0;
         render(u);
       },
       tick(t) {
@@ -24042,6 +24062,15 @@
       $("gfShipD").textContent = "−" + del;
       $("gfShipT").textContent = title;
     };
+    // animations off: the whole loop at once, on the lipgloss review the caption links
+    const still = () => {
+      svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+      ["nSched", ...SEQ.map(s => s[1])].forEach(light);
+      pick(4);
+      $("gfShip").classList.add("on");
+      dot.style.opacity = 0;
+      nums.forEach((n, i) => (n.textContent = STATS[i][0].toLocaleString("en-US") + STATS[i][1]));
+    };
     slides.push({
       group: "process",
       under: "improvers",
@@ -24053,6 +24082,11 @@
         nums.forEach((n, i) => (n.textContent = "0" + STATS[i][1]));
       },
       tick(t) {
+        if (CracktroDeck.reducedMotion()) {
+          if (cyc !== -2) (cyc = -2), still();
+          t0 = 0;
+          return;
+        }
         if (!t0) t0 = t;
         const e = t - t0,
           c = Math.floor(e / CYC),

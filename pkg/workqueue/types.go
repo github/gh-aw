@@ -172,6 +172,20 @@ type IssueCommentOperation struct {
 	ClaimID   string `json:"claim_id,omitempty"`
 }
 
+// WorkSteerOperation records one maintainer instruction posted on a Work's Issue.
+type WorkSteerOperation struct {
+	Kind      string `json:"kind"`
+	WorkID    string `json:"work_id"`
+	CommentID string `json:"comment_id"`
+	Message   string `json:"message"`
+}
+
+// WorkSteering is one recorded steering message of a Work.
+type WorkSteering struct {
+	CommentID string `json:"comment_id"`
+	Message   string `json:"message"`
+}
+
 // Request parameters (closed per request kind).
 
 type WorkIDsParameters struct {
@@ -231,6 +245,7 @@ type WorkState struct {
 	CancellationReason   string          `json:"cancellation_reason,omitempty"`
 	CancellationCommitID string          `json:"cancellation_commit_id,omitempty"`
 	IssueComment         string          `json:"issue_comment,omitempty"`
+	Steering             []WorkSteering  `json:"steering,omitempty"`
 }
 
 type ClaimState struct {
@@ -326,6 +341,7 @@ type AssignmentClaim struct {
 	Work         json.RawMessage   `json:"work"`
 	ResultRefs   []ResultReference `json:"result_refs"`
 	Continuation *WorkContinuation `json:"continuation,omitempty"`
+	Steering     []WorkSteering    `json:"steering,omitempty"`
 }
 
 type ResultReference struct {

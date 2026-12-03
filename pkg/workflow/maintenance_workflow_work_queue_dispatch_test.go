@@ -90,6 +90,29 @@ func TestMaintenanceWorkQueueDispatchJobs(t *testing.T) {
 	require.Contains(t, doc.Concurrency.Group, "format('-work-queue-dispatch-{0}', github.event.schedule)")
 }
 
+func TestMaintenanceWorkQueueDispatchIssuesPermission(t *testing.T) {
+	for _, mirroring := range []bool{false, true} {
+		generated, err := buildMaintenanceWorkflowYAML(context.Background(), buildMaintenanceWorkflowYAMLOptions{
+			cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
+			actionMode: ActionModeDev, version: "dev", defaultBranch: "main",
+			hasWorkQueue: true, workQueuePolicy: `{"version":4}`, workQueueIssues: mirroring,
+			workQueueDispatchers: []workQueueDispatcher{{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"}},
+		})
+		require.NoError(t, err)
+		var doc struct {
+			Jobs map[string]struct {
+				Permissions map[string]string `yaml:"permissions"`
+			} `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(generated), &doc))
+		want := "read"
+		if mirroring {
+			want = "write"
+		}
+		require.Equal(t, want, doc.Jobs["work_queue_dispatch_reports"].Permissions["issues"], "Issue mirroring %v", mirroring)
+	}
+}
+
 func generateWorkQueueMaintenance(t *testing.T, workQueue string, policy *WorkQueuePolicyConfig) string {
 	t.Helper()
 	directory := t.TempDir()
