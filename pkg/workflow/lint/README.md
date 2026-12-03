@@ -29,7 +29,7 @@ constructors:
 | Policy area | Rule constructors |
 |-------------|-------------------|
 | Expressions and disclosure | `TemplateInjectionRule`, `PromptExpressionRule`, `PromptConditionSyntaxRule`, `SecretLeakRule`, `OTLPSecretLeakRule`, `OverprovisionedSecretsRule` |
-| Actions and workflow integrity | `ActionPinRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule`, `ImpostorCommitRule` |
+| Actions and workflow integrity | `ActionPinRule`, `VersionCheckRule`, `JobTimeoutRule`, `NeedsConsistencyRule`, `StepReferenceRule`, `WorkflowRunScopeRule`, `ConditionalImportRule`, `PrivateToPublicRule`, `InstallScriptsRule`, `GatewayDispatchLiteralsRule`, `BashCasePatternRule`, `UnquotedCommandAssignmentRule`, `ObfuscationRule`, `UnsoundContainsRule`, `RemoteScriptExecutionRule`, `ImpostorCommitRule`, `UnpinnedPackageExecRule` |
 | Permissions, jobs, and checkout | `PermissionScopeRule`, `ExcessivePermissionsRule`, `CustomJobDetectionRule`, `PrivilegedCheckoutRule`, `CheckoutModeRule`, `ForkAssociationRule`, `PullRequestTargetRolesRule`, `UntrustedRolesDetectionRule`, `PullRequestTargetCheckoutRule`, `BotConditionsRule`, `DangerousTriggersRule` |
 | Network, tools, images, and sandbox | `NetworkScopeRule`, `PushTargetRule`, `AllowedLabelsRule`, `ToolScopeRule`, `ImageArgumentRule`, `UnpinnedImagesRule`, `SandboxConfigRule`, `FirewallSSLBumpRule` |
 | Outputs, artifacts, and cache | `SafeOutputShellExpansionRule`, `SafeOutputCredentialsRule`, `ArtifactExecutionRule`, `ArtipackedRule`, `CachePoisoningRule` |
@@ -51,6 +51,13 @@ reachability checks when a verifier is supplied. The compiler trusts only
 embedded pins, not workspace action-cache entries, and skips enterprise hosts.
 Unique full-reference/step-ID matches map findings to authored suppression
 scopes; ambiguous matches retain Actions ownership.
+
+`unpinned-package-exec` warns when POSIX shell steps, MCP scripts, or
+authored MCP server commands run or install `npx`/`npm exec`, `npm install -g`,
+`uvx`/`uv tool`, `pipx`, `pip`/`uv pip`, or `go install`/`go run` packages
+without an exact or immutable version, and when a bare `npm install` should be
+`npm ci`. When an AW document is present it checks only authored content, so
+compiler-generated steps are not reported. It remains a warning in strict mode.
 
 `unquoted-command-assignment` warns about bare assignments to a conservative
 set of common command names in POSIX shell steps and MCP shell scripts. Quote
