@@ -1,5 +1,6 @@
 // @ts-check
 
+const { isDeepStrictEqual } = require("node:util");
 const { calculateWorkingSetFromEntries } = require("./working_set_metrics.cjs");
 const { ERR_GRADER_SESSION_INVALID } = require("./error_codes.cjs");
 
@@ -41,6 +42,53 @@ function stableStringify(value) {
 /** @param {any} call @returns {boolean} */
 function isToolFailure(call) {
   return call.completed === false || call.success === false || call.isError === true || call.status === "error" || call.status === "failure" || (call.error !== undefined && call.error !== null);
+}
+
+/**
+ * Check a collector's dense, zero-based source inventory before filtering by
+ * grader eligibility. No manifest means no completeness assertion, not an
+ * empty source. Do not use for sources indexed by original line numbers.
+ * @param {ReturnType<typeof createSessionLookups>} lookups
+ * @param {string} component
+ * @param {string} phase
+ * @param {Set<string>} paths
+ * @param {UnifiedSession} rows All projected records for these sources, including ineligible items.
+ * @returns {string|null}
+ */
+function sourceInventoryIssue(lookups, component, phase, paths, rows) {
+  const collector = event => event.provenance.component === "collector" && event.provenance.phase === "conclusion" && event.provenance.path === "usage/aw_session.jsonl";
+  if (lookups.eventsOfType("session.collection_warning").some(event => collector(event) && paths.has(event.data.path))) return "Collector reported an incomplete source.";
+  const manifests = lookups.eventsOfType("session.collection").filter(collector);
+  if (!manifests.length) return null;
+
+  const matches = p => p?.component === component && p.phase === phase && paths.has(p.path);
+  const actual = new Map();
+  for (const row of rows) {
+    if (!matches(row.provenance)) continue;
+    const { path, index } = row.provenance;
+    if (count(index) === null) return "Invalid source coordinate.";
+    const indexed = actual.get(path) ?? new Map();
+    if (indexed.has(index) && !isDeepStrictEqual(indexed.get(index), row)) return "Conflicting records at one source coordinate.";
+    indexed.set(index, row);
+    actual.set(path, indexed);
+  }
+  for (const { data } of manifests) {
+    if (!Array.isArray(data.sources)) return "Missing collector source inventory.";
+    const declared = new Set();
+    for (const source of data.sources.filter(matches)) {
+      const { path, events } = source;
+      const indexed = actual.get(path);
+      if (declared.has(path) || count(events) === null || (indexed?.size ?? 0) !== events) return "Recorded rows disagree with the collector source inventory.";
+      for (const index of indexed?.keys() ?? []) {
+        if (index >= events) return "Source coordinate exceeds the collector inventory.";
+      }
+      declared.add(path);
+    }
+    for (const path of actual.keys()) {
+      if (!declared.has(path)) return "Recorded source is absent from the collector inventory.";
+    }
+  }
+  return null;
 }
 
 const startupScope = (id, startupId) => startupId ?? (typeof id === "string" ? /^(startup:[1-9][0-9]*):harness:/.exec(id)?.[1] : undefined);
@@ -356,4 +404,4 @@ function serializeLookupsForWorker(lookups) {
   };
 }
 
-module.exports = { createSessionLookups, serializeLookupsForWorker, stableStringify, isToolFailure, isRecord };
+module.exports = { createSessionLookups, serializeLookupsForWorker, stableStringify, isToolFailure, isRecord, sourceInventoryIssue };
