@@ -57,7 +57,7 @@ function isToolFailure(call) {
  */
 function sourceInventoryIssue(lookups, component, phase, paths, rows) {
   const collector = event => event.provenance.component === "collector" && event.provenance.phase === "conclusion" && event.provenance.path === "usage/aw_session.jsonl";
-  if (lookups.eventsOfType("session.collection_warning").some(event => collector(event) && paths.has(event.data.path))) return "Collector reported an incomplete source.";
+  if (lookups.eventsOfType("session.collection_warning").some(event => collector(event) && typeof event.data.path === "string" && paths.has(event.data.path))) return "Collector reported an incomplete source.";
   const manifests = lookups.eventsOfType("session.collection").filter(collector);
   if (!manifests.length) return null;
 
@@ -141,6 +141,27 @@ function createSessionLookups(session) {
   }
   /** @param {string} type @returns {UnifiedSession} */
   const eventsOfType = type => eventsByType.get(type) ?? [];
+  /** @type {Map<string, UnifiedSession> | undefined} */
+  let eventsByPath;
+  /** @param {string} component @param {string} phase @param {Set<string>} paths @returns {UnifiedSession} */
+  function eventsOfSource(component, phase, paths) {
+    if (!eventsByPath) {
+      eventsByPath = new Map();
+      for (const event of session) {
+        const path = event.provenance.path;
+        const bucket = eventsByPath.get(path) ?? [];
+        bucket.push(event);
+        eventsByPath.set(path, bucket);
+      }
+    }
+    const records = [];
+    for (const path of paths) {
+      for (const event of eventsByPath.get(path) ?? []) {
+        if (event.provenance.component === component && event.provenance.phase === phase) records.push(event);
+      }
+    }
+    return records;
+  }
   const agentEvents = session.filter(event => event.provenance?.phase === "agent");
   const attempts = attemptHistory(session);
   const attemptScopes = new Map();
@@ -372,6 +393,7 @@ function createSessionLookups(session) {
   };
   return {
     eventsOfType,
+    eventsOfSource,
     toolCalls,
     toolCallsById,
     trace,
