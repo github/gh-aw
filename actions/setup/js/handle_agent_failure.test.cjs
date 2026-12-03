@@ -2159,6 +2159,61 @@ describe("handle_agent_failure", () => {
       expect(createIssueMock).not.toHaveBeenCalled();
     });
 
+    it.each([
+      { name: "live hold", role: "serve", opening: "Adaptive routing is holding this workflow on `github-copilot/model-a@low`, its best-known model" },
+      { name: "observe hold", role: "observe", reuse: true, opening: "With live learning, adaptive routing would be holding this workflow on `github-copilot/model-b@high`" },
+      { name: "other reason", role: "serve", reason: "no_challenger" },
+      { name: "no receipt" },
+      { name: "unprotected receipt", role: "serve", receiptPath: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
+    ])("reports adaptive routing only for a trusted hold ($name)", async ({ role, reuse, opening, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" }) => {
+      const session = path.join(tmpDir, "aw_session.jsonl");
+      /** @type {unknown[]} */
+      const events = [{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }];
+      if (role) {
+        events.push({
+          type: "firewall.routing_learning",
+          data: { role, reason, selected: "github-copilot/model-a@low", would: role === "observe" ? "github-copilot/model-b@high" : null },
+          provenance: { component: "firewall", phase: "agent", path: receiptPath, index: 0 },
+        });
+      }
+      fs.writeFileSync(session, events.map(event => JSON.stringify(event)).join("\n"));
+      vi.stubEnv("GH_AW_UNIFIED_SESSION", session);
+      for (const template of ["agent_failure_issue.md", "agent_failure_comment.md"]) {
+        fs.writeFileSync(path.join(promptsDir, template), fs.readFileSync(new URL(`../md/${template}`, import.meta.url), "utf8"));
+      }
+      const create = vi.fn().mockResolvedValue({ data: { number: 101, html_url: "https://github.com/owner/repo/issues/101", node_id: "I_101" } });
+      const createComment = vi.fn().mockResolvedValue({ data: { id: 1001 } });
+      global.github = {
+        rest: {
+          search: {
+            issuesAndPullRequests: vi.fn(async ({ q }) => ({
+              data: {
+                items: reuse && q.includes("is:issue") ? [{ number: 42, html_url: "https://github.com/owner/repo/issues/42", body: buildExistingIssueBody({ branch: "feature/current", categories: ["missing_safe_outputs"] }) }] : [],
+              },
+            })),
+          },
+          issues: { create, createComment },
+          pulls: { get: vi.fn() },
+        },
+        graphql: vi.fn(),
+      };
+      try {
+        await main();
+        const publish = reuse ? createComment : create;
+        expect(publish).toHaveBeenCalledOnce();
+        const { body } = publish.mock.calls[0][0];
+        if (opening) {
+          expect(body).toContain(`> [!NOTE]\n> ${opening}`);
+          expect(body).toContain("`gh aw routing status test-workflow`");
+        } else {
+          expect(body).not.toContain("gh aw routing status");
+        }
+        expect(body).not.toContain("{adaptive_routing_context}");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it.each([false, true])("publishes unified mismatch context and grouping in a failure report (reuse=%s)", async reuse => {
       const mismatch = {
         category: "model_endpoint_mismatch",

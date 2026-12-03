@@ -9,7 +9,7 @@ const req = require;
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { ineligibility, listRuns, main, readConfig, readHistory, runCost, sessionEvidence } = req("./push_routing_history.cjs");
+const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory, runCost, sessionEvidence } = req("./push_routing_history.cjs");
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
@@ -1816,8 +1816,23 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(missing.state.unexplained).toBe(1);
   });
 
+  it.each([
+    ["live", "serve", "Adaptive routing is holding this workflow on `github-copilot/model-a@high`", "The hold ends after the next successful run or when the workflow is edited."],
+    ["observe", "observe", "With live learning, adaptive routing would be holding this workflow on `github-copilot/model-b@low`", "Observe mode doesn't change which model runs."],
+  ])("warns about a hold in the %s run summary", (mode, role, opening, next) => {
+    const evidence = sessionEvidence([
+      {
+        type: "firewall.routing_learning",
+        data: { reason: "all_suspended", role, selected: PAIR, would: role === "observe" ? "github-copilot/model-b@low" : null },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl" },
+      },
+    ]);
+    const summary = formatRunSummary({ runId: "9042", branch: BRANCH, mode, evidence, config: { workflow: "triage" }, anomalies: [] });
+    expect(summary).toContain(`> **Warning:** ${opening}`);
+    expect(summary).toContain(`${next} See \`gh aw routing status triage\`.`);
+  });
+
   it("extracts firewall.routing_learning receipts from unified sessions and formats live run summaries", () => {
-    const { formatRunSummary } = req("./push_routing_history.cjs");
     const events = [
       {
         type: "firewall.model_routing",

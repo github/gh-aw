@@ -310,6 +310,8 @@ Synthetic timeout_context.
 
 Synthetic fork_context.
 
+Synthetic adaptive_routing_context.
+
 ---
 
 ## Template: agent_failure_issue.md
@@ -409,6 +411,8 @@ Synthetic engine_failure_context.
 Synthetic timeout_context.
 
 Synthetic fork_context.
+
+Synthetic adaptive_routing_context.
 
 
 
