@@ -209,6 +209,16 @@ it("sends labeled incomplete reports after a clean exit without the generic infr
   ]);
 });
 
+it("withholds evidence from the judge when secret redaction failed", async () => {
+  stage("agent_output.json", { ...passingOutput, collectorFailureCause: "secret_redaction_failure" });
+
+  await main();
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith("Skipping the routing judge because evidence redaction failed");
+});
+
 it("does not ask when the agent never started", async () => {
   stage("agent_execution.json", { state: "not_started" });
   const before = read("evals/execution.json");

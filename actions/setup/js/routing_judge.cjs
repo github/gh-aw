@@ -178,10 +178,14 @@ async function buildQuestion() {
     core.warning("Skipping the routing judge because the current model identity is unavailable for evidence anonymization");
     return null;
   }
-  const prompt = readAgentFile("aw-prompts/prompt.txt");
-  const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
   const outputs = readAgentFile("agent_output.json");
   const output = parseEvidenceJson(outputs, "agent output");
+  if (output?.collectorFailureCause === "secret_redaction_failure") {
+    core.warning("Skipping the routing judge because evidence redaction failed");
+    return null;
+  }
+  const prompt = readAgentFile("aw-prompts/prompt.txt");
+  const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
   const summary = summarizeAgentOutput(output);
   const agentResult = process.env.GH_AW_AGENT_RESULT;
   if (agentResult === "success" && summary && summary.errors === 0 && !summary.agentIncomplete && summary.failureCause === undefined && summary.terminal.length > 0) {
