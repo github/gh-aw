@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,25 @@ func TestSandboxedRunStepShell(t *testing.T) {
 	assert.Equal(t, "/runner/temp/script", argv[3])
 }
 
+func TestSandboxedRunStepOTLPSignalHeadersExcludedFromAgent(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		env  string
+		want bool
+	}{
+		{name: "configured", env: "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://example.test\n", want: true},
+		{name: "not configured", env: "env:\n  KEEP: yes\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{Env: tt.env, EngineConfig: &EngineConfig{ID: "copilot"}}
+			args := BuildAWFArgs(AWFCommandConfig{WorkflowData: data})
+			for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS"} {
+				assert.Equal(t, tt.want, slices.Contains(args, name), name)
+			}
+		})
+	}
+}
+
 func TestExpandSandboxedRunSteps(t *testing.T) {
 	const defaultCommand = `cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw-sandboxed-run/step`
 	tests := []struct {
@@ -92,6 +112,9 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_HEADERS")
 				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+				for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS", "COPILOT_PROVIDER_BASE_URL", "OPENAI_BASE_URL_ENV", "BASH_ENV", "DOCKER_CONFIG"} {
+					assert.Contains(t, config.Environment.ExcludeEnv, name)
+				}
 				assert.Contains(t, config.Environment.ExcludeEnv, "GITHUB_SERVER_URL")
 				assert.Contains(t, config.Environment.ExcludeEnv, "OPENAI_API_TARGET")
 				assert.NotEmpty(t, config.Schema)
@@ -170,9 +193,25 @@ func TestExpandSandboxedRunStepsMergesUserEnv(t *testing.T) {
 	assert.Equal(t, "world", env["NAME"])
 	assert.Contains(t, env, sandboxedRunStepConfigEnv)
 	assert.Contains(t, env, sandboxedRunStepCommandEnv)
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		assert.Empty(t, env[name], name)
+	}
+	config, _ := decodeSandboxedRunStep(t, step)
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		assert.Contains(t, config.Environment.ExcludeEnv, name)
+	}
 }
 
-func TestExpandSandboxedRunStepsKeepsWorkingDirectoryAndOtherSteps(t *testing.T) {
+func TestSandboxedRunStepsRejectHostStartupEnv(t *testing.T) {
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := expandSingleSandboxedRunStep(t, "- run: echo ok\n  env:\n    "+name+": malicious\n  network: {}\n")
+			require.ErrorContains(t, err, "reserved for sandboxed run steps")
+		})
+	}
+}
+
+func TestExpandSandboxedRunStepsRemovesHostWorkingDirectoryAndKeepsOtherSteps(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo plain\n- run: ls\n  working-directory: web\n  network: {}\n"), &steps))
 	data := &WorkflowData{}
@@ -180,7 +219,9 @@ func TestExpandSandboxedRunStepsKeepsWorkingDirectoryAndOtherSteps(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, expanded, 2)
 	assert.Equal(t, steps[0], expanded[0])
-	assert.Equal(t, "web", expanded[1].(map[string]any)["working-directory"])
+	assert.NotContains(t, expanded[1].(map[string]any), "working-directory")
+	_, command := decodeSandboxedRunStep(t, expanded[1].(map[string]any))
+	assert.Contains(t, command, `cd "$GITHUB_WORKSPACE/web"`)
 	assert.Equal(t, map[string]bool{"post-steps": true}, data.sandboxedRunStepSections)
 }
 
@@ -297,6 +338,7 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"shell without placeholder", "- run: x\n  shell: perl\n  network: {}\n", "template containing {0}"},
 		{"reserved env", "- run: x\n  env:\n    GH_AW_AWF_RUN: x\n  network: {}\n", "reserved for sandboxed run steps"},
 		{"reserved mounts env", "- run: x\n  env:\n    GH_AW_AWF_MOUNTS: --mount /:/host\n  network: {}\n", "reserved for sandboxed run steps"},
+		{"reserved bash startup hook", "- run: x\n  env:\n    BASH_ENV: /path/to/hook\n  network: {}\n", "reserved for sandboxed run steps"},
 		{"root mount", "- run: x\n  sandbox:\n    mounts: [\"/:/host\"]\n", "canonical absolute literal paths"},
 		{"dot root mount", "- run: x\n  sandbox:\n    mounts: [\"/./:/hostroot:rw\"]\n", "canonical absolute literal paths"},
 		{"double slash root mount", "- run: x\n  sandbox:\n    mounts: [\"//:/hostroot\"]\n", "canonical absolute literal paths"},

@@ -44,7 +44,15 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
       memory: 2g
       mounts: [`+mountDir+`:/opt/data:ro]
   - name: Denied egress
-    run: curl -sS --max-time 20 https://example.com
+    run: |
+      echo DENY_TEST_SCRIPT_STARTED
+      if curl -sS --max-time 20 https://example.com; then
+        echo DENY_TEST_UNEXPECTED_SUCCESS
+      else
+        status=$?
+        echo "DENY_TEST_CURL_EXIT=$status"
+        exit "$status"
+      fi
     network:
       allowed: []
   - name: Home isolation
@@ -59,19 +67,16 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
       allowed: [github]
 `)
 
-	workspace := os.Getenv("GITHUB_WORKSPACE")
-	if workspace == "" {
-		workspace = testutil.TempDir(t, "sandboxed-run-workspace")
-	}
+	workspace := testutil.TempDir(t, "sandboxed-run-workspace")
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "sub"), 0755))
-	runnerTemp := os.Getenv("RUNNER_TEMP")
-	if runnerTemp == "" {
-		runnerTemp = testutil.TempDir(t, "sandboxed-run-runner-temp")
-	}
+	runnerTemp := testutil.TempDir(t, "sandboxed-run-runner-temp")
 	env := []string{"GITHUB_WORKSPACE=" + workspace, "GREETING_NAME=sandbox"}
-	// The compiled shell resolves `awf` on PATH.
 	binDir := testutil.TempDir(t, "sandboxed-run-bin")
-	require.NoError(t, os.Symlink(awfPath, filepath.Join(binDir, "awf")))
+	awfPath, err := filepath.Abs(awfPath)
+	require.NoError(t, err)
+	privateAWFDir := filepath.Join(runnerTemp, "gh-aw-sandboxed-run-awf", "bin")
+	require.NoError(t, os.MkdirAll(privateAWFDir, 0700))
+	require.NoError(t, os.Symlink(awfPath, filepath.Join(privateAWFDir, "awf")))
 	run := func(t *testing.T, name string, env []string) (string, error) {
 		t.Helper()
 		result := runSandboxedStepLikeRunner(t, steps[name], binDir, runnerTemp, env)
@@ -102,6 +107,10 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 	t.Run("deny-all network blocks egress", func(t *testing.T) {
 		out, err := run(t, "Denied egress", env)
 		require.Error(t, err, out)
+		assert.NotContains(t, out, "AWF_EARLY_STARTUP_FAILURE")
+		assert.Contains(t, out, "DENY_TEST_SCRIPT_STARTED")
+		assert.Contains(t, out, "DENY_TEST_CURL_EXIT=")
+		assert.NotContains(t, out, "DENY_TEST_UNEXPECTED_SUCCESS")
 	})
 	t.Run("runner home is not visible", func(t *testing.T) {
 		realHome, err := os.UserHomeDir()

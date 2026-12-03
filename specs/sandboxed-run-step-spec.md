@@ -390,7 +390,7 @@ The only permitted flow from the sandbox to the host is through live shares (das
 | SRS-T3 | Staging race or symlink | Pre-plant a symlink or file at the fixed `/tmp/gh-aw/sandboxed-run` path from an earlier sandboxed step or the agent | SRS-060 | Fixed |
 | SRS-T4 | Config injection | Expressions or shell metacharacters in domains, mounts, shell or working directory reach the custom shell | SRS-013 to SRS-015, SRS-032, SRS-041, SRS-062 | Fixed |
 | SRS-T5 | Silent isolation loss | `network:`/`sandbox:` in `on.steps` or built-in job overrides is dropped; the step runs on the host with full egress | SRS-020, SRS-021 | Fixed (0.1.0) |
-| SRS-T6 | Firewall bypass via Docker socket | A user mount exposes `/var/run/docker.sock` | SRS-062 | Fixed |
+| SRS-T6 | Firewall bypass via Docker socket | A mount exposes the host Docker socket, including through an alias | SRS-062 blocks known lexical paths, but not symlink or bind-mount aliases | Open |
 | SRS-T7 | OIDC or runtime token theft | `ACTIONS_ID_TOKEN_REQUEST_*` forwarded by `envAll` | SRS-051, SRS-052, [AWF-CONFIG] §8.3 | Fixed |
 | SRS-T8 | Staging or user mounts overridden | `--mount` on the command line replaces config mounts; a job-level `GH_AW_AWF_MOUNTS` adds mounts | SRS-043 | Fixed |
 | SRS-T9 | Unsupported shell runs unsandboxed | `pwsh` or `cmd` | SRS-013 | Fixed |
@@ -405,6 +405,7 @@ These risks are accepted. Documentation MUST describe them.
 - **R3, IPC through live shares.** [AWF-SECURITY] states that the IPC boundary is not a guarantee against pathname sockets or FIFOs in shared directories. Host services MUST NOT expose IPC endpoints in the workspace, `/tmp/gh-aw` or mounted paths.
 - **R4, allowlisted exfiltration.** Data, including secrets the author forwards, can leave through any allowlisted domain.
 - **R5, runtime coverage.** Home isolation depends on Compose `--home` (SRS-066).
+- **R6, Docker socket aliases.** Lexical mount validation does not establish that a mount source cannot resolve to a host Docker socket. Symlinks, bind mounts, and concurrent path changes can bypass path checks. Do not rely on this sandbox as an isolation boundary when an attacker can affect mount sources.
 
 ---
 

@@ -39,6 +39,43 @@ func findWorkingPython() string {
 	return ""
 }
 
+func TestSandboxedRunStepBlocksHostStartupHooks(t *testing.T) {
+	step, _, err := expandSingleSandboxedRunStep(t, "- run: echo ok\n  network: {}\n")
+	require.NoError(t, err)
+	runnerTemp := testutil.TempDir(t, "sandboxed-run-startup")
+	privateAWFDir := filepath.Join(runnerTemp, "gh-aw-sandboxed-run-awf", "bin")
+	require.NoError(t, os.MkdirAll(privateAWFDir, 0700))
+	record := filepath.Join(runnerTemp, "host-env")
+	require.NoError(t, os.WriteFile(filepath.Join(privateAWFDir, "awf"), []byte("#!/bin/sh\nenv > \"$STARTUP_TEST_RECORD\"\n"), 0755))
+	marker := filepath.Join(runnerTemp, "hook-ran")
+	hook := filepath.Join(runnerTemp, "hook")
+	require.NoError(t, os.WriteFile(hook, []byte("touch \""+marker+"\"\n"), 0600))
+
+	baseline := exec.Command("/bin/bash", "-c", "true")
+	baseline.Env = append(os.Environ(), "BASH_ENV="+hook)
+	require.NoError(t, baseline.Run())
+	require.FileExists(t, marker, "the inherited BASH_ENV must be a working startup hook")
+	require.NoError(t, os.Remove(marker))
+
+	result := runSandboxedStepLikeRunner(t, step, runnerTemp, runnerTemp, []string{
+		"STARTUP_TEST_RECORD=" + record,
+		"BASH_ENV=" + hook,
+		"LD_PRELOAD=/nonexistent/gh-aw-test-preload.so",
+		"LD_AUDIT=/nonexistent/gh-aw-test-audit.so",
+		"LD_LIBRARY_PATH=/nonexistent/gh-aw-test-libraries",
+	})
+	require.NoError(t, result.Err, result.Output)
+	assert.Empty(t, result.Output)
+	assert.NoFileExists(t, marker, "BASH_ENV must not execute before the launcher")
+	assert.NotContains(t, result.Output, "gh-aw-test-preload.so")
+	assert.NotContains(t, result.Output, "gh-aw-test-audit.so")
+	hostEnv, err := os.ReadFile(record)
+	require.NoError(t, err, "AWF must run")
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		assert.NotContains(t, string(hostEnv), name+"=")
+	}
+}
+
 func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
 	dataDir := testutil.TempDir(t, "sandboxed-run-data")
 	dataFile := filepath.Join(dataDir, "data.txt")
@@ -108,10 +145,13 @@ while [ $# -gt 0 ] && [ -z "$separator" ]; do
 done
 [ -n "$separator" ] && [ $# -eq 1 ] && [ -f "$config" ] && [ -d "$home" ] || fail "unexpected arguments"
 [ "$(ls -A "$home")" = "" ] || fail "home is not empty"
+[ -d "$DOCKER_CONFIG" ] && [ "$(ls -A "$DOCKER_CONFIG")" = "" ] || fail "Docker config is not private and empty"
 cp "$config" "$FAKE_AWF_RECORD/config.json"
 printf '%s\n' "${mounts[@]}" > "$FAKE_AWF_RECORD/mounts"
 env > "$FAKE_AWF_RECORD/host-env"
 ls -ld "$home" | cut -c1-10 > "$FAKE_AWF_RECORD/home-mode"
+ls -ld "$DOCKER_CONFIG" | cut -c1-10 > "$FAKE_AWF_RECORD/docker-mode"
+printf '%s\n' "$DOCKER_CONFIG" > "$FAKE_AWF_RECORD/docker-path"
 command=$1
 for mount in "${mounts[@]}"; do
   source=${mount%%:*}
@@ -132,10 +172,26 @@ HOME=$home PATH="$FAKE_AWF_INTERPRETER_DIR:$PATH" exec /bin/bash -c "$command"
 	}
 	workspace := testutil.TempDir(t, "sandboxed-run-workspace")
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "packages", "app"), 0755))
+	hostHome := testutil.TempDir(t, "sandboxed-run-host-home")
+	require.NoError(t, os.Mkdir(filepath.Join(hostHome, ".docker"), 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(hostHome, ".docker", "config.json"), []byte(`{"credsStore":"host"}`), 0600))
+	hostDockerConfig := testutil.TempDir(t, "sandboxed-run-host-docker")
+	require.NoError(t, os.WriteFile(filepath.Join(hostDockerConfig, "config.json"), []byte(`{"credsStore":"host"}`), 0600))
+	hook := filepath.Join(hostHome, "bash-env")
+	marker := filepath.Join(hostHome, "hook-ran")
+	require.NoError(t, os.WriteFile(hook, []byte("touch \""+marker+"\"\n"), 0600))
 	env := []string{
 		"GITHUB_WORKSPACE=" + workspace,
 		"GREETING_NAME=sandbox",
+		"HOME=" + hostHome,
+		"DOCKER_CONFIG=" + hostDockerConfig,
+		"BASH_ENV=" + hook,
 		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://otlp.example.test:4317",
+		"OTEL_EXPORTER_OTLP_TRACES_HEADERS=traces-secret",
+		"OTEL_EXPORTER_OTLP_METRICS_HEADERS=metrics-secret",
+		"OTEL_EXPORTER_OTLP_LOGS_HEADERS=logs-secret",
+		"COPILOT_PROVIDER_BASE_URL=https://copilot.example.test",
+		"OPENAI_BASE_URL_ENV=https://openai.example.test",
 		"OPENAI_API_TARGET=https://api.example.test",
 		"GITHUB_SERVER_URL=https://tenant.ghe.com",
 	}
@@ -159,12 +215,18 @@ HOME=$home PATH="$FAKE_AWF_INTERPRETER_DIR:$PATH" exec /bin/bash -c "$command"
 		configJSON := readRecord("config.json")
 		hostEnv := readRecord("host-env")
 		assert.NotContains(t, hostEnv, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=")
+		for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS", "COPILOT_PROVIDER_BASE_URL", "OPENAI_BASE_URL_ENV"} {
+			assert.NotContains(t, hostEnv, name+"=")
+		}
 		assert.NotContains(t, hostEnv, "OPENAI_API_TARGET=")
 		assert.NotContains(t, hostEnv, "GITHUB_SERVER_URL=")
 		assert.Contains(t, hostEnv, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n")
 		require.NoError(t, validateAWFConfigJSON(configJSON))
 		var rec recorded
 		require.NoError(t, json.Unmarshal([]byte(configJSON), &rec.Config))
+		for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS", "COPILOT_PROVIDER_BASE_URL", "OPENAI_BASE_URL_ENV"} {
+			assert.Contains(t, rec.Config.Environment.ExcludeEnv, name)
+		}
 		require.NotNil(t, rec.Config.Container)
 		assert.Empty(t, rec.Config.Container.Mounts, "mounts are passed with --mount, which replaces config mounts")
 		rec.Mounts = strings.Fields(readRecord("mounts"))
@@ -172,6 +234,9 @@ HOME=$home PATH="$FAKE_AWF_INTERPRETER_DIR:$PATH" exec /bin/bash -c "$command"
 		assert.True(t, strings.HasPrefix(rec.Mounts[0], filepath.Join(runnerTemp, "gh-aw-sandboxed-run.")), "the script must be staged under RUNNER_TEMP: %s", rec.Mounts[0])
 		assert.True(t, strings.HasSuffix(rec.Mounts[0], "/step:"+sandboxedRunStepScript+":ro"), "the script must be mounted read-only: %s", rec.Mounts[0])
 		assert.Equal(t, "drwx------\n", readRecord("home-mode"), "AWF rejects a --home writable by others")
+		assert.Equal(t, "drwx------\n", readRecord("docker-mode"))
+		assert.True(t, strings.HasPrefix(readRecord("docker-path"), filepath.Join(runnerTemp, "gh-aw-sandboxed-run.")))
+		assert.NoFileExists(t, marker, "BASH_ENV must not execute before or during launcher execution")
 		assert.Equal(t, "-rw-------\n", readRecord("step-mode"), "the staged script must be private")
 		assert.Equal(t, step["run"], readRecord("step"), "the runner script must be copied verbatim")
 		return result.Output, rec, result.Err
@@ -192,6 +257,7 @@ HOME=$home PATH="$FAKE_AWF_INTERPRETER_DIR:$PATH" exec /bin/bash -c "$command"
 		assert.Len(t, rec.Mounts, 1)
 	})
 	t.Run("working directory", func(t *testing.T) {
+		assert.NotContains(t, steps["Working directory"], "working-directory")
 		out, rec, err := run(t, "Working directory")
 		require.NoError(t, err, out)
 		assert.Equal(t, filepath.Join(workspace, "packages", "app")+"\n", out)

@@ -19,6 +19,11 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		if err := yaml.Unmarshal([]byte(importsResult.CopilotSetupSteps), &copilotSetupSteps); err != nil {
 			workflowBuilderLog.Printf("Failed to unmarshal copilot-setup steps: %v", err)
 		} else {
+			var err error
+			copilotSetupSteps, err = expandSandboxedRunSteps(copilotSetupSteps, "steps", workflowData)
+			if err != nil {
+				return fmt.Errorf("copilot-setup steps: %w", err)
+			}
 			// Convert to typed steps for action pinning
 			typedCopilotSteps, err := SliceToSteps(copilotSetupSteps)
 			if err != nil {
@@ -126,6 +131,15 @@ func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, work
 	if len(importsResult.EnginePrerequisites) > 0 {
 		workflowData.enginePrerequisites = make(map[string]parser.EnginePrerequisites, len(importsResult.EnginePrerequisites))
 		for id, prereqs := range importsResult.EnginePrerequisites {
+			if prereqs.PreAgentSteps != "" {
+				var steps []any
+				if err := yaml.Unmarshal([]byte(prereqs.PreAgentSteps), &steps); err != nil {
+					return fmt.Errorf("engine %q prerequisites: invalid pre-agent-steps: %w", id, err)
+				}
+				if err := validateNoSandboxedRunSteps("engine "+id+" prerequisites pre-agent-steps", steps); err != nil {
+					return err
+				}
+			}
 			var pinned string
 			if err := c.processAndMergePreStepSection(nil, workflowData, "pre-agent-steps", prereqs.PreAgentSteps, &pinned); err != nil {
 				return fmt.Errorf("engine %q prerequisites: %w", id, err)

@@ -497,11 +497,15 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	}
 	installCmd += " --rootless --sandboxed-run"
 
-	return GitHubActionStep{
+	step := GitHubActionStep{
 		"      - name: Install AWF binary for sandboxed run steps",
 		"        shell: /bin/bash --noprofile --norc -e -o pipefail {0}",
-		"        run: " + installCmd,
+		"        env:",
 	}
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		step = append(step, "          "+name+": ''")
+	}
+	return append(step, "        run: "+installCmd)
 }
 
 // Docker enclaves keep the orchestrator rootless and delegate storage operations
