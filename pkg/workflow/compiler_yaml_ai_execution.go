@@ -501,6 +501,7 @@ func (c *Compiler) generateAWFReflectSummary(yaml *strings.Builder, data *Workfl
 	compilerYamlLog.Print("Generating AWF reflect summary step")
 
 	yaml.WriteString("      - name: Print AWF reflect summary\n")
+	yaml.WriteString("        id: awf_reflect_summary\n")
 	yaml.WriteString("        if: always()\n")
 	yaml.WriteString("        continue-on-error: true\n")
 	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

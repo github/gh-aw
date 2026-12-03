@@ -44,7 +44,7 @@ func TestRepositoryFormatErrorMessages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := checkRepositoryHasDiscussionsUncached(tt.repo)
+			_, err := checkRepositoryHasDiscussionsUncachedOnHost(tt.repo, "github.com")
 
 			if tt.expectError {
 				if err == nil {

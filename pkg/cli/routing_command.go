@@ -99,20 +99,23 @@ type routingSummary struct {
 
 // routingRunLine is one runs.jsonl line.
 type routingRunLine struct {
-	Run        string   `json:"run"`
-	Number     int64    `json:"number"`
-	At         string   `json:"at"`
-	Generation *string  `json:"generation,omitempty"`
-	Scope      *string  `json:"scope"`
-	Mode       *string  `json:"mode"`
-	Role       *string  `json:"role"`
-	Pair       *string  `json:"pair"`
-	Outcome    *string  `json:"outcome"`
-	Credits    *float64 `json:"credits"`
-	Counted    bool     `json:"counted"`
-	Note       *string  `json:"note"`
-	Reason     *string  `json:"reason,omitempty"`
-	Capacity   *int64   `json:"capacity,omitempty"`
+	Run         string   `json:"run"`
+	Number      int64    `json:"number"`
+	At          string   `json:"at"`
+	Generation  *string  `json:"generation,omitempty"`
+	Scope       *string  `json:"scope"`
+	Mode        *string  `json:"mode"`
+	Role        *string  `json:"role"`
+	Pair        *string  `json:"pair"`
+	Outcome     *string  `json:"outcome"`
+	Credits     *float64 `json:"credits"`
+	Counted     bool     `json:"counted"`
+	Note        *string  `json:"note"`
+	Reason      *string  `json:"reason,omitempty"`
+	Capacity    *int64   `json:"capacity,omitempty"`
+	Quality     *string  `json:"quality,omitempty"`
+	Environment *string  `json:"environment,omitempty"`
+	Errors      []string `json:"errors,omitempty"`
 }
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
@@ -624,14 +627,41 @@ func formatNoTurnSkips(count int, capacities map[string]int) string {
 
 func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 	summary := fmt.Sprintf("\nRecent runs (last %d): %d counted", recent.Runs, recent.Counted)
-	if len(recent.NotCounted) == 0 {
-		return summary
-	}
 	reasons := make([]string, 0, len(recent.NotCounted))
 	for _, reason := range slices.Sorted(maps.Keys(recent.NotCounted)) {
 		reasons = append(reasons, fmt.Sprintf("%s %d", reason, recent.NotCounted[reason]))
 	}
-	return summary + "; did not count: " + strings.Join(reasons, ", ")
+	if len(reasons) > 0 {
+		summary += "; did not count: " + strings.Join(reasons, ", ")
+	}
+	quality, environment := map[string]int{}, map[string]int{}
+	for _, line := range recent.Lines {
+		if line.Quality != nil {
+			quality[*line.Quality]++
+		}
+		if line.Environment != nil {
+			environment[*line.Environment]++
+		}
+	}
+	var judged []string
+	for _, category := range []struct {
+		name   string
+		counts map[string]int
+	}{{"quality", quality}, {"environment", environment}} {
+		var counts []string
+		for _, answer := range []string{"YES", "NO", "UNKNOWN"} {
+			if count := category.counts[answer]; count > 0 {
+				counts = append(counts, fmt.Sprintf("%s %d", answer, count))
+			}
+		}
+		if len(counts) > 0 {
+			judged = append(judged, category.name+" "+strings.Join(counts, ", "))
+		}
+	}
+	if len(judged) > 0 {
+		summary += "; judge: " + strings.Join(judged, "; ")
+	}
+	return summary
 }
 
 func routingScopeTable(scope RoutingScopeStatus, liveActive bool) string {

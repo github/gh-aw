@@ -75,7 +75,7 @@ func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
 	return nil
 }
 
-func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
+func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	off := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", ""), "", nil)
 	require.NoError(t, off.err)
 	on := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", ""), `{"model_routing": {"learning": "observe"}}`, nil)
@@ -91,6 +91,13 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	writer, added := onJobs[pushRoutingHistoryJobName]
 	require.True(t, added)
 	delete(onJobs, pushRoutingHistoryJobName)
+	assert.NotContains(t, offJobs, "evals")
+	assert.NotContains(t, onJobs, "push_evals_state")
+	assert.Contains(t, onJobs["conclusion"]["needs"], "evals")
+	conclusion := extractJobSection(on.lock, "conclusion")
+	assert.Contains(t, conclusion, "Download evals artifact")
+	assert.Contains(t, conclusion, "GH_AW_EVALS_AIC: ${{ needs.evals.outputs.aic }}")
+	delete(onJobs, "evals")
 	// Opting in emits the prepare step (with its explore outputs and AWF adaptiveSummaryFile)
 	// and the fallback artifact upload on the agent job; nothing else in the workflow changes.
 	onAgentSteps := onJobs["agent"]["steps"].([]any)
@@ -129,11 +136,9 @@ func TestRoutingLearningObserveAddsOnlyTheWriterJob(t *testing.T) {
 	assert.NotContains(t, off.lock, "patch_awf_routing_summary.cjs")
 	assert.NotContains(t, off.lock, "adaptiveSummaryFile")
 	assert.NotContains(t, off.lock, prepareRoutingHistoryStepID)
-	// Compare all non-agent jobs directly (ignoring conclusion's job inventory, which names push_routing_history).
+	// No other jobs change apart from the conclusion job's evals consumption.
 	for _, jobs := range []map[string]map[string]any{offJobs, onJobs} {
-		env := jobs["conclusion"]["env"].(map[string]any)
-		delete(env, "GH_AW_JOB_DISPLAY_NAMES")
-		delete(env, "GH_AW_JOB_TIMING_ELIGIBLE")
+		delete(jobs, "conclusion")
 	}
 	delete(offJobs, "agent")
 	delete(onJobs, "agent")

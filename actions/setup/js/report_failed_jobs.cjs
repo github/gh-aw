@@ -139,6 +139,10 @@ async function getFailedNonBuiltinJobs() {
   }
   const failedJobIds = Object.keys(jobResults).filter(jobId => {
     if (jobResults[jobId]?.result !== "failure") return false;
+    if (jobId === "evals" && process.env.GH_AW_REPORT_EVALS_FAILURE === "false") {
+      core.info("Skipping failure reporting for advisory routing judge evals");
+      return false;
+    }
     if (BUILTIN_REPORTED_JOB_IDS.has(jobId)) {
       core.info(`Skipping builtin job ID: ${jobId} (handled by dedicated failure reporting)`);
       return false;

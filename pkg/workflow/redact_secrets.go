@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/goccy/go-yaml"
 )
 
 var secretMaskingLog = logger.New("workflow:secret_masking")
@@ -92,6 +93,54 @@ func CollectDynamicSecretReferences(yamlContent string) []string {
 		references[reference] = struct{}{}
 	}
 	return sliceutil.SortedKeys(references)
+}
+
+func collectDynamicSecretReferencesFromFrontmatter(yamlContent string) ([]string, error) {
+	var frontmatter map[string]any
+	if err := yaml.Unmarshal([]byte(yamlContent), &frontmatter); err != nil {
+		return nil, err
+	}
+	references := make(map[string]struct{})
+	for key, value := range frontmatter {
+		switch key {
+		case "description", "docs", "graders", "intent", "redirect", "source":
+			continue
+		}
+		collectDynamicSecretReferencesFromValue(value, references)
+	}
+	return sliceutil.SortedKeys(references), nil
+}
+
+func collectDynamicSecretReferencesFromValue(value any, references map[string]struct{}) {
+	switch value := value.(type) {
+	case string:
+		for _, reference := range ExtractDynamicSecretReferencesFromValue(value) {
+			references[reference] = struct{}{}
+		}
+	case map[string]any:
+		for key, item := range value {
+			if key == "graders" {
+				continue
+			}
+			collectDynamicSecretReferencesFromValue(item, references)
+		}
+	case map[string]string:
+		for _, item := range value {
+			collectDynamicSecretReferencesFromValue(item, references)
+		}
+	case []any:
+		for _, item := range value {
+			collectDynamicSecretReferencesFromValue(item, references)
+		}
+	case []map[string]any:
+		for _, item := range value {
+			collectDynamicSecretReferencesFromValue(item, references)
+		}
+	case []string:
+		for _, item := range value {
+			collectDynamicSecretReferencesFromValue(item, references)
+		}
+	}
 }
 
 // CollectActionReferences extracts all external GitHub Action references from the workflow YAML.

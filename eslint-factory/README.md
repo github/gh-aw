@@ -237,23 +237,31 @@ Disallow spreading an array of unknown size into `Math.min(...)` / `Math.max(...
 - `Math.max(...values)` / `Math.min(...values)` — identifier spread.
 - `Math.max(...stats.durations)` — member expression spread.
 - `Math.min(...runs.map(run => run.duration))` — call expression spread.
+- `Math.max(...(a || b))` — logical expression spread.
+- `Math.min(...a, ...b)` — one diagnostic for the call if any spread is unbounded, even with fixed arguments.
 - `Math["max"](...values)` — computed access to the same methods.
+- `Math.min.apply(Math, values)` / `Math.max.apply(null, values)` — unbounded argument arrays passed to `apply`.
+- `Math.max.call(null, 0, ...values)` — unbounded spread after the `this` argument, with or without fixed arguments.
 
 **Out of scope:**
-- `Math.max(0, ...values)` and `Math.min(a, b, ...values)` — fixed arguments alongside the spread suggest an intentional, likely bounded call shape.
-- `Math.max(...[1, 2, 3])` — inline array literals are statically bounded by the source.
+- `Math.max(...[1, 2, 3])` — inline array literals without spread elements are statically bounded by the source.
 - Calls where `Math` is shadowed by a local declaration.
+- Destructured aliases such as `const { max } = Math; max(...values)`.
 
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
+- For calls with fixed arguments or multiple spreads, reduce each array separately, then combine the results and fixed arguments with the same Math method. Preserve the original argument evaluation and iteration order when rewriting calls with side effects.
+- For array-like `apply` arguments such as `arguments`, use `Array.from(arguments).reduce(...)` to create an array before reducing.
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves any `thisArg`.
+Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` parses the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`), while `parseInt(value, 10)` reads a leading integer. The suggestion preserves `thisArg` and any other trailing arguments.
 
 ### `no-path-startswith-without-separator`
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
+
+The rule recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal whose final text ends in `/`. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a syntactic check: it does not prove that earlier `path.join()` arguments are nonempty. Backslash-only terminators warn for generic and POSIX paths because `\` is not a separator on POSIX; they are recognized for explicit `path.win32` calls.
 
 ### `no-split-filter-trim-without-trim-map`
 
@@ -1309,6 +1317,12 @@ const normalized = value.replace("_", "-");
 **Safe alternative:**
 ```js
 const normalized = value.replaceAll("_", "-");
+```
+
+**Intentional first-match uses:** Add an `eslint-disable-next-line` comment with a reason when the input is guaranteed to contain the character at most once:
+```js
+// eslint-disable-next-line no-single-char-string-replace -- This value contains at most one delimiter.
+const normalized = value.replace("|", "-");
 ```
 
 ### `no-dynamic-string-replacement`

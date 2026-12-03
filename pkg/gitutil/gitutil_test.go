@@ -415,6 +415,16 @@ func TestReadFileFromHEAD(t *testing.T) {
 		require.ErrorContains(t, err, "outside the git repository root", "error should mention path is outside repo")
 	})
 
+	t.Run("does not treat parent-like names as outside git root", func(t *testing.T) {
+		t.Parallel()
+		gitRoot, err := FindGitRoot()
+		require.NoError(t, err, "must be inside a git repository")
+
+		_, err = ReadFileFromHEAD(filepath.Join(gitRoot, "..foo", "missing-file"), gitRoot)
+		require.Error(t, err, "a file absent from HEAD should still fail")
+		require.NotContains(t, err.Error(), "outside the git repository root")
+	})
+
 	t.Run("returns error for empty gitRoot", func(t *testing.T) {
 		t.Parallel()
 		_, err := ReadFileFromHEAD("some/file.yml", "")

@@ -1,330 +1,281 @@
 //go:build !integration
 
-package envutil
+package envutil_test
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"os"
-	"strconv"
+	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/envutil"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
-// TestSpec_PublicAPI_GetIntFromEnv validates the documented behavior of
-// GetIntFromEnv as described in the package README.md.
-//
-// Specification:
-// - Returns defaultValue when the environment variable is not set.
-// - Returns defaultValue and emits a warning when the value cannot be parsed as an integer.
-// - Returns defaultValue and emits a warning when the value is outside [minValue, maxValue].
-// - Logs the accepted value at debug level when log is non-nil.
-// - Pass nil for log to suppress debug output.
+var specLoggerMode = flag.String("spec-envutil-logger-mode", "", "isolated logger fixture mode")
 
-// TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenNotSet validates that
-// defaultValue is returned when the environment variable is not set.
-func TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenNotSet(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_UNSET"
-	os.Unsetenv(envVar)
-	defer os.Unsetenv(envVar)
-
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 5, result,
-		"GetIntFromEnv should return defaultValue when env var is not set")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenNotInteger validates that
-// defaultValue is returned when the value cannot be parsed as an integer.
-func TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenNotInteger(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_NAN"
-	os.Setenv(envVar, "not-a-number")
-	defer os.Unsetenv(envVar)
-
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 5, result,
-		"GetIntFromEnv should return defaultValue when value cannot be parsed as integer")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenBelowMin validates that
-// defaultValue is returned when the value is below minValue.
-func TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenBelowMin(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_BELOW_MIN"
-	os.Setenv(envVar, "0")
-	defer os.Unsetenv(envVar)
-
-	// minValue is 1, so 0 is outside [1, 20]
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 5, result,
-		"GetIntFromEnv should return defaultValue when value is below minValue")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenAboveMax validates that
-// defaultValue is returned when the value is above maxValue.
-func TestSpec_PublicAPI_GetIntFromEnv_ReturnsDefault_WhenAboveMax(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_ABOVE_MAX"
-	os.Setenv(envVar, "21")
-	defer os.Unsetenv(envVar)
-
-	// maxValue is 20, so 21 is outside [1, 20]
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 5, result,
-		"GetIntFromEnv should return defaultValue when value is above maxValue")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_ReturnsValue_WhenInRange validates that
-// the parsed value is returned when it is within [minValue, maxValue].
-func TestSpec_PublicAPI_GetIntFromEnv_ReturnsValue_WhenInRange(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_IN_RANGE"
-	os.Setenv(envVar, "10")
-	defer os.Unsetenv(envVar)
-
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 10, result,
-		"GetIntFromEnv should return the env var value when within [minValue, maxValue]")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_AcceptsInclusiveMinBoundary validates that
-// minValue itself is accepted (inclusive lower bound).
-func TestSpec_PublicAPI_GetIntFromEnv_AcceptsInclusiveMinBoundary(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_MIN_BOUNDARY"
-	os.Setenv(envVar, "1")
-	defer os.Unsetenv(envVar)
-
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 1, result,
-		"GetIntFromEnv should accept value equal to minValue (inclusive lower bound)")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_AcceptsInclusiveMaxBoundary validates that
-// maxValue itself is accepted (inclusive upper bound).
-func TestSpec_PublicAPI_GetIntFromEnv_AcceptsInclusiveMaxBoundary(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_MAX_BOUNDARY"
-	os.Setenv(envVar, "20")
-	defer os.Unsetenv(envVar)
-
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 20, result,
-		"GetIntFromEnv should accept value equal to maxValue (inclusive upper bound)")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_AcceptsNilLogger validates that passing nil
-// for the log parameter suppresses debug output without panicking.
-//
-// Specification: "Pass nil for log to suppress debug output."
-func TestSpec_PublicAPI_GetIntFromEnv_AcceptsNilLogger(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_NIL_LOGGER"
-	os.Setenv(envVar, "10")
-	defer os.Unsetenv(envVar)
-
-	assert.NotPanics(t, func() {
-		GetIntFromEnv(envVar, 5, 1, 20, nil)
-	}, "GetIntFromEnv should not panic when nil logger is passed")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_AcceptsNonNilLogger validates that a non-nil
-// logger is accepted and the function returns the parsed value as documented.
-//
-// Specification: "Logs the accepted value at debug level when log is non-nil."
-func TestSpec_PublicAPI_GetIntFromEnv_AcceptsNonNilLogger(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_NON_NIL_LOGGER"
-	os.Setenv(envVar, "10")
-	defer os.Unsetenv(envVar)
-
-	log := logger.New("envutil:spec_test")
-
-	var result int
-	assert.NotPanics(t, func() {
-		result = GetIntFromEnv(envVar, 5, 1, 20, log)
-	}, "GetIntFromEnv should not panic when a non-nil logger is passed")
-	assert.Equal(t, 10, result,
-		"GetIntFromEnv should return the parsed value regardless of whether a logger is provided")
-}
-
-// TestSpec_PublicAPI_GetIntFromEnv_DocExample validates the usage example
-// from the package README.md.
-//
-// Specification example:
-//
-//	concurrency := envutil.GetIntFromEnv("GH_AW_MAX_CONCURRENT_DOWNLOADS", 5, 1, 20, log)
-func TestSpec_PublicAPI_GetIntFromEnv_DocExample(t *testing.T) {
-	const envVar = "GH_AW_MAX_CONCURRENT_DOWNLOADS"
-	saved := os.Getenv(envVar)
-	defer func() {
-		if saved != "" {
-			os.Setenv(envVar, saved)
-		} else {
-			os.Unsetenv(envVar)
-		}
+// captureSpecStderr captures public output for the README warning contracts.
+// Tests using it run sequentially because os.Stderr is process-wide.
+func captureSpecStderr(t *testing.T, run func()) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err, "creating the stderr capture pipe should succeed")
+	original := os.Stderr
+	os.Stderr = writer
+	t.Cleanup(func() {
+		os.Stderr = original
+		reader.Close()
+		writer.Close()
+	})
+	type output struct {
+		data []byte
+		err  error
+	}
+	done := make(chan output, 1)
+	go func() {
+		data, err := io.ReadAll(reader)
+		done <- output{data: data, err: err}
 	}()
-
-	// When not set, should return default of 5
-	os.Unsetenv(envVar)
-	result := GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 5, result,
-		"documented example: default 5 when env var not set")
-
-	// When set to valid value, should return it
-	os.Setenv(envVar, "8")
-	result = GetIntFromEnv(envVar, 5, 1, 20, nil)
-	assert.Equal(t, 8, result,
-		"documented example: returns valid value within [1, 20]")
+	run()
+	os.Stderr = original
+	require.NoError(t, writer.Close(), "closing the capture writer should succeed")
+	captured := <-done
+	require.NoError(t, captured.err, "reading captured stderr should succeed")
+	return string(captured.data)
 }
 
-// TestSpec_PublicAPI_GetBoolFromEnv validates the documented behavior of
-// GetBoolFromEnv as described in the package README.md.
-func TestSpec_PublicAPI_GetBoolFromEnv_ReturnsDefault_WhenNotSet(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_BOOL_UNSET"
-	os.Unsetenv(envVar)
-	defer os.Unsetenv(envVar)
-
-	result := GetBoolFromEnv(envVar, true, nil)
-	assert.True(t, result,
-		"GetBoolFromEnv should return defaultValue when env var is not set")
+// TestSpec_PublicAPI_GetIntFromEnv validates inclusive bounds, Atoi parsing,
+// default handling, and nil-logger warnings from README Public API.
+func TestSpec_PublicAPI_GetIntFromEnv(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   string
+		unset   bool
+		want    int
+		warning bool
+	}{
+		{name: "absent", unset: true, want: 5},
+		{name: "empty", want: 5},
+		{name: "documented example", value: "8", want: 8},
+		{name: "inclusive minimum", value: "1", want: 1},
+		{name: "inclusive maximum", value: "20", want: 20},
+		{name: "standard signed integer", value: "+10", want: 10},
+		{name: "unparseable", value: "not-an-integer", want: 5, warning: true},
+		{name: "whitespace is not an integer", value: " 10 ", want: 5, warning: true},
+		{name: "below minimum", value: "0", want: 5, warning: true},
+		{name: "above maximum", value: "21", want: 5, warning: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			const key = "GH_AW_SPEC_ENFORCER_INT_FIXTURE"
+			t.Setenv(key, tt.value)
+			if tt.unset {
+				require.NoError(t, os.Unsetenv(key), "unsetting the synthetic fixture should succeed")
+			}
+			output := captureSpecStderr(t, func() {
+				assert.Equal(t, tt.want, envutil.GetIntFromEnv(key, 5, 1, 20, nil), "integer result should follow the documented default and inclusive bounds")
+			})
+			if tt.warning {
+				assert.Contains(t, output, strings.TrimSpace(console.FormatWarningMessage("")), "invalid integers should emit a console-formatted warning on stderr")
+				assert.NotEmpty(t, strings.TrimSpace(output), "invalid integers should produce a warning")
+			} else {
+				assert.Empty(t, output, "absent and valid values should not emit nil-logger debug output or warnings")
+			}
+		})
+	}
 }
 
-func TestSpec_PublicAPI_GetBoolFromEnv_ReturnsDefault_WhenInvalid(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_BOOL_INVALID"
-	os.Setenv(envVar, "not-a-bool")
-	defer os.Unsetenv(envVar)
-
-	result := GetBoolFromEnv(envVar, true, nil)
-	assert.True(t, result,
-		"GetBoolFromEnv should return defaultValue when value cannot be parsed as boolean")
+// TestSpec_PublicAPI_GetBoolFromEnv validates all ParseBool spellings and
+// default/warning handling documented in README Public API.
+func TestSpec_PublicAPI_GetBoolFromEnv(t *testing.T) {
+	type boolCase struct {
+		name    string
+		value   string
+		unset   bool
+		want    bool
+		warning bool
+	}
+	tests := []boolCase{
+		{name: "absent", unset: true, want: true},
+		{name: "empty", want: true},
+		{name: "invalid", value: "not-a-boolean", want: true, warning: true},
+		{name: "unsupported mixed case", value: "tRuE", want: true, warning: true},
+	}
+	for _, value := range []string{"1", "t", "T", "true", "TRUE", "True"} {
+		tests = append(tests, boolCase{name: "accepted " + value, value: value, want: true})
+	}
+	for _, value := range []string{"0", "f", "F", "false", "FALSE", "False"} {
+		tests = append(tests, boolCase{name: "accepted " + value, value: value})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			const key = "GH_AW_SPEC_ENFORCER_BOOL_FIXTURE"
+			t.Setenv(key, tt.value)
+			if tt.unset {
+				require.NoError(t, os.Unsetenv(key), "unsetting the synthetic fixture should succeed")
+			}
+			defaultValue := !tt.want
+			if tt.value == "" || tt.warning {
+				defaultValue = tt.want
+			}
+			output := captureSpecStderr(t, func() {
+				assert.Equal(t, tt.want, envutil.GetBoolFromEnv(key, defaultValue, nil), "boolean result should follow ParseBool rules and default handling")
+			})
+			if tt.warning {
+				assert.Contains(t, output, strings.TrimSpace(console.FormatWarningMessage("")), "invalid booleans should emit a console-formatted warning on stderr")
+				assert.NotEmpty(t, strings.TrimSpace(output), "invalid booleans should produce a warning")
+			} else {
+				assert.Empty(t, output, "absent and valid values should not emit nil-logger debug output or warnings")
+			}
+		})
+	}
 }
 
-func TestSpec_PublicAPI_GetBoolFromEnv_ReturnsParsedValue(t *testing.T) {
+// TestSpec_PublicAPI_GetStringFromEnv checks README Public API: empty values
+// use the default and non-empty strings remain unchanged.
+func TestSpec_PublicAPI_GetStringFromEnv(t *testing.T) {
 	tests := []struct {
 		name  string
 		value string
-		want  bool
+		unset bool
+		want  string
 	}{
-		{name: "lowercase true", value: "true", want: true},
-		{name: "uppercase true", value: "TRUE", want: true},
-		{name: "numeric true", value: "1", want: true},
-		{name: "lowercase false", value: "false", want: false},
-		{name: "uppercase false", value: "FALSE", want: false},
-		{name: "numeric false", value: "0", want: false},
+		{name: "absent", unset: true, want: "fallback"},
+		{name: "empty", want: "fallback"},
+		{name: "nonempty", value: "spec fixture", want: "spec fixture"},
+		{name: "whitespace preserved", value: "  spec fixture  ", want: "  spec fixture  "},
 	}
-
-	for index, tt := range tests {
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			envVar := fmt.Sprintf("GH_AW_SPEC_TEST_BOOL_VALID_%d", index)
-			require.NoError(t, os.Setenv(envVar, tt.value), "setting the test environment variable should succeed")
-			t.Cleanup(func() {
-				assert.NoError(t, os.Unsetenv(envVar), "unsetting the test environment variable should succeed")
+			const key = "GH_AW_SPEC_ENFORCER_STRING_FIXTURE"
+			t.Setenv(key, tt.value)
+			if tt.unset {
+				require.NoError(t, os.Unsetenv(key), "unsetting the synthetic fixture should succeed")
+			}
+			assert.Equal(t, tt.want, envutil.GetStringFromEnv(key, "fallback", nil), "string values should remain unchanged, with a fallback only for absent or empty values")
+		})
+	}
+}
+
+// TestSpec_DesignDecision_LoggerRouting checks README Public API and Design
+// Decisions. Explicit nonsecret DEBUG settings exercise the documented logger
+// interface; only synthetic fixture values are read.
+func TestSpec_DesignDecision_LoggerRouting(t *testing.T) {
+	const namespace = "cli:envutil_spec"
+	if *specLoggerMode == "" {
+		// Configure DEBUG before package initialization. The dependency README
+		// describes initialization-time parsing as well as construction-time
+		// enabled state; the envutil contract does not select between them.
+		executable, err := os.Executable()
+		require.NoError(t, err, "locating this test executable should succeed")
+		for _, mode := range []string{"disabled", "enabled"} {
+			t.Run(mode, func(t *testing.T) {
+				pattern := "-*"
+				if mode == "enabled" {
+					pattern = namespace
+				}
+				cmd := exec.Command(executable,
+					"-test.run=^TestSpec_DesignDecision_LoggerRouting$",
+					"-test.v", "-spec-envutil-logger-mode="+mode)
+				// Supply only explicit nonsecret fixture settings, without
+				// reading or inheriting the parent process environment.
+				cmd.Env = []string{"DEBUG=" + pattern, "DEBUG_COLORS=0"}
+				output, err := cmd.CombinedOutput()
+				require.NoError(t, err, "isolated %s logger checks should pass:\n%s", mode, output)
 			})
-
-			result := GetBoolFromEnv(envVar, !tt.want, nil)
-			assert.Equal(t, tt.want, result,
-				"GetBoolFromEnv should follow strconv.ParseBool rules for %q", tt.value)
+		}
+		return
+	}
+	require.Contains(t, []string{"disabled", "enabled"}, *specLoggerMode, "the child should use a supported fixture mode")
+	enabled := *specLoggerMode == "enabled"
+	tests := []struct {
+		name  string
+		key   string
+		value string
+		run   func(*testing.T, string, *logger.Logger)
+	}{
+		{name: "accepted integer", key: "GH_AW_SPEC_ENFORCER_LOG_INT", value: "17", run: func(t *testing.T, key string, log *logger.Logger) {
+			assert.Equal(t, 17, envutil.GetIntFromEnv(key, 5, 1, 20, log), "providing a logger should preserve the accepted integer")
+		}},
+		{name: "accepted boolean", key: "GH_AW_SPEC_ENFORCER_LOG_BOOL", value: "true", run: func(t *testing.T, key string, log *logger.Logger) {
+			assert.True(t, envutil.GetBoolFromEnv(key, false, log), "providing a logger should preserve the accepted boolean")
+		}},
+		{name: "invalid integer", key: "GH_AW_SPEC_ENFORCER_LOG_BAD_INT", value: "invalid", run: func(t *testing.T, key string, log *logger.Logger) {
+			assert.Equal(t, 5, envutil.GetIntFromEnv(key, 5, 1, 20, log), "invalid integers should retain the default with a logger")
+		}},
+		{name: "out of range integer", key: "GH_AW_SPEC_ENFORCER_LOG_RANGE", value: "21", run: func(t *testing.T, key string, log *logger.Logger) {
+			assert.Equal(t, 5, envutil.GetIntFromEnv(key, 5, 1, 20, log), "out-of-range integers should retain the default with a logger")
+		}},
+		{name: "invalid boolean", key: "GH_AW_SPEC_ENFORCER_LOG_BAD_BOOL", value: "invalid", run: func(t *testing.T, key string, log *logger.Logger) {
+			assert.False(t, envutil.GetBoolFromEnv(key, false, log), "invalid booleans should retain the default with a logger")
+		}},
+		{name: "found string", key: "GH_AW_SPEC_ENFORCER_LOG_STRING", value: "ordinary-spec-fixture", run: func(t *testing.T, key string, log *logger.Logger) {
+			assert.Equal(t, "ordinary-spec-fixture", envutil.GetStringFromEnv(key, "fallback", log), "providing a logger should preserve the nonempty string")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s/enabled=%t", tt.name, enabled), func(t *testing.T) {
+			t.Setenv(tt.key, tt.value)
+			log := logger.New(namespace)
+			require.Equal(t, enabled, log.Enabled(), "the fixture should configure the requested logger state")
+			output := captureSpecStderr(t, func() { tt.run(t, tt.key, log) })
+			if !enabled {
+				assert.Empty(t, output, "a disabled logger should suppress routed warnings and debug messages")
+				return
+			}
+			assert.Contains(t, output, namespace, "messages and warnings should be routed through the supplied logger")
+			assert.Contains(t, output, tt.key, "the logged message should identify the environment variable")
+			if tt.name == "accepted integer" || tt.name == "accepted boolean" {
+				assert.Contains(t, output, tt.value, "accepted typed values should be logged as documented")
+			}
+			if tt.name == "found string" {
+				assert.Contains(t, output, "Using "+tt.key+" from environment", "the string debug message should follow the documented form")
+				assert.NotContains(t, output, tt.value, "string logging should report presence without logging the value")
+			}
 		})
 	}
 }
 
-func TestSpec_PublicAPI_GetBoolFromEnv_AcceptsNonNilLogger(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_BOOL_LOGGER"
-	os.Setenv(envVar, "true")
-	defer os.Unsetenv(envVar)
-
-	log := logger.New("envutil:spec_test")
-
-	assert.NotPanics(t, func() {
-		assert.True(t, GetBoolFromEnv(envVar, false, log))
-	}, "GetBoolFromEnv should not panic when a non-nil logger is passed")
-}
-
-// TestSpec_PublicAPI_GetStringFromEnv validates the documented behavior of
-// GetStringFromEnv as described in the package README.md.
-func TestSpec_PublicAPI_GetStringFromEnv_ReturnsDefault_WhenNotSet(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_STRING_UNSET"
-	os.Unsetenv(envVar)
-	defer os.Unsetenv(envVar)
-
-	result := GetStringFromEnv(envVar, "fallback", nil)
-	assert.Equal(t, "fallback", result,
-		"GetStringFromEnv should return defaultValue when env var is not set")
-}
-
-func TestSpec_PublicAPI_GetStringFromEnv_ReturnsDefault_WhenEmpty(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_STRING_EMPTY"
-	os.Setenv(envVar, "")
-	defer os.Unsetenv(envVar)
-
-	result := GetStringFromEnv(envVar, "fallback", nil)
-	assert.Equal(t, "fallback", result,
-		"GetStringFromEnv should return defaultValue when env var is empty")
-}
-
-func TestSpec_PublicAPI_GetStringFromEnv_ReturnsValue(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_STRING_VALUE"
-	os.Setenv(envVar, "value")
-	defer os.Unsetenv(envVar)
-
-	result := GetStringFromEnv(envVar, "fallback", nil)
-	assert.Equal(t, "value", result,
-		"GetStringFromEnv should return the env var value when it is non-empty")
-}
-
-func TestSpec_PublicAPI_GetStringFromEnv_AcceptsNonNilLogger(t *testing.T) {
-	const envVar = "GH_AW_SPEC_TEST_STRING_LOGGER"
-	os.Setenv(envVar, "token")
-	defer os.Unsetenv(envVar)
-
-	log := logger.New("envutil:spec_test")
-
-	assert.NotPanics(t, func() {
-		assert.Equal(t, "token", GetStringFromEnv(envVar, "", log))
-	}, "GetStringFromEnv should not panic when a non-nil logger is passed")
-}
-
-// TestSpec_ThreadSafety_ConcurrentUse validates the README guarantee that all
-// three helpers are safe for concurrent use and hold no shared mutable state.
+// TestSpec_ThreadSafety_ConcurrentUse checks README Thread Safety using
+// concurrent reads of explicit synthetic fixtures, without concurrent mutation.
 func TestSpec_ThreadSafety_ConcurrentUse(t *testing.T) {
-	const workers = 24
-
+	const intKey = "GH_AW_SPEC_ENFORCER_CONCURRENT_INT"
+	const boolKey = "GH_AW_SPEC_ENFORCER_CONCURRENT_BOOL"
+	const stringKey = "GH_AW_SPEC_ENFORCER_CONCURRENT_STRING"
+	t.Setenv(intKey, "8")
+	t.Setenv(boolKey, "true")
+	t.Setenv(stringKey, "concurrent fixture")
 	type result struct {
-		name string
-		got  any
-		want any
+		integer int
+		boolean bool
+		text    string
 	}
-
-	results := make(chan result, workers*3)
+	const workers = 24
+	results := make(chan result, workers)
 	var wg sync.WaitGroup
-	for index := range workers {
-		intVar := fmt.Sprintf("GH_AW_SPEC_TEST_CONCURRENT_INT_%d", index)
-		boolVar := fmt.Sprintf("GH_AW_SPEC_TEST_CONCURRENT_BOOL_%d", index)
-		stringVar := fmt.Sprintf("GH_AW_SPEC_TEST_CONCURRENT_STRING_%d", index)
-		require.NoError(t, os.Setenv(intVar, strconv.Itoa(index)), "setting integer environment variable should succeed")
-		require.NoError(t, os.Setenv(boolVar, "true"), "setting boolean environment variable should succeed")
-		require.NoError(t, os.Setenv(stringVar, fmt.Sprintf("value-%d", index)), "setting string environment variable should succeed")
-		t.Cleanup(func() {
-			assert.NoError(t, os.Unsetenv(intVar), "unsetting integer environment variable should succeed")
-			assert.NoError(t, os.Unsetenv(boolVar), "unsetting boolean environment variable should succeed")
-			assert.NoError(t, os.Unsetenv(stringVar), "unsetting string environment variable should succeed")
+	for range workers {
+		wg.Go(func() {
+			results <- result{
+				integer: envutil.GetIntFromEnv(intKey, 5, 1, 20, nil),
+				boolean: envutil.GetBoolFromEnv(boolKey, false, nil),
+				text:    envutil.GetStringFromEnv(stringKey, "fallback", nil),
+			}
 		})
-
-		wg.Add(3)
-		go func() {
-			defer wg.Done()
-			results <- result{name: intVar, got: GetIntFromEnv(intVar, -1, 0, workers, nil), want: index}
-		}()
-		go func() {
-			defer wg.Done()
-			results <- result{name: boolVar, got: GetBoolFromEnv(boolVar, false, nil), want: true}
-		}()
-		go func() {
-			defer wg.Done()
-			results <- result{name: stringVar, got: GetStringFromEnv(stringVar, "fallback", nil), want: fmt.Sprintf("value-%d", index)}
-		}()
 	}
-
 	wg.Wait()
 	close(results)
-	for result := range results {
-		assert.Equal(t, result.want, result.got, "%s should be read correctly during concurrent use", result.name)
+	for got := range results {
+		assert.Equal(t, result{integer: 8, boolean: true, text: "concurrent fixture"}, got, "all helpers should preserve their documented results during concurrent reads")
 	}
 }
+
+// SPEC_AMBIGUITY: The README does not specify exact invalid-value warning
+// text, reversed integer bounds, or validation of the supplied default.

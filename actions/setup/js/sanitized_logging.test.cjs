@@ -63,9 +63,18 @@ describe("sanitized_logging", () => {
       expect(neutralizeWorkflowCommands(input)).toBe(expected);
     });
 
-    it("should preserve :: after spaces", () => {
-      const input = "  ::command";
-      expect(neutralizeWorkflowCommands(input)).toBe(input);
+    it("should neutralize commands after leading runner whitespace", () => {
+      const input = " \t::error::First\r\n\u0085::error::Second";
+      expect(neutralizeWorkflowCommands(input)).toBe(" \t: :error::First\r\n\u0085: :error::Second");
+    });
+
+    it("should leave ordinary E-prefixed text unchanged", () => {
+      expect(neutralizeWorkflowCommands("E::message")).toBe("E::message");
+    });
+
+    it("should neutralize legacy command prefixes anywhere in a line", () => {
+      const input = "preview: ##[error]quoted text ##[warning]another quote\n##[error]new line";
+      expect(neutralizeWorkflowCommands(input)).toBe("preview: ##\\[error]quoted text ##\\[warning]another quote\n##\\[error]new line");
     });
 
     it("should handle multiline with mixed patterns", () => {

@@ -38,10 +38,10 @@ function parseAgentExitCode(value) {
   return Number(trimmed);
 }
 
-/** @param {SessionEvent} event @returns {event is import("./types/agent_session").AgentExecutionEvent} */
+/** @param {unknown} event @returns {event is import("./types/agent_session").AgentExecutionEvent} */
 function isAgentExecutionEvent(event) {
-  if (event.type !== "agent.execution") return false;
-  validateAgentExecution(event.data);
+  if (!event || typeof event !== "object" || !("type" in event) || event.type !== "agent.execution") return false;
+  validateAgentExecution("data" in event ? event.data : undefined);
   return true;
 }
 
@@ -241,6 +241,13 @@ const ENGINE_ERROR_SUMMARIES = Object.freeze({
   goal_already_active: "Session already has an active goal",
   sandbox_runtime_crash: "Sandbox runtime crashed",
 });
+
+const KNOWN_AGENT_ERROR_CATEGORIES = new Set([...Object.keys(ENGINE_ERROR_SUMMARIES), "model_endpoint_mismatch_error", "unknown_model_ai_credits", "cancelled_or_timed_out", "harness_retry_path_invalid", "transport_wedge"]);
+
+/** @param {unknown} category @returns {category is string} */
+function isKnownAgentErrorCategory(category) {
+  return typeof category === "string" && KNOWN_AGENT_ERROR_CATEGORIES.has(category);
+}
 
 const DRIVER_STDERR_RECORD_PATTERN = /^\[[a-z][a-z0-9-]*-harness\] (?:\d{4}-\d{2}-\d{2}T\S+Z )?attempt \d+: driver stderr summary: exitCode=(\d{1,3}) category=([a-z0-9_]+) source=(stderr|stdout)$/;
 const DRIVER_STDERR_SUMMARIES = Object.freeze({
@@ -463,5 +470,6 @@ module.exports = {
   validateAgentExitCode,
   parseAgentExitCode,
   isAgentExecutionEvent,
+  isKnownAgentErrorCategory,
   hasCopilotModelCatalogRecovery,
 };

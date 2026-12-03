@@ -50,6 +50,33 @@ func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 	assert.NotContains(t, unprotected.String(), "parse_agent_logs")
 }
 
+func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
+	for _, arcDind := range []bool{false, true} {
+		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
+			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
+			if arcDind {
+				data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind}
+			}
+			compiler := NewCompiler()
+			paths := compiler.collectArtifactPaths(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil)
+			reflectPath := buildConditionalAWFReflectArtifactPath(arcDind)
+			require.Contains(t, paths, reflectPath)
+			assert.Contains(t, reflectPath, "steps.awf_reflect_summary.outputs.artifact_ready == 'true'")
+			assert.NotContains(t, paths, constants.AWFReflectFilePath.String())
+			assert.NotContains(t, paths, constants.AWFReflectFilePathExpr)
+			assert.Empty(t, recoveryArtifactScanRoots([]string{reflectPath}))
+			assert.True(t, isPathScannedBySecretRedaction(reflectPath))
+			assert.False(t, isPathScannedBySecretRedaction(strings.ReplaceAll(reflectPath, "sandbox/firewall/awf-reflect.json", "../../outside.json")))
+
+			var summary, upload strings.Builder
+			compiler.generateAWFReflectSummary(&summary, data)
+			compiler.generateUnifiedArtifactUpload(&upload, paths, "", data, false)
+			assert.Contains(t, summary.String(), "id: awf_reflect_summary")
+			assert.Contains(t, upload.String(), reflectPath)
+		})
+	}
+}
+
 func TestProtectedSessionCapturePublicationPipeline(t *testing.T) {
 	for _, protected := range []bool{false, true} {
 		t.Run(map[bool]string{false: "shared", true: "protected"}[protected], func(t *testing.T) {
