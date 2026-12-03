@@ -2662,8 +2662,9 @@ jobs:
     name: push_evals_state
     needs:
       - activation
+      - agent
       - evals
-    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped' && needs.agent.result == 'success'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:

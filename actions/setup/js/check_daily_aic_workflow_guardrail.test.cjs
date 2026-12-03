@@ -71,7 +71,11 @@ describe("check_daily_aic_workflow_guardrail", () => {
     }
   });
 
-  it.each([false, true])("uses a trusted, mature ledger with unpriced judge usage: %s", async unpricedEvals => {
+  it.each([
+    ["priced usage", false, 4, 0, "4"],
+    ["unpriced evals below the cap", true, 4, 0, "100"],
+    ["unpriced evals above the cap", true, 90, 30, "120"],
+  ])("uses a trusted, mature ledger with %s", async (_case, unpricedEvals, agentAIC, detectionAIC, total) => {
     const outputs = {};
     const setFailed = vi.fn();
     global.core = {
@@ -88,7 +92,8 @@ describe("check_daily_aic_workflow_guardrail", () => {
     const repoMemoryDir = path.join(scanCacheDirectory, "memory");
     const usageRoot = path.join(scanCacheDirectory, "usage");
     fs.mkdirSync(usageRoot, { recursive: true });
-    fs.writeFileSync(path.join(usageRoot, "agent_usage.jsonl"), `${JSON.stringify({ aic: 4 })}\n`, "utf8");
+    fs.writeFileSync(path.join(usageRoot, "agent_usage.jsonl"), `${JSON.stringify({ aic: agentAIC })}\n`, "utf8");
+    if (detectionAIC) fs.writeFileSync(path.join(usageRoot, "detection_usage.jsonl"), `${JSON.stringify({ aic: detectionAIC })}\n`, "utf8");
     if (unpricedEvals) {
       fs.mkdirSync(path.join(usageRoot, "evals"));
       fs.writeFileSync(path.join(usageRoot, "evals", "token_usage.jsonl"), JSON.stringify({ provider: "unknown", model: "test-decisions", input_tokens: 100 }) + "\n");
@@ -119,8 +124,8 @@ describe("check_daily_aic_workflow_guardrail", () => {
       await exports.main({ repoMemoryDir });
 
       expect(outputs.daily_ai_credits_guardrail_status).toBe(unpricedEvals ? "exceeded" : "under_budget");
-      expect(outputs.daily_ai_credits_total).toBe(unpricedEvals ? "100" : "4");
-      expect(outputs.daily_ai_credits_estimated).toBe(unpricedEvals ? "100" : "0");
+      expect(outputs.daily_ai_credits_total).toBe(total);
+      expect(outputs.daily_ai_credits_estimated).toBe(unpricedEvals ? total : "0");
       expect(setFailed).not.toHaveBeenCalled();
     } finally {
       delete global.core;

@@ -135,13 +135,15 @@ function appendCurrentRunLedgerEntry({ repoMemoryDir, usageRoot = USAGE_STAGING_
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED")) throw error;
     const fallbackAIC = parsePositiveCompactNumber(process.env.GH_AW_UNPRICED_EVALS_FALLBACK_AIC);
-    if (!fallbackAIC || !("usageFile" in error) || error.usageFile !== path.join(usageRoot, "evals", "token_usage.jsonl")) {
+    const evalsUsageFile = path.join(usageRoot, "evals", "token_usage.jsonl");
+    if (!fallbackAIC || !("usageFile" in error) || error.usageFile !== evalsUsageFile) {
       core.warning("[daily-workflow-aic] Skipping repo-memory ledger write: usage is unpriced.");
       return;
     }
-    aic = fallbackAIC;
+    const knownAIC = sumAICFromUsageJSONLFiles(usageFiles.filter(file => file !== evalsUsageFile));
+    aic = Math.max(fallbackAIC, knownAIC);
     estimated = true;
-    core.warning(`[daily-workflow-aic] Assuming the per-run maximum of ${aic} AI Credits for unpriced evals usage; this is not measured billing.`);
+    core.warning(`[daily-workflow-aic] Estimating ${aic} AI Credits for a run with unpriced evals (per-run fallback: ${fallbackAIC}, known usage: ${knownAIC}); this is not measured billing.`);
   }
   if (!Number.isFinite(aic) || aic < 0) {
     core.warning(`[daily-workflow-aic] Skipping repo-memory ledger write: computed AIC is ${aic}.`);

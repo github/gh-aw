@@ -361,7 +361,7 @@ describe("push_routing_history configuration", () => {
 describe("push_routing_history saves", () => {
   it.each([
     ["success", { quality: "NO" }, "Routing judge: quality NO."],
-    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded"] }, "Routing judge: environment YES (invocation_cap_exceeded)."],
+    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
     ["skip", {}, null],
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
     const remote = bareRemote();
@@ -375,7 +375,7 @@ describe("push_routing_history saves", () => {
       result("routing_environment", "YES"),
       result("routing_environment", "NO", "eval", "agent"),
       result("routing_environment", "invalid"),
-      execution(["invocation_cap_exceeded", "UNTRUSTED DIAGNOSTIC"], "agent"),
+      execution(["invocation_cap_exceeded", "transport_wedge", "UNTRUSTED DIAGNOSTIC"], "agent"),
       execution(["model_policy_violation"], "evals"),
     ];
     fs.appendFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");

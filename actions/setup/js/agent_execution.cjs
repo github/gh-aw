@@ -242,7 +242,7 @@ const ENGINE_ERROR_SUMMARIES = Object.freeze({
   sandbox_runtime_crash: "Sandbox runtime crashed",
 });
 
-const KNOWN_AGENT_ERROR_CATEGORIES = new Set([...Object.keys(ENGINE_ERROR_SUMMARIES), "model_endpoint_mismatch_error", "unknown_model_ai_credits", "cancelled_or_timed_out", "harness_retry_path_invalid"]);
+const KNOWN_AGENT_ERROR_CATEGORIES = new Set([...Object.keys(ENGINE_ERROR_SUMMARIES), "model_endpoint_mismatch_error", "unknown_model_ai_credits", "cancelled_or_timed_out", "harness_retry_path_invalid", "transport_wedge"]);
 
 /** @param {unknown} category @returns {category is string} */
 function isKnownAgentErrorCategory(category) {
