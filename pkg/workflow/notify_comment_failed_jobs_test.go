@@ -13,7 +13,7 @@ import (
 
 func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	compiler := NewCompiler()
-	data := evalsTestData()
+	data := &WorkflowData{Evals: &EvalsConfig{Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}}}}
 	render := func() string {
 		steps, err := compiler.buildConclusionReportFailedJobsStep(data, "agent", false)
 		require.NoError(t, err)
