@@ -91,6 +91,10 @@ func TestCompiledOTLPEnvExcludedFromAgentDetectionAndEvals(t *testing.T) {
 			content := fmt.Sprintf(`---
 on: push
 engine: copilot
+env:
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: https://host.example.com/traces
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: https://host.example.com/metrics
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: https://host.example.com/logs
 observability:
   otlp:
     endpoint:
