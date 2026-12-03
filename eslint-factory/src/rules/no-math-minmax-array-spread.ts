@@ -22,6 +22,8 @@ export const noMathMinMaxArraySpreadRule = createRule({
     messages: {
       noMathMinMaxArraySpread:
         "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `{{array}}.reduce((a, b) => Math.{{method}}(a, b), {{identity}})` instead — the `{{identity}}` initializer preserves the same result as `{{invocation}}` on an empty iterable.",
+      noMathMinMaxArraySpreadMultiple:
+        "Avoid {{invocation}} — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Process every argument incrementally instead; reducing only one spread would drop the others.",
     },
   },
   defaultOptions: [],
@@ -75,13 +77,14 @@ export const noMathMinMaxArraySpreadRule = createRule({
       return false;
     }
 
-    function isUnboundedSpreadArgument(node: TSESTree.Node): boolean {
+    function isUnboundedSpreadArgument(node: TSESTree.Node, spreadArgument = node): boolean {
       if (node.type === AST_NODE_TYPES.ArrayExpression) return !isBoundedArrayExpression(node);
-      if (node.type === AST_NODE_TYPES.ConditionalExpression) return isUnboundedSpreadArgument(node.consequent) || isUnboundedSpreadArgument(node.alternate);
-      if (node.type === AST_NODE_TYPES.LogicalExpression) return isUnboundedSpreadArgument(node.left) || isUnboundedSpreadArgument(node.right);
-      if (node.type === AST_NODE_TYPES.AwaitExpression) return isUnboundedSpreadArgument(node.argument);
+      if (node.type === AST_NODE_TYPES.CallExpression && isBoundedArrayExpression(node)) return false;
+      if (node.type === AST_NODE_TYPES.ConditionalExpression) return isUnboundedSpreadArgument(node.consequent, spreadArgument) || isUnboundedSpreadArgument(node.alternate, spreadArgument);
+      if (node.type === AST_NODE_TYPES.LogicalExpression) return isUnboundedSpreadArgument(node.left, spreadArgument) || isUnboundedSpreadArgument(node.right, spreadArgument);
+      if (node.type === AST_NODE_TYPES.AwaitExpression) return isUnboundedSpreadArgument(node.argument, spreadArgument);
       if (node.type === AST_NODE_TYPES.TSAsExpression || node.type === AST_NODE_TYPES.TSTypeAssertion || node.type === AST_NODE_TYPES.TSNonNullExpression || node.type === AST_NODE_TYPES.TSSatisfiesExpression) {
-        return isUnboundedSpreadArgument(node.expression);
+        return isUnboundedSpreadArgument(node.expression, spreadArgument);
       }
       if (node.type === AST_NODE_TYPES.Identifier) {
         let scope: SourceCodeScope | null = sourceCode.getScope(node);
@@ -97,6 +100,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
               variable.references.some(ref => {
                 const identifier = ref.identifier;
                 if (ref.init || identifier === node || identifier.range[0] >= node.range[0]) return false;
+                if (identifier.range[0] >= spreadArgument.range[0] && identifier.range[1] <= spreadArgument.range[1]) return false;
                 const parent = identifier.parent;
                 if (parent.type !== AST_NODE_TYPES.MemberExpression || parent.object !== identifier || parent.computed || parent.property.type !== AST_NODE_TYPES.Identifier || parent.property.name !== "length") return true;
                 const use = parent.parent;
@@ -131,20 +135,23 @@ export const noMathMinMaxArraySpreadRule = createRule({
         // no fixed args keeps the identity value, one fixed arg is used as-is, and multiple
         // fixed args are folded together with the same method first.
         const seed = fixedArgsText.length === 0 ? IDENTITY_VALUE[method] : fixedArgsText.length === 1 ? fixedArgsText[0] : `Math.${method}(${fixedArgsText.join(", ")})`;
+        const spreadArguments = node.arguments.filter(argument => argument.type === AST_NODE_TYPES.SpreadElement);
 
         for (const argument of node.arguments) {
           if (argument.type !== AST_NODE_TYPES.SpreadElement) continue;
           if (!isUnboundedSpreadArgument(argument.argument)) continue;
 
           const argText = sourceCode.getText(argument.argument);
-          const arrayText = argument.argument.type === AST_NODE_TYPES.ArrayExpression ? argText : `Array.from(${argText})`;
-          const invocation = fixedArgsText.length === 0 ? `Math.${method}(...${argText})` : `Math.${method}(${fixedArgsText.join(", ")}, ...${argText})`;
+          const needsArrayFrom = argument.argument.type !== AST_NODE_TYPES.ArrayExpression || argument.argument.elements.some(element => element === null);
+          const arrayText = needsArrayFrom ? `Array.from(${argument.argument.type === AST_NODE_TYPES.SequenceExpression ? `(${argText})` : argText})` : argText;
+          const invocation = `Math.${method}(${node.arguments.map(arg => sourceCode.getText(arg)).join(", ")})`;
 
           context.report({
             node,
-            messageId: "noMathMinMaxArraySpread",
+            messageId: spreadArguments.length > 1 ? "noMathMinMaxArraySpreadMultiple" : "noMathMinMaxArraySpread",
             data: { method, array: arrayText, identity: seed, invocation },
           });
+          break;
         }
       },
     };

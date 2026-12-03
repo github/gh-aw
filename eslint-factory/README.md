@@ -248,7 +248,7 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 - Calls where `Math` is shadowed by a local declaration.
 
 **Safe alternative:**
-- `Array.from(values).reduce((a, b) => Math.max(a, b), -Infinity)` / `Array.from(values).reduce((a, b) => Math.min(a, b), Infinity)` — folds an iterable without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on empty input. For known arrays, `values.reduce(...)` also works. Include any fixed arguments in the initial value.
+- `Array.from(values).reduce((a, b) => Math.max(a, b), -Infinity)` / `Array.from(values).reduce((a, b) => Math.min(a, b), Infinity)` — folds an iterable without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on empty input. For known dense arrays, `values.reduce(...)` also works; use `Array.from(values).reduce(...)` for sparse arrays so holes are visited as `undefined`, as they are by spread. Include any fixed arguments in the initial value.
 
 ### `no-map-parseint-callback`
 
