@@ -2,7 +2,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import http from "http";
 import net from "net";
-import { runHttpServer, MAX_REQUEST_BODY_BYTES, REQUEST_BODY_TIMEOUT_MS } from "./mcp_http_server_runner.cjs";
+import { runHttpServer, resolveListenHosts, MAX_REQUEST_BODY_BYTES, REQUEST_BODY_TIMEOUT_MS } from "./mcp_http_server_runner.cjs";
 
 const API_KEY = "runner-test-api-key";
 
@@ -85,6 +85,12 @@ describe("mcp_http_server_runner.cjs - runHttpServer", () => {
       await new Promise(r => currentServer.close(r));
       currentServer = null;
     }
+  });
+
+  it("binds to loopback instead of every interface", async () => {
+    currentServer = await runHttpServer({ transport: makeMockTransport(), port: 0, getHealthPayload: () => ({}), logger: makeMockLogger(), serverLabel: "Test", apiKey: API_KEY, listenHosts: ["127.0.0.1"] });
+    await new Promise(r => currentServer.once("listening", r));
+    expect(/** @type {import('net').AddressInfo} */ currentServer.address().address).toBe("127.0.0.1");
   });
 
   it("does not advertise browser access on an authenticated MCP response", async () => {
@@ -490,5 +496,22 @@ describe("mcp_http_server_runner.cjs - logStartupError", () => {
     const { logStartupError } = require("./mcp_http_server_runner.cjs");
     const err = new Error("test-error");
     expect(() => logStartupError(err, "test-ns", { Port: 3000 })).toThrow("test-error");
+  });
+});
+
+describe("mcp_http_server_runner.cjs - resolveListenHosts", () => {
+  it("adds only the Docker bridge IPv4 gateway to loopback", () => {
+    const iface = (address, family = "IPv4", internal = false) => ({ address, family, internal, netmask: "", mac: "", cidr: null });
+    expect(
+      resolveListenHosts({
+        lo: [iface("127.0.0.1", "IPv4", true)],
+        eth0: [iface("10.1.2.3")],
+        docker0: [iface("172.17.0.1"), iface("fe80::1", "IPv6")],
+      })
+    ).toEqual(["127.0.0.1", "172.17.0.1"]);
+  });
+
+  it("falls back to loopback only without a Docker bridge", () => {
+    expect(resolveListenHosts({ eth0: [] })).toEqual(["127.0.0.1"]);
   });
 });

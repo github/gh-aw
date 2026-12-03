@@ -20,6 +20,7 @@
  */
 
 const http = require("http");
+const os = require("os");
 const { timingSafeEqual } = require("crypto");
 const { createLogger } = require("./mcp_logger.cjs");
 const { ERR_CONFIG } = require("./error_codes.cjs");
@@ -37,6 +38,20 @@ function requireHttpApiKey(apiKey, credentialName) {
     throw new Error(`${ERR_CONFIG}: ${credentialName} must be set to a non-empty API key for HTTP MCP requests`);
   }
   return apiKey;
+}
+
+const LOOPBACK_HOST = "127.0.0.1";
+const DOCKER_BRIDGE_INTERFACE = "docker0";
+
+/**
+ * Bridged clients resolve host.docker.internal to Docker's host-gateway, the
+ * docker0 address. Listen there and on loopback, never on LAN/public interfaces.
+ * @param {NodeJS.Dict<os.NetworkInterfaceInfo[]>} [interfaces]
+ * @returns {string[]}
+ */
+function resolveListenHosts(interfaces = os.networkInterfaces()) {
+  const bridgeHosts = (interfaces[DOCKER_BRIDGE_INTERFACE] || []).filter(info => info.family === "IPv4" && !info.internal).map(info => info.address);
+  return [LOOPBACK_HOST, ...new Set(bridgeHosts.filter(host => host !== LOOPBACK_HOST))];
 }
 
 class RequestBodyError extends Error {
@@ -109,10 +124,12 @@ function readRequestBody(req) {
  * @param {string} options.serverLabel - Human-readable label used in log messages (e.g. "MCP Scripts")
  * @param {string} options.apiKey - Required API key, sent verbatim in the Authorization header by the gateway
  * @param {Function} [options.configureServer] - Optional callback called with the http.Server instance before listen, useful for setting timeouts
+ * @param {string[]} [options.listenHosts] - Addresses to bind; defaults to loopback plus the Docker bridge gateway
  * @returns {Promise<http.Server>} The started HTTP server
  */
 async function runHttpServer(options) {
   const { transport, port, getHealthPayload, logger, serverLabel, configureServer } = options;
+  const [primaryHost, ...bridgeHosts] = options.listenHosts || resolveListenHosts();
   const expectedKey = Buffer.from(requireHttpApiKey(options.apiKey, `${serverLabel} API key`));
 
   const httpServer = http.createServer(async (req, res) => {
@@ -212,25 +229,42 @@ async function runHttpServer(options) {
     }
   });
 
-  // Allow callers to configure the server before binding (e.g. set timeouts)
-  if (configureServer) {
-    configureServer(httpServer);
+  /** @param {http.Server} server */
+  function configure(server) {
+    // Allow callers to configure the server before binding (e.g. set timeouts)
+    if (configureServer) {
+      configureServer(server);
+    }
+    // Callers may keep idle connections alive, but cannot disable upload limits.
+    server.headersTimeout = REQUEST_BODY_TIMEOUT_MS;
+    server.requestTimeout = REQUEST_BODY_TIMEOUT_MS;
   }
-  // Callers may keep idle connections alive, but cannot disable upload limits.
-  httpServer.headersTimeout = REQUEST_BODY_TIMEOUT_MS;
-  httpServer.requestTimeout = REQUEST_BODY_TIMEOUT_MS;
+  configure(httpServer);
 
-  // Bridged gateways and agents reach MCP Scripts through the Docker host gateway.
-  logger.debug(`Attempting to bind to port ${port}...`);
-  httpServer.listen(port, () => {
+  /** @type {http.Server[]} */
+  const bridgeServers = [];
+  logger.debug(`Attempting to bind to ${primaryHost}:${port}...`);
+  httpServer.listen(port, primaryHost, () => {
+    const address = httpServer.address();
+    const boundPort = address && typeof address === "object" ? address.port : port;
+    // Bridged gateways reach this server via host.docker.internal (host-gateway).
+    for (const host of bridgeHosts) {
+      const bridgeServer = http.createServer(/** @type {http.RequestListener} */ httpServer.listeners("request")[0]);
+      configure(bridgeServer);
+      bridgeServer.on("error", handleBindError);
+      bridgeServer.listen(boundPort, host, () => logger.debug(`HTTP server also listening on http://${host}:${boundPort}`));
+      bridgeServers.push(bridgeServer);
+    }
     logger.debug(`=== ${serverLabel} HTTP Server Started Successfully ===`);
-    logger.debug(`HTTP server listening on http://localhost:${port}`);
-    logger.debug(`MCP endpoint: POST http://localhost:${port}/`);
+    logger.debug(`HTTP server listening on http://${primaryHost}:${boundPort}`);
+    logger.debug(`MCP endpoint: POST http://${primaryHost}:${boundPort}/`);
     logger.debug(`Server is ready to accept requests`);
   });
 
   // Handle bind errors
-  httpServer.on("error", error => {
+  httpServer.on("error", handleBindError);
+  /** @param {Error} error */
+  function handleBindError(error) {
     /** @type {NodeJS.ErrnoException} */
     const errnoError = error;
     if (errnoError.code === "EADDRINUSE") {
@@ -241,7 +275,7 @@ async function runHttpServer(options) {
       logger.debugError(`ERROR: Failed to start HTTP server: `, error);
     }
     process.exit(1);
-  });
+  }
 
   // Handle shutdown gracefully
   function shutdown() {
@@ -254,6 +288,9 @@ async function runHttpServer(options) {
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   httpServer.once("close", () => {
+    for (const bridgeServer of bridgeServers) {
+      bridgeServer.close();
+    }
     process.removeListener("SIGINT", shutdown);
     process.removeListener("SIGTERM", shutdown);
   });
@@ -294,6 +331,7 @@ function logStartupError(error, namespace, context) {
 
 module.exports = {
   runHttpServer,
+  resolveListenHosts,
   logStartupError,
   requireHttpApiKey,
   MAX_REQUEST_BODY_BYTES,
