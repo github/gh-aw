@@ -5149,7 +5149,7 @@ or review bodies to returned or persisted decision evidence.
 6. **Staged Mode**: In staged mode the handler previews the labels it would add and performs no mutation.
 7. **Additive Application**: Labels are added through the REST add-labels endpoint and existing labels on the target MUST be preserved.
 8. **Missing Labels**: When `create-if-missing` is `true`, labels absent from the target repository are created (with a deterministic color) before they are applied. Otherwise, labels that do not exist produce an API error or warning.
-9. **Issue-Intent Metadata**: When a label object carries `rationale`, `confidence`, or `suggest` and `issue-intent: true` is set, the handler applies it through the GraphQL `updateIssue` mutation, merging the existing labels so that add-only semantics hold and restoring any pre-existing label the mutation removed. Pull requests have no intent-aware mutation and fall back to the REST endpoint without metadata.
+9. **Issue-Intent Metadata**: When a label object carries `rationale`, `confidence`, or `suggest` and `issue-intent: true` is set, the handler applies it through the additive GraphQL `addLabelsToLabelable` mutation. Pull requests have no intent-aware mutation and fall back to the REST endpoint without metadata.
 10. **Strict Intent Mode**: When `issue-intent` is explicitly `true`, plain-string labels MUST be rejected and every label object MUST include both `rationale` and `confidence`.
 
 **Configuration Parameters**:

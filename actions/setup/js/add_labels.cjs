@@ -147,10 +147,7 @@ async function ensureLabelsExist(githubClient, repoParts, labelNames, core) {
 }
 
 /**
- * Apply labels with issue-intent metadata through the GraphQL updateIssue mutation.
- * That mutation replaces the issue's label set, so the requested specs are merged with the
- * issue's existing labels to preserve add-only semantics. Existing labels are sent without
- * intent metadata; newly requested labels carry their metadata.
+ * Apply labels with issue-intent metadata through the additive GraphQL mutation.
  * @param {{
  *   githubClient: any,
  *   core: any,
@@ -158,32 +155,27 @@ async function ensureLabelsExist(githubClient, repoParts, labelNames, core) {
  *   itemNumber: number,
  *   itemRepo: string,
  *   contextType: string,
- *   issueData: any,
  *   issueNodeId: string,
  *   labelSpecs: Array<{ name: string }>,
  * }} params
- * @returns {Promise<{names: string[], labels: Array<{name: string, database_id?: number, node_id?: string}>}>} The labels on the issue after the mutation and any recovery
+ * @returns {Promise<{names: string[], labels: Array<{name: string, database_id?: number, node_id?: string}>}>} The labels on the issue after the mutation
  */
-async function applyIssueIntentLabels({ githubClient, core, repoParts, itemNumber, itemRepo, contextType, issueData, issueNodeId, labelSpecs }) {
+async function applyIssueIntentLabels({ githubClient, core, repoParts, itemNumber, itemRepo, contextType, issueNodeId, labelSpecs }) {
   const repoLabels = await fetchAllRepoLabels(githubClient, repoParts.owner, repoParts.repo);
   const labelIdByName = new Map(repoLabels.map(label => [label.name.toLowerCase(), label.id]));
 
-  const existingLabelNames = normalizeLabelNames(issueData.labels || []);
-  const labelSpecNamesLower = new Set(labelSpecs.map(spec => spec.name.toLowerCase()));
-  const mergedSpecs = [...labelSpecs, ...existingLabelNames.filter(name => !labelSpecNamesLower.has(name.toLowerCase())).map(name => ({ name }))];
-
-  const labelIntentUpdates = buildIssueIntentLabelUpdates(mergedSpecs, labelIdByName);
+  const labelIntentUpdates = buildIssueIntentLabelUpdates(labelSpecs, labelIdByName);
 
   core.info(`Adding ${labelSpecs.length} labels to ${contextType} #${itemNumber} in ${itemRepo} via GraphQL intent mutation`);
-  // updateIssue accepts LabelUpdateInput (rationale/confidence/suggest), which is gated
-  // by the "update_issue_suggestions" GraphQL feature flag.
+  // addLabelsToLabelable accepts LabelUpdateInput (rationale/confidence/suggest), which
+  // is gated by the "update_issue_suggestions" GraphQL feature flag.
   const intentHeaders = { "GraphQL-Features": "update_issue_suggestions" };
   const result = await withRetry(
     () =>
       githubClient.graphql(
-        `mutation($issueId: ID!, $labels: [LabelUpdateInput!]!) {
-          updateIssue(input: { id: $issueId, labels: $labels }) {
-            issue {
+        `mutation($labelableId: ID!, $labels: [LabelUpdateInput!]!) {
+          addLabelsToLabelable(input: { labelableId: $labelableId, labels: $labels }) {
+            labelable {
               id
               labels(first: 100) {
                 nodes {
@@ -194,35 +186,14 @@ async function applyIssueIntentLabels({ githubClient, core, repoParts, itemNumbe
             }
           }
         }`,
-        { issueId: issueNodeId, labels: labelIntentUpdates, headers: intentHeaders }
+        { labelableId: issueNodeId, labels: labelIntentUpdates, headers: intentHeaders }
       ),
     RATE_LIMIT_RETRY_CONFIG,
     `add_labels to ${contextType} #${itemNumber} in ${itemRepo}`
   );
 
-  let afterLabelDetails = result?.updateIssue?.issue?.labels?.nodes || [];
-  let afterLabels = normalizeLabelNames(afterLabelDetails);
-  const afterNamesLower = new Set(afterLabels.map(name => name.toLowerCase()));
-  const missingExistingLabels = existingLabelNames.filter(name => !afterNamesLower.has(name.toLowerCase()));
-
-  if (missingExistingLabels.length > 0) {
-    core.warning(
-      `The GraphQL intent mutation removed ${missingExistingLabels.length} pre-existing label(s) from ${contextType} #${itemNumber} in ${itemRepo}; restoring them via the REST add-labels endpoint: ${JSON.stringify(missingExistingLabels)}`
-    );
-    const { data: restoredLabels } = await withRetry(
-      () =>
-        githubClient.rest.issues.addLabels({
-          owner: repoParts.owner,
-          repo: repoParts.repo,
-          issue_number: itemNumber,
-          labels: missingExistingLabels,
-        }),
-      RATE_LIMIT_RETRY_CONFIG,
-      `restore labels on ${contextType} #${itemNumber} in ${itemRepo}`
-    );
-    afterLabels = mergeLabelNames(existingLabelNames, afterLabels, restoredLabels);
-    afterLabelDetails = [...afterLabelDetails, ...restoredLabels];
-  }
+  const afterLabelDetails = result?.addLabelsToLabelable?.labelable?.labels?.nodes || [];
+  const afterLabels = normalizeLabelNames(afterLabelDetails);
 
   return {
     names: afterLabels,
@@ -478,8 +449,8 @@ const main = createCountGatedHandler({
       // The REST issues.addLabels endpoint only accepts label name strings; it does not
       // support issue-intent metadata (rationale/confidence/suggest). Passing objects with
       // those extra keys causes GitHub to return success while silently applying no labels.
-      // When intent metadata is present, route through the GraphQL updateIssue/LabelUpdateInput
-      // mutation instead (see update_issue.cjs), which does support intent metadata.
+      // When intent metadata is present, route through the GraphQL LabelUpdateInput
+      // mutation, which supports intent metadata without replacing the label set.
       const labelsRequestPayload = uniqueLabels;
 
       core.info(`Adding ${uniqueLabels.length} labels to ${contextType} #${itemNumber} in ${itemRepo}: ${JSON.stringify(labelsRequestPayload)}`);
@@ -507,7 +478,7 @@ const main = createCountGatedHandler({
         }
 
         if (useIssueIntentPath) {
-          // Intent metadata is only supported via the GraphQL updateIssue mutation.
+          // Intent metadata is only supported via the GraphQL addLabelsToLabelable mutation.
           const { data: issueData } = await withRetry(
             () =>
               githubClient.rest.issues.get({
@@ -524,10 +495,8 @@ const main = createCountGatedHandler({
             throw new Error(`${SAFE_OUTPUT_E099}: Failed to resolve GraphQL node ID for ${contextType} #${itemNumber}`);
           }
 
-          // The GraphQL updateIssue mutation only accepts Issue node IDs, and
-          // UpdatePullRequestInput does not accept a `labels` field, so there is no
-          // intent-aware mutation for PRs. Fall back to the REST add-labels endpoint
-          // (add-only, without intent metadata).
+          // Intent metadata is currently applied only to issues. Fall back to the
+          // REST add-labels endpoint for pull requests (add-only, without metadata).
           if (isPullRequestItem(issueData, issueNodeId)) {
             core.info(`Issue-intent label metadata is not supported for pull requests; falling back to the REST add-labels endpoint for ${contextType} #${itemNumber} in ${itemRepo}`);
           } else {
@@ -543,7 +512,6 @@ const main = createCountGatedHandler({
                     itemNumber,
                     itemRepo,
                     contextType,
-                    issueData,
                     issueNodeId,
                     labelSpecs: newLabelSpecs,
                   })
