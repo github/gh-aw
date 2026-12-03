@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
-import { BATCH, POOL, WORKER, assignedIssueNumber, buildIssueMonsterPlan, selectAssignedIssue } from "./issue_monster_portfolio.cjs";
+import { BATCH, POOL, WORKER, assignedIssueNumber, buildScoobyDooPlan, selectAssignedIssue } from "./scooby_doo_portfolio.cjs";
 import { policyAllowsWorker } from "./work_queue_policy.cjs";
 import { normalizeSubmitParameters } from "./work_queue_intents.cjs";
 
@@ -9,13 +9,13 @@ const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
 const repository = "owner/repo";
 const repositoryId = "7";
-const compiledPolicy = h.compiledDispatcherPolicy("issue-monster-dispatcher", repository);
+const compiledPolicy = h.compiledDispatcherPolicy("scooby-doo-dispatcher", repository);
 
 /**
  * @param {number} number
  * @param {{score?: number, title?: string, labels?: string[]}} [options]
  */
-function candidate(number, { score = 30, title = `Distinct cookie task number ${number}`, labels = ["cookie"] } = {}) {
+function candidate(number, { score = 30, title = `Distinct scooby task number ${number}`, labels = ["scooby-snack"] } = {}) {
   return { number, id: 1000 + number, title, labels, score, created_at: "2024-01-01T00:00:00Z" };
 }
 
@@ -24,8 +24,8 @@ function candidate(number, { score = 30, title = `Distinct cookie task number ${
  * @param {string} state
  * @param {{work_id?: string, title?: string, pool?: string}} [options]
  */
-function work(number, state, { work_id = `w-${number}-${state}`, title = `Distinct cookie task number ${number}`, pool = POOL } = {}) {
-  return { pool, graph_id: `issue-monster:${number}`, node_key: "k", work_id, state, priority: 3, fairness_key: "", worker_profile: WORKER, payload: { issue: { number, title } }, depends_on: [], subject: { kind: "issue" } };
+function work(number, state, { work_id = `w-${number}-${state}`, title = `Distinct scooby task number ${number}`, pool = POOL } = {}) {
+  return { pool, graph_id: `scooby-doo:${number}`, node_key: "k", work_id, state, priority: 3, fairness_key: "", worker_profile: WORKER, payload: { issue: { number, title } }, depends_on: [], subject: { kind: "issue" } };
 }
 
 /**
@@ -33,7 +33,7 @@ function work(number, state, { work_id = `w-${number}-${state}`, title = `Distin
  * @param {any[]} [works]
  */
 function plan(candidates, works = []) {
-  return buildIssueMonsterPlan({ candidates, works, repository, repositoryId });
+  return buildScoobyDooPlan({ candidates, works, repository, repositoryId });
 }
 
 /** @param {{nodes: any[]}} result */
@@ -41,9 +41,9 @@ function numbers(result) {
   return result.nodes.map(node => node.payload.issue.number);
 }
 
-describe("buildIssueMonsterPlan", () => {
+describe("buildScoobyDooPlan", () => {
   it("admits the three highest-scored issues as policy-approved Work with issue subjects", () => {
-    const candidates = [candidate(5, { score: 50 }), candidate(4, { score: 60 }), candidate(3, { score: 70, labels: ["cookie", "Community"] }), candidate(2, { score: 80 }), candidate(1, { score: 40 })];
+    const candidates = [candidate(5, { score: 50 }), candidate(4, { score: 60 }), candidate(3, { score: 70, labels: ["scooby-snack", "Community"] }), candidate(2, { score: 80 }), candidate(1, { score: 40 })];
     const result = plan(candidates);
     expect(numbers(result)).toEqual([2, 3, 4]);
     expect(result).toMatchObject({ version: 1, candidates: 5, admitted: 3, skipped: [] });
@@ -52,7 +52,7 @@ describe("buildIssueMonsterPlan", () => {
     for (const node of result.nodes) {
       expect(node.subject).toEqual({ kind: "issue", host: "github.com", repository, repository_id: repositoryId, resource_id: String(1000 + node.payload.issue.number), number: String(node.payload.issue.number) });
       expect(node).not.toHaveProperty("backing_issue");
-      expect(node.graph_id).toBe(`issue-monster:${node.payload.issue.number}`);
+      expect(node.graph_id).toBe(`scooby-doo:${node.payload.issue.number}`);
     }
     expect(policyAllowsWorker(compiledPolicy, POOL, WORKER)).toBe(true);
     expect(normalizeSubmitParameters({ nodes: result.nodes }, compiledPolicy)).toHaveLength(3);
@@ -97,34 +97,34 @@ describe("buildIssueMonsterPlan", () => {
     expect(result.nodes).toEqual(
       works.slice(0, BATCH).map(({ graph_id, node_key, pool, priority, fairness_key, worker_profile, payload, depends_on, subject }) => ({ graph_id, node_key, pool, priority, fairness_key, worker_profile, payload, depends_on, subject }))
     );
-    expect(() => plan([], [])).toThrow("No schedulable cookie issues");
+    expect(() => plan([], [])).toThrow("No schedulable scooby-snack issues");
   });
 
   it("rejects malformed input", () => {
     expect(() => plan([{ ...candidate(1), number: 0 }])).toThrow("candidates are malformed");
-    expect(() => buildIssueMonsterPlan({ candidates: [candidate(1)], works: /** @type {any} */ {}, repository, repositoryId })).toThrow("malformed");
+    expect(() => buildScoobyDooPlan({ candidates: [candidate(1)], works: /** @type {any} */ {}, repository, repositoryId })).toThrow("malformed");
     expect(() => plan([candidate(1)], [{ ...work(1, "queued"), payload: { issue: {} } }])).toThrow("queue Work is malformed");
-    expect(() => buildIssueMonsterPlan({ candidates: [candidate(1)], works: [], repository, repositoryId: "0" })).toThrow("repository ID");
+    expect(() => buildScoobyDooPlan({ candidates: [candidate(1)], works: [], repository, repositoryId: "0" })).toThrow("repository ID");
   });
 });
 
 describe("selectAssignedIssue", () => {
-  const assignment = { claims: [{ handle: "h1", work: { issue: { number: 42, title: "Stored title", labels: ["cookie"], url: "https://github.com/owner/repo/issues/42" } } }] };
+  const assignment = { claims: [{ handle: "h1", work: { issue: { number: 42, title: "Stored title", labels: ["scooby-snack"], url: "https://github.com/owner/repo/issues/42" } } }] };
   /** @param {Record<string, any>} [overrides] */
   const issue = (overrides = {}) => ({
     number: 42,
     title: "Live title",
     state: "open",
-    labels: [{ name: "cookie" }, { name: "bug" }],
+    labels: [{ name: "scooby-snack" }, { name: "bug" }],
     assignees: [],
     html_url: "https://github.com/owner/repo/issues/42",
     body: `${"word \n\t ".repeat(200)}`,
     ...overrides,
   });
 
-  it("selects an eligible open cookie issue with a collapsed body excerpt", () => {
+  it("selects an eligible open scooby-snack issue with a collapsed body excerpt", () => {
     const selection = selectAssignedIssue({ assignment, issue: issue() });
-    expect(selection).toMatchObject({ claim_handle: "h1", issue_number: 42, title: "Live title", labels: ["cookie", "bug"], eligible: true, reason: null });
+    expect(selection).toMatchObject({ claim_handle: "h1", issue_number: 42, title: "Live title", labels: ["scooby-snack", "bug"], eligible: true, reason: null });
     expect(selection.body_excerpt).toBe(`${"word ".repeat(120)}`.slice(0, 600) + "…");
     expect(selectAssignedIssue({ assignment, issue: issue({ body: "  short\n body " }) }).body_excerpt).toBe("short body");
   });
@@ -132,9 +132,9 @@ describe("selectAssignedIssue", () => {
   it.each([
     [{ pull_request: { url: "x" } }, "pull_request"],
     [{ state: "closed" }, "closed"],
-    [{ labels: [{ name: "bug" }] }, "missing_cookie_label"],
-    [{ labels: [{ name: "cookie" }, { name: "copilot-retry-blocked" }] }, "excluded_label:copilot-retry-blocked"],
-    [{ labels: [{ name: "cookie" }, { name: "campaign:x" }] }, "excluded_label:campaign:x"],
+    [{ labels: [{ name: "cookie" }, { name: "bug" }] }, "missing_scooby_snack_label"],
+    [{ labels: [{ name: "scooby-snack" }, { name: "copilot-retry-blocked" }] }, "excluded_label:copilot-retry-blocked"],
+    [{ labels: [{ name: "scooby-snack" }, { name: "campaign:x" }] }, "excluded_label:campaign:x"],
     [{ assignees: [{ login: "someone" }] }, "assigned"],
   ])("marks %j ineligible as %s", (overrides, reason) => {
     expect(selectAssignedIssue({ assignment, issue: issue(overrides) })).toMatchObject({ eligible: false, reason });

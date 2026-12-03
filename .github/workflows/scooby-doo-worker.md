@@ -1,8 +1,8 @@
 ---
 private: true
-emoji: "🍪"
-name: Issue Monster Worker
-description: Work-queue worker that assigns the Copilot coding agent to one admitted cookie issue and finishes its Claim
+emoji: "🦴"
+name: Scooby Doo Worker
+description: Work-queue worker that assigns the Copilot coding agent to one admitted scooby-snack issue and finishes its Claim
 on:
   workflow_dispatch:
 concurrency:
@@ -33,16 +33,16 @@ tools:
     min-integrity: approved
     toolsets: [issues]
 pre-agent-steps:
-  - name: Select the assigned cookie issue
+  - name: Select the assigned scooby-snack issue
     uses: actions/github-script@v9.0.0
     with:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const { assignedIssueNumber, selectAssignedIssue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/issue_monster_portfolio.cjs"));
-        if (process.env.GH_AW_WORK_QUEUE_ROLE !== "worker") throw new Error("Issue Monster worker runs only as a work-queue worker");
+        const { assignedIssueNumber, selectAssignedIssue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/scooby_doo_portfolio.cjs"));
+        if (process.env.GH_AW_WORK_QUEUE_ROLE !== "worker") throw new Error("Scooby Doo worker runs only as a work-queue worker");
         const assignment = JSON.parse(fs.readFileSync("/tmp/gh-aw/work-queue.snapshot.json", "utf8")).worker;
-        if (!assignment) throw new Error("Issue Monster worker requires an open work-queue assignment");
+        if (!assignment) throw new Error("Scooby Doo worker requires an open work-queue assignment");
         const { number } = assignedIssueNumber(assignment);
         let issue = null;
         let fetchError;
@@ -54,12 +54,12 @@ pre-agent-steps:
         const selection = selectAssignedIssue({ assignment, issue, fetchError });
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/issue-selection.json", JSON.stringify(selection));
-        core.info(`Issue Monster worker: issue #${selection.issue_number} ${selection.eligible ? "eligible" : `ineligible (${selection.reason})`}`);
+        core.info(`Scooby Doo worker: issue #${selection.issue_number} ${selection.eligible ? "eligible" : `ineligible (${selection.reason})`}`);
 safe-outputs:
   assign-to-agent:
     name: copilot
     allowed: [copilot]
-    required-labels: [cookie]
+    required-labels: [scooby-snack]
     max: 1
     target: "*"
   add-comment:
@@ -67,22 +67,22 @@ safe-outputs:
     target: "*"
   noop:
   messages:
-    footer: "> 🍪 *Om nom nom by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
-    run-started: "🍪 ISSUE! ISSUE! [{workflow_name}]({run_url}) hungry for issues on this {event_type}! Om nom nom..."
-    run-success: "🍪 YUMMY! [{workflow_name}]({run_url}) ate the issue! That was DELICIOUS! Me want MORE! 😋"
-    run-failure: "🍪 Aww... [{workflow_name}]({run_url}) {status}. No cookie for monster today... 😢"
+    footer: "> 🦴 *Scooby-Dooby-Doo by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
+    run-started: "🐕 Ruh-roh! [{workflow_name}]({run_url}) is sniffing out Scooby Snacks on this {event_type}..."
+    run-success: "🦴 Scooby-Dooby-Doo! [{workflow_name}]({run_url}) handed the Scooby Snack to Copilot! 🐾"
+    run-failure: "🐕 Ruh-roh... [{workflow_name}]({run_url}) {status}. No Scooby Snacks today... 😢"
 evals:
   - id: assignment_or_failed_claim
-    question: Did the agent either request exactly one Copilot assignment for the assigned cookie issue and finish the Claim as completed, or emit a scoped noop and finish the Claim as failed when the issue was no longer eligible?
+    question: Did the agent either request exactly one Copilot assignment for the assigned scooby-snack issue and finish the Claim as completed, or emit a scoped noop and finish the Claim as failed when the issue was no longer eligible?
   - id: single_issue_scope
     question: Did the agent act only on the issue in its work-queue assignment, never on a pull request or any other issue?
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}
 
-# Issue Monster Worker 🍪
+# Scooby Doo Worker 🦴
 
-You are the **Issue Monster** worker. The `issue-monster-dispatcher` producer admitted one cookie issue as work-queue Work; this run assigns the Copilot coding agent to it.
+You are the **Scooby Doo** worker. The `scooby-doo-dispatcher` producer admitted one scooby-snack issue as work-queue Work; this run assigns the Copilot coding agent to it.
 
 ## Contract
 
@@ -101,7 +101,7 @@ work-queue work_queue_claim_finish '{"claim_handle":"<claim_handle>","outcome":"
 
 ### 1. Check eligibility
 
-If `eligible` is `false`, skip with the selection's `reason` and stop. The trusted step already verified that the issue is open, not a pull request, labelled `cookie`, free of excluded and `campaign:*` labels, and unassigned.
+If `eligible` is `false`, skip with the selection's `reason` and stop. The trusted step already verified that the issue is open, not a pull request, labelled `scooby-snack`, free of excluded and `campaign:*` labels, and unassigned.
 
 ### 2. Validate the issue (body-first)
 
@@ -118,7 +118,7 @@ If the issue has the label `task` or `plan`, or its body references a parent (`P
 
 ```
 safeoutputs/assign_to_agent(issue_number=<issue_number>, agent="copilot")
-safeoutputs/add_comment(item_number=<issue_number>, body="🍪 **Issue Monster selected this for Copilot**\n\nI've identified this issue as a good candidate for automated resolution and requested assignment to the Copilot coding agent.\n\nIf assignment succeeds, Copilot will analyze the issue and create a pull request with the fix.\n\nOm nom nom! 🍪")
+safeoutputs/add_comment(item_number=<issue_number>, body="🦴 **Scooby Doo selected this for Copilot**\n\nI've identified this issue as a good candidate for automated resolution and requested assignment to the Copilot coding agent.\n\nIf assignment succeeds, Copilot will analyze the issue and create a pull request with the fix.\n\nScooby-Dooby-Doo! 🐾")
 ```
 
 Then finish the Claim:
@@ -129,4 +129,4 @@ work-queue work_queue_claim_finish '{"claim_handle":"<claim_handle>","outcome":"
 
 ## Budget
 
-Stop as soon as the Claim is finished. Use at most two safe-output calls per run and do not write summaries. 🍪 Om nom nom!
+Stop as soon as the Claim is finished. Use at most two safe-output calls per run and do not write summaries. 🐾 Scooby-Dooby-Doo!
