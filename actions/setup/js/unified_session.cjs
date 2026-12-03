@@ -254,7 +254,7 @@ function observeRoutedRun(sources, subAgentModels, output, fallbackRefused = fal
  *   routingObservations: SessionEvent[],
  *   masks: Set<string>,
  *   engine?: string,
- *   canonicalCopilot: boolean
+ *   canonicalCopilot?: boolean
  * }} options
  * @returns {{events: import("./types/unified_session").UnifiedSession, maskedValues: string[]}}
  */
