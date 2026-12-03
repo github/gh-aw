@@ -43,7 +43,9 @@ func TestGoTestParallelizerPreservesValidationAndCompletedCursor(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(content)), " ")
 	for _, token := range []string{
-		"Run `go test -race -json` once per unique modified package",
+		"Run `go test -race -timeout=30m -json` once per unique modified package",
+		"Before starting each package's race validation, check the remaining job time",
+		"the full 30-minute test timeout, any build time, and the five-minute reserve",
 		"Do not run `go test ./...`",
 		"Running the assigned `go test` commands is permitted validation",
 		"Do not pre-screen packages for policy compatibility",
