@@ -16,8 +16,8 @@ schema, gating, set-computation, staged-mode, and error invariants.
 | `rl-001-glob-semantics.yaml` | Glob pattern matching for `allowed-add`, `allowed-remove`, and `blocked` follows gobwas/glob semantics | RL-001, T-RL-020–T-RL-023 |
 | `rl-002-allowlist-enforcement.yaml` | Non-empty allowlists enforce matches while empty allowlists permit any non-blocked label | RL-002, T-RL-021b, T-RL-022b, T-RL-025 |
 | `rl-003-blocklist-ordering.yaml` | Blocklist evaluation occurs before allowlist evaluation (security boundary) | RL-003, T-RL-023–T-RL-024 |
-| `rl-004-error-categories.yaml` | Each §7.1 error category has one owning stage and a defined result | `SCHEMA_INVALID`, `MAX_EXCEEDED`, `TARGET_UNRESOLVABLE`, `REPO_NOT_ALLOWED`, `LABEL_BLOCKED`, `LABEL_NOT_ALLOWED`, `GATE_REQUIRED_LABELS`, `GATE_TITLE_PREFIX`, `SETLABELS_FAILED`, `RATE_LIMIT_EXHAUSTED` |
-| _Direct test (no standalone fixture file)_ | Empty `setLabels` response fails add-presence verification (`TestFormalTransitionEdge_EmptyResponseLabels`) | RL-057, RL-058 |
+| `rl-004-error-categories.yaml` | Each §7.1 error category has one owning stage and a defined result | `SCHEMA_INVALID`, `MAX_EXCEEDED`, `TARGET_UNRESOLVABLE`, `REPO_NOT_ALLOWED`, `LABEL_BLOCKED`, `LABEL_NOT_ALLOWED`, `GATE_REQUIRED_LABELS`, `GATE_TITLE_PREFIX`, `LABEL_UPDATE_FAILED`, `RATE_LIMIT_EXHAUSTED` |
+| _Direct test (no standalone fixture file)_ | Empty mutation response fails add-presence verification (`TestFormalTransitionEdge_EmptyResponseLabels`) | RL-057, RL-058 |
 | _Direct test (no standalone fixture file)_ | Self-transition is denied unless explicitly listed (`TestFormalTransitionEdge_SelfTransitionRejectedWhenNotListed`) | Transition invariants (Q2, Q4) |
 | _Direct test (no standalone fixture file)_ | Duplicate transition entries are idempotent (`TestFormalTransitionEdge_DuplicateTransitionEntriesIdempotent`) | Transition invariants (Q2) |
 
@@ -32,10 +32,10 @@ schema, gating, set-computation, staged-mode, and error invariants.
   - `BlocklistBeforeAllowlist` (ordering safety property)
   - `TransitionAllowed(allowedTransitions[], from, to)` (exact-pair state-machine gate)
 - **Postconditions**:
-  - label set uses remove-then-add arithmetic with deduplication;
+  - label changes target only the requested labels and preserve unrelated concurrent additions;
   - staged mode reports success with `staged=true` and no write side effects;
-  - hard REST failures return `success=false` with non-nil error;
-  - post-`setLabels` response verification enforces RL-057/RL-058/RL-059 predicates.
+  - hard GraphQL failures return `success=false` with non-nil error;
+  - post-mutation response verification enforces RL-057/RL-058/RL-059 predicates.
 
 Evaluation order is modeled as: blocked check → allowlist check → gates
 (required-labels/title-prefix) → staged/execute branch.
@@ -54,7 +54,7 @@ scenario IDs map to the error codes and their owning stage as follows:
 | Label validation failure | `LABEL_BLOCKED`, `LABEL_NOT_ALLOWED` | `label-validation-failure` | 5.4 |
 | Required-labels gate | `GATE_REQUIRED_LABELS` | `required-labels-gate` | 5.5 |
 | Title-prefix gate | `GATE_TITLE_PREFIX` | `title-prefix-gate` | 5.5 |
-| REST setLabels failure | `SETLABELS_FAILED` | `set-labels-failure` | 5.8 |
+| GraphQL label mutation failure | `LABEL_UPDATE_FAILED` | `graph-ql-label-mutation-failure` | 5.8 |
 | Rate-limit exhausted | `RATE_LIMIT_EXHAUSTED` | `rate-limit-exhausted` | 5.8 |
 
 `TestFormalReplaceLabelErrorCategoryFixture` checks that all categories and codes
@@ -85,14 +85,14 @@ remain accepted integration-level gaps; see the evidence index below.
 | P5 — SchemaRequiredFields | `TestFormalSchemaRequiredFields` | Missing/empty/too-long label_to_remove and label_to_add |
 | P6 — RepoMaxLength | `TestFormalRepoMaxLength` | repo field ≤ 256 characters |
 | P7 — CountGateExclusive | `TestFormalCountGate` | count < max allowed, count = max rejected, default max = 5 |
-| P8 — LabelSetComputation | `TestFormalLabelSetComputation` | Correct set arithmetic; missing-remove proceeds |
+| P8 — LabelSetComputation | `TestFormalLabelSetComputation` | Correct label changes; missing-remove proceeds |
 | P9 — StagedNoWrite | `TestFormalStagedMode` | staged=true returns success+staged=true, no writes |
-| P10 — SingleRESTCall | `TestFormalSingleRESTCall` | Verify exactly one PUT; no separate add/remove |
+| P10 — TargetedMutations | `TestFormalTargetedLabelMutations` | Uses targeted mutations; no full-label-set write |
 | P11 — BlocklistAppliesSymmetrically | `TestFormalBlocklistSymmetry` | blocked applies to both label_to_add and label_to_remove |
 | P12 — RequiredLabelsGate | `TestFormalRequiredLabelsGate` | All required labels present → proceed; missing → skip |
 | P13 — TitlePrefixGate | `TestFormalTitlePrefixGate` | Matching prefix → proceed; non-matching → skip |
 | P14 — AddDeduplication | `TestFormalAddDeduplication` | label_to_add appears exactly once in output |
-| P15 — HardErrorOnSetLabelsFail | `TestFormalHardErrorOnRESTFail` | REST failure yields success=false, non-nil error |
+| P15 — HardErrorOnLabelMutationFail | `TestFormalHardErrorOnRESTFail` | Mutation failure yields success=false, non-nil error |
 | RL-009 — Common validation config | `TestFormalReplaceLabelRL009_CommonValidationConfig` | Shared validation-config output includes the configured replace-label entry |
 | RL-011 — Max expression | `TestFormalReplaceLabelRL011_MaxExpressionPreservedForRuntime` | Expression is accepted during compilation and preserved for GitHub Actions |
 | RL-014 — Repository format | `actions/setup/js/repo_helpers.test.cjs` (`parseRepoSlug`) | Runtime tests reject slugs without exactly one slash or with an empty owner/repository |
@@ -102,14 +102,14 @@ remain accepted integration-level gaps; see the evidence index below.
 | Q4 — TransitionRejectedYieldsSoftSkip | `TestFormalTransitionRejectedYieldsSoftSkip` | Disallowed transition yields `success=false` without a hard workflow failure |
 | Q9 — TransitionConfigShape (single) | `TestFormalTransitionConfigShape` | `LabelTransition` unmarshals `from`/`to` YAML keys correctly |
 | Q9 — TransitionConfigShape (list) | `TestFormalTransitionConfigListShape` | `ReplaceLabelConfig.AllowedTransitions` parses a YAML list of transitions |
-| Q5 — PostSetLabelsAddPresent | `TestFormalPostSetLabelsAddPresent` | `label_to_add` found in setLabels response ⇒ success |
-| Q6 — PostSetLabelsRemoveAbsent | `TestFormalPostSetLabelsRemoveAbsent` | `label_to_remove` still present in response ⇒ failure |
+| Q5 — PostMutationAddPresent | `TestFormalPostSetLabelsAddPresent` | `label_to_add` found in mutation response ⇒ success |
+| Q6 — PostMutationRemoveAbsent | `TestFormalPostSetLabelsRemoveAbsent` | `label_to_remove` still present in response ⇒ failure |
 | Q7 — PartialSuccessRejected | `TestFormalPartialSuccessRejected` | Table-driven: missing add / stale remove / both-satisfied cases |
 | Q8 — PartialSuccessNoNewErrorCode | `TestFormalPartialSuccessNoNewErrorCode` | Rejected outcome keeps the standard `{success:false, error}` shape, no new error-code field |
 | Edge: Exact glob no-wildcard | `TestFormalGlobExactNoWildcard` | Exact pattern `bug` does not match `bug-fix` |
 | Edge: Alias fields | `TestFormalItemNumberAliases` | issue_number/pr_number/pull_number resolve correctly |
 | Edge: Cross-repo restriction | `TestFormalCrossRepoRestriction` | repo not in allowed-repos is rejected |
-| Edge: empty response labels | `TestFormalTransitionEdge_EmptyResponseLabels` | Empty `setLabels` response array fails the add-presence check |
+| Edge: empty response labels | `TestFormalTransitionEdge_EmptyResponseLabels` | Empty mutation response array fails the add-presence check |
 | Edge: self-transition not implicit | `TestFormalTransitionEdge_SelfTransitionRejectedWhenNotListed` | `from == to` is not implicitly allowed unless explicitly listed |
 | Edge: duplicate transition entries | `TestFormalTransitionEdge_DuplicateTransitionEntriesIdempotent` | Duplicate entries in the list don't change the allow/deny decision |
 
@@ -181,7 +181,7 @@ The suite runs fully in-process under Go test, reads the fixture YAML files in
 this directory, and does not require a JavaScript runtime to validate the
 formal predicates.
 
-The RL-057/RL-058/RL-059 post-`setLabels` checks are enforced by
+The RL-057/RL-058/RL-059 post-mutation checks are enforced by
 `actions/setup/js/replace_label.cjs` and covered by
 `actions/setup/js/replace_label.test.cjs`.
 
@@ -193,13 +193,13 @@ or to a specific evidence gap. This index is complete when every requirement in
 explicit gap; completion does not depend on an owner or a review date.
 
 The remaining evidence gaps are **pipeline** (RL-033), **observability**
-(RL-027), **external guarantee** (RL-043), and **security** (RL-051, RL-054,
-RL-055). The RL-054 formal predicate is not implementation evidence. Each
+(RL-027), and **security** (RL-051, RL-054, RL-055). The RL-054 formal
+predicate is not implementation evidence. Each
 accepted gap below has a rationale.
 
 | Requirement | Test ID(s) or documented gap | Implementation evidence |
 |---|---|---|
-| §5 ordered processing pipeline | **Partial:** handler test verifies read → read → write order and one gate-skip cutoff; schema, count, target, label, staged, computation, and REST failure cutoffs remain untested. | “executes the label pipeline in order and stops before writes on a gate skip” does not establish early-stop behavior for all eight stages. **Owner:** replace-label maintainers. **Close when:** handler tests cover each stage's early-stop/no-write behavior and show the computed set is based on the live stage-5 REST response. |
+| §5 ordered processing pipeline | **Partial:** handler test verifies read → read → write order and one gate-skip cutoff; schema, count, target, label, staged, computation, and mutation-failure cutoffs remain untested. | “executes the label pipeline in order and stops before writes on a gate skip” does not establish early-stop behavior for all eight stages. **Owner:** replace-label maintainers. **Close when:** handler tests cover each stage's early-stop/no-write behavior and show requested deltas are based on the live stage-5 REST response. |
 | RL-008 | T-RL-001–006 | `TestFormalSchemaRequiredFields` |
 | RL-009 | T-RL-009 | `TestFormalReplaceLabelRL009_CommonValidationConfig` checks that the shared validation-config generator emits the configured `replace_label` entry and field rules. |
 | RL-010 | T-RL-010–011 | `TestFormalCountGate` |
@@ -220,34 +220,34 @@ accepted gap below has a rationale.
 | RL-024 | T-RL-030–031 | `TestFormalRequiredLabelsGate`; JS required-label skip test |
 | RL-025 | T-RL-032–033 | `TestFormalTitlePrefixGate`; JS title-prefix skip test |
 | RL-026 | T-RL-030–033 | JS required-label and title-prefix skip tests |
-| RL-027 | T-RL-060–061; **Gap [Observability]:** preview log text is not asserted directly; operators need a verified record of the proposed change. | `T-RL-060 does not call setLabels in staged mode`. **Owner:** replace-label maintainers. **Close when:** a staged-mode test asserts the complete proposed before/after change in the operator-visible preview log. |
+| RL-027 | T-RL-060–061; **Gap [Observability]:** preview log text is not asserted directly; operators need a verified record of the proposed change. | `T-RL-060 does not call the mutation helper in staged mode`. **Owner:** replace-label maintainers. **Close when:** a staged-mode test asserts the complete proposed before/after change in the operator-visible preview log. |
 | RL-028 | T-RL-062 | `TestFormalReplaceLabelP9_StagedHandlerResult`; staged handler test |
-| RL-029 | T-RL-040 | `TestFormalLabelSetComputation` |
-| RL-033 | T-RL-040; **Gap [Pipeline]:** computation is not tied to the live stage-5 REST response; stale or agent-supplied state must not drive the write. | `TestFormalLabelSetComputation` models the current-label input. **Owner:** replace-label maintainers. **Close when:** handler-level coverage proves the computation consumes the live REST response and stale or agent-supplied state cannot drive the write. |
+| RL-029 | T-RL-040, T-RL-056 | `TestFormalLabelSetComputation`; `github_api_helpers.test.cjs` preserves a concurrent unrelated label |
+| RL-033 | T-RL-045; **Gap [Pipeline]:** targeted operations are not tied by handler-level evidence to the live stage-5 REST response; stale or agent-supplied state must not drive the write. | `replace_label.test.cjs` verifies current REST labels; **Owner:** replace-label maintainers. **Close when:** handler-level coverage proves the mutation choices consume the live REST response and stale or agent-supplied state cannot drive the write. |
 | RL-034 | T-RL-044 | `TestFormalReplaceLabelP11_IdempotentMissingRemove`; JS missing-remove test |
-| RL-036 | T-RL-050 | `TestFormalSingleRESTCall` |
+| RL-036 | T-RL-050 | `TestFormalTargetedLabelMutations`; shared-helper test verifies specific label IDs |
 | RL-037 | T-RL-037, T-RL-054 | Handler tests cover 403/429, 5xx, transport timeout, and retry exhaustion. |
 | RL-038 | T-RL-051; `replace_label.test.cjs`: “asserts success logs, complete result fields, and execution-state metadata.” | Asserts the success and updated-label log entries. |
 | RL-039 | `replace_label.test.cjs`: “asserts success logs, complete result fields, and execution-state metadata.” | Asserts the exact success-result key set. |
 | RL-040 | `replace_label.test.cjs`: “asserts success logs, complete result fields, and execution-state metadata.” | Asserts `before_state` and `after_state` fields and label values. |
 | RL-041 | T-RL-040, T-RL-050 | `TestFormalLabelSetComputation` |
 | RL-042 | T-RL-053 | `TestFormalAddDeduplication` |
-| RL-043 | T-RL-050; **Gap [External guarantee]:** GitHub's server-side atomicity guarantee cannot be verified locally; a local test cannot establish remote behavior. | `TestFormalSingleRESTCall`. **Owner:** replace-label maintainers. **Close when:** GitHub documents the guarantee and independent integration evidence can verify it; otherwise retain this as an explicit external limitation. |
+| RL-043 | T-RL-056 | `github_api_helpers.test.cjs` simulates an unrelated label being added between state read and targeted mutations. The two requested mutations are not transactional; partial application remains possible on failure. |
 | RL-044 | `replace_label.test.cjs`: warning-only assertions cover missing fields, count limit, target/repository rejection, blocked/allowlist validation, and required-label/title gates. | Each soft-skip path asserts warning output and no `core.error()`. |
-| RL-045 | `replace_label.test.cjs`: HTTP 404, retry exhaustion, REST failure, and postcondition failures assert hard-error logging. | `core.error()` is asserted for each hard-error category exercised by the handler. |
-| RL-046 | T-RL-052 | `TestFormalHardErrorOnRESTFail`; JS setLabels failure test |
-| RL-046a | T-RL-046a | Asserts one write attempt, failure, and `core.error()`. |
+| RL-045 | `replace_label.test.cjs`: target errors, retry exhaustion, GraphQL failure, and postcondition failures assert hard-error logging. | `core.error()` is asserted for each hard-error category exercised by the handler. |
+| RL-046 | T-RL-052 | `TestFormalHardErrorOnRESTFail`; JS GraphQL mutation failure test |
+| RL-046a | T-RL-046a | Asserts one mutation attempt, failure, and `core.error()`. |
 | RL-046b | T-RL-046b | Covers retry success for 5xx/transport timeout. |
 | RL-048 | T-RL-054 | `T-RL-054 retries rate-limit response` (403 and 429) |
 | RL-057 | T-RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent` |
 | RL-058 | T-RL-058 | `TestFormalPartialSuccessRejected` |
 | RL-059 | T-RL-059 | `TestFormalPartialSuccessNoNewErrorCode` |
 | RL-049 | T-RL-020–025 | `TestFormalBlocklistOrdering`; JS allow/blocklist tests |
-| RL-049a | T-RL-026 | `T-RL-026 rechecks blocklist state before setLabels`; `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |
+| RL-049a | T-RL-026 | `T-RL-026 rechecks blocklist state before mutation`; `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |
 | RL-050 | T-RL-070–072 | `TestFormalCrossRepoRestriction` |
-| RL-051 | **Accepted gap [Security]:** GitHub enforces token grants on the target repository at the write endpoint. Offline tests cannot inspect a live token's repository grant; a denied write is handled as a hard error, but no proactive scope check is performed. **Owner:** replace-label maintainers. **Close when:** workflow-level credential integration verifies the target-repository grant before the write, or preserve the documented server-side enforcement limitation. |
+| RL-051 | **Accepted gap [Security]:** GitHub enforces token grants on the target repository at the mutation endpoint. Offline tests cannot inspect a live token's repository grant; a denied write is handled as a hard error, but no proactive scope check is performed. **Owner:** replace-label maintainers. **Close when:** workflow-level credential integration verifies the target-repository grant before the write, or preserve the documented server-side enforcement limitation. |
 | RL-052 | T-RL-041 | JS nonexistent-label hard-error test |
 | RL-053 | T-RL-030–031 | JS required-label gate test uses the REST response; the agent message has no label-state field. |
 | RL-054 | **Accepted gap [Security]:** `TestFormalSec_P8_TokenScopeMinimum` checks a standalone predicate, not the credential path; no conformance test establishes that the token used by `replace-label` has `issues:write`. **Owner:** replace-label maintainers. **Close when:** workflow-level credential integration proves that the actual token used by `replace-label` has `issues:write`. |
 | RL-055 | **Accepted gap [Security]:** the SHOULD applies only when the default token is broader; confirming per-type token selection and its relative grants requires workflow-level credential integration. **Owner:** replace-label maintainers. **Close when:** workflow-level credential tests prove dedicated-token selection and its grants when the default token is broader. |
-| RL-056 | T-RL-060 | `T-RL-060 does not call setLabels in staged mode` |
+| RL-056 | T-RL-060 | `T-RL-060 does not call the label mutation helper in staged mode` |

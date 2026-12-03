@@ -34,9 +34,10 @@ const { createCountGatedHandler } = require("./handler_scaffold.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { resolveTarget } = require("./safe_output_helpers.cjs");
+const { applyIssueLabelChanges } = require("./github_api_helpers.cjs");
 
 const POLICY_REJECTION_ERROR_NAME = "ReplaceLabelPolicyRejectionError";
-const SET_LABELS_RETRY_CONFIG = {
+const LABEL_UPDATE_RETRY_CONFIG = {
   ...RATE_LIMIT_RETRY_CONFIG,
   shouldRetry: error => {
     const status = error?.response?.status ?? error?.status ?? null;
@@ -85,7 +86,7 @@ function validateSingleLabel(labelName, allowedPatterns, blockedPatterns, fieldN
 
 /**
  * Main handler factory for replace_label.
- * Uses a single REST API call (`issues.setLabels`) to replace one label with another.
+ * Uses targeted GraphQL label mutations so concurrent updates to other labels survive.
  * @type {HandlerFactoryFunction}
  */
 const main = createCountGatedHandler({
@@ -251,47 +252,47 @@ const main = createCountGatedHandler({
 
       try {
         let beforeState;
-        const { data: updatedLabels } = await withRetry(
+        const updatedLabels = await withRetry(
           async () => {
             beforeState = await fetchIssueState(githubClient, repoParts, itemNumber);
             const preWriteRemoveValidation = validateSingleLabel(labelToRemove, currentAllowedRemove(), currentBlockedPatterns(), "label_to_remove");
             if (!preWriteRemoveValidation.valid) {
-              core.warning(`label_to_remove validation failed before setLabels: ${preWriteRemoveValidation.error}`);
+              core.warning(`label_to_remove validation failed before label update: ${preWriteRemoveValidation.error}`);
               const policyError = new Error(preWriteRemoveValidation.error);
               policyError.name = POLICY_REJECTION_ERROR_NAME;
               throw policyError;
             }
             const preWriteAddValidation = validateSingleLabel(labelToAdd, currentAllowedAdd(), currentBlockedPatterns(), "label_to_add");
             if (!preWriteAddValidation.valid) {
-              core.warning(`label_to_add validation failed before setLabels: ${preWriteAddValidation.error}`);
+              core.warning(`label_to_add validation failed before label update: ${preWriteAddValidation.error}`);
               const policyError = new Error(preWriteAddValidation.error);
               policyError.name = POLICY_REJECTION_ERROR_NAME;
               throw policyError;
             }
             const beforeWriteLabelNames = normalizeLabelNames(beforeState.labels);
             labelToRemoveIsPresent = beforeWriteLabelNames.includes(labelToRemove);
-            const newLabelNames = [...new Set([...beforeWriteLabelNames.filter(n => n !== labelToRemove), labelToAdd])];
-
-            return githubClient.rest.issues.setLabels({
+            return applyIssueLabelChanges(githubClient, {
               owner: repoParts.owner,
               repo: repoParts.repo,
-              issue_number: itemNumber,
-              labels: newLabelNames,
+              labelableId: item.node_id,
+              labelsToRemove: labelToRemove === labelToAdd ? [] : [labelToRemove],
+              labelsToAdd: beforeWriteLabelNames.includes(labelToAdd) ? [] : [{ name: labelToAdd }],
+              currentLabels: beforeWriteLabelNames,
             });
           },
-          SET_LABELS_RETRY_CONFIG,
+          LABEL_UPDATE_RETRY_CONFIG,
           `replace_label on ${contextType} #${itemNumber} in ${itemRepo}`
         );
 
-        const updatedLabelNames = (updatedLabels || []).map((/** @param {any} l */ l) => l.name || "").filter(Boolean);
+        const updatedLabelNames = updatedLabels;
 
         if (!updatedLabelNames.includes(labelToAdd)) {
-          const error = `replace_label: label_to_add ${JSON.stringify(labelToAdd)} not found in POST-setLabels response`;
+          const error = `replace_label: label_to_add ${JSON.stringify(labelToAdd)} not found after label update`;
           core.error(error);
           return { success: false, error };
         }
         if (labelToRemoveIsPresent && labelToRemove !== labelToAdd && updatedLabelNames.includes(labelToRemove)) {
-          const error = `replace_label: label_to_remove ${JSON.stringify(labelToRemove)} still present after setLabels call`;
+          const error = `replace_label: label_to_remove ${JSON.stringify(labelToRemove)} still present after label update`;
           core.error(error);
           return { success: false, error };
         }
@@ -311,7 +312,7 @@ const main = createCountGatedHandler({
           beforeState,
           {
             ...beforeState,
-            labels: updatedLabelNames.length > 0 ? updatedLabelNames : normalizeLabelNames(item.labels),
+            labels: updatedLabelNames,
           }
         );
       } catch (err) {

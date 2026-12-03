@@ -17,9 +17,9 @@ sidebar:
 
 ## Abstract
 
-This specification defines the `replace-label` safe-output type for GitHub Agentic Workflows (gh-aw), a mechanism that enables AI agents to transition label state on GitHub issues and pull requests in a single REST API call. The `replace-label` type removes one label and adds another in a single `PUT /repos/{owner}/{repo}/issues/{issue_number}/labels` REST call, eliminating the HTTP round-trip between the two operations that would otherwise exist when using `remove-labels` and `add-labels` as separate sequential messages.
+This specification defines the `replace-label` safe-output type for GitHub Agentic Workflows (gh-aw), a mechanism that enables AI agents to transition label state on GitHub issues and pull requests with targeted GraphQL mutations. The `replace-label` type removes one label and adds another without replacing the target's full label set.
 
-The specification covers the configuration schema, the message schema produced by AI agents, the multi-stage validation pipeline, the REST API call executed against the GitHub API, error-handling requirements, security controls, and conformance testing requirements.
+The specification covers the configuration schema, the message schema produced by AI agents, the multi-stage validation pipeline, the GraphQL mutations executed against GitHub, error-handling requirements, security controls, and conformance testing requirements.
 
 ## Status of This Document
 
@@ -36,7 +36,7 @@ This is a Candidate Recommendation specification representing the design and imp
 3. [Concepts and Terminology](#3-concepts-and-terminology)
 4. [Data Model](#4-data-model)
 5. [Processing Model](#5-processing-model)
-6. [REST Interface](#6-rest-interface)
+6. [GraphQL Interface](#6-graphql-interface)
 7. [Error Handling](#7-error-handling)
 8. [Security Considerations](#8-security-considerations)
 9. [Compliance Testing](#9-compliance-testing)
@@ -52,7 +52,7 @@ This is a Candidate Recommendation specification representing the design and imp
 
 Label-based state machines are a common pattern in GitHub issue and pull request workflows. A triage issue may progress from `pending` → `in-review` → `approved`, or a PR review cycle may move from `needs-revision` → `ready-to-merge`. When these transitions are driven by AI agents operating through gh-aw, the canonical implementation using separate `remove-labels` and `add-labels` safe-output messages introduces a race window: between the removal and the addition, the item carries no label — or may be picked up by a concurrent automation that considers the intermediate label-less state valid.
 
-The `replace-label` type solves this by combining the remove and add operations into a single REST API call (`PUT /repos/{owner}/{repo}/issues/{issue_number}/labels`). This endpoint replaces the entire label set of the target item atomically — the new desired state (current labels minus the removed label, plus the added label) is applied in a single request. This eliminates the HTTP round-trip between the two operations and provides true atomicity: either the entire label set update succeeds or it fails, with no intermediate state where neither label is present.
+The `replace-label` type avoids replacing the full label set. It uses targeted GraphQL `removeLabelsFromLabelable` and `addLabelsToLabelable` mutations for only the requested labels. This preserves unrelated labels added concurrently after the current state is read. GitHub does not provide a transaction across the two mutations: if one mutation succeeds and the other fails, the target may be left in a partially updated state.
 
 ### 1.2 Scope
 
@@ -60,8 +60,8 @@ This specification covers:
 
 - The YAML configuration schema for the `replace-label` key within the `safe-outputs` frontmatter block
 - The JSON message schema produced by AI agents when requesting a label replacement
-- The multi-stage processing pipeline: schema validation, label allowlist/blocklist enforcement, required-label and title-prefix gate checks, staged-mode preview, label set computation, and REST API call execution
-- The exact REST API call used against the GitHub API
+- The multi-stage processing pipeline: schema validation, label allowlist/blocklist enforcement, required-label and title-prefix gate checks, staged-mode preview, targeted label change computation, and GraphQL mutation execution
+- The GraphQL mutations used against the GitHub API
 - Rate-limit retry semantics and error propagation
 - Security controls, including cross-repository access restrictions
 - Conformance requirements and test procedures
@@ -82,7 +82,7 @@ The `replace-label` type is designed to satisfy the following goals:
 1. **Reduced race window**: Remove and add operations MUST execute in a single GitHub API round-trip to eliminate the observable intermediate state compared to two separate requests.
 2. **Idempotency on missing source label**: If the label to be removed is not present on the target item, the operation MUST still add the new label and succeed, rather than failing.
 3. **Least privilege**: Allowlist-based configuration MUST constrain which labels agents may add or remove, limiting the blast radius of a misbehaving agent.
-4. **Pre-existing labels**: Labels referenced in `label_to_add` MUST already exist in the repository; the REST `setLabels` call will fail with a 422 error if the label is missing.
+4. **Pre-existing labels**: Labels referenced in `label_to_add` MUST already exist in the repository; the implementation resolves repository label IDs before attempting a mutation and MUST return a hard error when a label is missing.
 5. **Safe preview**: Staged mode MUST allow operators to review what the agent would do without applying any changes to the GitHub API.
 6. **Consistency with the safe-outputs framework**: Configuration fields (`max`, `target`, `target-repo`, `allowed-repos`, `github-token`, `staged`, `required-labels`, `required-title-prefix`) MUST follow the same semantics as all other safe-output types in gh-aw.
 
@@ -111,7 +111,7 @@ Normative requirements are additionally identified by a short requirement code o
 
 ## 3. Concepts and Terminology
 
-**Label replacement**: The operation of removing one named label from a GitHub labelable item and adding a different named label in the same GitHub REST API call (`PUT /repos/{owner}/{repo}/issues/{issue_number}/labels`).
+**Label replacement**: The operation of removing one named label from a GitHub labelable item and adding a different named label with targeted GraphQL mutations.
 
 **Labelable**: A GitHub resource that can carry labels. In this specification, labelable items are GitHub Issues and GitHub Pull Requests.
 
@@ -265,14 +265,14 @@ A conforming implementation MUST execute the following pipeline for each `replac
             ▼
  ┌─────────────────────┐
  │  Stage 7            │
- │  Label Set          │  ← compute new label set (current - remove + add)
+ │  Label Delta        │  ← resolve IDs for requested add/remove labels
  │  Computation        │
  └──────────┬──────────┘
             │
             ▼
  ┌─────────────────────┐
  │  Stage 8            │
- │  REST setLabels     │  ← single REST call (PUT /issues/{n}/labels)
+ │  GraphQL mutations  │  ← targeted add/remove mutations
  └─────────────────────┘
 ```
 
@@ -371,9 +371,9 @@ Gate checks require fetching the current state of the target item via the GitHub
 
 ### 5.7 Stage 7: Label Set Computation
 
-The implementation derives the new label set from the current labels already attached to the target item (returned by the gate-check REST call in Stage 5). No additional API calls are required at this stage.
+Immediately before writing, the implementation re-reads the target's current labels and computes only the requested add/remove operations. It resolves repository label IDs through the shared label helper; it does not construct or write a replacement label set.
 
-**RL-029**: The implementation MUST compute the new label set as: `(current_labels − {label_to_remove}) ∪ {label_to_add}`, deduplicating the result. Label names MUST be preserved exactly as they appear on the item; no truncation or normalisation is applied.
+**RL-029**: The implementation MUST remove only `label_to_remove` (when present) and add only `label_to_add` (when absent). It MUST NOT send the full current label set as a write, so labels added by another actor after the state read are preserved.
 
 **RL-033**: The presence of `label_to_remove` on the item MUST be determined from the current labels returned by the `GET /repos/{owner}/{repo}/issues/{issue_number}` REST call already performed in Stage 5.
 
@@ -381,15 +381,15 @@ The implementation derives the new label set from the current labels already att
 
 ### 5.8 Stage 8: REST Label Update
 
-**RL-036**: The implementation MUST execute the label replacement using a single `PUT /repos/{owner}/{repo}/issues/{issue_number}/labels` REST API call (`issues.setLabels`), passing the complete new label set computed in Stage 7. Separate add and remove calls MUST NOT be used.
+**RL-036**: The implementation MUST execute label changes with targeted GraphQL `removeLabelsFromLabelable` and `addLabelsToLabelable` mutations using the target's node ID and the IDs of only the requested labels. It MUST NOT use `issues.setLabels` or another full-label-set write.
 
-**RL-037**: The REST call MUST be retried on GitHub API rate-limit responses using the `RATE_LIMIT_RETRY_CONFIG` policy.
+**RL-037**: The GraphQL mutations MUST be retried on transient failures according to the retry policy used by the handler.
 
 **RL-038**: On a successful call, the implementation MUST log:
 - The item type (issue or pull request), item number, and repository
 - The label that was removed (or a note that the source label was absent and no removal occurred)
 - The label that was added
-- The complete updated label set returned by the REST response
+- The updated label names returned by the GraphQL response
 
 **RL-039**: The handler result for a successful operation MUST include the fields `success: true`, `number`, `repo`, `labelRemoved` (null when the source label was absent), `labelAdded`, and `contextType`.
 
@@ -397,36 +397,35 @@ The implementation derives the new label set from the current labels already att
 
 ---
 
-## 6. REST Interface
+## 6. GraphQL Interface
 
-### 6.1 API Call
+### 6.1 Targeted Mutations
 
-The label replacement is executed via a single REST API call:
+The implementation targets individual label IDs with GraphQL mutations:
 
 ```
-PUT /repos/{owner}/{repo}/issues/{issue_number}/labels
+removeLabelsFromLabelable(input: { labelableId, labelIds })
+addLabelsToLabelable(input: { labelableId, labelIds })
 ```
 
-In the Octokit client this is `githubClient.rest.issues.setLabels(params)`.
+When label-intent metadata is present, the add mutation uses `LabelUpdateInput` values and the `update_issue_suggestions` GraphQL feature.
 
-#### 6.1.1 Parameters
+#### 6.1.1 Inputs
 
 | Parameter | Source |
 |-----------|--------|
-| `owner` | Repository owner, resolved from target configuration |
-| `repo` | Repository name, resolved from target configuration |
-| `issue_number` | Target item number, resolved in Stage 3 |
-| `labels` | New label name array computed in Stage 7 |
+| `labelableId` | Target issue or pull request node ID |
+| `labelIds` | Repository label IDs for the specific labels to add or remove |
 
-**RL-041**: The `labels` array MUST contain all labels that should be present on the item after the operation: current labels minus `label_to_remove` (if present), plus `label_to_add`, deduplicated.
+**RL-041**: Each mutation MUST contain only the label IDs for the requested additions or removals. The implementation MUST NOT send a complete label list.
 
-**RL-042**: `label_to_add` MUST always appear exactly once in the `labels` array (after deduplication).
+**RL-042**: The add mutation MUST include `label_to_add` exactly once.
 
-### 6.2 Execution Semantics
+### 6.2 Concurrency and Execution Semantics
 
-**RL-043**: The `PUT /repos/{owner}/{repo}/issues/{issue_number}/labels` REST call replaces the entire label set of the target item in a single atomic operation. Either the new label set is applied successfully or the call fails — there is no intermediate state where neither label is present.
+**RL-043**: Targeted mutations MUST preserve labels not explicitly named for removal, including labels added concurrently after the current-state read. The implementation MUST NOT claim a transaction or atomic transition across separate add and remove mutations.
 
-> **Informative note**: Unlike the former GraphQL approach (two root mutations in one request), this REST call provides true atomicity at the API layer: both the removal and addition are reflected by a single server-side update. While the call itself cannot partially fail (see §7.2), the implementation MUST still verify the returned label set matches the expected post-operation state — see §7.4 for the partial-success response handling requirement.
+> **Informative note**: The mutations are idempotent and can be retried, but a failure may occur after one mutation has taken effect and before the other succeeds. A successful response verifies the requested add/remove postconditions; it does not provide compare-and-set semantics for the full label set.
 
 ---
 
@@ -443,39 +442,39 @@ In the Octokit client this is `githubClient.rest.issues.setLabels(params)`.
 | Label validation failure | `LABEL_BLOCKED` or `LABEL_NOT_ALLOWED` | 5.4 — Label Validation | Skip message with warning; do not fail run |
 | Gate check (required-labels) | `GATE_REQUIRED_LABELS` | 5.5 — Gate Checks | Skip message (`skipped=true`); do not fail run |
 | Gate check (title prefix) | `GATE_TITLE_PREFIX` | 5.5 — Gate Checks | Skip message (`skipped=true`); do not fail run |
-| REST setLabels failure | `SETLABELS_FAILED` | 5.8 — REST Label Update | Return hard error; message fails |
-| Rate-limit exhausted after retries | `RATE_LIMIT_EXHAUSTED` | 5.8 — REST Label Update | Return hard error; message fails |
+| GraphQL label mutation failure | `GRAPHQL_LABEL_UPDATE_FAILED` | 5.8 — GraphQL Label Update | Return hard error; message fails |
+| Rate-limit exhausted after retries | `RATE_LIMIT_EXHAUSTED` | 5.8 — GraphQL Label Update | Return hard error; message fails |
 
 **RL-044**: A conforming implementation MUST NOT mark the workflow run as failed for soft-skip errors (schema invalid, count gate, target unresolvable, repo not allowed, label validation failure, gate check failures). These errors MUST be surfaced as workflow warnings only.
 
-**RL-045**: A conforming implementation MUST surface hard errors (REST call failure, rate-limit exhaustion) as `core.error()` entries in the GitHub Actions log.
+**RL-045**: A conforming implementation MUST surface hard errors (GraphQL mutation failure, rate-limit exhaustion) as `core.error()` entries in the GitHub Actions log.
 
-### 7.2 REST Call Failure
+### 7.2 GraphQL Mutation Failure
 
-**RL-046**: When the `setLabels` REST call fails (e.g., HTTP 422 for an invalid label name), the implementation MUST log a `core.error()` entry and MUST return `{ success: false, error: <message> }`. For HTTP-level failures the call is all-or-nothing — either all label changes are applied or none are. For HTTP 200 responses, see §7.4 for partial-success response handling.
+**RL-046**: When a GraphQL label mutation fails, the implementation MUST log a `core.error()` entry and MUST return `{ success: false, error: <message> }`. Because add and remove are separate mutation fields, one may have taken effect before another fails; the implementation MUST NOT report success unless the postconditions are verified.
 
-**RL-046a**: If `setLabels` returns HTTP 404, the implementation MUST report the API failure as a hard error. It MUST NOT infer that the target or repository was deleted or unreachable, or claim that labels were removed; an API failure, including 404, MUST NOT fabricate deletion.
+**RL-046a**: If GitHub reports that the target or repository cannot be accessed, the implementation MUST report the API failure as a hard error. It MUST NOT infer that the target or repository was deleted or unreachable, or claim that labels were removed.
 
-**RL-046b**: If `setLabels` returns HTTP 5xx, times out, or fails with a transport error, the implementation MUST treat the condition as transient and retry according to the retry policy in §7.3. If retries are exhausted, the implementation MUST return `{ success: false, error: <message> }` without reporting a successful replacement.
+**RL-046b**: If a mutation fails with a transient server or transport error, the implementation MUST retry according to the retry policy in §7.3. If retries are exhausted, the implementation MUST return `{ success: false, error: <message> }` without reporting a successful replacement.
 
 ### 7.3 Rate-Limit Retry Policy
 
-**RL-048**: The `setLabels` REST call (Stage 8) MUST apply the `RATE_LIMIT_RETRY_CONFIG` retry policy from `actions/setup/js/error_recovery.cjs`. This policy covers secondary rate-limit responses (HTTP 403 with Retry-After header) and primary rate-limit responses (HTTP 429).
+**RL-048**: The label mutation operation (Stage 8) MUST apply the handler's retry policy, including GitHub rate-limit and transient server/transport failures.
 
 ### 7.4 Partial-Success Response Handling
 
-A partial-success condition arises when the `setLabels` REST call returns HTTP 200 but the label set on the item after the call does not match the expected post-operation set (i.e., `label_to_add` is absent from the returned labels, or `label_to_remove` is still present in the returned labels).
+A partial-success condition arises when the GraphQL response does not confirm the requested label additions or removals.
 
-**RL-057**: After a successful HTTP 200 response from `setLabels`, the implementation MUST verify that the returned label array satisfies all of the following conditions:
+**RL-057**: After successful GraphQL mutations, the implementation MUST verify that the returned label array satisfies all of the following conditions:
 
 1. `label_to_add` is present in the returned label array.
 2. `label_to_remove` is absent from the returned label array (when it was present before the call and was not the same label as `label_to_add`).
 
-**RL-058 (Partial-success outcome)**: If either condition in RL-057 is not satisfied, the implementation MUST treat this as a `rejected` outcome and MUST log a `core.error()` entry describing which expected label condition was not met (e.g., `"replace_label: label_to_add '<name>' not found in POST-setLabels response"` or `"replace_label: label_to_remove '<name>' still present after setLabels call"`). The implementation MUST return `{ success: false, error: <message> }` in this case.
+**RL-058 (Partial-success outcome)**: If either condition in RL-057 is not satisfied, the implementation MUST treat this as a `rejected` outcome and MUST log a `core.error()` entry describing which expected label condition was not met. The implementation MUST return `{ success: false, error: <message> }` in this case.
 
-**RL-059 (No new error code)**: The partial-success condition described in this section MUST be treated as a `rejected` outcome using the existing `SETLABELS_FAILED` error category (Section 7.1). No new error code is introduced for partial-success; the HTTP status alone is insufficient to determine outcome correctness.
+**RL-059 (No new error code)**: The partial-success condition described in this section MUST be treated as a `rejected` outcome using the existing GraphQL label mutation failure category (Section 7.1). No new error code is introduced for partial-success.
 
-**Rationale:** Although the GitHub REST API `PUT /repos/{owner}/{repo}/issues/{number}/labels` is intended to be atomic, race conditions (e.g., concurrent label modifications by another actor between the read in Stage 7 and the write in Stage 8) or API behavioral edge cases may cause the returned label set to diverge from the intended post-operation state. Verifying the response ensures the implementation does not silently report success when the state transition did not complete as expected.
+**Rationale:** Targeted mutations avoid overwriting unrelated labels changed concurrently between the read and write. They do not provide an atomic transaction across requested removal and addition; verifying the returned state prevents the handler from reporting success when either requested change did not complete.
 
 ---
 
@@ -580,7 +579,7 @@ and `specs/replace-label-compliance/rl-003-blocklist-ordering.yaml`.
 - **T-RL-023**: Verify that `label_to_add` matching a `blocked` pattern is rejected even when it also matches `allowed-add`.
 - **T-RL-024**: Verify that `label_to_remove` matching a `blocked` pattern is rejected.
 - **T-RL-025**: Verify that `label_to_remove` is accepted when `allowed-remove` is empty.
-- **T-RL-026**: Verify that `label_to_add` is rechecked against current blocklist state immediately before `setLabels`.
+- **T-RL-026**: Verify that `label_to_add` is rechecked against current blocklist state immediately before the label mutations.
 
 Fixture linkage check (2026-08-01):
 
@@ -600,23 +599,24 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 - **T-RL-032**: Verify that an item with a title matching `required-title-prefix` proceeds.
 - **T-RL-033**: Verify that an item whose title does not match `required-title-prefix` is skipped without failing.
 
-#### 9.2.6 Label Set Computation Tests
+#### 9.2.6 Label Delta Tests
 
-- **T-RL-040**: Verify that when `label_to_remove` is on the item, the computed new label set excludes it and includes `label_to_add`.
-- **T-RL-041**: Verify that when `label_to_add` is passed to `setLabels` and the label does not exist in the repository, the call fails with a hard error.
-- **T-RL-044**: Verify that when `label_to_remove` is not on the item, the computed new label set adds `label_to_add` without removing any label.
+- **T-RL-040**: Verify that when `label_to_remove` is on the item, it is removed and `label_to_add` is added.
+- **T-RL-041**: Verify that when `label_to_add` does not exist in the repository, ID resolution fails with a hard error.
+- **T-RL-044**: Verify that when `label_to_remove` is not on the item, the handler adds `label_to_add` without removing any label.
 - **T-RL-045**: Verify that the handler derives current labels from the REST response when `label_to_remove` is absent.
 
-#### 9.2.7 REST setLabels Tests
+#### 9.2.7 GraphQL Label Mutation Tests
 
-- **T-RL-037**: Verify that transient `setLabels` failures exhaust the retry policy and return a hard error.
-- **T-RL-046a**: Verify that an HTTP 404 response is rejected without retrying and logs a hard error.
+- **T-RL-037**: Verify that transient GraphQL mutation failures exhaust the retry policy and return a hard error.
+- **T-RL-046a**: Verify that a target-not-found or permission failure is rejected without retrying and logs a hard error.
 - **T-RL-046b**: Verify that HTTP 5xx and transport failures are retried and may succeed.
-- **T-RL-050**: Verify that `setLabels` is called with the correct `owner`, `repo`, `issue_number`, and `labels` array.
-- **T-RL-051**: Verify that the updated label list returned by `setLabels` is logged.
-- **T-RL-052**: Verify that a `setLabels` failure produces a hard error result with `success: false`.
-- **T-RL-053**: Verify that `label_to_add` always appears exactly once in the `labels` array.
+- **T-RL-050**: Verify that only the target node ID and requested label IDs are passed to targeted mutations.
+- **T-RL-051**: Verify that the updated label list returned by GraphQL is logged.
+- **T-RL-052**: Verify that a GraphQL mutation failure produces a hard error result with `success: false`.
+- **T-RL-053**: Verify that `label_to_add` is included exactly once in the add mutation.
 - **T-RL-054**: Verify that primary (HTTP 429) and secondary (HTTP 403 with `Retry-After`) rate-limit responses trigger retry behavior.
+- **T-RL-056**: Verify that unrelated labels added after the state read are preserved by targeted mutations.
 
 #### 9.2.8 Staged Mode Tests
 
@@ -633,9 +633,9 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 
 #### 9.2.10 Partial-Success Response Tests
 
-- **T-RL-057**: Verify that the returned `setLabels` response contains `label_to_add` and omits the removed label.
+- **T-RL-057**: Verify that the returned mutation response contains `label_to_add` and omits the removed label.
 - **T-RL-058**: Verify that a partial-success response is rejected with a hard error.
-- **T-RL-059**: Verify that partial success uses the existing `SETLABELS_FAILED` category and introduces no new error code.
+- **T-RL-059**: Verify that partial success uses the existing label-update failure category and introduces no new error code.
 
 ### 9.3 Compliance Checklist
 
@@ -660,16 +660,16 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 | RL-027 Staged mode no writes | T-RL-060 | 1 | Required |
 | RL-029 Label set computation | T-RL-040 | 1 | Required |
 | RL-034 Missing label_to_remove proceeds | T-RL-044 | 1 | Required |
-| RL-036 Single REST setLabels call | T-RL-050 | 1 | Required |
-| RL-037 Rate-limit retry on REST call | T-RL-054 | 1 | Required |
+| RL-036 Targeted GraphQL label mutations | T-RL-050 | 1 | Required |
+| RL-037 Rate-limit retry on mutations | T-RL-054 | 1 | Required |
 | RL-014 Repository identifier format | T-RL-073 | 1 | Required |
 | RL-041 label_to_add in labels array | T-RL-053 | 1 | Required |
-| RL-043 Atomic REST operation | T-RL-050 | 1 | Required |
+| RL-043 Preserve unrelated concurrent labels | T-RL-056 | 1 | Required |
 | RL-057 Verify returned labels | T-RL-057 | 1 | Required |
 | RL-058 Reject partial success | T-RL-058 | 1 | Required |
-| RL-059 Reuse SETLABELS_FAILED category | T-RL-059 | 1 | Required |
+| RL-059 Reuse label-update failure category | T-RL-059 | 1 | Required |
 | RL-050 Cross-repo restrictions | T-RL-070 – T-RL-072 | 1 | Required |
-| RL-052 setLabels fails for missing label | T-RL-041 | 1 | Required |
+| RL-052 missing repository label ID fails | T-RL-041 | 1 | Required |
 | RL-049a Recheck blocklist before write | T-RL-026 | 1 | Required |
 | RL-033 Use current REST response for label state | T-RL-045 | 1 | Required |
 
@@ -708,32 +708,32 @@ records the implementation test or remaining gap.
 | RL-029 | T-RL-040; `TestFormalLabelSetComputation` |
 | RL-033 | T-RL-045; `replace_label.test.cjs` uses a mocked current REST response. |
 | RL-034 | T-RL-044; `TestFormalReplaceLabelP11_IdempotentMissingRemove` |
-| RL-036 | T-RL-050; `TestFormalSingleRESTCall` |
+| RL-036 | T-RL-050; `TestFormalTargetedLabelMutations` |
 | RL-037 | T-RL-054 covers 403/429; `replace_label.test.cjs` retries 5xx and transport timeout, and verifies hard failure after exhaustion. |
 | RL-038 | T-RL-051; `replace_label.test.cjs`: “asserts success logs, complete result fields, and execution-state metadata.” |
 | RL-039 | `replace_label.test.cjs`: “asserts success logs, complete result fields, and execution-state metadata” checks the exact success-result fields. |
 | RL-040 | `replace_label.test.cjs`: “asserts success logs, complete result fields, and execution-state metadata” checks before/after metadata. |
 | RL-041 | T-RL-040, T-RL-050; `TestFormalLabelSetComputation` |
 | RL-042 | T-RL-053; `TestFormalAddDeduplication` |
-| RL-043 | T-RL-050; **gap:** GitHub's server-side atomicity guarantee is not locally testable. |
+| RL-043 | T-RL-056; `github_api_helpers.test.cjs` simulates a concurrent unrelated label addition. |
 | RL-044 | `replace_label.test.cjs` asserts warning output and no `core.error()` for missing fields, count, target/repository rejection, label validation, and gate skips. |
-| RL-045 | `replace_label.test.cjs` asserts `core.error()` for REST failure, 404, retry exhaustion, and failed postconditions. |
+| RL-045 | `replace_label.test.cjs` asserts `core.error()` for GraphQL failure, target errors, retry exhaustion, and failed postconditions. |
 | RL-046 | T-RL-052; `TestFormalHardErrorOnRESTFail` |
-| RL-046a | `replace_label.test.cjs`: “T-RL-046a rejects an HTTP 404 without retrying and logs a hard error.” |
+| RL-046a | `replace_label.test.cjs`: target and permission failures are hard errors. |
 | RL-046b | `replace_label.test.cjs`: “T-RL-046b retries” and “T-RL-037 returns a hard error after transient retries are exhausted.” |
 | RL-048 | T-RL-054; handler test covers 403 and 429 retries. |
-| RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent` |
+| RL-057 | `replace_label.test.cjs` verifies returned labels after targeted mutations. |
 | RL-058 | `TestFormalPartialSuccessRejected` |
 | RL-059 | `TestFormalPartialSuccessNoNewErrorCode` |
 | RL-049 | T-RL-020–025; `TestFormalBlocklistOrdering` |
 | RL-049a | `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |
 | RL-050 | T-RL-070–072; `TestFormalCrossRepoRestriction` |
-| RL-051 | **Accepted gap:** target-repository token grants are enforced by GitHub when `issues.setLabels` runs; the offline suite cannot verify an issued token's target-repository grant. A denied API call is a hard error, but there is no preflight permission check. |
+| RL-051 | **Accepted gap:** target-repository token grants are enforced by GitHub when the GraphQL mutations run; the offline suite cannot verify an issued token's target-repository grant. A denied API call is a hard error, but there is no preflight permission check. |
 | RL-052 | T-RL-041; handler test for nonexistent `label_to_add` |
 | RL-053 | T-RL-030–031; **gap:** no test substitutes agent-provided label state for the REST response. |
 | RL-054 | **Accepted gap [Security]:** `TestFormalSec_P8_TokenScopeMinimum` checks a standalone predicate, not the credential path; no conformance test establishes that the token used by `replace-label` has `issues:write`. |
 | RL-055 | **Accepted gap:** the SHOULD is conditional on the workflow token carrying broader grants; verifying token selection and relative scope requires workflow-level credential integration, not the offline handler suite. |
-| RL-056 | T-RL-060; `replace_label.test.cjs` asserts staged mode never calls `setLabels`. |
+| RL-056 | T-RL-060; `replace_label.test.cjs` asserts staged mode never calls the label mutation helper. |
 
 ---
 
@@ -770,8 +770,8 @@ The handler will:
 4. Validate `in-review` against `allowed-remove` ✓, check against `blocked` ✓.
 5. Validate `approved` against `allowed-add` ✓, check against `blocked` ✓.
 6. Fetch the PR and verify `in-review` is present (required-labels gate ✓).
-7. Compute new label set: `["approved"] ∪ (current_labels − {"in-review"})`.
-8. Execute `setLabels` REST call with the new label set in a single request.
+7. Resolve IDs for `in-review` and `approved`.
+8. Execute targeted remove/add GraphQL mutations; unrelated labels are not included in the write.
 
 ### 10.2 Missing Source Label: Graceful Add-Only
 
@@ -783,7 +783,7 @@ Label "in-review" is not present on pull request #42 in owner/repo — will only
 
 The handler logs `Label "in-review" is not present on pull request #42 in owner/repo — will only add "approved"`.
 
-The `setLabels` call is made with a label array that does not contain `in-review` (it was never present) but does contain `approved` plus any other existing labels. The operation succeeds and returns `{ labelRemoved: null, labelAdded: "approved" }`.
+The handler does not remove `in-review` because it is absent; it adds only `approved`, leaving every other label untouched. The operation succeeds and returns `{ labelRemoved: null, labelAdded: "approved" }`.
 
 ### 10.3 Staged Mode Preview
 
@@ -808,7 +808,7 @@ No API write calls are made. The handler returns `{ success: true, staged: true 
 
 ### 10.4 Non-Existent Label
 
-Given the message `{ "label_to_remove": "needs-review", "label_to_add": "ship-it" }` and `ship-it` not existing in the repository, the `setLabels` REST call returns HTTP 422 (Unprocessable Entity). The handler logs:
+Given the message `{ "label_to_remove": "needs-review", "label_to_add": "ship-it" }` and `ship-it` not existing in the repository, label ID resolution fails before a mutation. The handler logs:
 
 ```
 Failed to replace label: Validation Failed
@@ -840,7 +840,7 @@ Agent message:
 }
 ```
 
-The handler resolves the target repository to `owner/platform` (which is in `allowed-repos`), fetches issue #88 from that repository, and executes the `setLabels` REST call using the `INFRA_LABEL_TOKEN` credential.
+The handler resolves the target repository to `owner/platform` (which is in `allowed-repos`), fetches issue #88 from that repository, and executes targeted GraphQL label mutations using the `INFRA_LABEL_TOKEN` credential.
 
 ### 10.6 Blocked Label Rejection
 
@@ -900,6 +900,12 @@ The message is skipped. The workflow run is not marked as failed.
 
 - Clarified that configured target modes take precedence over agent-supplied item numbers.
 - Added T-RL-014 through T-RL-018 target authorization tests.
+
+### Version 1.0.3 (Revision)
+
+- Replaced full-label-set writes with targeted GraphQL add/remove mutations to preserve unrelated concurrent label changes.
+- Documented that add and remove mutations are not transactional and may partially apply if one mutation fails.
+- Updated the interface, error handling, compliance requirements, and examples to match targeted mutations.
 
 ### Version 1.0.1 (Revision) — 2026-06-22
 

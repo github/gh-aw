@@ -1033,11 +1033,10 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
           },
         };
       }
-      if (query.includes("updateIssue(input: { id: $issueId, labels: $labels })")) {
+      if (query.includes("addLabelsToLabelable")) {
         return {
-          updateIssue: {
-            issue: {
-              id: variables.issueId,
+          addLabelsToLabelable: {
+            labelable: {
               labels: {
                 nodes: [{ name: "bug" }, { name: "perf" }],
               },
@@ -1066,7 +1065,7 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(mockGithub.graphql).toHaveBeenCalledWith(
       expect.stringContaining("labels: $labels"),
       expect.objectContaining({
-        issueId: "I_kwDO_testissue",
+        labelableId: "I_kwDO_testissue",
         labels: [
           {
             labelId: "LA_bug",
@@ -1161,11 +1160,10 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
           },
         };
       }
-      if (query.includes("updateIssue(input: { id: $issueId, labels: $labels })")) {
+      if (query.includes("addLabelsToLabelable")) {
         return {
-          updateIssue: {
-            issue: {
-              id: variables.issueId,
+          addLabelsToLabelable: {
+            labelable: {
               labels: {
                 nodes: [{ name: "bug" }],
               },
@@ -1189,11 +1187,10 @@ describe("update_issue.cjs - cross-repo and operation integration", () => {
     expect(result.success).toBe(true);
     expect(capturedRestBody).toBeUndefined();
     expect(mockGithub.graphql).toHaveBeenCalledWith(
-      expect.stringContaining("labels: $labels"),
+      expect.stringContaining("labelIds: $addLabelIds"),
       expect.objectContaining({
-        issueId: "I_kwDO_testissue",
-        labels: [{ labelId: "LA_bug" }],
-        headers: { "GraphQL-Features": "update_issue_suggestions" },
+        labelableId: "I_kwDO_testissue",
+        addLabelIds: ["LA_bug"],
       })
     );
   });

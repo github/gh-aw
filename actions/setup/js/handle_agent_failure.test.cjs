@@ -2809,6 +2809,7 @@ describe("handle_agent_failure", () => {
             })),
             create: createIssueMock,
             update: updateIssueMock,
+            addLabels: vi.fn().mockResolvedValue({}),
           },
           pulls: { get: vi.fn() },
         },
@@ -2821,10 +2822,11 @@ describe("handle_agent_failure", () => {
         expect.objectContaining({
           issue_number: 42,
           title: "[aw] Test Workflow: produced no safe outputs",
-          labels: ["agentic-workflows"],
           state: "open",
         })
       );
+      expect(updateIssueMock.mock.calls[0][0]).not.toHaveProperty("labels");
+      expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 42, labels: ["agentic-workflows"] }));
       expect(createIssueMock).not.toHaveBeenCalled();
       expect(searchMock.mock.calls.some(([options]) => options.q.includes('"gh-aw-agentic-workflow:"'))).toBe(false);
       expect(global.core.setOutput).toHaveBeenCalledWith("failure_issue_number", "42");

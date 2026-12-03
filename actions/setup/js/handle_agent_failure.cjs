@@ -5731,15 +5731,20 @@ async function main() {
 
         let newIssue;
         if (failureIssue) {
-          const labels = [...new Set([...(failureIssue.labels || []).map(label => (typeof label === "string" ? label : label.name || "")).filter(Boolean), getIssueLabel()])];
           newIssue = await github.rest.issues.update({
             owner,
             repo,
             issue_number: failureIssue.number,
             title: reportTitle,
             body: issueBody,
-            labels,
             state: "open",
+            headers: { "X-GitHub-Api-Version": GITHUB_API_VERSION },
+          });
+          await github.rest.issues.addLabels({
+            owner,
+            repo,
+            issue_number: failureIssue.number,
+            labels: [getIssueLabel()],
             headers: { "X-GitHub-Api-Version": GITHUB_API_VERSION },
           });
           core.info(`✓ Reused failure issue #${newIssue.data.number}: ${newIssue.data.html_url}`);

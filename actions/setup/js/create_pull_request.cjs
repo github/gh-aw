@@ -2694,7 +2694,6 @@ async function main(config = {}) {
             trace("reus");
             issueRepoParts = existingIssueMatch.issueRepoParts;
             const existingIssueBody = appendReportExecutionProvenance(protectedFallbackFrame(withProposalMetadata(fallbackBody)), process.env.GH_AW_WORKFLOW_NAME || "Workflow", "");
-            const existingIssueLabels = Array.isArray(existingIssue.labels) ? existingIssue.labels.map(label => (typeof label === "string" ? label : label?.name)).filter(label => typeof label === "string") : [];
             const response = await withRetry(
               async () => {
                 transport.assertUnchanged();
@@ -2704,8 +2703,13 @@ async function main(config = {}) {
                   issue_number: existingIssue.number,
                   title,
                   body: renderSizedReport(existingIssueBody).body,
-                  labels: mergeFallbackIssueLabels([...existingIssueLabels, ...issueLabels]),
                   state: "open",
+                });
+                await githubClient.rest.issues.addLabels({
+                  owner: issueRepoParts.owner,
+                  repo: issueRepoParts.repo,
+                  issue_number: existingIssue.number,
+                  labels: issueLabels,
                 });
                 transport.assertUnchanged();
                 return result;

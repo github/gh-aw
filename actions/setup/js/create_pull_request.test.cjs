@@ -2573,6 +2573,7 @@ ${diffs}
         .fn()
         .mockResolvedValueOnce({ data: { number: 76, html_url: existingIssue.html_url } })
         .mockRejectedValueOnce(new Error("auto-close update failed")),
+      addLabels: vi.fn().mockResolvedValue({}),
       listForRepo: vi.fn(),
     };
     global.github.paginate.mockResolvedValue([existingIssue]);
@@ -2589,7 +2590,9 @@ ${diffs}
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
     expect(global.github.paginate).toHaveBeenCalledWith(global.github.rest.issues.listForRepo, expect.objectContaining({ owner: "test-owner", repo: "test-repo", state: "all", labels: "pull-request-fallback" }));
     const updateCall = global.github.rest.issues.update.mock.calls[0][0];
-    expect(updateCall).toMatchObject({ issue_number: 76, title: "Test PR", labels: expect.arrayContaining(["priority", "pull-request-fallback"]), state: "open" });
+    expect(updateCall).toMatchObject({ issue_number: 76, title: "Test PR", state: "open" });
+    expect(updateCall).not.toHaveProperty("labels");
+    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 76, labels: ["pull-request-fallback"] }));
     expect(updateCall.body).toContain("https://github.com/test-owner/test-repo/actions/runs/123");
     expect(updateCall.body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);
     expect(global.github.rest.issues.update.mock.calls[1][0].body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);

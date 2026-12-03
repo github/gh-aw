@@ -6,6 +6,8 @@ describe("replace_label", () => {
   let mockCore;
   let mockGithub;
   let mockContext;
+  let mockLabelNames;
+  let lastIssueNumber;
 
   beforeEach(() => {
     mockCore = {
@@ -32,23 +34,56 @@ describe("replace_label", () => {
       mockCore.messages.push({ level: "error", message: msg });
     };
 
+    mockLabelNames = ["in-progress", "bug"];
+    lastIssueNumber = 42;
+    const repoLabelNames = ["in-progress", "bug", "done", "needs-review", "wontfix", "rejected", "prefix-any-suffix"];
+    const labelsById = new Map(repoLabelNames.map(name => [`label-${name}`, name]));
     mockGithub = {
       rest: {
         issues: {
-          get: async () => ({
-            data: {
-              title: "Test issue title",
-              labels: [
-                { name: "in-progress", node_id: "LA_in_progress_123" },
-                { name: "bug", node_id: "LA_bug_456" },
-              ],
-              node_id: "I_issue_789",
-            },
-          }),
+          get: async params => {
+            lastIssueNumber = params.issue_number;
+            return {
+              data: {
+                title: "Test issue title",
+                labels: [
+                  { name: "in-progress", node_id: "LA_in_progress_123" },
+                  { name: "bug", node_id: "LA_bug_456" },
+                ],
+                node_id: "I_issue_789",
+              },
+            };
+          },
           setLabels: async ({ labels }) => ({
             data: labels.map(name => ({ name, node_id: `LA_${name}_id` })),
           }),
         },
+      },
+      graphql: async (query, variables) => {
+        if (query.includes("query($owner")) {
+          return {
+            repository: {
+              labels: {
+                nodes: repoLabelNames.map(name => ({ id: `label-${name}`, name })),
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          };
+        }
+
+        const removedNames = (variables.removeLabelIds || []).map(id => labelsById.get(id));
+        const addedNames = (variables.addLabelIds || variables.labels?.map(label => label.labelId) || []).map(id => labelsById.get(id));
+        const nextNames = [...new Set([...mockLabelNames.filter(name => !removedNames.includes(name)), ...addedNames])];
+        const response = await mockGithub.rest.issues.setLabels({
+          issue_number: lastIssueNumber,
+          labels: nextNames,
+        });
+        mockLabelNames = response.data.map(label => label.name);
+        const result = { labelable: { labels: { nodes: response.data } } };
+        return {
+          ...(query.includes("removeLabelsFromLabelable") ? { removeLabelsFromLabelable: result } : {}),
+          ...(query.includes("addLabelsToLabelable") ? { addLabelsToLabelable: result } : {}),
+        };
       },
     };
 
@@ -606,7 +641,7 @@ describe("replace_label", () => {
 
     expect(result).toEqual({
       success: false,
-      error: 'replace_label: label_to_add "done" not found in POST-setLabels response',
+      error: 'replace_label: label_to_add "done" not found after label update',
     });
     expect(mockCore.errors).toContain(result.error);
   });
@@ -621,7 +656,7 @@ describe("replace_label", () => {
 
     expect(result).toEqual({
       success: false,
-      error: 'replace_label: label_to_remove "in-progress" still present after setLabels call',
+      error: 'replace_label: label_to_remove "in-progress" still present after label update',
     });
     expect(mockCore.errors).toContain(result.error);
   });

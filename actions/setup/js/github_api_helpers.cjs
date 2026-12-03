@@ -9,6 +9,7 @@
  */
 
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { buildIssueIntentLabelUpdates } = require("./issue_intents.cjs");
 
 /**
  * @typedef {Object} GraphQLErrorHints
@@ -144,6 +145,99 @@ async function fetchAllRepoLabels(githubClient, owner, repo) {
 }
 
 /**
+ * Apply additive/removal label changes without replacing the labelable's full
+ * label set. GraphQL executes the targeted mutations in one request, preserving
+ * unrelated labels added after the caller's state read.
+ * @param {any} githubClient
+ * @param {{
+ *   owner: string,
+ *   repo: string,
+ *   labelableId: string,
+ *   labelsToAdd: Array<{name: string, rationale?: string, confidence?: "LOW"|"MEDIUM"|"HIGH", suggest?: boolean}>,
+ *   labelsToRemove: string[],
+ *   currentLabels?: string[],
+ *   repositoryLabels?: Array<{id: string, name: string}>,
+ * }} params
+ * @returns {Promise<string[]>}
+ */
+async function applyIssueLabelChanges(githubClient, { owner, repo, labelableId, labelsToAdd, labelsToRemove, currentLabels = [], repositoryLabels }) {
+  const allLabels = repositoryLabels || (await fetchAllRepoLabels(githubClient, owner, repo));
+  const labelIdByName = new Map(allLabels.map(label => [label.name.toLowerCase(), label.id]));
+  const resolveLabelId = name => {
+    const labelId = labelIdByName.get(name.toLowerCase());
+    if (!labelId) {
+      throw new Error(`Label ${JSON.stringify(name)} not found in ${owner}/${repo}`);
+    }
+    return labelId;
+  };
+  const removeLabelIds = [...new Set(labelsToRemove.map(resolveLabelId))];
+  const labelUpdates = buildIssueIntentLabelUpdates(labelsToAdd, labelIdByName);
+  const hasIntentMetadata = labelsToAdd.some(label => label.rationale || label.confidence || label.suggest);
+
+  /** @type {string[]} */
+  const variableDefinitions = ["$labelableId: ID!"];
+  /** @type {Record<string, unknown>} */
+  const variables = { labelableId };
+  /** @type {string[]} */
+  const mutations = [];
+
+  if (removeLabelIds.length > 0) {
+    variableDefinitions.push("$removeLabelIds: [ID!]!");
+    variables.removeLabelIds = removeLabelIds;
+    mutations.push(`
+      removeLabelsFromLabelable(input: { labelableId: $labelableId, labelIds: $removeLabelIds }) {
+        labelable {
+          labels(first: 100) {
+            nodes { name }
+          }
+        }
+      }
+    `);
+  }
+
+  if (labelUpdates.length > 0) {
+    if (hasIntentMetadata) {
+      variableDefinitions.push("$labels: [LabelUpdateInput!]!");
+      variables.labels = labelUpdates;
+      mutations.push(`
+        addLabelsToLabelable(input: { labelableId: $labelableId, labels: $labels }) {
+          labelable {
+            labels(first: 100) {
+              nodes { name }
+            }
+          }
+        }
+      `);
+      variables.headers = { "GraphQL-Features": "update_issue_suggestions" };
+    } else {
+      variableDefinitions.push("$addLabelIds: [ID!]!");
+      variables.addLabelIds = labelUpdates.map(label => label.labelId);
+      mutations.push(`
+        addLabelsToLabelable(input: { labelableId: $labelableId, labelIds: $addLabelIds }) {
+          labelable {
+            labels(first: 100) {
+              nodes { name }
+            }
+          }
+        }
+      `);
+    }
+  }
+
+  if (mutations.length === 0) {
+    return currentLabels;
+  }
+
+  const result = await githubClient.graphql(`mutation(${variableDefinitions.join(", ")}) { ${mutations.join("\n")} }`, variables);
+  const mutationResult = labelUpdates.length > 0 ? result?.addLabelsToLabelable : result?.removeLabelsFromLabelable;
+  const labels = mutationResult?.labelable?.labels?.nodes;
+  if (!Array.isArray(labels)) {
+    throw new Error(`Failed to read labels after applying label changes to ${owner}/${repo}`);
+  }
+  return labels.map(label => label.name).filter(name => typeof name === "string");
+}
+
+/**
  * Resolves the top-level parent comment node ID for GitHub Discussion replies.
  * GitHub Discussions only supports two nesting levels: top-level comments and one level of replies.
  * If the given comment is itself a reply (has a replyTo parent), the parent's node ID is returned
@@ -224,6 +318,7 @@ async function createDiscussionComment(github, discussionId, body, replyToId) {
 }
 
 module.exports = {
+  applyIssueLabelChanges,
   createDiscussionComment,
   fetchAllRepoLabels,
   getFileContent,
