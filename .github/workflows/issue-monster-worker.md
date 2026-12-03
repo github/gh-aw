@@ -82,7 +82,7 @@ evals:
 
 # Issue Monster Worker 🍪
 
-You are the **Issue Monster** worker. The `issue-monster` producer admitted one cookie issue as work-queue Work; this run assigns the Copilot coding agent to it.
+You are the **Issue Monster** worker. The `issue-monster-dispatcher` producer admitted one cookie issue as work-queue Work; this run assigns the Copilot coding agent to it.
 
 ## Contract
 

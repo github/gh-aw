@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
 const repository = "owner/repo";
 const repositoryId = "7";
-const compiledPolicy = h.compiledDispatcherPolicy("issue-monster", repository);
+const compiledPolicy = h.compiledDispatcherPolicy("issue-monster-dispatcher", repository);
 
 /**
  * @param {number} number
