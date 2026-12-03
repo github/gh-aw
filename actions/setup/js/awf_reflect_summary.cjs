@@ -11,6 +11,21 @@ const AWF_MODELS_PATH = "/tmp/gh-aw/sandbox/firewall/models.json";
 const AWF_REFLECT_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
+ * Report whether a directory entry exists without following symlinks, so dangling or
+ * otherwise unsafe entries are still selected and then rejected by the guarded reader.
+ * @param {string} filename
+ * @returns {boolean}
+ */
+function entryExists(filename) {
+  try {
+    fs.lstatSync(filename);
+    return true;
+  } catch (err) {
+    return /** @type {NodeJS.ErrnoException} */ (err)?.code !== "ENOENT";
+  }
+}
+
+/**
  * Read one guarded snapshot of the AWF reflect payload persisted by copilot_harness.cjs.
  * The payload is written from inside the sandbox, so symlinks and hard links are refused
  * and the same bytes are later staged for upload instead of reopening the source.
@@ -18,8 +33,8 @@ const AWF_REFLECT_MAX_BYTES = 4 * 1024 * 1024;
  * @returns {{content: Buffer, data: any}|null}
  */
 function readReflectSnapshot(readFile = readGuardedFile) {
-  const source = fs.existsSync(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
-  if (!fs.existsSync(source)) {
+  const source = entryExists(AWF_REFLECT_PATH) ? AWF_REFLECT_PATH : AWF_REFLECT_LEGACY_PATH;
+  if (!entryExists(source)) {
     return null;
   }
   try {
@@ -29,16 +44,6 @@ function readReflectSnapshot(readFile = readGuardedFile) {
     core.info(`Ignoring AWF reflect data at ${source}: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
-}
-
-/**
- * Read the AWF reflect payload that was persisted to disk by copilot_harness.cjs.
- * Returns null when the file is absent, unsafe or unparseable (AWF not running / not enabled).
- * @param {(filename: string, maximumBytes?: number) => Buffer} [readFile]
- * @returns {any|null}
- */
-function readReflectData(readFile = readGuardedFile) {
-  return readReflectSnapshot(readFile)?.data ?? null;
 }
 
 /**
@@ -306,7 +311,6 @@ if (typeof module !== "undefined" && module.exports) {
     main,
     normalizeModelAliasRows,
     readAWFConfigData,
-    readReflectData,
     readReflectSnapshot,
     readRuntimeModelsData,
     normalizeRuntimeModelRows,

@@ -110,6 +110,8 @@ describe("awf_reflect_summary.cjs", () => {
     const existsSync = fs.existsSync;
     const readFileSync = fs.readFileSync;
     const writeFileSync = fs.writeFileSync;
+    const lstatSync = fs.lstatSync;
+    vi.spyOn(fs, "lstatSync").mockImplementation((file, ...args) => lstatSync(staged(file), ...args));
     vi.spyOn(fs, "existsSync").mockImplementation(file => existsSync(staged(file)));
     vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => readFileSync(staged(file), ...args));
     vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => writeFileSync(staged(file), ...args));
@@ -121,31 +123,38 @@ describe("awf_reflect_summary.cjs", () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  describe("readReflectData", () => {
+  describe("readReflectSnapshot", () => {
+    const readData = () => module.readReflectSnapshot(plainIO.readFile)?.data ?? null;
+
     it("returns null when file does not exist", () => {
-      expect(module.readReflectData(plainIO.readFile)).toBeNull();
+      expect(readData()).toBeNull();
     });
 
     it("returns null when file contains invalid JSON", () => {
       fs.writeFileSync(REFLECT_PATH, "not-json", "utf8");
-      expect(module.readReflectData(plainIO.readFile)).toBeNull();
+      expect(readData()).toBeNull();
     });
 
     it("parses and returns valid JSON", () => {
       fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      const result = module.readReflectData(plainIO.readFile);
+      const result = readData();
       expect(result).not.toBeNull();
       expect(result.endpoints).toHaveLength(5);
       expect(result.models_fetch_complete).toBe(true);
     });
     it("reads legacy runner-temp data when no sandbox payload exists", () => {
       fs.writeFileSync(LEGACY_REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      expect(module.readReflectData(plainIO.readFile)).toEqual(SAMPLE_REFLECT);
+      expect(readData()).toEqual(SAMPLE_REFLECT);
     });
     it("prefers fresh sandbox data over legacy payloads", () => {
       fs.writeFileSync(LEGACY_REFLECT_PATH, '{"endpoints":[]}', "utf8");
       fs.writeFileSync(REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
-      expect(module.readReflectData(plainIO.readFile)).toEqual(SAMPLE_REFLECT);
+      expect(readData()).toEqual(SAMPLE_REFLECT);
+    });
+    it("fails closed on a dangling sandbox symlink instead of falling back to legacy data", () => {
+      fs.writeFileSync(LEGACY_REFLECT_PATH, JSON.stringify(SAMPLE_REFLECT), "utf8");
+      fs.symlinkSync(path.join(tempDir, "missing.json"), staged(REFLECT_PATH));
+      expect(readData()).toBeNull();
     });
   });
 
