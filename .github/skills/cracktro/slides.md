@@ -1688,6 +1688,27 @@ engines, Copilot, Claude, Codex, Gemini, models, providers
 - And the safety guardrails? Do they survive the switch?
 - They stay exactly the same. Any agent, any provider, one set of guardrails.
 
+### Bring your own key {#bring-your-own-key}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Bring your own key separates the workflow, engine, model, provider endpoint, credential and bill: keys stay in repository secrets or keyless OIDC, only the AWF API proxy holds them, and the provider account behind the credential pays for inference.
+
+#### Keywords
+
+BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, COPILOT_PROVIDER_WIRE_MODEL, OpenAI-compatible, router, gateway, LLM gateway, vendor-neutral, myrouter, MYROUTER_API_KEY, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference
+
+#### Captions
+
+- Can we run agentic workflows on our own model provider and our own contract?
+- Yes. The workflow, engine and model stay separate from the provider endpoint, the credential and the bill.
+- So where does the key live, and does the agent ever see it?
+- It lives in repository secrets or comes from keyless OIDC. Only the API proxy holds it, and the account behind the key pays.
+
 ### MCP through the gateway {#mcp-through-the-gateway}
 
 #### Notes
