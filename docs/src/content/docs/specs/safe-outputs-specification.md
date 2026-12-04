@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.1<br>
+**Version**: 1.39.2<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-03<br>
+**Publication Date**: 2026-12-04<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -1742,10 +1742,23 @@ issue-target resolver's accepted forms: case-insensitive `aw_` prefixes, optiona
 `#`, surrounding whitespace and matching single or double quotes. Regression
 coverage exercises `item_number`, `issue_number`, `pr_number` and `pull_number`
 for `remove-labels`. Output-producing IDs and unrelated identity fields do not
-trigger this guard. Semantic consistency is not byte equality:
+trigger this guard. For native `update_discussion` and `close_discussion`, only
+`target: "*"` makes `discussion_number` an effective temporary target. Fixed
+and triggering selectors MUST ignore that field for target selection and
+deferral. Wildcard temporary targets MUST resolve before requesting or consuming
+authorization, using the discussion resolver's accepted forms rather than the
+issue resolver's more permissive syntax.
+
+For triggering discussion operations, preparation MUST resolve the effective
+native or routed invocation context and bind the resolution result, including
+failure, in the defaults covered by `input_digest`. Execution MUST use that
+snapshot; changing the live event payload during authorization MUST NOT select
+another discussion or turn a missing target into a valid one.
+
+Semantic consistency is not byte equality:
 deterministic derivations from bound values are permitted after authorization,
 including alias normalization, the configured `target` selector and its
-triggering-event fallback within the same run, label trimming and sanitization,
+bound triggering-event fallback, label trimming and sanitization,
 deduplication, `allowed`/`blocked` filtering and `max` truncation. These can
 only narrow the bound operation; a writable message copy is not permission to
 redirect or expand it beyond the bound declaration, inputs, policy and reviewed
@@ -4076,7 +4089,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 **Operational Semantics**:
 
 1. **Partial Updates**: Only fields explicitly provided are modified; omitted fields are unchanged.
-2. **Context Resolution**: When `discussion_number` is omitted, resolves from the workflow trigger context.
+2. **Target Resolution**: The configured `target` governs selection according to the [discussion target policy](#discussion-target-policy); a message number is not an implicit override.
 3. **Cross-Repository**: When `target-repo` is configured, operates on that repository (must be in `allowed-repos`).
 4. **GraphQL-Based**: Uses GitHub GraphQL API for discussion updates as the REST API does not support discussion modification.
 5. **Wildcard Target Requirement**: When `safe-outputs.update-discussion.target` is `"*"`, requests MUST include `discussion_number`.
@@ -4084,9 +4097,26 @@ authoritative credential, resource, typed-input, staging, and migration contract
 **Configuration Parameters**:
 
 - `max`: Operation limit (default: 1)
+- `target`: `"triggering"` (default), a fixed discussion number, or `"*"` for agent-selected discussions
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
 - `staged`: Staged mode override
+
+##### Discussion target policy
+
+Both `update_discussion` and `close_discussion` MUST enforce this policy before discussion API calls, including closing comments:
+
+| Configured `target` | Effective discussion |
+|---|---|
+| Omitted or `"triggering"` | The discussion in the trusted effective invocation context; ignore message `discussion_number`. |
+| Fixed number | The configured discussion number; ignore message `discussion_number`. |
+| `"*"` | Require message `discussion_number`, resolving a supported temporary ID before execution. |
+
+Triggering context MUST use the shared invocation-context resolver, including supported routed `workflow_dispatch` calls carrying discussion context in `aw_context`. This changes discussion-number resolution, not repository authorization. Without discussion context, the MCP egress handler MUST reject a triggering operation even when a message supplies a number; guidance MUST require configuring `target: "*"` for arbitrary selection. Wildcard requests without a number MUST also be rejected at egress.
+
+Ignored message targets MUST NOT cause temporary-ID deferral. Effective unresolved wildcard targets MUST defer before external authorization, then resolve and bind their target on retry. With external authorization enabled, triggering resolution MUST be frozen before the authority wait and reused during execution as specified under [safe-output invocation authorization](#safe-output-invocation-authorization).
+
+Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wildcard selectors, missing and routed context, ignored temporary IDs, wildcard deferral, and mutation of live context during authorization. The bounded [`SafeOutputTargetAuthorization.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/SafeOutputTargetAuthorization.tla) model checks these selection boundaries and repository-dispatch authorization with synthetic negative controls; it is not a proof of runtime refinement.
 
 **Security Requirements**:
 
@@ -4134,7 +4164,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
       },
       "discussion_number": {
         "type": ["number", "string"],
-        "description": "Discussion number to close. If omitted, closes the discussion that triggered this workflow."
+        "description": "Discussion number to close. Required and honored only when workflow target is '*'."
       }
     },
     "additionalProperties": false
@@ -4148,7 +4178,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 
 1. **Comment First**: A closing comment is posted before the discussion state is changed to `closed`.
 2. **Resolution Reason**: Optional reason (`RESOLVED`, `DUPLICATE`, `OUTDATED`, `ANSWERED`) is recorded via GraphQL API.
-3. **Context Resolution**: When `discussion_number` is omitted, resolves from the workflow trigger context.
+3. **Target Resolution**: Apply the [discussion target policy](#discussion-target-policy), including egress validation, wildcard-only message selection and deferral, and frozen triggering resolution under external authorization.
 4. **Idempotent Comment**: If the discussion is already closed, the closing comment is still posted.
 5. **Cross-Repository**: When `target-repo` is configured, operates on that repository (must be in `allowed-repos`).
 6. **Body Suppression**: When `allow-body` is `false`, the handler MUST NOT post a closing comment. Any `body` value provided by the agent SHALL be discarded before the close operation is executed. The implementation MUST log a warning if a non-empty `body` value was discarded.
@@ -4156,6 +4186,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 **Configuration Parameters**:
 
 - `max`: Operation limit (default: 1)
+- `target`: `"triggering"` (default), a fixed discussion number, or `"*"` for agent-selected discussions
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
 - `footer`: Footer override
@@ -6601,6 +6632,45 @@ Implementation and regression mappings are maintained in the [compiler threat sp
 
 ---
 
+#### Type: dispatch_repository
+
+**Purpose**: Send a `repository_dispatch` event through a configured `safe-outputs.dispatch-repository.<tool>` entry.
+
+**Default Max**: 1 per tool
+
+**Cross-Repository Support**: Yes
+
+**Mandatory**: No
+
+**MCP Tool Schema**:
+
+The compiler generates one tool per configured key, normalizes its name to underscores, and derives an object input schema from the tool's declared `inputs`, with `additionalProperties: false`. Internal routing supplies `tool_name` to the `dispatch_repository` handler; there is no single static agent-facing schema for this type.
+
+**Operational Semantics**:
+
+1. **Tool Selection**: `tool_name` MUST identify a configured tool. The tool supplies the dispatch configuration; an unknown tool MUST be rejected.
+2. **Repository Selection**: Select message `repository`, otherwise the configured `repository`, otherwise the first `allowed_repositories` entry. There is no implicit fallback to the execution repository. The selected value MUST be a concrete `owner/repo` slug; a wildcard allowlist entry cannot itself serve as a dispatch destination.
+3. **Repository Authorization**: Before dispatch or staged preview, authorize the selected repository against the union of the concrete configured `repository` and `allowed_repositories` patterns, even when the allowlist is empty. A missing, malformed, or wildcard configured repository grants no default authorization. Wildcard permission MUST come only from the allowlist.
+4. **Case Handling**: Authorization MUST compare repository slugs and allowlist patterns case-insensitively while preserving the selected slug's casing in API arguments and results.
+5. **Payload and Dispatch**: Build `client_payload` from the configured workflow and message inputs, inject compiler-managed `aw_context`, and call `repos.createDispatchEvent` with the configured event type. Agent inputs MUST NOT replace `aw_context`.
+6. **Limits and Staging**: Rejected targets MUST NOT consume the per-tool dispatch limit. Staged requests MUST pass repository authorization but MUST NOT dispatch.
+
+**Configuration Parameters**:
+
+Each tool declares `workflow`, `event_type`, and `repository` or `allowed_repositories`. Optional fields include `description`, `inputs`, `max` (default: 1, capped at 50), `staged`, `authorization`, `github-token`, and `github-app`. These underscore-spelled dispatch fields are distinct from other handlers' `target-repo` and `allowed-repos`.
+
+**Security Requirements**:
+
+Token access and the execution repository MUST NOT independently authorize a destination. A message-only destination without configured authorization MUST fail closed. Invalid destination slugs produce E001; unauthorized concrete destinations produce E004 without API calls.
+
+Conformance tests MUST cover empty allowlists, unauthorized overrides, configured/default and additional allowed repositories, wildcard defaults versus wildcard allowlists, case variants, invalid wildcard destinations, staged rejection, and unchanged limits after rejection. [`SafeOutputTargetAuthorization.tla`](https://github.com/github/gh-aw/blob/main/specs/workflow-security/SafeOutputTargetAuthorization.tla) checks the bounded repository-selection and authorization contract independently of discussion-number selection.
+
+**Required Permissions**:
+
+The dispatch credential MUST have `contents: write` on the selected repository. Cross-repository calls require a token or GitHub App installation authorized for that destination; credential access does not replace the configured repository policy.
+
+---
+
 #### Type: dispatch_workflow
 
 **Purpose**: Trigger workflow_dispatch events to invoke other workflows.
@@ -8726,6 +8796,12 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.39.2** (2026-12-04):
+
+- **Specified**: Wildcard-only discussion target overrides, effective temporary-ID deferral, routed triggering context, and frozen triggering resolution before external authorization for update and close.
+- **Specified**: Repository dispatch authorizes concrete configured defaults and case-insensitive allowlist patterns, fails closed with empty allowlists, and preserves destination casing.
+- **Added**: Bounded target-authorization TLA+ coverage, synthetic negative controls, reachability witnesses, and runtime regression mappings.
 
 **Version 1.39.1** (2026-12-03):
 
