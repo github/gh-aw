@@ -128,8 +128,8 @@ function readClaimScopeContext() {
   if (!stat.isFile() || stat.nlink !== 1 || stat.size > 162 * 1024 * 1024) throw scopeError("trusted activation snapshot exceeds its bounded regular-file transport");
   const snapshot = require("./work_queue_mcp_server.cjs").parseSnapshotEnvelope(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(filename)));
   closed(snapshot, ["version", "sha", "transactionLog", "origin", "worker"], ["visible_work_ids", "role"], "trusted queue snapshot");
-  if (snapshot.version !== 4 || (snapshot.sha !== null && typeof snapshot.sha !== "string") || typeof snapshot.transactionLog !== "string" || !object(snapshot.origin))
-    throw scopeError("trusted activation snapshot requires the closed version-4 contract");
+  if (snapshot.version !== 5 || (snapshot.sha !== null && typeof snapshot.sha !== "string") || typeof snapshot.transactionLog !== "string" || !object(snapshot.origin))
+    throw scopeError("trusted activation snapshot requires the closed version-5 contract");
   if (own(snapshot, "role") && !RUNTIME_ROLES.includes(snapshot.role)) throw scopeError("snapshot role is not a valid protected compiler role");
   if (own(snapshot, "visible_work_ids")) {
     if (!Array.isArray(snapshot.visible_work_ids)) throw scopeError("snapshot visibility requires an array of Work identifiers");

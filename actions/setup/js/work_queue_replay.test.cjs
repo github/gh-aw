@@ -76,12 +76,13 @@ describe("shared JSONL work-queue framing", () => {
   });
 });
 
-describe("v4 commit envelope", () => {
+describe("v5 commit envelope", () => {
   it("binds request and commit identities and rejects other protocol versions first", () => {
     const [genesis] = h.submit([], [a]);
     expect(genesis.request.id).toBe(requestId(h.producer, "submit", { work_ids: [a.work_id] }));
     expect(validateCommit(genesis)).toBe(genesis);
     fails(() => validateCommit({ ...genesis, version: 3, policy_epoch: "x" }), "unsupported_protocol");
+    fails(() => validateCommit({ ...genesis, version: 4 }), "unsupported_protocol");
     fails(() => validateCommit({ ...genesis, id: "q_forged" }), "ledger_invalid");
     fails(() => validateCommit({ ...genesis, request: { ...genesis.request, id: "request:forged" } }), "request_invalid");
     fails(() => validateCommit({ ...genesis, extra: true }), "ledger_invalid");
@@ -115,7 +116,7 @@ describe("v4 commit envelope", () => {
   });
 });
 
-describe("v4 lifecycle transitions", () => {
+describe("v5 lifecycle transitions", () => {
   it("claims only available Work and groups one Claim per Dispatch", () => {
     const planned = h.dispatchNext(h.submit([], [a, b]), { concurrency: 2 });
     const state = replayTransactions(planned.log);
@@ -226,7 +227,7 @@ describe("v4 lifecycle transitions", () => {
     const { log, dispatch } = bound();
     const cancelled = cancel(log);
     expect(replayTransactions(cancel(cancelled, h.administrator)).works.get(b.work_id).state).toBe("cancelled");
-    fails(() => cancel(cancelled, h.administrator, "related_issue_closed"), "work_terminal");
+    fails(() => cancel(cancelled, h.administrator, "tracker_closed"), "work_terminal");
     const completed = h.finish(log, dispatch, h.workerActor("7"));
     fails(() => h.commit(completed, h.producer, "cancel_work", { work_ids: [a.work_id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: a.work_id, reason: "operator" }]), "work_terminal");
     fails(() => h.commit(log, h.producer, "cancel_work", { work_ids: [a.work_id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: a.work_id, reason: "operator" }]), "ownership_conflict");
@@ -246,14 +247,24 @@ describe("v4 lifecycle transitions", () => {
 
   it("binds Issue links and comments immutably", () => {
     const issue = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "9", number: "9" };
-    const link = (log, operations) => h.commit(log, h.projector, "issue_link", { operations }, operations);
-    let log = link(h.submit([], [a, b]), [{ kind: "IssueLink", work_id: a.work_id, resource: issue }]);
-    expect(replayTransactions(log).works.get(a.work_id).backing_issue).toEqual(issue);
-    fails(() => link(log, [{ kind: "IssueLink", work_id: b.work_id, resource: issue }]), "issue_binding_conflict");
-    fails(() => link(log, [{ kind: "IssueLink", work_id: a.work_id, resource: { ...issue, resource_id: "10", number: "10" } }]), "issue_binding_conflict");
-    log = link(log, [{ kind: "IssueComment", work_id: a.work_id, comment_id: "IC_1" }]);
-    fails(() => link(log, [{ kind: "IssueComment", work_id: a.work_id, comment_id: "IC_2" }]), "issue_binding_conflict");
-    fails(() => h.commit(log, h.producer, "issue_link", { operations: [{ kind: "IssueComment", work_id: b.work_id, comment_id: "IC_3" }] }, [{ kind: "IssueComment", work_id: b.work_id, comment_id: "IC_3" }]), "unauthorized_operation");
+    const link = (log, operations) => h.commit(log, h.projector, "tracker_link", { operations }, operations);
+    let log = link(h.submit([], [a, b]), [{ kind: "TrackerLink", work_id: a.work_id, tracker: issue }]);
+    expect(replayTransactions(log).works.get(a.work_id).tracker).toEqual(issue);
+    fails(() => link(log, [{ kind: "TrackerLink", work_id: b.work_id, tracker: issue }]), "tracker_binding_conflict");
+    fails(() => link(log, [{ kind: "TrackerLink", work_id: a.work_id, tracker: { ...issue, resource_id: "10", number: "10" } }]), "tracker_binding_conflict");
+    log = link(log, [{ kind: "TrackerUpdate", work_id: a.work_id, update_id: "IC_1" }]);
+    fails(() => link(log, [{ kind: "TrackerUpdate", work_id: a.work_id, update_id: "IC_2" }]), "tracker_binding_conflict");
+    fails(() => h.commit(log, h.producer, "tracker_link", { operations: [{ kind: "TrackerUpdate", work_id: b.work_id, update_id: "IC_3" }] }, [{ kind: "TrackerUpdate", work_id: b.work_id, update_id: "IC_3" }]), "unauthorized_operation");
+  });
+
+  it("binds project item trackers by node ID", () => {
+    const card = { kind: "project_item", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "PVTI_lADO", number: "3" };
+    const link = (log, operations) => h.commit(log, h.projector, "tracker_link", { operations }, operations);
+    const log = link(h.submit([], [a, b]), [{ kind: "TrackerLink", work_id: a.work_id, tracker: card }]);
+    expect(replayTransactions(log).works.get(a.work_id).tracker).toEqual(card);
+    fails(() => link(log, [{ kind: "TrackerLink", work_id: b.work_id, tracker: card }]), "tracker_binding_conflict");
+    fails(() => link(log, [{ kind: "TrackerLink", work_id: b.work_id, tracker: { ...card, resource_id: "12" } }]), "resource_invalid");
+    fails(() => link(log, [{ kind: "TrackerLink", work_id: b.work_id, tracker: { ...card, kind: "pull_request" } }]), "resource_invalid");
   });
 
   it("treats resubmission of an existing Work identity as a no-op", () => {
@@ -265,7 +276,7 @@ describe("v4 lifecycle transitions", () => {
   });
 });
 
-describe("v4 checkpoints", () => {
+describe("v5 checkpoints", () => {
   it("restores the pruned projection and continues numbering positions", () => {
     const { log, dispatch } = bound();
     const state = replayTransactions(h.finish(log, dispatch, h.workerActor("7")));
@@ -337,7 +348,7 @@ describe("v4 checkpoints", () => {
     let step = h.dispatchNext(h.submit([], [x, y, z, gated, lost, backed]), {}, h.dispatcher, [waiting(issue(71)), waiting(issue(72))]);
     const [dispatchX, dispatchBacked] = step.decision.dispatches;
     let log = run(run(step.log, dispatchX, "7"), dispatchBacked, "8");
-    log = h.commit(log, h.projector, "issue_link", { operations: [{ kind: "IssueLink", work_id: backed.work_id, resource: issue(73) }] }, [{ kind: "IssueLink", work_id: backed.work_id, resource: issue(73) }]);
+    log = h.commit(log, h.projector, "tracker_link", { operations: [{ kind: "TrackerLink", work_id: backed.work_id, tracker: issue(73) }] }, [{ kind: "TrackerLink", work_id: backed.work_id, tracker: issue(73) }]);
     const secondDispatcher = { ...h.dispatcher, run_id: "101" };
     step = h.dispatchNext(log, {}, secondDispatcher);
     const [dispatchY] = step.decision.dispatches;
@@ -351,7 +362,7 @@ describe("v4 checkpoints", () => {
         .map(work => work.node_key)
         .sort();
     // z reads its predecessor y; y's own predecessor x is never read again. Cancelled `lost`
-    // and its gate go; `backed` waits for the projector's terminal IssueComment.
+    // and its gate go; `backed` waits for the projector's terminal TrackerUpdate.
     expect(keys(snapshot.works)).toEqual(["backed", "gated", "y", "z"]);
     expect(Object.keys(snapshot.work_creators).sort()).toEqual([backed, gated, y, z].map(work => work.work_id).sort());
     expect(
@@ -370,8 +381,8 @@ describe("v4 checkpoints", () => {
       { work_id: y.work_id, result_commit_id: full.works.get(y.work_id).completion_id, descriptor: [{ kind: "create_issue", work: "9" }] },
     ]);
     // The projector can still record the terminal comment; the next checkpoint then drops `backed`.
-    const comment = { kind: "IssueComment", work_id: backed.work_id, comment_id: "IC_9" };
-    const commented = h.commit(step.log, h.projector, "issue_link", { operations: [comment] }, [comment]);
+    const comment = { kind: "TrackerUpdate", work_id: backed.work_id, update_id: "IC_9" };
+    const commented = h.commit(step.log, h.projector, "tracker_link", { operations: [comment] }, [comment]);
     const second = checkpointCommit(replayTransactions(commented), h.reconciler, 6).operations[0].state;
     expect(keys(second.works)).toEqual(["gated", "y", "z"]);
     // The window holds this epoch's requests (the first checkpoint's own included), none inherited.

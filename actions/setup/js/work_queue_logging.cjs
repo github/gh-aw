@@ -29,10 +29,10 @@ const GRAPHQL_ALIAS_KINDS = new Map([
 ]);
 
 const CONTROL_ERROR_EXPLANATIONS = {
-  request_invalid: "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v4 shapes.",
+  request_invalid: "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v5 shapes.",
   unauthorized_operation: "This job's queue role cannot publish the requested operation. Check the workflow's tools.work-queue role; dispatchers claim Work, workers settle only their own bound Claims.",
   actor_unauthorized: "The publishing job belongs to another repository than the queue. Queue writes come only from workflows of the queue's own repository.",
-  unsupported_protocol: "The queue ledger is not protocol v4. A dispatcher, producer or maintenance run converts a v3 ledger before any v4 dispatch.",
+  unsupported_protocol: "The queue ledger is not protocol v5. A v3 ledger is converted by the next dispatcher, producer or maintenance run; a v4 ledger must be archived and its branch deleted.",
   ledger_invalid: "The queue ledger failed validation. Inspect the work-queue branch history; do not delete the queue.",
   checkpoint_invalid: "The queue checkpoint failed validation. Inspect the work-queue branch history and restore the prior content from Git; do not delete the queue.",
   cas_exhausted: "The queue branch changed on every publication attempt. Concurrent writers are active; the next run re-plans against the new head.",
@@ -67,7 +67,8 @@ const CONTROL_ERROR_EXPLANATIONS = {
   dependency_cycle: "The submitted Work graph contains a cycle.",
   graph_invalid: "The submitted graph is invalid: node keys must be unique and a graph stays in one pool.",
   resource_invalid: "A GitHub resource reference is not fully identified.",
-  issue_binding_conflict: "The backing Issue already belongs to other Work.",
+  issue_binding_conflict: "The approval Issue already has a successor.",
+  tracker_binding_conflict: "The tracker already belongs to other Work.",
   work_identity_invalid: "The Work identity does not match its graph_id and node_key.",
   work_invalid: "The Work payload or replacement reference is invalid.",
   staged_queue_intents_invalid: "The staged queue intents could not be read. Inspect the work_queue_* tool calls of the agent run.",

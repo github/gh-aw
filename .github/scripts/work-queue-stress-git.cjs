@@ -49,7 +49,7 @@ function queueActor(role, runId = "100", runAttempt = 1, workflow = role === "wo
  * @param {Record<string, {concurrency: number, per_account_limit: number, max_attempts: number}>} pools
  */
 function stressPolicy(pools) {
-  return validatePolicyEnv({ version: 4, pending_limit: MAX_PENDING_WORK, issues: false, effect_scope: REPOSITORY, workers: [WORKER_ID], pools });
+  return validatePolicyEnv({ version: 5, pending_limit: MAX_PENDING_WORK, issues: false, effect_scope: REPOSITORY, workers: [WORKER_ID], pools });
 }
 
 /** dispatch_next parameters as dispatchQueueIntent derives them from the policy pool and allowlist. */
@@ -339,7 +339,7 @@ class LocalGitHub {
         assert.equal(args.request.retries, 0);
         const input = JSON.parse(args.inputs.work_queue_assignment);
         assert.deepEqual(Object.keys(input).sort(), ["dispatch_id", "version"]);
-        assert.equal(input.version, 4);
+        assert.equal(input.version, 5);
         const id = String(1000 + this.metrics.native_posts);
         this.runs.set(id, this.run(id, WORKFLOW, "workflow_dispatch", revision, input.dispatch_id));
         // A dispatcher that POSTs twice creates two real runs; only its recorded launch may bind.

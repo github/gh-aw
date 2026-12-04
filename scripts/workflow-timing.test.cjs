@@ -96,15 +96,28 @@ for (const workflow of ["cgo", "CWI", "license-check"]) {
     });
   }
 
+  for (const status of [500, 502, 503, 599]) {
+    test(`${workflow}: reports HTTP ${status} as unavailable timing after retries`, async t => {
+      const error = Object.assign(new Error("Server Error"), { status });
+      const fixture = harness(t, error);
+      await fixture.run();
+      assert.equal(fixture.calls.length, 1);
+      assert.equal(fixture.warnings.length, 1);
+      assert.match(fixture.warnings[0], new RegExp(`unavailable.*HTTP ${status} after retries`));
+      const summary = fs.readFileSync(fixture.summary, "utf8");
+      assert.match(summary, new RegExp(`unavailable.*HTTP ${status} after retries`));
+      assert.match(summary, /Build and test results are unchanged/);
+      assert.doesNotMatch(summary, /\| Name \|/);
+    });
+  }
+
   for (const [status, message] of [
     [401, "Bad credentials"],
     [403, "Resource not accessible by integration"],
     [403, "Too Many Requests"],
     [403, ""],
     [404, "Not Found"],
-    [500, "Internal Server Error"],
-    [500, "API rate limit exceeded"],
-    [500, "You have exceeded a secondary rate limit."],
+    [600, "Unexpected response"],
   ]) {
     test(`${workflow}: propagates non-quota API error ${status}: ${message}`, async t => {
       const error = Object.assign(new Error(message), { status });

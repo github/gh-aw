@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "oracle": "Hand-derived canonical codec expectations; neither engine supplies expected results. Dispatch selection fixtures live in specs/work-queue/fixtures/selection.json.",
   "codec": [
     {

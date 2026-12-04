@@ -5,7 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-/** A v4 snapshot assignment of `count` Claims. */
+/** A v5 snapshot assignment of `count` Claims. */
 function queueFixture({ count }) {
   return { assignment: { dispatch_id: "d1", claims: Array.from({ length: count }, (_, index) => ({ handle: `h${index + 1}`, claim_id: `c${index + 1}`, work_id: `w${index + 1}`, work: {}, result_refs: [] })) } };
 }

@@ -12,9 +12,9 @@ const PROFILE_WORKFLOW = /^\.github\/workflows\/[^/]+\.lock\.yml$/;
 const WORKER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor */
-/** @typedef {{concurrency: number, per_account_limit: number, max_attempts: number}} PolicyPool */
+/** @typedef {{concurrency: number, per_account_limit: number, max_attempts: number, mode?: "project"}} PolicyPool */
 /** @typedef {{label: string, title_prefix: string, orphaned_after_days?: number}} PolicyIssues */
-/** @typedef {{version: 4, pending_limit: number, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
+/** @typedef {{version: 5, pending_limit: number, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
 
 /**
  * @param {unknown} value
@@ -45,7 +45,7 @@ function validateActor(actor) {
 
 /**
  * Build the publishing actor from the job's own context. No API call proves it:
- * write access to the queue branch is the only authority v4 relies on.
+ * write access to the queue branch is the only authority v5 relies on.
  * @param {{repo: {owner: string, repo: string}, runId?: unknown, runAttempt?: unknown}} context
  * @param {string} role
  * @param {Record<string, string | undefined>} [environment]
@@ -82,7 +82,7 @@ function workerWorkflow(id) {
 }
 
 /**
- * Validate the compiled v4 policy environment (GH_AW_WORK_QUEUE_POLICY). Every pool
+ * Validate the compiled v5 policy environment (GH_AW_WORK_QUEUE_POLICY). Every pool
  * routes to every approved worker: worker `<id>` runs `.github/workflows/<id>.lock.yml`
  * and its effects stay within `effect_scope`.
  * @param {unknown} value
@@ -91,7 +91,7 @@ function workerWorkflow(id) {
 function validatePolicyEnv(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw queueError("policy_invalid", "work queue policy must be an object");
   // prettier-ignore
-  if (/** @type {{version?: unknown}} */ (value).version !== 4) throw queueError("unsupported_protocol", "work queue policy environment v4 required");
+  if (/** @type {{version?: unknown}} */ (value).version !== 5) throw queueError("unsupported_protocol", "work queue policy environment v5 required");
   closed(value, ["version", "pending_limit", "issues", "effect_scope", "workers", "pools"], [], "work queue policy", "policy_invalid");
   // prettier-ignore
   const policy = /** @type {PolicyEnv} */ (value);
@@ -116,7 +116,8 @@ function validatePolicyEnv(value) {
   for (const name of pools) {
     identity(name, "pool");
     const pool = policy.pools[name];
-    closed(pool, ["concurrency", "per_account_limit", "max_attempts"], [], `pool ${name}`, "policy_invalid");
+    closed(pool, ["concurrency", "per_account_limit", "max_attempts"], ["mode"], `pool ${name}`, "policy_invalid");
+    if (Object.hasOwn(pool, "mode") && pool.mode !== "project") throw queueError("policy_invalid", `${name}.mode must be project when set`);
     policyInteger(pool.concurrency, 1, 4096, `${name}.concurrency`);
     policyInteger(pool.per_account_limit, 0, 4096, `${name}.per_account_limit`);
     policyInteger(pool.max_attempts, 1, 16, `${name}.max_attempts`);

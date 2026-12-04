@@ -49,7 +49,7 @@ function writeSnapshot(snapshot) {
 }
 
 function snapshot(overrides = {}) {
-  return { version: 4, sha: "a".repeat(40), transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: assignment(1), ...overrides };
+  return { version: 5, sha: "a".repeat(40), transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: assignment(1), ...overrides };
 }
 
 afterEach(() => {
@@ -58,10 +58,10 @@ afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
 });
 
-describe("v4 snapshot assignment", () => {
+describe("v5 snapshot assignment", () => {
   it("matches the shared identity fixture for every assignment identifier", () => {
     const fixture = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../../specs/work-queue/fixtures/identity-validation.json"), "utf8"));
-    expect(fixture.version).toBe(4);
+    expect(fixture.version).toBe(5);
     const locations = { assignment: ["dispatch_id"], claim: ["handle", "claim_id", "work_id"], result: ["work_id", "result_commit_id"] };
     for (const [location, fields] of Object.entries(locations)) {
       for (const field of fields) {
@@ -165,15 +165,15 @@ describe("Claim scope of messages", () => {
 describe("claim scope context", () => {
   it("reads a worker snapshot that matches this run's dispatch input", () => {
     writeSnapshot(snapshot());
-    vi.stubGlobal("context", { payload: { inputs: { work_queue_assignment: '{"version":4,"dispatch_id":"d"}' } } });
+    vi.stubGlobal("context", { payload: { inputs: { work_queue_assignment: '{"version":5,"dispatch_id":"d"}' } } });
     expect(readClaimScopeContext()?.assignment).toEqual(assignment(1));
-    vi.stubGlobal("context", { payload: { inputs: { work_queue_assignment: '{"version":4,"dispatch_id":"other"}' } } });
+    vi.stubGlobal("context", { payload: { inputs: { work_queue_assignment: '{"version":5,"dispatch_id":"other"}' } } });
     expect(() => readClaimScopeContext()).toThrow(/does not match/);
   });
 
   it("treats a settled worker snapshot as unassigned", () => {
     writeSnapshot(snapshot({ worker: null }));
-    vi.stubGlobal("context", { payload: { inputs: { work_queue_assignment: '{"version":4,"dispatch_id":"d"}' } } });
+    vi.stubGlobal("context", { payload: { inputs: { work_queue_assignment: '{"version":5,"dispatch_id":"d"}' } } });
     expect(readClaimScopeContext()).toMatchObject({ assignment: null });
     expect(() => normalizeRuntimeMessage({ type: "create_issue" })).toThrow(/unassigned/);
   });

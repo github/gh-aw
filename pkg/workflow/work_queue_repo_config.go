@@ -75,7 +75,7 @@ func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	}
 }
 
-// configureAWWorkQueue compiles the v4 policy environment for queue participants
+// configureAWWorkQueue compiles the v5 policy environment for queue participants
 // from aw.json scheduling settings and the worker workflows in the same directory.
 func (c *Compiler) configureAWWorkQueue(data *WorkflowData, markdownPath string) error {
 	if !isWorkQueueEnabled(data) || !isWorkQueueParticipant(data) || data.WorkQueuePolicy == nil {

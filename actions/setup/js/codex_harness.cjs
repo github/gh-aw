@@ -951,7 +951,10 @@ function resolveRuntimeCodexConfigPath(codexConfigPath) {
   const managedPath = resolveSafeCodexConfigPath(codexConfigPath);
   if (managedPath) return managedPath;
   if (isDetectionPhase(process.env.GH_AW_PHASE) && process.env.RUNNER_TEMP) {
-    return resolveSafeCodexConfigPath(codexConfigPath, path.join(process.env.RUNNER_TEMP, "gh-aw", "threat-detection"));
+    return (
+      resolveSafeCodexConfigPath(codexConfigPath, path.join(process.env.RUNNER_TEMP, "gh-aw", "threat-detection-candidate", "codex-home")) ||
+      resolveSafeCodexConfigPath(codexConfigPath, path.join(process.env.RUNNER_TEMP, "gh-aw", "threat-detection"))
+    );
   }
   return "";
 }

@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "description": "Hand-derived priority-then-FIFO dispatch decisions. Build: one producer submit of `nodes` in order (graph \"graph\", pool \"default\", payload {task: key}, depends_on = work edges to `after` keys); then, when `open` is non-empty, one dispatcher dispatch_next commit claiming exactly the `open` keys in order (ids from claimIdentity(request.id, work_id); parameters pool default, max_claims 256, max_dispatches 256, concurrency 4096, per_account_limit 0, profiles = every node profile). Decide with planDispatch(state, {pool: \"default\", max_claims, max_dispatches, concurrency, per_account_limit, profiles: {name: {workflow: \".github/workflows/<name>.lock.yml\"}}}, \"request:selection-fixture\").",
   "cases": [
     {

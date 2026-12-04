@@ -6,11 +6,11 @@ const (
 	FileName      = "work-queue.jsonl"
 	DefaultBranch = "work-queue"
 	// Version is the ledger protocol version; replay rejects every other version.
-	Version = 4
+	Version = 5
 )
 
 // Actor is built from the publishing job's own context; write access to the
-// queue branch is the only authority v4 relies on.
+// queue branch is the only authority v5 relies on.
 type Actor struct {
 	Role       string `json:"role"`
 	Repository string `json:"repository"`
@@ -82,7 +82,7 @@ type WorkDefinition struct {
 	Payload       json.RawMessage   `json:"payload"`
 	DependsOn     []Dependency      `json:"depends_on"`
 	Subject       *Resource         `json:"subject,omitempty"`
-	BackingIssue  *Resource         `json:"backing_issue,omitempty"`
+	Tracker       *Resource         `json:"tracker,omitempty"`
 	ReplacementOf *Replacement      `json:"replacement_of,omitempty"`
 	Continuation  *WorkContinuation `json:"continuation,omitempty"`
 }
@@ -158,18 +158,18 @@ type CheckpointOperation struct {
 	State    json.RawMessage `json:"state"`
 }
 
-type IssueLinkOperation struct {
-	Kind     string   `json:"kind"`
-	WorkID   string   `json:"work_id"`
-	Resource Resource `json:"resource"`
-	ClaimID  string   `json:"claim_id,omitempty"`
+type TrackerLinkOperation struct {
+	Kind    string   `json:"kind"`
+	WorkID  string   `json:"work_id"`
+	Tracker Resource `json:"tracker"`
+	ClaimID string   `json:"claim_id,omitempty"`
 }
 
-type IssueCommentOperation struct {
-	Kind      string `json:"kind"`
-	WorkID    string `json:"work_id"`
-	CommentID string `json:"comment_id"`
-	ClaimID   string `json:"claim_id,omitempty"`
+type TrackerUpdateOperation struct {
+	Kind     string `json:"kind"`
+	WorkID   string `json:"work_id"`
+	UpdateID string `json:"update_id"`
+	ClaimID  string `json:"claim_id,omitempty"`
 }
 
 // WorkSteerOperation records one maintainer instruction posted on a Work's Issue.
@@ -223,7 +223,7 @@ type CheckpointParameters struct {
 	PriorTip string `json:"prior_tip"`
 }
 
-type IssueLinkParameters struct {
+type TrackerLinkParameters struct {
 	Operations []Operation `json:"operations"`
 }
 
@@ -244,7 +244,7 @@ type WorkState struct {
 	Effects              json.RawMessage `json:"effects,omitempty"`
 	CancellationReason   string          `json:"cancellation_reason,omitempty"`
 	CancellationCommitID string          `json:"cancellation_commit_id,omitempty"`
-	IssueComment         string          `json:"issue_comment,omitempty"`
+	TrackerUpdate        string          `json:"tracker_update,omitempty"`
 	Steering             []WorkSteering  `json:"steering,omitempty"`
 }
 
@@ -259,7 +259,7 @@ type ClaimState struct {
 	TerminalCommitID   string          `json:"terminal_commit_id,omitempty"`
 	CancellationReason string          `json:"cancellation_reason,omitempty"`
 	Effects            json.RawMessage `json:"effects,omitempty"`
-	IssueComment       string          `json:"issue_comment,omitempty"`
+	TrackerUpdate      string          `json:"tracker_update,omitempty"`
 }
 
 type RunBinding struct {

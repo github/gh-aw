@@ -43,10 +43,10 @@ func (state *Projection) applyOperation(kind string, operation Operation, commit
 		return decodeAndApply(operation, commit, state.applyWorkCancellation)
 	case "Release":
 		return decodeAndApply(operation, commit, state.applyRelease)
-	case "IssueLink":
-		return decodeAndApply(operation, commit, state.applyIssueLink)
-	case "IssueComment":
-		return decodeAndApply(operation, commit, state.applyIssueComment)
+	case "TrackerLink":
+		return decodeAndApply(operation, commit, state.applyTrackerLink)
+	case "TrackerUpdate":
+		return decodeAndApply(operation, commit, state.applyTrackerUpdate)
 	case "WorkSteer":
 		return decodeAndApply(operation, commit, state.applyWorkSteer)
 	}
@@ -273,56 +273,56 @@ func (state *Projection) applyRelease(operation ReleaseOperation, commit QueueCo
 	return nil
 }
 
-func (state *Projection) applyIssueLink(operation IssueLinkOperation, _ QueueCommit) error {
+func (state *Projection) applyTrackerLink(operation TrackerLinkOperation, _ QueueCommit) error {
 	work, err := state.requireWork(operation.WorkID)
 	if err != nil {
 		return err
 	}
 	if operation.ClaimID != "" {
 		if claim := state.Claims[operation.ClaimID]; claim == nil || claim.WorkID != work.WorkID {
-			return queueError("claim_scope_invalid", "IssueLink Claim belongs to another Work")
+			return queueError("claim_scope_invalid", "TrackerLink Claim belongs to another Work")
 		}
 	}
-	key := issueKey(operation.Resource)
-	if work.BackingIssue != nil {
-		if issueKey(*work.BackingIssue) == key {
+	key := issueKey(operation.Tracker)
+	if work.Tracker != nil {
+		if issueKey(*work.Tracker) == key {
 			return nil
 		}
-		return queueError("issue_binding_conflict", "Work already has a backing Issue")
+		return queueError("tracker_binding_conflict", "Work already has a tracker")
 	}
 	index := state.admissionIndex()
-	if owner, ok := index.issues[key]; ok && owner != work.WorkID {
-		return queueError("issue_binding_conflict", "one Work per backing Issue")
+	if owner, ok := index.trackers[key]; ok && owner != work.WorkID {
+		return queueError("tracker_binding_conflict", "one Work per tracker")
 	}
-	resource := operation.Resource
-	work.BackingIssue = &resource
-	index.issues[key] = work.WorkID
+	resource := operation.Tracker
+	work.Tracker = &resource
+	index.trackers[key] = work.WorkID
 	return nil
 }
 
-func (state *Projection) applyIssueComment(operation IssueCommentOperation, _ QueueCommit) error {
+func (state *Projection) applyTrackerUpdate(operation TrackerUpdateOperation, _ QueueCommit) error {
 	work, err := state.requireWork(operation.WorkID)
 	if err != nil {
 		return err
 	}
-	target := &work.IssueComment
+	target := &work.TrackerUpdate
 	if operation.ClaimID != "" {
 		claim, err := state.requireClaim(operation.ClaimID)
 		if err != nil {
 			return err
 		}
 		if claim.WorkID != work.WorkID {
-			return queueError("claim_scope_invalid", "IssueComment Claim belongs to another Work")
+			return queueError("claim_scope_invalid", "TrackerUpdate Claim belongs to another Work")
 		}
-		target = &claim.IssueComment
+		target = &claim.TrackerUpdate
 	}
 	if *target != "" {
-		if *target == operation.CommentID {
+		if *target == operation.UpdateID {
 			return nil
 		}
-		return queueError("issue_binding_conflict", "Issue comment binding is immutable")
+		return queueError("tracker_binding_conflict", "tracker update binding is immutable")
 	}
-	*target = operation.CommentID
+	*target = operation.UpdateID
 	return nil
 }
 

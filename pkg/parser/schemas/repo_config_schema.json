@@ -86,6 +86,12 @@
         "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "pending_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "retry": { "$ref": "#/definitions/workQueueRetry" },
+        "mode": {
+          "type": "string",
+          "enum": ["issue", "project"],
+          "default": "issue",
+          "description": "Repository default tracker mode for every pool. issue tracks Work with backing Issues when issues projection is enabled; project gives each pool a GitHub Projects v2 board with one draft card per Work (Pending, Running, Done, Cancelled), and removing a Pending card cancels its Work. Project mode needs the GH_AW_PROJECT_GITHUB_TOKEN secret with Projects read/write access."
+        },
         "issues": {
           "description": "Best-effort backing Issue projection: one labelled Issue per pending Work, closed when the Work completes or is cancelled. Omitted or false disables projection; true uses label work and title prefix [WQ]. orphaned_after_days is accepted but unused.",
           "oneOf": [
@@ -111,6 +117,12 @@
               "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
               "per_account_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
               "retry": { "$ref": "#/definitions/workQueueRetry" },
+              "mode": {
+                "type": "string",
+                "enum": ["issue", "project"],
+                "default": "issue",
+                "description": "Tracker mode of this pool, overriding work_queue.mode. project needs the GH_AW_PROJECT_GITHUB_TOKEN secret with Projects read/write access."
+              },
               "frequency": {
                 "type": "string",
                 "minLength": 1,

@@ -12,7 +12,7 @@ const foreign = "foreign/design";
 const bindings = { GH_AW_WORK_QUEUE_DEPENDENCY_READ_CREDENTIALS: JSON.stringify({ [foreign]: "GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_0" }), GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_0: "separate-read-token" };
 const context = { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {}, ref: "refs/heads/main" };
 const POLICY = {
-  version: 4,
+  version: 5,
   pending_limit: 30,
   issues: false,
   effect_scope: "owner/repo",
@@ -75,7 +75,7 @@ function registerTests({ describe, it }) {
       process.env.GITHUB_WORKFLOW_REF = "owner/repo/.github/workflows/dispatcher.lock.yml@refs/heads/main";
       try {
         const intentPath = path.join(directory, "intents.jsonl");
-        fs.writeFileSync(intentPath, JSON.stringify({ version: 4, intent_id: "dispatch", kind: "dispatch_next", parameters: { pool: "default", max_claims: 2, max_dispatches: 2 } }) + "\n");
+        fs.writeFileSync(intentPath, JSON.stringify({ version: 5, intent_id: "dispatch", kind: "dispatch_next", parameters: { pool: "default", max_claims: 2, max_dispatches: 2 } }) + "\n");
         const queue = h.fakeQueueGitHub(h.ledgerText(h.submit([], [h.work("a"), h.work("b"), h.work("c")])));
         // The dispatch-token client is the in-memory Actions API, which creates and reports each worker run.
         const actions = h.fakeActions();
@@ -107,7 +107,7 @@ function registerTests({ describe, it }) {
           ["started", "started"]
         );
         assert.equal(posts.length, 2);
-        assert.equal(JSON.parse(outputs.get("work_queue_requests")).version, 4);
+        assert.equal(JSON.parse(outputs.get("work_queue_requests")).version, 5);
         assert.equal([...replayTransactionLog(queue.contents()).dispatches.values()].filter(dispatch => dispatch.state === "started").length, 2);
       } finally {
         if (previous === undefined) delete process.env.GITHUB_WORKFLOW_REF;
