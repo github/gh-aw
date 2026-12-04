@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "analysis_date": "2026-12-04",
+  "workflow_run_id": "47261024512",
+  "source_revision": "a75e5bdc12f052b1e73aed3ddaec4f1ad32fd344",
+  "workflow_source_lock_pairs": 375,
+  "explicit_copilot": {"total": 128, "scalar": 11, "mapping": 117, "sdk_true": 92, "model_declared": 35, "model_routing": 10, "bash_wildcard": 30, "github_toolsets": 72, "gh_proxy": 52, "imports": 121, "safe_outputs": 114, "max_turns": 9, "max_ai_credits": 10, "max_tool_denials": 48, "max_tool_calls": 0},
+  "compiled_primary_copilot": {"total": 139, "without_direct_id": 11, "versions": {"1.0.113": 93, "1.0.115": 46}, "flag_text_presence": {"add_dir": 139, "disable_builtin_mcps": 139, "agent": 10, "autopilot": 10, "share": 0}},
+  "upstream_stable": "1.0.120",
+  "timing_sample": {"period": "2026-11-26 to 2026-12-03", "completed_runs": 8, "distinct_head_revisions": 8, "publisher_median_seconds": 904, "copilot_step_median_seconds": 127.5, "creation_to_last_update_median_seconds": 1371.5, "dec_03_extraction_step_seconds": 1084},
+  "mcp_lock_manifest_counts": {"safeoutputs": 139, "github": 74, "agenticworkflows": 16, "work-queue": 16, "serena": 13, "mcpscripts": 6, "graphify": 1},
+  "prior_issue": 83658,
+  "restored_snapshot_date": "2026-12-03",
+  "restored_snapshot_run": "47030496836",
+  "recommendations": ["profile and reduce offline extraction in the trusted publisher", "canary CLI 1.0.120 final-answer handling separately from SDK", "reconcile Avenger observe evidence", "narrow research shell grants", "pilot SDK tool dispatch budgets", "align memory examples to root paths", "compare manifest versus runtime tool exposure", "use redacted structured diagnostics"]
+}
