@@ -138,17 +138,19 @@ export const noThrowPlainObjectRule = createRule({
       return executor.params[1] === def.name && promise.type === AST_NODE_TYPES.NewExpression && promise.arguments[0] === executor && isGlobalPromise(promise.callee);
     }
 
-    function checkExpression(expression: TSESTree.Expression): void {
+    function checkExpression(expression: TSESTree.Expression, suggestionsAllowed = true): void {
       const arg = unwrapExpression(expression);
+      // Replacing an asserted literal can invalidate `as const` or narrow types.
+      const canSuggest = suggestionsAllowed && arg === expression;
       if (arg.type === AST_NODE_TYPES.ConditionalExpression) {
-        checkExpression(arg.consequent);
-        checkExpression(arg.alternate);
+        checkExpression(arg.consequent, canSuggest);
+        checkExpression(arg.alternate, canSuggest);
         return;
       }
       if (arg.type === AST_NODE_TYPES.LogicalExpression) {
         // A truthy left operand of && is never the resulting value.
-        if (arg.operator !== "&&") checkExpression(arg.left);
-        checkExpression(arg.right);
+        if (arg.operator !== "&&") checkExpression(arg.left, canSuggest);
+        checkExpression(arg.right, canSuggest);
         return;
       }
       if (arg.type === AST_NODE_TYPES.Identifier) {
@@ -170,7 +172,7 @@ export const noThrowPlainObjectRule = createRule({
       if (isJsonRpcErrorShape(props)) return;
 
       const msgProp = props.find((prop): prop is TSESTree.Property => prop.type === AST_NODE_TYPES.Property && !prop.computed && getPropertyName(prop) === "message");
-      if (hasUnsafeProperties(props) || src.getCommentsInside(arg).length > 0 || (msgProp && !canMoveMessageToConstructor(msgProp, props))) {
+      if (!canSuggest || hasUnsafeProperties(props) || src.getCommentsInside(arg).length > 0 || (msgProp && !canMoveMessageToConstructor(msgProp, props))) {
         context.report({ node: arg, messageId: "noThrowPlainObject" });
         return;
       }

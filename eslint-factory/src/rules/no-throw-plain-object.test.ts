@@ -78,21 +78,19 @@ describe("no-throw-plain-object", () => {
       valid: [`throw (new Error("x") as unknown);`, `throw ({ code: -32602, message: "x" } as const);`, `Promise.reject(({ code: -32602, message: "x" }) as const);`].map(code => ({ code, languageOptions: { parser: tsParser } })),
       invalid: [
         `throw (({ message: "x" }) as unknown);`,
+        `throw ({ message: "x" } as const);`,
         `throw (<unknown>{ message: "x" });`,
         `throw ({ message: "x" }!);`,
         `throw ({ message: "x" } satisfies object);`,
+        `throw ({ message: "x" } satisfies { message: "x" });`,
         `throw ((cond ? { message: "x" } : new Error("b")) as unknown);`,
+        `throw ((err || { message: "x" }) as const);`,
         `Promise.reject(({ message: "x" } as unknown));`,
         `new Promise((_, reject) => reject(({ message: "x" } as unknown)));`,
       ].map(code => ({
         code,
         languageOptions: { parser: tsParser },
-        errors: [
-          {
-            messageId: "noThrowPlainObject",
-            suggestions: [{ messageId: "useObjectAssign", output: code.replace('{ message: "x" }', 'new Error("x")') }],
-          },
-        ],
+        errors: [{ messageId: "noThrowPlainObject", suggestions: [] }],
       })),
     });
   });

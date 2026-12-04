@@ -346,7 +346,7 @@ Parentheses and TypeScript assertions are unwrapped. The same result-branch and 
 - `throw new Error(message)` — minimal form.
 - `throw Object.assign(new Error(message), { code, ... })` — attaches extra context while preserving the stack trace.
 
-The rule suggests passing a string literal or template literal `message` to `Error` and attaching any remaining properties with `Object.assign(...)`. With no `message`, it suggests `new Error()` instead. Other message expressions (including shorthand `{ message }`) are reported without a suggestion, because `Error` could coerce the value. The rule also withholds suggestions for comments inside the literal, duplicate `message` keys, `__proto__` keys, spreads, computed keys, methods, and accessors, or when moving template interpolation could change evaluation order.
+The rule suggests passing a string literal or template literal `message` to `Error` and attaching any remaining properties with `Object.assign(...)`. With no `message`, it suggests `new Error()` instead. Other message expressions (including shorthand `{ message }`) are reported without a suggestion, because `Error` could coerce the value. The rule also withholds suggestions for comments inside the literal, duplicate `message` keys, `__proto__` keys, spreads, computed keys, methods, and accessors, or when moving template interpolation could change evaluation order. Objects inside TypeScript assertion wrappers are reported without suggestions to avoid invalidating types such as `as const`.
 
 ### `no-core-setoutput-non-string`
 
