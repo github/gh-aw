@@ -374,33 +374,3 @@ func TestMaintenanceWorkQueueDispatchRepoConfigValidation(t *testing.T) {
 		}
 	}
 }
-
-func TestMaintenanceWorkQueueProjectTokenOnlyForProjectPools(t *testing.T) {
-	const token = "GH_AW_PROJECT_GITHUB_TOKEN: ${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}"
-	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest", workQueuePolicy: `{"version":5}`, workQueueDispatchers: []workQueueDispatcher{
-		{pool: "board", parallel: 1, retry: 1, frequency: "hourly", cron: "1 * * * *", project: true},
-		{pool: "plain", parallel: 1, retry: 1, frequency: "hourly", cron: "2 * * * *"},
-	}}
-	jobs, err := buildMaintenanceWorkQueueDispatchJobs(opts, "./actions/setup")
-	require.NoError(t, err)
-	board, plain, found := strings.Cut(jobs, "work_queue_dispatch_plain:")
-	require.True(t, found)
-	require.Equal(t, 1, strings.Count(board, token))
-	require.NotContains(t, plain, "GH_AW_PROJECT_GITHUB_TOKEN")
-	require.Contains(t, buildMaintenanceWorkQueueCompactionJobs(opts, "./actions/setup"), token)
-
-	opts.workQueueDispatchers = opts.workQueueDispatchers[1:]
-	require.NotContains(t, buildMaintenanceWorkQueueCompactionJobs(opts, "./actions/setup"), "GH_AW_PROJECT_GITHUB_TOKEN")
-}
-
-func TestCollectWorkQueueDispatchersProjectMode(t *testing.T) {
-	content := generateWorkQueueMaintenance(t, `{"mode":"project","pools":{"plain":{"mode":"issue"}}}`, &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`})
-	_, plain, found := strings.Cut(content, "work_queue_dispatch_plain:")
-	require.True(t, found)
-	plainJob, _, _ := strings.Cut(plain, "\n  work_queue_")
-	require.NotContains(t, plainJob, "GH_AW_PROJECT_GITHUB_TOKEN")
-	_, defaultJob, found := strings.Cut(content, "work_queue_dispatch_default:")
-	require.True(t, found)
-	defaultJob, _, _ = strings.Cut(defaultJob, "\n  work_queue_")
-	require.Contains(t, defaultJob, "GH_AW_PROJECT_GITHUB_TOKEN: ${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}")
-}

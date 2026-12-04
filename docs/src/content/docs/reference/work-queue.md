@@ -213,31 +213,6 @@ Comments carry `<!-- gh-aw-work-queue:… -->` markers so a repeated projection 
 
 Resource hosts must match `GITHUB_SERVER_URL` (default `github.com`); one tracker tracks at most one Work. The projector rewrites only task Issues it created, never a tracking Issue supplied with the Work. The compiler generates `agentic-workqueue.yml` for Issue events: closing a tracking Issue removes its `available` or claimed Work as described above and leaves terminal Work unchanged, and a comment on a tracking Issue steers its Work.
 
-### Project board from task Issues
-
-Task Issues can feed a GitHub Projects board without a token or any queue setting: the project adds the Issues by label, and its columns follow each Issue's status.
-
-In a repository with [issue statuses](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses), the projector keeps each task Issue it created in the status of its Work:
-
-| Work | Issue status | Issue state |
-| --- | --- | --- |
-| `available` | Todo | Open |
-| `claimed` | In progress | Open |
-| `completed` | Done | Closed as completed |
-| `cancelled` | Not planned | Closed as not planned |
-
-Statuses are matched by category, so a running task that someone moved to In review stays there. Without issue statuses, task Issues are only open or closed, with the same closing reasons.
-
-To set up the board:
-
-1. Create a project owned by the same organization or user as the repository, with the **Board** layout and **Status** as its column field.
-2. In the project's **Status** field, add a `Not planned` option. `Todo`, `In Progress`, and `Done` exist by default; `Backlog` and `In review` are optional.
-3. Open the project menu, select **Workflows**, and under **Statuses** turn on **Sync with issue status**.
-4. In **Workflows**, edit **Auto-add to project**: select the repository, set the filter to `is:issue label:work -label:wq-board`, and select **Save and turn on workflow**. Use your configured `issues.label` in place of `work`, quoted if it contains spaces; `-label:wq-board` keeps the pool board Issues out.
-5. Auto-add skips Issues that already exist. Add the open task Issues once: in the bottom row of a view select **+**, then **Add item from repository**, filter by the label, and select **Add selected items**.
-
-Dragging a card to **Done** or **Not planned** closes its Issue, which removes unfinished Work from the queue as described above; the card then settles in **Not planned**. The projector undoes any other move the next time it runs, and reopening a card does not requeue its Work.
-
 ### Project mode
 
 ```json title=".github/workflows/aw.json"
@@ -248,13 +223,28 @@ Dragging a card to **Done** or **Not planned** closes its Issue, which removes u
 }
 ```
 
-A project-mode pool gets a GitHub Projects board titled `Work queue: <pool>`, linked to the repository and created on first use. Its `Status` field has the columns `Pending`, `Running`, `Done`, and `Cancelled`; an existing board with that title is adopted and its `Todo` and `In Progress` options are renamed. Each Work is one draft card:
+A project-mode pool is shown on a GitHub Project that you create; it needs no token. Its Work is tracked with task Issues as in issue mode (project mode turns on `issues` with the defaults when it is absent, and rejects `issues: false`). Each task Issue also carries the pool label `<label>:<pool>`, here `work:triage`, which must fit GitHub's 50-character label limit, and the pool gets no board Issue: the projector labels the open task Issues of a pool moved to project mode and closes its board Issue.
 
-- The pool's scheduled dispatcher adds a card in `Pending` for new Work, before and after it dispatches.
-- A claimed Work's card moves to `Running` and links the worker run; a completed or cancelled Work's card moves to `Done` or `Cancelled`. Maintenance applies these moves on every scheduled run.
-- Deleting a `Pending` card cancels its Work with reason `tracker_closed` at the next dispatcher run, before it can be claimed. Archiving a card, or deleting the card of a running Work, changes nothing, and a removed card is not recreated.
+In a repository with [issue statuses](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses), the projector keeps each task Issue it created in the status of its Work, in either mode:
 
-Project mode needs the `GH_AW_PROJECT_GITHUB_TOKEN` secret: a token with Projects read and write access for the repository owner and read access to the repository. Without it the board is skipped with a warning and dispatch proceeds. Project-mode pools never get task Issues or a board Issue, even when `issues` is configured. For a board without a token, keep the pool in issue mode and use a [project board from task Issues](#project-board-from-task-issues).
+| Work | Issue status | Issue state |
+| --- | --- | --- |
+| `available` | Todo | Open |
+| `claimed` | In progress | Open |
+| `completed` | Done | Closed as completed |
+| `cancelled` | Not planned | Closed as not planned |
+
+Statuses are matched by category, so a running task that someone moved to In review stays there. Without issue statuses, task Issues are only open or closed, with the same closing reasons.
+
+To set up the pool's project:
+
+1. Create a project owned by the same organization or user as the repository, with the **Board** layout and **Status** as its column field.
+2. In the project's **Status** field, add a `Not planned` option. `Todo`, `In Progress`, and `Done` exist by default; `Backlog` and `In review` are optional.
+3. Open the project menu, select **Workflows**, and under **Statuses** turn on **Sync with issue status**.
+4. In **Workflows**, edit **Auto-add to project**: select the repository, set the filter to `is:issue label:work:triage`, and select **Save and turn on workflow**.
+5. Auto-add skips Issues that already exist. Add the pool's open task Issues once: in the bottom row of a view select **+**, then **Add item from repository**, filter by the pool label, and select **Add selected items**.
+
+Dragging a card to **Done** or **Not planned** closes its Issue, which removes unfinished Work from the queue as described above; the card then settles in **Not planned**. The projector undoes any other move the next time it runs, and reopening a card does not requeue its Work. An issue-mode pool can feed a project the same way, with the filter `is:issue label:work -label:wq-board`.
 
 ## Operator commands
 

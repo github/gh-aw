@@ -5,7 +5,7 @@ const { loadQueue, maxAttempts, publishRequest } = require("./work_queue_binding
 const { readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { fifoCompare } = require("./work_queue_scheduler.cjs");
 const { dependencyStatus } = require("./work_queue_graph.cjs");
-const { addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, setIssueStatus, statusNames, updateIssue, writeBoard, writerId } = require("./work_queue_issue_api.cjs");
+const { addComment, addLabels, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, setIssueStatus, statusNames, updateIssue, writeBoard, writerId } = require("./work_queue_issue_api.cjs");
 const {
   BOARD_LABEL,
   boardContent,
@@ -36,9 +36,10 @@ function message(error) {
 /**
  * Best-effort Issue projection of the queue state. Never throws: every failure
  * becomes a warning. Each Issue mutation is followed by its own `tracker_link` commit.
- * Task Issues the projector created are kept as cards of their Work; each configured
- * pool with Work gets one board Issue showing its graph and kanban.
- * Work in a `project` mode pool is left to the board projector unless an Issue already tracks it.
+ * Task Issues the projector created are kept as cards of their Work; each issue-mode pool
+ * with Work gets one board Issue showing its graph and kanban. A `project` mode pool has no
+ * board Issue: its cards also carry the pool label `<label>:<pool>`, so a GitHub Project can
+ * add them and follow their issue statuses.
  * @param {{githubClient: any, context: any, core?: any, policy: import("./work_queue_policy.cjs").PolicyEnv | null | undefined, state?: any, branch?: string}} options
  * @returns {Promise<{created: number, commented: number, closed: number, updated: number, warnings: string[]}>}
  */
@@ -106,6 +107,17 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       return true;
     };
 
+    /** @param {string} pool */
+    const projectPool = pool => policy.pools[pool]?.mode === "project";
+    /** @param {string} pool */
+    const poolLabel = pool => `${config.label}:${pool}`;
+    /** Whether a card of a project-mode pool lacks its pool label. @param {any} issue @param {string} pool */
+    const lacksPoolLabel = (issue, pool) => projectPool(pool) && !(issue.labels ?? []).some((/** @type {any} */ item) => (typeof item === "string" ? item : item?.name) === poolLabel(pool));
+    /** @param {any} issue @param {any} work */
+    const labelCard = async (issue, work) => {
+      if (lacksPoolLabel(issue, work.pool)) await addLabels(githubClient, repo, issue.number, [poolLabel(work.pool)]);
+    };
+
     /**
      * Comment once per marker (checked on the projector's most recent comments) on the exact
      * Issue `resourceId`; returns the comment and the Issue.
@@ -156,7 +168,8 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       for (const issue of [...candidates.values()].sort((a, b) => a.number - b.number)) {
         const pool = markedBoardPool(issue.body);
         if (!pool || !(await automated(issue))) continue;
-        if (!boards.has(pool)) {
+        // Duplicates are closed, and so is the board of a pool in project mode: its GitHub Project is the board.
+        if (!boards.has(pool) && !projectPool(pool)) {
           boards.set(pool, issue);
           continue;
         }
@@ -164,7 +177,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           await closeIssue(githubClient, repo, issue.number);
           result.closed++;
         } catch (error) {
-          warn(`Work queue duplicate board Issue #${issue.number} could not be closed: ${message(error)}`);
+          warn(`Work queue board Issue #${issue.number} could not be closed: ${message(error)}`);
         }
       }
     } catch (error) {
@@ -181,7 +194,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       else result.updated++;
     };
     for (const pool of configured) {
-      if (boards.has(pool) || policy.pools[pool].mode === "project" || ![...current.works.values()].some(work => work.pool === pool)) continue;
+      if (boards.has(pool) || projectPool(pool) || ![...current.works.values()].some(work => work.pool === pool)) continue;
       try {
         await publishBoard(pool, undefined);
       } catch (error) {
@@ -229,13 +242,14 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           const id = await localRepoId();
           let issue = marked.get(work.work_id);
           if (!issue) {
-            issue = await createIssue(githubClient, repo, { title: issueTitle(work, config), body: cardBody(work), label: config.label, workflowName });
+            issue = await createIssue(githubClient, repo, { title: issueTitle(work, config), body: cardBody(work), labels: projectPool(work.pool) ? [config.label, poolLabel(work.pool)] : [config.label], workflowName });
             result.created++;
             written.add(work.work_id);
           }
           const resource = issueResource(issue, repository, id);
           await link({ kind: "TrackerLink", work_id: work.work_id, tracker: resource }, latest => !latest.works.get(work.work_id)?.tracker);
           await syncStatus(issue, work);
+          await labelCard(issue, work);
         };
       }
       const target = { number: Number(work.tracker.number), resourceId: work.tracker.resource_id };
@@ -262,15 +276,19 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number, reason);
           if (issue.state === "open") result.closed++;
           await link({ kind: "TrackerUpdate", work_id: work.work_id, update_id: String(comment.id) }, latest => latest.works.get(work.work_id)?.tracker_update === undefined);
-          if (card) await syncStatus(closed, work);
+          if (card) {
+            await syncStatus(closed, work);
+            await labelCard(closed, work);
+          }
         };
       }
       return undefined;
     };
 
     const pools = new Set(configured);
+    // Work linked to a project item (by an earlier project-mode runtime) has no Issue to project.
     /** @param {any} work */
-    const issueTracked = work => (work.tracker ? work.tracker.kind === "issue" : policy.pools[work.pool].mode !== "project");
+    const issueTracked = work => !work.tracker || work.tracker.kind === "issue";
     const works = [...current.works.values()].filter(work => pools.has(work.pool) && issueTracked(work)).sort(fifoCompare);
     /** @type {Array<{work: any, run: () => Promise<void>}>} */
     const tasks = [];
@@ -302,12 +320,17 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       const title = issueTitle(work, config);
       const stale = renderedDigest(issue.body) !== cardDigest(work, viewOf(work), title) || issue.title !== title;
       const moved = Boolean(issue.status) && issue.status.category !== STATUS_CATEGORY[work.state];
-      if (!stale && !moved) continue;
+      const unlabelled = lacksPoolLabel(issue, work.pool);
+      if (!stale && !moved && !unlabelled) continue;
       budget--;
       try {
         let changed = stale;
         if (stale) await updateIssue(githubClient, repo, issue.number, { title, body: cardBody(work), workflowName });
         if (moved && (await syncStatus(issue, work))) changed = true;
+        if (unlabelled) {
+          await labelCard(issue, work);
+          changed = true;
+        }
         if (changed) result.updated++;
       } catch (error) {
         warn(`Work queue card #${issue.number} could not be refreshed: ${message(error)}`);

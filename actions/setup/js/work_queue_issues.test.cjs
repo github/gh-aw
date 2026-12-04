@@ -117,6 +117,12 @@ function fakeIssues(githubClient, { statuses = false } = {}) {
         .slice((page - 1) * per_page, page * per_page)
         .map(view),
     }),
+    addLabels: async ({ issue_number, labels }) => {
+      writes.count++;
+      const issue = find(issue_number);
+      issue.labels = [...new Set([...issue.labels, ...labels])];
+      return { data: issue.labels.map(name => ({ name })) };
+    },
   };
   if (statuses) {
     githubClient.request = async (route, parameters) => {
@@ -414,25 +420,26 @@ describe("projectIssues", () => {
     expect(issues.size).toBe(0);
   });
 
-  it("leaves a project pool to the board projector but finishes Work an Issue already tracks", async () => {
+  it("labels the cards of a project pool for its GitHub Project and gives the pool no board Issue", async () => {
     const projectPolicy = { ...policy, pools: { default: { ...policy.pools.default, mode: "project" } } };
-    const fresh = setup();
-    expect(await fresh.project({ policy: projectPolicy })).toEqual(NONE);
-    expect(fresh.issues.size).toBe(0);
+    const { issues, writes, project, card } = setup();
+    expect(await project({ policy: projectPolicy })).toEqual({ ...NONE, created: 1 });
+    expect(issues.size).toBe(1);
+    expect(card().labels).toEqual(["work", "work:default"]);
+    const before = writes.count;
+    expect(await project({ policy: projectPolicy })).toEqual(NONE);
+    expect(writes.count).toBe(before);
+  });
 
-    const { issues, queue, log, state, project, card } = setup();
-    await project(); // issue mode: the card of Work "a" and the pool's board
-    const before = issues.size;
-    queue.install(ledgerText(submit(log(), [work("b")])));
-    expect(await project({ policy: projectPolicy })).toMatchObject({ created: 0, commented: 0, closed: 0, warnings: [] });
-    expect(state().works.get(work("b").work_id).tracker).toBeUndefined();
-
-    const { log: claimed, decision } = dispatchNext(log(), { max_claims: 1, max_dispatches: 1 });
-    const dispatchId = decision.dispatches[0];
-    queue.install(ledgerText(finish(bind(launch(claimed, dispatchId), dispatchId), dispatchId)));
-    expect(await project({ policy: projectPolicy })).toMatchObject({ created: 0, commented: 1, closed: 1, warnings: [] });
-    expect(card("a").state).toBe("closed");
-    expect(issues.size).toBe(before);
+  it("moves a pool to project mode by labelling its open cards and closing its board Issue", async () => {
+    const projectPolicy = { ...policy, pools: { default: { ...policy.pools.default, mode: "project" } } };
+    const { project, card, board } = setup();
+    await project();
+    expect(card().labels).toEqual(["work"]);
+    expect(await project({ policy: projectPolicy })).toEqual({ ...NONE, closed: 1, updated: 1 });
+    expect(card()).toMatchObject({ state: "open", labels: ["work", "work:default"] });
+    expect(board().state).toBe("closed");
+    expect(await project({ policy: projectPolicy })).toEqual(NONE);
   });
 
   it("moves a card through the issue statuses of its Work, by category", async () => {

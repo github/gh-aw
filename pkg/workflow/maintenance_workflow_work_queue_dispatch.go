@@ -30,7 +30,6 @@ type workQueueDispatcher struct {
 	parallel, retry int
 	frequency       string // schedule expression from aw.json: fuzzy schedule or cron
 	cron            string // set by scheduleWorkQueueDispatchers
-	project         bool   // the pool projects Work onto a Projects v2 board
 }
 
 // collectWorkQueueDispatchers returns one dispatcher per work-queue pool, including the
@@ -53,7 +52,7 @@ func collectWorkQueueDispatchers(repoConfig *RepoConfig, policy string) ([]workQ
 	dispatchers := make([]workQueueDispatcher, 0, len(pools))
 	for _, name := range slices.Sorted(maps.Keys(pools)) {
 		pool := pools[name]
-		dispatchers = append(dispatchers, workQueueDispatcher{pool: name, parallel: pool.Concurrency, retry: pool.Retry.MaxAttempts, frequency: pool.Frequency, project: pool.Mode == workqueue.ModeProject})
+		dispatchers = append(dispatchers, workQueueDispatcher{pool: name, parallel: pool.Concurrency, retry: pool.Retry.MaxAttempts, frequency: pool.Frequency})
 	}
 	return dispatchers, nil
 }
@@ -330,9 +329,6 @@ func buildMaintenanceWorkQueueDispatchJobs(opts buildMaintenanceWorkflowYAMLOpti
 `)
 		for _, line := range workQueuePolicyJSONEnvironment(opts.workQueuePolicy) {
 			b.WriteString(line)
-		}
-		if dispatcher.project {
-			b.WriteString("          GH_AW_PROJECT_GITHUB_TOKEN: " + getEffectiveProjectGitHubToken("") + "\n")
 		}
 		b.WriteString(`          GH_AW_WORK_QUEUE_DISPATCHER: ` + fmt.Sprintf("%q", config) + `
         with:

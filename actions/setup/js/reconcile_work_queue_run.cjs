@@ -38,16 +38,6 @@ async function projectIssues(options) {
   }
 }
 
-/** Move board cards (Running, Done, Cancelled); the pool's dispatcher creates cards and cancels removed ones. */
-async function projectCards(options) {
-  try {
-    await require("./work_queue_projects.cjs").projectCards({ ...options, transitionsOnly: true });
-  } catch (error) {
-    log.failure("projects.project.failed", error, true);
-    options.core?.warning?.("Work queue project projection failed; maintenance retries it.");
-  }
-}
-
 /**
  * Worker conclusion job ("Terminate work queue worker"): release this run's Dispatch
  * when it still holds an open Claim and was launched as this run or is bound to it.
@@ -160,10 +150,7 @@ async function maintenance(options = {}) {
     minimumLines: CHECKPOINT_AFTER_LINES,
     core: configured.core,
   });
-  if (options.projectIssues === true) {
-    await projectIssues(configured);
-    await projectCards(configured);
-  }
+  if (options.projectIssues === true) await projectIssues(configured);
   log.diagnostic("maintenance.complete", { released: released.length, checkpointed: checkpoint.checkpointed });
   return { released, checkpointed: checkpoint.checkpointed };
 }

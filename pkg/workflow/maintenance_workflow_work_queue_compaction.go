@@ -1,9 +1,6 @@
 package workflow
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // buildMaintenanceWorkQueueCompactionJobs emits the trusted job that converts a
 // v3 ledger, releases stranded dispatches, checkpoints a long ledger and projects Issues.
@@ -31,9 +28,6 @@ func buildMaintenanceWorkQueueCompactionJobs(opts buildMaintenanceWorkflowYAMLOp
 `)
 		for _, line := range workQueuePolicyJSONEnvironment(opts.workQueuePolicy) {
 			b.WriteString(line)
-		}
-		if slices.ContainsFunc(opts.workQueueDispatchers, func(d workQueueDispatcher) bool { return d.project }) {
-			b.WriteString("          GH_AW_PROJECT_GITHUB_TOKEN: " + getEffectiveProjectGitHubToken("") + "\n")
 		}
 	}
 	b.WriteString(`        with:

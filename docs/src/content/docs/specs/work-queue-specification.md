@@ -366,11 +366,11 @@ A version 4 ledger is not converted. Every role, the converter included, fails w
 
 ## 16. Tracker projection
 
-A `projector` publishes best-effort `tracker_link` commits, each carrying the operations of one tracker mutation. A pool's mode decides its tracker: issue mode (the default) uses Issues when `issues` is configured; project mode uses a GitHub Projects board. Projection failures MUST NOT fail the calling job.
+A `projector` publishes best-effort `tracker_link` commits, each carrying the operations of one tracker mutation. Both modes track Work with Issues when `issues` is configured; project mode, which implies `issues`, labels a pool's task Issues for a GitHub Project in place of a board Issue. Projection failures MUST NOT fail the calling job.
 
 ### 16.1 Issue mode
 
-When `issues` is configured, per run the projector handles at most 50 Work of the configured pools in FIFO order. It skips Work tracked by a `project_item`, and untracked Work of a project-mode pool:
+When `issues` is configured, per run the projector handles at most 50 Work of the configured pools in FIFO order. It skips Work tracked by a `project_item`:
 
 - `available` or `claimed` Work without `tracker`: create an Issue titled with `title_prefix` and labelled `label`, or adopt an open labelled Issue that the projector's principal authored and that carries the Work's marker, then publish `TrackerLink`.
 - A claimed Work whose open Claim has no `tracker_update` and whose Dispatch is `bound`: comment and publish `TrackerUpdate{claim_id}` with the comment ID.
@@ -385,14 +385,7 @@ Comments carry `<!-- gh-aw-work-queue:<work_id>:<state> -->` markers and are not
 
 ### 16.2 Project mode
 
-Each project-mode pool has one board: the open GitHub Projects v2 project linked to the repository and titled `Work queue: <pool>` (lowest number when several match), created when absent. Its single-select `Status` field carries the options `Pending`, `Running`, `Done`, and `Cancelled`; existing `Todo` and `In Progress` options are renamed to `Pending` and `Running`, and other options are kept. Each Work has at most one draft card on its pool's board. The projector uses the token in `GH_AW_PROJECT_GITHUB_TOKEN`; without it, the board is skipped with a warning. Per run it handles at most 50 card mutations, in FIFO order:
-
-- `available` Work whose card on this board no longer exists (a deleted card; not an archived card or a card of another project): publish `cancel_work` with `[WorkCancellation{reason:"tracker_closed"}]` as `producer`. Removing the card of `claimed` Work changes nothing.
-- `available` or `claimed` Work without `tracker`: add a draft card in `Pending` and publish `TrackerLink` with a `project_item` tracker. A card created for Work that another writer linked first is deleted.
-- A claimed Work whose open Claim has no `tracker_update`: move the card to `Running`, link the worker run in its body, and publish `TrackerUpdate{claim_id}` with the `Running` option ID.
-- `completed` or `cancelled` Work without `tracker_update`: move the card to `Done` or `Cancelled` and publish `TrackerUpdate` with that option ID.
-
-When the card is missing, archived, or on another board, the `TrackerUpdate` carries `update_id: "untracked"`. A pool's dispatcher syncs its board before and after it dispatches; maintenance only applies the `Running` and terminal transitions.
+A project-mode pool's task Issues carry a second label, `<label>:<pool>` (at most 50 characters), so a GitHub Project can add them by label and follow their native statuses. The projector adds the pool label to each open task Issue it created that lacks it, and to the task Issue it closes. A project-mode pool has no board Issue; the projector closes an open board Issue of the pool. The projector does not write `project_item` trackers; Work that a ledger tracks by one is not projected.
 
 ## 17. Limits
 
