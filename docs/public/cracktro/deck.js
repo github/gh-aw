@@ -908,6 +908,7 @@
   .wqm-dot { fill: #79c0ff; opacity: 0; filter: drop-shadow(0 0 8px #4493f855); }
   .smt-led { position: absolute; right: 60px; top: 50px; width: 640px; padding: 16px 24px 12px; border: 2px solid #3d444d; border-radius: 16px; background: #0d1117d9; font: 500 17px var(--mono); color: #9198a1; }
   .active .smt-led { animation: mra-in .8s .2s both; }
+  .smt-evb { position: absolute; right: 110px; bottom: 52px; z-index: 5; }
   .smt-h { font-weight: 600; letter-spacing: .1em; color: #ab7df8; }
   .smt-k { display: flex; justify-content: space-between; margin: 8px 0 6px; }
   .smt-k b { display: block; font: 700 40px var(--display); color: #f0f6fc; line-height: 1.05; }
@@ -10023,6 +10024,21 @@
       };
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real status safe output",
+          file: ".github/workflows/auto-triage-issues.md",
+          first: 89,
+          lines: [
+            "  set-issue-status:",
+            "    target: \"*\"",
+            "    allowed: [Backlog]",
+            "    max: 10",
+          ],
+          mark: [89, 91],
+          note: "Auto-triage may set an issue's project status, but only to the allowed Backlog value and on at most 10 issues per run.",
+          href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/auto-triage-issues.md?plain=1#L89-L92",
+        },
         under: "commands",
         notes:
           "What: An illustrative lifecycle of a synthetic issue; Mona stands in for a maintainer. GitHub's native issue statuses (public preview) give each issue one status in a category: Backlog, Todo, In progress and In review keep it open; Done, Not planned and Duplicate close it. GitHub advances the status itself when a person or Copilot is assigned or a pull request is linked. Agents change it only through safe outputs: create-issue sets an initial open status with planning-status (limited by allowed-statuses), and set-issue-status moves existing issues to statuses on its allowed list. Closing needs allow-close, reopening needs allow-reopen, and Duplicate needs duplicate_of, which is verified. The issues trigger accepts status_changed, filtered by status-categories or status-ids before the agent starts.\nWhy: Status is native to the issue, its search and synced project boards, so people, GitHub and agents share one state machine without label conventions, and an agent cannot close work it was not allowed to close.\nWhen: Use statuses where the repository has the preview; keep LabelOps state machines for custom states. Select explicit issue types, because an unrestricted issues trigger also wakes on every automatic status change.",
@@ -10237,6 +10253,25 @@
       };
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real ready-for-review trigger",
+          file: ".github/workflows/pr-code-quality-reviewer.md",
+          first: 6,
+          lines: [
+            "on:",
+            "  pull_request:",
+            "    types: [ready_for_review]",
+            "    paths-ignore:",
+            "      - '*.md'",
+            "      - 'docs/**'",
+            "      - '.changeset/**'",
+            "      - 'scratchpad/**'",
+          ],
+          mark: [7, 8],
+          note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
+          href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
+        },
         id: "pull-request-review-squared",
         key: "prr",
         notes:
@@ -10441,6 +10476,23 @@
       const repo = repoWidget(1266797999, "ponytail · ponytail-review skill", 192360, "pnt-rw");
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real comment-only review",
+          file: ".github/workflows/ponytail-reviewer.md",
+          first: 95,
+          lines: [
+            "safe-outputs:",
+            "  create-pull-request-review-comment:",
+            "    max: 10",
+            "  submit-pull-request-review:",
+            "    max: 1",
+            "    allowed-events: [COMMENT]",
+          ],
+          mark: [96, 100],
+          note: "The reviewer can post line comments and submit one review, but only as COMMENT, never approve or request changes.",
+          href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
+        },
         under: "prr",
         notes:
           "What: Ponytail Reviewer, one agentic reviewer behind Pull Request Review², asking only whether anything is more complicated than it needs to be. The workflow is real; the diff and findings are illustrative, a synthetic Go change. On ready for review or /ponytail it runs on Codex, read-only, with the open-source ponytail-review skill, and posts at most ten inline cuts in a non-blocking comment review. The strip is measured on gh-aw, 8 August to 16 November 2026 (snapshot 17 November): 2,928 runs; 469 reviews on 467 pull requests; 580 findings, 57% acted on—outdated, resolved or replied to; 10,219 lines claimed as removable; in a one-in-five sample from 19 August to 16 November, 79% of runs with saved output said Lean already. Ship. Median credits per review fell from about 20 to 5 after a model and routing change. The badge fetches the skill repo's star count live.\nWhy: Other reviewers cover bugs and security; this one targets unneeded code.\nWhen: Add it when code keeps growing abstractions or helpers nobody needs.",
@@ -25612,6 +25664,24 @@
     );
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real assign-to-agent gate",
+        file: ".github/workflows/issue-monster.md",
+        first: 546,
+        lines: [
+          "safe-outputs:",
+          "  assign-to-agent:",
+          "    name: copilot",
+          "    allowed: [copilot]",
+          "    required-labels: [cookie]",
+          "    max: 3",
+          "    target: \"*\"",
+        ],
+        mark: [547, 550, 551],
+        note: "Issue Monster hands at most three cookie-labelled issues per run to Copilot.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/issue-monster.md?plain=1#L546-L552",
+      },
       under: "prr",
       notes:
         "What: Issue Monster drains the cookie label, a queue of follow-ups filed by other workflows, every 15 minutes. The animated queue, scores and gates are illustrative. Cheap pre-activation gates check open Copilot pull requests, green builds and recent rate limits; a script filters and scores issues; only then does an agent pick up to three and assign them to Copilot.\nWhy: Deterministic gates avoid paying for an agent when nothing can proceed. Measured strip, snapshot 16 November 2026: from 19 April, 2,630 picks; 1,416 (54 percent) closed by merged Copilot pull requests, median 8.1 hours. 567 of 615 runs, 9 to 15 November, stopped before the agent. The maintainer attributed the September–October dip to an expired assign-to-agent token that was not refreshed; the gates don't check it.\nWhen: Use it to turn a backlog label into steady, capped work.",
@@ -26227,6 +26297,23 @@
     );
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real bounded scan scope",
+        file: ".github/workflows/daily-vulnhunter-scan.md",
+        first: 78,
+        lines: [
+          "          # Bounded per-run scope: the highest-risk core plus a window that rotates",
+          "          # daily through the remainder, so coverage accumulates across runs.",
+          "          CORE=20",
+          "          ROTATING=20",
+          "          DAY=$((10#$(date -u +%j)))",
+          "          TOTAL=$(wc -l < \"$RANKED\")",
+        ],
+        mark: [80, 81, 82],
+        note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83",
+      },
       under: "improvers",
       notes:
         "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become one issue for Copilot to fix with a test. The files, candidates and fix in the loop are illustrative.\nWhy: Falsifying first keeps noise down. Measured, snapshot 15 November 2026: 12 findings from 22 July to 15 November, six CWE-88 argument injection; ten fixed by merged Copilot pull requests, median 9.6 hours, two superseded. 108 of 122 runs succeeded; early failures were cost caps and runtime issues.\nWhen: Use it to spread a security review across a codebase over time.",
@@ -26622,6 +26709,23 @@
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real Go Logger rules",
+        file: ".github/workflows/go-logger.md",
+        first: 265,
+        lines: [
+          "2. **Add meaningful logging calls:**",
+          "   - Add logging at function entry for important functions",
+          "   - Add logging before/after state changes",
+          "   - Add logging for control flow decisions",
+          "   - Ensure log arguments don't have side effects",
+          "   - Use `log.Enabled()` check for expensive debug info",
+        ],
+        mark: [269, 270],
+        note: "The daily Go Logger workflow tells its agent to add log calls without side effects and to guard expensive debug output.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/go-logger.md?plain=1#L265-L270",
+      },
       under: "improvers",
       notes:
         "What: An illustrative, synthetic flow. A run fails without context, so the agent reruns it with DEBUG scoped to one namespace and DEBUG_COLORS=0; plain debug lines arrive on stderr, each naming its namespace, event and key=value state, and the agent follows it to a typo in the engine id and fixes it. Below, gh-aw's daily Go Logger workflow takes a bounded manifest, edits at most five Go files with side-effect-free log.Printf calls, runs build and fmt, and opens a pull request a human reviews and merges. Measured: every [log] pull request the workflow opened from 20 Oct to 18 Nov 2026, 13 opened and 13 merged, 52 file touches (changed files summed) and +280 lines; the latest touched one file with four log calls; snapshot 19 Nov 2026. The schedule is daily, but not every day yields a pull request, and these numbers show delivery, not a debugging speedup.\nWhy: Debug logs give an agent evidence instead of guesses. They explain behaviour; they do not prove correctness, and they must never carry tokens or payloads.\nWhen: Use it when agents debug your CLI or service and failures are silent.",
@@ -26937,6 +27041,22 @@
     const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, lab, a, b], i) => h("div", { class: "ct-stat", style: `--a:${a};--b:${b}` }, nums[i], h("div", { class: "ct-lab" }, lab))));
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real mining brief",
+        file: ".github/workflows/linter-miner.md",
+        first: 214,
+        lines: [
+          "Look for:",
+          "- Review comments mentioning specific Go constructs (e.g. \"forgot defer\", \"ignored error\", \"nil check\", \"context not passed\")",
+          "- Bug reports that could have been caught by a linter",
+          "- Discussions about code quality, linting, or static analysis",
+          "- Repeating patterns mentioned across multiple threads",
+        ],
+        mark: [215, 218],
+        note: "Linter Miner searches recent discussions and issues for recurring review corrections that a Go linter could catch.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/linter-miner.md?plain=1#L214-L218",
+      },
       under: "dreaming",
       notes:
         "What: The loop is illustrative of three gh-aw workflows; the feed and numbers are mined from gh-aw history, 15 May to 11 November 2026. Linter Miner finds one uncaught pattern a day and opens a Go analyzer pull request: 73 opened, 65 merged, most after review fixes. LintMonster runs merged analyzers daily and keeps one tracking issue per category, 235 so far; 92 merged Copilot pull requests closed them, changing 54,128 lines. For example, sortslice merged on 8 June and the next day every sort.Slice call moved to slices.SortFunc.\nWhy: Human review corrections become deterministic checks, so no model is needed to catch them again.\nWhen: Use it when reviewers keep flagging the same code pattern.",
@@ -27292,6 +27412,21 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real strategy split",
+        file: ".github/workflows/sergo.md",
+        first: 111,
+        lines: [
+          "3) Select strategy using a strict 50/50 split.",
+          "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
+          "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
+          "- Document strategy name, tools, targets, success criteria, and rationale.",
+        ],
+        mark: [111, 112, 113],
+        note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/sergo.md?plain=1#L111-L114",
+      },
       under: "dreaming",
       notes:
         "What: The animation and pattern grid are illustrative and synthetic, showing the idea behind early Sergo, gh-aw's daily Go analysis agent. Each run reads a strategy cache, a JSONL log of past strategies and scores, then spends half its effort reusing what worked and half exploring something untried. Repeated findings become deterministic linters. The bottom strip is measured from Sergo's repo memory and labelled sergo issues and pull requests, 16 April to 14 November 2026: 128 cached runs, 667 findings, falling from 8.3 per run in May to 3.3 in October, with no runs cached in August; 287 issues, 164 merged fix pull requests, and 17 merged pull requests Sergo opened itself, 13 from one cached strategy. Cache lines are real but shortened.\nWhy: Memory turns independent coin tosses into a systematic search that doesn't repeat itself.\nWhen: Use it for open-ended analysis that should cover new ground each run.",
@@ -27447,6 +27582,21 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real grouping rule",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 129,
+        lines: [
+          "Group the supplied functions by naming, receiver/data types and purpose.",
+          "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
+          "between a function's purpose and its file's feature. Similar names alone, routine",
+          "Go idioms, helpers under five lines and speculative generics are not findings.",
+        ],
+        mark: [129, 130, 131],
+        note: "The refactoring agent groups functions by naming, types and purpose, and flags a function whose purpose does not match its file.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132",
+      },
       under: "improvers",
       notes:
         "What: A real report from gh-aw's Semantic Function Refactoring workflow, issue 30711 of 7 May 2026; the scan, beams and chip animation are illustrative. Instead of matching text, the agent read what each function is for and grouped 3,727 functions across 762 Go files by intent, using Serena language-server analysis. It found no true duplicates, but misplaced code: env.go held only YAML helpers, and five validators sat in unrelated files. Copilot's pull request 30770 merged the same day, moving them.\nWhy: Text-based duplicate detectors miss code that is in the wrong place rather than copied.\nWhen: Use it for package structure clean-up. The workflow now reviews a small rotating slice of functions each day.",
@@ -27638,6 +27788,22 @@
       el.setAttribute("class", el.id === "fvStat" ? "fv-stat " + cls : "fv-count");
       return s;
     };
+    // Show evidence, placed bottom right, clear of the measured card
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real TLC test workflow",
+      file: ".github/workflows/daily-tlc-test-expert.md",
+      first: 2,
+      lines: [
+        "name: Daily TLC Test Expert",
+        "description: Check one existing TLA+ specification daily and maintain implementation-level unit tests derived from its invariants and traces.",
+        "intent: Keep implementation regression tests aligned with existing formal specifications using reproducible, bounded model-checking evidence.",
+      ],
+      mark: [3, 4],
+      note: "A daily workflow checks one TLA+ specification and keeps unit tests derived from its invariants and traces.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4",
+    });
+    evb.classList.add("smt-evb");
     slides.push({
       group: "process",
       under: "specs",
@@ -27760,7 +27926,8 @@
           h("div", { class: "smt-run" }, h("i", { class: "g" }, "✓"), "2 Oct – 14 Nov · 35 merged PRs changed the spec"),
           h("div", { class: "smt-cap" }, "specs/work-queue · TLC 7 Oct, 11 Nov · flow illustrative")
         ),
-        svg
+        svg,
+        evb
       ),
     });
   }
@@ -27955,6 +28122,23 @@
       fired = new Set();
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real work queue check",
+        file: ".github/workflows/daily-work-queue-formal-verification.md",
+        first: 2,
+        lines: [
+          "name: Daily Work Queue Formal Verification",
+          "engine:",
+          "  id: copilot",
+          "  copilot-sdk: true",
+          "description: Collect bounded TLC evidence for the work queue v4 model (WorkQueueV4) and prepare an artifact handoff for later agents.",
+          "intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.",
+        ],
+        mark: [6, 7],
+        note: "A daily job collects bounded TLC evidence for the WorkQueueV4 model and does not treat partial searches as proofs.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7",
+      },
       under: "specs",
       notes:
         "What: An illustrative, simplified grouping of gh-aw's work-queue TLA+ modules; names are real. Lifecycle: work stays open until one claim wins; completion is terminal. Compare-and-swap: the queue branch's git log is the only authority, and appends succeed only if the base still equals the head. Dependencies: successors start after predecessors' verified results. Broken mutants must fail; witnesses must be reached.\nWhy: It shows what a durable agent queue must guarantee. Bounded checks are strong evidence, not a proof.\nWhen: Use it as a template when designing coordination between agents.",
@@ -28130,6 +28314,21 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real Go Fan workflow",
+        file: ".github/workflows/go-fan.md",
+        first: 26,
+        lines: [
+          "    title-prefix: \"[go-fan] \"",
+          "- shared/go-source-analysis.md",
+          "- shared/otlp.md",
+          "description: \"Daily Go module usage reviewer - analyzes direct dependencies prioritizing recently updated ones\"",
+        ],
+        mark: [26, 29],
+        note: "Go Fan files [go-fan] issues after reviewing direct Go dependencies, prioritizing recently updated ones.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/go-fan.md?plain=1#L26-L29",
+      },
       under: "improvers",
       notes:
         "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it: ignored APIs, deprecated calls, changed defaults. It files one review issue; maintainers assign good ones to Copilot. Measured from gh-aw history, February to November 2026: 121 review issues covering 28 modules; 43 merged Copilot pull requests closed them, changing 16,372 lines. Titles are shortened; earlier reviews were discussions and are not counted. Example: the lipgloss review ranked one recommendation High, honoring NO_COLOR and degrading colour depth through a colour-profile writer; Copilot's merged pull request 42945 shipped it across 17 files (+205 −56), linked in the caption.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
@@ -28775,6 +28974,23 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real accessibility audit step",
+        file: ".github/workflows/daily-multi-device-docs-tester.md",
+        first: 231,
+        lines: [
+          "For each device viewport, use playwright-cli to:",
+          "- Open browser with `--config \"${{ github.workspace }}/.playwright/cli.config.json\"` once per run",
+          "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
+          "- Take screenshots and run accessibility audits",
+          "- Test interactions (navigation, search, buttons)",
+          "- Check for layout issues (overflow, truncation, broken layouts)",
+        ],
+        mark: [233, 234],
+        note: "For each device viewport, the docs tester takes screenshots and runs accessibility audits.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236",
+      },
       under: "improvers",
       notes:
         "What: The loop on the left is illustrative. Every day the Multi-Device Docs Tester builds the docs site, drives Playwright across ten phone, tablet and desktop viewports and files one severity report with accessibility findings; Copilot fixes it and a maintainer merges. Press → to walk the loop. The timeline is measured: 17 merged accessibility fixes that closed those reports, 13 Jan to 3 Dec 2026, by category; success criteria are mapped from the pull request descriptions. The skip link and the page heading regressed and were fixed again. Reports are agent checklists, not axe or Lighthouse scores, so there is no score trend; the line counts fixes. The latest report, 3 Dec 2026, passed all ten viewports with one warning, multiple h1, fixed that day.\nWhy: Accessibility drifts as a site changes; a daily check catches drift while the fix is still one small, reviewable pull request.\nWhen: Point it at any site with a preview build. Automated checks do not establish WCAG conformance, so keep manual audits with assistive technology.",
@@ -28973,6 +29189,27 @@
     );
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real ADR write scope",
+        file: ".github/workflows/design-decision-gate.md",
+        first: 86,
+        lines: [
+          "safe-outputs:",
+          "  add-comment:",
+          "    max: 2",
+          "    hide-older-comments: true",
+          "  push-to-pull-request-branch:",
+          "    allowed-files:",
+          "      - docs/adr/**",
+          "    patch-format: bundle",
+          "    exclude-lock-yml: true",
+          "    ignore-missing-branch-failure: true",
+        ],
+        mark: [90, 91, 92],
+        note: "The gate may comment and push to the pull request branch, but only files under docs/adr.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
+      },
       under: "prr",
       notes:
         "What: The pull request, decision record, review and next agent in the flow are an illustrative example. When a pull request is ready for review and carries a design decision with no linked architecture decision record (ADR), the Design Decision Gate drafts one: context, decision, alternatives and consequences. The author and a maintainer finish it, and it merges with the code. Measured on gh-aw main, snapshot 16 November 2026: 980 ADR files since 11 April 2026, 163 in the last 30 days, 582 with the drafting agent's footer; 799 still say Draft.\nWhy: Agents and people later read ADRs to learn why code was built that way. Limitation: drafts merge but are rarely finalised.\nWhen: Use it when design reasoning tends to vanish into pull request threads.",
@@ -29218,6 +29455,29 @@
       scanAt = 0;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real spec enforcer",
+      file: ".github/workflows/spec-enforcer.md",
+      first: 27,
+      lines: [
+        "safe-outputs:",
+        "  create-pull-request:",
+        "    expires: 3d",
+        "    labels:",
+        "    - pkg-specifications",
+        "    - testing",
+        "    - automation",
+        "    title-prefix: \"[spec-enforcer] \"",
+        "  upload-code-coverage:",
+        "description: Generates and maintains specification-driven test suites for each Go package, relying on README.md specifications rather than source code",
+      ],
+      mark: [28, 34, 36],
+      note: "Spec Enforcer opens pull requests with test suites generated from each Go package's README.md specification rather than its source code.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/spec-enforcer.md?plain=1#L27-L36",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "specs",
@@ -29259,7 +29519,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Humans state intent, agents write the RFC spec, test it and extract it from every change"), h("h2", {}, letters("Spec-driven "), letters("testing", "l-grad"))),
         svg,
         sdmStrip,
-        h("div", { class: "sdm-cap" }, h("b", {}, "MEASURED "), "all-time · 30 Mar – 14 Nov 2026 (229 days) · snapshot 14 Nov 2026 · PRs/issues by title prefix · flow illustrative")
+        h("div", { class: "sdm-cap" }, h("b", {}, "MEASURED "), "all-time · 30 Mar – 14 Nov 2026 (229 days) · snapshot 14 Nov 2026 · PRs/issues by title prefix · flow illustrative"),
+        evb
       ),
     });
   }
@@ -29503,6 +29764,28 @@
       scanAt = 0;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real doc healer",
+      file: ".github/workflows/daily-doc-healer.md",
+      first: 33,
+      lines: [
+        "  create-pull-request:",
+        "    expires: 3d",
+        "    draft: true",
+        "    labels:",
+        "    - documentation",
+        "    - automation",
+        "    title-prefix: \"[docs] \"",
+        "  noop: null",
+        "description: Self-healing companion to the Daily Documentation Updater that detects documentation gaps missed by DDUw and proposes corrections",
+      ],
+      mark: [33, 41],
+      note: "The healer detects documentation gaps the daily updater missed and proposes corrections as draft pull requests.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-doc-healer.md?plain=1#L33-L41",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "docs",
@@ -29544,7 +29827,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents write, trim and test the docs every day, and a healer teaches the writer what it missed"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
         svg,
         dhm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 14 Nov 2026 · PRs 10 Oct 2025–14 Nov 2026 (400 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 14 Nov 2026 · PRs 10 Oct 2025–14 Nov 2026 (400 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
+        evb
       ),
     });
   }
@@ -29847,6 +30131,27 @@
       scanning = null;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real device matrix",
+      file: ".github/workflows/daily-multi-device-docs-tester.md",
+      first: 6,
+      lines: [
+        "on:",
+        "  schedule: daily",
+        "  workflow_dispatch:",
+        "    inputs:",
+        "      devices:",
+        "        description: 'Device types to test (comma-separated: mobile,tablet,desktop)'",
+        "        required: false",
+        "        default: 'mobile,tablet,desktop'",
+      ],
+      mark: [7, 13],
+      note: "The docs tester runs daily and defaults to mobile, tablet and desktop devices.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "docs",
@@ -29896,7 +30201,8 @@
         ),
         svg,
         mdm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 7 Dec 2025–15 Nov 2026 (343 d) · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 7 Dec 2025–15 Nov 2026 (343 d) · loop illustrative"),
+        evb
       ),
     });
   }
@@ -30210,6 +30516,23 @@
       fly = null;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real prefix probe",
+      file: ".github/workflows/agent-persona-explorer.md",
+      first: 82,
+      lines: [
+        "- Test information availability as well as response quality. Copilot CLI",
+        "  prompt-file queries may expose only the first **8,000 UTF-8 bytes**.",
+        "  Run the [paired prefix probe](#paired-prefix-probe) on one selected scenario,",
+        "  holding task, persona, model and scoring rubric fixed.",
+      ],
+      mark: [83, 84],
+      note: "The persona explorer reruns one scenario on only the first 8,000 bytes of guidance to find rules the cut hides.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "docs",
@@ -30251,7 +30574,8 @@
         ),
         svg,
         ppm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun–15 Nov 2026 (160 d) · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun–15 Nov 2026 (160 d) · loop illustrative"),
+        evb
       ),
     });
   }
@@ -30383,6 +30707,20 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real dictation brief",
+        file: ".github/workflows/dictation-prompt.md",
+        first: 69,
+        lines: [
+          "Create a concise dictation instruction file at `DICTATION.md` that:",
+          "1. Contains a glossary of exactly 256 project-specific terms extracted from documentation",
+          "2. Provides instructions for fixing speech-to-text errors (ambiguous terms, spacing, hyphenation)",
+        ],
+        mark: [70, 71],
+        note: "A weekly workflow regenerates DICTATION.md with a 256-term glossary and rules for fixing speech-to-text errors.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/dictation-prompt.md?plain=1#L69-L71",
+      },
       notes:
         "What: Illustrative: phrases come from gh-aw's real DICTATION.md, but grep counts and renames are synthetic, and the maintainer is the Mona avatar. Speech-to-text writes cash memory for cache-memory, so grep finds nothing. DICTATION.md, pasted into your dictation app, maps spoken forms to exact identifiers. A daily agent proposes speakable function names, and a weekly one adds new terms by pull request for the maintainer to review.\nWhy: Agents search exact tokens; dictation produces words. A shared glossary bridges them.\nWhen: Use it if you prompt agents by voice in a codebase full of compound identifiers.",
       enter() {
@@ -30966,6 +31304,26 @@
       h("div", { class: "dhm-k" }, kpi("5,826", "@copilot", "nudges"), kpi("2,623", "pull requests", "nudged"), kpi("71%", "answered", "by Copilot", "g"), kpi("90%", "merged, median", "1.8 h after a nudge", "g")),
       tlSvg
     );
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real Copilot hand-off",
+      file: ".github/workflows/pr-sous-chef.md",
+      first: 125,
+      lines: [
+        "  mentions:",
+        "    allowed: [\"@copilot\"]",
+        "  assign-to-agent:",
+        "    name: copilot",
+        "    allowed: [copilot]",
+        "    target: \"*\"",
+        "    max: 4",
+      ],
+      mark: [126, 127, 128],
+      note: "Sous Chef may mention only @copilot and assign up to four pull requests to Copilot per run.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/pr-sous-chef.md?plain=1#L125-L131",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "prr",
@@ -31003,7 +31361,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Finds pull requests that sit idle with work waiting, and nudges Copilot to pick them back up"), h("h2", {}, letters("PR Sous "), letters("Chef", "l-grad"))),
         svg,
         pscm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 17 Nov 2026 · PR comments 13 May–16 Nov 2026 (188 d) · flow illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 17 Nov 2026 · PR comments 13 May–16 Nov 2026 (188 d) · flow illustrative"),
+        evb
       ),
     });
   }

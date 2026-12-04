@@ -738,7 +738,7 @@ Native issue statuses give each issue one status, from Backlog to Done, that Git
 
 #### Keywords
 
-issue status, issue statuses, planning status, set-issue-status, planning-status, allowed-statuses, allow-close, allow-reopen, duplicate_of, status_changed, status-categories, status-ids, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate, IssueOps, project status sync, public preview
+issue status, issue statuses, planning status, set-issue-status, planning-status, allowed-statuses, allow-close, allow-reopen, duplicate_of, status_changed, status-categories, status-ids, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate, IssueOps, project status sync, public preview, show evidence
 
 #### Captions
 
@@ -760,7 +760,7 @@ Marking a pull request ready starts agentic reviewers, and Copilot is nudged to 
 
 #### Keywords
 
-ReviewOps, code review, PR review, reviewers, ready for review
+ReviewOps, code review, PR review, reviewers, ready for review, show evidence
 
 #### Captions
 
@@ -781,7 +781,7 @@ A read-only agentic reviewer reads each ready pull request only for unnecessary 
 
 #### Keywords
 
-simplicity, complexity, lean, review bot, ship, code review
+simplicity, complexity, lean, review bot, ship, code review, show evidence
 
 #### Captions
 
@@ -802,7 +802,7 @@ Issue Monster loves cookie issues: agents file their follow-ups into a cookie-la
 
 #### Keywords
 
-cookie, queue, scheduler, assign, Copilot, backlog
+cookie, queue, scheduler, assign, Copilot, backlog, show evidence
 
 #### Captions
 
@@ -823,7 +823,7 @@ When a ready pull request carries an architecture decision with no record, an ag
 
 #### Keywords
 
-ADR, architecture decision record, design, docs, decisions
+ADR, architecture decision record, design, docs, decisions, show evidence
 
 #### Captions
 
@@ -844,7 +844,7 @@ PR Sous Chef regularly finds pull requests that sit idle with work waiting, such
 
 #### Keywords
 
-stale PRs, nudge, CI failures, review comments, idle pull requests
+stale PRs, nudge, CI failures, review comments, idle pull requests, show evidence
 
 #### Captions
 
@@ -949,7 +949,7 @@ A daily agent hunts for vulnerabilities in deterministically scoped, rotating fi
 
 #### Keywords
 
-vulnerabilities, security bugs, falsification, bug hunt
+vulnerabilities, security bugs, falsification, bug hunt, show evidence
 
 #### Captions
 
@@ -991,7 +991,7 @@ Namespaced debug logging is an agent's debugger: a DEBUG-scoped rerun turns a si
 
 #### Keywords
 
-debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure
+debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence
 
 #### Captions
 
@@ -1012,7 +1012,7 @@ Grouping functions by intent rather than by text exposes misplaced code that dup
 
 #### Keywords
 
-refactoring, misplaced code, intent, functions, code organization
+refactoring, misplaced code, intent, functions, code organization, show evidence
 
 #### Captions
 
@@ -1033,7 +1033,7 @@ A daily agent compares each Go dependency's releases with how the code uses it a
 
 #### Keywords
 
-Go, golang, dependencies, modules, releases, upgrades
+Go, golang, dependencies, modules, releases, upgrades, show evidence
 
 #### Captions
 
@@ -1094,7 +1094,7 @@ A daily workflow tests the docs website across devices for accessibility, and Co
 
 #### Keywords
 
-accessibility, a11y, WCAG, screen reader, assistive technology, skip link, touch targets, target size, headings, ARIA, accessible names, contrast, forced colors, Playwright, multi-device, docs website, daily improver
+accessibility, a11y, WCAG, screen reader, assistive technology, skip link, touch targets, target size, headings, ARIA, accessible names, contrast, forced colors, Playwright, multi-device, docs website, daily improver, show evidence
 
 #### Captions
 
@@ -1159,7 +1159,7 @@ Recurring review corrections are mined into Go linters, refined through review, 
 
 #### Keywords
 
-linters, review corrections, static analysis, go vet, analyzers
+linters, review corrections, static analysis, go vet, analyzers, show evidence
 
 #### Captions
 
@@ -1180,7 +1180,7 @@ A daily code-analysis agent keeps a strategy cache to balance reusing proven str
 
 #### Keywords
 
-strategy cache, code analysis, exploration, exploitation, linters
+strategy cache, code analysis, exploration, exploitation, linters, show evidence
 
 #### Captions
 
@@ -1222,7 +1222,7 @@ Agents keep specifications current from human intent and code changes, and an en
 
 #### Keywords
 
-SpecOps, specifications, tests, requirements, enforcer
+SpecOps, specifications, tests, requirements, enforcer, show evidence
 
 #### Captions
 
@@ -1243,7 +1243,7 @@ Specification requirements become TLA+ invariants; model checking explores every
 
 #### Keywords
 
-TLA+, invariants, conformance tests, model checking, traces
+TLA+, invariants, conformance tests, model checking, traces, show evidence
 
 #### Captions
 
@@ -1264,7 +1264,7 @@ The work queue is specified as TLA+ modules covering lifecycle, compare-and-swap
 
 #### Keywords
 
-TLA+, compare-and-swap, git log, DAG, mutants, witnesses, formal
+TLA+, compare-and-swap, git log, DAG, mutants, witnesses, formal, show evidence
 
 #### Captions
 
@@ -1285,7 +1285,7 @@ Small agents update, simplify and test documentation the way a newcomer reads it
 
 #### Keywords
 
-documentation, docs, newcomer, unbloat, self-healing, tutorials
+documentation, docs, newcomer, unbloat, self-healing, tutorials, show evidence
 
 #### Captions
 
@@ -1306,7 +1306,7 @@ A daily agent browses the documentation on phone, tablet and desktop viewports a
 
 #### Keywords
 
-mobile, responsive, viewports, playwright, browser testing, tablet
+mobile, responsive, viewports, playwright, browser testing, tablet, show evidence
 
 #### Captions
 
@@ -1348,7 +1348,7 @@ A daily agent role-plays software personas asking the workflow-authoring agent f
 
 #### Keywords
 
-personas, role-play, evals, prompt truncation, scoring, guidance
+personas, role-play, evals, prompt truncation, scoring, guidance, show evidence
 
 #### Captions
 
@@ -1369,7 +1369,7 @@ A dictation glossary maps misheard speech-to-text phrases to exact identifiers, 
 
 #### Keywords
 
-dictation, voice, speech-to-text, glossary, transcription
+dictation, voice, speech-to-text, glossary, transcription, show evidence
 
 #### Captions
 
