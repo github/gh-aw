@@ -326,13 +326,13 @@ Disallow throwing plain object literals (`throw { ... }`). Plain objects lack a 
 - `throw new Error(...)` — `Error` constructor calls are always accepted.
 - `throw Object.assign(new Error(...), { ... })` — already in the recommended form.
 
-**JSON-RPC exemption:** Objects that match the JSON-RPC error shape `{ code: <negative integer literal>, message: <any>, data?: <any> }` are intentionally exempt. These are deliberately thrown at protocol boundaries where the receiver reads `code`, `message`, and `data` directly rather than a stack trace. Only keys from `{ code, message, data }` are allowed; extra keys, a positive `code`, a fractional `code`, or a missing `message` disqualify the exemption.
+**JSON-RPC exemption:** Objects that match the JSON-RPC error shape `{ code: <negative integer literal>, message: <any>, data?: <any> }` are intentionally exempt. At protocol boundaries, the receiver reads these fields directly instead of using a stack trace. Only plain `code`, `message`, and optional `data` keys are allowed, and `message` must appear once. Parentheses, as in `-(32602)`, are allowed; named constants, positive or fractional codes, and missing required keys do not qualify.
 
 **Safe alternatives:**
 - `throw new Error(message)` — minimal form.
 - `throw Object.assign(new Error(message), { code, ... })` — attaches extra context while preserving the stack trace.
 
-The rule provides an autofix suggestion for plain-key objects: it extracts the `message` property as the `Error` argument and collects remaining properties into `Object.assign(...)`.
+The rule suggests passing a string literal or template literal `message` to `Error` and attaching any remaining properties with `Object.assign(...)`. With no `message`, it suggests `new Error()` instead. Other message expressions (including shorthand `{ message }`) are reported without a suggestion, because `Error` could coerce the value. The rule also withholds suggestions for comments inside the literal, duplicate `message` keys, `__proto__` keys, spreads, computed keys, methods, and accessors, or when moving template interpolation could change evaluation order.
 
 ### `no-core-setoutput-non-string`
 
