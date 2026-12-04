@@ -45,6 +45,12 @@
     .dn-net circle { fill: var(--ac); }
     .dn-net line { stroke: color-mix(in srgb, var(--ac) 35%, transparent); stroke-width: 1.5; }
     .dn-title > :not(.dn-net) { position: relative; }
+    .dn-cover { gap: 44px; padding-bottom: 60px; }
+    .dn-cover h1 { max-width: none; font-size: 210px; line-height: .9; letter-spacing: -.01em; }
+    .dn-cover h1 .line { display: block; white-space: nowrap; }
+    .dn-cover .l-grad .ch { background-image: linear-gradient(90deg, #8957e5, #d2a8ff, #ecdcff, #d2a8ff, #8957e5); filter: drop-shadow(0 0 28px #d2a8ff55); }
+    .dn-cover .l-out .ch { -webkit-text-stroke-color: #d2a8ff; }
+    .dn-cover .dn-sub { margin-top: 40px; font: 500 56px/1.2 var(--mono); letter-spacing: .04em; color: #ecdcff; }
     /* patterns */
     .dn-tall .awk-bars { gap: 26px; }
     .dn-tall .awk-bar { font-size: 28px; }
@@ -109,21 +115,36 @@
       return svg;
     };
 
-    // Title: the dotnet fleet in four numbers
+    // Title: the talk's wordmark over the fleet network
+    {
+      resetIndex();
+      out.push({
+        id: "title",
+        group: "intro",
+        notes: `What: The title slide: a tour of the agentic workflows the public ${F.owner} repositories run, built from their own workflow files and Actions history.\nWhy: Agentic workflows are Markdown files compiled to GitHub Actions; a whole organization's fleet shows which jobs teams actually hand to agents.\nWhen: Open with it, then set scope on the next slide: public repositories only, numbers from one dated snapshot.`,
+        el: h(
+          "section",
+          { class: "slide dn dn-title dn-cover dn-intro" },
+          net(),
+          h("div", { class: "kicker" }, aw.chip("repo", `github.com/${F.owner}`), aw.chip("workflow", "gh-aw")),
+          h("h1", {}, letters("Agentic ", "l-grad"), letters("Workflows ", "l-out"), h("span", { class: "line dn-sub" }, "across .NET"))
+        ),
+      });
+    }
+
+    // The fleet in numbers: repositories, workflows, runs and agent runs
     {
       resetIndex();
       out.push(
         stepped(
           {
-            id: "title",
+            id: "fleet-in-numbers",
             group: "intro",
-            notes: `What: A tour of the agentic workflows that ${T.repos} public ${F.owner} repositories run today, measured over ${F.window.days} days of Actions history.\nWhy: Agentic workflows are Markdown files compiled to GitHub Actions; a fleet this size shows which jobs teams actually hand to agents.\nWhen: Use this opening to set scope: public repositories only, numbers from one dated snapshot.`,
+            notes: `What: The scope of the tour: ${T.repos} public ${F.owner} repositories with compiled agentic workflows, measured over ${F.window.days} days of Actions history.\nWhy: Runs started and runs where the agent actually worked differ a lot; the gap is the activation gate doing its job before any model is called.\nWhen: Use it to set scope before the matrix: public repositories only, numbers from one dated snapshot.`,
             el: h(
               "section",
               { class: "slide dn dn-title dn-intro" },
-              net(),
-              h("div", { class: "kicker" }, aw.chip("repo", `github.com/${F.owner}`), aw.chip("workflow", "gh-aw")),
-              h("h1", {}, letters("Agentic workflows", "l-grad"), h("br"), letters("across .NET", "l-grad")),
+              h("h1", {}, letters("The fleet ", "l-grad"), h("br"), letters("in numbers", "l-grad")),
               h("p", {}, "What the public dotnet repositories hand to agents, how often the agents actually run, and what they are allowed to write."),
               aw.stats(
                 [
@@ -407,7 +428,7 @@
               { class: "slide dn dn-title dn-intro" },
               net(),
               h("div", { class: "kicker" }, aw.chip("repo", `github.com/${F.owner}`)),
-              h("h1", {}, letters("Gate early,", "l-grad"), h("br"), letters("read only, decide", "l-grad")),
+              h("h1", {}, letters("Gate early, ", "l-grad"), h("br"), letters("read only, decide", "l-grad")),
               h(
                 "div",
                 { class: "dn-cards" },

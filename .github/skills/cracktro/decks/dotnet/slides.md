@@ -4,20 +4,35 @@ The ordered slide list of the .NET fleet deck (`docs/public/cracktro/dotnet/`), 
 
 ## Slides
 
-### Agentic workflows across .NET {#title}
+### Agentic Workflows across .NET {#title}
 
 #### Summary
 
-Title slide: what the public .NET repositories hand to agentic workflows, how often the agents actually run, and what they are allowed to write.
+Title slide: a tour of the agentic workflows that the public .NET repositories run, built from their own workflow files and Actions history.
 
 #### Keywords
 
-dotnet, .NET, fleet, organization, gh-aw, measured, runs, overview
+dotnet, .NET, gh-aw, GitHub Agentic Workflows, organization, fleet, talk, cover
 
 #### Captions
 
-- Today we look at agentic workflows across the public .NET repositories: real files, real runs.
-- We counted every compiled workflow, every run in a month, and every write each agent may request.
+- Welcome! Today we tour the agentic workflows running across the public .NET repositories.
+- Real workflow files, real runs: we will see which jobs these teams hand to agents.
+
+### The fleet in numbers {#fleet-in-numbers}
+
+#### Summary
+
+The scope of the tour: how many public .NET repositories run compiled agentic workflows, how many runs started, and how many actually woke the agent.
+
+#### Keywords
+
+dotnet, .NET, fleet, organization, measured, runs, scope, overview, activation gate, snapshot
+
+#### Captions
+
+- How big is the fleet we are looking at?
+- We counted every compiled workflow, every run in a month, and how many of those runs actually woke the agent.
 
 ### Where the agents work {#fleet-at-a-glance}
 
