@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { repoRoot } from "./refresh/repo.mjs";
+import { repo as repositorySlug, repoRoot } from "./refresh/repo.mjs";
 
 export const LAYOUT = ".github/cracktro.md";
 
@@ -105,7 +105,15 @@ if (isMain) {
   const dir = join(root, o.dir || layout.deck);
   const slidesFile = o.dir || !layout.slides ? join(dir, "slides.md") : join(root, layout.slides);
   const serve = layout.serve && !o.dir ? join(root, layout.serve) : dirname(dir);
-  const title = o.title || "Cracktro";
+  let title = o.title;
+  if (!title) {
+    try {
+      title = repositorySlug().split("/").at(-1);
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("cracktro: cannot resolve the repository;")) throw error;
+      title = "Cracktro";
+    }
+  }
 
   for (const [from, to] of ENGINE) {
     let data;
