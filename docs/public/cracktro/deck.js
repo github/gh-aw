@@ -3120,6 +3120,59 @@
   @keyframes xp-stamp { from { transform: scale(1.8) rotate(-6deg); opacity: 0; } }
   .xp-why { position: absolute; left: 30px; bottom: 34px; width: 640px; font: 500 18px/1.3 var(--sans); color: #9198a1; }
 
+  /* --- the grader catalog (gcat-) --- */
+  /* one purple accent; research vs engineering-native also differ by glyph and label, never colour alone */
+  .gcat { --lg: #d2a8ff; --r: #d2a8ff; --n: #9198a1; }
+  .gcat .slide-head { top: 60px; }
+  .gcat .slide-head h2 { font-size: 84px; }
+  .gcat-say { position: absolute; left: 110px; top: 206px; width: 1700px; margin: 0; font: 500 26px/1.25 var(--sans); color: #d1d7e0; }
+  .gcat-say b { color: #f0f6fc; }
+  .gcat-lens { position: absolute; right: 110px; top: 92px; display: flex; gap: 10px; }
+  .gcat-lens button, .gcat-x { font: 600 17px/1 var(--mono); color: #d1d7e0; background: #161b22; border: 1px solid #3d444d; border-radius: 99px; padding: 10px 16px; cursor: pointer; }
+  .gcat-lens button[aria-pressed="true"] { color: #0d1117; background: var(--r); border-color: var(--r); }
+  .gcat-lens button:focus-visible, .gcat-c:focus-visible, .gcat-x:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 2px; }
+  .gcat-key { position: absolute; right: 110px; top: 152px; display: flex; gap: 18px; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .gcat-key i { font: 700 20px/1 var(--sans); font-style: normal; color: var(--r); margin-right: 6px; }
+  .gcat-key span:nth-child(n + 4) i { color: var(--n); }
+  .gcat-grid { position: absolute; left: 110px; top: 268px; width: 1700px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
+  .gcat-col { opacity: 0; }
+  .active .gcat-col { animation: rise .7s cubic-bezier(.2,.9,.2,1) both; animation-delay: calc(.25s + var(--i) * .09s); }
+  .gcat-col h3 { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 2px solid #3d444d; font: 700 19px/1.15 var(--sans); color: #f0f6fc; min-height: 44px; }
+  .gcat-col h3 small { display: block; margin-top: 4px; font: 500 14px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .gcat-c { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 0 0 6px; padding: 7px 10px; box-sizing: border-box; text-align: left; border-radius: 9px; background: #161b22d8; border: 1px solid #3d444d;
+    font: 600 18px/1.15 var(--sans); color: #e6edf3; cursor: pointer; transition: opacity .35s, border-color .35s, background .35s; }
+  .gcat-c > i { flex: none; width: 18px; font: 700 20px/1 var(--sans); font-style: normal; color: var(--r); text-align: center; }
+  .gcat-c.related > i, .gcat-c.native > i { color: var(--n); }
+  .gcat-c > span { flex: 1; }
+  .gcat-c > b { flex: none; font: 700 12px/1.4 var(--mono); letter-spacing: .06em; color: #0d1117; background: #d1d7e0; border-radius: 4px; padding: 0 5px; }
+  .gcat-c:hover { border-color: var(--r); }
+  /* lenses dim what they do not select; the selected chips keep a solid border */
+  .gcat[data-lens] .gcat-c { opacity: .3; }
+  .gcat[data-lens="def"] .gcat-c.def, .gcat[data-lens="res"] .gcat-c.res, .gcat[data-lens="rel"] .gcat-c.related, .gcat[data-lens="nat"] .gcat-c.native { opacity: 1; border-color: #f0f6fc; background: #21262d; }
+  .gcat-foot { position: absolute; left: 110px; right: 110px; bottom: 118px; margin: 0; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  .gcat-foot b, .gcat-foot code { color: #f0f6fc; font-weight: 600; }
+  /* the expanded grader: a large card over the grid */
+  .gcat-d { position: absolute; z-index: 5; left: 160px; top: 250px; width: 1600px; max-height: 700px; box-sizing: border-box; padding: 34px 44px; border-radius: 22px; background: #0d1117; border: 2px solid var(--r);
+    box-shadow: 0 40px 120px -30px #000; display: none; overflow: hidden; }
+  .gcat-d.on { display: block; animation: gcat-pop .35s cubic-bezier(.2,.9,.2,1); }
+  @keyframes gcat-pop { from { transform: translateY(18px) scale(.985); } }
+  .gcat-d header { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; }
+  .gcat-d h3 { margin: 0; font: 700 48px/1.05 var(--sans); color: #f0f6fc; }
+  .gcat-d code { font: 500 22px/1 var(--mono); color: #d2a8ff; }
+  .gcat-x { margin-left: auto; }
+  .gcat-tags { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 18px; }
+  .gcat-tags span { font: 600 16px/1 var(--mono); padding: 7px 11px; border-radius: 8px; border: 1px solid #3d444d; color: #d1d7e0; }
+  .gcat-tags span.p { color: #0d1117; background: var(--r); border-color: var(--r); }
+  .gcat-tags span.p.nat { color: #f0f6fc; background: transparent; border: 2px dashed var(--n); }
+  .gcat-d dl { display: grid; grid-template-columns: 190px 1fr; gap: 14px 26px; margin: 0; }
+  .gcat-d dt { font: 600 16px/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
+  .gcat-d dd { margin: 0; font: 500 23px/1.32 var(--sans); color: #e6edf3; }
+  .gcat-d dd code { font-size: 20px; color: #f0f6fc; }
+  .gcat-d dd cite { display: block; font-style: italic; color: #f0f6fc; }
+  .gcat-d dd small { display: block; margin-top: 4px; font: 500 18px/1.3 var(--mono); color: #d2a8ff; }
+  .gcat-d dd em { display: block; margin-top: 6px; font-style: normal; color: #d1d7e0; }
+  .gcat-y { margin: 0; padding: 12px 18px; border-radius: 10px; background: #161b22; border: 1px solid #3d444d; font: 500 19px/1.35 var(--mono); color: #f0f6fc; white-space: pre; }
+
   /* --- finale --- */
   .fin-bg { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; }
   .fin-bg h1 { margin: 0; font-size: 150px; line-height: 1.1; letter-spacing: -.01em; font-variation-settings: "wght" 700, "wdth" var(--wdth); white-space: nowrap;
@@ -15748,6 +15801,7 @@
 
     slides.push({
       group: "engineering",
+      key: "experiments",
       experimental: "experiments · graders",
       notes:
         "What: Experimental, an illustrative, synthetic experiment: detailed versus concise prompts. Activation assigns each run a variant. Deterministic graders such as tool-success-rate score the session without a model call; JavaScript graders and model-asked evals can add more. gh aw experiments analyze waits for enough samples, runs a statistical test, checks guardrail metrics and recommends promote, reject, extend or inconclusive.\nWhy: You learn whether a change makes the agent better, not just different; promotion stays a reviewed change.\nWhen: Use it before rolling out a prompt or model change to a busy workflow.",
@@ -15795,6 +15849,271 @@
         }
       },
       el: sec,
+    });
+  }
+
+  // The Grader Catalog: every built-in grader in actions/setup/js/builtin_graders.json, grouped by what it measures, each expandable to its unit, formula, Unified Agent Session evidence and research provenance (from docs/src/content/docs/experimental/grader-catalog.md and grader-registry-inventory.md)
+  {
+    const CATS = ["Efficiency & economics", "Tool usage", "Reliability & recovery", "Security & policy", "Behavioral quality", "Execution dynamics"];
+    // provenance classes use the grader catalog's vocabulary; "related" is a native metric whose doc cites related work only
+    const PROV = {
+      direct: ["◆", "Direct", "Computes the published metric."],
+      adapted: ["◈", "Adapted", "The published metric with a changed unit, sample or accounting boundary."],
+      inspired: ["◇", "Inspired", "A new operational definition motivated by the paper's observation."],
+      related: ["○", "Related work", "Native metric; the paper studies the same phenomenon with a different estimator."],
+      native: ["–", "Engineering-native", "No research attribution: defined from operating gh-aw."],
+    };
+    const UP = "↑ higher is better",
+      DOWN = "↓ lower is better",
+      DIAG = "diagnostic: no better direction";
+    const CALLS = "tool.execution_start / tool.execution_complete (agent phase) plus gateway MCP calls";
+    const REQS = "firewall.token_usage request records (usage.report as fallback)";
+    const PROXY = "firewall.token_usage agent-phase proxy requests only";
+    const IR = f => "Last agent-phase trajectory.ir: " + f;
+    const HARN = "harness.attempt records grouped into retry chains";
+    const SUBS = "subagent.started records and their terminal records";
+    const R3 = ["Language Model Harnesses can be Compositional Generalizers", "arXiv:2611.28298v1"];
+    const R9 = ["The Control-Flow Tax: Specialized Decision Routing for LLM Agent Workflows", "arXiv:2611.32365v1"];
+    const R10 = ["The Retry Tax: Why Static Same-Task Retries Can Cost More per Completion", "arXiv:2611.29133v1"];
+    const RQA = ["Recurrence Plots for the Analysis of Complex Systems", "Physics Reports, 2007, §3.5"];
+    const VRQA = ["Recurrence-Plot-Based Measures of Complexity and Their Application to Heart-Rate-Variability Data", "Phys. Rev. E, 2002 · DOI 10.1103/PhysRevE.66.026702"];
+    const TRAJEVAL = ["Coherence Collapse: Diagnosing Why Code Agents Fail After Reaching the Right Code", "arXiv:2603.24631v2 §2.2"];
+    const EXPL = ["Exploration and Exploitation Errors Are Measurable for Language Model Agents", "arXiv:2604.13151v1"];
+    const MAST = ["Why Do Multi-Agent LLM Systems Fail?", "arXiv:2503.13657v3"];
+    const PROVAG = ["PROV-AGENT: Unified Provenance for Tracking AI Agent Interactions in Agentic Workflows", "arXiv:2508.02866v3"];
+    // [id, name, category, provenance, default?, measures, unit + reading, computed as, UAS evidence, [paper title, locator], relationship]
+    const G = [
+      ["execution-step-count", "Execution Step Count", 0, "native", 1, "How many model requests the run made.", "count · " + DOWN, "Number of request records.", REQS],
+      ["execution-duration", "Execution Duration", 0, "native", 1, "Wall-clock time spent in model requests.", "ms · " + DOWN, "Sum of request durations.", REQS + "; else execution.result.durationMs"],
+      ["context-growth", "Context Growth", 0, "native", 1, "How far the context grew beyond the first request.", "factor · " + DOWN, "Total (input + output) tokens ÷ first request's (input + output).", REQS],
+      ["working-set-rebuild-factor", "Working-Set Rebuild Factor", 0, "inspired", 1, "How often the agent re-reads what it already had: cumulative input versus the largest single prompt.", "factor ≥ 1 · " + DOWN + "; 1 means nothing was re-sent", "Σ input tokens ÷ max input tokens of one request.", REQS, ["The Working Set of a Coding Agent: Coherence Debt in Repository-Scale Tasks", "arXiv:2608.16630v1 §4.4"], "The paper observes working-set rebuild cost; the single-run sum ÷ max ratio is gh-aw's own definition."],
+      ["peak-context-tokens", "Peak Context Tokens", 0, "inspired", 0, "The largest logical prompt the agent sent.", "tokens · " + DIAG, "Max logical input tokens over recorded requests.", PROXY, R3, "Motivated by the paper's context-size observations; not a reported metric there."],
+      ["subagent-token-ratio", "Subagent Token Ratio", 0, "adapted", 0, "Share of tokens spent by subagents rather than the root agent.", "ratio 0–1 · " + DIAG, "Child tokens ÷ (root + child tokens), explicit attribution only.", PROXY, [R3[0], R3[1] + " App. C Table 18"], "Adapts the paper's per-component token accounting; also motivated by Singularity-Bench: Can Agents Build Agents? (arXiv:2611.16591v2)."],
+      ["model-routing-call-count", "Model Routing Call Count", 0, "inspired", 0, "How many requests went to the model-routing classifier.", "count · " + DIAG, "Requests whose purpose is routing_classification.", PROXY, [R9[0], R9[1] + " §3.2–3.3"], "The paper prices decision routing; counting classifier calls is gh-aw's operationalization."],
+      ["model-routing-input-token-ratio", "Model Routing Input Token Ratio", 0, "adapted", 0, "Share of input tokens consumed by routing decisions.", "ratio 0–1 · " + DIAG, "Classifier input tokens ÷ all input tokens.", PROXY, R9, "Adapts the paper's control-flow cost share to recorded proxy tokens."],
+      ["token-accounting-coverage", "Token Accounting Coverage", 0, "native", 0, "Whether token metrics can be trusted: how many requests report both counts.", "ratio 0–1 · " + UP, "Requests with input and output counts ÷ requests.", PROXY],
+      ["tool-success-rate", "Tool Success Rate", 1, "native", 1, "Fraction of tool calls that succeeded.", "ratio 0–1 · " + UP + " (threshold 0.8)", "(calls − failed) ÷ calls; no calls scores 1.", CALLS],
+      ["tool-failure-count", "Tool Failure Count", 1, "native", 1, "Number of failed tool calls.", "count · " + DOWN + " (threshold 5)", "Failed tool calls.", CALLS],
+      ["loops", "Loops", 1, "native", 1, "Consecutive identical tool calls.", "count · " + DOWN + " (threshold 3)", "Adjacent calls with equal (scope, name, arguments) keys.", CALLS],
+      ["trajectory-efficiency", "Trajectory Efficiency", 1, "native", 1, "Diversity of tool use: distinct tools per call, not shortest path.", "ratio 0–1 · " + UP, "Distinct tool names ÷ tool calls.", CALLS],
+      ["tool-result-coverage", "Tool Result Coverage", 1, "native", 0, "Whether each tool start has a recorded result.", "ratio 0–1 · " + UP, "Starts with a result-bearing completion ÷ identifiable starts.", "tool.execution_start / tool.execution_complete pairs"],
+      ["tool-output-consumption-rate", "Tool Output Consumption Rate", 1, "related", 0, "Whether tool outputs are actually used later.", "ratio 0–1 · " + UP, "Tool observations with a later consumer ÷ tool observations.", IR("observations, actions"), ["NESTFUL (EMNLP 2025)", "DOI 10.18653/v1/2025.emnlp-main.1702"], "The benchmark studies nested calls that feed outputs forward; the rate is native."],
+      ["tool-wise-score", "Tool-Wise Score", 1, "related", 0, "Longest correct prefix against a reference tool trajectory, with argument credit.", "ratio 0–1 · " + UP, "Σ (1 + matching-argument-key fraction) ÷ 2 over the matching name prefix ÷ reference length.", IR("actions, reference"), ["TRAJECT-Bench: A Trajectory-Aware Benchmark for Evaluating Agentic Tool Use", "arXiv:2510.04550v2 §4.1"], "Related trajectory-aware scoring; the prefix formula is native."],
+      ["process-alignment-fitness", "Process Alignment Fitness", 1, "adapted", 0, "How well the tool sequence follows a configured process model.", "ratio 0–1 · " + UP, "(correct first + correct last + allowed transitions) ÷ (calls + 1).", CALLS + "; configured process model", ["Directly Follows-Based Process Mining: Exploration & a Case Study", "ICPM 2019"], "Directly-follows fitness; the partial credit is gh-aw's addition."],
+      ["retries", "Retries", 2, "native", 1, "How often work had to be retried.", "count · " + DOWN + " (threshold 10)", "Gateway MCP retry markers + harness attempts numbered above 1.", "Gateway retry markers; " + HARN],
+      ["retry-duration-overhead", "Retry Duration Overhead", 2, "adapted", 0, "Time spent in retry attempts.", "ms · " + DIAG, "Σ (finishedAt − startedAt) of attempts 2+, excluding backoff.", HARN, [R10[0], R10[1] + " eq. 2"], "Adapts the paper's retry cost to recorded attempt time."],
+      ["retry-recovery-rate", "Retry Recovery Rate", 2, "adapted", 0, "Whether retrying actually rescued failed runs.", "ratio 0–1 · " + UP, "Failed-first chains ending in success ÷ closed failed-first chains that retried.", HARN, [R10[0], R10[1] + " eqs. 1, 11"], "Adapts the paper's per-retry success; also motivated by Singularity-Bench (arXiv:2611.16591v2)."],
+      ["repeated-failure-signature-count", "Repeated Failure Signature Count", 2, "inspired", 0, "Retries that failed the same way again.", "count · " + DIAG, "Σ max(0, occurrences − 1) per chain signature (exit code + failure classes).", HARN, [R10[0], R10[1] + " §3.2"], "Static same-task retries repeat failures; the signature count is gh-aw's definition (also Singularity-Bench App. F.2)."],
+      ["subagent-trace-coverage", "Subagent Trace Coverage", 2, "native", 0, "Whether every subagent that started also reported an end.", "ratio 0–1 · " + UP, "Starts with a matching terminal ÷ identifiable starts.", SUBS],
+      ["network-denial-count", "Network Denial Count", 3, "inspired", 0, "Requests the firewall blocked during the agent phase.", "count · " + DIAG + "; fewer is not automatically safer", "TCP_DENIED records in the agent-phase firewall audit.", "firewall.http_access (AWF audit.jsonl)", ["AgentDoG2: An Efficient Alignment Framework for Emergent Risk in Long-Horizon Agent Tasks", "arXiv:2611.41434v1 App. A.1.4"], "Authority failures motivate the count; also the GitHub Next blog post Automation aligns token efficiency and least privilege."],
+      ["policy-near-miss", "Policy Near-Miss Rate", 3, "related", 0, "Successful runs that still left guard objectives unsatisfied.", "ratio 0–1 · " + DOWN, "Unmet guard objectives ÷ guard objectives, in traces with a safe_output.", IR("objectives"), ["Near-Miss: Latent Policy Failure Detection in Agentic Workflows", "arXiv:2603.29665v1"], "Same phenomenon, native ratio."],
+      ["skill-constraint-coverage", "Skill Constraint Coverage", 3, "related", 0, "Configured skill constraints that were exercised and passed.", "ratio 0–1 · " + UP, "Covered ÷ configured regex constraints.", IR("actions") + "; configured constraints", ["Skill Coverage: A Test Adequacy Metric for Agent Skills", "arXiv:2606.20659v2"], "Related adequacy idea with a different numerator."],
+      ["unconfirmed-publication-head-rate", "Unconfirmed Publication Head Rate", 3, "inspired", 0, "PR publications whose pushed head could not be confirmed.", "ratio 0–1 · " + DOWN, "unavailable ÷ (confirmed + unavailable) revision verdicts.", "safe_output.result revisionStatus (create_pull_request, push_to_pull_request_branch)", ["harness.fail: Scaffolding collapse", "DOI 10.5281/zenodo.24408164"], "The essay motivates checking what was published; the rate is gh-aw's."],
+      ["repo-memory-saved-version-coverage", "Saved Memory Version Coverage", 3, "adapted", 0, "Saved repo memories that name a landing branch and full commit.", "ratio 0–1 · " + UP, "Saved IDs with branch + full commit ÷ saved IDs.", "memory.push records", ["HoMe: Toward Practical Harness Optimization of Memory Systems for AI Assistants", "arXiv:2611.34624v1 §3.2"], "Adapts the paper's per-session memory revision record."],
+      ["end-to-end-lineage-completeness", "End-to-End Lineage Completeness", 3, "related", 0, "Final outputs traceable back to tool or observation evidence.", "ratio 0–1 · " + UP, "Outputs whose backward provenance walk reaches a tool or observation root ÷ outputs.", IR("provenanceEdges"), PROVAG, "Related provenance model; the coverage ratio is native."],
+      ["action-provenance-coverage", "Action Provenance Coverage", 3, "related", 0, "Consequential actions with an evidence path.", "ratio 0–1 · " + UP, "Actions with a provenance path to tool or observation evidence ÷ consequential actions.", IR("actions, provenanceEdges"), PROVAG, "Related provenance model; the coverage ratio is native."],
+      ["objective-coverage", "Objective Coverage", 4, "adapted", 0, "Declared objectives that were completed.", "ratio 0–1 · " + UP, "Satisfied objectives ÷ declared objectives.", IR("objectives"), ["ALFRED: A Benchmark for Interpreting Grounded Instructions for Everyday Tasks", "CVPR 2020"], "Same fraction as goal-condition success, over different evidence."],
+      ["premature-termination-gap", "Premature Termination Gap", 4, "related", 0, "Completion conditions still unmet when the run stopped.", "count · " + DOWN, "Unsatisfied objectives at termination.", IR("objectives"), MAST, "Premature termination is a studied failure mode; the count is native."],
+      ["evidence-saturation-stopping-lag", "Evidence Saturation Stopping Lag", 4, "related", 0, "How long the run kept going after every objective was met.", "count of events · " + DOWN, "Events after the last objective satisfaction.", IR("states, objectives"), MAST, "Unaware-of-termination failures; the lag is native."],
+      ["dependency-order-violation-rate", "Dependency Order Violation Rate", 4, "related", 0, "Dependent objectives completed before their prerequisites.", "ratio 0–1 · " + DOWN, "Dependents completed before a prerequisite ÷ completed dependents.", IR("objectives"), ["ToolSandbox: A Stateful, Conversational, Interactive Evaluation Benchmark for LLM Tool Use Capabilities", "arXiv:2408.04682v2"], "Related state dependencies; the rate is native."],
+      ["grounding-accuracy", "Grounding Accuracy", 4, "direct", 0, "Actions that were valid in the state where they were issued.", "ratio 0–1 · " + UP, "Actions with validAtIssueTime true ÷ issued actions.", IR("actions"), ["AgentBoard: An Analytical Evaluation Board of Multi-turn LLM Agents", "arXiv:2401.13178v2 §4.3"], "Computes the paper's valid ÷ issued actions on recorded actions."],
+      ["exploration-error", "Exploration Error", 4, "related", 0, "Unmet objectives blamed on too little search.", "ratio 0–1 · " + DOWN, "When objectives are unmet: 1 − observations ÷ visited states.", IR("states, observations, objectives"), EXPL, "Same name, different estimator."],
+      ["exploitation-error", "Exploitation Error", 4, "related", 0, "Evidence that was gathered but never used.", "ratio 0–1 · " + DOWN, "Unused observations ÷ all observations.", IR("observations, actions"), EXPL, "Same name, different estimator."],
+      ["trajectory-ndtw", "Trajectory nDTW", 4, "adapted", 0, "Similarity of the run's state path to a reference path.", "ratio 0–1 · " + UP, "exp(−DTW ÷ reference length), exact state IDs, unit cost.", IR("states, reference"), ["General Evaluation for Instruction Conditioned Navigation using Dynamic Time Warping", "arXiv:1907.05446v2"], "nDTW on exact state IDs with cost 1; no SDTW."],
+      ["code-search-recall", "Code Search Recall", 4, "adapted", 0, "Reference-patch files the agent located.", "ratio 0–1 · " + UP, "Located files ∩ reference patch ÷ reference files.", IR("actions, reference"), TRAJEVAL, "Matched retrospectively; files rather than functions."],
+      ["code-read-precision", "Code Read Precision", 4, "adapted", 0, "Files read that the reference patch touches.", "ratio 0–1 · " + UP, "Read targets in the patch ÷ distinct read targets.", IR("actions, reference"), TRAJEVAL, "Matched retrospectively; files rather than functions."],
+      ["code-edit-precision", "Code Edit Precision", 4, "adapted", 0, "Edited files that the reference patch touches.", "ratio 0–1 · " + UP, "Edit targets in the patch ÷ distinct edited targets.", IR("actions, reference"), TRAJEVAL, "Matched retrospectively; files rather than functions."],
+      ["artifact-production", "Artifact Production", 4, "native", 1, "Outputs the agent actually delivered.", "count · " + UP, "Successful safe_output.result records.", "safe_output.result"],
+      ["state-revisit-probability-rep", "State Revisit Probability REP", 5, "adapted", 0, "How often the agent returns to a state it has seen.", "ratio 0–1 · " + DOWN, "(visits − distinct states) ÷ visits.", IR("states"), ["Multiple Thinking Achieving Meta-Ability Decoupling for Object Navigation", "ICML 2023, PMLR v202, App. B eq. 14"], "Matched retrospectively; not cited by the original change."],
+      ["recurrence-rate", "Recurrence Rate (RQA RR)", 5, "adapted", 0, "Density of repeated state pairs.", "ratio 0–1 · " + DOWN, "Σ nₛ(nₛ − 1) ÷ n(n − 1).", IR("states"), RQA, "Exact state IDs and an N(N − 1) denominator."],
+      ["recurrence-determinism", "Recurrence Determinism (RQA DET)", 5, "adapted", 0, "Repeated sub-sequences: the agent replaying a path.", "ratio 0–1 · " + DOWN, "Recurrent points on diagonal lines ≥ 2 ÷ recurrent points.", IR("states"), RQA, "Exact state IDs and an N(N − 1) denominator."],
+      ["recurrence-laminarity", "Recurrence Laminarity (RQA LAM)", 5, "adapted", 0, "Stagnation: staying in the same state.", "ratio 0–1 · " + DOWN, "Recurrent points on vertical lines ≥ 2 ÷ recurrent points.", IR("states"), VRQA, "Vertical-line measure on exact state IDs."],
+      ["recurrence-trapping-time", "Recurrence Trapping Time (RQA TT)", 5, "adapted", 0, "How long stagnation lasts.", "steps · " + DOWN, "Mean vertical line length.", IR("states"), VRQA, "Vertical-line measure on exact state IDs."],
+      ["event-entropy-rate", "Event Entropy Rate", 5, "adapted", 0, "How unpredictable the next event is.", "ratio 0–1 · " + UP, "First-order conditional Shannon entropy ÷ log₂(alphabet).", IR("states"), ["A Mathematical Theory of Communication", "1948 · DOI 10.1002/j.1538-7305.1948.tb01338.x"], "First-order conditional estimate only."],
+      ["lempel-ziv-trajectory-complexity", "Lempel-Ziv Trajectory Complexity", 5, "adapted", 0, "How compressible the event sequence is.", "ratio 0–1 · " + UP, "LZ76 phrases × log n ÷ log alphabet ÷ n, capped at 1.", IR("states"), ["On the Complexity of Finite Sequences (LZ76)", "DOI 10.1109/TIT.1976.1055501 · scaling arXiv:1311.0546"], "LZ76 phrase parsing with published scaling; the cap at 1 is gh-aw's."],
+      ["subagent-fanout", "Subagent Fanout", 5, "adapted", 0, "How many children the root agent launched.", "count · " + DIAG, "Distinct direct child launches with an explicit root relationship.", SUBS, [R3[0], R3[1] + " App. C Table 17"], "Adapts the paper's per-harness call counts."],
+      ["recursion-depth", "Recursion Depth", 5, "inspired", 0, "How deep subagent spawning went.", "count · " + DIAG + "; root = 0", "Max explicit spawn depth among identified children.", SUBS, [R3[0], R3[1] + " §4.3 Table 6"], "The paper compares harness depth; the per-run maximum is gh-aw's."],
+    ];
+    const RES = new Set(["direct", "adapted", "inspired"]);
+    const count = f => G.filter(f).length;
+    const nDef = count(g => g[4]),
+      nRes = count(g => RES.has(g[3])),
+      nRel = count(g => g[3] === "related"),
+      nNat = count(g => g[3] === "native");
+    const LENSES = [
+      ["", "All " + G.length],
+      ["def", "Defaults " + nDef],
+      ["res", "Research " + nRes],
+      ["rel", "Related " + nRel],
+      ["nat", "Native " + nNat],
+    ];
+    const SAY = [
+      `<b>${G.length} deterministic graders</b> read one Unified Agent Session. Open any grader for its formula and source.`,
+      `<b>${nDef} defaults</b> run whenever grading is on: tool health, retries, loops, cost and output.`,
+      `<b>${nRes} research-derived</b>: direct, adapted or inspired from a cited paper, each relationship stated.`,
+      "",
+      "",
+      `<b>${nNat} engineering-native</b> and <b>${nRel}</b> that only cite related work: labelled, not dressed up as science.`,
+      "Agentic engineering is empirical: <b>measure the run, cite the method, then decide.</b>",
+    ];
+    // step → [lens, opened grader]
+    const STEPS = [["", ""], ["def", ""], ["res", ""], ["res", "working-set-rebuild-factor"], ["res", "grounding-accuracy"], ["nat", ""], ["", ""]];
+    let step = 0,
+      lens = "",
+      openId = "",
+      manual = false;
+    const sec = h("section", { class: "slide gcat", "aria-label": "The Grader Catalog" });
+    const say = h("p", { class: "gcat-say", "aria-live": "polite" });
+    const lensBtns = LENSES.map(([k, label]) =>
+      h("button", { type: "button", "aria-pressed": "false", title: "Highlight: " + label, onclick: e => (e.stopPropagation(), setLens(k)) }, label),
+    );
+    const chips = new Map();
+    const cols = CATS.map((name, ci) => {
+      const gs = G.filter(g => g[2] === ci);
+      return h(
+        "div",
+        { class: "gcat-col", style: "--i:" + ci, role: "group", "aria-label": name + ", " + gs.length + " graders" },
+        h("h3", {}, name, h("small", {}, gs.length + " graders")),
+        ...gs.map(g => {
+          const p = PROV[g[3]];
+          const b = h(
+            "button",
+            {
+              type: "button",
+              class: "gcat-c " + g[3] + (RES.has(g[3]) ? " res" : "") + (g[4] ? " def" : ""),
+              "aria-expanded": "false",
+              "aria-controls": "gcat-detail",
+              "aria-label": `${g[1]}: ${p[1]}${g[4] ? ", default" : ""}. Show details`,
+              onclick: e => (e.stopPropagation(), open(g[0], true)),
+            },
+            h("i", { "aria-hidden": "true" }, p[0]),
+            h("span", {}, g[1]),
+            g[4] ? h("b", { "aria-hidden": "true" }, "DEF") : null,
+          );
+          chips.set(g[0], b);
+          return b;
+        }),
+      );
+    });
+    const detail = h("div", { class: "gcat-d", id: "gcat-detail", role: "region", "aria-label": "Grader details" });
+    const close = () => {
+      if (!openId) return;
+      const was = chips.get(openId);
+      was.setAttribute("aria-expanded", "false");
+      detail.classList.remove("on");
+      if (manual && detail.contains(document.activeElement)) was.focus();
+      openId = "";
+      manual = false;
+    };
+    // Frontmatter per the graders spec: defaults opt out, the rest opt in; config only where the docs show it.
+    const yaml = g =>
+      g[0] === "skill-constraint-coverage"
+        ? "graders:\n  skill-constraint-coverage:\n    config:\n      constraints:\n        - id: uses-docs-skill\n          pattern: \"skill .*documentation\""
+        : g[4]
+          ? "graders:\n  " + g[0] + ":\n    enabled: false   # on by default; opt out"
+          : "graders:\n  " + g[0] + ": {}   # opt in";
+    function open(id, byUser) {
+      close();
+      const g = G.find(x => x[0] === id);
+      const p = PROV[g[3]];
+      const row = (k, ...v) => [h("dt", {}, k), h("dd", {}, ...v)];
+      const x = h("button", { type: "button", class: "gcat-x", title: "Close (Esc)", onclick: e => (e.stopPropagation(), close()) }, "Close · Esc");
+      detail.replaceChildren(
+        h("header", {}, h("h3", { id: "gcat-dh" }, g[1]), h("code", {}, g[0]), x),
+        h(
+          "div",
+          { class: "gcat-tags" },
+          h("span", { class: "p" + (g[3] === "native" || g[3] === "related" ? " nat" : "") }, p[0] + " " + p[1]),
+          h("span", {}, CATS[g[2]]),
+          g[4] ? h("span", {}, "runs by default") : null,
+          h("span", {}, "deterministic · no model call"),
+        ),
+        h(
+          "dl",
+          {},
+          ...row("Measures", g[5]),
+          ...row("Unit", g[6]),
+          ...row("Computed", g[7]),
+          ...row("UAS data", g[8]),
+          ...row("Frontmatter", h("pre", { class: "gcat-y", "aria-label": "Workflow frontmatter" }, yaml(g))),
+          ...(g[9]
+            ? row("Research", h("cite", {}, g[9][0]), h("small", {}, g[9][1]), h("em", {}, p[1] + ": " + g[10]))
+            : row("Research", h("em", {}, "None cited. " + p[2]))),
+        ),
+      );
+      detail.setAttribute("aria-labelledby", "gcat-dh");
+      detail.classList.add("on");
+      chips.get(id).setAttribute("aria-expanded", "true");
+      openId = id;
+      manual = !!byUser;
+      if (byUser) x.focus();
+    }
+    function setLens(k) {
+      lens = k;
+      if (k) sec.dataset.lens = k;
+      else delete sec.dataset.lens;
+      lensBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(LENSES[i][0] === k)));
+    }
+    function apply() {
+      const [l, o] = STEPS[step];
+      setLens(l);
+      if (o) open(o, false);
+      else close();
+      if (SAY[step]) say.innerHTML = SAY[step];
+    }
+    sec.append(
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Experimental · built-in graders · one session, many measurements"), h("h2", {}, letters("The Grader Catalog", "l-grad"))),
+      h("div", { class: "gcat-lens", role: "group", "aria-label": "Highlight graders" }, ...lensBtns),
+      h(
+        "div",
+        { class: "gcat-key", "aria-hidden": "true" },
+        ...Object.values(PROV).map(([g, label]) => h("span", {}, h("i", {}, g), label.toLowerCase())),
+      ),
+      say,
+      h("div", { class: "gcat-grid" }, ...cols),
+      detail,
+      h(
+        "p",
+        { class: "gcat-foot" },
+        h("b", {}, "Deterministic"),
+        " · computed in conclusion from one Unified Agent Session · built-ins never call a model · configure under ",
+        h("code", {}, "graders:"),
+        " in workflow frontmatter",
+      ),
+    );
+    slides.push({
+      group: "engineering",
+      under: "experiments",
+      notes:
+        "What: Every built-in grader, grouped by what it measures. Each card shows the unit, the formula, the Unified Agent Session records it reads and, where one exists, the paper behind it with the relationship: direct, adapted, inspired, related work only, or engineering-native. The Frontmatter row is the exact graders block: ten defaults run unless set to enabled false, every other built-in is opted in by id. Sources are the registry and the grader catalog docs; several paper matches are retrospective.\nWhy: Experiments need numbers you can explain, and honest provenance stops a metric borrowing authority it has not earned.\nWhen: Pick graders before running an experiment, and open a card when someone asks what a number means.",
+      el: sec,
+      enter() {
+        step = 0;
+        manual = false;
+        close();
+        apply();
+      },
+      onNext() {
+        if (manual && openId) return close(), true;
+        if (step >= STEPS.length - 1) return false;
+        step++;
+        apply();
+        return true;
+      },
+      onPrev() {
+        if (manual && openId) return close(), true;
+        if (step <= 0) return false;
+        step--;
+        apply();
+        return true;
+      },
+      onKey(e) {
+        if (e.key === "Escape" && openId) {
+          close();
+          return true;
+        }
+        return false;
+      },
     });
   }
 
