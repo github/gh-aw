@@ -4,6 +4,7 @@
   const W = 1920,
     H = 1080;
   const DOCS_URL = "https://github.github.com/gh-aw/introduction/overview/";
+  const DECK_URL = "https://github.github.com/gh-aw/cracktro/";
 
   // ---------- styles ----------
   // Fonts live in TYPE (see the start section): CSS uses var(--sans), var(--display) and var(--mono), canvas text font(role).
@@ -15,6 +16,11 @@
   /* Hero: GitHub brand "AI green" (brand.github.com Green 1–5) */
   .title .l-grad .ch { background-image: linear-gradient(90deg, #0fbf3e, #5fed83, #bfffd1, #8cf2a6, #0fbf3e); filter: drop-shadow(0 0 28px #5fed8355); }
   .title .l-out .ch { -webkit-text-stroke-color: #5fed83; }
+  .title-qr { position: absolute; top: 72px; right: 90px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    color: #f0f6fc; text-decoration: none; font: 600 22px/1.2 var(--sans); }
+  .title-qr svg { display: block; width: 250px; height: 250px; background: #fff; fill: #000; shape-rendering: crispEdges; }
+  .title-qr span { font: 500 16px/1 var(--mono); color: #c9d1d9; }
+  .title-qr:focus-visible { outline: 3px solid #5fed83; outline-offset: 8px; }
 
   .marquee { position: absolute; left: 0; right: 0; bottom: 70px; overflow: hidden; white-space: nowrap;
     mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
@@ -3805,11 +3811,54 @@
   // Title
   {
     resetIndex();
+    // QR version 3-M, generated for DECK_URL with a four-module quiet zone.
+    const qrRows = [
+      "11111110000001110011001111111",
+      "10000010111110011001001000001",
+      "10111010010010011001001011101",
+      "10111010001100110010001011101",
+      "10111010111000010111101011101",
+      "10000010000001111011001000001",
+      "11111110101010101010101111111",
+      "00000000001001010110000000000",
+      "10101010010011001100100010010",
+      "10100000111111101000101001001",
+      "01111110010011101000011010111",
+      "10101100011111000111100110010",
+      "10001111011011000110011001011",
+      "10111100111000001000111001001",
+      "00111011101111000100101011011",
+      "11101101111001100111011001010",
+      "10000010000101101101101101011",
+      "01110000101110001100111001101",
+      "10000111011111000100110110011",
+      "01110001101101101111111111010",
+      "10010110100000111100111110000",
+      "00000000110000000000100010111",
+      "11111110011111000011101011011",
+      "10000010011100001100100011000",
+      "10111010110010000110111110000",
+      "10111010011100001000000110111",
+      "10111010111110100000000111001",
+      "10000010001100110111100010010",
+      "11111110111001101101110110011",
+    ];
+    const qr = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    qr.setAttribute("viewBox", "0 0 37 37");
+    qr.setAttribute("aria-hidden", "true");
+    const modules = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    modules.setAttribute("d", qrRows.flatMap((row, y) => [...row].flatMap((cell, x) => (cell === "1" ? [`M${x + 4} ${y + 4}h1v1h-1z`] : []))).join(""));
+    qr.append(modules);
     slides.push({
       group: "intro",
       notes:
         "What: The title slide: GitHub Agentic Workflows (gh-aw), coding agents that run inside GitHub Actions, written as Markdown files and fenced by guardrails.\nWhy: Teams already trust Actions for CI/CD; gh-aw reuses that runner, permission model and audit trail instead of introducing a separate agent platform.\nWhen: Use it as the frame for the talk: everything that follows covers how a workflow is written, how it is kept safe, what it costs and what it delivers.",
-      el: h("section", { class: "slide" }, h("div", { class: "title-wrap" }, h("h1", { class: "title" }, letters("GitHub"), letters("Agentic", "l-grad"), letters("Workflows", "l-out")))),
+      el: h(
+        "section",
+        { class: "slide" },
+        h("div", { class: "title-wrap" }, h("h1", { class: "title" }, letters("GitHub"), letters("Agentic", "l-grad"), letters("Workflows", "l-out"))),
+        h("a", { class: "title-qr", href: DECK_URL, "aria-label": "Follow along with the talk on your device" }, qr, "Scan to follow along", h("span", {}, DECK_URL.replace(/^https:\/\//, "")))
+      ),
     });
   }
 

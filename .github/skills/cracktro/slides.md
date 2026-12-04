@@ -48,7 +48,7 @@ Title slide: GitHub Agentic Workflows are coding agents that run in GitHub Actio
 
 #### Keywords
 
-gh-aw, intro, overview, title, coding agents, GitHub Actions, markdown
+gh-aw, intro, overview, title, coding agents, GitHub Actions, markdown, QR code, follow along
 
 #### Captions
 
