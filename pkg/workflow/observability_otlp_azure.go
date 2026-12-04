@@ -79,7 +79,7 @@ func otlpSecureURL(raw string, azureDomain string) bool {
 		if !found || prefix == "" {
 			return false
 		}
-		for _, label := range strings.Split(prefix, ".") {
+		for label := range strings.SplitSeq(prefix, ".") {
 			if !otlpDNSLabel.MatchString(label) {
 				return false
 			}
