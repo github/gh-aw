@@ -106,7 +106,8 @@ func TestTopReviewWorkflowsHaveHeadAwarePRDataCacheKeys(t *testing.T) {
 	sentinelContent, err := os.ReadFile(sentinelWorkflowPath)
 	require.NoError(t, err, "Should read test-quality-sentinel workflow")
 	text := string(sentinelContent)
-	assert.Contains(t, text, "key: pr-test-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should isolate cache data by PR")
+	assert.Contains(t, text, "key: pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should isolate cache data by PR")
+	assert.Contains(t, text, "- pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should not restore old raw-diff caches")
 	assert.Contains(t, text, "${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}", "Test Quality Sentinel should save refreshed cache revisions")
 	assert.Contains(t, text, "item_type == 'pull_request'", "Test Quality Sentinel should resolve centralized slash-command PR context")
 	assert.Contains(t, text, "pre-agent-steps:", "Test Quality Sentinel should validate evidence after cache restoration")
@@ -141,6 +142,8 @@ func TestSentinelPrefetchDiffEvidence(t *testing.T) {
 		{name: "more than 300 changed files", mode: "large-pr", diff: diff},
 		{name: "exact byte limit", diff: section + strings.Repeat("x", 40000-len(section)-1) + "\n"},
 		{name: "diff error", mode: "fail-diff", diff: diff, unavailable: "unable to compute test file diff"},
+		{name: "metrics error", mode: "fail-metrics", diff: diff, unavailable: "unable to compute test file change metrics"},
+		{name: "inconsistent metrics", mode: "inconsistent-metrics", diff: diff, unavailable: "test file change metrics are missing or inconsistent"},
 		{name: "empty test diff", diff: "diff --git a/main.go b/main.go\n+code\n", unavailable: "test file diff is missing"},
 		{name: "over byte limit", diff: section + strings.Repeat("x", 40001-len(section)), unavailable: "exceeds the 40 KB"},
 		{name: "stale metadata", mode: "stale-metadata", diff: diff, unavailable: "PR metadata does not match"},
@@ -195,6 +198,10 @@ case "$*" in
       echo 'fatal: fixture diff failure' >&2; exit 1
     fi
     cat "$FIXTURE/diff" ;;
+  "diff base-42...HEAD --numstat -- :"*)
+    if [ "$MODE" = fail-metrics ]; then exit 1; fi
+    printf '1\t1\tpkg/example_test.go\n'
+    if [ "$TEST_COUNT" = 2 ] && [ "$MODE" != inconsistent-metrics ]; then printf '1\t1\tscripts/a test.test.cjs\n'; fi ;;
   "diff base-42...HEAD --numstat"|"diff base-42...HEAD --diff-filter=A --name-only") exit 0 ;;
   *) echo "Unexpected git arguments: $*" >&2; exit 1 ;;
 esac
@@ -228,6 +235,7 @@ esac
 			}
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "%s", output)
+			assert.NoFileExists(t, filepath.Join(agent, "test-diff-analysis.txt"))
 			read := func(file string) string {
 				t.Helper()
 				data, readErr := os.ReadFile(filepath.Join(agent, file))
@@ -249,15 +257,17 @@ esac
 			if tc.mode == "no-tests" {
 				assert.Empty(t, actual)
 				assert.Empty(t, read("go-new-test-funcs.txt"))
-			} else if tc.name == "exact byte limit" {
-				assert.Len(t, actual, 40000)
 			} else {
-				assert.Contains(t, actual, "+go behavior")
-				assert.Contains(t, actual, "+js behavior")
+				assert.Contains(t, actual, "1\t1\tpkg/example_test.go\n")
+				if strings.Contains(tc.diff, "+js behavior") {
+					assert.Contains(t, actual, "1\t1\tscripts/a test.test.cjs\n")
+					assert.Contains(t, string(output), "Pre-fetched 2 test files")
+				}
+				assert.NotContains(t, actual, "+go behavior")
+				assert.NotContains(t, actual, "+js behavior")
 				assert.NotContains(t, actual, "non-test")
 				assert.NotContains(t, actual, "documentation")
 				assert.NotContains(t, actual, "stale evidence")
-				assert.Contains(t, string(output), "Pre-fetched 2 test files")
 			}
 		})
 	}
