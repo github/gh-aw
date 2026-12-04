@@ -38,9 +38,9 @@ describe("Scooby Doo work-queue contract", () => {
     expect(worker.prompt).toContain("work_queue_claim_finish");
   });
 
-  it("configures a three-wide, single-attempt, hourly project-mode pool", () => {
+  it("configures a three-wide, single-attempt, hourly issue-mode pool", () => {
     const aw = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../.github/workflows/aw.json"), "utf8"));
-    expect(aw.work_queue.pools["scooby-doo"]).toEqual({ concurrency: 3, retry: { max_attempts: 1 }, frequency: "every 1h", mode: "project" });
+    expect(aw.work_queue.pools["scooby-doo"]).toEqual({ concurrency: 3, retry: { max_attempts: 1 }, frequency: "every 1h" });
   });
 
   it("receives domains-audit findings as scooby-snack queue items", () => {

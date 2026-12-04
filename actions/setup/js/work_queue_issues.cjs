@@ -5,7 +5,7 @@ const { loadQueue, maxAttempts, publishRequest } = require("./work_queue_binding
 const { readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { fifoCompare } = require("./work_queue_scheduler.cjs");
 const { dependencyStatus } = require("./work_queue_graph.cjs");
-const { addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, updateIssue, writeBoard, writerId } = require("./work_queue_issue_api.cjs");
+const { addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, setIssueStatus, statusNames, updateIssue, writeBoard, writerId } = require("./work_queue_issue_api.cjs");
 const {
   BOARD_LABEL,
   boardContent,
@@ -24,6 +24,9 @@ const {
 
 // Work items projected per invocation; the rest wait for the next projection.
 const MAX_PROJECTED_WORK = 50;
+// Status category of a task card per Work state, in repositories with issue statuses.
+/** @type {Record<string, string>} */
+const STATUS_CATEGORY = { available: "planned", claimed: "started", completed: "completed", cancelled: "not_planned" };
 
 /** @param {unknown} error */
 function message(error) {
@@ -82,6 +85,26 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     /** @type {string | undefined} */
     let repoId;
     const localRepoId = async () => (repoId ??= await repositoryId(githubClient, repo));
+
+    /** Status names by category, read once per run; null when the lookup failed. @type {Promise<Map<string, string> | null> | undefined} */
+    let names;
+    /**
+     * Move a card to the status category of its Work. An Issue without a status (issue statuses
+     * are unavailable) is left alone, and so is any status of the right category.
+     * @param {any} issue @param {any} work @returns {Promise<boolean>} whether the status was written
+     */
+    const syncStatus = async (issue, work) => {
+      const category = STATUS_CATEGORY[work.state];
+      if (!issue.status || issue.status.category === category) return false;
+      names ??= statusNames(githubClient, repo).catch(error => {
+        warn(`Work queue Issue statuses could not be read: ${message(error)}`);
+        return null;
+      });
+      const name = (await names)?.get(category);
+      if (!name) return false;
+      await setIssueStatus(githubClient, repo, issue.number, name);
+      return true;
+    };
 
     /**
      * Comment once per marker (checked on the projector's most recent comments) on the exact
@@ -212,6 +235,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           }
           const resource = issueResource(issue, repository, id);
           await link({ kind: "TrackerLink", work_id: work.work_id, tracker: resource }, latest => !latest.works.get(work.work_id)?.tracker);
+          await syncStatus(issue, work);
         };
       }
       const target = { number: Number(work.tracker.number), resourceId: work.tracker.resource_id };
@@ -229,12 +253,16 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           const { comment, issue } = await commentOnce(target, commentMarker(work.work_id, work.state), terminalComment(work));
           // The final card: an Issue the projector created for this Work is rewritten and closed together.
           const card = markedWorkId(issue.body) === work.work_id && (await automated(issue));
+          const reason = work.state === "completed" ? "completed" : "not_planned";
+          /** @type {any} */
+          let closed;
           if (card) {
-            await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, config), body: cardBody(work), state: "closed", workflowName });
+            closed = await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, config), body: cardBody(work), state: "closed", stateReason: reason, workflowName });
             written.add(work.work_id);
-          } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number);
+          } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number, reason);
           if (issue.state === "open") result.closed++;
           await link({ kind: "TrackerUpdate", work_id: work.work_id, update_id: String(comment.id) }, latest => latest.works.get(work.work_id)?.tracker_update === undefined);
+          if (card) await syncStatus(closed, work);
         };
       }
       return undefined;
@@ -272,11 +300,15 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       const issue = cards.get(work.work_id);
       if (!issue || written.has(work.work_id) || (work.state !== "available" && work.state !== "claimed")) continue;
       const title = issueTitle(work, config);
-      if (renderedDigest(issue.body) === cardDigest(work, viewOf(work), title) && issue.title === title) continue;
+      const stale = renderedDigest(issue.body) !== cardDigest(work, viewOf(work), title) || issue.title !== title;
+      const moved = Boolean(issue.status) && issue.status.category !== STATUS_CATEGORY[work.state];
+      if (!stale && !moved) continue;
       budget--;
       try {
-        await updateIssue(githubClient, repo, issue.number, { title, body: cardBody(work), workflowName });
-        result.updated++;
+        let changed = stale;
+        if (stale) await updateIssue(githubClient, repo, issue.number, { title, body: cardBody(work), workflowName });
+        if (moved && (await syncStatus(issue, work))) changed = true;
+        if (changed) result.updated++;
       } catch (error) {
         warn(`Work queue card #${issue.number} could not be refreshed: ${message(error)}`);
       }
@@ -296,7 +328,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       if (current.works.has(workId)) continue;
       try {
         await commentOnce({ number: issue.number, resourceId: String(issue.id) }, commentMarker(workId, "orphaned"), orphanComment(workId));
-        await closeIssue(githubClient, repo, issue.number);
+        await closeIssue(githubClient, repo, issue.number, "not_planned");
         result.closed++;
       } catch (error) {
         warn(`Work queue orphaned Issue #${issue.number} could not be closed: ${message(error)}`);
