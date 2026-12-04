@@ -9,7 +9,7 @@ Every slide that shows measured data has a refresh mini skill. Load only the one
 - **Files:**
   - Plan: `refresh/<slug>.md`, where the slug is the kebab-case slide heading with no slide number (for example `scan-fix-learn`).
   - Optional helper: `refresh/<slug>.sh` or `.mjs`. It must be read-only (gh, git and jq only), use no secrets, and print JSON. Run it once and confirm it reproduces the baseline.
-- **Repository:** never hard-code the slug. Commands write `-R "$REPO"`, `repos/$REPO/...` and `repo:$REPO` (double-quoted so it expands) after `. .github/skills/cracktro/refresh/repo.sh`; `.sh` helpers source `repo.sh`, `.mjs` helpers `import { REPO } from "./repo.mjs"`. Both resolve `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, then the `origin` remote. The `Repo` column says `$REPO`; name another repository only when the slide measures it (`scan-fix-learn`).
+- **Repository:** never hard-code the slug. Commands write `-R "$REPO"`, `repos/$REPO/...` and `repo:$REPO` (double-quoted so it expands) after `. .github/skills/cracktro/refresh/repo.sh`; `.sh` helpers source `repo.sh`, `.mjs` helpers `import { repo } from "./repo.mjs"` and call `repo()` only on paths that need it (importing has no side effects). Both resolve `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, then the `origin` remote. The `Repo` column says `$REPO`; name another repository only when the slide measures it (`scan-fix-learn`).
 - **Front matter:**
   - `name: cracktro-refresh-<slug>`
   - `description: Recompute the measured data on the cracktro "<Title>" slide and update deck.js.`
@@ -100,6 +100,7 @@ Embedded in this file instead of `refresh/instrument-debug-repeat.md`. Keep the 
 ### 4. Queries
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 set -euo pipefail
 # raw search (47 hits at snapshot) → literal prefix (13) → per-PR verification; no files written
 Q="repo:$REPO \"[log]\" in:title created:2026-10-20..2026-11-18 is:pr"

@@ -60,6 +60,7 @@ Output shape: `{window:{start,end,days}, issueops:{success_runs,distinct_branche
 Equivalent manual queries:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 # Runs: query 5-day chunks, because each query returns at most 1000 runs.
 gh api --paginate --slurp "repos/$REPO/actions/workflows/auto-triage-issues.lock.yml/runs?created=2026-10-15..2026-10-19&per_page=100" \
   | jq '[.[].workflow_runs[] | select(.conclusion=="success" and .event=="issues")] | length'

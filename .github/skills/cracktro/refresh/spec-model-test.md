@@ -45,6 +45,7 @@ One-shot (read-only; prints JSON): `bash .github/skills/cracktro/refresh/spec-mo
 Manual equivalents, from `specs/work-queue`:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 ls *.tla | wc -l; ls *.cfg | wc -l; ls Broken*.cfg | wc -l; ls *Witness*.cfg | wc -l   # 16 218 99 55
 git log --since=2026-10-02 --format=%s -- . | grep -oE '\(#[0-9]+\)$' | sort -u | wc -l  # 35
 gh api --paginate "repos/$REPO/actions/workflows/daily-work-queue-formal-verification.lock.yml/runs?per_page=100" \

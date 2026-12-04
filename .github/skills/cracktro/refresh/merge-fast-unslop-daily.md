@@ -76,6 +76,7 @@ Output shape:
 Manual equivalents:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 # 30-day window: slice into <=8-day ranges (gh search returns at most 1000 results), merge, dedupe by .number
 gh pr list -R "$REPO" --state merged --search "merged:2026-10-15..2026-10-22" --limit 1000 \
   --json number,title,createdAt,mergedAt,additions,deletions,author

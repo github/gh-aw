@@ -3,7 +3,8 @@
 // Needs git (repo checkout with origin) and an authenticated gh. Prints JSON to stdout.
 import { execFileSync } from "node:child_process";
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 28 });
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const MEM = "origin/memory/sergo";
 const day = s => s.slice(0, 10);
 const span = a => (a.length ? [a.reduce((x, y) => (x < y ? x : y)), a.reduce((x, y) => (x > y ? x : y))] : []);

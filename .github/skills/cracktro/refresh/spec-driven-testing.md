@@ -59,6 +59,7 @@ One-shot (read-only, prints JSON):
 Equivalent manual commands:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 # PRs by exact title prefix (repeat for "[spec-enforcer]", "[spec-review]")
 gh pr list -R "$REPO" --state all --limit 1000 --search '"[spec-extractor]" in:title' \
   --json title,state,additions | jq '[.[]|select(.title|startswith("[spec-extractor]"))]

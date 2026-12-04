@@ -41,6 +41,7 @@ Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pul
 ## 4. Queries
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 .github/skills/cracktro/refresh/instructions-janitor.sh 2026-12-03 > "$TMPDIR/ij.json"
 gh pr view "$(jq .latest.number "$TMPDIR/ij.json")" -R "$REPO" --json body --jq .body   # read the before → after table
 python3 scripts/check-instruction-prefixes.py .github/aw/*.md; ls .github/aw/*.md | wc -l     # exit 0 = all files pass

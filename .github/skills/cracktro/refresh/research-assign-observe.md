@@ -78,6 +78,7 @@ Baseline (deck, 14 Nov) vs helper (run 14 Nov 2026):
 Manual cross-checks:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 gh search issues --repo "$REPO" '"[performance] Regression in"' in:title --limit 300 --json number,title,state \
   | jq '[.[]|select(.title|startswith("[performance] Regression in"))]|length'
 # independent assigned_copilot count via REST (~2 min); must equal the helper

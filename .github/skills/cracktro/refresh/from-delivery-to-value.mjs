@@ -7,7 +7,8 @@
 //   defaults: 2026-11-17 origin/main 63949,72028,74061 2026-06-30
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 
 const [, , END = "2026-11-17", REF = "origin/main", WITNESSES = "63949,72028,74061", EARLY_END = "2026-06-30"] = process.argv;
 if (![END, EARLY_END].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d))) throw new Error("Usage: from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END]; dates are YYYY-MM-DD UTC.");

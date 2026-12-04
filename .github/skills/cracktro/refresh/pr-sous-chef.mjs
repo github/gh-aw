@@ -9,7 +9,8 @@ const iso = d => new Date(d).toISOString().slice(0, 10);
 const [, , a, b] = process.argv;
 const start = a || "2026-05-13";
 const end = b || iso(Date.now() - DAY);
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const MARK = `gh-aw-workflow-call-id: ${REPO}/pr-sous-chef`;
 const BOTS = new Set(["gh-aw-bot", "github-actions"]);
 const COPILOT = new Set(["copilot-swe-agent", "Copilot"]);

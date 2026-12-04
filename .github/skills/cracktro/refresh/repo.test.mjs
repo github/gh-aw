@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 process.env.REPO = "octo/deck";
-const { parseRemote, resolveRepo, REPO } = await import("./repo.mjs");
+const { parseRemote, resolveRepo, repo } = await import("./repo.mjs");
 const SH = fileURLToPath(new URL("./repo.sh", import.meta.url));
 
 const stub = out => cmd => out[cmd] || "";
@@ -14,6 +14,7 @@ test("parseRemote reads https, ssh and scp-style remotes", () => {
   assert.equal(parseRemote("https://x-access-token:abc@github.com/octo/deck"), "octo/deck");
   assert.equal(parseRemote("ssh://git@github.com/octo/my.deck.git"), "octo/my.deck");
   assert.equal(parseRemote("git@ghe.example.com:octo/deck.git"), "octo/deck");
+  assert.equal(parseRemote("https://github.com/octo/deck.git/"), "octo/deck");
   assert.equal(parseRemote("https://github.com/octo"), "");
   assert.equal(parseRemote(""), "");
 });
@@ -28,8 +29,8 @@ test("resolveRepo prefers env, then gh, then origin", () => {
   assert.throws(() => resolveRepo({}, stub({})), /cannot resolve the repository/);
 });
 
-test("REPO export and repo.sh honour the REPO override", () => {
-  assert.equal(REPO, "octo/deck");
+test("repo() and repo.sh honour the REPO override", () => {
+  assert.equal(repo(), "octo/deck");
   const out = execFileSync("bash", ["-c", `. "${SH}"; echo "$REPO"`], {
     env: { ...process.env, REPO: "", GH_REPO: "ghe.example.com/c/d" },
     encoding: "utf8",

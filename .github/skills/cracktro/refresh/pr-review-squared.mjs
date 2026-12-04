@@ -9,7 +9,8 @@ const iso = d => new Date(d).toISOString().slice(0, 10);
 const [, , a, b] = process.argv;
 const end = b || iso(Date.now() - DAY);
 const start = a || iso(Date.parse(end) - 29 * DAY);
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 
 // review-body footers of the three reviewer workflows
 const REVIEWERS = { skills: "🧠 *Reviewed using Matt Pocock", quality: "🔎 *Code quality review by", test: "🧪 *Test quality analysis by" };

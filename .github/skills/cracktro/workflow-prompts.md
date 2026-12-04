@@ -11,6 +11,8 @@ Slides built on a gh-aw agentic workflow show, at `top: 30px`, the first user me
 
 ## Mining algorithm
 
+First run `. .github/skills/cracktro/refresh/repo.sh` to set `$REPO`.
+
 1. **Find the creating PR.** Run `git log --diff-filter=A --format='%h %s' -- .github/workflows/<name>.md`. Take the oldest commit. If the subject has no `(#N)`, run `gh api repos/$REPO/commits/<sha>/pulls --jq '.[].number'`.
 2. **Check the PR body.** Run `gh pr view N --json author,body`. If the author is human, skip it. Older Copilot PRs (before Feb 2026) contain `<details><summary>Original prompt</summary>…</details>`, and that block is the first user message.
    - If the block contains `This section details on the original issue you should resolve` / `<issue_title>`, the prompt was an issue, so skip it.

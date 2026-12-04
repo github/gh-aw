@@ -33,6 +33,8 @@ Same-workflow before/after natural experiments: commits that flip `tools.github.
 
 ## 3. Sources
 
+Set `$REPO` first: `. .github/skills/cracktro/refresh/repo.sh`.
+
 - `gh run download <id> -R "$REPO" -n usage`: `agent/token_usage.jsonl`, one line per model request (`input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `ai_credits_this_response`, `path`, `model`). Skip `detection/`.
 - Surface of the MCP side: the compiled lock at the MCP-side commit. `GH_AW_MCP_CLI_SERVERS_LIST` naming `` `github` `` means cli-proxy mounted the GitHub MCP as a CLI (no schemas in context); otherwise its schemas were offered to the engine. Front matter alone misses `cli-proxy` set by imports.
 - Tool count: `gh run download <id> -n agent`, `mcp-logs/tools.json` (`servers.github.length`) of an MCP-side run.

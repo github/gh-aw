@@ -12,7 +12,7 @@ Published at `<site><base>cracktro/` from `docs/astro.config.mjs` (here `https:/
 ## Repository context (mandatory)
 
 - Never hard-code the repository slug, owner, Pages URL or base path in commands, scripts or skill text; resolve them from context.
-- Repository: shell `. .github/skills/cracktro/refresh/repo.sh`, Node `import { REPO } from "./repo.mjs"` (order: `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, `origin` remote). Write `-R "$REPO"`, `repos/$REPO/...`, `repo:$REPO`.
+- Repository: shell `. .github/skills/cracktro/refresh/repo.sh`, Node `import { repo } from "./repo.mjs"` then `repo()` where the slug is needed (order: `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, `origin` remote). Write `-R "$REPO"`, `repos/$REPO/...`, `repo:$REPO`.
 - Published URL: `site` + `base` in `docs/astro.config.mjs`; the docs integration builds absolute slide URLs from them.
 - Name another repository's slug only when a slide measures or credits that repository (Scan · Fix · Learn: `dotnet/runtime`; wizard: `githubnext/gh-aw-wizard`).
 

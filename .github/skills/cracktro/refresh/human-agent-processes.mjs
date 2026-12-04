@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const DAY = 864e5;
 const iso = t => new Date(t).toISOString().slice(0, 10);
 const END = process.argv[2] || iso(Date.now());

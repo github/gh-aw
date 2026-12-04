@@ -3,7 +3,8 @@
 // Usage: node daily-improvers.mjs [FROM=2025-10-07] [TO=2026-10-26]   (needs `gh auth login`; prints JSON)
 import { execFileSync } from "node:child_process";
 const [FROM = "2025-10-07", TO = "2026-10-26"] = process.argv.slice(2);
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const PREFIX = "[duplicate-code]", BOT = "github-actions";
 const Q = `query($q:String!,$c:String){search(type:ISSUE,query:$q,first:50,after:$c){pageInfo{hasNextPage endCursor}
 nodes{...on Issue{number title createdAt author{login} assignees(first:10){nodes{login}}

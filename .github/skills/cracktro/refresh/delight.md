@@ -53,6 +53,7 @@ node .github/skills/cracktro/refresh/terminal-stylist.mjs 2026-12-04 "[delight] 
 Gens 1 and 2 are closed windows; re-check them only if a number looks wrong:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 gh issue list --repo "$REPO" --label delight --state all --limit 500 \
   --json number,title,labels,createdAt,closedAt,stateReason,closedByPullRequestsReferences > "$TMPDIR/dl-issues.json"
 gh pr view N --repo "$REPO" --json author,headRefName,mergedAt   # per closing PR; only merged PRs count

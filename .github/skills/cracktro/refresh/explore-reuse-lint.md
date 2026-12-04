@@ -74,6 +74,7 @@ Its output keys:
 The equivalent manual queries:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 git fetch origin memory/sergo
 git show origin/memory/sergo:sergo-stats.json | jq '{total_runs,total_findings}'
 # union every revision of the strategy cache (runs rewrite/trim it)

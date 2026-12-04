@@ -60,6 +60,7 @@ node .github/skills/cracktro/refresh/skills-in-review.mjs 2026-05-04 END > /tmp/
 OTel skill events (downloads artifacts; stops at the local storage limit, ~430 runs):
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 gh aw logs mattpocock-skills-reviewer --repo "$REPO" --start-date S --end-date E -c 600 --json -o /tmp/sirlogs/out > /tmp/sirlogs/runs.json
 cd /tmp/sirlogs/out
 ls -d run-*/usage/aw_session.jsonl | wc -l                                   # run sessions (419)

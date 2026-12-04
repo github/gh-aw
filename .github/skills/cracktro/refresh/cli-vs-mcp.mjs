@@ -13,7 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const sh = promisify(execFile);
-import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const CAP = +(process.env.CAP || 15);
 const DAYS = +(process.env.DAYS || 7);
 const NCTRL = +(process.env.CONTROLS || 15);
