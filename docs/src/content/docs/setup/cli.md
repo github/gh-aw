@@ -1691,7 +1691,7 @@ When no workflow is specified, lists all workflows with a summary of allowed and
 
 #### `work-queue`
 
-This command is experimental. Inspect and operate the Git-backed priority-FIFO work queue (protocol v4). The alias `work` accepts the same subcommands and flags. Dispatchers claim and launch Work; workers bind and finish their own Claims. Operator commands publish as the repository administrator.
+This command is experimental. Inspect and operate the Git-backed priority-FIFO work queue (protocol v5). The alias `work` accepts the same subcommands and flags. Dispatchers claim and launch Work; workers bind and finish their own Claims. Operator commands publish as the repository administrator.
 
 ```bash wrap
 gh aw work-queue state --repo owner/repo --json
@@ -1701,22 +1701,23 @@ gh aw work-queue stats --repo owner/repo
 
 **Persistent options:** `--repo/-r` (`owner/repo`; defaults to the current repository), `--branch` (queue branch, default `work-queue`), `--json/-j`.
 
-**Subcommands:** `replay`, `stats`, `state`, `inspect`, `tui`, `submit-work`, `submit-graph`, `cancel-work`, `release`, `clear`, `compact`, `dispatch`. Use `gh aw work-queue <subcommand> --help` for all subcommand-specific options.
+**Subcommands:** `replay`, `stats`, `state`, `inspect`, `tui`, `submit-work`, `submit-graph`, `cancel-work`, `release`, `clear`, `compact`, `dispatch`, `graph`. Use `gh aw work-queue <subcommand> --help` for all subcommand-specific options.
 
 | Subcommand | Options and behavior |
 | --- | --- |
-| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 16) bound it. |
+| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
 | `stats` | Counts Work, Claims, and dispatches per pool. |
 | `state` | `--graph`, `--pool`, `--state`, and `--search` filter rows; `--offset` (default: 0) and `--limit` (1–256, default: 80) paginate the result. |
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |
 | `tui` (`interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
 | `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), `--priority` 1–5 (default: 3; 1 is dispatched first), and `--fairness-key` the account key for `per_account_limit` (default: one shared bucket). |
-| `submit-graph` | `--file` reads a JSON array of 1–256 complete v4 Work operations, admitted atomically. |
+| `submit-graph` | `--file` reads a JSON array of 1–256 complete v5 Work operations, admitted atomically. |
 | `cancel-work` | `--work-id` selects available Work (comma-separated or repeated, maximum 256); `--reason` defaults to `operator`. Claimed Work must be released first. |
 | `release` | `--dispatch-id` selects a dispatch; `--reason` defaults to `operator`. Its open Claims' Work returns to the pool, or is cancelled after `max_attempts`. |
 | `clear` | Releases every non-closed dispatch and cancels all available Work with reason `operator`. `--dry-run` previews without publishing. Refuses CI, including previews; mutations require interactive confirmation. |
 | `compact` | Replaces the ledger with one Checkpoint commit; Git history keeps the prior log. `--min-lines` (default: 1) checkpoints only longer ledgers. |
 | `dispatch <dispatcher>` | Runs a dispatcher workflow to claim and launch the next Work. `--dry-run` previews without launching; `--wait` waits for the dispatcher run, not for workers. |
+| `graph` | `--pool` selects the pool (default: `default`). `--file` renders a local `work-queue.jsonl` (`-` for stdin) and needs no repository. |
 
 `clear` does not stop running workflows: a late worker finds its Claims closed and cannot complete them. Completed Work and ledger history are retained. See [clearing unfinished Work](/gh-aw/reference/work-queue/#clear-unfinished-work) for operator procedures.
 
