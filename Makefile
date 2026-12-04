@@ -662,7 +662,7 @@ test-all: test test-js test-wasm-golden test-scripts test-guidance
 
 .PHONY: test-cracktro-voice
 test-cracktro-voice:
-	node --test .github/skills/cracktro-voice/voice.test.mjs
+	node --test .github/skills/cracktro-voice/voice.test.mjs .github/skills/cracktro/refresh/repo.test.mjs
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice

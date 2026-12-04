@@ -10,6 +10,7 @@
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
+import { resolveRepo } from "./repo.mjs";
 
 const sh = promisify(execFile);
 const ROOT = new URL("../../../../", import.meta.url);
@@ -70,7 +71,7 @@ const resolve = async ref => {
   try {
     return (await sh("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: ROOT })).stdout.trim();
   } catch {
-    return (await sh("gh", ["api", `repos/github/gh-aw/commits/${ref}`, "--jq", ".sha"])).stdout.trim();
+    return (await sh("gh", ["api", `repos/${resolveRepo()}/commits/${ref}`, "--jq", ".sha"])).stdout.trim();
   }
 };
 

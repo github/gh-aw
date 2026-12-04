@@ -11,13 +11,13 @@ Plan for recomputing this slide's measured data. Load `.github/skills/cracktro/S
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/jsweep.md` | gh-aw | Improver | merged `[jsweep]` PRs |
-| `.github/workflows/dead-code-remover.md` | gh-aw | Improver | merged `[dead-code]` PRs |
-| `.github/workflows/code-simplifier.md` | gh-aw | Improver | merged `[code-simplifier]` PRs |
-| `.github/workflows/tidy.md` | gh-aw | Improver | merged `[tidy]` PRs |
-| `.github/workflows/daily-file-diet.md` | gh-aw | Improver | merged `[file-diet]` PRs |
-| `.github/workflows/duplicate-code-detector.md` | gh-aw | Improver | merged `[duplicate-code]` PRs |
-| Copilot coding agent (not a workflow) | gh-aw | Author of many merged PRs | all merged PRs in the 30-day window (rate, size, time to merge) |
+| `.github/workflows/jsweep.md` | `$REPO` | Improver | merged `[jsweep]` PRs |
+| `.github/workflows/dead-code-remover.md` | `$REPO` | Improver | merged `[dead-code]` PRs |
+| `.github/workflows/code-simplifier.md` | `$REPO` | Improver | merged `[code-simplifier]` PRs |
+| `.github/workflows/tidy.md` | `$REPO` | Improver | merged `[tidy]` PRs |
+| `.github/workflows/daily-file-diet.md` | `$REPO` | Improver | merged `[file-diet]` PRs |
+| `.github/workflows/duplicate-code-detector.md` | `$REPO` | Improver | merged `[duplicate-code]` PRs |
+| Copilot coding agent (not a workflow) | `$REPO` | Author of many merged PRs | all merged PRs in the 30-day window (rate, size, time to merge) |
 
 ## 1. Slide
 
@@ -48,7 +48,7 @@ Always show both windows on the slide, as in `mfu-k`/`mfu-win` and the `MEASURED
 
 ## 3. Sources
 
-- Repo: `github/gh-aw` (public), merged pull requests only.
+- Repo: `$REPO` (public), merged pull requests only.
 - Improver workflows (`.github/workflows/`) and their `title-prefix`:
   `jsweep.md` `[jsweep]`, `dead-code-remover.md` `[dead-code]`, `code-simplifier.md` `[code-simplifier]`,
   `tidy.md` `[tidy]`, `daily-file-diet.md` `[file-diet]`, `duplicate-code-detector.md` `[duplicate-code]`.
@@ -77,12 +77,12 @@ Manual equivalents:
 
 ```bash
 # 30-day window: slice into <=8-day ranges (gh search returns at most 1000 results), merge, dedupe by .number
-gh pr list -R github/gh-aw --state merged --search "merged:2026-10-15..2026-10-22" --limit 1000 \
+gh pr list -R "$REPO" --state merged --search "merged:2026-10-15..2026-10-22" --limit 1000 \
   --json number,title,createdAt,mergedAt,additions,deletions,author
 # Cross-check the total (must equal window.merged)
-gh api -X GET search/issues -f q="repo:github/gh-aw is:pr is:merged merged:2026-10-15..2026-11-13" --jq .total_count
+gh api -X GET search/issues -f q="repo:$REPO is:pr is:merged merged:2026-10-15..2026-11-13" --jq .total_count
 # All-time per improver; keep only titles that START with the prefix
-gh pr list -R github/gh-aw --state merged --search '"[dead-code]" in:title' --limit 1000 \
+gh pr list -R "$REPO" --state merged --search '"[dead-code]" in:title' --limit 1000 \
   --json number,title,createdAt,mergedAt,additions,deletions | jq '[.[]|select(.title|startswith("[dead-code]"))]'
 ```
 

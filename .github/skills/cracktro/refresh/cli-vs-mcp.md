@@ -13,9 +13,9 @@ Same-workflow before/after natural experiments: commits that flip `tools.github.
 
 | Workflow file | Repo | Role in the slide | Signal mined |
 |---|---|---|---|
-| `.github/workflows/ponytail-reviewer.md` | github/gh-aw | the two measured boxes and the caption | first-request prompt tokens, run totals; switched `local` → `gh-proxy` + `cli-proxy: true` in one commit, same model |
-| 21 workflows in the bulk `gh-proxy` → `local` commit (`ai-moderator.md`, `tidy.md`, `go-fan.md`, ... listed in the miner's `cases[]`) | github/gh-aw | notes only (whole-run AI credits) | same metrics; the commit also changed the sandbox runtime |
-| the 14 busiest workflows with no `.md` edit within 7 days of the bulk commit | github/gh-aw | notes only (drift control) | same metrics, before vs after the bulk commit |
+| `.github/workflows/ponytail-reviewer.md` | `$REPO` | the two measured boxes and the caption | first-request prompt tokens, run totals; switched `local` → `gh-proxy` + `cli-proxy: true` in one commit, same model |
+| 21 workflows in the bulk `gh-proxy` → `local` commit (`ai-moderator.md`, `tidy.md`, `go-fan.md`, ... listed in the miner's `cases[]`) | `$REPO` | notes only (whole-run AI credits) | same metrics; the commit also changed the sandbox runtime |
+| the 14 busiest workflows with no `.md` edit within 7 days of the bulk commit | `$REPO` | notes only (drift control) | same metrics, before vs after the bulk commit |
 
 ## 1. Slide
 
@@ -33,7 +33,7 @@ Same-workflow before/after natural experiments: commits that flip `tools.github.
 
 ## 3. Sources
 
-- `gh run download <id> -R github/gh-aw -n usage`: `agent/token_usage.jsonl`, one line per model request (`input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `ai_credits_this_response`, `path`, `model`). Skip `detection/`.
+- `gh run download <id> -R "$REPO" -n usage`: `agent/token_usage.jsonl`, one line per model request (`input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `ai_credits_this_response`, `path`, `model`). Skip `detection/`.
 - Surface of the MCP side: the compiled lock at the MCP-side commit. `GH_AW_MCP_CLI_SERVERS_LIST` naming `` `github` `` means cli-proxy mounted the GitHub MCP as a CLI (no schemas in context); otherwise its schemas were offered to the engine. Front matter alone misses `cli-proxy` set by imports.
 - Tool count: `gh run download <id> -n agent`, `mcp-logs/tools.json` (`servers.github.length`) of an MCP-side run.
 

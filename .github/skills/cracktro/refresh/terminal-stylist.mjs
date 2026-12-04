@@ -6,7 +6,7 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-const REPO = process.env.REPO || "github/gh-aw";
+import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const PREFIX = process.argv[3] || "[terminal-stylist] ";
 const SINCE = process.argv[4] || "2026-11-28";

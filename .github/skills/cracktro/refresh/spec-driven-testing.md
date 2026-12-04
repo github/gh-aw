@@ -11,11 +11,11 @@ Plan only. Follow `.github/skills/cracktro/SKILL.md` (grep markers, never read d
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/spec-extractor.md` | gh-aw | Writes package specs | `[spec-extractor]` PRs |
-| `.github/workflows/spec-enforcer.md` | gh-aw | Adds spec tests | `[spec-enforcer]` PRs; `TestSpec_` count on main |
-| `.github/workflows/spec-librarian.md` | gh-aw | Audits specs | `[spec-librarian]` issues |
-| `.github/workflows/weekly-safe-outputs-spec-review.md` | gh-aw | Reviews the safe-outputs spec | `[spec-review]` PRs |
-| Copilot coding agent (not a workflow) | gh-aw | Fixer for librarian audits | PRs on head branches `copilot/spec-librarian*` |
+| `.github/workflows/spec-extractor.md` | `$REPO` | Writes package specs | `[spec-extractor]` PRs |
+| `.github/workflows/spec-enforcer.md` | `$REPO` | Adds spec tests | `[spec-enforcer]` PRs; `TestSpec_` count on main |
+| `.github/workflows/spec-librarian.md` | `$REPO` | Audits specs | `[spec-librarian]` issues |
+| `.github/workflows/weekly-safe-outputs-spec-review.md` | `$REPO` | Reviews the safe-outputs spec | `[spec-review]` PRs |
+| Copilot coding agent (not a workflow) | `$REPO` | Fixer for librarian audits | PRs on head branches `copilot/spec-librarian*` |
 
 ## 1. Slide
 
@@ -60,15 +60,15 @@ Equivalent manual commands:
 
 ```bash
 # PRs by exact title prefix (repeat for "[spec-enforcer]", "[spec-review]")
-gh pr list -R github/gh-aw --state all --limit 1000 --search '"[spec-extractor]" in:title' \
+gh pr list -R "$REPO" --state all --limit 1000 --search '"[spec-extractor]" in:title' \
   --json title,state,additions | jq '[.[]|select(.title|startswith("[spec-extractor]"))]
   | {total:length, merged:map(select(.state=="MERGED"))|length,
      merged_additions:(map(select(.state=="MERGED")|.additions)|add)}'
 # Librarian audit issues
-gh issue list -R github/gh-aw --state all --limit 1000 --search '"[spec-librarian]" in:title' \
+gh issue list -R "$REPO" --state all --limit 1000 --search '"[spec-librarian]" in:title' \
   --json title | jq '[.[]|select(.title|startswith("[spec-librarian]"))]|length'
 # Copilot fix PRs for librarian audits
-gh pr list -R github/gh-aw --state all --limit 1000 --search 'head:copilot/spec-librarian' \
+gh pr list -R "$REPO" --state all --limit 1000 --search 'head:copilot/spec-librarian' \
   --json state | jq '{total:length, merged:map(select(.state=="MERGED"))|length}'
 # TestSpec_ on main at a date, and spec_test.go file count
 git grep -h '^func TestSpec_' "$(git rev-list -1 --before=2026-11-01 origin/main)" -- 'pkg/**/*spec_test.go' | wc -l

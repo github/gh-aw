@@ -11,8 +11,8 @@ Recompute with `fuzzy-schedules.sh`, then patch `deck.js`. Reads the local check
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| every `.github/workflows/*.md` whose front matter has `schedule: daily` / `daily on weekdays` (string or list `- cron:` form) | gh-aw | one dot each in the left-half histogram | the first `cron:` in its compiled `.lock.yml` (UTC minute and hour) |
-| `.github/workflows/daily-trajectory-grader-implementer.md` | gh-aw | real-world reference for the All You Can Eat loop (not counted; the right half is illustrative) | none |
+| every `.github/workflows/*.md` whose front matter has `schedule: daily` / `daily on weekdays` (string or list `- cron:` form) | `$REPO` | one dot each in the left-half histogram | the first `cron:` in its compiled `.lock.yml` (UTC minute and hour) |
+| `.github/workflows/daily-trajectory-grader-implementer.md` | `$REPO` | real-world reference for the All You Can Eat loop (not counted; the right half is illustrative) | none |
 
 ## 1. Slide
 

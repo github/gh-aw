@@ -11,9 +11,9 @@ Re-mine the Delight issues, discussions and closing PRs, then patch `deck.js`. R
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/delight.md` | gh-aw | UX reviewer: samples docs, CLI help, messages and validation files; its `safe-outputs` decide the issue template | `delight`-labelled issues, `[delight] ` discussions, the workflow's git history |
-| `.github/workflows/issue-monster.md` | gh-aw | Assigner: hands `cookie`-labelled issues to Copilot | Copilot assignment on the issues |
-| Copilot coding agent (not a workflow) | gh-aw | Ships each task | merged closing PRs, author `app/copilot-swe-agent` or a `copilot/` head branch |
+| `.github/workflows/delight.md` | `$REPO` | UX reviewer: samples docs, CLI help, messages and validation files; its `safe-outputs` decide the issue template | `delight`-labelled issues, `[delight] ` discussions, the workflow's git history |
+| `.github/workflows/issue-monster.md` | `$REPO` | Assigner: hands `cookie`-labelled issues to Copilot | Copilot assignment on the issues |
+| Copilot coding agent (not a workflow) | `$REPO` | Ships each task | merged closing PRs, author `app/copilot-swe-agent` or a `copilot/` head branch |
 
 ## 1. Slide
 
@@ -53,11 +53,11 @@ node .github/skills/cracktro/refresh/terminal-stylist.mjs 2026-12-04 "[delight] 
 Gens 1 and 2 are closed windows; re-check them only if a number looks wrong:
 
 ```bash
-gh issue list --repo github/gh-aw --label delight --state all --limit 500 \
+gh issue list --repo "$REPO" --label delight --state all --limit 500 \
   --json number,title,labels,createdAt,closedAt,stateReason,closedByPullRequestsReferences > "$TMPDIR/dl-issues.json"
-gh pr view N --repo github/gh-aw --json author,headRefName,mergedAt   # per closing PR; only merged PRs count
-gh api graphql -f q='repo:github/gh-aw in:title "[delight]" created:<=2026-12-04' -f query='query($q:String!){search(type:DISCUSSION,query:$q,first:100){nodes{... on Discussion{title createdAt}}}}'
-gh issue view N --repo github/gh-aw --json body   # one per generation, for the heading skeleton
+gh pr view N --repo "$REPO" --json author,headRefName,mergedAt   # per closing PR; only merged PRs count
+gh api graphql -f q="repo:$REPO in:title \"[delight]\" created:<=2026-12-04" -f query='query($q:String!){search(type:DISCUSSION,query:$q,first:100){nodes{... on Discussion{title createdAt}}}}'
+gh issue view N --repo "$REPO" --json body   # one per generation, for the heading skeleton
 ```
 
 Classify each issue by generation (step 2), filter discussions with `startsWith("[delight] ")`, and compute median hours from issue creation to its first merged closing PR.

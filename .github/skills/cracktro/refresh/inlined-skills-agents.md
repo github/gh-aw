@@ -13,9 +13,9 @@ never substitute zero for missing data.
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/code-simplifier.md` | gh-aw | Deferred language rules and cheap file scouts | Direct skill/agent definitions, model declarations, Actions run conclusions |
-| `.github/workflows/pr-code-quality-reviewer.md` | gh-aw | Small first-pass reviewer and deferred publication rules | Direct skill/agent definitions, model declarations, Actions run conclusions |
-| `.github/workflows/github-mcp-tools-report.md` | gh-aw | Small diff/documentation workers and deferred report rules | Direct skill/agent definitions, model declarations, Actions run conclusions |
+| `.github/workflows/code-simplifier.md` | `$REPO` | Deferred language rules and cheap file scouts | Direct skill/agent definitions, model declarations, Actions run conclusions |
+| `.github/workflows/pr-code-quality-reviewer.md` | `$REPO` | Small first-pass reviewer and deferred publication rules | Direct skill/agent definitions, model declarations, Actions run conclusions |
+| `.github/workflows/github-mcp-tools-report.md` | `$REPO` | Small diff/documentation workers and deferred report rules | Direct skill/agent definitions, model declarations, Actions run conclusions |
 
 Inventory all top-level non-`smoke-` workflow Markdown files at the pinned source
 revision. Count only direct inline blocks recognized by the runtime extractors;

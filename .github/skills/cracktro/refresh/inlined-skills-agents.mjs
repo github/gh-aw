@@ -2,6 +2,7 @@
 // Read-only source inventory and Actions run counts; no workflow dispatches or artifact downloads.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
 
 const require = createRequire(import.meta.url);
 const { extractInlineSkills } = require("../../../../actions/setup/js/extract_inline_skills.cjs");
@@ -36,7 +37,7 @@ const inventory = {
   agentBlocks: rows.reduce((sum, row) => sum + row.agents.length, 0),
 };
 const count = (file, lo, hi, success) => {
-  const endpoint = `repos/github/gh-aw/actions/workflows/${file.replace(/\.md$/, ".lock.yml")}/runs?per_page=1&created=${lo}..${hi}${success ? "&status=success" : ""}`;
+  const endpoint = `repos/${REPO}/actions/workflows/${file.replace(/\.md$/, ".lock.yml")}/runs?per_page=1&created=${lo}..${hi}${success ? "&status=success" : ""}`;
   const result = JSON.parse(execFileSync("gh", ["api", endpoint], { encoding: "utf8" }));
   if (!Number.isSafeInteger(result.total_count) || result.total_count < 0 || result.total_count >= 1000) {
     throw new Error(`Missing or possibly capped count for ${file} (${lo}..${hi}); narrow the query window.`);

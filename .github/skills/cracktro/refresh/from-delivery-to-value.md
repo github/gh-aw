@@ -11,7 +11,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/schema-feature-coverage.md` | github/gh-aw | every lane: outcome line, opened and merged pull requests, windows | its `[schema-coverage]` pull requests whose body carries the producer footer `workflow_id: schema-feature-coverage`; its own textual check replayed on first-parent main |
+| `.github/workflows/schema-feature-coverage.md` | `$REPO` | every lane: outcome line, opened and merged pull requests, windows | its `[schema-coverage]` pull requests whose body carries the producer footer `workflow_id: schema-feature-coverage`; its own textual check replayed on first-parent main |
 
 ## 1. Slide
 
@@ -31,7 +31,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 ## 3. Sources
 
 - Outcome (all authors): keys of `.properties` in `pkg/parser/schemas/main_workflow_schema.json`; a field is covered when a `.md` file under `.github/workflows` or `schema-demos` (any depth) has a line starting `<field>:` (the workflow's check; it also matches code blocks). Commit = `git rev-list --first-parent -1 --before=<cutoff> origin/main`.
-- Delivery: GitHub search `repo:github/gh-aw is:pr author:app/github-actions "workflow_id: schema-feature-coverage" in:body`, footer and bot author checked. Search is not native lifecycle history.
+- Delivery: GitHub search `repo:$REPO is:pr author:app/github-actions "workflow_id: schema-feature-coverage" in:body`, footer and bot author checked. Search is not native lifecycle history.
 - Adoption proxy: `pull_request.merged_at`. Native record: `gh aw audit RUN --adoption --json` (main build) gives `explicit_human` for run 36389625388 (the 28 Sep pull request); runs 40283474974 and 41401517986 fail with "lifecycle session is missing its format or execution identity".
 - Merge witness: each merge commit against its actual first parent (`sha^1`); a batch uses the first member's parent and the last member's merge.
 - Survival (single merges with a complete window): first-parent main commits in `(merge, merge + 7 d]` that touch any file the merge changed (helper `survival`); attribution needs 0. See `refresh/deliver-accept-attribute.md`.

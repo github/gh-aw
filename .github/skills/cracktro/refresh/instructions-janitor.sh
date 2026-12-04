@@ -4,10 +4,10 @@
 # author app/github-actions) and prints one JSON object on stdout: totals, monthly merged counts,
 # median churn and the latest merged run.
 # Usage: instructions-janitor.sh [END]   (UTC date YYYY-MM-DD, inclusive; default today)
-# Env: REPO (default github/gh-aw).
+# Env: REPO (default: the current repository, see repo.sh).
 set -euo pipefail
 END="${1:-$(date -u +%F)}"
-REPO="${REPO:-github/gh-aw}"
+. "$(dirname "${BASH_SOURCE[0]}")/repo.sh" # REPO from context (env, gh, origin)
 
 gh pr list -R "$REPO" --state all --limit 1000 \
   --search "\"[instructions]\" in:title created:<=$END" \

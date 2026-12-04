@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
 
 const run = promisify(execFile);
 const DAY = 864e5;
@@ -52,7 +53,6 @@ if (start > end) {
   process.exit(2);
 }
 const inWindow = at => at.slice(0, 10) >= start && at.slice(0, 10) <= end;
-const REPO = process.env.REPO || "github/gh-aw";
 const MARK = "workflow_id: ponytail-reviewer";
 const LINES = /(?:net|Lean)\s*:\s*[-−–](\d[\d,]*)\s*lines?/i;
 const AIC = /·\s*\\?~?\s*([\d.]+)\s*AIC/;

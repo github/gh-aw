@@ -7,13 +7,14 @@
 //   defaults: 2026-11-17 origin/main 63949,72028,74061 2026-06-30
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
 
 const [, , END = "2026-11-17", REF = "origin/main", WITNESSES = "63949,72028,74061", EARLY_END = "2026-06-30"] = process.argv;
 if (![END, EARLY_END].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d))) throw new Error("Usage: from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END]; dates are YYYY-MM-DD UTC.");
 const START = "2026-03-22";
 const SCHEMA = "pkg/parser/schemas/main_workflow_schema.json";
-const QUERY = 'repo:github/gh-aw is:pr author:app/github-actions "workflow_id: schema-feature-coverage" in:body';
-const FOOTER = /<!-- gh-aw-agentic-workflow: [^\n]*workflow_id: schema-feature-coverage, run: https:\/\/github\.com\/github\/gh-aw\/actions\/runs\/\d+/;
+const QUERY = `repo:${REPO} is:pr author:app/github-actions "workflow_id: schema-feature-coverage" in:body`;
+const FOOTER = new RegExp(`<!-- gh-aw-agentic-workflow: [^\\n]*workflow_id: schema-feature-coverage, run: https://github\\.com/${REPO.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/actions/runs/\\d+`);
 const DAY = 864e5;
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -86,7 +87,7 @@ const outputs = items
 const merges = outputs
   .filter(o => o.merged)
   .map(o => {
-    const sha = JSON.parse(run("gh", ["api", `repos/github/gh-aw/pulls/${o.pr}`])).merge_commit_sha;
+    const sha = JSON.parse(run("gh", ["api", `repos/${REPO}/pulls/${o.pr}`])).merge_commit_sha;
     git("merge-base", "--is-ancestor", sha, tip);
     const before = measure(git("rev-parse", `${sha}^1`)),
       after = measure(sha);

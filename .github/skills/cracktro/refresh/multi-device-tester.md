@@ -11,7 +11,7 @@ Recompute with `multi-device-tester.mjs`, then patch `deck.js`. Read-only on Git
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/daily-multi-device-docs-tester.md` | gh-aw | Tester: browses the docs on 10 viewports and files one report | `🔍 Multi-Device Doc…` issues; their closing PRs, classified by the files they change |
+| `.github/workflows/daily-multi-device-docs-tester.md` | `$REPO` | Tester: browses the docs on 10 viewports and files one report | `🔍 Multi-Device Doc…` issues; their closing PRs, classified by the files they change |
 
 ## 1. Slide
 

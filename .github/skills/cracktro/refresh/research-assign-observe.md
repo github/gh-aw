@@ -11,9 +11,9 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `deck.js` whole; use `
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/daily-cli-performance.md` | gh-aw | Researcher: benchmarks the CLI daily and files regressions | `[performance] Regression in` issues (label `cookie`); `benchmark_history.jsonl` on repo-memory branch `memory/cli-performance` |
-| `.github/workflows/issue-monster.md` | gh-aw | Assigner: picks issues for Copilot | `Issue Monster selected this for Copilot` comments |
-| Copilot coding agent (not a workflow) | gh-aw | Fixer | Copilot assignment events and merged closing PRs |
+| `.github/workflows/daily-cli-performance.md` | `$REPO` | Researcher: benchmarks the CLI daily and files regressions | `[performance] Regression in` issues (label `cookie`); `benchmark_history.jsonl` on repo-memory branch `memory/cli-performance` |
+| `.github/workflows/issue-monster.md` | `$REPO` | Assigner: picks issues for Copilot | `Issue Monster selected this for Copilot` comments |
+| Copilot coding agent (not a workflow) | `$REPO` | Fixer | Copilot assignment events and merged closing PRs |
 
 ## 1. Slide
 
@@ -57,7 +57,7 @@ jq 'del(.issues.fixes)' /tmp/rob.json
 Output shape:
 
 ```json
-{ "snapshot": "YYYY-MM-DD", "repo": "github/gh-aw",
+{ "snapshot": "YYYY-MM-DD", "repo": "<owner/name>",
   "issues": { "window": {"first_filed","last_filed"}, "filed", "open", "closed_completed",
     "closed_not_planned", "labelled_cookie", "assigned_copilot", "issue_monster_picked",
     "fixes_merged", "median_hours", "within_24h",
@@ -78,12 +78,12 @@ Baseline (deck, 14 Nov) vs helper (run 14 Nov 2026):
 Manual cross-checks:
 
 ```bash
-gh search issues --repo github/gh-aw '"[performance] Regression in"' in:title --limit 300 --json number,title,state \
+gh search issues --repo "$REPO" '"[performance] Regression in"' in:title --limit 300 --json number,title,state \
   | jq '[.[]|select(.title|startswith("[performance] Regression in"))]|length'
 # independent assigned_copilot count via REST (~2 min); must equal the helper
-gh search issues --repo github/gh-aw '"[performance] Regression in"' in:title --limit 300 --json number,title \
+gh search issues --repo "$REPO" '"[performance] Regression in"' in:title --limit 300 --json number,title \
   -q '.[]|select(.title|startswith("[performance] Regression in"))|.number' \
-  | while read -r n; do gh api "repos/github/gh-aw/issues/$n/timeline" --paginate \
+  | while read -r n; do gh api "repos/$REPO/issues/$n/timeline" --paginate \
       -q '.[]|select(.event=="assigned")|.assignee.login' | grep -qi copilot && echo "$n"; done | wc -l
 ```
 

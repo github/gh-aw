@@ -11,7 +11,7 @@ Recompute with `workflows-evolve-runs-select.sh`, then patch `deck.js`. Read-onl
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/go-fan.md` | gh-aw | The evolving organism: prompt → first workflow → mutations | Commits touching the file (date, subject), first and current frontmatter |
+| `.github/workflows/go-fan.md` | `$REPO` | The evolving organism: prompt → first workflow → mutations | Commits touching the file (date, subject), first and current frontmatter |
 
 ## 1. Slide
 

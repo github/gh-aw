@@ -11,10 +11,10 @@ Evidence is encouraged: when a slide claims something a real public gh-aw file s
 
 ## 1. Rules
 
-- Source: a public `github/gh-aw` file the test allowlists (`EVIDENCE_LINK` in `docs/tests/talk.spec.ts`): `.github/workflows/` (workflows, `shared/` imports, `.lock.yml`), `.github/aw/`, `.github/agents/` or `docs/src/content/docs/`, as `.md`, `.mdx`, `.yml` or `.yaml`. Never private repos or people. Go, JS and JSON sources stay out.
+- Source: a public file of the deck's repository (`$REPO`) that the test allowlists (`EVIDENCE_LINK` in `docs/tests/talk.spec.ts`): `.github/workflows/` (workflows, `shared/` imports, `.lock.yml`), `.github/aw/`, `.github/agents/` or `docs/src/content/docs/`, as `.md`, `.mdx`, `.yml` or `.yaml`. Never private repos or people. Go, JS and JSON sources stay out.
 - `kind`: `yaml` for frontmatter, config and lock-file lines; `markdown` for prompt, agent-instruction or docs prose. Both need the pinned code-view `href`.
 - Excerpt: 3 to 10 **verbatim** contiguous lines (no edits, elisions or reindenting) so `evidence.mjs` can find it again.
-- `href`: `https://github.com/github/gh-aw/blob/<40-hex>/<path>?plain=1#L<first>-L<last>`. `?plain=1` opens code view; the runtime rejects anything else.
+- `href`: `https://github.com/<owner>/<repo>/blob/<40-hex>/<path>?plain=1#L<first>-L<last>`. `?plain=1` opens code view; the runtime rejects anything else.
 - `mark`: 1 to 4 absolute line numbers carrying the slide's point; `note`: one sentence on what they do.
 - Prefer the slide field `evidence: { kind, title, file, first, lines, mark, note, href }` (top-right `.evb-slot` button). Use `CracktroDeck.evidence(cfg)` only when the demo needs the button elsewhere (Patch to PR).
 - Captions don't change, so no voice rebuild; add `show evidence` to the slide's Keywords in `slides.md`.

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Read-only data pull for the cracktro "Issue Monster" slide (qga- strip).
 # Uses gh (GraphQL + REST) and jq only; prints one JSON object on stdout. Needs gh auth with repo read.
-# Usage: issue-monster.sh [END=YYYY-MM-DD] [owner/repo]   (defaults: today, github/gh-aw); ~5 min (one jobs call per run)
+# Usage: issue-monster.sh [END=YYYY-MM-DD] [owner/repo]   (defaults: today, the current repository); ~5 min (one jobs call per run)
 set -euo pipefail
 END="${1:-$(date -u +%F)}"
-REPO="${2:-github/gh-aw}"
+REPO="${2:-${REPO:-}}"
+. "$(dirname "${BASH_SOURCE[0]}")/repo.sh" # REPO from context (env, gh, origin)
 START=2026-04-01 # picks begin 19 Apr 2026; older Issue Monster comments used other wording
 MARK='Issue Monster selected this for Copilot'
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT

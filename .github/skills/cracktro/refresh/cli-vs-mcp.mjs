@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const sh = promisify(execFile);
-const REPO = process.env.REPO || "github/gh-aw";
+import { REPO } from "./repo.mjs"; // from context (env, gh, origin)
 const CAP = +(process.env.CAP || 15);
 const DAYS = +(process.env.DAYS || 7);
 const NCTRL = +(process.env.CONTROLS || 15);

@@ -7,7 +7,14 @@ description: Edit, preview, and verify the standalone interactive talk deck in d
 
 Use Claude Opus 5.5 (`claude-opus-5.5`) for deck work, including subagents.
 
-Published at `https://github.github.com/gh-aw/cracktro/`: a dependency-free deck of horizontal bands, separate from the homepage slideshow.
+Published at `<site><base>cracktro/` from `docs/astro.config.mjs` (here `https://github.github.com/gh-aw/cracktro/`): a dependency-free deck of horizontal bands, separate from the homepage slideshow. The engine is repository-agnostic; to start a deck elsewhere, see Reuse in another repository.
+
+## Repository context (mandatory)
+
+- Never hard-code the repository slug, owner, Pages URL or base path in commands, scripts or skill text; resolve them from context.
+- Repository: shell `. .github/skills/cracktro/refresh/repo.sh`, Node `import { REPO } from "./repo.mjs"` (order: `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, `origin` remote). Write `-R "$REPO"`, `repos/$REPO/...`, `repo:$REPO`.
+- Published URL: `site` + `base` in `docs/astro.config.mjs`; the docs integration builds absolute slide URLs from them.
+- Name another repository's slug only when a slide measures or credits that repository (Scan · Fix · Learn: `dotnet/runtime`; wizard: `githubnext/gh-aw-wizard`).
 
 ## Agent navigation and maintenance (mandatory)
 
@@ -80,7 +87,7 @@ Screenshots are always 16:9; never capture the whole page (the canvas panel has 
 
 ## Tests
 
-Run from `docs/` after `npm ci`: `npx playwright test tests/talk.spec.ts`. The config builds and previews (`npm run build && npm run preview`, `localhost:4321`, `/gh-aw/cracktro/`, Chromium `/usr/bin/chromium-browser`) and covers built JSON-LD; under `npm run dev`, check `curl -s localhost:4321/gh-aw/cracktro/ | grep hasPart`. If `node_modules` is missing, report the tests as not run. The slide performance guard (`perf.md`) needs only Node and Chrome.
+Run from `docs/` after `npm ci`: `npx playwright test tests/talk.spec.ts`. The config builds and previews (`npm run build && npm run preview`, `localhost:4321`, `<base>cracktro/`, Chromium `/usr/bin/chromium-browser`) and covers built JSON-LD; under `npm run dev`, check `curl -s "localhost:4321${BASE}cracktro/" | grep hasPart` (`BASE` = astro `base`, e.g. `/gh-aw/`). If `node_modules` is missing, report the tests as not run. The slide performance guard (`perf.md`) needs only Node and Chrome.
 
 ## Pull requests
 
@@ -97,6 +104,17 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - `docs/tests/talk.spec.ts`: Playwright tests of the deck, runtime, parser and built JSON-LD against `slides.md`.
 - `docs/src/lib/cracktro/`: `slides.js` parses `slides.md` and renders JSON-LD and the agent-guide slide index; `integration.js` (Astro) applies it.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
+
+## Reuse in another repository
+
+Engine (copy as is): `runtime.js`, `wizard.js` (its flow comes from generated `wizard-data.js`), `fonts/`, `docs/src/lib/cracktro/` and the skills `cracktro-theme`, `cracktro-voice`, `cracktro-speaker-notes`, plus `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs`. None of them names a repository.
+
+Talk content (replace with your own): `deck.js` slides, `ops-visuals.js`, `wizard-data.js`, `PROMPTS`, `TOURS`, `slides.md`, `voice/`, `og-image.png`, `content-rules.md` URL allowlist and per-slide Exceptions, `workflow-prompts.md` exact references, `refresh/<slug>.md|.sh|.mjs` mini-skills, and the `EVIDENCE_LINK`/`EVIDENCE_PERMALINKS` allowlists in `docs/tests/talk.spec.ts`.
+
+1. Set `site` and `base` in your Astro config; the published deck is `<site><base>cracktro/`. In `index.html`, update the canonical, Open Graph, Twitter and JSON-LD `url` to that address (the build fails when JSON-LD `url` differs) and the docs link in `deck.js` (`DOCS_URL`).
+2. Resolve the repository from context (Repository context); run refresh helpers from your checkout or with `REPO=<owner>/<name>`.
+3. Start `slides.md` and `deck.js` with a title slide and one band; add slides per Agent navigation, then rebuild voice and evidence.
+4. Data slides: write one `refresh/<slug>.md` per slide per `data-refresh.md`, mining your own workflows with `$REPO`.
 
 ## Layout (search for these markers)
 
