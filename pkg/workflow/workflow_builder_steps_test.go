@@ -139,3 +139,32 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 		})
 	}
 }
+
+func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
+	data := &WorkflowData{}
+	imports := &parser.ImportsResult{
+		CopilotSetupSteps: "- run: echo setup\n  network:\n    allowed: []\n",
+	}
+	require.NoError(t, NewCompiler().processAndMergeSteps(nil, data, imports))
+	require.True(t, data.sandboxedRunStepSections["steps"])
+	var wrapper map[string][]map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(data.CustomSteps), &wrapper))
+	require.Len(t, wrapper["steps"], 1)
+	assert.Equal(t, sandboxedRunStepShell(), wrapper["steps"][0]["shell"])
+	assert.NotContains(t, wrapper["steps"][0], "network")
+	require.NoError(t, injectSandboxedRunAWFInstall(data))
+	assert.Contains(t, data.CustomSteps, "Install AWF binary for sandboxed run steps")
+}
+
+func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
+	data := &WorkflowData{}
+	imports := &parser.ImportsResult{
+		MergedPreAgentSteps: "- run: echo ordinary\n",
+		EnginePrerequisites: map[string]parser.EnginePrerequisites{
+			"detector": {PreAgentSteps: "- run: echo isolated\n  network:\n    allowed: []\n"},
+		},
+	}
+	err := NewCompiler().processAndMergePreAgentSteps(nil, data, imports)
+	require.ErrorContains(t, err, "engine detector prerequisites pre-agent-steps")
+	require.ErrorContains(t, err, "would run without AWF")
+}

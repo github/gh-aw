@@ -11,6 +11,7 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
+      - '.github/skills/cracktro-voice/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -21,6 +22,7 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
+      - '.github/skills/cracktro-voice/**'
   workflow_dispatch:
 
 jobs:
@@ -89,6 +91,24 @@ jobs:
 
       - name: Run typecheck
         run: cd actions/setup/js && npm run typecheck
+
+  cracktro-voice-tests:
+    name: Cracktro voice tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: "24"
+      - name: Run cracktro voice interpreter tests
+        run: make test-cracktro-voice
 
   otlp-protobuf:
     name: OTLP protobuf SDK compatibility

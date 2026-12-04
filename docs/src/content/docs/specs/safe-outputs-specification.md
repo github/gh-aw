@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.2<br>
+**Version**: 1.39.4<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-04<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -4413,8 +4413,25 @@ Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wi
 4. **Allowed Workflows**: The handler MUST fetch the workflow metadata and permit the run only when the workflow filename matches an `allowed-workflows` wildcard pattern. It MUST compare filenames rather than paths and MUST treat `.yml` and `.yaml` extensions as equivalent.
 5. **Authorization**: A run is eligible only when every associated pull request is either the pull request that triggered the workflow or is listed in `allowed-pull-requests`. This permits all pending workflow runs for the triggering or explicitly allowed pull requests without authorizing mixed runs that include another pull request.
 6. **Head Repositories and Events**: The handler MUST reject `pull_request_target` events. It MUST resolve the head repository of every associated pull request and reject the run unless each head repository is the current repository or matches an `allowed-repos` entry. A pull request whose head repository is unavailable or cannot be resolved MUST be rejected.
-7. **Protected Files**: Before approval, the handler MUST list the files modified by every pull request associated with the run and reject approval when any file is protected. `protected-files.exclude` MAY remove specific filenames or path prefixes from the default protected set.
-8. **Execution**: Only after all preceding checks pass MAY the handler invoke GitHub's workflow-run approval API and consume one max-count slot.
+7. **Complete, Revision-Bound Protected-File Validation**: The handler MUST require
+   `run.head_sha` to be a nonempty string. For every pull request associated with
+   the run, it MUST fetch the pull request head SHA and require it to equal
+   `run.head_sha` before listing changed files. The handler MUST retrieve the
+   complete paginated changed-file result and MUST reject approval unless the
+   result is an array, every `filename` is a string, every present
+   `previous_filename` is a string, and the number of returned files equals the
+   pull request's `changed_files` count. The handler MUST evaluate both
+   `filename` and every nonempty `previous_filename` against the protected-file
+   rules. After listing files and before the protection decision, it MUST re-fetch
+   each pull request head and reject approval if any head SHA differs from the
+   previously evaluated SHA or from `run.head_sha`. Missing, malformed, truncated, or
+   revision-mismatched file evidence MUST fail closed. This includes pull
+   requests whose changed-file count exceeds the available listing limit.
+   `protected-files.exclude` MAY remove specific filenames or path prefixes from
+   the default protected set.
+8. **Execution**: Only after all preceding checks, including complete
+   revision-bound protected-file validation, pass MAY the handler invoke GitHub's
+   workflow-run approval API and consume one max-count slot.
 9. **Comment**: After a successful approval, when `comment` is not explicitly false, the handler MUST post a comment on each pull request associated with the approved run announcing the workflow run has started, linking to the run's HTML URL, and including the standard generated attribution footer. Comment posting failures MUST be logged as warnings and MUST NOT fail the approval.
 
 **Configuration Parameters**:
@@ -4433,7 +4450,7 @@ Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wi
 
 - Live approvals MUST use an explicit external `github-token` or a GitHub App token; implementations MUST NOT use the default `github.token`.
 - The handler MUST reject `pull_request_target` events, and associated pull requests whose head repository is neither the current repository nor listed in `allowed-repos`.
-- The handler MUST reject a run that is not a pull request run, is not from an allowed workflow, has any associated pull request that is not authorized, or has modified protected files. A run that is no longer awaiting approval MUST be skipped rather than rejected as a failure.
+- The handler MUST reject a run that is not a pull request run, is not from an allowed workflow, has any associated pull request that is not authorized, lacks a nonempty `head_sha`, has a head SHA that does not match every associated pull request, has missing or incomplete changed-file evidence, has a changed-file count exceeding the available listing limit, or has modified protected files, including through a protected rename source path. The handler MUST revalidate the associated pull request head after changed-file inspection and MUST reject approval if that revision changed. A run that is no longer awaiting approval MUST be skipped rather than rejected as a failure.
 - The handler MUST be classified as an Abort type for warn-mode threat-detection failures.
 
 **Required Permissions**:
@@ -6624,11 +6641,11 @@ Unless an explicit container user is configured, gateway startup MUST run the bu
 
 The generated safeoutputs `config.json`, `tools.json`, `tools_meta.json`, `validation.json`, and output files MUST use mode `0600` both when created and when replacing or appending to existing files. Writes MUST reject symbolic links and MUST NOT broaden permissions to compensate for mismatched ownership.
 
-Guarded staging MUST exclusively create regular files with mode `0600`; private subdirectories created by the guard, including Claim-specific directories, MUST use mode `0700`. The ownership contract MUST keep those files and directories readable and traversable by the host uploader without broadening their modes. Source and destination symlink rejection, hard-link and nonregular-source rejection, descriptor-relative path checks, bounded reads, and content-derived metadata MUST remain enforced. Implementations MUST NOT repair ownership by following agent-controlled links, recursively changing arbitrary trees, or disabling these guards.
+Guarded staging MUST exclusively create regular files with mode `0600`; private subdirectories created by the guard, including Claim-specific directories, MUST use mode `0700`. The ownership contract MUST keep those files and directories readable and traversable by the host uploader without broadening their modes. Host-side copies of agent-selected files MUST pin source parent directories while enumerating and opening files, open leaves without following links, verify that each opened descriptor still identifies the enumerated regular file, and stream content in bounded chunks. Destination parents MUST also be guarded; copies MUST be written to exclusive temporary files and published only after the complete write succeeds, with temporary files removed on failure. If the required no-follow or descriptor-relative primitives are unavailable, staging MUST fail closed. Hard-link and nonregular-source rejection, bounded reads, and content-derived metadata MUST remain enforced. Implementations MUST NOT repair ownership by following agent-controlled links, recursively changing arbitrary trees, or disabling these guards.
 
 Unreadable staging MUST fail the artifact upload rather than report successful publication. An absent producer artifact and the downstream missing-asset errors MUST remain distinguishable from a Git push failure or an artifact-storage quota error. Owner equality and successful upload establish access, not trusted content, detector acceptance, or authorization for additional effects.
 
-Implementation and regression mappings are maintained in the [compiler threat specification's runtime staging boundary](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md#79-safe-output-staging-ownership-boundary). Linux conformance coverage MUST exercise guarded `0600` asset files and `0700` Claim directories written with the selected backend identity and read by a separate host-uploader process. Configuration-only or non-Linux tests MUST NOT be presented as live container-to-host verification.
+Implementation and regression mappings are maintained in the [compiler threat specification's runtime staging boundary](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md#79-safe-output-staging-ownership-boundary). Linux conformance coverage MUST exercise guarded `0600` asset files and `0700` Claim directories written with the selected backend identity and read by a separate host-uploader process. Safe-output upload staging tests MUST also cover source leaf and parent replacement attempts, failure without partial publication, and fail-closed behavior when descriptor-relative no-follow access is unavailable. Configuration-only or non-Linux tests MUST NOT be presented as live container-to-host verification.
 
 ---
 
@@ -8797,11 +8814,20 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
 
-**Version 1.39.2** (2026-12-04):
+**Version 1.39.4** (2026-12-04):
 
 - **Specified**: Wildcard-only discussion target overrides, effective temporary-ID deferral, routed triggering context, and frozen triggering resolution before external authorization for update and close.
 - **Specified**: Repository dispatch authorizes concrete configured defaults and case-insensitive allowlist patterns, fails closed with empty allowlists, and preserves destination casing.
 - **Added**: Bounded target-authorization TLA+ coverage, synthetic negative controls, reachability witnesses, and runtime regression mappings.
+
+**Version 1.39.2** (2026-12-03):
+
+- **Specified**: `approve_workflow_run` approval is bound to the workflow run head revision and requires complete changed-file evidence.
+- **Specified**: Rename source paths are checked against protected-file rules, truncated or malformed file listings fail closed, and pull request head changes during validation block approval.
+
+**Version 1.39.3** (2026-12-04):
+
+- **Specified**: Safe-output staging copies pin source and destination directories, reject link-following reads, stream verified regular files in bounded chunks, and publish complete files atomically or fail closed.
 
 **Version 1.39.1** (2026-12-03):
 

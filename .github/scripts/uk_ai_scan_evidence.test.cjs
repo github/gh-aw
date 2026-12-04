@@ -110,7 +110,10 @@ test("scan evidence is written to distinct private directories without changing 
   const second = writeScanEvidence(incomplete, runnerTemp);
   assert.notEqual(first, second);
 
-  for (const [dir, evidence] of [[first, full], [second, incomplete]]) {
+  for (const [dir, evidence] of [
+    [first, full],
+    [second, incomplete],
+  ]) {
     assert.equal(path.dirname(dir), path.join(runnerTemp, "gh-aw"));
     assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
     const files = {
@@ -120,9 +123,13 @@ test("scan evidence is written to distinct private directories without changing 
     };
     assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(files));
     for (const [name, content] of Object.entries(files)) {
-      const file = path.join(dir, name);
-      assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-      assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), content);
+      const fd = fs.openSync(path.join(dir, name), "r");
+      try {
+        assert.equal(fs.fstatSync(fd).mode & 0o777, 0o600);
+        assert.deepEqual(JSON.parse(fs.readFileSync(fd, "utf8")), content);
+      } finally {
+        fs.closeSync(fd);
+      }
     }
   }
 });

@@ -159,16 +159,7 @@ func writeFileAtomically(path string, content []byte) error {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	tempPath := filepath.Join(dir, "content")
-	file, err := os.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, constants.FilePermPublic)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	if _, err := file.Write(content); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
+	if err := os.WriteFile(tempPath, content, constants.FilePermPublic); err != nil {
 		return err
 	}
 	if info, err := os.Stat(path); err == nil {

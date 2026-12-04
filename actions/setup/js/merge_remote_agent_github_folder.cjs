@@ -25,11 +25,15 @@ const { execFileSync } = require("child_process");
 
 require("./shim.cjs");
 
+const { withGuardedDirectory } = require("./symlink_guard.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getSetupTimeoutMs } = require("./child_process_timeouts.cjs");
 
 const GIT_COMMAND_TIMEOUT_MS = getSetupTimeoutMs("importGit");
+const READ_BUFFER_SIZE = 64 * 1024;
+const FILE_OPEN_FLAGS = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+const DIRECTORY_OPEN_FLAGS = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_DIRECTORY;
 
 /**
  * Parse the agent import specification to extract repository details
@@ -89,13 +93,30 @@ function pathExists(filePath) {
   }
 }
 
-/**
- * Recursively get all files in a directory
- * @param {string} dir - Directory to scan
- * @param {string} baseDir - Base directory for relative paths
- * @returns {string[]} Array of relative file paths
- */
-function getAllFiles(dir, baseDir = dir) {
+function withPinnedSubdirectory(parentDirectory, relativePath, operation) {
+  const components = relativePath.split(path.sep).filter(Boolean);
+  if (components.length === 0) return operation(parentDirectory);
+
+  const [component, ...remaining] = components;
+  const directoryPath = path.join(parentDirectory, component);
+  const expected = fs.lstatSync(directoryPath);
+  if (expected.isSymbolicLink() || !expected.isDirectory()) {
+    throw new Error(`${ERR_VALIDATION}: Source path is not a regular directory: ${directoryPath}`);
+  }
+
+  const fd = fs.openSync(directoryPath, DIRECTORY_OPEN_FLAGS);
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!opened.isDirectory() || opened.dev !== expected.dev || opened.ino !== expected.ino) {
+      throw new Error(`${ERR_VALIDATION}: Source directory changed while opening: ${directoryPath}`);
+    }
+    return withPinnedSubdirectory(`/proc/self/fd/${fd}`, remaining.join(path.sep), operation);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function getAllFilesAt(dir, relativeDir = "") {
   const files = [];
   let items;
   try {
@@ -105,24 +126,154 @@ function getAllFiles(dir, baseDir = dir) {
   }
 
   for (const item of items) {
-    // Validate that item doesn't contain path traversal sequences
     validateSafePath(item, dir, "directory item");
     const fullPath = path.join(dir, item);
     let stat;
     try {
-      stat = fs.statSync(fullPath);
+      stat = fs.lstatSync(fullPath);
     } catch (err) {
       throw new Error(`${ERR_SYSTEM}: Failed to inspect path ${fullPath}: ${getErrorMessage(err)}`, { cause: err });
     }
 
-    if (stat.isDirectory()) {
-      files.push(...getAllFiles(fullPath, baseDir));
+    const relativePath = path.join(relativeDir, item);
+    if (stat.isSymbolicLink()) {
+      core.warning(`Skipping symbolic link in imported .github folder: ${relativePath}`);
+    } else if (stat.isDirectory()) {
+      files.push(...withPinnedSubdirectory(dir, item, childDir => getAllFilesAt(childDir, relativePath)));
+    } else if (stat.isFile()) {
+      files.push(relativePath);
     } else {
-      files.push(path.relative(baseDir, fullPath));
+      core.warning(`Skipping non-regular file in imported .github folder: ${relativePath}`);
     }
   }
 
   return files;
+}
+
+/**
+ * Recursively get all files in a directory without following directory symlinks.
+ * @param {string} dir - Directory to scan
+ * @param {string} baseDir - Base directory for relative paths
+ * @returns {string[]} Array of relative file paths
+ */
+function getAllFiles(dir, baseDir = dir) {
+  return withGuardedDirectory(dir, false, sourceRoot => getAllFilesAt(sourceRoot, path.relative(baseDir, dir)));
+}
+
+function openRegularFileNoFollowAt(directory, name) {
+  if (fs.constants.O_NOFOLLOW === undefined) {
+    throw new Error(`${ERR_SYSTEM}: O_NOFOLLOW is not available on this platform`);
+  }
+
+  const filePath = path.join(directory, name);
+  const expected = fs.lstatSync(filePath);
+  if (expected.isSymbolicLink() || !expected.isFile()) {
+    throw new Error(`${ERR_VALIDATION}: Not a regular file: ${filePath}`);
+  }
+
+  const fd = fs.openSync(filePath, FILE_OPEN_FLAGS);
+  try {
+    const opened = fs.fstatSync(fd);
+    const current = fs.lstatSync(filePath);
+    if (!opened.isFile() || opened.dev !== expected.dev || opened.ino !== expected.ino || current.dev !== opened.dev || current.ino !== opened.ino) {
+      throw new Error(`${ERR_VALIDATION}: File changed while opening: ${filePath}`);
+    }
+    return { fd, stat: opened, filePath };
+  } catch (error) {
+    fs.closeSync(fd);
+    throw error;
+  }
+}
+
+function assertFileUnchanged(fd, expected) {
+  const current = fs.fstatSync(fd);
+  if (current.dev !== expected.dev || current.ino !== expected.ino || current.size !== expected.size || current.mtimeMs !== expected.mtimeMs || current.ctimeMs !== expected.ctimeMs) {
+    throw new Error(`${ERR_VALIDATION}: File changed while reading`);
+  }
+}
+
+function readExactAt(fd, buffer, length, position) {
+  let offset = 0;
+  while (offset < length) {
+    const bytesRead = fs.readSync(fd, buffer, offset, length - offset, position + offset);
+    if (bytesRead === 0) throw new Error(`${ERR_VALIDATION}: File changed while reading`);
+    offset += bytesRead;
+  }
+}
+
+function filesHaveSameContentsAt(sourceDirectory, sourceName, destDirectory, destName) {
+  const source = openRegularFileNoFollowAt(sourceDirectory, sourceName);
+  let destination;
+  try {
+    destination = openRegularFileNoFollowAt(destDirectory, destName);
+    if (source.stat.size !== destination.stat.size) return false;
+
+    const sourceBuffer = Buffer.allocUnsafe(READ_BUFFER_SIZE);
+    const destinationBuffer = Buffer.allocUnsafe(READ_BUFFER_SIZE);
+    let position = 0;
+    while (position < source.stat.size) {
+      const length = Math.min(READ_BUFFER_SIZE, source.stat.size - position);
+      readExactAt(source.fd, sourceBuffer, length, position);
+      readExactAt(destination.fd, destinationBuffer, length, position);
+      if (!sourceBuffer.subarray(0, length).equals(destinationBuffer.subarray(0, length))) return false;
+      position += length;
+    }
+
+    assertFileUnchanged(source.fd, source.stat);
+    assertFileUnchanged(destination.fd, destination.stat);
+    return true;
+  } finally {
+    fs.closeSync(source.fd);
+    if (destination) fs.closeSync(destination.fd);
+  }
+}
+
+function copyRegularFileNoFollowAt(sourceDirectory, sourceName, destDirectory, destName) {
+  const source = openRegularFileNoFollowAt(sourceDirectory, sourceName);
+  let tempDir;
+  try {
+    try {
+      tempDir = fs.mkdtempSync(path.join(destDirectory, `.${destName}.merge-`));
+    } catch (error) {
+      throw new Error(`${ERR_SYSTEM}: Failed to create temporary copy directory for ${destName}: ${getErrorMessage(error)}`, { cause: error });
+    }
+    const tempFile = path.join(tempDir, "file");
+    const destFd = fs.openSync(tempFile, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    try {
+      const buffer = Buffer.allocUnsafe(READ_BUFFER_SIZE);
+      let position = 0;
+      while (position < source.stat.size) {
+        const length = Math.min(READ_BUFFER_SIZE, source.stat.size - position);
+        readExactAt(source.fd, buffer, length, position);
+        let written = 0;
+        while (written < length) {
+          const count = fs.writeSync(destFd, buffer, written, length - written);
+          if (count === 0) throw new Error(`${ERR_SYSTEM}: Could not complete file copy`);
+          written += count;
+        }
+        position += length;
+      }
+      assertFileUnchanged(source.fd, source.stat);
+      try {
+        fs.fchmodSync(destFd, source.stat.mode & 0o777);
+      } catch (error) {
+        throw new Error(`${ERR_SYSTEM}: Failed to preserve file permissions for ${destName}: ${getErrorMessage(error)}`, { cause: error });
+      }
+    } finally {
+      fs.closeSync(destFd);
+    }
+
+    fs.linkSync(tempFile, path.join(destDirectory, destName));
+  } finally {
+    fs.closeSync(source.fd);
+    if (tempDir) {
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      } catch (error) {
+        throw new Error(`${ERR_SYSTEM}: Failed to clean temporary copy directory for ${destName}: ${getErrorMessage(error)}`, { cause: error });
+      }
+    }
+  }
 }
 
 /**
@@ -230,6 +381,13 @@ function sparseCheckoutGithubFolder(owner, repo, ref, tempDir) {
 function mergeGithubFolder(sourcePath, destPath) {
   core.info(`Merging .github folder from ${sourcePath} to ${destPath}`);
 
+  if (process.platform !== "linux") {
+    throw new Error(`${ERR_SYSTEM}: Remote .github imports require Linux descriptor-relative file access`);
+  }
+  return withGuardedDirectory(sourcePath, false, sourceRoot => mergeGithubFolderAt(sourceRoot, destPath));
+}
+
+function mergeGithubFolderAt(sourceRoot, destPath) {
   const conflicts = [];
   let mergedCount = 0;
 
@@ -237,12 +395,12 @@ function mergeGithubFolder(sourcePath, destPath) {
   const allowedSubfolders = ["agents", "skills", "prompts", "instructions", "plugins"];
 
   // Get all files from source .github folder
-  const sourceFiles = getAllFiles(sourcePath);
+  const sourceFiles = getAllFilesAt(sourceRoot);
   core.info(`Found ${sourceFiles.length} files in source .github folder`);
 
   for (const relativePath of sourceFiles) {
     // Validate relative path to prevent path traversal
-    validateSafePath(relativePath, sourcePath, "relative file path");
+    validateSafePath(relativePath, sourceRoot, "relative file path");
 
     // Check if the file is in one of the allowed subfolders
     const pathParts = relativePath.split(path.sep);
@@ -253,47 +411,62 @@ function mergeGithubFolder(sourcePath, destPath) {
       continue;
     }
 
-    const sourceFile = path.join(sourcePath, relativePath);
-    const destFile = path.join(destPath, relativePath);
+    const sourceDirectoryPath = path.dirname(relativePath);
+    const sourceName = path.basename(relativePath);
+    const destinationDirectoryPath = path.join(destPath, sourceDirectoryPath);
+    withPinnedSubdirectory(sourceRoot, sourceDirectoryPath, sourceDirectory => {
+      withGuardedDirectory(
+        destinationDirectoryPath,
+        true,
+        destinationDirectory => {
+          const destinationPath = path.join(destinationDirectory, sourceName);
+          let destinationExists = false;
+          try {
+            fs.lstatSync(destinationPath);
+            destinationExists = true;
+          } catch (err) {
+            if (!err || typeof err !== "object" || Reflect.get(err, "code") !== "ENOENT") throw err;
+          }
 
-    // Check if destination file exists
-    if (pathExists(destFile)) {
-      // Compare file contents
-      let sourceContent;
-      let destContent;
-      try {
-        sourceContent = fs.readFileSync(sourceFile);
-        destContent = fs.readFileSync(destFile);
-      } catch (err) {
-        throw new Error(`${ERR_SYSTEM}: Failed to read file for merge conflict detection: ${getErrorMessage(err)}`, { cause: err });
-      }
+          if (destinationExists) {
+            let same;
+            try {
+              same = filesHaveSameContentsAt(sourceDirectory, sourceName, destinationDirectory, sourceName);
+            } catch (err) {
+              throw new Error(`${ERR_SYSTEM}: Failed to read file for merge conflict detection: ${getErrorMessage(err)}`, { cause: err });
+            }
+            if (!same) {
+              conflicts.push(relativePath);
+              core.error(`Conflict detected: ${relativePath}`);
+            } else {
+              core.info(`File already exists with same content: ${relativePath}`);
+            }
+            return;
+          }
 
-      if (!sourceContent.equals(destContent)) {
-        conflicts.push(relativePath);
-        core.error(`Conflict detected: ${relativePath}`);
-      } else {
-        core.info(`File already exists with same content: ${relativePath}`);
-      }
-    } else {
-      // Copy file to destination
-      const destDir = path.dirname(destFile);
-      if (!pathExists(destDir)) {
-        try {
-          fs.mkdirSync(destDir, { recursive: true });
-        } catch (err) {
-          throw new Error(`${ERR_SYSTEM}: Failed to create directory ${destDir}: ${getErrorMessage(err)}`, { cause: err });
-        }
-        core.info(`Created directory: ${path.relative(destPath, destDir)}`);
-      }
-
-      try {
-        fs.copyFileSync(sourceFile, destFile);
-      } catch (err) {
-        throw new Error(`${ERR_SYSTEM}: Failed to copy file ${sourceFile} to ${destFile}: ${getErrorMessage(err)}`, { cause: err });
-      }
-      mergedCount++;
-      core.info(`Merged file: ${relativePath}`);
-    }
+          try {
+            copyRegularFileNoFollowAt(sourceDirectory, sourceName, destinationDirectory, sourceName);
+            mergedCount++;
+            core.info(`Merged file: ${relativePath}`);
+          } catch (err) {
+            if (!err || typeof err !== "object" || Reflect.get(err, "code") !== "EEXIST") {
+              throw new Error(`${ERR_SYSTEM}: Failed to copy file ${relativePath}: ${getErrorMessage(err)}`, { cause: err });
+            }
+            try {
+              if (filesHaveSameContentsAt(sourceDirectory, sourceName, destinationDirectory, sourceName)) {
+                core.info(`File already exists with same content: ${relativePath}`);
+              } else {
+                conflicts.push(relativePath);
+                core.error(`Conflict detected: ${relativePath}`);
+              }
+            } catch (compareError) {
+              throw new Error(`${ERR_SYSTEM}: Failed to read file for merge conflict detection: ${getErrorMessage(compareError)}`, { cause: compareError });
+            }
+          }
+        },
+        0o755
+      );
+    });
   }
 
   return { merged: mergedCount, conflicts };

@@ -2,9 +2,14 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import http from "http";
 import net from "net";
-import { runHttpServer, MAX_REQUEST_BODY_BYTES, REQUEST_BODY_TIMEOUT_MS } from "./mcp_http_server_runner.cjs";
+import { runHttpServer as runServer, resolveListenHosts, MAX_REQUEST_BODY_BYTES, REQUEST_BODY_TIMEOUT_MS } from "./mcp_http_server_runner.cjs";
 
 const API_KEY = "runner-test-api-key";
+
+/** @param {Parameters<typeof runServer>[0]} options */
+function runHttpServer(options) {
+  return runServer({ listenHosts: ["127.0.0.1"], ...options });
+}
 
 /**
  * Helper: create a minimal mock transport that records requests
@@ -39,20 +44,21 @@ function makeMockLogger() {
  * @param {Object} opts
  * @param {string} opts.method
  * @param {string} opts.path
+ * @param {string} [opts.hostname]
  * @param {string} [opts.body]
  * @param {string[]} [opts.chunks]
  * @param {boolean} [opts.finish]
  * @param {Record<string,string | undefined>} [opts.headers]
  * @returns {Promise<{statusCode: number, headers: http.IncomingHttpHeaders, body: string}>}
  */
-function request(server, { method, path, body, chunks = [], finish = true, headers = {} }) {
+function request(server, { method, path, hostname = "127.0.0.1", body, chunks = [], finish = true, headers = {} }) {
   return new Promise((resolve, reject) => {
     const addr = /** @type {import('net').AddressInfo} */ server.address();
     const requestHeaders = { "Content-Type": "application/json", Authorization: API_KEY, ...headers };
     if ("Authorization" in headers && headers.Authorization === undefined) delete requestHeaders.Authorization;
     const req = http.request(
       {
-        hostname: "127.0.0.1",
+        hostname,
         port: addr.port,
         path,
         method,
@@ -85,6 +91,70 @@ describe("mcp_http_server_runner.cjs - runHttpServer", () => {
       await new Promise(r => currentServer.close(r));
       currentServer = null;
     }
+  });
+
+  it("binds to loopback instead of every interface", async () => {
+    currentServer = await runHttpServer({ transport: makeMockTransport(), port: 0, getHealthPayload: () => ({}), logger: makeMockLogger(), serverLabel: "Test", apiKey: API_KEY, listenHosts: ["127.0.0.1"] });
+    await new Promise(r => currentServer.once("listening", r));
+    expect(/** @type {import('net').AddressInfo} */ currentServer.address().address).toBe("127.0.0.1");
+  });
+
+  it("serves authenticated requests on both listeners and closes the mirror", async ({ skip }) => {
+    const available = await new Promise(resolve => {
+      const probe = net.createServer();
+      probe.once("error", () => resolve(false));
+      probe.listen(0, "127.0.0.2", () => {
+        const socket = net.connect(/** @type {import('net').AddressInfo} */ probe.address().port, "127.0.0.2");
+        socket.setTimeout(1000);
+        socket.once("connect", () => {
+          socket.destroy();
+          probe.close(() => resolve(true));
+        });
+        const fail = () => {
+          socket.destroy();
+          probe.close(() => resolve(false));
+        };
+        socket.once("error", fail);
+        socket.once("timeout", fail);
+      });
+    });
+    if (!available) skip();
+
+    const transport = makeMockTransport();
+    /** @type {http.Server[]} */
+    const servers = [];
+    currentServer = await runHttpServer({
+      transport,
+      port: 0,
+      getHealthPayload: () => ({}),
+      logger: makeMockLogger(),
+      serverLabel: "Test",
+      apiKey: API_KEY,
+      listenHosts: ["127.0.0.1", "127.0.0.2"],
+      configureServer: server => servers.push(server),
+    });
+    await new Promise(r => currentServer.once("listening", r));
+    const mirror = servers[1];
+    if (!mirror.listening) await new Promise(r => mirror.once("listening", r));
+    expect(/** @type {import('net').AddressInfo} */ mirror.address().address).toBe("127.0.0.2");
+    for (const hostname of ["127.0.0.1", "127.0.0.2"]) {
+      const unauthorized = await request(currentServer, { hostname, method: "POST", path: "/", headers: { Authorization: "" } });
+      expect(unauthorized.statusCode).toBe(401);
+      const response = await request(currentServer, { hostname, method: "POST", path: "/", body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' });
+      expect(response.statusCode).toBe(200);
+    }
+    expect(transport.calls).toHaveLength(2);
+    const mirrorClosed = new Promise(r => mirror.once("close", r));
+    await new Promise(r => currentServer.close(r));
+    currentServer = null;
+    await mirrorClosed;
+    expect(mirror.listening).toBe(false);
+  });
+
+  it.each([[[]], [[""]], [["0.0.0.0"]], [["::"]], [["not-an-ip"]]])("rejects unsafe listen hosts %j", async listenHosts => {
+    await expect(runHttpServer({ transport: makeMockTransport(), port: 0, getHealthPayload: () => ({}), logger: makeMockLogger(), serverLabel: "Test", apiKey: API_KEY, listenHosts })).rejects.toThrow(
+      "listen hosts must be concrete IPv4 addresses"
+    );
   });
 
   it("does not advertise browser access on an authenticated MCP response", async () => {
@@ -490,5 +560,22 @@ describe("mcp_http_server_runner.cjs - logStartupError", () => {
     const { logStartupError } = require("./mcp_http_server_runner.cjs");
     const err = new Error("test-error");
     expect(() => logStartupError(err, "test-ns", { Port: 3000 })).toThrow("test-error");
+  });
+});
+
+describe("mcp_http_server_runner.cjs - resolveListenHosts", () => {
+  it("adds only the Docker bridge IPv4 gateway to loopback", () => {
+    const iface = (address, family = "IPv4", internal = false) => ({ address, family, internal, netmask: "", mac: "", cidr: null });
+    expect(
+      resolveListenHosts({
+        lo: [iface("127.0.0.1", "IPv4", true)],
+        eth0: [iface("10.1.2.3")],
+        docker0: [iface("172.17.0.1"), iface("fe80::1", "IPv6")],
+      })
+    ).toEqual(["127.0.0.1", "172.17.0.1"]);
+  });
+
+  it("falls back to loopback only without a Docker bridge", () => {
+    expect(resolveListenHosts({ eth0: [] })).toEqual(["127.0.0.1"]);
   });
 });
