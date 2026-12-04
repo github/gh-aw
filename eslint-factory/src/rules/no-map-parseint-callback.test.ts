@@ -36,6 +36,12 @@ describe("no-map-parseint-callback", () => {
         `parts.map(v => parseInt(v, 10));`,
         `parts.map(parseFloat);`,
         `function f(parseInt) { return a.map(parseInt); }`,
+        `function f(Number, globalThis, window) { a.map(Number.parseInt); a.flatMap(globalThis.parseInt); a.map(window.parseInt); }`,
+        `function f(Array) { return Array.from(a, parseInt); }`,
+        `const Array = { from(value, mapper) { return mapper(value); } }; Array.from(a, parseInt);`,
+        `Array.from(...args, parseInt);`,
+        `other.from(a, parseInt);`,
+        `a[method](parseInt);`,
         { code: `import { parseInt } from "x"; a.map(parseInt);`, languageOptions: { sourceType: "module" } },
         `a.forEach(parseInt);`,
       ],
@@ -67,6 +73,19 @@ describe("no-map-parseint-callback", () => {
             },
           ],
         },
+        ...[
+          [`parts.flatMap(parseInt);`, `parts.flatMap(value => parseInt(value, 10));`],
+          [`Array.from(parts, parseInt);`, `Array.from(parts, value => parseInt(value, 10));`],
+          [`Array.from(parts, Number.parseInt, thisArg);`, `Array.from(parts, value => Number.parseInt(value, 10), thisArg);`],
+          [`Array["from"](parts, globalThis.parseInt);`, `Array["from"](parts, value => globalThis.parseInt(value, 10));`],
+          [`parts.map(globalThis.parseInt);`, `parts.map(value => globalThis.parseInt(value, 10));`],
+          [`parts.map(window.parseInt);`, `parts.map(value => window.parseInt(value, 10));`],
+          [`parts["map"](parseInt);`, `parts["map"](value => parseInt(value, 10));`],
+          [`parts["flatMap"](Number["parseInt"], thisArg);`, `parts["flatMap"](value => Number["parseInt"](value, 10), thisArg);`],
+        ].map(([code, output]) => ({
+          code,
+          errors: [{ messageId: "noMapParseInt" as const, suggestions: [{ messageId: "wrapWithExplicitRadix" as const, output }] }],
+        })),
         {
           code: `a.map(parseInt, thisArg);`,
           errors: [
