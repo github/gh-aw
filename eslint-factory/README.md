@@ -268,7 +268,9 @@ Computed property names are recognized when they are string literals or template
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
 
-The rule recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal whose final text ends in `/`. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a syntactic check: it does not prove that earlier `path.join()` arguments are nonempty. Backslash-only terminators warn for generic and POSIX paths because `\` is not a separator on POSIX; they are recognized for explicit `path.win32` calls.
+The rule resolves `path` and `node:path` imports and `require()` bindings, including aliases, destructured methods and separators, and `posix` and `win32` variants. It recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal ending in `/` for generic and POSIX paths, or `\` for explicit `win32` paths. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a conservative syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and it flags forward-slash terminators for `win32` even though Node normalizes them.
+
+For direct calls on a path module binding, the rule suggests appending the matching separator. The suggestion excludes the root itself and may double a separator already present at a filesystem root; handle those cases separately.
 
 ### `no-split-filter-trim-without-trim-map`
 

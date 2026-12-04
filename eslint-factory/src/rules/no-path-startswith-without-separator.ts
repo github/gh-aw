@@ -8,6 +8,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
   name: "no-path-startswith-without-separator",
   meta: {
     type: "problem",
+    hasSuggestions: true,
     docs: {
       description: "Disallow containment checks that call startsWith with a bare path.resolve/join/normalize result, because sibling directories sharing the prefix pass the check.",
     },
@@ -15,6 +16,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     messages: {
       noBarePathPrefix:
         "startsWith() with a bare directory path also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
+      appendSeparator: "Append the path separator (and handle the root directory separately).",
     },
   },
   defaultOptions: [],
@@ -59,7 +61,10 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         const module = pathModule(def.parent.source.value);
         if (!module) return null;
         if (def.node.type === "ImportDefaultSpecifier" || def.node.type === "ImportNamespaceSpecifier") return module;
-        if (def.node.type === "ImportSpecifier" && def.node.imported.type === "Identifier") return def.node.imported.name === "default" ? module : pathMember(def.node.imported.name, module);
+        if (def.node.type === "ImportSpecifier") {
+          const imported = def.node.imported.type === "Identifier" ? def.node.imported.name : def.node.imported.value;
+          if (typeof imported === "string") return imported === "default" ? module : pathMember(imported, module);
+        }
       }
       if (def.type !== "Variable") return null;
       const declarator = def.node;
@@ -71,8 +76,10 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       const name = node.name;
       function resolvePattern(pattern: TSESTree.ObjectPattern, binding: string): string | null {
         for (const prop of pattern.properties) {
-          if (prop.type !== "Property" || prop.computed || prop.key.type !== "Identifier") continue;
-          const member = pathMember(prop.key.name, binding);
+          if (prop.type !== "Property" || prop.computed) continue;
+          const key = prop.key.type === "Identifier" ? prop.key.name : prop.key.type === "Literal" ? prop.key.value : null;
+          if (typeof key !== "string") continue;
+          const member = pathMember(key, binding);
           if (!member) continue;
           if (prop.value.type === "Identifier" && prop.value.name === name) return member;
           if (prop.value.type === "ObjectPattern" && isPathModule(member)) {
@@ -96,13 +103,13 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         return isPathSeparator(node.right, module);
       }
       const binding = resolvePathBinding(node);
-      if (binding === `${module}:sep` || binding === "posix:sep" || (module === "win32" && binding === "module:sep")) return true;
+      if (binding === `${module}:sep` || (module === "module" && binding === "posix:sep") || (module === "win32" && binding === "module:sep")) return true;
       if (node.type === "Literal" && typeof node.value === "string") {
-        return node.value.endsWith("/") || (module === "win32" && node.value.endsWith("\\"));
+        return node.value.endsWith(module === "win32" ? "\\" : "/");
       }
       if (node.type === "TemplateLiteral") {
         const tail = node.quasis[node.quasis.length - 1]?.value.cooked;
-        return tail?.endsWith("/") === true || (module === "win32" && tail?.endsWith("\\") === true);
+        return tail?.endsWith(module === "win32" ? "\\" : "/") === true;
       }
       return false;
     }
@@ -145,6 +152,17 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return false;
     }
 
+    function suggestionSeparator(node: TSESTree.Node): string | null {
+      if (node.type !== "CallExpression" || node.optional || node.callee.type !== "MemberExpression" || node.callee.computed || node.callee.optional) return null;
+      const object = node.callee.object;
+      if (
+        object.type !== "Identifier" &&
+        !(object.type === "MemberExpression" && !object.computed && !object.optional && object.object.type === "Identifier" && object.property.type === "Identifier" && (object.property.name === "posix" || object.property.name === "win32"))
+      )
+        return null;
+      return isPathModule(resolvePathBinding(object)) ? `${sourceCode.getText(object)}.sep` : null;
+    }
+
     return {
       CallExpression(node) {
         const callee = node.callee;
@@ -153,7 +171,12 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         }
         const arg = node.arguments[0];
         if (arg && isBarePathValue(arg)) {
-          context.report({ node: arg, messageId: "noBarePathPrefix" });
+          const separator = suggestionSeparator(arg);
+          context.report({
+            node: arg,
+            messageId: "noBarePathPrefix",
+            suggest: separator ? [{ messageId: "appendSeparator", fix: fixer => fixer.insertTextAfter(arg, ` + ${separator}`) }] : undefined,
+          });
         }
       },
     };

@@ -46,7 +46,11 @@ describe("no-path-startswith-without-separator", () => {
         { code: `if (dest.startsWith(path.normalize(path.sep + dir))) {}`, errors: [{ messageId: "noBarePathPrefix" }] },
         { code: "if (dest.startsWith(path.join(base, `${name}/child`))) {}", errors: [{ messageId: "noBarePathPrefix" }] },
         { code: `if (dest.startsWith(path.join(base, path.sep - 1))) {}`, errors: [{ messageId: "noBarePathPrefix" }] },
-      ].map(test => ({ ...test, code: `const path = require("path"); ${test.code}` })),
+      ].map((test, index) => ({
+        ...test,
+        code: `const path = require("path"); ${test.code}`,
+        errors: test.errors.map(error => ({ ...error, suggestions: [1, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16].includes(index) ? 1 : 0 })),
+      })),
     });
   });
 
@@ -75,6 +79,7 @@ describe("no-path-startswith-without-separator", () => {
         `const { posix: { resolve } } = require("path"); function f(resolve) { return dest.startsWith(resolve(root)); }`,
         `const path = require("path"); const root = path.resolve(base); { let path = other; dest.startsWith(root + path.sep); }`,
         `const { join: j, sep } = require("path"); dest.startsWith(j(root, name + sep));`,
+        `const { "join": j, "sep": separator } = require("path"); dest.startsWith(j(root, separator));`,
         String.raw`const p = require("path/win32"); dest.startsWith(p.join(root, name + "\\"));`,
         "const p = require('path/win32'); dest.startsWith(p.join(root, `${name}\\\\`));",
       ],
@@ -98,7 +103,17 @@ describe("no-path-startswith-without-separator", () => {
         `const path = require("path"); dest.startsWith(path.posix.join(root, name + path.win32.sep));`,
         String.raw`const p = require("path/posix"); dest.startsWith(p.join(root, name + "\\"));`,
         "const p = require('path/posix'); dest.startsWith(p.join(root, `${name}\\\\`));",
-      ].map((code, index) => ({ code, errors: Array.from({ length: index === 2 ? 2 : 1 }, () => ({ messageId: "noBarePathPrefix" })) })),
+        `const p = require("path"); dest.startsWith(p.win32.normalize("C:/repo/"));`,
+        "const p = require('path'); dest.startsWith(p.win32.join(root, `${name}/`));",
+        `const p = require("path"); dest.startsWith(p.win32.join(root, p.posix.sep));`,
+        `const { "resolve": r } = require("path"); dest.startsWith(r(root));`,
+      ].map((code, index) => ({
+        code,
+        errors: Array.from({ length: index === 2 ? 2 : 1 }, () => ({
+          messageId: "noBarePathPrefix",
+          suggestions: [0, 3, 4, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21].includes(index) ? 1 : 0,
+        })),
+      })),
     });
   });
 
@@ -109,6 +124,7 @@ describe("no-path-startswith-without-separator", () => {
         `import path from "other"; dest.startsWith(path.resolve(root));`,
         `import path from "path"; function f(path) { return dest.startsWith(path.resolve(root)); }`,
         `import path from "node:path"; dest.startsWith(path.posix.join(root, path.posix.sep));`,
+        `import { join as j, sep as separator } from "node:path"; dest.startsWith(j(root, separator));`,
         `require = fake; const p = require("path"); dest.startsWith(p.resolve(root));`,
       ],
       invalid: [
@@ -120,7 +136,31 @@ describe("no-path-startswith-without-separator", () => {
         `import p from "path/win32"; dest.startsWith(p.resolve(root));`,
         `import { default as p } from "node:path"; dest.startsWith(p.resolve(root));`,
         `dest.startsWith(require("path").resolve(root));`,
-      ].map(code => ({ code, errors: [{ messageId: "noBarePathPrefix" }] })),
+      ].map((code, index) => ({ code, errors: [{ messageId: "noBarePathPrefix", suggestions: [0, 1, 2, 4, 5, 6].includes(index) ? 1 : 0 }] })),
+    });
+  });
+
+  it("suggests the separator of the path object used by a direct call", () => {
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `const nodePath = require("node:path"); dest.startsWith(nodePath.resolve(root));`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: [{ messageId: "appendSeparator", output: `const nodePath = require("node:path"); dest.startsWith(nodePath.resolve(root) + nodePath.sep);` }] }],
+        },
+        {
+          code: `const p = require("path"); dest.startsWith(p.win32.join(root));`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: [{ messageId: "appendSeparator", output: `const p = require("path"); dest.startsWith(p.win32.join(root) + p.win32.sep);` }] }],
+        },
+        {
+          code: `const { resolve } = require("path"); dest.startsWith(resolve(root));`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+        },
+        {
+          code: `const p = require("path"); const root = p.resolve(base); function f(p) { dest.startsWith(root); }`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+        },
+      ],
     });
   });
 });
