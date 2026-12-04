@@ -41,6 +41,9 @@ func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path 
 	if err != nil {
 		return nil, err
 	}
+	if setup.engineConfig != nil && setup.engineConfig.ModelRouting != nil && setup.engineConfig.ModelRouting.Goal == "cost-speed" {
+		return nil, validateModelRoutingGoal(setup.engineConfig.ModelRouting.Goal)
+	}
 	if !local && !setup.importsResult.RouterDisabled {
 		return setup, nil
 	}

@@ -226,7 +226,14 @@ func ExtractBodyLevelImportPaths(content, baseDir string) ([]BodyLevelImport, er
 func ExpandIncludesForEngines(content, baseDir string, caches ...*ImportCache) ([]string, error) {
 	includeExpanderLog.Printf("Expanding includes for engines: baseDir=%s", baseDir)
 	return expandIncludesForField(content, baseDir, func(c string) (string, error) {
-		return extractFrontmatterField(c, "engine", "")
+		result, err := ExtractFrontmatterFromContent(c)
+		if err != nil {
+			return "", nil
+		}
+		if err := validateRemovedModelRoutingCostSpeed(result.Frontmatter); err != nil {
+			return "", err
+		}
+		return extractFieldJSONFromMap(result.Frontmatter, "engine", "")
 	}, "", includeImportCache(caches))
 }
 

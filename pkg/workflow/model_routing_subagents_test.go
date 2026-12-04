@@ -177,7 +177,7 @@ func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 	}
 	compiler := &Compiler{}
 	data.EngineConfig = compiler.mergeImportedModelRoutingConfigs(data.EngineConfig, []string{
-		`{"id":"copilot","model-routing":{"goal":"cost-speed","mode":"economy","allowed-models":["claude-haiku-4.5","${{ inputs.extra-model }}"]}}`,
+		`{"id":"copilot","model-routing":{"goal":"cost","mode":"economy","allowed-models":["claude-haiku-4.5","${{ inputs.extra-model }}"]}}`,
 	}, false)
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 
@@ -194,7 +194,7 @@ func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 		"github-copilot/claude-haiku-4.5",
 		"github-copilot/${{ inputs.extra-model }}",
 	}, apiProxy["routing"].(map[string]any)["candidateModels"])
-	require.Equal(t, "cost", apiProxy["routing"].(map[string]any)["objective"].(map[string]any)["goal"])
+	require.Equal(t, map[string]any{"goal": "cost", "mode": "balanced"}, apiProxy["routing"].(map[string]any)["objective"])
 
 	_, _, err = intersectModelRoutingPolicy(
 		[]modelRoutingCandidateGroup{{Name: "${{ inputs.extra-model }}", Patterns: []string{"github-copilot/${{ inputs.extra-model }}"}}},
@@ -211,7 +211,7 @@ func TestImportedWorkflowModelRoutingCandidatesAreMerged(t *testing.T) {
 engine:
   id: copilot
   model-routing:
-    goal: cost-speed
+    goal: cost
     mode: economy
     allowed-models: [claude-haiku-4.5]
 ---
@@ -261,7 +261,7 @@ sandbox:
 
 func TestImportedWorkflowModelRoutingOmittedAllowedModelsMeansAnyModel(t *testing.T) {
 	routingImport := func(allowedModels string) string {
-		content := "---\nengine:\n  id: copilot\n  model-routing:\n    goal: cost-speed\n    mode: robust\n"
+		content := "---\nengine:\n  id: copilot\n  model-routing:\n    goal: cost\n    mode: robust\n"
 		if allowedModels != "" {
 			content += "    allowed-models: " + allowedModels + "\n"
 		}
@@ -326,7 +326,7 @@ func TestImportedWorkflowModelRoutingOmittedAllowedModelsMeansAnyModel(t *testin
 			}
 			source := filepath.Join(dir, "routed.md")
 			require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\npermissions:\n  contents: read\n  copilot-requests: write\nstrict: false\nimports:\n"+
-				importsYAML.String()+"engine:\n  id: copilot\n"+tt.mainRouting+"sandbox:\n  agent:\n    version: v0.29.16\n---\n# Routed workflow\n"), 0600))
+				importsYAML.String()+"engine:\n  id: copilot\n"+tt.mainRouting+"---\n# Routed workflow\n"), 0600))
 
 			data, err := NewCompiler().ParseWorkflowFile(source)
 			require.NoError(t, err)
