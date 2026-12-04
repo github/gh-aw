@@ -384,6 +384,11 @@ test("moves a spotlight and zooms around the pointer, leaving both on Escape bef
   await expect(ink).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(ink).toHaveCount(0);
+  // Ctrl+4 toggles the spotlight (Ctrl+3 is the break timer, as in ZoomIt)
+  await page.keyboard.press("Control+4");
+  await expect(body).toHaveClass(/\bspotting\b/);
+  await page.keyboard.press("Control+4");
+  await expect(body).not.toHaveClass(/\bspotting\b/);
 });
 
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
@@ -1488,6 +1493,51 @@ test("ends the slide map with a keyboard manual of every shortcut and touch gest
   await touch.locator("dt", { hasText: "Pinch in" }).hover();
   await expect(touch).toHaveClass(/solo/);
   await expect(touch.locator(".ph-g.on .ph-lb")).toHaveText("Slide map");
+});
+
+test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/gh-aw/cracktro/");
+  await page.keyboard.press("g");
+  const lengths = page.getByRole("group", { name: "Break timer lengths" });
+  await page.keyboard.press("b");
+  await expect(lengths.getByRole("button", { name: /^10 min/ })).toBeFocused();
+  await lengths.getByRole("button", { name: /^5 min/ }).click();
+  const timer = page.getByRole("dialog", { name: "Break timer" }),
+    time = timer.getByRole("timer");
+  await expect(page.locator("dialog.smp")).not.toHaveAttribute("open");
+  await expect(time).toHaveText("5:00");
+  await expect(timer).toContainText(/Back at/);
+  await page.keyboard.press("ArrowUp");
+  await expect(time).toHaveText("6:00");
+  await page.keyboard.press("Space");
+  await expect(timer).toContainText("Paused");
+  const tick = timer.getByRole("button", { name: "Tick" });
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("t");
+  await expect(tick).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("t");
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+  await page.clock.fastForward(30000);
+  await expect(time).toHaveText("6:00");
+  await page.keyboard.press("Space");
+  await page.clock.fastForward(6 * 60000 + 5000);
+  await expect(time).toHaveText(/^\+0:0\d$/);
+  await expect(timer).toContainText("Time's up");
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+
+  // Ctrl+3 toggles the timer with the remembered length; the deck keys are back once it is closed
+  await page.keyboard.press("Control+3");
+  await expect(time).toHaveText("6:00");
+  await page.keyboard.press("Control+3");
+  await expect(timer).toBeHidden();
+  await page.keyboard.press("g");
+  await expect(lengths.getByRole("button", { name: /^6 min/ })).toHaveAttribute("aria-pressed", "true");
+  // the map's top bar starts it at the remembered length too
+  await page.locator("dialog.smp .smp-bar").getByRole("button", { name: "Break timer" }).click();
+  await expect(time).toHaveText("6:00");
+  await expect(timer).toBeFocused();
 });
 
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {

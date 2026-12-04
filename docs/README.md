@@ -118,10 +118,16 @@ The dock's arrow and box tools (or Ctrl+2) draw ZoomIt-style annotations on the 
 you press and the drag pulls its tail. Without draw mode, Ctrl+drag draws a box and Ctrl+Shift+drag an arrow. In draw
 mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erases. Drawings stay on their slide as you
 navigate; the eraser button or Esc clears them.
-Beside them, the spotlight tool (or Ctrl+3) dims the window except a circle that follows the pointer, and the zoom
+Beside them, the spotlight tool (or Ctrl+4) dims the window except a circle that follows the pointer, and the zoom
 tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves. While zoomed, the wheel
 or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with
 drawing; Esc leaves them first and keeps the drawings for the next Esc.
+Ctrl+3 (ZoomIt's break timer key), the Break timer button in the slide map's top bar, or a length in its Break timer
+row (B jumps there) shows a full-screen countdown ring over the deck, in monospace digits that hold still, with the
+time you are back. Up/Down (or Right/Left, or the wheel) add or take off a minute, Space pauses, R restarts, and Esc
+or Ctrl+3 closes it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
+off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
+remembers the last length and the tick choice.
 The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides, not in a private presenter view.
