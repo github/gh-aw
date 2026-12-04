@@ -125,25 +125,9 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 		return &result
 	}
 	outputs := *data.SafeOutputs
-	disabled := TemplatableBool("false")
 	staged := TemplatableBool("true")
 	outputs.Staged = &staged
-	outputs.ReportFailureAsIssue = &disabled
-	outputs.ReportFailedJobs = &disabled
-	outputs.MissingTool = disableConclusionIssueCreation(outputs.MissingTool)
-	outputs.ReportIncomplete = disableConclusionIssueCreation(outputs.ReportIncomplete)
-	if outputs.NoOp != nil {
-		noop := *outputs.NoOp
-		value := "false"
-		noop.ReportAsIssue = &value
-		outputs.NoOp = &noop
-	}
-	if outputs.ThreatDetection != nil {
-		detection := *outputs.ThreatDetection
-		value := false
-		detection.ReportAsIssue = &value
-		outputs.ThreatDetection = &detection
-	}
+	disableConclusionIssueReporting(&outputs)
 	result.SafeOutputs = &outputs
 	return &result
 }
