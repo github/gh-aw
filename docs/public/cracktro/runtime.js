@@ -1402,7 +1402,14 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
-    const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
+    const spBtn = inkBtn(
+      "sp",
+      "Spotlight",
+      "Control+4",
+      "Spotlight: follows the pointer, wheel resizes (Ctrl+4)",
+      '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+      () => setSpot(!spotOn)
+    );
     const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
@@ -1418,7 +1425,7 @@
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
       if (spotOn) paintSpot();
-      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ (b).dataset.ink));
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ b.dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
@@ -1508,7 +1515,7 @@
     addEventListener(
       "wheel",
       e => {
-        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ e.target.closest?.(".notes")) return;
         e.preventDefault();
         const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
         if (zoomOn) zoomBy(f, false);
@@ -1757,7 +1764,7 @@
             return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
           });
         const base = parseFloat(getComputedStyle(ts[0]).fontSize);
-        for (let fs = base; !fits() && fs > base * 0.6; ) {
+        for (let fs = base; !fits() && fs > base * 0.6;) {
           fs--;
           ts.forEach(t => (t.style.fontSize = `${fs}px`));
         }
@@ -2491,8 +2498,7 @@
     function inkSync(s) {
       if (linked) post({ t: "ink", n: slides.indexOf(s), shapes: inkOf(s) });
     }
-    const okShape = v =>
-      Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
+    const okShape = v => Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
     // replaces a slide's drawings with a peer's (no rebroadcast)
     function inkSet(s, shapes) {
       if (!s || !Array.isArray(shapes)) return;
@@ -2504,7 +2510,7 @@
       if (ok.length) {
         const layer = inkLayer(s);
         for (const shape of ok) {
-          const g = /** @type {any} */ (document.createElementNS("http://www.w3.org/2000/svg", "g"));
+          const g = /** @type {any} */ document.createElementNS("http://www.w3.org/2000/svg", "g");
           g._shape = shape.slice();
           inkShape(g, shape);
           layer.append(g);
@@ -2560,7 +2566,7 @@
       else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
       else if (m.t === "key" && n === cur && !redT && typeof m.key === "string")
         slides[cur].onKey?.(
-          /** @type {any} */ ({
+          /** @type {any} */ {
             key: m.key,
             code: String(m.code || ""),
             shiftKey: !!m.shiftKey,
@@ -2571,7 +2577,7 @@
             target: document.body,
             preventDefault() {},
             stopPropagation() {},
-          })
+          }
         );
       else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
     });
@@ -2726,7 +2732,7 @@
         return;
       }
       const s = slides[k],
-        el = /** @type {HTMLElement} */ (s.el.cloneNode(true));
+        el = /** @type {HTMLElement} */ s.el.cloneNode(true);
       el.classList.remove("leaving", "fadeout", "up-in", "up-out", "down-in", "down-out");
       el.classList.add("active");
       el.querySelector(":scope > svg.ink")?.remove();
@@ -3333,7 +3339,18 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
+      [
+        "Jump",
+        [
+          [["Shift+Home"], "First slide of the band"],
+          [["Home", "End"], "First or last slide"],
+          [["1…9+Enter"], "Slide by number"],
+          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
+          [["G"], "Slide map (this screen)"],
+          [["B"], "Back to the tour after a jump out of it, at the same slide and step"],
+          ...WIZARD_KEYS,
+        ],
+      ],
       [
         "Show",
         [

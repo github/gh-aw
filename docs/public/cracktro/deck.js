@@ -27560,8 +27560,7 @@
           ring: () =>
             play(t => {
               const v = vol();
-              for (let b = 0; b < 3; b++)
-                for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: dry, a: 0.002 });
+              for (let b = 0; b < 3; b++) for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: dry, a: 0.002 });
             }),
         };
       })(),
