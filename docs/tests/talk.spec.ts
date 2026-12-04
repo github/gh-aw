@@ -1927,6 +1927,10 @@ test.describe("reusable runtime", () => {
         same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
         known: seq.every(e => aw.engines.includes(e)),
         merge: aw.icon("merge", 0, 0, 32),
+        inheritFill: aw.icon("pr", 0, 0, 24, null),
+        badgeIsAgentDisc: aw.agent({ x: 50, y: 60, engine: "claude" }).includes(aw.badge({ x: 50, y: 60, engine: "claude" })),
+        badgeIcon: aw.badge({ x: 0, y: 0, r: 20, icon: "pr" }),
+        arrow: aw.arrow("z", "#fff", 6),
         unknownIcon: throws(() => aw.icon("nope", 0, 0, 24)),
         realPerson: throws(() => aw.developer({ x: 0, y: 0, avatar: "octocat" })),
         role: svg.getAttribute("role"),
@@ -1942,6 +1946,11 @@ test.describe("reusable runtime", () => {
     expect(got.same).toBe(true);
     expect(got.known).toBe(true);
     expect(got.merge).toContain("scale(2)");
+    expect(got.inheritFill).not.toContain("fill=");
+    expect(got.badgeIsAgentDisc).toBe(true);
+    expect(got.badgeIcon).toContain('fill="#8957e5"');
+    expect(got.badgeIcon).toContain('fill="#f0f6fc"');
+    expect(got.arrow).toMatch(/<marker id="z"[^>]*markerWidth="6"[^>]*>.*fill="#fff"/);
     expect(got.unknownIcon).toMatch(/unknown icon "nope"/);
     expect(got.realPerson).toMatch(/people are only the mascots mona, ducky/);
     expect(got).toMatchObject({ role: "img", label: "Flow", disc: "#d97757", pill: "Claude", avatar: "assets/avatars/ducky.jpg", clip: true, marker: "url(#tB)", taskOpacity: "0.45" });

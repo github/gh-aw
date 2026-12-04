@@ -86,7 +86,7 @@ const flow: SVGSVGElement = aw.svg(
   aw.arrows("hf") + aw.agent({ id: "t1", x: 60, y: 60, w: 220, engine: "claude" }) + aw.maintainer({ x: 60, y: 150, avatar: "ducky" }) + aw.box({ x: 400, y: 60, icon: "pr" }) + aw.wire({ d: "M96 60H364", prefix: "hf" })
 );
 const claude: CracktroDeck.Brand = aw.brands.claude;
-void [pick, flow, claude, aw.icon("merge", 0, 0, 24), aw.esc("<b>")];
+void [pick, flow, claude, aw.icon("merge", 0, 0, 24), aw.icon("pr", 0, 0, 24, null), aw.badge({ x: 0, y: 0, engine: "codex", icon: "pr" }), aw.arrow("hfX", "#fff", 6), aw.esc("<b>")];
 // @ts-expect-error people are only the GitHub mascots
 aw.developer({ x: 0, y: 0, avatar: "octocat" });
 // @ts-expect-error engines are the known agentic engines

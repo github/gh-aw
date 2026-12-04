@@ -410,6 +410,23 @@ declare namespace CracktroDeck {
     engine?: Engine;
   }
 
+  interface AwBadge {
+    x: number;
+    y: number;
+    /** Disc radius (default 34). */
+    r?: number;
+    /** Disc colours (default `copilot`). */
+    engine?: Engine;
+    /** Mark (default the engine's own); any `icons` name. */
+    icon?: string;
+    /** Mark size (default `r + 4`). */
+    size?: number;
+    /** Mark offset below the centre (default 1 for the engine mark, else 0). */
+    dy?: number;
+    /** Mark fill (default the engine foreground for its mark, else `#f0f6fc`). */
+    fill?: string;
+  }
+
   interface AwPerson extends AwNode {
     /** Pill width (default 200); 0 for a bare avatar. */
     w?: number;
@@ -607,12 +624,14 @@ declare namespace CracktroDeck {
     pickEngine(seed?: number, list?: readonly string[]): () => string;
     /** Path grid of an icon (24, `merge` 16). */
     grid(name: string): number;
-    /** An icon centred at `x`,`y`, `size` units square (default fill `#f0f6fc`). Throws on an unknown icon. */
-    icon(name: string, x: number, y: number, size: number, fill?: string): string;
+    /** An icon centred at `x`,`y`, `size` units square (default fill `#f0f6fc`; `null` or `""` inherits). Throws on an unknown icon. */
+    icon(name: string, x: number, y: number, size: number, fill?: string | null): string;
     /** A standalone `<svg>` of an icon, for HTML. */
     iconSvg(name: string, fill?: string): string;
     /** An agent node: engine disc and mark, with an optional label pill. */
     agent(o: AwAgent): string;
+    /** An engine disc with a centred mark (the agent node without group or pill), e.g. a Copilot avatar or a workflow icon. */
+    badge(o: AwBadge): string;
     /** A person node: mascot avatar in a ring, with a role pill. Throws on an unknown role or a non-mascot avatar. */
     person(o: AwPerson): string;
     developer(o: Omit<AwPerson, "role">): string;
@@ -627,6 +646,8 @@ declare namespace CracktroDeck {
     pill(o: { x: number; y: number; w: number; label: string; cls?: string }): string;
     /** A rounded chip with an icon and label centred at `cx`. */
     chip(o: { cx: number; y: number; w: number; icon: string; label: string }): string;
+    /** An arrowhead `<marker>` (default 7 units) for `marker-end="url(#<id>)"`; place inside `<defs>`. */
+    arrow(id: string, fill: string, size?: number): string;
     /** Arrowhead markers `<prefix>P` (purple, agent work) and `<prefix>B` (blue, people and GitHub); place inside `<defs>`. */
     arrows(prefix: string): string;
     /** A flow edge (`.fm-wire`); with `prefix`, it ends in that prefix's arrowhead. */

@@ -295,14 +295,20 @@
     if (!AW_ICONS[n]) throw new Error(`CracktroDeck.aw: unknown icon "${n}"; known: ${Object.keys(AW_ICONS).join(", ")}`);
     return AW_ICONS[n].map(d => `<path d="${d}"/>`).join("");
   };
-  const awIcon = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / awGrid(n)})" fill="${fill}">${awPaths(n)}</g>`;
+  // fill null or "" omits the attribute so the mark inherits its group's fill.
+  /** @param {string} n @param {number} x @param {number} y @param {number} sz @param {string | null} [fill] */
+  const awIcon = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / awGrid(n)})"${fill ? ` fill="${fill}"` : ""}>${awPaths(n)}</g>`;
   const awIconSvg = (n, fill) => `<svg viewBox="0 0 ${awGrid(n)} ${awGrid(n)}"${fill ? ` fill="${fill}"` : ""}>${awPaths(n)}</svg>`;
   /** @param {{ x: number, y: number, w: number, label: string, cls?: string }} o */
   const awPill = ({ x, y, w, label, cls = "" }) => `<g class="fm-pill${cls ? " " + cls : ""}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>`;
   const awNode = (base, { id, cls }) => `<g class="${base}${cls ? " " + cls : ""}"${id ? ` id="${id}"` : ""}>`;
+  // An engine disc with a centred mark: the engine's own mark (nudged 1 down) or any Octicon (centred, white).
+  /** @param {CracktroDeck.AwBadge} o */
+  const awBadge = ({ x, y, r = 34, engine = "copilot", icon = engine, size = r + 4, dy = icon === engine ? 1 : 0, fill = icon === engine ? awFg(engine) : "#f0f6fc" }) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" ${awDisc(engine)}/>${awIcon(icon, x, y + dy, size, fill)}`;
   /** @param {CracktroDeck.AwAgent} o */
   const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) =>
-    awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + `<circle cx="${x}" cy="${y}" r="34" ${awDisc(engine)}/>${awIcon(engine, x, y + 1, 38, awFg(engine))}</g>`;
+    awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + awBadge({ x, y, engine }) + "</g>";
   let awClipN = 0;
   const awAvatarClip = id => `<clipPath id="${id}" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
   /** @param {CracktroDeck.AwPerson} o */
@@ -323,8 +329,10 @@
   const awBox = ({ id, x, y, icon, fill, cls }) => awNode("fm-out", { id, cls }) + `<rect x="${x - 36}" y="${y - 34}" width="72" height="68" rx="14"/>${awIcon(icon, x, y, 34, fill)}</g>`;
   /** @param {{ cx: number, y: number, w: number, icon: string, label: string }} o */
   const awChip = ({ cx, y, w, icon, label }) => `<rect x="${cx - w / 2}" y="${y - 26}" width="${w}" height="52" rx="14"/>${awIcon(icon, cx - w / 2 + 26, y, 24)}<text x="${cx - w / 2 + 46}" y="${y + 7}">${label}</text>`;
-  // Arrowheads for fm-wire edges: url(#<prefix>P) purple (agent work), url(#<prefix>B) blue (people and GitHub).
-  const awArrow = (id, fill) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${fill}"/></marker>`;
+  // Arrowhead <marker> for marker-end="url(#<id>)"; arrows(prefix) gives url(#<prefix>P) purple (agent work) and
+  // url(#<prefix>B) blue (people and GitHub) for fm-wire edges.
+  /** @param {string} id @param {string} fill @param {number} [size] */
+  const awArrow = (id, fill, size = 7) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${size}" markerHeight="${size}" orient="auto"><path d="M0 0L10 5L0 10z" fill="${fill}"/></marker>`;
   const awArrows = prefix => awArrow(prefix + "P", "#ab7df8") + awArrow(prefix + "B", "#4493f8");
   /** @param {{ id?: string, d: string, color?: "p" | "b", prefix?: string }} o */
   const awWire = ({ id, d, color = "p", prefix }) => `<path class="fm-wire ${color}"${id ? ` id="${id}"` : ""} d="${d}"${prefix ? ` marker-end="url(#${prefix}${color === "b" ? "B" : "P"})"` : ""}/>`;
@@ -705,6 +713,7 @@
     icon: awIcon,
     iconSvg: awIconSvg,
     agent: awAgent,
+    badge: awBadge,
     person: awPerson,
     developer: o => awPerson({ ...o, role: "developer" }),
     maintainer: o => awPerson({ ...o, role: "maintainer" }),
@@ -713,6 +722,7 @@
     box: awBox,
     pill: awPill,
     chip: awChip,
+    arrow: awArrow,
     arrows: awArrows,
     wire: awWire,
     svg: awSvg,
