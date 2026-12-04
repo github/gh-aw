@@ -2251,7 +2251,7 @@ test.describe("reusable runtime", () => {
     const [presenter] = await Promise.all([page.waitForEvent("popup"), button.click()]);
     const pErrors: string[] = [];
     presenter.on("pageerror", error => pErrors.push(error.message));
-    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=1&session=[0-9a-f]{32}$/);
+    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=[0-9a-f]{16}$/);
     const panel = presenter.getByRole("complementary", { name: "Presenter view" });
     await expect(panel).toBeVisible();
     await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
@@ -2751,8 +2751,8 @@ test.describe("reusable runtime", () => {
 
       const { presenter, panel, button, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none#hello");
       // the presenter carries its audience's session id and adopts that window's slide, not the unrelated tab's
-      await expect(presenter).toHaveURL(/#hello&presenter=1&session=[0-9a-f]{32}$/);
-      const session = new URL(presenter.url()).hash.match(/&session=([0-9a-f]{32})$/)![1];
+      await expect(presenter).toHaveURL(/#hello&presenter=[0-9a-f]{16}$/);
+      const session = new URL(presenter.url()).hash.match(/&presenter=([0-9a-f]{16})$/)![1];
       await expect(live(presenter)).toHaveText("Hello");
       await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
       await expect(other.locator(".pwb")).toHaveAttribute("aria-pressed", "false");
@@ -2780,7 +2780,7 @@ test.describe("reusable runtime", () => {
 
       // a reloaded presenter pairs with the same audience again, and still not with the other tab
       await presenter.reload();
-      await expect(presenter).toHaveURL(new RegExp(`&presenter=1&session=${session}$`));
+      await expect(presenter).toHaveURL(new RegExp(`&presenter=${session}$`));
       await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
       await expect(live(presenter)).toHaveText("Part one");
       await expect(presenter.locator(".stage .slide.active svg.ink g")).toHaveCount(1);
@@ -2834,7 +2834,7 @@ test.describe("reusable runtime", () => {
         nextTitle = presenter.locator(".prv-nt");
       await expect(pos).toHaveText("Slide 1 / 2");
       await expect(nextTitle).toHaveText("Goodbye");
-      await expect(presenter).toHaveURL(/#hello&tour=ends&presenter=1&session=[0-9a-f]{32}$/);
+      await expect(presenter).toHaveURL(/#hello&tour=ends&presenter=[0-9a-f]{16}$/);
 
       await presenter.keyboard.press("Alt+ArrowRight");
       await expect(live(page)).toHaveText("Goodbye");
@@ -2864,7 +2864,7 @@ test.describe("reusable runtime", () => {
       await expect(live(page)).toHaveText("Goodbye");
       await expect(live(presenter)).toHaveText("Goodbye");
       await expect(pos).toHaveText("Slide 2 / 2");
-      await expect(presenter).toHaveURL(new RegExp(`#goodbye&view=${payload}&presenter=1&session=[0-9a-f]{32}$`));
+      await expect(presenter).toHaveURL(new RegExp(`#goodbye&view=${payload}&presenter=[0-9a-f]{16}$`));
       // the presenter's controls walk the view, skipping the slides outside it, in both windows
       await presenter.keyboard.press("Alt+ArrowLeft");
       await expect(live(presenter)).toHaveText("Hello");
@@ -2903,7 +2903,7 @@ test.describe("reusable runtime", () => {
       await expect(live(page)).toHaveText("Goodbye");
       await expect(live(presenter)).toHaveText("Goodbye");
       await expect(page).toHaveURL(/#goodbye&tour=ends$/);
-      await expect(presenter).toHaveURL(/#goodbye&tour=ends&presenter=1&session=[0-9a-f]{32}$/);
+      await expect(presenter).toHaveURL(/#goodbye&tour=ends&presenter=[0-9a-f]{16}$/);
       await expect(presenter.locator(".prv-pos")).toHaveText("Slide 2 / 2");
       await both(2);
       // the next step continues from there, mirrored to the other window
@@ -2965,32 +2965,32 @@ test.describe("reusable runtime", () => {
       const pause = panel.getByRole("button", { name: /^Pause\b/ });
       const reset = panel.getByRole("button", { name: /^Reset\b/ });
       // each control names its presenter-only shortcut in its title and declares it for assistive technology
-      await expect(pause).toHaveAttribute("title", "Pause (Alt+Shift+P)");
-      await expect(pause).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+P");
-      await expect(reset).toHaveAttribute("title", "Reset (Alt+Shift+R)");
-      await expect(reset).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+R");
+      await expect(pause).toHaveAttribute("title", "Pause the elapsed time (H)");
+      await expect(pause).toHaveAttribute("aria-keyshortcuts", "H");
+      await expect(reset).toHaveAttribute("title", "Reset the elapsed time (Shift+H)");
+      await expect(reset).toHaveAttribute("aria-keyshortcuts", "Shift+H");
 
-      await presenter.keyboard.press("Alt+Shift+P");
+      await presenter.keyboard.press("h");
       const resume = panel.getByRole("button", { name: /^Resume\b/ });
       await expect(resume).toBeVisible();
-      await expect(resume).toHaveAttribute("title", "Resume (Alt+Shift+P)");
-      await expect(resume).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+P");
+      await expect(resume).toHaveAttribute("title", "Resume the elapsed time (H)");
+      await expect(resume).toHaveAttribute("aria-keyshortcuts", "H");
       await expect(elapsed).toHaveClass(/\bpaused\b/);
       const held = await elapsed.textContent();
       await presenter.waitForTimeout(1300);
       await expect(elapsed).toHaveText(held!);
       // the keys belong to the presenter window: pressed in the audience window they leave its timer alone
-      await page.keyboard.press("Alt+Shift+P");
-      await page.keyboard.press("Alt+Shift+R");
+      await page.keyboard.press("h");
+      await page.keyboard.press("Shift+H");
       await expect(resume).toBeVisible();
       await expect(elapsed).toHaveText(held!);
-      await presenter.keyboard.press("Alt+Shift+P");
+      await presenter.keyboard.press("h");
       await expect(pause).toBeVisible();
-      await expect(pause).toHaveAttribute("title", "Pause (Alt+Shift+P)");
+      await expect(pause).toHaveAttribute("title", "Pause the elapsed time (H)");
       await expect(elapsed).not.toHaveClass(/\bpaused\b/);
       await expect(elapsed).not.toHaveText(held!, { timeout: 3000 });
 
-      await presenter.keyboard.press("Alt+Shift+R");
+      await presenter.keyboard.press("Shift+H");
       await expect(elapsed).toHaveText("0:00");
       // the timer keys move neither window nor run a step
       await expect(live(presenter)).toHaveText("Hello");

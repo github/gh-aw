@@ -93,19 +93,24 @@
   const SILENT = { cut() {}, techno() {}, slide() {}, touch() {}, step() {}, toggle: () => true, muted: true };
   // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
   // Read once at load, before the deck script runs, so a deck can keep its sound silent (CracktroDeck.embed).
-  const loadFlag = name => {
+  const loadParam = name => {
     const pairs = location.hash
-        .slice(1)
-        .split("&")
-        .filter(p => p.includes("="))
-        .join("&"),
-      v = new URLSearchParams(pairs).get(name) ?? new URLSearchParams(location.search).get(name);
+      .slice(1)
+      .split("&")
+      .filter(p => p.includes("="))
+      .join("&");
+    return new URLSearchParams(pairs).get(name) ?? new URLSearchParams(location.search).get(name);
+  };
+  const loadFlag = name => {
+    const v = loadParam(name);
     return v != null && !/^(0|off|false|no)$/i.test(v);
   };
   const EMBED = loadFlag("embed");
-  // The private presenter window (#<id>&presenter=1, opened from the kiosk dock; see ---------- presenter ----------):
-  // read once at load like EMBED, so a deck can keep its own sound silent there (CracktroDeck.presenter).
+  // The private presenter window (#<id>&presenter=<sid>, opened from the kiosk dock; see ---------- presenter ----------):
+  // read once at load like EMBED, so a deck can keep its own sound silent there (CracktroDeck.presenter). <sid> is the
+  // pairing id of the audience window that opened it.
   const PRESENTER = !EMBED && loadFlag("presenter");
+  const PRESENTER_SID = PRESENTER ? String(loadParam("presenter")) : "";
 
   // ---------- motion ----------
   // Animations off (Q, a link's motion=0, controller.motion) makes the deck behave as under the OS "reduce motion"
@@ -1402,14 +1407,7 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
-    const spBtn = inkBtn(
-      "sp",
-      "Spotlight",
-      "Control+4",
-      "Spotlight: follows the pointer, wheel resizes (Ctrl+4)",
-      '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
-      () => setSpot(!spotOn)
-    );
+    const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
     const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
@@ -1585,7 +1583,6 @@
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {}
     }
-    let inkFrame = 0;
     function inkMove(e) {
       if (!inkDrag || e.pointerId !== inkDrag.id) return;
       e.preventDefault();
@@ -1593,18 +1590,12 @@
       inkDrag.shape[4] = x;
       inkDrag.shape[5] = y;
       inkShape(inkDrag.g, inkDrag.shape);
-      if (!inkFrame)
-        inkFrame = requestAnimationFrame(() => {
-          inkFrame = 0;
-          if (inkDrag) inkSync(inkDrag.s);
-        });
+      inkLive();
     }
     function inkEnd(e) {
       if (!inkDrag || e.pointerId !== inkDrag.id) return;
       const { s, g, shape } = inkDrag;
       inkDrag = null;
-      cancelAnimationFrame(inkFrame);
-      inkFrame = 0;
       // a click (no real drag) or a cancelled pointer leaves nothing behind
       if (e.type === "pointercancel" || Math.hypot(shape[4] - shape[2], shape[5] - shape[3]) < 8) g.remove();
       else {
@@ -1771,7 +1762,7 @@
             return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
           });
         const base = parseFloat(getComputedStyle(ts[0]).fontSize);
-        for (let fs = base; !fits() && fs > base * 0.6;) {
+        for (let fs = base; !fits() && fs > base * 0.6; ) {
           fs--;
           ts.forEach(t => (t.style.fontSize = `${fs}px`));
         }
@@ -2051,10 +2042,10 @@
     let resumed = null; // the parked slide to show again without enter
     // the left slide is still on screen while its exit transition runs: frozen, no tick and no steps
     const parked = () => !!ret && ret.n === cur;
-    function resumeTour(remote = false) {
+    function resumeTour() {
       const r = ret;
       if (!r || redT) return;
-      setView(r.view, false, remote, true);
+      setView(r.view);
       if (r.n === cur) clockOff = r.off + performance.now() - r.at;
       else {
         resumed = r;
@@ -2068,21 +2059,7 @@
       return -1;
     };
     // an embed keeps its skin in the hash so a reload shows the same look without touching the viewer's saved pick
-    const sessionKey = `cracktro-presenter:${location.pathname}`;
-    const presenterSession = (() => {
-      if (PRESENTER) return new URLSearchParams(location.hash.slice(1).split("&").slice(1).join("&")).get("session") || "";
-      try {
-        let id = sessionStorage.getItem(sessionKey);
-        if (!id) {
-          id = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
-          sessionStorage.setItem(sessionKey, id);
-        }
-        return id;
-      } catch {
-        return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
-      }
-    })();
-    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? `${skin ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1` : ""}${PRESENTER ? `&presenter=1&session=${presenterSession}` : ""}`;
+    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? `${skin ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1` : ""}${PRESENTER ? `&presenter=${encodeURIComponent(PRESENTER_SID)}` : ""}`;
 
     // ---------- navigation ----------
     let cur = -1,
@@ -2311,13 +2288,6 @@
         e.preventDefault();
         return;
       }
-      if (PRESENTER && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
-        if (e.code === "KeyP" || e.code === "KeyR") {
-          e.preventDefault();
-          (e.code === "KeyP" ? pvPause : pvReset).click();
-          return;
-        }
-      }
       // Ctrl+3 opens the break timer, as in ZoomIt
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || e.key === "3")) {
         e.preventDefault();
@@ -2386,6 +2356,7 @@
       else if ((e.key === "c" || e.key === "C") && !e.repeat && !PRESENTER && !target.closest?.("input, textarea, select, [contenteditable]")) toggleCap();
       else if ((e.key === "v" || e.key === "V") && !e.repeat && !PRESENTER && !target.closest?.("input, textarea, select, [contenteditable]")) toggleVoice();
       else if ((e.key === "p" || e.key === "P") && kiosk && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) openPresenter();
+      else if ((e.key === "h" || e.key === "H") && PRESENTER && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) (e.shiftKey ? pvReset : pvPause).click();
       else if (e.key === "Escape" && kiosk && !e.defaultPrevented) {
         e.preventDefault();
         setKiosk(false);
@@ -2503,33 +2474,76 @@
       { passive: false }
     );
     // ---------- presenter ----------
-    // P (or the kiosk dock's presenter button) opens a private presenter window, #<id>&presenter=1: the same deck, silent,
-    // with the live slide, the next slide, speaker notes, a clock, the elapsed time and controls. The two windows talk
-    // over a session-specific BroadcastChannel: slide changes, consumed in-slide steps and slide keys, and
-    // drawings travel both ways, so annotations drawn in the presenter window appear on the audience's clean kiosk view.
-    // Only a presenter and a non-presenter window pair up (two ordinary tabs never sync). While linked, the audience
-    // window's kiosk rotation holds (the presenter drives) until the presenter window closes.
-    // Messages: hello (on load) is answered by here { n, view, ink }; go { n }; view { view, keep, resume };
-    // step { d, n }; key { n, key, code, shiftKey }; ink { n, shapes }; bye (on pagehide).
+    // P (or the kiosk dock's presenter button) opens a private presenter window, #<id>&presenter=<sid>: the same deck,
+    // silent, with the live slide, the next slide, speaker notes, a clock, the elapsed time and controls. The two windows
+    // talk over a BroadcastChannel named after the deck's path and <sid>, a random pairing id the opening audience window
+    // keeps in sessionStorage (so either window can reload and re-pair): slide changes, the active tour or view, consumed
+    // in-slide steps and slide keys, and drawings travel both ways, so annotations drawn in the presenter window appear on
+    // the audience's clean kiosk view. Only that pair syncs: other tabs of the deck have no <sid> and join no channel.
+    // While linked, the audience window's kiosk rotation holds (the presenter drives) until the presenter window closes.
+    // Messages: hello (on load) is answered by here { n, v, ink } (the newcomer adopts that slide, view and drawings);
+    // go { n }; view { v } (a tour or view key, or null; sent before the move it causes); step { d, n };
+    // key { n, key, code, shiftKey }; ink { n, shapes }; inkd { n, shape } (a drag in progress, at most once a frame);
+    // bye (on pagehide).
     const ROLE = PRESENTER ? "presenter" : "audience";
-    const bc = !EMBED && presenterSession && typeof BroadcastChannel === "function" ? new BroadcastChannel(`${sessionKey}:${presenterSession}`) : null;
-    let peerN = -1, // the slide the peer window last reported, so an applied move is never echoed back
+    const SID_KEY = `cracktro-presenter:${location.pathname}`;
+    const sidLoad = () => {
+      try {
+        return sessionStorage.getItem(SID_KEY) || "";
+      } catch {
+        return "";
+      }
+    };
+    /** @type {BroadcastChannel | null} */
+    let bc = null,
+      sid = PRESENTER ? PRESENTER_SID : sidLoad(),
+      peerN = -1, // the slide the peer window last reported, so an applied move is never echoed back
       pendingGo = null, // a peer move that arrived during a staged transition (redT)
+      peerView = false, // applying a peer's view change: not sent back
       pw = null;
+    // joins the pair's channel once a pairing id exists (an audience window creates one when it opens the presenter)
+    function connect() {
+      if (bc || !sid || EMBED || typeof BroadcastChannel !== "function") return;
+      bc = new BroadcastChannel(`${SID_KEY}:${sid}`);
+      bc.addEventListener("message", onPeer);
+    }
     function post(m, force = false) {
       if (!bc || !(linked || force)) return;
       try {
         bc.postMessage({ ...m, role: ROLE });
       } catch {}
     }
-    const inkOf = s => [...(s.ink || []).map(g => g._shape).filter(Boolean), ...(inkDrag?.s === s ? [inkDrag.shape] : [])];
+    // finished drawings only; a drag in progress travels as inkd and joins the full state on pointerup
+    const inkOf = s => (s.ink || []).map(g => g._shape).filter(Boolean);
     function inkSync(s) {
       if (linked) post({ t: "ink", n: slides.indexOf(s), shapes: inkOf(s) });
     }
-    const okShape = v => Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
+    // a drag sends only its shape, at most once an animation frame
+    let inkLiveQ = false;
+    function inkLive() {
+      if (!linked || inkLiveQ) return;
+      inkLiveQ = true;
+      requestAnimationFrame(() => {
+        inkLiveQ = false;
+        if (linked && inkDrag) post({ t: "inkd", n: slides.indexOf(inkDrag.s), shape: inkDrag.shape });
+      });
+    }
+    // the peer's drag in progress: one reusable group, dropped when a full state, a move or a bye arrives
+    let inkLiveG = null;
+    function inkLiveShow(s, shape) {
+      if (!s || !okShape(shape)) return;
+      const layer = inkLayer(s);
+      inkLiveG ||= document.createElementNS("http://www.w3.org/2000/svg", "g");
+      if (inkLiveG.parentNode !== layer) layer.append(inkLiveG);
+      inkShape(inkLiveG, shape);
+    }
+    const inkLiveDrop = () => inkLiveG?.remove();
+    const okShape = v =>
+      Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
     // replaces a slide's drawings with a peer's (no rebroadcast)
     function inkSet(s, shapes) {
       if (!s || !Array.isArray(shapes)) return;
+      inkLiveDrop();
       if (s.ink) {
         s.ink.forEach(g => g.remove());
         s.ink.length = 0;
@@ -2564,56 +2578,64 @@
       if (redT) pendingGo = n;
       else if (n !== cur) go(n);
     }
-    // called at the end of show(): apply a queued peer move before reporting any local move
+    // called at the end of show(): apply a peer move that waited for a staged transition (the slide it replaces is never
+    // reported), else report a local move
     function syncShow(n) {
       if (pendingGo != null) {
         const p = pendingGo;
         pendingGo = null;
-        if (p !== n) {
-          go(p);
-          return;
-        }
+        if (p !== n) return go(p);
       }
       if (linked && n !== peerN) {
         peerN = n;
         post({ t: "go", n });
       }
     }
-    function adoptView(key, keep = false, resume = false) {
-      if (key !== null && typeof key !== "string") return;
-      const q = new URLSearchParams(key || "");
-      const v = key ? viewFrom({ tour: q.get("tour"), view: q.get("view") }) : null;
-      if (key && (!v || v.key !== key)) return;
-      if (resume && ret && !view && ret.view.key === key) {
-        if (redT) adopt(ret.n);
-        else {
-          peerN = ret.n;
-          resumeTour(true);
-        }
-        return;
-      }
-      if (keep && !v && view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
-      if ((view?.key ?? null) !== key || (!keep && ret)) setView(v, keep, true);
+    // called by setView for a tour or view started, left or resumed here (not a jump out of one, which go reproduces)
+    function syncView() {
+      if (linked && !peerView) post({ t: "view", v: view?.key ?? null });
     }
-    bc?.addEventListener("message", ({ data: m }) => {
+    // applies a peer's tour or view key; its B resumes this window's own parked tour slide, now if it shows that slide,
+    // else through the go that follows
+    function applyView(v) {
+      const key = typeof v === "string" ? v : null;
+      if (key === (view?.key ?? null) && (key || !ret)) return;
+      if (key && !view && ret?.view.key === key) return ret.n === cur && resumeTour();
+      const i = key ? key.indexOf("=") : -1,
+        nv = i > 0 ? viewFrom({ [key.slice(0, i)]: key.slice(i + 1) }) : null;
+      if (!key || nv) setView(nv);
+    }
+    function onPeer({ data: m }) {
       if (!m || typeof m !== "object" || m.role === ROLE || lobby) return;
+      peerView = true;
+      try {
+        onPeerMsg(m);
+      } finally {
+        peerView = false;
+      }
+    }
+    function onPeerMsg(m) {
       const n = Number.isInteger(m.n) && m.n >= 0 && m.n < slides.length ? m.n : -1;
       if (m.t === "hello") {
         // a (re)loaded peer starts fresh: reset this slide's steps and send the slide and drawings to adopt
         setLinked(true);
         peerN = -1;
+        inkLiveDrop();
         if (cur >= 0) slides[cur].enter?.(1);
-        post({ t: "here", n: cur, view: view?.key ?? null, ink: slides.map(s => (s.ink?.length ? inkOf(s) : null)) });
+        post({ t: "here", n: cur, v: view?.key ?? null, ink: slides.map(s => (s.ink?.length ? inkOf(s) : null)) });
       } else if (m.t === "here") {
         setLinked(true);
-        adoptView(m.view);
         if (Array.isArray(m.ink)) m.ink.forEach((shapes, i) => shapes && slides[i] && inkSet(slides[i], shapes));
+        applyView(m.v);
         if (n >= 0) adopt(n);
       } else if (!linked) return;
-      else if (m.t === "bye") setLinked(false);
-      else if (m.t === "go" && n >= 0) adopt(n);
-      else if (m.t === "view") adoptView(m.view, m.keep === true, m.resume === true);
-      else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
+      else if (m.t === "bye") {
+        inkLiveDrop();
+        setLinked(false);
+      } else if (m.t === "go" && n >= 0) {
+        inkLiveDrop();
+        adopt(n);
+      } else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
       else if (m.t === "key" && n === cur && !redT && typeof m.key === "string") {
         /** @type {any} */
         const event = {
@@ -2629,18 +2651,32 @@
           stopPropagation() {},
         };
         slides[cur].onKey?.(event);
-      } else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
-    });
+      }
+      else if (m.t === "view") applyView(m.v);
+      else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
+      else if (m.t === "inkd" && n >= 0) inkLiveShow(slides[n], m.shape);
+    }
+    connect();
     addEventListener("pagehide", () => post({ t: "bye" }));
     function openPresenter() {
       if (PRESENTER || EMBED) return;
-      if (!bc) return toast("Presenter view needs a browser with BroadcastChannel");
+      if (typeof BroadcastChannel !== "function") return toast("Presenter view needs a browser with BroadcastChannel");
       if (pw && !pw.closed) return pw.focus();
       // linked to a presenter window this one did not open (it reloaded): reopening by name would reload that window
       if (linked) return toast("The presenter view is already open in another window");
+      if (!sid) {
+        const r = new Uint8Array(8);
+        if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(r);
+        else for (let i = 0; i < r.length; i++) r[i] = (Math.random() * 256) | 0;
+        sid = Array.from(r, b => b.toString(16).padStart(2, "0")).join("");
+        try {
+          sessionStorage.setItem(SID_KEY, sid);
+        } catch {}
+        connect();
+      }
       pwOpening = true;
       setTimeout(() => (pwOpening = false), 3000);
-      pw = window.open(`${location.pathname}${location.search}${hashFor(cur)}&presenter=1&session=${presenterSession}`, `cracktro-presenter-${presenterSession}`, "popup,width=1280,height=800");
+      pw = window.open(`${location.pathname}${location.search}${hashFor(cur)}&presenter=${sid}`, `cracktro-presenter-${sid}`, "popup,width=1280,height=800");
       if (!pw) toast("Allow pop-ups to open the presenter view");
     }
     function toast(text) {
@@ -2675,10 +2711,11 @@
       if (!icon) b.textContent = label;
       return b;
     };
-    // elapsed time, from the presenter window's opening; Pause holds it, Reset restarts it
+    // elapsed time, from the presenter window's opening; Pause (H) holds it, Reset (Shift+H) restarts it
     let pvStart = performance.now(),
       pvHeld = 0,
       pvSec = -1;
+    const pvPauseT = held => `${held ? "Resume" : "Pause"} the elapsed time (H)`;
     const pvPause = pvBtn(
       "Pause",
       "",
@@ -2687,13 +2724,13 @@
         if (pvHeld) pvStart += now - pvHeld;
         pvHeld = pvHeld ? 0 : now;
         pvPause.textContent = pvHeld ? "Resume" : "Pause";
-        pvPause.title = `${pvPause.textContent} (Alt+Shift+P)`;
         pvPause.setAttribute("aria-label", pvPause.textContent);
+        pvPause.title = pvPauseT(pvHeld);
         pvEl.classList.toggle("paused", !!pvHeld);
         pvSec = -1;
         pvTick();
       },
-      { title: "Pause (Alt+Shift+P)", "aria-keyshortcuts": "Alt+Shift+P" }
+      { title: pvPauseT(0), "aria-keyshortcuts": "H" }
     );
     const pvReset = pvBtn(
       "Reset",
@@ -2704,7 +2741,7 @@
         pvSec = -1;
         pvTick();
       },
-      { title: "Reset (Alt+Shift+R)", "aria-keyshortcuts": "Alt+Shift+R" }
+      { title: "Reset the elapsed time (Shift+H)", "aria-keyshortcuts": "Shift+H" }
     );
     const pvDur = s => {
       const p = v => String(v).padStart(2, "0");
@@ -2773,6 +2810,28 @@
       paintStage(false);
       if (spotOn) paintSpot();
     }
+    // A cloned slide repeats the live slide's ids: prefix them so they stay unique, and point the clone's own
+    // url(#id), href="#id" and id-list references (gradients, markers, masks, clip paths, filters, <use>) at the copies.
+    const PV_IDREFS = new Set(["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "for"]);
+    function pvIds(el) {
+      const ids = new Set();
+      for (const e of [el, ...el.querySelectorAll("[id]")])
+        if (e.id) {
+          ids.add(e.id);
+          e.id = `pv-${e.id}`;
+        }
+      if (!ids.size) return;
+      const url = v => v.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, (m, q, id) => (ids.has(id) ? `url(${q}#pv-${id}${q})` : m));
+      for (const e of [el, ...el.querySelectorAll("*")]) {
+        for (const a of Array.from(e.attributes)) {
+          const v = a.value;
+          if (a.localName === "href" && v[0] === "#") ids.has(v.slice(1)) && (a.value = `#pv-${v.slice(1)}`);
+          else if (PV_IDREFS.has(a.name)) a.value = v.replace(/\S+/g, id => (ids.has(id) ? `pv-${id}` : id));
+          else if (v.includes("url(")) a.value = url(v);
+        }
+        if (e.localName === "style" && e.textContent?.includes("url(")) e.textContent = url(e.textContent);
+      }
+    }
     // top bar, notes and a still of the next main-line slide (the slide a step past the last in-slide step opens)
     function paintPresenter(n) {
       if (!PRESENTER) return;
@@ -2798,21 +2857,7 @@
       el.classList.remove("leaving", "fadeout", "up-in", "up-out", "down-in", "down-out");
       el.classList.add("active");
       el.querySelector(":scope > svg.ink")?.remove();
-      const ids = new Map();
-      for (const e of [el, ...el.querySelectorAll("[id]")]) {
-        if (e.id) {
-          ids.set(e.id, `prv-${e.id}`);
-          e.id = ids.get(e.id);
-        }
-      }
-      for (const e of [el, ...el.querySelectorAll("*")]) {
-        for (const attr of [...e.attributes]) {
-          let value = attr.value.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, (match, quote, id) => (ids.has(id) ? `url(${quote}#${ids.get(id)}${quote})` : match));
-          if ((attr.name === "href" || attr.name === "xlink:href") && value.startsWith("#") && ids.has(value.slice(1))) value = `#${ids.get(value.slice(1))}`;
-          if (value !== attr.value) e.setAttributeNS(attr.namespaceURI, attr.name, value);
-        }
-        if (e.tagName.toLowerCase() === "style") e.textContent = e.textContent.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, (match, quote, id) => (ids.has(id) ? `url(${quote}#${ids.get(id)}${quote})` : match));
-      }
+      pvIds(el);
       // canvases clone blank: copy their pixels
       const from = s.el.querySelectorAll("canvas"),
         to = el.querySelectorAll("canvas");
@@ -2900,7 +2945,7 @@
     addEventListener("hashchange", () => EMBED || followHash());
     // Start, switch or (with null) leave a tour; dots, band-header tiles and the dock show only its slides.
     // Any call but a jump out of the tour (keep) forgets the return point.
-    function setView(v, keep = false, remote = false, resume = false) {
+    function setView(v, keep = false) {
       view = v && { ...v, order: [...v.set].sort((a, b) => a - b) };
       if (!keep) ret = null;
       document.body.classList.toggle("touring", !!view);
@@ -2910,7 +2955,7 @@
       paintTourP();
       if (cur >= 0 && vis(cur)) chrome(cur);
       if (smpTiles) smpPaint();
-      if (!remote) post({ t: "view", view: view?.key ?? null, keep, resume });
+      if (!keep) syncView();
     }
     // the pill names the tour in use or, after a jump out of one, the way back to it
     function paintTourP() {
@@ -3403,6 +3448,8 @@
     const SKIN_KEYS = SKIN_NAMES.length > 1 ? [[["T", "Shift+T"], `Theme: next or previous look (${SKIN_NAMES.map(n => SKINS[n].title || n).join(", ")})`]] : [];
     /** @type {Array<[string[], string]>} */
     const WIZARD_KEYS = wizard ? [[["W"], `${wizard.title || "Wizard"}: choose your own workflow`]] : [];
+    /** @type {Array<[string[], string]>} */
+    const PRESENTER_KEYS = PRESENTER ? [[["H", "Shift+H"], "Presenter view: pause or resume the elapsed time, or reset it"]] : [];
     /** @type {Array<[string, Array<[string[], string]>]>} */
     const KEYMAP = [
       [
@@ -3416,18 +3463,7 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      [
-        "Jump",
-        [
-          [["Shift+Home"], "First slide of the band"],
-          [["Home", "End"], "First or last slide"],
-          [["1…9+Enter"], "Slide by number"],
-          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
-          [["G"], "Slide map (this screen)"],
-          [["B"], "Back to the tour after a jump out of it, at the same slide and step"],
-          ...WIZARD_KEYS,
-        ],
-      ],
+      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
       [
         "Show",
         [
@@ -3437,8 +3473,7 @@
           [["C"], "Closed captioning (CC) in kiosk mode"],
           [["V"], "Voice: read captions aloud in kiosk mode"],
           [["P"], "Presenter view: notes, next slide and timer in a second window (kiosk mode)"],
-          [["Alt+Shift+P"], "Pause or resume the presenter timer (presenter window)"],
-          [["Alt+Shift+R"], "Reset the presenter timer (presenter window)"],
+          ...PRESENTER_KEYS,
           ...SOUND_KEYS,
           ...SKIN_KEYS,
           [["Q"], "Animations on or off (also a link's motion=0)"],
@@ -3579,6 +3614,7 @@
       O: "orange",
       Y: "yellow",
       P: "pink",
+      H: "clock",
       Shift: "mod",
       Ctrl: "mod ⌘",
       Alt: "mod ⌘",
