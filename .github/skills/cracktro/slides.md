@@ -2062,6 +2062,27 @@ skills reviewer, metrics, OpenTelemetry, inventory, conflicts
 - Can you also see what happened after a comment landed?
 - Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
 
+### Instructions Janitor {#instructions-janitor}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily agentic workflow keeps instruction files readable by agents that see only a file's first bytes: it packs each file's contract above a marker, moves duplicates to one home and splits long files, then proposes the fix as a pull request.
+
+#### Keywords
+
+instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
+
+#### Captions
+
+- Some agents only read the first eight thousand bytes of an instruction file. What happens to the rules below that?
+- They vanish. So a daily janitor packs every file's must-follow rules near the top, above a marker.
+- And when the same rule lives in three files?
+- It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
+
 ### Experiments, graders & evals {#experiments-graders-and-evals}
 
 #### Notes
