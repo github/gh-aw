@@ -982,6 +982,8 @@
   .cpf-m .dhm-tl .m { font-size: 12px; }
   .dhm-cap.cpf-cap { left: 160px; }
   .cpr-evb { position: absolute; left: 1010px; top: 404px; }
+  .dto-evb { position: absolute; left: 1200px; top: 76px; z-index: 5; }
+  .cg-evb { position: absolute; right: 110px; top: 250px; z-index: 5; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -11473,6 +11475,27 @@
     };
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "Real cost levers in one frontmatter",
+        file: ".github/workflows/example-workflow-analyzer.md",
+        first: 6,
+        lines: [
+          "  schedule: weekly on monday around 09:00",
+          "  workflow_dispatch:",
+          "permissions:",
+          "  contents: read",
+          "  issues: read",
+          "  pull-requests: read",
+          "  actions: read",
+          "  copilot-requests: write",
+          "max-ai-credits: 250",
+          "model: router/economy",
+        ],
+        mark: [6, 14, 15],
+        note: "A weekly schedule, a 250 AI-credit cap per run and model: router/economy are three of the slide's levers in one workflow's frontmatter.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15",
+      },
       experimental: "model: router",
       notes:
         "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and, experimental, model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
@@ -11982,12 +12005,33 @@
         ],
       ],
     ];
+    // Show evidence: real execution controls and a daily budget, placed below the mode cards (the top-right slot holds them)
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real execution controls and a daily budget",
+      file: ".github/workflows/ai-moderator.md",
+      first: 23,
+      lines: [
+        "max-daily-ai-credits: 10000",
+        "user-rate-limit:",
+        "  max-runs-per-window: 5",
+        "  window: 60",
+        "concurrency:",
+        "  group: \"gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}\"",
+        "  cancel-in-progress: false",
+      ],
+      mark: [23, 24, 27],
+      note: "user-rate-limit (5 runs per user per 60 minutes) and concurrency throttle a burst of events, and max-daily-ai-credits is the daily budget that blocks further runs.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/ai-moderator.md?plain=1#L23-L29",
+    });
+    evb.classList.add("cg-evb");
     const DUR = ACTS.map(a => a[a.length - 1][0] + 3600);
     const root = h(
       "section",
       { class: "slide cg" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Stop runaway agents"), h("h2", {}, letters("Cost "), letters("guardrails", "l-grad"))),
       h("div", { class: "cg-modes" }, modes),
+      evb,
       pipe,
       ed,
       meter,
@@ -12835,6 +12879,21 @@
     };
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "A real routed workflow",
+        file: ".github/workflows/daily-doc-updater.md",
+        first: 40,
+        lines: [
+          "model: router/balanced",
+          "engine:",
+          "  id: codex",
+          "  model-provider: github",
+        ],
+        mark: [40],
+        note: "model: router/balanced lets the router pick the cheapest model and reasoning effort good enough for each run at balanced stakes, while the engine stays Codex.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
+      },
       experimental: "model: router",
       notes:
         "What: Experimental. With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
@@ -13325,6 +13384,21 @@
     slides.push({
       id: "adaptive-routing",
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "Real adaptive routing, switched on",
+        file: ".github/workflows/daily-go-test-parallelizer.md",
+        first: 14,
+        lines: [
+          "model: router/economy",
+          "model-routing:",
+          "  learning: true",
+          "engine:",
+        ],
+        mark: [15, 16],
+        note: "learning: true under model-routing makes this routed workflow learn from its own judged runs which of the router's picks to use; learning: observe only records.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
+      },
       experimental: "model: router",
       notes:
         "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The router's first pick serves first; a cheaper rival gets a trial on at most every other run and takes over only if its success rate, weighed against its price, earns it. When the model doing the work starts failing now and then, a stronger pick becomes worth trials and takes over once it keeps passing, while static routing would keep the first pick and its failures. Models, efforts, prices, simplified success rates, trial counts and runs are illustrative.\nWhy: The router is right on average, but one workflow may run cheaper, or only succeed, on another model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
@@ -13550,6 +13624,28 @@
       dot.setAttribute("cy", q.y);
       dot.setAttribute("fill", id === "dtoW0" ? "#d29922" : "#4493f8");
     };
+    // Show evidence: a real deterministic data step, placed left of the dial (the top-right slot would cover its arc)
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real deterministic data step",
+      file: ".github/workflows/workflow-health-manager.md",
+      first: 42,
+      lines: [
+        "steps:",
+        "  - name: Build Inventory",
+        "    env:",
+        "      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+        "    run: |",
+        "      set -euo pipefail",
+        "      mkdir -p /tmp/gh-aw/agent",
+        "      # Run compilation validation and capture output",
+        "      gh aw compile --validate > /tmp/gh-aw/agent/compile-validate.txt 2>&1 || true",
+      ],
+      mark: [42, 50],
+      note: "A plain step runs gh aw compile --validate once and writes the result to a file, and the prompt tells the agent to read that file instead of re-running it.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/workflow-health-manager.md?plain=1#L42-L50",
+    });
+    evb.classList.add("dto-evb");
     slides.push({
       group: "cost",
       notes:
@@ -13635,6 +13731,7 @@
         { class: "slide dto" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic → deterministic · mined from run history"), h("h2", {}, letters("Deterministic"), letters("Ops", "l-grad"))),
         dial,
+        evb,
         svg
       ),
     });
@@ -13786,6 +13883,21 @@
     const shellIds = ["cvmP", ...SHELL.map((_, i) => "cvmS" + i)];
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "Real gh-proxy and cli-proxy tools",
+        file: ".github/workflows/org-health-report.md",
+        first: 18,
+        lines: [
+          "tools:",
+          "  cli-proxy: true",
+          "  github:",
+          "    mode: gh-proxy",
+        ],
+        mark: [19, 21],
+        note: "mode: gh-proxy gives the agent a pre-authenticated gh CLI, and cli-proxy: true exposes MCP servers as shell commands, so responses can be filtered with jq in bash.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/org-health-report.md?plain=1#L18-L21",
+      },
       notes:
         "What: An illustrative flow with synthetic alerts, files and paths. Through the GitHub MCP server, listing code scanning alerts pours every full JSON object, page after page, into the agent's context. Two front-matter lines change the surface: tools.github.mode: gh-proxy gives the agent a pre-authenticated gh CLI, and tools.cli-proxy: true exposes other MCP servers as commands that still pass through the MCP gateway. The agent saves responses to a file and keeps only the answer with jq, sort and head.\nWhy: Data grows on disk, not in context, under the same policies. The caption is the only measured figure, and covers tool schemas only: one gh-aw workflow, same model, 15 runs per side, 23 August to 3 September 2026, median first request 16,690 to 12,766 tokens, whole-run tokens and credits within a few percent. A confounded 21-workflow switch ranged from minus 78 to plus 123 percent, so no run-level claim. Snapshot 17 November 2026.\nWhen: Use it for large API responses; both modes need bash.",
       enter() {
@@ -13853,7 +13965,7 @@
       el: h(
         "section",
         { class: "slide cvm" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh-proxy + cli-proxy · bash, files and pipes, not context"), h("h2", {}, letters("CLI"), letters("vs", "l-out"), letters("MCP", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh-proxy + cli-proxy · bash, files and pipes, not context"), h("h2", {}, letters("CLI "), letters("vs ", "l-out"), letters("MCP", "l-grad"))),
         svg
       ),
     });
@@ -14002,6 +14114,22 @@
     );
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "A real inline agent on a smaller model",
+        file: ".github/workflows/code-simplifier.md",
+        first: 288,
+        lines: [
+          "## agent: `simplification-scout`",
+          "---",
+          "description: Extractive scout that proposes low-risk simplification opportunities per file",
+          "model: claude-haiku-4.5",
+          "---",
+        ],
+        mark: [288, 291],
+        note: "An ## agent: block in the workflow's own Markdown runs a narrow scouting job on a smaller model; the same file defers language standards to ## skill: blocks.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/code-simplifier.md?plain=1#L288-L292",
+      },
       notes:
         "What: The diagram is illustrative and synthetic: one Markdown workflow split without new files. The main prompt stays a short plan; long checklists and templates move into ## skill: blocks the agent loads only when needed; narrow jobs move into ## agent: blocks with their own context and, if you choose, a smaller model. Bars show instruction context only, not billing or measured savings; a loaded skill stays in the conversation. The strip is measured on gh-aw main, snapshot 17 November 2026: 41 of 291 top-level non-smoke workflow files declare inline blocks (13 skills, 33 agents, 5 both), shared imports excluded. The three named workflows' runs succeeded 28 of 30, 948 of 1,093 and 6 of 6 from 18 October to 16 November 2026: whole-workflow results, not invocation counts or savings evidence.\nWhy: Deferred detail cuts upfront context; real cost depends on pricing, caching and delegation overhead.\nWhen: Split when one prompt mixes a plan with long reference material or side jobs.",
       enter(dir) {
@@ -20153,6 +20281,24 @@
     };
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "A real audit-and-optimize agent",
+        file: ".github/workflows/q.md",
+        first: 65,
+        lines: [
+          "When invoked with the `/q` command in an issue, pull request, or discussion comment, analyze the current GitHub context and improve the target agentic workflows by:",
+          "",
+          "1. **Investigating workflow performance** using live logs and audits",
+          "2. **Identifying missing tools** and permission issues",
+          "3. **Detecting inefficiencies** through excessive repetitive MCP calls",
+          "4. **Extracting common patterns** and generating reusable workflow steps",
+          "5. **Creating a pull request** with optimized workflow configurations",
+        ],
+        mark: [67, 69, 71],
+        note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/q.md?plain=1#L65-L71",
+      },
       notes:
         "What: Every run, number, finding and diff here is illustrative and synthetic. A scheduled health agent spots a regressed triage workflow and hands it to Copilot. Copilot runs gh aw audit, which gathers logs, firewall records, token usage and the session timeline, finds repeated calls and oversized reads, edits the workflow and recompiles. A developer approves the pull request.\nWhy: Failures and cost regressions surface without anyone watching dashboards, and a human still approves every fix.\nWhen: Add this once you run more workflows than you can check by hand.",
       enter() {
@@ -20410,6 +20556,23 @@
       };
       slides.push({
         group: "cost",
+        evidence: {
+          kind: "yaml",
+          title: "Real routing on the GitHub provider",
+          file: ".github/workflows/auto-triage-issues.md",
+          first: 19,
+          lines: [
+            "model: router/economy",
+            "model-routing:",
+            "  learning: observe",
+            "engine:",
+            "  id: codex",
+            "  model-provider: github",
+          ],
+          mark: [19, 24],
+          note: "Auto-Triage Issues keeps the Codex engine but routes it through GitHub's model provider with model: router/economy, so its lock file needs no OpenAI secret.",
+          href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/auto-triage-issues.md?plain=1#L19-L24",
+        },
         id: "token-efficiency-is-security",
         notes:
           "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",

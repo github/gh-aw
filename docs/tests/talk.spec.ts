@@ -947,6 +947,13 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Extend safe outputs", "A real custom safe job", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
   ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10"],
+  ["Cost management", "Real cost levers in one frontmatter", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15"],
+  ["Cost guardrails", "Real execution controls and a daily budget", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/ai-moderator.md?plain=1#L23-L29"],
+  ["Model routing", "A real routed workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-doc-updater.md?plain=1#L40-L43"],
+  ["Adaptive routing", "Real adaptive routing, switched on", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17"],
+  ["DeterministicOps", "A real deterministic data step", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/workflow-health-manager.md?plain=1#L42-L50"],
+  ["CLI vs MCP", "Real gh-proxy and cli-proxy tools", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/org-health-report.md?plain=1#L18-L21"],
+  ["Inlined Skills & Agents", "A real inline agent on a smaller model", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/code-simplifier.md?plain=1#L288-L292"],
   ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33"],
   ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
   ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
@@ -961,6 +968,8 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Webhook gateway", "A real gateway subscription", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-security-alerts.md?plain=1#L6-L12"],
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
   ["Responsible AI", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
+  ["Audit & Optimize", "A real audit-and-optimize agent", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/q.md?plain=1#L65-L71"],
+  ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>".

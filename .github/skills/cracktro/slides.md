@@ -1448,7 +1448,7 @@ Cut agent spend by scheduling less often, fetching data in deterministic steps, 
 
 #### Keywords
 
-spend, credits, scheduling, sub-agents, model routing, tokens
+spend, credits, scheduling, sub-agents, model routing, tokens, show evidence
 
 #### Captions
 
@@ -1469,7 +1469,7 @@ Layered guardrails stop runaway agents: execution controls, including the experi
 
 #### Keywords
 
-rate limit, budget, limits, admission, runaway, throttle, max-ai-credits
+rate limit, budget, limits, admission, runaway, throttle, max-ai-credits, show evidence
 
 #### Captions
 
@@ -1511,7 +1511,7 @@ Experimental: with model: router, each run gets the cheapest model and reasoning
 
 #### Keywords
 
-router, cheapest model, reasoning effort, model selection, experimental, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out
+router, cheapest model, reasoning effort, model selection, experimental, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
 
 #### Captions
 
@@ -1532,7 +1532,7 @@ Experimental: with learning: true, the router's top three picks for a routed wor
 
 #### Keywords
 
-routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status
+routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status, show evidence
 
 #### Captions
 
@@ -1555,7 +1555,7 @@ A dial runs from 100% agentic to fully deterministic: run history shows the same
 
 #### Keywords
 
-deterministic, steps, tokens, data gathering, scripts, pre-fetch
+deterministic, steps, tokens, data gathering, scripts, pre-fetch, show evidence
 
 #### Captions
 
@@ -1576,7 +1576,7 @@ A fat MCP call such as listing code scanning alerts pours every field of every a
 
 #### Keywords
 
-gh-proxy, cli-proxy, jq, bash, context window, MCP tools, tokens
+gh-proxy, cli-proxy, jq, bash, context window, MCP tools, tokens, show evidence
 
 #### Captions
 
@@ -1597,7 +1597,7 @@ Defer detailed instructions into inline skills and delegate focused work to smal
 
 #### Keywords
 
-skills, sub-agents, smaller models, delegation, prompt size
+skills, sub-agents, smaller models, delegation, prompt size, show evidence
 
 #### Captions
 
@@ -1618,7 +1618,7 @@ A health agent spots a failing or costly workflow, audits its unified session th
 
 #### Keywords
 
-audit, optimization, health, cost, tuning, failing workflow
+audit, optimization, health, cost, tuning, failing workflow, show evidence
 
 #### Captions
 
@@ -1639,7 +1639,7 @@ An illustrative U-shaped curve shows token waste rising when an agent's privileg
 
 #### Keywords
 
-token efficiency, security, least privilege, token waste, attack surface, agent privileges, overprivileged, underprivileged, U-curve, blocked calls, retries, unused tools, excessive context, toolsets, network allowlist, deterministic pre-step, model right-sizing, model routing, AI Credits, AIC, credentials, API key, Auto-Triage Issues, gh aw logs, lock file, GitHub Next
+token efficiency, security, least privilege, token waste, attack surface, agent privileges, overprivileged, underprivileged, U-curve, blocked calls, retries, unused tools, excessive context, toolsets, network allowlist, deterministic pre-step, model right-sizing, model routing, AI Credits, AIC, credentials, API key, Auto-Triage Issues, gh aw logs, lock file, GitHub Next, show evidence
 
 #### Captions
 
