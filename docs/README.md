@@ -118,6 +118,10 @@ The dock's arrow and box tools (or Ctrl+2) draw ZoomIt-style annotations on the 
 you press and the drag pulls its tail. Without draw mode, Ctrl+drag draws a box and Ctrl+Shift+drag an arrow. In draw
 mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erases. Drawings stay on their slide as you
 navigate; the eraser button or Esc clears them.
+Beside them, the spotlight tool (or Ctrl+3) dims the window except a circle that follows the pointer, and the zoom
+tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves. While zoomed, the wheel
+or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with
+drawing; Esc leaves them first and keeps the drawings for the next Esc.
 The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides, not in a private presenter view.
