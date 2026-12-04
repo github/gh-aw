@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Read-only data pull for the cracktro "Research · Assign · Observe" slide (rob- panel).
 # Uses gh (GraphQL) and git only; prints one JSON object on stdout. Needs gh auth with repo read.
-# Usage: research-assign-observe.sh [owner/repo]   (default github/gh-aw)
+# Usage: research-assign-observe.sh [owner/repo]   (default: the current repository)
 set -euo pipefail
-REPO="${1:-github/gh-aw}"
+REPO="${1:-${REPO:-}}"
+. "$(dirname "${BASH_SOURCE[0]}")/repo.sh" # REPO from context (env, gh, origin)
 PREFIX='[performance] Regression in'
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 

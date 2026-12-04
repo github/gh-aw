@@ -11,11 +11,11 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/mattpocock-skills-reviewer.md` | github/gh-aw | agentic reviewer on ready for review | reviews with footer `🧠 *Reviewed using Matt Pocock` |
-| `.github/workflows/pr-code-quality-reviewer.md` | github/gh-aw | agentic reviewer on ready for review | reviews with footer `🔎 *Code quality review by` |
-| `.github/workflows/test-quality-sentinel.md` | github/gh-aw | agentic reviewer on ready for review | reviews with footer `🧪 *Test quality analysis by` |
-| `.github/workflows/pr-sous-chef.md` | github/gh-aw | nudges Copilot to fix open threads | `@copilot` comments with marker `gh-aw-workflow-call-id: github/gh-aw/pr-sous-chef` |
-| Copilot coding agent (not a workflow) | github/gh-aw | pushes fixes, triggering another review round | PR commits with first author `Copilot` after the first nudge |
+| `.github/workflows/mattpocock-skills-reviewer.md` | `$REPO` | agentic reviewer on ready for review | reviews with footer `🧠 *Reviewed using Matt Pocock` |
+| `.github/workflows/pr-code-quality-reviewer.md` | `$REPO` | agentic reviewer on ready for review | reviews with footer `🔎 *Code quality review by` |
+| `.github/workflows/test-quality-sentinel.md` | `$REPO` | agentic reviewer on ready for review | reviews with footer `🧪 *Test quality analysis by` |
+| `.github/workflows/pr-sous-chef.md` | `$REPO` | nudges Copilot to fix open threads | `@copilot` comments with marker `gh-aw-workflow-call-id: $REPO/pr-sous-chef` |
+| Copilot coding agent (not a workflow) | `$REPO` | pushes fixes, triggering another review round | PR commits with first author `Copilot` after the first nudge |
 
 ## 1. Slide
 
@@ -40,12 +40,12 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 ## 3. Sources
 
-- Repo `github/gh-aw`, merged PRs only.
+- Repo `$REPO`, merged PRs only.
 - Reviewers (all trigger on `pull_request: ready_for_review`), identified by the review-body footer in their `.md`:
   - `.github/workflows/mattpocock-skills-reviewer.md` → `🧠 *Reviewed using Matt Pocock`
   - `.github/workflows/pr-code-quality-reviewer.md` → `🔎 *Code quality review by`
   - `.github/workflows/test-quality-sentinel.md` → `🧪 *Test quality analysis by`
-- Nudges: `.github/workflows/pr-sous-chef.md`; PR comments (author `gh-aw-bot`) starting `@copilot` and containing `gh-aw-workflow-call-id: github/gh-aw/pr-sous-chef`.
+- Nudges: `.github/workflows/pr-sous-chef.md`; PR comments (author `gh-aw-bot`) starting `@copilot` and containing `gh-aw-workflow-call-id: $REPO/pr-sous-chef`.
 - Fixes: PR commits whose first author login is `Copilot` and `committedDate` is after the PR's first nudge.
 
 ## 4. Queries
@@ -57,7 +57,7 @@ node .github/skills/cracktro/refresh/pr-review-squared.mjs START END > /tmp/prq.
 # no args = rolling 30 days ending yesterday UTC; RAW=/tmp/prq-raw.json also dumps raw PR nodes
 ```
 
-It searches `repo:github/gh-aw is:pr is:merged merged:<3-day window>` (stays far below the 1,000-result search cap) and per PR pulls reviews(60), comments(100), reviewThreads(100, first comment's review id), commits(last 100), last `READY_FOR_REVIEW_EVENT`.
+It searches `repo:$REPO is:pr is:merged merged:<3-day window>` (stays far below the 1,000-result search cap) and per PR pulls reviews(60), comments(100), reviewThreads(100, first comment's review id), commits(last 100), last `READY_FOR_REVIEW_EVENT`.
 
 Output shape → slide field:
 

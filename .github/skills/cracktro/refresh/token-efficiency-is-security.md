@@ -11,7 +11,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide | Signal mined |
 |---|---|---|---|
-| `.github/workflows/auto-triage-issues.md` | github/gh-aw | both blue cards | `gh aw logs` usage (`aic`, `aic_coverage`, `model`) per run; `secrets.OPENAI_API_KEY`, `secrets.CODEX_API_KEY` and `api.openai.com` in its compiled lock file |
+| `.github/workflows/auto-triage-issues.md` | `$REPO` | both blue cards | `gh aw logs` usage (`aic`, `aic_coverage`, `model`) per run; `secrets.OPENAI_API_KEY`, `secrets.CODEX_API_KEY` and `api.openai.com` in its compiled lock file |
 
 The change: github/gh-aw#74199 replaced a pinned OpenAI model with cost-optimized model routing, merged 2026-11-02T21:25:41Z (commit `e389756c6e28`).
 

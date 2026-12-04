@@ -4,12 +4,12 @@
 # OpenAI secret references and api.openai.com in its compiled lock file before and after the routing change.
 # Prints one JSON object on stdout.
 # Usage: token-efficiency-is-security.sh
-# Env: GH_AW (logs command, default "gh aw"), REPO (default github/gh-aw), OUT (cache dir; default fresh mktemp),
+# Env: GH_AW (logs command, default "gh aw"), REPO (default: the current repository, see repo.sh), OUT (cache dir; default fresh mktemp),
 #      MERGE (switch time, default 2026-11-02T21:25:41Z), COMMIT (switch merge commit),
 #      AFTER_START / AFTER_END (steady-state window, default 2026-11-10 / 2026-11-17, end exclusive).
 set -euo pipefail
 GH_AW="${GH_AW:-gh aw}"
-REPO="${REPO:-github/gh-aw}"
+. "$(dirname "${BASH_SOURCE[0]}")/repo.sh" # REPO from context (env, gh, origin)
 WF="${WF:-auto-triage-issues}"
 MERGE="${MERGE:-2026-11-02T21:25:41Z}"
 COMMIT="${COMMIT:-e389756c6e283f6948e19c8c1c870d019dc9016f}"

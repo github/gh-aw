@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repo } from "./repo.mjs";
 
 const run = promisify(execFile);
 const DAY = 864e5;
@@ -37,6 +38,7 @@ if (process.argv[2] === "--self-test") {
   console.log("self-test ok");
   process.exit(0);
 }
+const REPO = repo(); // from context (env, gh, origin)
 const day = (s, name) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || iso(Date.parse(s)) !== s) {
     console.error(`${name} must be a YYYY-MM-DD date, got ${JSON.stringify(s)}`);
@@ -52,7 +54,6 @@ if (start > end) {
   process.exit(2);
 }
 const inWindow = at => at.slice(0, 10) >= start && at.slice(0, 10) <= end;
-const REPO = process.env.REPO || "github/gh-aw";
 const MARK = "workflow_id: ponytail-reviewer";
 const LINES = /(?:net|Lean)\s*:\s*[-−–](\d[\d,]*)\s*lines?/i;
 const AIC = /·\s*\\?~?\s*([\d.]+)\s*AIC/;

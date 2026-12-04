@@ -281,6 +281,20 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 	}, servers)
 }
 
+func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
+	servers := collectMCPServersForManifest(&WorkflowData{
+		UseSamples: true,
+		SafeOutputs: &SafeOutputsConfig{
+			CreateIssues: &CreateIssuesConfig{},
+			NoOp:         &NoOpConfig{},
+		},
+	})
+
+	assert.Equal(t, []GHAWManifestMCPServer{
+		{Name: "safeoutputs", Tools: []string{"noop"}},
+	}, servers)
+}
+
 func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
 	servers := collectMCPServersForManifest(&WorkflowData{
 		Tools: map[string]any{

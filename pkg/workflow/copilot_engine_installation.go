@@ -139,9 +139,9 @@ func (e *CopilotEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHu
 	// Use the installer script for global installation
 	copilotInstallLog.Print("Using new installer script for Copilot installation")
 	// Unprivileged native runners and ARC/DinD runners may not have sudo.
-	// Pass --rootless so the script installs to ~/.local/bin without sudo.
-	// The "Copy Copilot CLI to daemon-visible path" step in nodejs.go then copies from
-	// the rootless location to ${RUNNER_TEMP}/gh-aw/bin/copilot where AWF expects it.
+	// Pass --rootless so the script installs to ${RUNNER_TEMP}/gh-aw/bin without sudo.
+	// The "Copy Copilot CLI to daemon-visible path" step in nodejs.go only copies
+	// when the CLI is not already at the daemon-visible destination where AWF expects it.
 	rootless := useRootlessCLIInstallation(workflowData)
 	compiledVersion := workflowData.CompiledVersion
 	npmSteps := generateCopilotInstallerSteps(copilotVersion, "Install GitHub Copilot CLI", rootless, compiledVersion, string(constants.CopilotSessionIDMinVersion), getNVXGuestLibc(workflowData), checksumsSHA256, resolveEngineCooldownDays(workflowData))

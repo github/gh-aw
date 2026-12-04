@@ -11,10 +11,10 @@ Plan for recomputing the MEASURED column. Run from the repository root. Read `..
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/auto-triage-issues.md` | gh-aw | IssueOps: triages new issues | successful runs on `issues` events |
-| `.github/workflows/daily-cli-tools-tester.md` | gh-aw | DailyOps: daily tester | `[cli-tools-test]` issues, split by state_reason |
-| `.github/workflows/pr-code-quality-reviewer.md` | gh-aw | ReviewOps: reviews ready PRs | distinct head branches of successful `pull_request` runs |
-| `.github/workflows/changeset.md` | gh-aw | LabelOps: runs on label | distinct head branches of successful `pull_request` (labeled) runs |
+| `.github/workflows/auto-triage-issues.md` | `$REPO` | IssueOps: triages new issues | successful runs on `issues` events |
+| `.github/workflows/daily-cli-tools-tester.md` | `$REPO` | DailyOps: daily tester | `[cli-tools-test]` issues, split by state_reason |
+| `.github/workflows/pr-code-quality-reviewer.md` | `$REPO` | ReviewOps: reviews ready PRs | distinct head branches of successful `pull_request` runs |
+| `.github/workflows/changeset.md` | `$REPO` | LabelOps: runs on label | distinct head branches of successful `pull_request` (labeled) runs |
 
 ## 1. Slide
 
@@ -36,7 +36,7 @@ Plan for recomputing the MEASURED column. Run from the repository root. Read `..
 
 ## 3. Sources
 
-Everything comes from the public repo `github/gh-aw`.
+Everything comes from the repository `$REPO`.
 
 | Pattern | Workflow (`.github/workflows/`) | Metric |
 |---|---|---|
@@ -60,12 +60,13 @@ Output shape: `{window:{start,end,days}, issueops:{success_runs,distinct_branche
 Equivalent manual queries:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 # Runs: query 5-day chunks, because each query returns at most 1000 runs.
-gh api --paginate --slurp "repos/github/gh-aw/actions/workflows/auto-triage-issues.lock.yml/runs?created=2026-10-15..2026-10-19&per_page=100" \
+gh api --paginate --slurp "repos/$REPO/actions/workflows/auto-triage-issues.lock.yml/runs?created=2026-10-15..2026-10-19&per_page=100" \
   | jq '[.[].workflow_runs[] | select(.conclusion=="success" and .event=="issues")] | length'
 # Issues by exact title prefix (search is fuzzy, so filter with startswith).
 gh api --paginate --slurp -X GET search/issues -f per_page=100 \
-  -f q='repo:github/gh-aw is:issue in:title "[cli-tools-test]" created:2026-10-15..2026-11-14' \
+  -f q="repo:$REPO is:issue in:title \"[cli-tools-test]\" created:2026-10-15..2026-11-14" \
   | jq '[.[].items[] | select(.title|startswith("[cli-tools-test]"))] | group_by(.state_reason) | map({(.[0].state_reason // "open"): length}) | add'
 ```
 

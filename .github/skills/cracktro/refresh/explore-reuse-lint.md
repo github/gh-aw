@@ -11,8 +11,8 @@ Recompute → compare with the baseline → edit constants → validate. Never r
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/sergo.md` | gh-aw | Explorer: daily Go static analysis with a strategy cache | repo-memory branch `memory/sergo` (`sergo-stats.json`, `sergo-strategies.jsonl`); issues and PRs labelled `sergo` |
-| Copilot coding agent (not a workflow) | gh-aw | Fixer | merged PRs closing `sergo` issues |
+| `.github/workflows/sergo.md` | `$REPO` | Explorer: daily Go static analysis with a strategy cache | repo-memory branch `memory/sergo` (`sergo-stats.json`, `sergo-strategies.jsonl`); issues and PRs labelled `sergo` |
+| Copilot coding agent (not a workflow) | `$REPO` | Fixer | merged PRs closing `sergo` issues |
 
 ## 1. Slide
 
@@ -48,7 +48,7 @@ Caption window = earliest start → snapshot date, with the day count (both ends
 ## 3. Sources
 
 - Workflow: `.github/workflows/sergo.md` (daily, Go static-analysis agent with a strategy cache).
-- Repo `github/gh-aw`:
+- Repo `$REPO`:
   - Repo-memory branch `memory/sergo`: `sergo-stats.json` (`total_runs`, `total_findings`) and `sergo-strategies.jsonl` (`date, strategy, findings, tasks_created, success_score, notes`).
   - Issues and PRs labelled `sergo`.
 
@@ -74,13 +74,14 @@ Its output keys:
 The equivalent manual queries:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 git fetch origin memory/sergo
 git show origin/memory/sergo:sergo-stats.json | jq '{total_runs,total_findings}'
 # union every revision of the strategy cache (runs rewrite/trim it)
 for r in $(git rev-list origin/memory/sergo); do git show $r:sergo-strategies.jsonl 2>/dev/null; done \
   | jq -sc 'unique_by(.date+.strategy) | group_by(.date[0:7]) | map({m:.[0].date[0:7], fpr:((map(.findings)|add)/length*10|round/10)})'
-gh issue list -R github/gh-aw --label sergo --state all --limit 2000 --json number,createdAt,state,stateReason
-gh pr list -R github/gh-aw --label sergo --state all --limit 500 --json number,createdAt,mergedAt,state,headRefName
+gh issue list -R "$REPO" --label sergo --state all --limit 2000 --json number,createdAt,state,stateReason
+gh pr list -R "$REPO" --label sergo --state all --limit 500 --json number,createdAt,mergedAt,state,headRefName
 # closers: GraphQL issue(number:N){closedByPullRequestsReferences(first:10,includeClosedPrs:false){nodes{number merged mergedAt additions deletions author{login}}}}
 ```
 

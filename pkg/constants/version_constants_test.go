@@ -23,7 +23,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
 		{"Pi CLI", DefaultPiVersion, "1.6.1"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.3.0"},
-		{"Firewall", DefaultFirewallVersion, "v0.29.22"},
+		{"Firewall", DefaultFirewallVersion, "v0.29.23"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
 		{"Cost-only model routing", AWFCostOnlyModelRoutingMinVersion, "v0.29.17"},

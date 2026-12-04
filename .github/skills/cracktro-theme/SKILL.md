@@ -5,6 +5,8 @@ description: Design, add and verify a data-driven cracktro skin (palette, backgr
 
 # Cracktro theme (skin) design
 
+Paths are gh-aw's deck layout; in another repository read `.github/cracktro.md` (first run: `../cracktro/setup.md`) and substitute its `deck` and `slides`.
+
 A skin is **data only**: one entry in `SKINS` in `docs/public/cracktro/deck.js` (grep `const SKINS = `), passed to `CracktroDeck.create({ skins, skin, type, tokens })`.
 
 Viewers choose skins in three ways:

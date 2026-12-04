@@ -11,7 +11,7 @@ Recompute with `hunt-falsify-fix.sh`, then patch `deck.js`. Read-only on GitHub;
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/daily-vulnhunter-scan.md` | gh-aw | Scoping job plus a sandboxed hunter that files at most one finding a day | `[vulnhunter] ` issues, the merged PRs that fixed them, and workflow runs |
+| `.github/workflows/daily-vulnhunter-scan.md` | `$REPO` | Scoping job plus a sandboxed hunter that files at most one finding a day | `[vulnhunter] ` issues, the merged PRs that fixed them, and workflow runs |
 
 ## 1. Slide
 

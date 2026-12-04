@@ -4,7 +4,7 @@
 # Issue and PR text is untrusted: it is read only by the jq heuristics below and never emitted.
 # The output holds numbers, dates, enums, booleans and CWE ids only.
 set -euo pipefail
-REPO="${REPO:-github/gh-aw}"
+. "$(dirname "${BASH_SOURCE[0]}")/repo.sh" # REPO from context (env, gh, origin)
 END="${1:-$(date -u +%F)}"
 WF="daily-vulnhunter-scan.lock.yml"
 

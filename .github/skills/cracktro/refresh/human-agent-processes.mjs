@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 
-const REPO = "github/gh-aw";
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const DAY = 864e5;
 const iso = t => new Date(t).toISOString().slice(0, 10);
 const END = process.argv[2] || iso(Date.now());

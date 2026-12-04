@@ -5,6 +5,8 @@ description: Regenerate, verify and wire the cracktro kiosk voice track (one Opu
 
 # Cracktro voice track
 
+Paths are gh-aw's deck layout; in another repository read `.github/cracktro.md` (first run: `../cracktro/setup.md`) and substitute its `deck` and `slides`.
+
 The kiosk voice (V) plays `docs/public/cracktro/voice/<slide id>.webm`. Each file is a two-anchor
 read of that slide's `slides.md` Captions. `voice/index.js` (`window.CracktroVoice`) maps each slide id to
 `[caption hash, duration s]`. The runtime plays a file only when its hash matches the slide's current captions.

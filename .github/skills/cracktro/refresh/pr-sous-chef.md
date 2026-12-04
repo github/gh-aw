@@ -11,8 +11,8 @@ Recompute with `pr-sous-chef.mjs`, then patch `deck.js`. Read-only (GitHub Graph
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/pr-sous-chef.md` | gh-aw | Prefilter plus agent: picks stuck PRs and posts the `@copilot` prep list | PR comments by `gh-aw-bot`/`github-actions` containing `pr-sous-chef` that mention `@copilot` first or carry a prep list |
-| Copilot coding agent (not a workflow) | gh-aw | Cooks the prep list | `copilot-swe-agent` comments after a nudge and before the next one |
+| `.github/workflows/pr-sous-chef.md` | `$REPO` | Prefilter plus agent: picks stuck PRs and posts the `@copilot` prep list | PR comments by `gh-aw-bot`/`github-actions` containing `pr-sous-chef` that mention `@copilot` first or carry a prep list |
+| Copilot coding agent (not a workflow) | `$REPO` | Cooks the prep list | `copilot-swe-agent` comments after a nudge and before the next one |
 
 ## 1. Slide
 
@@ -32,7 +32,7 @@ Recompute with `pr-sous-chef.mjs`, then patch `deck.js`. Read-only (GitHub Graph
 
 ## 3. Sources
 
-- GraphQL issue search: `repo:github/gh-aw is:pr "gh-aw-workflow-call-id: github/gh-aw/pr-sous-chef" in:comments created:<week>` from 2026-05-01, in 7-day PR-creation windows, with `comments(last:100)` per PR.
+- GraphQL issue search: `repo:$REPO is:pr "gh-aw-workflow-call-id: $REPO/pr-sous-chef" in:comments created:<week>` from 2026-05-01, in 7-day PR-creation windows, with `comments(last:100)` per PR.
 - Nudge = a Sous Chef comment whose body, after an optional leading ```` ```hidden ```` block, starts with `@copilot` (backticks allowed), or that contains "Copilot assignment requested for the following outstanding work" (the prep list).
 - Answered = a `copilot-swe-agent` comment after the nudge and before the PR's next nudge.
 - Merged = nudged PRs with `mergedAt`; hours are measured from the first nudge in the window.
