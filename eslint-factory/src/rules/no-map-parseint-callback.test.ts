@@ -14,6 +14,10 @@ describe("no-map-parseint-callback", () => {
     expect(noMapParseIntCallbackRule.meta.hasSuggestions).toBe(true);
   });
 
+  it("accepts no options", () => {
+    expect(noMapParseIntCallbackRule.meta.schema).toEqual([]);
+  });
+
   it("validates map(parseInt) usage", () => {
     ruleTester.run("no-map-parseint-callback", noMapParseIntCallbackRule, {
       valid: [
@@ -29,7 +33,8 @@ describe("no-map-parseint-callback", () => {
           code: `parts.map(parseInt);`,
           errors: [
             {
-              messageId: "noMapParseInt",
+              message:
+                "Do not pass parseInt directly to .map(): the index becomes the radix, so ['1', '2', '3'].map(parseInt) returns [1, NaN, NaN]. Use a callback with radix 10. Number converts the whole string instead: Number('') is 0, Number('12px') is NaN, and Number('0x10') is 16, unlike parseInt with radix 10.",
               suggestions: [{ messageId: "wrapWithExplicitRadix", output: `parts.map(value => parseInt(value, 10));` }],
             },
           ],
@@ -62,11 +67,20 @@ describe("no-map-parseint-callback", () => {
           ],
         },
         {
-          code: `const value = 42; a.map(parseInt, thisArg, extra);`,
+          code: `const value = 42; a.map(parseInt);`,
           errors: [
             {
               messageId: "noMapParseInt",
-              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value => parseInt(value, 10), thisArg, extra);` }],
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value => parseInt(value, 10));` }],
+            },
+          ],
+        },
+        {
+          code: `a.map(parseInt, getThisArg(), extra);`,
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `a.map(value => parseInt(value, 10), getThisArg(), extra);` }],
             },
           ],
         },
