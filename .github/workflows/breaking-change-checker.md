@@ -96,7 +96,6 @@ imports:
       title-prefix: "[breaking-change] "
       expires: "2d"
       labels: [breaking-change, automated-analysis, scooby-snack]
-      assignees: [copilot]
   - shared/otlp.md
   - shared/graders.md
 safe-outputs:
