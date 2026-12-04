@@ -3460,7 +3460,7 @@
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
 
-  /* --- The Agentic Workflow Lifecycle: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
+  /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
   .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
   .slide-head h2.wlc-h { font-size: 92px; }
   .wlc-pane { position: absolute; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
@@ -15146,7 +15146,7 @@
     });
   }
 
-  // The Agentic Workflow Lifecycle: one simulated maintenance pass on a synthetic repository, step by step: upgrade the CLI, refresh agent files and apply codemods, merge source workflows, refresh pins, recompile, review the diff, commit and merge; gh aw upgrade and gh aw update combine steps, fix, compile and git run alone
+  // Workflow Maintenance: one simulated maintenance pass on a synthetic repository, step by step: upgrade the CLI, refresh agent files and apply codemods, merge source workflows, refresh pins, recompile, review the diff, commit and merge; gh aw upgrade and gh aw update combine steps, fix, compile and git run alone
   {
     resetIndex();
     // [depth, name, note]; directories have no note
@@ -15403,7 +15403,7 @@
     const el = h(
       "section",
       { class: "slide wlc" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Versioned software, not disposable prompts"), h("h2", { class: "wlc-h" }, letters("The Agentic Workflow "), letters("Lifecycle", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Versioned software, not disposable prompts"), h("h2", { class: "wlc-h" }, letters("Workflow "), letters("Maintenance", "l-grad"))),
       term,
       tree,
       legend,

@@ -1848,7 +1848,7 @@ imports, shared components, includes, modules, reuse
 - And what does the compiler do with all those pieces?
 - It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
 
-### The Agentic Workflow Lifecycle {#the-agentic-workflow-lifecycle}
+### Workflow Maintenance {#workflow-maintenance}
 
 #### Notes
 
