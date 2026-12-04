@@ -272,6 +272,8 @@ The rule recognizes `path.join()` when its last argument, or `path.normalize()` 
 
 Disallow filtering delimiter-separated `.split()` results by whether `value.trim()` is nonempty without trimming the retained values. For example, `.split(",").filter(value => value.trim())` removes blank entries but preserves whitespace in the others. Use `.split(",").map(value => value.trim()).filter(Boolean)` instead.
 
+The rule checks delimiter regex literals and dynamic separators as well as string literals, including calls with a split limit. It exempts newline string separators, newline regexes (`/\n/`, `/\r/`, `/\r\n/`, `/\r?\n/`), whitespace regexes (`/\s/`, `/\s+/`), an immediately following trim-map, and direct `.length` or `.some(...)` uses of the filtered array. Dynamic separators are checked without resolving their values; other later uses, including trimming in a separate loop, are not analyzed. A `.some()` callback can still observe untrimmed values.
+
 ### `no-misplaced-error-code-definition`
 
 Require exported constants whose names end in `_ERROR_CODE` or `_REASON_CODE` to be defined in the centralized `error_codes.cjs` registry. Local-only constants are allowed because they do not establish a shared code outside the registry.

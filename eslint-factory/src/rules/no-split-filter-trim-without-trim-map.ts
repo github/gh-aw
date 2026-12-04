@@ -90,13 +90,25 @@ function hasFollowingTrimMap(node: TSESTree.CallExpression): boolean {
   return mapCall?.type === "CallExpression" && mapCall.callee === member && isTrimMap(mapCall.arguments[0]);
 }
 
+function hasFollowingCountOnlyUse(node: TSESTree.CallExpression): boolean {
+  const receiver = node.parent?.type === "ChainExpression" ? node.parent : node;
+  const member = receiver.parent;
+  if (member?.type !== "MemberExpression" || member.object !== receiver) return false;
+  const name = !member.computed && member.property.type === "Identifier" ? member.property.name : member.computed && member.property.type === "Literal" ? member.property.value : null;
+  if (name === "length") return true;
+  return name === "some" && member.parent?.type === "CallExpression" && member.parent.callee === member;
+}
+
 function isSplitCall(node: TSESTree.Node): boolean {
   const expression = unwrapChain(node);
   return expression.type === "CallExpression" && expression.callee.type === "MemberExpression" && !expression.callee.computed && expression.callee.property.type === "Identifier" && expression.callee.property.name === "split";
 }
 
 function isSplitSeparator(node: TSESTree.Node | undefined): boolean {
-  return !!node && node.type === "Literal" && typeof node.value === "string" && node.value !== "" && !/[\r\n]/.test(node.value);
+  if (!node || node.type === "SpreadElement") return false;
+  if (node.type !== "Literal") return true;
+  if ("regex" in node) return !["\\n", "\\r", "\\r\\n", "\\r?\\n", "\\s", "\\s+"].includes(node.regex.pattern);
+  return typeof node.value === "string" && node.value !== "" && !/[\r\n]/.test(node.value);
 }
 
 export const noSplitFilterTrimWithoutTrimMapRule = createRule({
@@ -126,11 +138,10 @@ export const noSplitFilterTrimWithoutTrimMapRule = createRule({
         const source = unwrapChain(callee.object);
         if (source.type !== "CallExpression") return;
         const separator = source.arguments[0];
-        // Newline-separated input is line-oriented; the trailing "\r"/indent concern differs, so only flag delimiter lists.
         if (!isSplitSeparator(separator)) return;
 
         const expression = getReturnExpression(predicate);
-        if (!expression || !isTrimmedNonEmpty(expression, param) || hasFollowingTrimMap(node)) return;
+        if (!expression || !isTrimmedNonEmpty(expression, param) || hasFollowingTrimMap(node) || hasFollowingCountOnlyUse(node)) return;
 
         context.report({ node, messageId: "filterTrimKeepsWhitespace", data: { param } });
       },
