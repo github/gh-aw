@@ -1088,7 +1088,7 @@ Model parameters are compile-time configuration values and are not derived from 
 
 ### Version 1.6.0 (Draft)
 
-- **Added**: §9.4 supports a top-level routing opt-out. The nested syntax and `cost-speed` are deprecated but remain supported during migration.
+- **Added**: §9.4 supports a top-level routing opt-out. The nested syntax is deprecated; `cost-speed` is removed and MUST be rejected across all AWF versions, with authors directed to choose an explicit cost level.
 
 ### Version 1.5.0 (Draft)
 
