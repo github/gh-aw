@@ -1411,7 +1411,7 @@ async function sendOTLPToAllEndpoints(endpoints, payload, opts = {}) {
         console.warn("OTLP metrics export skipped: metrics_url must use HTTPS or HTTP loopback");
         return Promise.resolve(false);
       }
-      return sendOTLPSpan(opts.signal === "metrics" && hasMetricsURL ? ep.metricsUrl : ep.url, payload, {
+      return sendOTLPSpan(opts.signal === "metrics" && hasMetricsURL ? ep.metricsUrl || "" : ep.url, payload, {
         ...opts,
         // Pass per-endpoint headers so each collector receives only its own
         // credentials (not the merged set from a different endpoint).
