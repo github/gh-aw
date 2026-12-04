@@ -844,6 +844,7 @@ async function main(options = {}) {
       cost: evidence.cost,
       receipt: evidence.receipt ?? null,
       prepare: config.prepare,
+      quality: evidence.quality ?? null,
       listing,
       reconciliation,
     };
@@ -951,7 +952,10 @@ function holdNotice(receipt, workflow) {
 function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalies }) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
   const lines = [`### Routing history`, ``, `Recorded run ${runId} in \`${branch}\` (${mode}): ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
-  if (own?.quality) lines.push("", `Routing judge: quality ${own.quality}.`);
+  if (own?.quality) {
+    const qualityNote = own.counted && own.outcome === "success" && own.quality === "NO" ? " (counted as a failure)" : "";
+    lines.push("", `Routing judge: quality ${own.quality}${qualityNote}.`);
+  }
   if (own?.environment) lines.push("", `Routing judge: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
   const receipt = evidence.receipt;
   const actualCredits = typeof evidence.cost?.credits === "number" ? `${evidence.cost.credits} actually spent` : null;

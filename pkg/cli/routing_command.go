@@ -635,9 +635,13 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 		summary += "; did not count: " + strings.Join(reasons, ", ")
 	}
 	quality, environment := map[string]int{}, map[string]int{}
+	qualityNoCounted := 0
 	for _, line := range recent.Lines {
 		if line.Quality != nil {
 			quality[*line.Quality]++
+			if *line.Quality == "NO" && line.Counted {
+				qualityNoCounted++
+			}
 		}
 		if line.Environment != nil {
 			environment[*line.Environment]++
@@ -651,7 +655,15 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 		var counts []string
 		for _, answer := range []string{"YES", "NO", "UNKNOWN"} {
 			if count := category.counts[answer]; count > 0 {
-				counts = append(counts, fmt.Sprintf("%s %d", answer, count))
+				part := fmt.Sprintf("%s %d", answer, count)
+				if category.name == "quality" && answer == "NO" {
+					if qualityNoCounted == count {
+						part += " (counted as failures)"
+					} else if qualityNoCounted > 0 {
+						part += fmt.Sprintf(" (%d counted as failures)", qualityNoCounted)
+					}
+				}
+				counts = append(counts, part)
 			}
 		}
 		if len(counts) > 0 {

@@ -116,7 +116,7 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(data.Bytes(), &status))
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "judge: quality NO 1, UNKNOWN 1; environment YES 1")
+	assert.Contains(t, text.String(), "judge: quality NO 1 (counted as failures), UNKNOWN 1; environment YES 1")
 	require.Len(t, status.Recent.Lines, 3)
 	for _, line := range status.Recent.Lines {
 		switch line.Number {
@@ -129,6 +129,18 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 			assert.Equal(t, "UNKNOWN", *line.Quality)
 		}
 	}
+
+	// Mixed counted and uncounted quality NO runs only label the counted ones as failures.
+	mixedAPI := exampleRoutingAPI()
+	mixedAPI.files["abc123:runs.jsonl"] = `{"run":"1","number":810,"outcome":"success","counted":true,"quality":"NO"}
+{"run":"2","number":811,"outcome":"success","counted":false,"note":"receipt_missing","quality":"NO"}
+`
+	var mixedText, mixedData bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), mixedAPI, "pr-sous-chef", &mixedData, true))
+	var mixedStatus RoutingStatus
+	require.NoError(t, json.Unmarshal(mixedData.Bytes(), &mixedStatus))
+	require.NoError(t, printRoutingStatus(&mixedText, mixedStatus))
+	assert.Contains(t, mixedText.String(), "judge: quality NO 2 (1 counted as failures)")
 }
 
 func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {

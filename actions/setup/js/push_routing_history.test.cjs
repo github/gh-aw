@@ -360,7 +360,7 @@ describe("push_routing_history configuration", () => {
 
 describe("push_routing_history saves", () => {
   it.each([
-    ["success", { quality: "NO" }, "Routing judge: quality NO."],
+    ["success", { quality: "NO" }, "Routing judge: quality NO (counted as a failure)."],
     ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
     ["skip", {}, null],
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
@@ -382,6 +382,17 @@ describe("push_routing_history saves", () => {
     await save(remote, 1, outcome, { session });
     const [{ quality, environment, errors }] = remoteRuns(remote);
     expect({ ...(quality ? { quality } : {}), ...(environment ? { environment } : {}), ...(errors ? { errors } : {}) }).toEqual(expected);
+    if (outcome === "success") {
+      const scope = remoteState(remote).scopes["copilot/cost/shared"];
+      expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
+      expect(scope.pairs[PAIR].streak).toBe(0);
+      expect(scope.last_success_seq).toBe(1);
+    } else if (outcome === "failure") {
+      const scope = remoteState(remote).scopes["copilot/cost/shared"];
+      expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
+      expect(scope.pairs[PAIR].streak).toBe(1);
+      expect(scope.last_success_seq).toBe(0);
+    }
     const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
     if (summary) expect(rendered).toContain(summary);
     else expect(rendered).not.toContain("Routing judge:");

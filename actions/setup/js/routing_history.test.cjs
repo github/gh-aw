@@ -795,3 +795,107 @@ describe("verified reconciliation coverage", () => {
     expect(unverified.state).not.toHaveProperty("unresolved_lookup_cursor");
   });
 });
+
+describe("routing judge quality answer", () => {
+  const GEN = "9f2c41d0";
+  const SCOPE = "copilot/cost/shared";
+  const PAIR = "github-copilot/model-a@high";
+  const OTHER = "github-copilot/model-b@high";
+
+  const makeRun = (number, outcome, overrides = {}) => ({
+    workflow: "triage",
+    run: { id: String(8000 + number), number, attempt: 1 },
+    at: `2026-12-04T0${number}:00:00Z`,
+    generation: GEN,
+    mode: "observe",
+    scope: SCOPE,
+    observation: { outcome },
+    pair: PAIR,
+    cost: { credits: 5, model_credits: 5, tokens: null },
+    ...overrides,
+  });
+
+  it("counts a pass graded NO as a failed history entry while resetting streak and advancing last_success_seq", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    // Two failures build a streak of 2 (one short of STREAK_NEW=3).
+    for (const n of [1, 2]) {
+      const step = applyRun(state, runs, makeRun(n, "failure"));
+      state = step.state;
+      runs = trimRuns([...runs, ...step.lines]);
+    }
+    expect(state.scopes[SCOPE].pairs[PAIR].streak).toBe(2);
+    expect(state.scopes[SCOPE].last_success_seq).toBe(0);
+
+    const noPass = applyRun(state, runs, makeRun(3, "success", { quality: "NO" }));
+    const pair = noPass.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(false);
+    expect(pair.streak).toBe(0);
+    expect(pair.suspended).toBeNull();
+    expect(noPass.state.scopes[SCOPE].last_success_seq).toBe(3);
+    expect(noPass.lines).toMatchObject([{ number: 3, outcome: "success", counted: true, note: null }]);
+
+    // Compare against a normal pass from the same starting state: rate is strictly lower.
+    const normalPass = applyRun(state, runs, makeRun(3, "success"));
+    expect(pair.summary.rate).toBeLessThan(normalPass.state.scopes[SCOPE].pairs[PAIR].summary.rate);
+  });
+
+  const failUntilSuspended = (state, runs, pair, startNumber) => {
+    let next = { state, runs };
+    for (let i = 0; i < 3; i += 1) {
+      const step = applyRun(next.state, next.runs, makeRun(startNumber + i, "failure", { pair }));
+      next = { state: step.state, runs: trimRuns([...next.runs, ...step.lines]) };
+    }
+    return next;
+  };
+
+  it("releases a suspended pair and a workflow hold on a pass graded NO while storing a failed entry", () => {
+    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
+    ({ state, runs } = failUntilSuspended(state, runs, OTHER, 4));
+    expect(state.scopes[SCOPE].pairs[PAIR].suspended).toEqual({ since_seq: 3, pending: 3 });
+    expect(state.scopes[SCOPE].pairs[OTHER].suspended).toEqual({ since_seq: 6, pending: 3 });
+
+    const events = [];
+    const result = applyRun(state, runs, makeRun(7, "success", { quality: "NO" }), { events });
+    const scope = result.state.scopes[SCOPE];
+    expect(events).toEqual([[PAIR, "back"]]);
+    expect(scope.pairs[PAIR].suspended).toBeNull();
+    expect(scope.pairs[PAIR].streak).toBe(0);
+    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[7, false]]);
+    // Advancing last_success_seq ends the hold and makes the other suspended pair's retry due.
+    expect(scope.last_success_seq).toBe(7);
+    expect(scope.last_success_seq).toBeGreaterThan(scope.pairs[OTHER].suspended.since_seq);
+  });
+
+  it("releases a suspended same-base sibling on a pass graded NO while storing a failed entry", () => {
+    const sibling = "github-copilot/model-a@low";
+    const { state, runs } = failUntilSuspended(emptyState("triage"), [], sibling, 1);
+    expect(state.scopes[SCOPE].pairs[sibling].suspended).toEqual({ since_seq: 3, pending: 3 });
+
+    const events = [];
+    const result = applyRun(state, runs, makeRun(4, "success", { quality: "NO" }), { events });
+    const scope = result.state.scopes[SCOPE];
+    expect(events).toEqual([[PAIR, "back"]]);
+    expect(scope.pairs[sibling].suspended).toBeNull();
+    expect(scope.pairs[sibling].streak).toBe(0);
+    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[4, false]]);
+    expect(scope.last_success_seq).toBe(4);
+  });
+
+  it.each(["YES", "UNKNOWN", null, undefined])("keeps a pass unchanged when quality is %s", quality => {
+    const overrides = quality === undefined ? {} : { quality };
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "success", overrides));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(true);
+    expect(pair.streak).toBe(0);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
+  });
+
+  it.each(["YES", "NO", "UNKNOWN", null])("keeps a failure unchanged regardless of environment=%s", environment => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", environment }));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(false);
+    expect(pair.streak).toBe(1);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(0);
+  });
+});
