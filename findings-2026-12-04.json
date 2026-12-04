@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-04",
+  "run_id": "47356706833",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/blog/2026-09-09-agent-of-the-day.md",
+      "docs/src/content/docs/gallery/maintaining-repos.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/smoke-goose.md",
+      ".github/workflows/draft-pr-cleanup.md"
+    ],
+    "validation": [
+      "pkg/workflow/pull_request_target_validation.go (messages; the sampled file was its _test.go, which is not user-facing)"
+    ],
+    "source_checks": [
+      "pkg/cli/operational_value_command.go",
+      "pkg/cli/mcp_argument_validation.go",
+      "docs/src/content/docs/reference/mcp-gateway.md",
+      "docs/src/content/docs/reference/value.md"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "Repo Assist gallery page: all five Learn More links resolve to existing reference and troubleshooting pages; the CI-trigger caveat is stated plainly under What Maintainers Still Own",
+    "pull_request_target dangerous-roles error names the fix (pull_request, or restricted on.roles) and states that acknowledge-risk does not bypass it"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/blog/2026-09-09-agent-of-the-day.md",
+      "priority": "high",
+      "issue": "Line 22 cites agenticworkflows logs, which is not a public command. agenticworkflows is the internal MCP backend name (pkg/cli/mcp_argument_validation.go:178). The public command is gh aw logs. Replace with gh aw logs purelock. The same phrase appears in the 2026-09-07 (line 18) and 2026-11-20 (line 26) posts; those are out of scope for this single-file run"
+    },
+    {
+      "file": "pkg/cli/operational_value_command.go",
+      "priority": "medium",
+      "issue": "Short (line 78) Report measured longitudinal operational value lacks the Experimental: prefix that edit, sessions and advisory commands use, although the value reference page describes the report as experimental. Longitudinal is unexplained in root help. No test asserts this string"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": ".github/workflows/draft-pr-cleanup.md",
+      "note": "run-success says has reviewed and processed stale drafts, but the prompt routes a no-action review to noop, so the success text fires on the zero-draft path. Another instance of the shared notify_comment_error.cjs root cause"
+    },
+    {
+      "file": ".github/workflows/smoke-goose.md",
+      "note": "run-success Goose delivered. keys off agent conclusion, so it likely also fires when the post-step evidence check reports FAIL (same mechanism, not verified here). run-started event_type fallback is already tracked under workflow_metadata_helpers.cjs"
+    },
+    {
+      "file": "pkg/workflow/pull_request_target_validation.go",
+      "note": "Strict-mode error (lines 224-240): Suggested fix snippets such as checkout: false are flush-left, so they read as prose. Nit only; the message is otherwise actionable"
+    },
+    {
+      "file": "pkg/cli/routing_command.go",
+      "note": "Root-help Short (line 203) Show or reset what routing learning has recorded for a workflow uses unexplained jargon. Candidate for a later run"
+    },
+    {
+      "file": "docs/src/content/docs/gallery/maintaining-repos.md",
+      "note": "Install command appears twice (intro and Install and Use section). Low priority"
+    },
+    {
+      "file": "cmd/gh-aw/main.go (gh aw run Long help)",
+      "note": "Still pending from 2026-11-29: run help does not say where the dispatched run appears. Confirmed in run.txt this run"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/blog/2026-09-09-agent-of-the-day.md",
+    "pkg/cli/operational_value_command.go"
+  ],
+  "caveats": "No repository files edited; no tests run; no workflows compiled or dispatched. Validation review covered the user-facing messages in the non-test source, not the sampled test file. Blog facts (PR numbers, timings, token counts) not verified."
+}

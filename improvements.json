@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-03",
+  "last_updated": "2026-12-04",
   "pending_tasks": [
     {
       "file": "docs/src/content/docs/reference/engines/agy.md",
@@ -348,6 +348,18 @@
       "created": "2026-12-03",
       "status": "pending",
       "issue": "Task 2 in the 2026-12-03 report. Root-help Short (line 25) for connectors is near-identical to connector's Short; reword to point users to 'connector' for development. Long text (line 30) already has the split. No test or docs page asserts the Short string"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-09-09-agent-of-the-day.md",
+      "created": "2026-12-04",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-04 report. Line 22 cites agenticworkflows logs, which is not a public command (agenticworkflows is the internal MCP backend name, mcp_argument_validation.go:178). Replace with gh aw logs purelock. Same phrase in 2026-09-07 (line 18) and 2026-11-20 (line 26) posts, not tasked"
+    },
+    {
+      "file": "pkg/cli/operational_value_command.go",
+      "created": "2026-12-04",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-04 report. Short (line 78) for value lacks the Experimental: prefix used by edit, sessions and advisory commands, though the value reference page calls the report experimental. Longitudinal is unexplained in root help. No test asserts the string"
     }
   ]
 }
