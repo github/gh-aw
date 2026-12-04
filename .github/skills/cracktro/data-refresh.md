@@ -50,6 +50,8 @@ The wizard is not a slide: refresh it with `refresh/wizard.md`.
 | Workflows evolve. Runs select. | `refresh/workflows-evolve-runs-select.md` |
 | Scan · Fix · Learn | `refresh/scan-fix-learn.md` |
 | CLI vs MCP | `refresh/cli-vs-mcp.md` |
+| Terminal Stylist | `refresh/terminal-stylist.md` |
+| Delight | `refresh/delight.md` |
 | Skills in review | `refresh/skills-in-review.md` |
 | Ponytail Reviewer | `refresh/ponytail-reviewer.md` |
 | Inlined Skills & Agents | `refresh/inlined-skills-agents.md` |
