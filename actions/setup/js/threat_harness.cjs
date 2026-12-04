@@ -89,6 +89,11 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
       if (model) args.push("-c", `model=${model}`);
       if (provider) args.push("-c", `model_provider=${provider}`);
       args.push("-c", "web_search=disabled", "-c", "fetch=disabled", "--skip-git-repo-check");
+      if (launch.awfCodexSandbox === true && !direct && sink) {
+        // The compiled AWF write policy protects host inputs and published results.
+        args.push("--cd", path.dirname(sink), "--dangerously-bypass-approvals-and-sandbox");
+        break;
+      }
       if (artifactsDir) {
         // Codex needs mounted detector inputs in its sandbox; AWF mounts them read-only.
         args.push("--add-dir", artifactsDir);

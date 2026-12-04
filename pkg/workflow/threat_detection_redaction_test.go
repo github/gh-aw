@@ -57,6 +57,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				}
 				if external {
 					outcomes["steps.detection_staging_reset.outcome"] = "success"
+					outcomes["steps.validate_detection_results.outcome"] = "success"
 				}
 				consumers := 0
 				for i, step := range parsed.Steps {
@@ -105,7 +106,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					for property := range outcomes {
 						if !strings.HasSuffix(property, ".outcome") ||
 							(step.ID == "parse_detection_token_usage" && property == "steps.redact_detection_artifacts.outcome") ||
-							(property == "steps.detection_staging_reset.outcome" && step.Name != "Upload threat detection artifact") {
+							((property == "steps.detection_staging_reset.outcome" || property == "steps.validate_detection_results.outcome") && step.Name != "Upload threat detection artifact") {
 							continue
 						}
 						for _, outcome := range []string{"failure", "skipped", "cancelled", ""} {

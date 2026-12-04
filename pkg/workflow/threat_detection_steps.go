@@ -84,8 +84,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildExternalDetectorExecutionStep(data)...)
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
-		if !isThreatDetectionCapableEngineID(c.getExternalThreatDetectionEngineID(data)) {
-			steps = append(steps, buildPublishImportedDetectionStep()...)
+		engineID := c.getExternalThreatDetectionEngineID(data)
+		if !isThreatDetectionCapableEngineID(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
+			steps = append(steps, buildPublishDetectionCandidateStep()...)
 		} else {
 			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
 		}
@@ -97,7 +98,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildDetectionEngineExecutionStep(data)...)
 	}
 
-	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(buildThreatDetectionWorkflowData(data, ""))...)
+	logData := buildThreatDetectionWorkflowData(data, "")
+	logData.codexDetectorAWFSandbox = usingExternalDetector && useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
+	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(logData)...)
 	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {
 		steps = append(steps, c.buildCustomThreatDetectionSteps(data.SafeOutputs.ThreatDetection.PostSteps)...)
 	}
@@ -108,6 +111,12 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		publicationSteps = append(publicationSteps, c.buildRenderDetectionLogStep(data)...)
 	}
 	if usingExternalDetector {
+		publicationSteps = append(publicationSteps,
+			"      - name: Validate threat detection verdict files\n",
+			"        id: validate_detection_results\n",
+			"        if: "+detectionArtifactsRedactedCondition+" && steps.detection_staging_reset.outcome == 'success'\n",
+			`        run: '"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs" `+constants.ThreatDetectionDir+`'`+"\n",
+		)
 		publicationSteps = append(publicationSteps, c.buildUploadDetectionArtifactStep(data)...)
 		publicationSteps = append(publicationSteps, c.buildExternalDetectorConcludeStep(data)...)
 	} else {
@@ -283,7 +292,9 @@ func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []stri
 		fmt.Sprintf("          bash %q tree %s %s/logs\n", safeCopyScriptPath, proxyLogsDir, detectionFirewallLogsDir),
 		fmt.Sprintf("          bash %q tree %s %s/audit\n", safeCopyScriptPath, auditDir, detectionFirewallLogsDir),
 	}
-	if isArcDindTopology(data) {
+	if data.codexDetectorAWFSandbox {
+		steps = append(steps, fmt.Sprintf("          bash %q file \"%s/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath, detectorCandidateDir))
+	} else if isArcDindTopology(data) {
 		steps = append(steps, fmt.Sprintf("          bash %q file \"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json\" /tmp/gh-aw/threat-detection/detection_harness_retry.json\n", safeCopyScriptPath))
 	}
 	return steps

@@ -23,6 +23,7 @@ const launch = {
   args: [path.join(root, "actions", `${engine}_harness.cjs`), ...argv],
   convention: bundled ? engine : "imported",
   configFiles,
+  ...(engine === "codex" && process.argv.includes("--awf-codex-sandbox") && { awfCodexSandbox: true }),
   streamTranscript: process.argv.at(-1) === "--stream-transcript",
   model: process.env[`GH_AW_MODEL_DETECTION_${engine.toUpperCase().replace(/-/g, "_")}`]?.trim() || nativeModel[engine],
 };

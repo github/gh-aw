@@ -73,7 +73,7 @@ function publishableResult({ prompt_injection, secret_leak, malicious_patch, war
   return { prompt_injection, secret_leak, malicious_patch, reasons: [], warnings };
 }
 
-function readBoundedJSON(file, field = "report") {
+function readBoundedJSON(file, field = "report", parse = JSON.parse) {
   // O_NONBLOCK avoids hanging on a FIFO before fstat can reject it.
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
@@ -90,7 +90,7 @@ function readBoundedJSON(file, field = "report") {
     }
     if (used !== stat.size) throw new ReportValidationError("file_changed", field, "JSON file changed during read");
     try {
-      return JSON.parse(new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(buf.subarray(0, used)));
+      return parse(new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(buf.subarray(0, used)));
     } catch {
       throw new ReportValidationError("invalid_json", field, "Expected one UTF-8 JSON value");
     }
