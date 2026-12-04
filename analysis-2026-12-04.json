@@ -1,0 +1,46 @@
+{
+ "date": "2026-12-04",
+ "window": "2026-11-04..2026-12-04",
+ "dataset": 878,
+ "total_prs": 827,
+ "merged": 671,
+ "closed": 153,
+ "open": 3,
+ "completed": 824,
+ "merge_rate": 0.814,
+ "categories": {
+  "feature": {"total": 98, "merged": 89, "closed": 9, "rate": 0.908},
+  "testing": {"total": 63, "merged": 58, "closed": 5, "rate": 0.921},
+  "bug_fix": {"total": 56, "merged": 50, "closed": 6, "rate": 0.893},
+  "dependency": {"total": 35, "merged": 32, "closed": 3, "rate": 0.914},
+  "documentation": {"total": 24, "merged": 21, "closed": 3, "rate": 0.875},
+  "security": {"total": 31, "merged": 21, "closed": 10, "rate": 0.677},
+  "refactor": {"total": 29, "merged": 20, "closed": 9, "rate": 0.69},
+  "other": {"total": 491, "merged": 380, "closed": 108, "open": 3, "rate": 0.779}
+ },
+ "negative_titles": {"total": 3, "merged": 0, "closed": 3, "rate": 0.0},
+ "non_negative_titles_rate": 0.817,
+ "triage_verify_rate": 0.4,
+ "investigate_only_rate": 0.108,
+ "length_buckets_completed": {
+  "0-100": {"total": 546, "merged": 422, "rate": 0.773},
+  "100-150": {"total": 196, "merged": 177, "rate": 0.903},
+  "150-250": {"total": 36, "merged": 33, "rate": 0.917},
+  "250+": {"total": 46, "merged": 39, "rate": 0.848}
+ },
+ "structural": {
+  "avg_words_merged": 115.4, "avg_words_closed": 104.3,
+  "code_block_merged_pct": 51.4, "code_block_closed_pct": 28.1,
+  "bullet_merged_pct": 99.7, "bullet_closed_pct": 98.0
+ },
+ "within_author": {
+  "pelikhan": {"completed": 293, "merge_rate": 0.843, "with_code": 0.904, "without_code": 0.804},
+  "app/copilot-swe-agent": {"completed": 255, "merge_rate": 0.882, "with_code": 0.927, "without_code": 0.831},
+  "gh-aw-bot": {"completed": 252, "merge_rate": 0.706, "with_code": 0.838, "without_code": 0.566},
+  "lpcox": {"completed": 17, "merge_rate": 0.882, "with_code": 1.0, "without_code": 0.857}
+ },
+ "last_7_days": {"total": 222, "merged": 167, "closed": 52, "open": 3, "rate": 0.763},
+ "weekly_completed_rate": {"2026-11-02": 0.912, "2026-11-09": 0.856, "2026-11-16": 0.755, "2026-11-23": 0.804, "2026-11-30": 0.761},
+ "category_rules": "title-only re-derivation (strip [tag] and conventional prefix; first match wins: security, dependency, testing, documentation, refactor, bug_fix, feature, else other); counts may differ from prior runs",
+ "caveat": "PR body used as prompt proxy; correlations not causal; author batches confound category and length; open PRs excluded from rates"
+}
