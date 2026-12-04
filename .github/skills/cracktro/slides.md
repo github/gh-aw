@@ -369,7 +369,7 @@ Inputs are filtered, the agent runs sandboxed with a read-only token behind a fi
 
 #### Keywords
 
-sandbox, firewall, read-only token, MCP gateway, defense layers, AWF
+sandbox, firewall, read-only token, MCP gateway, defense layers, AWF, show evidence
 
 #### Captions
 
@@ -390,7 +390,7 @@ Malicious comments on a public pull request never reach the agent: the MCP gatew
 
 #### Keywords
 
-trust, min-integrity, untrusted input, public repo, MCP gateway, author association
+trust, min-integrity, untrusted input, public repo, MCP gateway, author association, show evidence
 
 #### Captions
 
@@ -411,7 +411,7 @@ The agent runs in an isolated sandbox, here the experimental micro-VM runtime, h
 
 #### Keywords
 
-credentials, micro-VM, API proxy, egress, no secrets, isolation
+credentials, micro-VM, API proxy, egress, no secrets, isolation, show evidence
 
 #### Captions
 
@@ -540,7 +540,7 @@ Every agent write is a typed tool: built-in handlers cover common GitHub writes 
 
 #### Keywords
 
-extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, GH_AW_AGENT_OUTPUT, create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue, push-to-pull-request-branch, chat notification, webhooks, secrets, built-in handlers
+extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, GH_AW_AGENT_OUTPUT, create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue, push-to-pull-request-branch, chat notification, webhooks, secrets, built-in handlers, show evidence
 
 #### Captions
 
@@ -562,7 +562,7 @@ A bounded TLA+ model of the compiled workflow lets TLC check every job schedule 
 
 #### Keywords
 
-TLA+, TLC, formal methods, invariants, model checking, verification, counterexample
+TLA+, TLC, formal methods, invariants, model checking, verification, counterexample, show evidence
 
 #### Captions
 
@@ -604,7 +604,7 @@ A daily red-team agent keeps trying new ways to escape the agent firewall, and e
 
 #### Keywords
 
-red team, firewall escape, pentest, adversarial, security testing
+red team, firewall escape, pentest, adversarial, security testing, show evidence
 
 #### Captions
 
@@ -621,7 +621,7 @@ GitHub Agentic Workflows supports responsible AI principles (fairness, reliabili
 
 #### Keywords
 
-RAI, responsible AI principles, fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability, AI-generated footer, staged mode, safe outputs, manual-approval, roles, human in the loop, read-only token, min-integrity, threat detection, transparency note
+RAI, responsible AI principles, fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability, AI-generated footer, staged mode, safe outputs, manual-approval, roles, human in the loop, read-only token, min-integrity, threat detection, transparency note, show evidence
 
 #### Captions
 

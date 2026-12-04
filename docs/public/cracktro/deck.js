@@ -2558,6 +2558,7 @@
   .sx-pill span { display: none; color: #79c0ff; }
   .sx-pill.ok { border-style: solid; }
   .sx-pill.ok span { display: inline; }
+  .sx-evb { position: absolute; right: 22px; top: 18px; }
   .sx-foot { position: absolute; left: 110px; top: 950px; width: 1700px; font: 500 24px/1.3 var(--sans); color: #9198a1; opacity: .55; transition: opacity .5s, color .5s; }
   .sx-foot b { font-weight: 600; color: #79c0ff; }
   .sx.p-end .sx-foot { opacity: 1; color: #e6edf3; }
@@ -6615,6 +6616,27 @@
       last = 0;
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "Real sandbox and declared writes",
+        file: ".github/workflows/firewall-escape.md",
+        first: 38,
+        lines: [
+          "sandbox:",
+          "  agent:",
+          "    id: awf",
+          "",
+          "safe-outputs:",
+          "  create-discussion:",
+          "    expires: 1d",
+          "    category: \"audits\"",
+          "    title-prefix: \"[Firewall Escape] \"",
+          "    max: 1",
+        ],
+        mark: [38, 40, 42, 43],
+        note: "The agent runs inside the AWF firewall sandbox, and its only write is one declared, capped discussion that a separate job applies.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/firewall-escape.md?plain=1#L38-L47",
+      },
       notes:
         "What: The security architecture as one pipeline: inputs filtered and sanitized; the agent sandboxed (a container or an experimental micro-VM) with a read-only token; model calls through an API proxy, so no keys live inside; traffic through an egress firewall and the MCP gateway, which brokers tool calls; writes only requested as safe outputs, scanned, then applied by a separate job.\nWhy: Assume the agent can be manipulated: it should hold nothing worth stealing and change nothing directly.\nWhen: This is the default posture for every workflow; the next slides zoom into each layer.",
       enter() {
@@ -6851,6 +6873,23 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real minimum-integrity filter",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 47,
+        lines: [
+          "tools:",
+          "  cli-proxy: true",
+          "  github:",
+          "    mode: gh-proxy",
+          "    min-integrity: approved",
+          "    toolsets: [pull_requests, repos, issues]",
+        ],
+        mark: [49, 51],
+        note: "The GitHub tools pass the agent only items whose authors meet the approved integrity level; everything below is filtered out first.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/pr-sous-chef.md?plain=1#L47-L52",
+      },
       notes:
         "What: A synthetic public pull request in an illustrative flow. Untrusted accounts posted a prompt injection, a token exfiltration attempt and a merge request. With min-integrity: approved, the public-repository default, the MCP gateway rates each item by its author's association with the repository and removes anything below the threshold before the model sees it.\nWhy: An agent cannot be steered by text it never reads, and it could still only propose a review comment.\nWhen: Keep the default on public repositories; trusted users or approval labels can raise an item, and blocked users are always denied.",
       enter() {
@@ -7011,6 +7050,21 @@
     const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real micro-VM agent sandbox",
+        file: ".github/workflows/smoke-work-queue.md",
+        first: 18,
+        lines: [
+          "sandbox:",
+          "  agent:",
+          "    id: awf",
+          "    runtime: cloud-hypervisor",
+        ],
+        mark: [18, 21],
+        note: "This smoke test runs the agent in the AWF sandbox on the experimental cloud-hypervisor micro-VM runtime.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/smoke-work-queue.md?plain=1#L18-L21",
+      },
       key: "zero-secret-agents",
       experimental: "microVM runtime",
       notes:
@@ -8248,6 +8302,27 @@
     const sLines = SCRIPT.map(yl);
     const jLines = JOB.map(yl);
     const res = [h("div", { class: "sx-res" }), h("div", { class: "sx-res" }), h("div", { class: "sx-res" })];
+    // Show evidence: a real safe job, placed in the Safe jobs card header (the top-right slot sits on the agent box)
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real custom safe job",
+      file: ".github/workflows/daily-choice-test.md",
+      first: 40,
+      lines: [
+        "safe-outputs:",
+        "  staged: true",
+        "  jobs:",
+        "    test_environment:",
+        "      name: test_environment",
+        "      description: \"A test job with choice input\"",
+        "      runs-on: ubuntu-latest",
+        "      inputs:",
+      ],
+      mark: [42, 43, 47],
+      note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
+      href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
+    });
+    evb.classList.add("sx-evb");
     const COLS = [
       ["01 · BUILT IN", "Built-in handlers", "Typed writes gh-aw maintains", h("ul", { class: "sx-list" }, chips), ["no code", "max · target · labels"]],
       ["02 · SCRIPTS", "Safe scripts", "Inline JavaScript, once per call", h("div", { class: "sx-code" }, sLines), ["in-process", "no secrets"]],
@@ -8266,7 +8341,8 @@
           { class: "sx-tags" },
           tags.map(x => h("span", {}, x))
         ),
-        res[i]
+        res[i],
+        i === 2 ? evb : null
       )
     );
     // [tool call typed by the agent, highlighted rows, result line]
@@ -8601,6 +8677,21 @@
     slides.push({
       under: "safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real daily model check",
+        file: ".github/workflows/daily-workflow-security-model.md",
+        first: 6,
+        lines: [
+          "description: Model-check and refine the compiled-workflow TLA+ security architecture, preserving concrete counterexamples.",
+          "on:",
+          "  schedule: daily",
+          "  workflow_dispatch:",
+        ],
+        mark: [6, 8],
+        note: "This workflow model-checks the compiled-workflow TLA+ security architecture every day and keeps concrete counterexamples.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9",
+      },
       notes:
         "What: A bounded TLA+ model (a formal specification language) of the activation, agent, threat-detection and safe-output jobs. The TLC model checker explores every modeled interleaving within the configured bounds, including failures and hostile inputs, against invariants such as DetectionGate. A counterexample and a witness differ in one event, Detect:deny versus Detect:pass. Names are real; layout and timing are illustrative.\nWhy: Seeded faults must fail, so a model that checks nothing cannot pass.\nWhen: Cite it for job-ordering assurance. A bounded model is evidence, not a proof; a synthetic counterexample is not a product vulnerability.",
       enter() {
@@ -20677,6 +20768,23 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "The real red-team workflow",
+        file: ".github/workflows/firewall-escape.md",
+        first: 4,
+        lines: [
+          "name: The Great Escapi",
+          "description: Security testing to find escape paths in the AWF (Agent Workflow Firewall)",
+          "",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule: daily",
+        ],
+        mark: [5, 9],
+        note: "The Great Escapi runs daily to hunt for escape paths out of the agent workflow firewall.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/firewall-escape.md?plain=1#L4-L9",
+      },
       notes:
         "What: The Great Escapi, gh-aw's own red-team workflow: each day an agent inside the agent workflow firewall (AWF) tries a new escape, recorded in repo memory so it never repeats one. The squares are measured from that memory: 426 techniques, 15 February to 22 September 2026. The first 400 were blocked. Attempt 401, on 14 September, escaped by tunnelling to an allowed host on a shared CDN and naming a forbidden site in the TLS SNI field, which the proxy did not check; 12 variants followed, 13 escapes in all. On 22 September the firewall shipped a fix that checks the SNI against the allowlist. The attack diagram is illustrative and simplified.\nWhy: Static rules miss creative attacks; a persistent adversary finds them early.\nWhen: Run a red-team loop against any sandbox or policy you depend on, and route its findings to the owners.",
       enter() {
@@ -20837,6 +20945,22 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real staged, screened workflow",
+        file: ".github/workflows/designer-drift-audit.md",
+        first: 20,
+        lines: [
+          "safe-outputs:",
+          "  # Keep preview-only until independent review is enforced for protected instructions.",
+          "  staged: true",
+          "  threat-detection:",
+          "    report-as-issue: false",
+        ],
+        mark: [22, 23],
+        note: "Staged mode keeps this workflow's writes preview-only while owners review it, and threat detection still screens each proposal.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
+      },
       notes:
         "What: Six responsible AI principles, each paired with gh-aw controls that support them; Space steps through them. Reliability, privacy and accountability come from the sandbox, read-only token, safe outputs and approval gates; transparency from AI-generated footers, reviewable lock files and audits.\nWhy: Principles help only when they become defaults you can inspect. These are safeguards, not guarantees: nothing here certifies that an output is accurate or fair.\nWhen: Before rollout, name who a workflow affects, trial it in staged mode on representative, multilingual and adversarial inputs, and keep a person on impactful writes.",
       enter(dir) {

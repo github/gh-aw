@@ -940,6 +940,12 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
   ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
   ["Build The Factory That Works For You", "A real Dispatcher workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/issue-monster.md?plain=1#L4-L13"],
+  ["Safety and control", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
+  ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
+  ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
+  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Extend safe outputs", "A real custom safe job", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
+  ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
   ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10"],
   ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33"],
   ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
@@ -953,6 +959,8 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Azure Intelligence Connectors", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A real gateway subscription", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-security-alerts.md?plain=1#L6-L12"],
+  ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
+  ["Responsible AI", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
