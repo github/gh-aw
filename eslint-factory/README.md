@@ -262,6 +262,8 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 
 Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, or `window.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
 
+Computed property names are recognized when they are string literals or template literals without substitutions.
+
 ### `no-path-startswith-without-separator`
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.

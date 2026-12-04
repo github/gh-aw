@@ -34,7 +34,9 @@ export const noMapParseIntCallbackRule = createRule({
     }
 
     function hasProperty(node: TSESTree.MemberExpression, name: string): boolean {
-      return node.computed ? node.property.type === "Literal" && node.property.value === name : node.property.type === "Identifier" && node.property.name === name;
+      return node.computed
+        ? (node.property.type === "Literal" && node.property.value === name) || (node.property.type === "TemplateLiteral" && node.property.expressions.length === 0 && node.property.quasis[0].value.cooked === name)
+        : node.property.type === "Identifier" && node.property.name === name;
     }
 
     function isParseInt(node: TSESTree.Node): boolean {
