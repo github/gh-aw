@@ -266,7 +266,8 @@ func containsRecoverCall(body *ast.BlockStmt, typesInfo *types.Info) bool {
 		if !ok {
 			return true
 		}
-		ident, ok := call.Fun.(*ast.Ident)
+		// astutil.UnwrapParenExpr handles a parenthesized callee, e.g. (recover)().
+		ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 		if !ok {
 			return true
 		}

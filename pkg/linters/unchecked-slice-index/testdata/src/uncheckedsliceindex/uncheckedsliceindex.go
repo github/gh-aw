@@ -299,3 +299,32 @@ func badFieldChangedInLoop(h sliceHolder) {
 		_ = h.Field[i] // want "direct slice indexing without bounds checking"
 	}
 }
+
+func goodParenLenCall(arr []int, idx int) int {
+	if idx >= 0 && idx < (len)(arr) {
+		return arr[idx]
+	}
+	return 0
+}
+
+func goodParenPanicEarlyExit(arr []int, idx int) int {
+	if idx < 0 || idx >= len(arr) {
+		(panic)("index out of range")
+	}
+	return arr[idx]
+}
+
+func goodParenPanicExpressionEarlyExit(arr []int, idx int) int {
+	if idx < 0 || idx >= len(arr) {
+		((panic)("index out of range"))
+	}
+	return arr[idx]
+}
+
+func badParenPanicNotBuiltin(arr []int, idx int) int {
+	panic := func(string) {}
+	if idx < 0 || idx >= len(arr) {
+		(panic)("index out of range")
+	}
+	return arr[idx] // want "direct slice indexing without bounds checking"
+}
