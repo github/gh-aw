@@ -1,6 +1,7 @@
 package a
 
 import (
+	"io"
 	logger "log"
 	process "os"
 )
@@ -46,4 +47,35 @@ func (fake) Fatal(...any) {}
 func unrelated() {
 	defer cleanup()
 	fake{}.Fatal("not log.Fatal")
+}
+
+func loggerMethods() {
+	l := logger.New(io.Discard, "", 0)
+	defer cleanup()
+	l.Fatal("bad")
+	l.Fatalf("%s", "bad")
+	l.Fatalln("bad")
+	logger.Default().Fatal("bad")
+	(*logger.Logger).Fatal(l, "bad")
+	fatal := l.Fatal
+	fatal("bad")
+}
+
+func functionAliases() {
+	exit := process.Exit
+	fatal := logger.Fatal
+	var fatalf = logger.Fatalf
+	fatalln := logger.Fatalln
+	defer cleanup()
+	(exit)(1)           // want "os.Exit after defer skips deferred cleanup"
+	fatal("bad")        // want "log.Fatal after defer skips deferred cleanup"
+	fatalf("%s", "bad") // want "log.Fatalf after defer skips deferred cleanup"
+	fatalln("bad")      // want "log.Fatalln after defer skips deferred cleanup"
+}
+
+func mutableAlias() {
+	exit := process.Exit
+	exit = func(int) {}
+	defer cleanup()
+	exit(1)
 }

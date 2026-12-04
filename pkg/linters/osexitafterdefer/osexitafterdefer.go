@@ -4,7 +4,6 @@ package osexitafterdefer
 import (
 	"go/ast"
 	"go/token"
-	"go/types"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -70,29 +69,15 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 func terminationCall(pass *analysis.Pass, call *ast.CallExpr) string {
-	var id *ast.Ident
-	switch fun := astutil.UnwrapParenExpr(call.Fun).(type) {
-	case *ast.Ident:
-		id = fun
-	case *ast.SelectorExpr:
-		id = fun.Sel
-	}
-	if id == nil {
-		return ""
-	}
-	fn, ok := pass.TypesInfo.Uses[id].(*types.Func)
-	if !ok || fn.Pkg() == nil {
-		return ""
-	}
-	sig, ok := fn.Type().(*types.Signature)
-	if !ok || sig.Recv() != nil {
+	pkgPath, funcName, ok := astutil.PackageCall(pass, call)
+	if !ok {
 		return ""
 	}
 	switch {
-	case fn.Pkg().Path() == "os" && fn.Name() == "Exit":
+	case pkgPath == "os" && funcName == "Exit":
 		return "os.Exit"
-	case fn.Pkg().Path() == "log" && (fn.Name() == "Fatal" || fn.Name() == "Fatalf" || fn.Name() == "Fatalln"):
-		return "log." + fn.Name()
+	case pkgPath == "log" && (funcName == "Fatal" || funcName == "Fatalf" || funcName == "Fatalln"):
+		return "log." + funcName
 	}
 	return ""
 }

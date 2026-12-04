@@ -18,7 +18,7 @@ The repository already runs custom `go/analysis` linters from `pkg/linters/`, re
 Add a new analyzer subpackage, `pkg/linters/osexitafterdefer`, and register it in the fast tier of the linter registry in advisory mode.
 
 - The analyzer checks each `FuncDecl` and `FuncLit` body separately. Nested function literals are analyzed on their own and are not counted toward the enclosing function.
-- It reports `os.Exit`, `log.Fatal`, `log.Fatalf`, and `log.Fatalln` calls whose position is after the end of the first `defer` statement in the same function body. Aliased imports and dot imports are resolved through type information, so the check does not depend on the identifier spelling.
+- It reports calls to the package-level functions `os.Exit`, `log.Fatal`, `log.Fatalf`, and `log.Fatalln` whose position is after the end of the first `defer` statement in the same function body. Aliased imports, dot imports, and stable local function aliases are resolved through the shared `astutil.PackageCall` helper. Methods on `*log.Logger`, including `log.Default().Fatal`, are intentionally outside this first version's scope, even though they also skip deferred cleanup.
 - The check uses source order, not control-flow analysis. It therefore can report calls on mutually exclusive paths. This trade-off is accepted for a first version.
 - It honors the existing `//nolint:osexitafterdefer` directive and skips generated files through the shared `analyzerutil` and `filecheck` helpers.
 - The analyzer is listed in `notYetEnforced` in `doc_sync_test.go`, so CI does not fail on the existing findings. Enforcement is a follow-up once the two `cmd/gh-aw/main.go` hits are remediated.
@@ -34,7 +34,7 @@ Add a new analyzer subpackage, `pkg/linters/osexitafterdefer`, and register it i
 **Positive:**
 - Developers get an early signal when a process-terminating call would skip deferred cleanup, which is hard to notice in review.
 - The analyzer reuses the established linter framework, nolint handling, generated-file filtering, and documentation sync checks, so it adds little new maintenance cost.
-- Enforcement can be turned on later by removing the `notYetEnforced` entry, without changing the analyzer's behavior.
+- Enforcement can be turned on later by removing the `notYetEnforced` entry and adding `-osexitafterdefer` to both the native and wasm fast-tier `LINTER_FLAGS` in `.github/workflows/cgo.yml`, without changing the analyzer's behavior.
 
 **Negative:**
 - The source-order check can flag `os.Exit` or `log.Fatal` calls on paths where the earlier `defer` never executes, which produces false positives until a control-flow version exists.
