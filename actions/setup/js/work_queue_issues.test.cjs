@@ -226,8 +226,7 @@ describe("projectIssues", () => {
     expect(issue.body).toContain(`<!-- gh-aw-work-queue-issue:${work("a").work_id} -->`);
     expectAttribution(issue.body);
     expect(board()).toMatchObject({ title: "[work queue] default board", labels: ["work", "wq-board"] });
-    expect(board().body.startsWith("```mermaid\n")).toBe(true);
-    expect(board().body).toContain("| Pending (1) | Running (0) | Completed (0) |");
+    expect(board().body.startsWith("| Todo (1) | In progress (0) | Done (0) | Not planned (0) |\n")).toBe(true);
     expect(board().body).toContain(`#${issue.number} \`${work("a").work_id.slice(0, 8)}\` P3`);
     expectAttribution(board().body);
     const linked = state().works.get(work("a").work_id).tracker;
@@ -256,7 +255,7 @@ describe("projectIssues", () => {
     expect(await project()).toMatchObject({ created: 0, commented: 1, closed: 0, updated: 2 });
     expect(card().body).toContain("**Running** (attempt 1 of 3)");
     expect(card().body).toContain("Current run: [run 200](https://github.com/owner/repo/actions/runs/200/attempts/1)");
-    expect(board().body).toContain("| Pending (0) | Running (1) | Completed (0) |");
+    expect(board().body).toContain("| Todo (0) | In progress (1) | Done (0) | Not planned (0) |");
     expect(state().claims.get(state().works.get(work("a").work_id).claim_id).tracker_update).toBeDefined();
     expect(await project()).toMatchObject({ commented: 0, updated: 0 });
 
@@ -268,7 +267,7 @@ describe("projectIssues", () => {
     expect(issue.comments.at(-1).body).toContain(`<!-- gh-aw-work-queue:${work("a").work_id}:completed -->`);
     expectAttribution(issue.comments[0].body);
     expectAttribution(issue.comments[1].body);
-    expect(board().body).toContain("| Pending (0) | Running (0) | Completed (1) |");
+    expect(board().body).toContain("| Todo (0) | In progress (0) | Done (1) | Not planned (0) |");
     expect(await project()).toEqual(NONE);
     expect(issue.comments).toHaveLength(2);
   });

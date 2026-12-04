@@ -62,8 +62,8 @@ async function updateIssue(githubClient, repo, number, { title, body, state, sta
 }
 
 /**
- * Create (number undefined) or rewrite a pool's board Issue. The rendered view (Mermaid graph
- * and kanban table, exactly as `gh aw work-queue graph` prints it) is imported into the report
+ * Create (number undefined) or rewrite a pool's board Issue. The rendered view (kanban table,
+ * exactly as `gh aw work-queue graph` prints it) is imported into the report
  * AST like any Issue Markdown; it round-trips unchanged because it is ASCII labels, hex
  * identities, integers and closed enums by construction.
  * @param {any} githubClient @param {{owner: string, repo: string}} repo
