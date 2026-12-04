@@ -66,7 +66,7 @@ engine: copilot
 tools:
   github:
     mode: local
-    repos: "all"
+    allowed-repos: "all"
     min-integrity: approved
     toolsets: [default]
 ---
