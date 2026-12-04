@@ -2454,7 +2454,7 @@
   .active .sbx-yaml { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .25s; }
   .sbx-yaml .cm-tab { height: 44px; font-size: 18px; }
   .sbx-yaml .cm-tab .sv { font-size: 14px; letter-spacing: .08em; }
-  .sbx-code { padding: 12px 0 14px; font: 500 19px/26px var(--mono); color: #e6edf3; white-space: pre; }
+  .sbx-code { padding: 14px 0 18px; font: 500 23px/34px var(--mono); color: #e6edf3; white-space: pre; }
   .sbx-l { padding: 0 22px; transition: background .35s, opacity .35s, box-shadow .35s; }
   .sbx-l.hot { background: #4493f81f; box-shadow: inset 4px 0 #4493f8; }
   .sbx-l.dim { opacity: .38; }
@@ -2491,9 +2491,9 @@
   .sbx-rq.no .sbx-chip { border-style: dashed; border-color: #db6d28; background: #db6d2814; }
   .sbx-rq.no .sbx-chip b { color: #c9d1d9; text-decoration: line-through 2px #ffa657; }
   .sbx-rq.no .sbx-chip em { color: #ffa657; }
-  .sbx-hint { position: absolute; left: 110px; top: 888px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #e6edf3; transition: opacity .4s; }
+  .sbx-hint { position: absolute; left: 110px; top: 800px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #e6edf3; transition: opacity .4s; }
   .sbx.p-end .sbx-hint { opacity: 0; }
-  .sbx-bounds { position: absolute; left: 90px; top: 872px; width: 1740px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; pointer-events: none; }
+  .sbx-bounds { position: absolute; left: 90px; top: 790px; width: 1740px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; pointer-events: none; }
   .sbx-card { height: 138px; box-sizing: border-box; padding: 16px 20px; border-radius: 14px; border: 1px solid #3d444d; border-top: 4px solid #4493f8; background: #161b22f2; opacity: 0; transform: translateY(12px); transition: opacity .4s, transform .4s; transition-delay: calc(var(--i) * 90ms); }
   .sbx-card:nth-child(4) { border-top-color: #db6d28; }
   .sbx.p-end .sbx-card { opacity: 1; transform: none; }
@@ -6348,8 +6348,8 @@
     });
   }
 
-  // Sandboxed Steps: experimental sandboxed run steps; three run: steps each get their own AWF sandbox and egress policy
-  // (python ecosystem only, allowed: [] deny-all with a memory cap, allow-list plus a blocked subdomain); simulated requests pass or are refused
+  // Sandboxed Steps: experimental sandboxed run steps; two run: steps each get their own AWF sandbox and egress policy
+  // (python ecosystem only, allowed: [] deny-all with a memory cap); simulated requests pass or are refused
   {
     const YAML = [
       "steps:",
@@ -6363,13 +6363,6 @@
       "      allowed: []        # deny all egress",
       "    sandbox:",
       "      memory: 4g",
-      "  - name: Sync results",
-      "    run: ./sync.sh",
-      "    network:",
-      '      allowed: [api.example.com, "*.example.org"]',
-      "      blocked: [metrics.example.org]",
-      "      firewall:",
-      "        log-level: debug",
     ];
     // each step: YAML line range, sandbox card, simulated requests [host, allowed?, reason]
     const STEPS = [
@@ -6397,18 +6390,6 @@
         ],
         hint: "Process: an empty allowed list denies all egress, and the container memory is capped at 4g.",
       },
-      {
-        lines: [11, 17],
-        name: "Sync results",
-        cmd: "./sync.sh",
-        policy: "allowed + blocked lists",
-        reqs: [
-          ["api.example.com", true, "listed in allowed"],
-          ["data.example.org", true, 'matches "*.example.org"'],
-          ["metrics.example.org", false, "blocked wins over wildcard"],
-        ],
-        hint: "Integrate: listed hosts and wildcards pass, and a blocked entry wins over a matching wildcard.",
-      },
     ];
     const LAST = STEPS.length + 1;
     const INTRO = "Each run: step gets its own AWF sandbox and egress policy. Press → to run step 1.";
@@ -6429,7 +6410,7 @@
           tabindex: "0",
           "aria-label": `Show step ${i + 1}: ${st.name}, ${st.policy}`,
           onclick: e => (e.stopPropagation(), show(i + 1)),
-          style: { top: `${296 + i * 190}px` },
+          style: { top: `${296 + i * 240}px` },
         },
         h("div", { class: "sbx-box" }, h("i", {}, h("b", {}, String(i + 1)), "AWF SANDBOX"), h("strong", {}, st.name), h("code", {}, "$ " + st.cmd), h("span", { class: "sbx-pol" }, st.policy)),
         h("div", { class: "sbx-gate", "aria-hidden": "true" }),
@@ -6448,7 +6429,7 @@
       )
     );
     const cards = [
-      ["RESTRICTS", "Network egress per step, plus an optional memory cap. The top-level network: is not inherited."],
+      ["RESTRICTS", "Egress per step via allowed and blocked lists, plus a memory cap. Top-level network: is not inherited."],
       ["DOES NOT ISOLATE", "The workspace and /tmp/gh-aw stay writable; secrets you pass stay visible to the script."],
       ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python · sequential only · AWF v0.29.15+"],
       ["EXPERIMENTAL", "Not yet a security boundary for untrusted code; sandbox mounts are disabled for now."],
@@ -6485,7 +6466,7 @@
       under: "zero-secret-agents",
       experimental: "sandboxed run steps",
       notes:
-        "What: Three run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap; sync allows two hosts and a wildcard, and a blocked subdomain wins. The requests are simulated.\nWhy: Install and sync scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly.",
+        "What: Two run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap. Policies can also list blocked hosts, which win over a matching wildcard. The requests are simulated.\nWhy: Install and build scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly.",
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
