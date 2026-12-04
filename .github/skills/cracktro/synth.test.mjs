@@ -11,8 +11,7 @@ const load = (stored = {}) => {
   let clock = 0;
   const param = (id, name) => {
     const p = { value: 0 };
-    for (const m of ["setValueAtTime", "linearRampToValueAtTime", "exponentialRampToValueAtTime", "setTargetAtTime", "cancelScheduledValues"])
-      p[m] = (...a) => log.push(`${id}.${name}.${m}(${a.join(",")})`);
+    for (const m of ["setValueAtTime", "linearRampToValueAtTime", "exponentialRampToValueAtTime", "setTargetAtTime", "cancelScheduledValues"]) p[m] = (...a) => log.push(`${id}.${name}.${m}(${a.join(",")})`);
     return p;
   };
   class AudioContext {
@@ -96,10 +95,27 @@ test("declarative events play exactly the equivalent voice calls", () => {
   assert.deepEqual(a.log, b.log);
 });
 
+test("dry events retain their pan position", () => {
+  const a = load();
+  a.synth({ sounds: { x: [{ voice: "click", dry: true, pan: -0.5 }] } }).x();
+  assert.ok(
+    a.log.some(l => /^pan\d+->gain3$/.test(l)),
+    "the panner connects to the dry bus"
+  );
+});
+
 test("band music follows prog shift and skin style; transpose skips osc", () => {
   const a = load(),
     b = load();
-  const sa = a.synth({ whoosh: false, music: { m: [{ voice: "bell", note: 60 }, { voice: "osc", note: 60 }] } });
+  const sa = a.synth({
+    whoosh: false,
+    music: {
+      m: [
+        { voice: "bell", note: 60 },
+        { voice: "osc", note: 60 },
+      ],
+    },
+  });
   const sb = b.synth(K => ({ whoosh: false, music: { m: t => (K.bell(65, t), K.osc("sine", K.hz(60), t, 0.2, 0.05)) } }));
   sa.theme({ transpose: 2 });
   sb.theme({ transpose: 0 });
@@ -110,8 +126,21 @@ test("band music follows prog shift and skin style; transpose skips osc", () => 
   const sc = c.synth({ music: { m: [{ voice: "bell", note: 60 }] } });
   sc.theme({ music: false });
   sc.slide(1, "m");
-  assert.ok(c.log.some(l => /src\d+\.start/.test(l)), "whoosh still plays");
+  assert.ok(
+    c.log.some(l => /src\d+\.start/.test(l)),
+    "whoosh still plays"
+  );
   assert.equal(c.log.filter(l => /^osc\d+\.type=/.test(l)).length, 1, "only the whoosh sub, no bell partials");
+});
+
+test("the first sound call is not dropped by its repeat gap", () => {
+  const a = load();
+  const s = a.synth({ sounds: { pop: { events: [{ voice: "click" }], gap: 0.05 } } });
+  const starts = () => a.log.filter(l => /^src\d+\.start/.test(l)).length;
+  s.pop();
+  assert.equal(starts(), 1);
+  s.pop();
+  assert.equal(starts(), 1, "a repeat inside the gap is throttled");
 });
 
 test("gap throttles, the cue window closes, always plays past it", () => {
@@ -153,5 +182,11 @@ test("mute default, saved choice, extend and unknown voices", () => {
   e.toggle();
   assert.equal(level, 0, "muting stops the techno extension");
 
-  assert.throws(() => load().synth({ sounds: { x: [{ voice: "kazoo" }] } }).x(), /unknown voice "kazoo"/);
+  assert.throws(
+    () =>
+      load()
+        .synth({ sounds: { x: [{ voice: "kazoo" }] } })
+        .x(),
+    /unknown voice "kazoo"/
+  );
 });

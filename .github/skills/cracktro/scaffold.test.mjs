@@ -138,9 +138,9 @@ class TestElement {
   }
 }
 
-function loadStarter(reducedMotion = false) {
+function loadStarter(reducedMotion = false, testSound = {}) {
   let config;
-  const api = { synth: () => ({}), create: value => (config = value), reducedMotion: () => reducedMotion };
+  const api = { synth: () => testSound, create: value => (config = value), reducedMotion: () => reducedMotion };
   runInNewContext(starterDeck("Test"), {
     window: { CracktroDeck: api },
     CracktroDeck: api,
@@ -199,4 +199,19 @@ test("starter data example reveals matching source rows and cards", () => {
   slide.onPrev();
   assert.ok(!rows[2].classList.contains("on"));
   assert.ok(!cards[2].classList.contains("on"));
+});
+
+test("sound demo reopens its cue window before playing a reveal", () => {
+  const calls = [];
+  const sound = {
+    muted: false,
+    touch: () => calls.push("touch"),
+    chime: () => calls.push("chime"),
+    chord: () => calls.push("chord"),
+    sweep: () => calls.push("sweep"),
+  };
+  const slide = loadStarter(false, sound).find(item => item.id === "sound-is-data");
+  slide.enter(1);
+  assert.equal(slide.onNext(), true);
+  assert.deepEqual(calls, ["touch", "chime"]);
 });

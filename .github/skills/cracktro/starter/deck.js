@@ -1141,6 +1141,7 @@
         tick: paint,
         onNext() {
           if (!st.onNext()) return false;
+          sound.touch();
           sound[NAMES[Number(el.dataset.step) - 1]]?.();
           return true;
         },
@@ -1224,13 +1225,59 @@
   // ---------- band themes ----------
   // Fields: runtime.d.ts Theme (base, pal, grid, ang, cell, accent, music, prog, pattern, glow, drift).
   // Keep body text #e6edf3 at 7:1 and muted #8b949e at 4:1 against every pal colour.
+  const RADIANS_PER_DEGREE = Math.PI / 180;
   const THEME = {
-    intro: { base: [9, 14, 12], pal: ["#0a3d1f", "#0a2e1a", "#06331a", "#0b3a24"], grid: [140, 242, 166, 0.03, 0.075], ang: 15, cell: 40, accent: ["#5fed83", "#0fbf3e", "#bfffd1", "#08872b"], music: "intro", prog: [0] },
-    features: { base: [9, 14, 12], pal: ["#0a3d1f", "#0a2e1a", "#06331a", "#0b3a24"], grid: [140, 242, 166, 0.03, 0.075], ang: 15, cell: 36, accent: ["#5fed83", "#0fbf3e", "#bfffd1", "#08872b"], music: "features", prog: [0, 2, 4, 7] },
+    intro: {
+      base: [9, 14, 12],
+      pal: ["#0a3d1f", "#0a2e1a", "#06331a", "#0b3a24"],
+      grid: [140, 242, 166, 0.03, 0.075],
+      ang: 15 * RADIANS_PER_DEGREE,
+      cell: 40,
+      accent: ["#5fed83", "#0fbf3e", "#bfffd1", "#08872b"],
+      music: "intro",
+      prog: [0],
+    },
+    features: {
+      base: [9, 14, 12],
+      pal: ["#0a3d1f", "#0a2e1a", "#06331a", "#0b3a24"],
+      grid: [140, 242, 166, 0.03, 0.075],
+      ang: 15 * RADIANS_PER_DEGREE,
+      cell: 36,
+      accent: ["#5fed83", "#0fbf3e", "#bfffd1", "#08872b"],
+      music: "features",
+      prog: [0, 2, 4, 7],
+    },
     move: { base: [9, 13, 24], pal: ["#0c2d6b", "#0a2350", "#102a5c", "#0b1f45"], grid: [121, 192, 255, 0.03, 0.08], ang: 0, cell: 32, accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"], music: "move", prog: [0, 2, 5, 7] },
-    show: { base: [17, 14, 8], pal: ["#3d2a00", "#33240a", "#2e2006", "#40300a"], grid: [227, 179, 65, 0.03, 0.075], ang: -30, cell: 44, accent: ["#e3b341", "#d29922", "#f8e3a1", "#7d4e00"], music: "show", prog: [0, 3] },
-    build: { base: [15, 11, 24], pal: ["#3c1e70", "#2e1660", "#251049", "#341a66"], grid: [210, 168, 255, 0.03, 0.08], ang: 30, cell: 28, accent: ["#d2a8ff", "#ab7df8", "#ecdcff", "#5a32a3"], music: "build", prog: [0, 2, 4, 5, 7] },
-    finale: { base: [9, 14, 12], pal: ["#0a3d1f", "#0a2e1a", "#06331a", "#0b3a24"], grid: [140, 242, 166, 0.03, 0.075], ang: -15, cell: 40, accent: ["#5fed83", "#0fbf3e", "#bfffd1", "#08872b"], music: "finale", prog: [0] },
+    show: {
+      base: [17, 14, 8],
+      pal: ["#3d2a00", "#33240a", "#2e2006", "#40300a"],
+      grid: [227, 179, 65, 0.03, 0.075],
+      ang: -30 * RADIANS_PER_DEGREE,
+      cell: 44,
+      accent: ["#e3b341", "#d29922", "#f8e3a1", "#7d4e00"],
+      music: "show",
+      prog: [0, 3],
+    },
+    build: {
+      base: [15, 11, 24],
+      pal: ["#3c1e70", "#2e1660", "#251049", "#341a66"],
+      grid: [210, 168, 255, 0.03, 0.08],
+      ang: 30 * RADIANS_PER_DEGREE,
+      cell: 28,
+      accent: ["#d2a8ff", "#ab7df8", "#ecdcff", "#5a32a3"],
+      music: "build",
+      prog: [0, 2, 4, 5, 7],
+    },
+    finale: {
+      base: [9, 14, 12],
+      pal: ["#0a3d1f", "#0a2e1a", "#06331a", "#0b3a24"],
+      grid: [140, 242, 166, 0.03, 0.075],
+      ang: -15 * RADIANS_PER_DEGREE,
+      cell: 40,
+      accent: ["#5fed83", "#0fbf3e", "#bfffd1", "#08872b"],
+      music: "finale",
+      prog: [0],
+    },
   };
 
   // ---------- bands ----------

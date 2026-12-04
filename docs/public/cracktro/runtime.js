@@ -324,11 +324,11 @@
         [5.4, 0.18],
         [8.93, 0.08],
       ].forEach(([r, v]) => osc(sk.bell || "sine", hz(m + tr) * r, t, dur / r ** 0.4, vol * v, { dest }));
-    const pan = p => {
+    const pan = (p, dest = out) => {
       const n = ac.createStereoPanner?.();
-      if (!n) return out;
+      if (!n) return dest;
       n.pan.value = p;
-      n.connect(out);
+      n.connect(dest);
       return n;
     };
     const click = (t, f = 3000, vol = 0.12, q = 4, dest = out) => {
@@ -380,7 +380,8 @@
     const schedule = (events, t0) => {
       for (const e of events) {
         const t = t0 + (e.at || 0),
-          dest = e.dry ? dry : e.pan != null ? pan(e.pan) : out;
+          bus = e.dry ? dry : out,
+          dest = e.pan != null ? pan(e.pan, bus) : bus;
         if (e.voice === "pad") {
           pad([].concat(e.note), t, e.dur ?? 2, e.vol, e.type, e.cutoff, dest);
           continue;
@@ -505,7 +506,7 @@
       const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ (s) } : s,
         body = o.play || o.events,
         gap = o.gap || 0;
-      let last = 0;
+      let last = -Infinity;
       api[name] = (...args) =>
         (o.always ? play : cue)(t => {
           if (gap && t - last < gap) return;
