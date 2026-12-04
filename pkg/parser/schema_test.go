@@ -38,6 +38,68 @@ func TestValidateMainWorkflowFrontmatterRejectsLegacyGitHubRepos(t *testing.T) {
 	}
 }
 
+func TestValidateFrontmatterRejectsCostSpeedModelRoutingGoal(t *testing.T) {
+	schema, err := getCompiledMainWorkflowSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		engine    map[string]any
+		wantField string
+	}{
+		{
+			name: "engine.model-routing",
+			engine: map[string]any{
+				"id": "copilot",
+				"model-routing": map[string]any{
+					"goal": "cost-speed",
+					"mode": "balanced",
+				},
+			},
+			wantField: "engine.model-routing.goal",
+		},
+		{
+			name: "engine.pi.model-routing",
+			engine: map[string]any{
+				"pi": map[string]any{
+					"model-routing": map[string]any{
+						"goal": "cost-speed",
+						"mode": "balanced",
+					},
+				},
+			},
+			wantField: "engine.pi.model-routing.goal",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			frontmatter := map[string]any{"on": "workflow_dispatch", "engine": tc.engine}
+			if err := schema.Validate(frontmatter); err == nil {
+				t.Errorf("expected raw schema rejection for cost-speed")
+			}
+			err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "workflow.md")
+			if err == nil || !strings.Contains(err.Error(), tc.wantField) || !strings.Contains(err.Error(), "not an alias for cost") {
+				t.Errorf("main workflow expected migration guidance mentioning %s, got %v", tc.wantField, err)
+			}
+			delete(frontmatter, "on")
+			err = ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter, "shared.md")
+			if err == nil || !strings.Contains(err.Error(), tc.wantField) || !strings.Contains(err.Error(), "not an alias for cost") {
+				t.Errorf("shared workflow expected migration guidance mentioning %s, got %v", tc.wantField, err)
+			}
+		})
+	}
+	valid := map[string]any{
+		"on": "workflow_dispatch",
+		"engine": map[string]any{
+			"id":            "copilot",
+			"model-routing": map[string]any{"goal": "cost", "mode": "balanced"},
+		},
+	}
+	if err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(valid, "workflow.md"); err != nil {
+		t.Fatalf("expected goal: cost to remain valid, got %v", err)
+	}
+}
+
 func TestValidateMainWorkflowFrontmatter_CheckoutAllowPrivateRepos(t *testing.T) {
 	for _, value := range []any{true, false, nil, "true", 1, "${{ vars.ALLOW_PRIVATE_REPOS }}"} {
 		checkout := map[string]any{

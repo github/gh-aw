@@ -613,12 +613,12 @@ func upgradeUsesCopilot(opts upgradeOptions, workflowDir string) bool {
 			upgradeLog.Printf("Could not read workflow engine from %s: %v", file, err)
 			continue
 		}
-		engineConfig, err := workflow.NewCompiler().ResolveEffectiveEngineConfig(string(content), file)
+		engineID, err := workflow.NewCompiler().ResolveEffectiveEngineID(string(content), file)
 		if err != nil {
 			upgradeLog.Printf("Could not resolve workflow engine from %s: %v", file, err)
 			continue
 		}
-		if engineConfig != nil && strings.EqualFold(engineConfig.ID, "copilot") {
+		if strings.EqualFold(engineID, "copilot") {
 			return true
 		}
 	}

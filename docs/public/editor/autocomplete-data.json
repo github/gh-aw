@@ -1482,12 +1482,12 @@
         },
         "model-routing": {
           "type": "object|boolean",
-          "desc": "Experimental per-run model and reasoning-effort selection from the task text for Copilot, Claude, Codex, and pi engin...",
+          "desc": "Deprecated.",
           "children": {
             "goal": {
               "type": "string",
-              "desc": "Routing objective: cost prefers the cheapest model and effort that meet the mode's target; cost-speed prefers the fas...",
-              "enum": ["cost", "cost-speed"],
+              "desc": "Routing objective: cost prefers the cheapest model and effort that meet the mode's target.",
+              "enum": ["cost"],
               "leaf": true
             },
             "mode": {

@@ -10,6 +10,26 @@ import (
 
 // ResolveEffectiveEngineConfig resolves engine settings from the workflow and its imports/includes.
 func (c *Compiler) ResolveEffectiveEngineConfig(content, markdownPath string) (*EngineConfig, error) {
+	config, err := c.resolveEffectiveEngineConfig(content, markdownPath)
+	if err != nil {
+		return nil, err
+	}
+	if config != nil && config.ModelRouting != nil && config.ModelRouting.Goal == "cost-speed" {
+		return nil, validateModelRoutingGoal(config.ModelRouting.Goal)
+	}
+	return config, nil
+}
+
+// ResolveEffectiveEngineID resolves the engine identity for upgrade setup without validating the routing goal of the resolved engine.
+func (c *Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error) {
+	config, err := c.resolveEffectiveEngineConfig(content, markdownPath)
+	if err != nil || config == nil {
+		return "", err
+	}
+	return config.ID, nil
+}
+
+func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*EngineConfig, error) {
 	if markdownPath == "" {
 		return nil, errors.New("workflow path is required to resolve engine imports")
 	}

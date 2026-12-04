@@ -170,6 +170,7 @@ func TestUpgradeCommandCopilotArtifacts(t *testing.T) {
 		{name: "copilot override", engines: []string{"engine: claude"}, args: []string{"--engine", "copilot"}, wantAgent: true, wantSetup: true, wantSkill: true},
 		{name: "mixed case copilot override", engines: []string{"engine: claude"}, args: []string{"--engine", "COPILOT"}, wantAgent: true, wantSetup: true, wantSkill: true},
 		{name: "copilot with no fix", engines: []string{"engine: copilot"}, args: []string{"--no-fix"}, wantAgent: true, wantSetup: true, wantSkill: true},
+		{name: "copilot with retired cost-speed goal", engines: []string{"engine:\n  id: copilot\n  model-routing: {goal: cost-speed, mode: balanced}\nsandbox:\n  agent:\n    version: v0.29.16"}, args: []string{"--no-fix"}, wantAgent: true, wantSetup: true, wantSkill: true},
 		{name: "non-copilot override", engines: []string{"engine: copilot"}, args: []string{"--engine", "claude"}, wantSkill: true},
 		{name: "plain markdown is not a workflow", plainMarkdown: true, wantSkill: true},
 		{name: "inherited non-copilot engine", engines: []string{"imports:\n  - ./shared.md"}, wantSkill: true},
