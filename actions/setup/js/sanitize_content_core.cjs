@@ -2456,6 +2456,7 @@ function normalizeMarkdownUrlDestinations(text) {
     const angle = text[start] === "<";
     if (angle) start++;
     else if (!opening[0].startsWith("](")) continue;
+    else if (text[start] === "(") start++;
     urlPrefix.lastIndex = start;
     if (!urlPrefix.test(text)) continue;
     const end = angle ? angleEnds[start] : bareEnds[start];
