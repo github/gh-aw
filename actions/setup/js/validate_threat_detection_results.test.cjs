@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 
@@ -44,7 +45,43 @@ it("publishes an eligible candidate on the host and validates that exact pair", 
 });
 
 it.each([
+  ["true", 0, "warning"],
+  ["false", 1, "failure"],
+])("applies continue-on-error=%s to an engine outage with no verdict", (policy, code, conclusion) => {
+  fs.unlinkSync(full);
+  fs.unlinkSync(output);
+  fs.writeFileSync(path.join(dir, "detection.log"), "THREAT_DETECTION_STATUS: reason=engine_error exit=2\n");
+  const commandFile = path.join(dir, "step-output");
+  fs.writeFileSync(commandFile, "");
+  const env = { ...process.env, GITHUB_OUTPUT: commandFile, GITHUB_ENV: "", DETECTION_AGENTIC_EXECUTION_OUTCOME: "failure", RUN_DETECTION: "true", GH_AW_DETECTION_CONTINUE_ON_ERROR: policy };
+  const validate = spawnSync(process.execPath, [require.resolve("./validate_threat_detection_results.cjs"), dir], { env });
+  expect(validate.status).toBe(0);
+  expect(fs.readFileSync(commandFile, "utf8")).toBe("");
+  const finish = spawnSync(process.execPath, [require.resolve("./conclude_threat_detection.cjs"), output], { env: { ...env, DETECTION_VALIDATION_OUTCOME: "success" } });
+  expect(finish.status).toBe(code);
+  expect(fs.readFileSync(commandFile, "utf8")).toContain(`conclusion=${conclusion}\n`);
+  expect(fs.readFileSync(commandFile, "utf8")).toContain("reason=agent_failure");
+  expect(() => validateResults(dir, "success")).toThrow();
+});
+
+it("accepts a valid finding even when the engine exits nonzero", () => {
+  write(output, { ...clean, prompt_injection: true });
+  write(full, { ...clean, prompt_injection: true, reasons: ["finding"] });
+  const commandFile = path.join(dir, "step-output");
+  const validate = spawnSync(process.execPath, [require.resolve("./validate_threat_detection_results.cjs"), dir], {
+    env: { ...process.env, DETECTION_AGENTIC_EXECUTION_OUTCOME: "failure", GITHUB_OUTPUT: commandFile },
+  });
+  expect(validate.status).toBe(0);
+  expect(fs.readFileSync(commandFile, "utf8")).toBe("valid=true\n");
+});
+
+it.each([
   () => fs.writeFileSync(output, JSON.stringify(clean).replace('"reasons":[]', '"reasons":["private"],"reasons":[]')),
+  () => {
+    fs.unlinkSync(full);
+    fs.unlinkSync(output);
+    fs.symlinkSync(full, output);
+  },
   () => fs.unlinkSync(full),
   () => fs.unlinkSync(output),
   () => fs.writeFileSync(full, "{"),
@@ -66,5 +103,5 @@ it.each([
   },
 ])("rejects invalid report pairs", corrupt => {
   corrupt();
-  expect(() => validateResults(dir)).toThrow();
+  expect(() => validateResults(dir, "failure")).toThrow();
 });

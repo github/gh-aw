@@ -115,6 +115,8 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 			"      - name: Validate threat detection verdict files\n",
 			"        id: validate_detection_results\n",
 			"        if: "+detectionArtifactsRedactedCondition+" && steps.detection_staging_reset.outcome == 'success'\n",
+			"        env:\n",
+			"          DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}\n",
 			`        run: '"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs" `+constants.ThreatDetectionDir+`'`+"\n",
 		)
 		publicationSteps = append(publicationSteps, c.buildUploadDetectionArtifactStep(data)...)

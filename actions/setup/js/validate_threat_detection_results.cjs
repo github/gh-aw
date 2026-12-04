@@ -9,8 +9,16 @@ const { CATEGORIES, readBoundedJSON, validateReport, publishableResult } = requi
 // include content or paths from the input.
 class InvalidPair extends Error {}
 
-function validateResults(directory) {
-  if (!fs.lstatSync(directory).isDirectory()) throw new InvalidPair("Invalid report directory");
+function validateResults(directory, executionOutcome) {
+  const dir = fs.lstatSync(directory, { throwIfNoEntry: false });
+  if (dir && !dir.isDirectory()) throw new InvalidPair("Invalid report directory");
+  // Findings may also produce a nonzero engine exit. Inspect both entries, including
+  // dangling symlinks, before treating a failed execution as having no verdict.
+  if (["failure", "skipped", "cancelled"].includes(executionOutcome)) {
+    const reports = ["detection_result.json", "detection_result_full.json"];
+    if (reports.every(name => !fs.lstatSync(path.join(directory, name), { throwIfNoEntry: false }))) return false;
+  }
+  if (!dir) throw new InvalidPair("Invalid report directory");
   const eligibility = Object.fromEntries(CATEGORIES.map(key => [key, true]));
   function read(name) {
     const file = path.join(directory, name);
@@ -31,11 +39,14 @@ function validateResults(directory) {
   if (CATEGORIES.some(key => full[key]) && !full.reasons.length) throw new InvalidPair("Full report has a finding without a reason");
   const expected = publishableResult(full);
   if (!isDeepStrictEqual(read("detection_result.json"), expected)) throw new InvalidPair("Public report must match the full report with reasons removed");
+  return true;
 }
 
 if (require.main === module) {
   try {
-    validateResults(process.argv[2]);
+    const valid = validateResults(process.argv[2], process.env.DETECTION_AGENTIC_EXECUTION_OUTCOME);
+    if (valid && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "valid=true\n");
+    if (!valid) console.log("Detector execution produced no verdict. The conclusion step will apply the configured failure policy.");
   } catch (error) {
     console.error("Invalid threat detection report pair: " + (error instanceof InvalidPair ? error.message : "could not validate or publish verdict"));
     process.exitCode = 1;

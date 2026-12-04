@@ -58,6 +58,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				if external {
 					outcomes["steps.detection_staging_reset.outcome"] = "success"
 					outcomes["steps.validate_detection_results.outcome"] = "success"
+					outcomes["steps.validate_detection_results.outputs.valid"] = "true"
 				}
 				consumers := 0
 				for i, step := range parsed.Steps {
@@ -92,6 +93,11 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					require.NoError(t, err)
 					skipUpload := step.Name == "Upload skipped detection execution evidence"
 					assert.Equal(t, !skipUpload, evaluateDetectionRedactionGate(t, node, outcomes), step.Name)
+					if step.Name == "Upload threat detection artifact" {
+						outcomes["steps.validate_detection_results.outputs.valid"] = ""
+						assert.False(t, evaluateDetectionRedactionGate(t, node, outcomes), "no verdict must suppress upload even when validation exits successfully")
+						outcomes["steps.validate_detection_results.outputs.valid"] = "true"
+					}
 					isConclusion := step.ID == "detection_conclusion"
 					outcomes["steps.detection_guard.outputs.run_detection"] = "false"
 					outcomes["steps.redact_detection_logs.outcome"] = "skipped"
