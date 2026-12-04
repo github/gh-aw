@@ -2188,11 +2188,15 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(sessionEvidence(withDirectClassifierUsage).preSelectionFailure).toBe(true);
 
     const withLinkedClassifierUsage = [
+      { type: "firewall.model_routing", data: { stage: "classification", purpose: "routing_classification", attempt: 1 }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
       { type: "firewall.model_routing", data: { stage: "request", requestId: "cls-2", purpose: "routing_classification" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
       { type: "firewall.token_usage", data: { requestId: "cls-2", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } },
       failureEvent,
     ];
     expect(sessionEvidence(withLinkedClassifierUsage).preSelectionFailure).toBe(true);
+    expect(
+      sessionEvidence([...withLinkedClassifierUsage, { type: "firewall.token_usage", data: { requestId: "cls-2", purpose: "agent", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }]).preSelectionFailure
+    ).toBeUndefined();
 
     // Legacy agent-writable firewall logs cannot prove pre-selection failure or excuse classifier usage.
     expect(sessionEvidence([{ type: "firewall.model_routing", data: { stage: "failure", code: "provider_unavailable" }, provenance: { component: "firewall", phase: "agent", path: legacyRoutingPath } }]).preSelectionFailure).toBeUndefined();
@@ -2201,23 +2205,25 @@ describe("routing history writer parity between full agent artifact and fallback
         .preSelectionFailure
     ).toBeUndefined();
 
-    // A collector warning on protected receipt/routing/usage logs (such as a malformed receipt) disqualifies the exemption.
-    expect(
-      sessionEvidence([failureEvent, { type: "session.collection_warning", data: { path: receiptPath, code: "malformed_jsonl", line: 1 }, provenance: { component: "collector", phase: "conclusion" } }]).preSelectionFailure
-    ).toBeUndefined();
+    const warning = data => ({ type: "session.collection_warning", data, provenance: { component: "collector", phase: "conclusion" } });
+    expect(sessionEvidence([failureEvent, warning({ path: receiptPath, code: "malformed_jsonl", line: 1 })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ code: "malformed_jsonl" })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ path: "sandbox/firewall/audit", code: "symlink_not_read" })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ path: "agent-session.jsonl", code: "malformed_jsonl", line: 1 })]).preSelectionFailure).toBe(true);
 
     // Post-selection primary-phase failure does not qualify as pre-selection, even when it is the only routing record.
     expect(
       sessionEvidence([{ type: "firewall.model_routing", data: { stage: "failure", phase: "primary", code: "provider_unavailable" }, provenance: { component: "firewall", phase: "agent", path: routingPath } }]).preSelectionFailure
     ).toBeUndefined();
 
-    // Any selection, non-classifier usage, non-classifier request, receipt, or non-agent-phase failure disqualifies it.
+    // A selection, unknown routing stage, non-classifier activity, or receipt disqualifies it.
     expect(
       sessionEvidence([
         failureEvent,
         { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
       ]).preSelectionFailure
     ).toBeUndefined();
+    expect(sessionEvidence([failureEvent, { ...failureEvent, data: { stage: "dispatch", purpose: "routing_classification" } }]).preSelectionFailure).toBeUndefined();
 
     expect(sessionEvidence([failureEvent, { type: "firewall.token_usage", data: { requestId: "req-1", aic: 0.5 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }]).preSelectionFailure).toBeUndefined();
 

@@ -133,16 +133,16 @@ function readSession(file) {
 // Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts
 // and positive pre-selection failure proofs; legacy sibling directories are agent-writable.
 const PROTECTED_FIREWALL_DIRS = ["sandbox/firewall/logs/api-proxy-logs/", "sandbox/firewall/audit/api-proxy-logs/"];
-const PROTECTED_ROUTING_FILES = new Set(["adaptive-selection.jsonl", "model-routing.jsonl", "token-usage.jsonl"]);
+const PROTECTED_ROUTING_FILES = PROTECTED_FIREWALL_DIRS.flatMap(dir => ["adaptive-selection.jsonl", "model-routing.jsonl", "token-usage.jsonl"].map(file => `${dir}${file}`));
 
 /**
  * @param {unknown} p
- * @param {string} [file]
+ * @param {string} file
  */
 function isProtectedFirewallPath(p, file) {
   if (typeof p !== "string") return false;
   const normalized = p.replace(/\\/g, "/");
-  return PROTECTED_FIREWALL_DIRS.some(dir => (file ? normalized === `${dir}${file}` : normalized.startsWith(dir) && PROTECTED_ROUTING_FILES.has(normalized.slice(dir.length))));
+  return PROTECTED_FIREWALL_DIRS.some(dir => normalized === `${dir}${file}`);
 }
 
 /** @param {unknown[]} events */
@@ -214,8 +214,7 @@ const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (ro
 
 /**
  * Positive proof from protected AWF logs that routing failed before selecting a model.
- * Disqualified by any selection, receipt, primary-phase failure, non-classifier activity,
- * or collector warning on protected AWF proxy logs (for example, a malformed receipt).
+ * Reject unrecognized records and collector warnings that could hide routing evidence.
  * @param {unknown[]} events
  * @param {Record<string, any>[]} routingEvents
  * @param {Record<string, any>[]} usageEvents
@@ -223,23 +222,33 @@ const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (ro
  */
 function isPreSelectionFailure(events, routingEvents, usageEvents, receipt) {
   if (receipt) return false;
-  if (routingEvents.some(event => event.data.stage === "selection" || (event.data.stage === "failure" && event.data.phase === "primary"))) return false;
-  const hasProtectedPreSelectionFailure = routingEvents.some(event => isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl") && event.data.stage === "failure" && event.data.phase !== "primary");
-  if (!hasProtectedPreSelectionFailure) return false;
-  const hasProtectedCollectionWarning = events.some(
-    event => isRecord(event) && event.type === "session.collection_warning" && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion" && isProtectedFirewallPath(event.data?.path)
-  );
-  if (hasProtectedCollectionWarning) return false;
-  // Only protected routing and usage logs may excuse classifier-only activity before selection.
-  const protectedRouting = routingEvents
-    .filter(event => isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl"))
-    .map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
-  const protectedClassifier = classifierIds(routedRequests(protectedRouting));
-  if (routingEvents.some(event => event.data.stage === "request" && !(isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl") && event.data.purpose === CLASSIFIER_PURPOSE))) return false;
-  return !usageEvents.some(event => {
-    const id = typeof event.data.requestId === "string" && event.data.requestId ? event.data.requestId : null;
-    const isProtectedClassifierUsage = isProtectedFirewallPath(event.provenance?.path, "token-usage.jsonl") && (event.data.purpose === CLASSIFIER_PURPOSE || (id !== null && protectedClassifier.has(id)));
-    return !isProtectedClassifierUsage;
+  let hasFailure = false;
+  for (const event of routingEvents) {
+    if (!isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl")) return false;
+    const { stage, phase, purpose } = event.data;
+    if (stage === "failure" && phase !== "primary") {
+      hasFailure = true;
+      continue;
+    }
+    if ((stage !== "classification" && stage !== "request") || purpose !== CLASSIFIER_PURPOSE) return false;
+  }
+  if (!hasFailure) return false;
+  const incompleteRoutingLogs = events.some(event => {
+    if (!isRecord(event) || event.type !== "session.collection_warning" || event.provenance?.component !== "collector" || event.provenance?.phase !== "conclusion") return false;
+    const source = event.data?.path;
+    if (typeof source !== "string" || !source.trim()) return true;
+    // The collector can report a skipped directory rather than the file within it.
+    const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
+    return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
+  });
+  if (incompleteRoutingLogs) return false;
+  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const classifier = classifierIds(routedRequests(routing));
+  return usageEvents.every(event => {
+    if (!isProtectedFirewallPath(event.provenance?.path, "token-usage.jsonl")) return false;
+    const { purpose, requestId } = event.data;
+    if (purpose !== undefined && purpose !== null) return purpose === CLASSIFIER_PURPOSE;
+    return typeof requestId === "string" && classifier.has(requestId);
   });
 }
 
