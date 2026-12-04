@@ -21,7 +21,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Codex", DefaultCodexVersion, "0.172.0"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
-		{"Pi CLI", DefaultPiVersion, "1.6.0"},
+		{"Pi CLI", DefaultPiVersion, "1.6.1"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.3.0"},
 		{"Firewall", DefaultFirewallVersion, "v0.29.22"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
