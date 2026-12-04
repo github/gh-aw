@@ -336,6 +336,56 @@ test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared
   await expect(clear).toBeHidden();
 });
 
+test("moves a spotlight and zooms around the pointer, leaving both on Escape before clearing drawings", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
+  const body = page.locator("body"),
+    spot = page.locator(".spot"),
+    stage = page.locator(".stage"),
+    ink = page.locator(".slide.active .ink g");
+  const box = (await stage.boundingBox())!;
+  const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
+  const v = (name: string) => spot.evaluate((el, n) => parseFloat((el as HTMLElement).style.getPropertyValue(n)), name);
+  // the spotlight follows the pointer and the wheel resizes it
+  await page.mouse.move(...at(0.3, 0.4));
+  await page.getByRole("button", { name: "Spotlight", exact: true }).click();
+  await expect(body).toHaveClass(/\bspotting\b/);
+  await page.mouse.move(...at(0.5, 0.5));
+  expect(Math.abs((await v("--spx")) - at(0.5, 0.5)[0])).toBeLessThan(2);
+  const r = await v("--spr");
+  await page.mouse.wheel(0, -100);
+  expect(await v("--spr")).toBeGreaterThan(r);
+  await page.keyboard.press("[");
+  await page.keyboard.press("[");
+  expect(await v("--spr")).toBeLessThan(r);
+  // Ctrl+1 zooms about the point under the pointer; + steps in, the wheel steps out
+  await page.mouse.move(...at(0.25, 0.3));
+  await page.keyboard.press("Control+1");
+  await expect(page.getByRole("button", { name: "Zoom", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(stage).toHaveAttribute("style", /translate\(4[78]\d(\.\d+)?px, 3[12]\d(\.\d+)?px\) scale\(2\)/);
+  await page.keyboard.press("=");
+  await expect(stage).toHaveAttribute("style", /\) scale\(2\.5\)/);
+  await page.mouse.wheel(0, 100);
+  await expect(stage).not.toHaveAttribute("style", /\) scale\(2\.5\)/);
+  // ZoomIt-style panning keeps the slide point under the pointer, so a Ctrl+drag
+  // starting where (600,300) sits unzoomed draws from (600,300) while zoomed
+  const [sx, sy] = at(600 / 1920, 300 / 1080);
+  await page.mouse.move(sx, sy);
+  await page.keyboard.down("Control");
+  await page.mouse.down();
+  await page.mouse.move(sx + 60, sy + 40, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  const [l, t] = ((await ink.last().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
+  expect(Math.abs(l - 600) + Math.abs(t - 300)).toBeLessThan(4);
+  // Escape leaves the spotlight and zoom, keeping the drawing; the next one clears it
+  await page.keyboard.press("Escape");
+  await expect(body).not.toHaveClass(/\bspotting\b/);
+  await expect(stage).not.toHaveAttribute("style", /\) scale\(/);
+  await expect(ink).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(ink).toHaveCount(0);
+});
+
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   const count = page.locator(CURRENT);
   await page.goto("/gh-aw/cracktro/#3");
