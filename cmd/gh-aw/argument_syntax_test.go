@@ -254,6 +254,32 @@ func TestPRSubcommandArgumentSyntax(t *testing.T) {
 	}
 }
 
+// TestRequiredArgumentCommandsRejectMissingArgs verifies commands that require an argument reject an empty argument list
+func TestRequiredArgumentCommandsRejectMissingArgs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		command *cobra.Command
+	}{
+		{name: "json-schema requires schema", command: cli.NewJSONSchemaCommand()},
+		{name: "trial requires workflow-spec", command: cli.NewTrialCommand(validateEngine)},
+		{name: "add requires workflow", command: cli.NewAddCommand(validateEngine)},
+		{name: "deploy requires workflow", command: cli.NewDeployCommand(validateEngine)},
+		{name: "pr transfer requires pr-url", command: findSubcommand(cli.NewPRCommand(), "transfer")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			require.NotNil(t, tt.command, "Test requires command %q to exist", tt.name)
+			require.NotNil(t, tt.command.Args, "Command %q should define an Args validator", tt.command.Name())
+
+			err := tt.command.Args(tt.command, []string{})
+			assert.Error(t, err, "Command %q should reject a missing required argument", tt.command.Name())
+		})
+	}
+}
+
 // findSubcommand finds a subcommand by name in a command
 func findSubcommand(cmd *cobra.Command, name string) *cobra.Command {
 	for _, subcmd := range cmd.Commands() {

@@ -73,8 +73,10 @@ function isAgenticEngineTimeout(logContent) {
 //     driver, typically raised when a subagent/`task` dispatch requests a model that is disabled
 //     by the org/repo Copilot policy). Anchored to the "policy enablement" phrase so that the
 //     generic "No model available" wording alone does not produce false positives.
+//   Bare "catalog"/"catalogue" directly after "model" can describe a provider outage
+//   rather than an unsupported configured model.
 const MODEL_NOT_SUPPORTED_PATTERN =
-  /(?:The requested model is not supported|invalid model(?:\s+name)?\s+['"`]?[a-z0-9._:/@-]+['"`]?(?=(?:\s*$|\s*[\n\r.,;:!?)]))|unknown model\s+['"`]?[a-z0-9._:/@-]+['"`]?(?=(?:\s*$|\s*[\n\r.,;:!?)]))|model(?:\s+name)?\s+['"`]?[a-z0-9._:/@-]+['"`]?\s+(?:is\s+)?(?:not found|does not exist|not supported|not available|unavailable)|404\b[^\n]*\bModel\s+not\s+found|No model available\b[^\n]*policy enablement)/i;
+  /(?:The requested model is not supported|invalid model(?:\s+name)?\s+['"`]?[a-z0-9._:/@-]+['"`]?(?=(?:\s*$|\s*[\n\r.,;:!?)]))|unknown model\s+['"`]?[a-z0-9._:/@-]+['"`]?(?=(?:\s*$|\s*[\n\r.,;:!?)]))|model\s+(?:name\s+|(?!catalog(?:ue)?:?\s))['"`]?[a-z0-9._:/@-]+['"`]?\s+(?:is\s+)?(?:not found|does not exist|not supported|not available|unavailable)|404\b[^\n]*\bModel\s+not\s+found|No model available\b[^\n]*policy enablement)/i;
 
 /**
  * Determines if Codex emitted a `turn.failed` event for a model that does not

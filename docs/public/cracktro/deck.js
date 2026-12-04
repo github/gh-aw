@@ -32363,7 +32363,7 @@
   //   accent header colours (heading gradient runs accent[0] → accent[2]); light, for contrast on the base
   //   red    the full-screen red wash (security)
   //   light  soft grey concept band: dark text and chrome (body.light), no grid, no glow
-  //   music  synth MUSIC key played on every slide of the band; prog = semitone shift per slide, cycled along the band
+  //   music  synth `music` key played on every slide of the band; prog = semitone shift per slide, cycled along the band
   const THEME = {
     intro: { base: [6, 24, 14], pal: ["#0fbf3e", "#08872b", "#104c35", "#0a241b"], grid: [95, 237, 131, 0.03, 0.075], ang: Math.PI / 12, cell: 32, accent: ["#5fed83", "#0fbf3e", "#aff5b4", "#08872b"], music: "title", prog: [0] },
     // Title and Agentic Workflows: one GitHub brand green look, grid tilted 15°.
@@ -32560,351 +32560,21 @@
     },
   };
 
-  // ---------- sound: tiny WebAudio synth (M to mute) ----------
-  const sfx = (() => {
-    // `out` is the current slide's bus; it is swapped (and the old one faded) on every slide change
-    // so long themes and drones scheduled for one slide never leak into the next.
-    let ac = null,
-      master = null,
-      out = null,
-      dry = null,
-      // an embedded slide (CracktroDeck.embed) and the presenter window stay silent without touching the saved preference
-      muted = window.CracktroDeck.embed || window.CracktroDeck.presenter || localStorage.getItem("aw-mute") === "1",
-      tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
-      // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
-      sk = {},
-      fbG = null,
-      wetG = null;
-    const mix = () => {
-      if (!ac) return;
-      const echo = Math.max(0, sk.echo ?? 1);
-      master.gain.value = 0.5 * Math.max(0, sk.volume ?? 1);
-      fbG.gain.value = Math.min(0.85, 0.38 * echo);
-      wetG.gain.value = 0.32 * echo;
-    };
+  // ---------- sound: WebAudio synth (M to mute) ----------
+  // CracktroDeck.synth (runtime.js) owns the voices, buses, mute, skin style and cue window; this deck declares its
+  // band music and in-slide sounds, plus the techno bed, break-timer clock, routing sequencer and omen as extensions.
+  const sfx = window.CracktroDeck.synth(K => {
+    const { hz, env, noise, tone, bell, osc, click, pad, pan: panTo, play, cue } = K;
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
-    const hz = m => 440 * 2 ** ((m - 69) / 12);
-    const init = () => {
-      if (ac) {
-        if (ac.state === "suspended") ac.resume();
-        return ac;
-      }
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ac = new AC();
-      master = ac.createGain();
-      master.gain.value = 0.5;
-      out = ac.createGain();
-      out.connect(master);
-      const comp = ac.createDynamicsCompressor();
-      dry = ac.createGain();
-      dry.gain.value = 0.5;
-      dry.connect(comp);
-      const dl = ac.createDelay(1),
-        fb = ac.createGain(),
-        wet = ac.createGain(),
-        lp = ac.createBiquadFilter();
-      dl.delayTime.value = 0.27;
-      fb.gain.value = 0.38;
-      wet.gain.value = 0.32;
-      lp.type = "lowpass";
-      lp.frequency.value = 2600;
-      master.connect(comp);
-      master.connect(dl);
-      dl.connect(lp);
-      lp.connect(fb);
-      fb.connect(dl);
-      lp.connect(wet);
-      wet.connect(comp);
-      comp.connect(ac.destination);
-      fbG = fb;
-      wetG = wet;
-      mix();
-      return ac;
-    };
-    const cut = () => {
-      if (!ac) return;
-      cueSince = ac.currentTime;
-      const old = out,
-        t = ac.currentTime;
-      old.gain.cancelScheduledValues(t);
-      old.gain.setValueAtTime(old.gain.value, t);
-      old.gain.linearRampToValueAtTime(0, t + 0.25);
-      setTimeout(() => old.disconnect(), 400);
-      out = ac.createGain();
-      out.connect(master);
-    };
-    const noise = (() => {
-      let b = null;
-      return () => {
-        if (b) return b;
-        b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-        const d = b.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-        return b;
-      };
-    })();
-    // A GainNode passes at full gain (1) until its first scheduled event, so silence it right away:
-    // a source started before `t` must not blast an unshaped burst into the speaker.
-    const env = (g, t, a, peak, rel) => {
-      g.gain.value = 0.0001;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(peak, t + a);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel);
-    };
-    const tone = (m, t, { type = "triangle", dur = 0.5, vol = 0.18, cutoff = 3000, detune = 7 } = {}) => {
-      const f = ac.createBiquadFilter(),
-        g = ac.createGain();
-      f.type = "lowpass";
-      f.Q.value = 6;
-      f.frequency.setValueAtTime(cutoff, t);
-      f.frequency.exponentialRampToValueAtTime(400, t + dur);
-      [-detune, detune].forEach(dt => {
-        const o = ac.createOscillator();
-        o.type = sk.wave || type;
-        o.frequency.value = hz(m + tr);
-        o.detune.value = dt * (sk.detune ?? 1);
-        o.connect(f);
-        o.start(t);
-        o.stop(t + dur + 0.05);
-      });
-      f.connect(g);
-      g.connect(out);
-      env(g, t, 0.008, vol, dur);
-    };
-    const whoosh = (t, dir) => {
-      const src = ac.createBufferSource(),
-        f = ac.createBiquadFilter(),
-        g = ac.createGain(),
-        pan = ac.createStereoPanner?.();
-      src.buffer = noise();
-      f.type = "bandpass";
-      f.Q.value = 1.4;
-      const [a, b] = dir > 0 ? [300, 5200] : [5200, 300];
-      f.frequency.setValueAtTime(a, t);
-      f.frequency.exponentialRampToValueAtTime(b, t + 0.42);
-      src.connect(f);
-      f.connect(g);
-      if (pan) {
-        pan.pan.setValueAtTime(-0.8 * dir, t);
-        pan.pan.linearRampToValueAtTime(0.8 * dir, t + 0.45);
-        g.connect(pan);
-        pan.connect(out);
-      } else g.connect(out);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.115, t + 0.18);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-      src.start(t, Math.random() * 0.4);
-      src.stop(t + 0.55);
-      // sub drop for weight: starts silent with the envelope and swells in, so small speakers get no click
-      const o = ac.createOscillator(),
-        og = ac.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(dir > 0 ? 90 : 60, t + 0.12);
-      o.frequency.exponentialRampToValueAtTime(dir > 0 ? 50 : 80, t + 0.5);
-      o.connect(og);
-      og.connect(out);
-      env(og, t + 0.12, 0.06, 0.16, 0.36);
-      o.start(t + 0.12);
-      o.stop(t + 0.6);
-    };
-    const osc = (type, f0, t, dur, vol, { f1 = f0, dest = out, a = 0.005 } = {}) => {
-      const o = ac.createOscillator(),
-        g = ac.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(f0, t);
-      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-      o.connect(g);
-      g.connect(dest);
-      env(g, t, a, vol, dur);
-      o.start(t);
-      o.stop(t + a + dur + 0.05);
-    };
-    const bell = (m, t, vol = 0.08, dur = 1.6, dest = out) =>
-      [
-        [1, 1],
-        [2.76, 0.4],
-        [5.4, 0.18],
-        [8.93, 0.08],
-      ].forEach(([r, v]) => osc(sk.bell || "sine", hz(m + tr) * r, t, dur / r ** 0.4, vol * v, { dest }));
-    const panTo = p => {
-      const n = ac.createStereoPanner?.();
-      if (!n) return out;
-      n.pan.value = p;
-      n.connect(out);
-      return n;
-    };
-    const click = (t, f = 3000, vol = 0.12, q = 4) => {
-      const src = ac.createBufferSource(),
-        bp = ac.createBiquadFilter(),
-        g = ac.createGain();
-      src.buffer = noise();
-      bp.type = "bandpass";
-      bp.frequency.value = f;
-      bp.Q.value = q;
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(out);
-      env(g, t, 0.001, vol, 0.03);
-      src.start(t, Math.random() * 0.5);
-      src.stop(t + 0.05);
-    };
-    const pad = (ms, t, dur, vol = 0.05, type = "sawtooth", cut = 1800) =>
-      ms.forEach(m => {
-        const f = ac.createBiquadFilter(),
-          g = ac.createGain();
-        f.type = "lowpass";
-        f.frequency.setValueAtTime(300, t);
-        f.frequency.linearRampToValueAtTime(cut, t + dur * 0.5);
-        f.frequency.linearRampToValueAtTime(400, t + dur);
-        [-9, 9].forEach(d => {
-          const o = ac.createOscillator();
-          o.type = sk.wave || type;
-          o.frequency.value = hz(m + tr);
-          o.detune.value = d * (sk.detune ?? 1);
-          o.connect(f);
-          o.start(t);
-          o.stop(t + dur + 0.1);
-        });
-        f.connect(g);
-        g.connect(out);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.4);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      });
-    // One music theme per band (THEME[group].music), played on every slide of the band, header included.
-    // tone/bell/pad notes are shifted by the band's per-slide `prog` step so a band varies without changing character.
-    const MUSIC = {
-      // trust the process: one slow, heavy review bell against a quick run of merge blips, then a bright resolving chord
-      trust: t => {
-        bell(55, t + 0.2, 0.05, 2.4);
-        [72, 76, 79, 84, 79, 84, 88, 91].forEach((m, i) => tone(m, t + 0.5 + i * 0.08, { type: "triangle", dur: 0.12, vol: 0.05, cutoff: 3200 }));
-        pad([60, 64, 67, 72], t + 1.3, 1.8, 0.03, "triangle", 2400);
-      },
-      // intro: a wide major swell with a rising shimmer
-      title: t => {
-        pad([48, 55, 64, 71], t + 0.1, 3.2, 0.045);
-        [72, 76, 79, 83, 86, 91].forEach((m, i) => bell(m, t + 0.5 + i * 0.11, 0.05, 1.4));
-      },
-      // Agentic Workflows: build, test, deploy job ticks, then the agent step slots in with a shimmer and a green-check chime
-      platform: t => {
-        [60, 64, 67].forEach((m, i) => {
-          click(t + 0.2 + i * 0.16, 1800, 0.06, 6);
-          tone(m, t + 0.2 + i * 0.16, { type: "square", dur: 0.12, vol: 0.05, cutoff: 2400, detune: 3 });
-        });
-        tone(48, t + 0.2, { type: "triangle", dur: 0.9, vol: 0.14, cutoff: 800 });
-        [79, 83, 86].forEach((m, i) => bell(m, t + 0.62 + i * 0.06, 0.03, 0.9));
-        pad([60, 67, 71, 76], t + 0.6, 1.6, 0.02, "triangle", 2600);
-        bell(84, t + 1.05, 0.05, 1.4);
-        bell(91, t + 1.17, 0.04, 1.6);
-      },
-      // security: a low alarm pulse under a dissonant drone, then a vault bolt slides shut
-      security: t => {
-        [0, 0.5, 1].forEach(d => osc("sawtooth", hz(40), t + 0.15 + d, 0.35, 0.05, { f1: hz(34) }));
-        pad([37, 43, 44], t + 0.2, 3.2, 0.03, "sawtooth", 600);
-        [0, 0.18].forEach((d, i) => {
-          click(t + 1.5 + d, 900 - i * 300, 0.12, 5);
-          osc("sine", 90 - i * 20, t + 1.5 + d, 0.25, 0.25, { f1: 40 });
-        });
-        bell(86, t + 1.62, 0.025, 1.4);
-      },
-      // factory mindset: rhythmic metallic machinery
-      factory: t => {
-        for (let i = 0; i < 8; i++) {
-          const tt = t + 0.2 + i * 0.16;
-          if (i % 2 === 0) osc("sine", 120, tt, 0.18, 0.3, { f1: 45 });
-          click(tt + 0.08, 6000, 0.08, 1);
-          if (i % 4 === 2) [1, 1.48, 2.13].forEach(r => osc("square", 310 * r, tt, 0.12, 0.025));
-        }
-      },
-      // human agent processes: a looping sequencer motif, human heartbeat underneath
-      process: t => {
-        const s = 0.14;
-        [64, 67, 71, 67, 64, 67, 71, 74].forEach((m, i) => tone(m, t + 0.2 + i * s, { type: "triangle", dur: 0.22, vol: 0.09, cutoff: 2600 }));
-        [0, 0.22, 0.56, 0.78].forEach(d => osc("sine", 70, t + 0.2 + d, 0.18, 0.35, { f1: 40 }));
-      },
-      // FinOps: coins dropping into a jar, then a gentle register "ding"
-      cost: t => {
-        for (let i = 0; i < 9; i++) {
-          const d = 0.2 + i * 0.09 + Math.random() * 0.03;
-          bell(84 + SCALE[(9 - i) % 6], t + d, 0.035, 0.5);
-          click(t + d, 5200, 0.05, 6);
-        }
-        bell(91, t + 1.2, 0.06, 1.6);
-        bell(96, t + 1.32, 0.04, 1.4);
-      },
-      // agentic engineering: an ignition rev climbing into a bright two-note chime
-      engineering: t => {
-        [43, 48, 55, 60].forEach((m, i) => tone(m, t + 0.1 + i * 0.14, { type: "sawtooth", dur: 0.22, vol: 0.07, cutoff: 1200 + i * 700 }));
-        tone(36, t + 0.1, { type: "sine", dur: 0.9, vol: 0.18, cutoff: 500 });
-        bell(84, t + 0.75, 0.06);
-        bell(91, t + 0.9, 0.05, 1.8);
-      },
-      // enterprise: a solid low root, the same workflow fanning out across runners (left to right), on a broad chord
-      enterprise: t => {
-        tone(36, t + 0.15, { type: "triangle", dur: 1.2, vol: 0.16, cutoff: 600 });
-        [
-          [72, -0.8],
-          [76, -0.3],
-          [79, 0.3],
-          [84, 0.8],
-        ].forEach(([m, p], i) => bell(m, t + 0.3 + i * 0.1, 0.03, 1.2, panTo(p)));
-        pad([48, 55, 60, 64, 67], t + 0.3, 2.4, 0.025, "triangle", 1800);
-        bell(91, t + 0.9, 0.04, 1.6);
-      },
-      // gh cao: a suspended low drone under a hub ping that radiates out to repos and comes back as a soft echo
-      cao: t => {
-        tone(38, t + 0.12, { type: "sine", dur: 1.4, vol: 0.16, cutoff: 500 });
-        bell(86, t + 0.2, 0.04, 1.4);
-        [
-          [74, -0.9],
-          [79, -0.45],
-          [81, 0],
-          [86, 0.45],
-          [88, 0.9],
-        ].forEach(([m, p], i) => bell(m, t + 0.45 + i * 0.07, 0.022, 1, panTo(p)));
-        pad([50, 57, 62, 64, 69], t + 0.3, 2.6, 0.022, "triangle", 1500);
-        bell(93, t + 1.15, 0.025, 1.8);
-      },
-      // AW factory: a climbing arpeggio that keeps rising, landing on a bright major chord
-      data: t => {
-        [48, 52, 55, 60, 64, 67, 72, 76].forEach((m, i) => tone(m, t + 0.15 + i * 0.22, { type: "triangle", dur: 0.3, vol: 0.05, cutoff: 2600, detune: 5 }));
-        pad([48, 55, 60, 64], t + 0.1, 3.4, 0.022, "triangle", 1400);
-        [79, 84, 88].forEach((m, i) => bell(m, t + 2 + i * 0.09, 0.035, 1.6));
-      },
-      // adventure: a rising horn call (5th, octave) answered by a bright bell, like opening a storybook
-      adventure: t => {
-        [55, 62, 67, 71, 74].forEach((m, i) => tone(m, t + 0.1 + i * 0.16, { type: "triangle", dur: i === 4 ? 0.9 : 0.22, vol: 0.05, cutoff: 2200, detune: 4 }));
-        pad([43, 50, 55, 59, 62], t + 0.1, 3, 0.022, "triangle", 1300);
-        [79, 83, 86].forEach((m, i) => bell(m, t + 0.95 + i * 0.1, 0.03, 1.4));
-      },
-      // finale: a warm major swell with a cascade of bells radiating out
-      finale: t => {
-        pad([48, 55, 60, 64, 67], t + 0.1, 4.2, 0.04, "triangle", 2400);
-        for (let i = 0; i < 24; i++) bell(72 + SCALE[i % 10], t + 0.4 + i * 0.07 + Math.random() * 0.03, 0.035, 1.2);
-      },
-    };
-    const play = fn => {
-      if (muted || !init()) return;
-      fn(ac.currentTime + 0.01);
-    };
-    // In-slide event sounds (pops, keys, pings) only play while the slide is fresh, so looping
-    // animations don't repeat their melody forever. Entering a slide or stepping restarts the window.
-    const CUE_WINDOW = 15;
-    let cueSince = 0;
-    const cue = fn => {
-      if (ac && ac.currentTime - cueSince > CUE_WINDOW) return;
-      play(fn);
-    };
     // Berlin techno bed for the post-preview acceleration: 4/4 kick, off-beat hats, acid line, claps, stabs.
     // k in (0..1] sets both tempo (128 → 146 BPM) and how many layers are in.
     const TZ = { k: 0, timer: null, next: 0, i: 0, bus: null, send: null };
     const ACID = [36, 36, 48, 36, 39, 36, 43, 46, 36, 36, 48, 51, 36, 39, 43, 36];
     const ACC = [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0];
     const tnoise = (t, dur, vol, type, f, q = 1, dest = TZ.bus) => {
-      const src = ac.createBufferSource(),
-        bf = ac.createBiquadFilter(),
-        g = ac.createGain();
+      const src = K.ac.createBufferSource(),
+        bf = K.ac.createBiquadFilter(),
+        g = K.ac.createGain();
       src.buffer = noise();
       bf.type = type;
       bf.frequency.value = f;
@@ -32917,8 +32587,8 @@
       src.stop(t + dur + 0.05);
     };
     const kick = t => {
-      const o = ac.createOscillator(),
-        g = ac.createGain();
+      const o = K.ac.createOscillator(),
+        g = K.ac.createGain();
       o.type = "sine";
       o.frequency.setValueAtTime(160, t);
       o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
@@ -32930,9 +32600,9 @@
       tnoise(t, 0.012, 0.25, "highpass", 3000);
     };
     const acid = (m, t, dur, cut, acc) => {
-      const o = ac.createOscillator(),
-        bf = ac.createBiquadFilter(),
-        g = ac.createGain();
+      const o = K.ac.createOscillator(),
+        bf = K.ac.createBiquadFilter(),
+        g = K.ac.createGain();
       o.type = "sawtooth";
       o.frequency.value = hz(m);
       bf.type = "lowpass";
@@ -32948,9 +32618,9 @@
     };
     const stab = t =>
       [60, 63, 67, 70].forEach(m => {
-        const o = ac.createOscillator(),
-          bf = ac.createBiquadFilter(),
-          g = ac.createGain();
+        const o = K.ac.createOscillator(),
+          bf = K.ac.createBiquadFilter(),
+          g = K.ac.createGain();
         o.type = "sawtooth";
         o.frequency.value = hz(m);
         o.detune.value = (Math.random() - 0.5) * 16;
@@ -32965,7 +32635,7 @@
         o.stop(t + 0.25);
       });
     const tsched = () => {
-      while (TZ.next < ac.currentTime + 0.12) {
+      while (TZ.next < K.ac.currentTime + 0.12) {
         const k = TZ.k,
           s16 = 60 / (128 + 18 * k) / 4,
           t = TZ.next,
@@ -32985,18 +32655,18 @@
       }
     };
     const techno = k => {
-      if (muted || (k > 0 && !init())) k = 0;
+      if (K.muted || (k > 0 && !K.init())) k = 0;
       TZ.k = Math.min(1, k);
       if (k > 0 && !TZ.timer) {
-        const t = ac.currentTime;
-        TZ.bus = ac.createGain();
+        const t = K.ac.currentTime;
+        TZ.bus = K.ac.createGain();
         TZ.bus.gain.setValueAtTime(0.0001, t);
         TZ.bus.gain.exponentialRampToValueAtTime(1, t + 0.4);
-        TZ.bus.connect(dry);
-        TZ.send = ac.createGain();
+        TZ.bus.connect(K.dry);
+        TZ.send = K.ac.createGain();
         TZ.send.gain.value = 1;
         TZ.send.connect(TZ.bus);
-        TZ.send.connect(master);
+        TZ.send.connect(K.master);
         TZ.next = t + 0.05;
         TZ.i = 0;
         TZ.timer = setInterval(tsched, 25);
@@ -33005,7 +32675,7 @@
         clearInterval(TZ.timer);
         TZ.timer = null;
         const b = TZ.bus,
-          t = ac.currentTime;
+          t = K.ac.currentTime;
         b.gain.cancelScheduledValues(t);
         b.gain.setValueAtTime(b.gain.value, t);
         b.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
@@ -33016,56 +32686,152 @@
       }
     };
     return {
-      unlock: init,
-      cut,
-      // a presenter step inside a slide restarts the in-slide sound window
-      touch: () => ac && (cueSince = ac.currentTime),
-      techno,
-      // A soft rising blip for demo steps.
-      pop: (() => {
-        let lastPop = 0;
-        return (n = 0) =>
-          cue(t => {
-            if (t - lastPop < 0.07) return;
-            lastPop = t;
+      storage: "aw-mute",
+      // One music theme per band (THEME[group].music), played on every slide of the band, header included.
+      // tone/bell/pad notes are shifted by the band's per-slide `prog` step so a band varies without changing character.
+      music: {
+        // trust the process: one slow, heavy review bell against a quick run of merge blips, then a bright resolving chord
+        trust: t => {
+          bell(55, t + 0.2, 0.05, 2.4);
+          [72, 76, 79, 84, 79, 84, 88, 91].forEach((m, i) => tone(m, t + 0.5 + i * 0.08, { type: "triangle", dur: 0.12, vol: 0.05, cutoff: 3200 }));
+          pad([60, 64, 67, 72], t + 1.3, 1.8, 0.03, "triangle", 2400);
+        },
+        // intro: a wide major swell with a rising shimmer
+        title: [
+          { voice: "pad", note: [48, 55, 64, 71], at: 0.1, dur: 3.2, vol: 0.045 },
+          { voice: "bell", note: [72, 76, 79, 83, 86, 91], at: 0.5, every: 0.11, vol: 0.05, dur: 1.4 },
+        ],
+        // Agentic Workflows: build, test, deploy job ticks, then the agent step slots in with a shimmer and a green-check chime
+        platform: t => {
+          [60, 64, 67].forEach((m, i) => {
+            click(t + 0.2 + i * 0.16, 1800, 0.06, 6);
+            tone(m, t + 0.2 + i * 0.16, { type: "square", dur: 0.12, vol: 0.05, cutoff: 2400, detune: 3 });
+          });
+          tone(48, t + 0.2, { type: "triangle", dur: 0.9, vol: 0.14, cutoff: 800 });
+          [79, 83, 86].forEach((m, i) => bell(m, t + 0.62 + i * 0.06, 0.03, 0.9));
+          pad([60, 67, 71, 76], t + 0.6, 1.6, 0.02, "triangle", 2600);
+          bell(84, t + 1.05, 0.05, 1.4);
+          bell(91, t + 1.17, 0.04, 1.6);
+        },
+        // security: a low alarm pulse under a dissonant drone, then a vault bolt slides shut
+        security: t => {
+          [0, 0.5, 1].forEach(d => osc("sawtooth", hz(40), t + 0.15 + d, 0.35, 0.05, { f1: hz(34) }));
+          pad([37, 43, 44], t + 0.2, 3.2, 0.03, "sawtooth", 600);
+          [0, 0.18].forEach((d, i) => {
+            click(t + 1.5 + d, 900 - i * 300, 0.12, 5);
+            osc("sine", 90 - i * 20, t + 1.5 + d, 0.25, 0.25, { f1: 40 });
+          });
+          bell(86, t + 1.62, 0.025, 1.4);
+        },
+        // factory mindset: rhythmic metallic machinery
+        factory: t => {
+          for (let i = 0; i < 8; i++) {
+            const tt = t + 0.2 + i * 0.16;
+            if (i % 2 === 0) osc("sine", 120, tt, 0.18, 0.3, { f1: 45 });
+            click(tt + 0.08, 6000, 0.08, 1);
+            if (i % 4 === 2) [1, 1.48, 2.13].forEach(r => osc("square", 310 * r, tt, 0.12, 0.025));
+          }
+        },
+        // human agent processes: a looping sequencer motif, human heartbeat underneath
+        process: t => {
+          const s = 0.14;
+          [64, 67, 71, 67, 64, 67, 71, 74].forEach((m, i) => tone(m, t + 0.2 + i * s, { type: "triangle", dur: 0.22, vol: 0.09, cutoff: 2600 }));
+          [0, 0.22, 0.56, 0.78].forEach(d => osc("sine", 70, t + 0.2 + d, 0.18, 0.35, { f1: 40 }));
+        },
+        // FinOps: coins dropping into a jar, then a gentle register "ding"
+        cost: t => {
+          for (let i = 0; i < 9; i++) {
+            const d = 0.2 + i * 0.09 + Math.random() * 0.03;
+            bell(84 + SCALE[(9 - i) % 6], t + d, 0.035, 0.5);
+            click(t + d, 5200, 0.05, 6);
+          }
+          bell(91, t + 1.2, 0.06, 1.6);
+          bell(96, t + 1.32, 0.04, 1.4);
+        },
+        // agentic engineering: an ignition rev climbing into a bright two-note chime
+        engineering: t => {
+          [43, 48, 55, 60].forEach((m, i) => tone(m, t + 0.1 + i * 0.14, { type: "sawtooth", dur: 0.22, vol: 0.07, cutoff: 1200 + i * 700 }));
+          tone(36, t + 0.1, { type: "sine", dur: 0.9, vol: 0.18, cutoff: 500 });
+          bell(84, t + 0.75, 0.06);
+          bell(91, t + 0.9, 0.05, 1.8);
+        },
+        // enterprise: a solid low root, the same workflow fanning out across runners (left to right), on a broad chord
+        enterprise: t => {
+          tone(36, t + 0.15, { type: "triangle", dur: 1.2, vol: 0.16, cutoff: 600 });
+          [
+            [72, -0.8],
+            [76, -0.3],
+            [79, 0.3],
+            [84, 0.8],
+          ].forEach(([m, p], i) => bell(m, t + 0.3 + i * 0.1, 0.03, 1.2, panTo(p)));
+          pad([48, 55, 60, 64, 67], t + 0.3, 2.4, 0.025, "triangle", 1800);
+          bell(91, t + 0.9, 0.04, 1.6);
+        },
+        // gh cao: a suspended low drone under a hub ping that radiates out to repos and comes back as a soft echo
+        cao: t => {
+          tone(38, t + 0.12, { type: "sine", dur: 1.4, vol: 0.16, cutoff: 500 });
+          bell(86, t + 0.2, 0.04, 1.4);
+          [
+            [74, -0.9],
+            [79, -0.45],
+            [81, 0],
+            [86, 0.45],
+            [88, 0.9],
+          ].forEach(([m, p], i) => bell(m, t + 0.45 + i * 0.07, 0.022, 1, panTo(p)));
+          pad([50, 57, 62, 64, 69], t + 0.3, 2.6, 0.022, "triangle", 1500);
+          bell(93, t + 1.15, 0.025, 1.8);
+        },
+        // AW factory: a climbing arpeggio that keeps rising, landing on a bright major chord
+        data: t => {
+          [48, 52, 55, 60, 64, 67, 72, 76].forEach((m, i) => tone(m, t + 0.15 + i * 0.22, { type: "triangle", dur: 0.3, vol: 0.05, cutoff: 2600, detune: 5 }));
+          pad([48, 55, 60, 64], t + 0.1, 3.4, 0.022, "triangle", 1400);
+          [79, 84, 88].forEach((m, i) => bell(m, t + 2 + i * 0.09, 0.035, 1.6));
+        },
+        // adventure: a rising horn call (5th, octave) answered by a bright bell, like opening a storybook
+        adventure: t => {
+          [55, 62, 67, 71, 74].forEach((m, i) => tone(m, t + 0.1 + i * 0.16, { type: "triangle", dur: i === 4 ? 0.9 : 0.22, vol: 0.05, cutoff: 2200, detune: 4 }));
+          pad([43, 50, 55, 59, 62], t + 0.1, 3, 0.022, "triangle", 1300);
+          [79, 83, 86].forEach((m, i) => bell(m, t + 0.95 + i * 0.1, 0.03, 1.4));
+        },
+        // finale: a warm major swell with a cascade of bells radiating out
+        finale: t => {
+          pad([48, 55, 60, 64, 67], t + 0.1, 4.2, 0.04, "triangle", 2400);
+          for (let i = 0; i < 24; i++) bell(72 + SCALE[i % 10], t + 0.4 + i * 0.07 + Math.random() * 0.03, 0.035, 1.2);
+        },
+      },
+      sounds: {
+        // A soft rising blip for demo steps.
+        pop: {
+          gap: 0.07,
+          play: (t, n = 0) => {
             const f = hz(72 + SCALE[n % 8]);
             osc("sine", f * 0.7, t, 0.1, 0.035, { f1: f * 1.3 });
             bell(84 + SCALE[n % 6], t + 0.04, 0.008, 0.5);
-          });
-      })(),
-      // feed notification: a soft two-note glass "ding" (E6 → B6), quieter than pop
-      // a single soft keyboard keystroke (randomized so a run of them sounds like real typing)
-      key: (() => {
-        let last = 0;
-        return (vol = 1) =>
-          cue(t => {
-            if (t - last < 0.025) return;
-            last = t;
+          },
+        },
+        // a single soft keyboard keystroke (randomized so a run of them sounds like real typing)
+        key: {
+          gap: 0.025,
+          play: (t, vol = 1) => {
             click(t, 1800 + Math.random() * 2400, 0.07 * vol, 2);
             if (Math.random() < 0.3) click(t + 0.012, 900 + Math.random() * 500, 0.03 * vol, 3);
-          });
-      })(),
-      // Maintainer review: a soft stamp thud plus a warm major arpeggio
-      review: (() => {
-        let last = 0;
-        return () =>
-          cue(t => {
-            if (t - last < 0.3) return;
-            last = t;
+          },
+        },
+        // Maintainer review: a soft stamp thud plus a warm major arpeggio
+        review: {
+          gap: 0.3,
+          play: t => {
             osc("triangle", 110, t, 0.18, 0.06, { f1: 55 });
             click(t, 600, 0.05, 4);
             bell(67, t + 0.03, 0.03, 1.2);
             bell(71, t + 0.1, 0.025, 1.2);
             bell(74, t + 0.17, 0.025, 1.4);
-          });
-      })(),
-      // an attack hitting a defense layer: a metallic shield clang (blocked) or a two-tone alert (caught for review)
-      block: (() => {
-        let last = 0;
-        return caught =>
-          cue(t => {
-            if (t - last < 0.2) return;
-            last = t;
+          },
+        },
+        // an attack hitting a defense layer: a metallic shield clang (blocked) or a two-tone alert (caught for review)
+        block: {
+          gap: 0.2,
+          play: (t, caught) => {
             if (caught) {
               bell(81, t, 0.035, 0.5);
               bell(77, t + 0.14, 0.035, 0.7);
@@ -33075,201 +32841,165 @@
             click(t, 2400, 0.09, 8);
             bell(91, t + 0.01, 0.025, 0.9);
             bell(90, t + 0.02, 0.02, 0.9);
-          });
-      })(),
-      // compile: a short whir rising into a two-bell success chime
-      // model checker counterexample: a short dissonant buzz
-      bug: () => cue(t => [52, 53].forEach(m => tone(m, t, { type: "square", dur: 0.22, vol: 0.04, cutoff: 900, detune: 20 }))),
-      compile: () =>
-        cue(t => {
-          osc("sawtooth", 80, t, 0.4, 0.035, { f1: 640 });
-          bell(79, t + 0.4, 0.05, 1);
-          bell(84, t + 0.5, 0.04, 1.2);
-        }),
-      notify: (() => {
-        let last = 0;
-        return human =>
-          cue(t => {
-            if (t - last < 0.4) return;
-            last = t;
+          },
+        },
+        // model checker counterexample: a short dissonant buzz
+        bug: [{ voice: "tone", note: [52, 53], type: "square", dur: 0.22, vol: 0.04, cutoff: 900, detune: 20 }],
+        // compile: a short whir rising into a two-bell success chime
+        compile: [
+          { voice: "osc", type: "sawtooth", hz: 80, to: 640, dur: 0.4, vol: 0.035 },
+          { voice: "bell", note: 79, at: 0.4, vol: 0.05, dur: 1 },
+          { voice: "bell", note: 84, at: 0.5, vol: 0.04, dur: 1.2 },
+        ],
+        // feed notification: a soft two-note glass "ding" (E6 → B6), quieter than pop
+        notify: {
+          gap: 0.4,
+          play: (t, human) => {
             bell(human ? 88 : 91, t, 0.012, 0.6);
             bell(human ? 95 : 98, t + 0.09, 0.01, 0.8);
             osc("sine", hz(human ? 76 : 79), t, 0.08, 0.015);
-          });
-      })(),
-      // break timer (runtime `timer`): a mechanical tick-tock and a Casio-style alarm. They use play, not cue, so they
-      // sound minutes after the last slide change, and they go to the dry bus: an echo would blur the beat.
-      clock: (() => {
-        const vol = () => Math.max(0, sk.volume ?? 1);
-        const snap = (t, f, v, q, rel) => {
-          const src = ac.createBufferSource(),
-            bp = ac.createBiquadFilter(),
-            g = ac.createGain();
-          src.buffer = noise();
-          bp.type = "bandpass";
-          bp.frequency.value = f;
-          bp.Q.value = q;
-          src.connect(bp);
-          bp.connect(g);
-          g.connect(dry);
-          env(g, t, 0.0008, v, rel);
-          src.start(t, Math.random() * 0.5);
-          src.stop(t + rel + 0.02);
-        };
-        return {
-          // one escapement beat `at` seconds from now; odd seconds tock a little lower, like a pendulum clock
-          tick: (n, at = 0) =>
-            play(t => {
-              const v = vol(),
-                lo = n % 2 ? 0.82 : 1;
-              t += Math.max(0, at);
-              snap(t, 3600 * lo, 0.16 * v, 7, 0.016);
-              snap(t + 0.009, 2300 * lo, 0.07 * v, 9, 0.012);
-              osc("sine", 1350 * lo, t, 0.045, 0.014 * v, { dest: dry, a: 0.001 });
-              osc("triangle", 190 * lo, t, 0.03, 0.03 * v, { f1: 120, dest: dry, a: 0.001 });
-            }),
-          // zero: three bursts of four square pips, a digital watch alarm
-          ring: () =>
-            play(t => {
-              const v = vol();
-              for (let b = 0; b < 3; b++)
-                for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: dry, a: 0.002 });
-            }),
-        };
-      })(),
-      // model routing: a tiny dot per routed call; expensive = deep bass, economy = high tick
-      route: (() => {
-        let last = 0;
-        return m =>
-          cue(t => {
-            if (t - last < 0.09) return;
-            last = t;
+          },
+        },
+        // model routing: a tiny dot per routed call; expensive = deep bass, economy = high tick
+        route: {
+          gap: 0.09,
+          play: (t, m) => {
             const f = hz([36, 60, 84][m] + (Math.random() < 0.5 ? 0 : 7));
             osc(m ? "sine" : "triangle", f * (m ? 1.2 : 1.6), t, m ? 0.06 : 0.16, [0.05, 0.025, 0.014][m], { f1: f });
-          });
-      })(),
-      // model routing slide: every run is a note, and its pitch is the model it got: high glass for a small model,
-      // a mallet for mid-size, bass for frontier, walking A major pentatonic. Notes snap to 16ths at 111 BPM, so the
-      // 270 ms echo lands on the eighth notes.
-      mr: (() => {
-        const S = 60 / 111 / 4,
-          WALK = [0, 4, 7, 9, 12, 9, 7, 4];
-        let g0 = 0,
-          n = 0,
-          lastFlap = 0;
-        const grid = t => (g0 ? g0 + Math.ceil((t - g0) / S) * S : (g0 = t));
-        return {
-          reset() {
-            g0 = n = 0;
           },
-          // one split-flap tick
-          flap: () =>
-            cue(t => {
-              if (t - lastFlap < 0.04) return;
-              lastFlap = t;
-              click(t, 2400 + Math.random() * 2000, 0.03, 5);
-            }),
-          pick: tier =>
-            cue(t => {
-              const g = grid(t),
-                w = WALK[n++ % WALK.length];
-              if (tier === 0) {
-                bell(81 + w, g, 0.035, 0.9);
-                osc("sine", hz(93 + w), g + S, 0.12, 0.012);
-              } else if (tier === 1) {
-                tone(57 + w, g, { type: "triangle", dur: 0.35, vol: 0.1, cutoff: 2600, detune: 3 });
-                tone(64 + w, g + S, { type: "triangle", dur: 0.3, vol: 0.07, cutoff: 2600, detune: 3 });
-              } else {
-                tone(45, g, { type: "triangle", dur: 0.6, vol: 0.16, cutoff: 700, detune: 3 });
-                osc("sine", hz(33), g, 0.6, 0.12);
-                bell(69 + w, g + 2 * S, 0.02, 1);
-              }
-            }),
-          // measured savings: bells cascading down into a soft A add9 chord and a two-note receipt
-          saved: () =>
-            cue(t => {
-              [93, 90, 88, 85, 81, 78, 76, 73].forEach((m, i) => bell(m, t + 0.05 + i * 0.07, 0.028, 0.9));
-              pad([45, 52, 59, 61], t + 0.55, 2.6, 0.03, "triangle", 2000);
-              bell(88, t + 0.9, 0.045, 1.4);
-              bell(93, t + 1.02, 0.035, 1.6);
-            }),
-          // a week of runs: one soft mallet note per day, climbing, and a chord when the week is full
-          day: i =>
-            cue(t => {
-              tone([69, 71, 73, 76, 78, 81, 83][i], t, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 3000, detune: 3 });
-              if (i === 6) [81, 85, 88].forEach((m, j) => bell(m, t + 0.12 + j * 0.05, 0.025, 1.6));
-            }),
-        };
-      })(),
-      // a slide change: the whoosh, then the band's music shifted by `shift` semitones.
-      // The skin may transpose it, swap in one theme for every band (`music: "<band>"`) or drop it (`music: false`).
-      slide: (dir, music, shift = 0) =>
-        play(t => {
-          whoosh(t, dir);
-          if (sk.music === false) return;
-          tr = shift + (sk.transpose || 0);
-          try {
-            MUSIC[typeof sk.music === "string" && MUSIC[sk.music] ? sk.music : music]?.(t);
-          } finally {
-            tr = 0;
-          }
-        }),
-      omen: () =>
-        play(t => {
-          [36, 36.1, 43].forEach((m, i) => {
-            const o = ac.createOscillator(),
-              f = ac.createBiquadFilter(),
-              g = ac.createGain();
-            o.type = "sawtooth";
-            o.frequency.value = hz(m);
-            f.type = "lowpass";
-            f.Q.value = 8;
-            f.frequency.setValueAtTime(120, t + 0.4);
-            f.frequency.linearRampToValueAtTime(520, t + 1.8);
-            f.frequency.exponentialRampToValueAtTime(90, t + 4);
-            o.connect(f);
-            f.connect(g);
-            g.connect(out);
-            g.gain.setValueAtTime(0.0001, t + 0.4);
-            g.gain.exponentialRampToValueAtTime(i === 2 ? 0.05 : 0.11, t + 1.6);
-            g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
-            o.start(t + 0.4);
-            o.stop(t + 4.3);
-          });
-          const b = ac.createOscillator(),
-            bg = ac.createGain();
-          b.type = "sine";
-          b.frequency.setValueAtTime(70, t + 0.45);
-          b.frequency.exponentialRampToValueAtTime(28, t + 1.6);
-          b.connect(bg);
-          bg.connect(out);
-          env(bg, t + 0.45, 0.01, 0.6, 1.4);
-          b.start(t + 0.45);
-          b.stop(t + 2);
-        }),
-      step: (dir = 1) =>
-        play(t => {
-          const m = 72 + SCALE[(Math.random() * 6) | 0];
-          tone(dir > 0 ? m : m - 5, t, { type: "square", dur: 0.18, vol: 0.06, cutoff: 4200, detune: 4 });
-          tone(dir > 0 ? m + 12 : m - 17, t + 0.06, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 5000, detune: 2 });
-        }),
-      // runtime skin hook (CracktroDeck create `skins[*].sound`): restyles voices, music and mix live
-      theme(o) {
-        sk = o || {};
-        mix();
+        },
       },
-      toggle() {
-        muted = !muted;
-        if (muted) techno(0);
-        localStorage.setItem("aw-mute", muted ? "1" : "0");
-        if (!muted) this.step();
-        return muted;
-      },
-      get muted() {
-        return muted;
-      },
+      extend: () => ({
+        techno,
+        // break timer (runtime `timer`): a mechanical tick-tock and a Casio-style alarm. They use play, not cue, so they
+        // sound minutes after the last slide change, and they go to the K.dry bus: an echo would blur the beat.
+        clock: (() => {
+          const vol = () => Math.max(0, K.style.volume ?? 1);
+          const snap = (t, f, v, q, rel) => {
+            const src = K.ac.createBufferSource(),
+              bp = K.ac.createBiquadFilter(),
+              g = K.ac.createGain();
+            src.buffer = noise();
+            bp.type = "bandpass";
+            bp.frequency.value = f;
+            bp.Q.value = q;
+            src.connect(bp);
+            bp.connect(g);
+            g.connect(K.dry);
+            env(g, t, 0.0008, v, rel);
+            src.start(t, Math.random() * 0.5);
+            src.stop(t + rel + 0.02);
+          };
+          return {
+            // one escapement beat `at` seconds from now; odd seconds tock a little lower, like a pendulum clock
+            tick: (n, at = 0) =>
+              play(t => {
+                const v = vol(),
+                  lo = n % 2 ? 0.82 : 1;
+                t += Math.max(0, at);
+                snap(t, 3600 * lo, 0.16 * v, 7, 0.016);
+                snap(t + 0.009, 2300 * lo, 0.07 * v, 9, 0.012);
+                osc("sine", 1350 * lo, t, 0.045, 0.014 * v, { dest: K.dry, a: 0.001 });
+                osc("triangle", 190 * lo, t, 0.03, 0.03 * v, { f1: 120, dest: K.dry, a: 0.001 });
+              }),
+            // zero: three bursts of four square pips, a digital watch alarm
+            ring: () =>
+              play(t => {
+                const v = vol();
+                for (let b = 0; b < 3; b++)
+                  for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: K.dry, a: 0.002 });
+              }),
+          };
+        })(),
+        // model routing slide: every run is a note, and its pitch is the model it got: high glass for a small model,
+        // a mallet for mid-size, bass for frontier, walking A major pentatonic. Notes snap to 16ths at 111 BPM, so the
+        // 270 ms echo lands on the eighth notes.
+        mr: (() => {
+          const S = 60 / 111 / 4,
+            WALK = [0, 4, 7, 9, 12, 9, 7, 4];
+          let g0 = 0,
+            n = 0,
+            lastFlap = 0;
+          const grid = t => (g0 ? g0 + Math.ceil((t - g0) / S) * S : (g0 = t));
+          return {
+            reset() {
+              g0 = n = 0;
+            },
+            // one split-flap tick
+            flap: () =>
+              cue(t => {
+                if (t - lastFlap < 0.04) return;
+                lastFlap = t;
+                click(t, 2400 + Math.random() * 2000, 0.03, 5);
+              }),
+            pick: tier =>
+              cue(t => {
+                const g = grid(t),
+                  w = WALK[n++ % WALK.length];
+                if (tier === 0) {
+                  bell(81 + w, g, 0.035, 0.9);
+                  osc("sine", hz(93 + w), g + S, 0.12, 0.012);
+                } else if (tier === 1) {
+                  tone(57 + w, g, { type: "triangle", dur: 0.35, vol: 0.1, cutoff: 2600, detune: 3 });
+                  tone(64 + w, g + S, { type: "triangle", dur: 0.3, vol: 0.07, cutoff: 2600, detune: 3 });
+                } else {
+                  tone(45, g, { type: "triangle", dur: 0.6, vol: 0.16, cutoff: 700, detune: 3 });
+                  osc("sine", hz(33), g, 0.6, 0.12);
+                  bell(69 + w, g + 2 * S, 0.02, 1);
+                }
+              }),
+            // measured savings: bells cascading down into a soft A add9 chord and a two-note receipt
+            saved: () =>
+              cue(t => {
+                [93, 90, 88, 85, 81, 78, 76, 73].forEach((m, i) => bell(m, t + 0.05 + i * 0.07, 0.028, 0.9));
+                pad([45, 52, 59, 61], t + 0.55, 2.6, 0.03, "triangle", 2000);
+                bell(88, t + 0.9, 0.045, 1.4);
+                bell(93, t + 1.02, 0.035, 1.6);
+              }),
+            // a week of runs: one soft mallet note per day, climbing, and a chord when the week is full
+            day: i =>
+              cue(t => {
+                tone([69, 71, 73, 76, 78, 81, 83][i], t, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 3000, detune: 3 });
+                if (i === 6) [81, 85, 88].forEach((m, j) => bell(m, t + 0.12 + j * 0.05, 0.025, 1.6));
+              }),
+          };
+        })(),
+        omen: () =>
+          play(t => {
+            [36, 36.1, 43].forEach((m, i) => {
+              const o = K.ac.createOscillator(),
+                f = K.ac.createBiquadFilter(),
+                g = K.ac.createGain();
+              o.type = "sawtooth";
+              o.frequency.value = hz(m);
+              f.type = "lowpass";
+              f.Q.value = 8;
+              f.frequency.setValueAtTime(120, t + 0.4);
+              f.frequency.linearRampToValueAtTime(520, t + 1.8);
+              f.frequency.exponentialRampToValueAtTime(90, t + 4);
+              o.connect(f);
+              f.connect(g);
+              g.connect(K.out);
+              g.gain.setValueAtTime(0.0001, t + 0.4);
+              g.gain.exponentialRampToValueAtTime(i === 2 ? 0.05 : 0.11, t + 1.6);
+              g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
+              o.start(t + 0.4);
+              o.stop(t + 4.3);
+            });
+            const b = K.ac.createOscillator(),
+              bg = K.ac.createGain();
+            b.type = "sine";
+            b.frequency.setValueAtTime(70, t + 0.45);
+            b.frequency.exponentialRampToValueAtTime(28, t + 1.6);
+            b.connect(bg);
+            bg.connect(K.out);
+            env(bg, t + 0.45, 0.01, 0.6, 1.4);
+            b.start(t + 0.45);
+            b.stop(t + 2);
+          }),
+      }),
     };
-  })();
+  });
   window.sfx = sfx;
 
   // ---------- start ----------

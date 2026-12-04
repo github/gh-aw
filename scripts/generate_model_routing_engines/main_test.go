@@ -33,6 +33,21 @@ func TestReadCapabilitiesRejectsMissingDeclaration(t *testing.T) {
 	require.ErrorContains(t, err, "engine.options.model-selection must be a mapping")
 }
 
+func TestReadCapabilitiesRejectsMissingSupportedEfforts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+engine:
+  id: missing
+  options:
+    model-selection:
+      endpoints: ["/chat/completions"]
+      allow-endpoint-override: false
+---
+`), 0600))
+	_, err := readCapabilities(path, "missing")
+	require.ErrorContains(t, err, "supported-efforts")
+}
+
 func TestReadCapabilitiesRejectsInvalidSelectorValues(t *testing.T) {
 	for _, tt := range []struct {
 		name, endpoints, efforts, extra, wantError string
