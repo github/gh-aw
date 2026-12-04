@@ -150,7 +150,10 @@ right-aligned under the toolbar). Each slide has a stable id
 added or moved slides; old `#N` links redirect to the id. Tours are curated
 subsets of the deck (Overview, Security deep dive, ...), listed at the bottom of
 the slide map: picking one adds `&tour=<name>` to the hash, a pill shows the tour
-and position, navigation skips the other slides, and × (or X) leaves the tour. Examples
+and position, navigation skips the other slides, and × (or X) leaves the tour. A slide-number,
+search or slide-map jump outside the tour also leaves it, but the pill stays as "Back to" the tour:
+B (or the pill) resumes at the slide and in-slide step you left, even after more jumps, and × (or X)
+forgets it. Examples
 in a pattern's column only appear together with their pattern. "Design a view"
 in the slide map lets you tick slides or whole bands and copy a link that
 encodes the selection as `view=<base64url>`. The share dock button (or S) opens a dialog that
