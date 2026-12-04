@@ -189,7 +189,7 @@ The scheduled `work_queue_dispatch_smoke_work_queue` job in
 `agentics-maintenance.yml` claims the oldest available smoke Work and launches
 `smoke-work-queue-worker` runs, at the pool frequency from
 `.github/workflows/aw.json` (every hour by default) and up to the pool
-concurrency of three. Completed smoke Claims admit queue-routed continuation
+concurrency of two. Completed smoke Claims admit queue-routed continuation
 successors (two hops per root) and a failed fail-once attempt returns its Work
 for one retry, so the pool may already hold Work from earlier cycles; the
 pool's pending limit bounds that backlog if workers break. The assignment-only
