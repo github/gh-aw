@@ -1,8 +1,15 @@
 # Slide patterns: layouts that work
 
-An inspiration catalog distilled from gh-aw's `deck.js`. Load it before designing a new slide or reworking a weak one: pick the archetype that fits the message, open its reference slide, then reuse the technique, not the content. House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
+The patterns are generic: they work in any cracktro deck. Load this file before designing a new slide or reworking a weak one: pick the archetype that fits the message, study a reference slide, then reuse the technique, never the content (`SKILL.md` "Talk content to write yourself"). House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
 
-Find reference code by grepping `deck.js` for the `// <Title>:` comment or the anchor shown in backticks (line numbers drift; never read the file whole). Link slides as `#<id>` from `slides.md`.
+## Reference deck: gh-aw
+
+Every reference slide, prefix and helper below comes from the **GitHub Agentic Workflows (gh-aw) talk deck**, not from your deck:
+
+- Watch it: https://github.github.com/gh-aw/cracktro/ ; open a reference as `https://github.github.com/gh-aw/cracktro/#<id>` (→/Space steps through it).
+- Read it: `docs/public/cracktro/deck.js` in https://github.com/github/gh-aw (slide list `.github/skills/cracktro/slides.md`). Grep for the `// <Title>:` comment or the anchor in backticks; never read the file whole.
+- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()` and `CracktroDeck.reducedMotion()` come from `runtime.js` and exist in every deck. Everything else named here (`ico`/`OCTI`, `octicon`, `pickAgent`/`agDisc`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`fm-`/`xsv`/`tp-`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
+- Inside gh-aw, the reference slides are also your local `slides.md` rows; link them as `#<id>`.
 
 ## What every strong slide shares
 
@@ -11,11 +18,11 @@ Find reference code by grepping `deck.js` for the `// <Title>:` comment or the a
 - **Motion carries meaning.** A moving dot is a hand-off, a lit node is "active now", a dimmed line is "not this step", a strike-out is "rejected". Nothing moves for decoration.
 - **Stepped, then looping.** Presenter steps (→/Space) for the argument; an idle loop so a parked slide is still alive. `enter(dir)` resets everything; going back (`dir < 0`) lands on the last step.
 - **Honest labels.** A mono caption or tag says `ILLUSTRATIVE · …` or `MEASURED · snapshot …`; a Show evidence button links the real file (`refresh/evidence.md`).
-- **Fixed geometry.** Everything is absolutely positioned on the 1920×1080 stage: titles from `left: 110px; top: 80px` (`.slide-head`), content between ~`top: 300px` and ~`960px`, captions near `top: 972–1006px`, `110px` side margins.
+- **Fixed geometry.** Everything is absolutely positioned on the 1920×1080 stage: titles from `left: 110px; top: 80px` (gh-aw `.slide-head`), content between ~`top: 300px` and ~`960px`, captions near `top: 972–1006px`, `110px` side margins.
 
 ## Pick an archetype
 
-| Message | Archetype | References (`#id` · prefix) |
+| Message | Archetype | gh-aw references (`#id` · prefix) |
 |---|---|---|
 | "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx` |
 | "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so` |
@@ -68,13 +75,13 @@ const show = s => { stage = s; el.classList.toggle("focus", s > 0);
 ### Swimlane hand-off loop
 
 - **Layout:** 2–3 labelled lanes (schedule · agents · people), octicon nodes and pills, a measured stats strip or before/after card beside it. 1800×600 SVG.
-- **Mechanics:** `EDGES`/`SEQ`/`LANE` (see `mechanics.md`); a dot travels each edge with `getPointAtLength`, arriving lights the node and lane. Reuse `polishLoop(cfg)` (grep `const polishLoop`) when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
+- **Mechanics:** `EDGES`/`SEQ`/`LANE` (see `mechanics.md`); a dot travels each edge with `getPointAtLength`, arriving lights the node and lane. gh-aw factors this into `polishLoop(cfg)` (grep `const polishLoop`); build an equivalent builder when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
 - **Why:** asynchronous collaboration becomes a visible relay; the flipping card ties the loop to one shipped change.
 
 ### Boundary map with travelling packets
 
 - **Layout:** one SVG (`viewBox 0 0 1700 700`) with zones (VM, host, firewall, destinations) as rounded regions; wires cross boundaries only at gates.
-- **Mechanics:** reuse the enterprise helpers (grep `const xStage`): parts carry `data-s` (step lit) and optional `data-e` (step it goes dark); `<path data-p="k">` spawns a packet that travels to arrive at step `k`. `xStage(svg, n, every, hold, onStep)` returns `{ enter, tick }`; escape text with `xEsc`. `.xsv [data-s]` rests at `.2` opacity, `.on` is 1, `.on.now` gets a soft glow in `--hc`.
+- **Mechanics:** gh-aw's enterprise helpers (grep `const xStage`) are the model; port the idea: parts carry `data-s` (step lit) and optional `data-e` (step it goes dark); `<path data-p="k">` spawns a packet that travels to arrive at step `k`. `xStage(svg, n, every, hold, onStep)` returns `{ enter, tick }`; escape text with `xEsc`. `.xsv [data-s]` rests at `.2` opacity, `.on` is 1, `.on.now` gets a soft glow in `--hc`.
 - **Why:** where data may and may not flow is the whole security argument; showing it moving makes it stick.
 
 ### Scenario console
@@ -154,8 +161,8 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 - **Build DOM** with `h(tag, attrs, ...kids)`; set CSS variables through attrs (`{ "--i": 3 }`) for staggers.
 - **Build SVG** as a markup string assigned to `svg.innerHTML` (`h()` creates HTML only), then query nodes by id. Prefix ids per slide (`${P}Lane0`) so several instances can coexist. Escape text (`xEsc`).
-- **Icons:** a local `ico(name, x, y, size, fill)` emitting `<g transform="translate(...) scale(size / grid)">` from `OCTI` paths; canvases use `octicon(ctx, "repo-16", …)`.
-- **Agents:** `pickAgent()` once per slide for engine diversity, coloured with `agDisc(n)`/`agFg(n)`; nodes for the Copilot coding agent itself (assignee, PR author) keep `ico("copilot")`. **People:** only `assets/avatars/{mona,ducky}.jpg`, as an SVG `<image>` clipped to a circle.
+- **Icons** (gh-aw deck code; bring your own icon paths): a local `ico(name, x, y, size, fill)` emitting `<g transform="translate(...) scale(size / grid)">` from `OCTI` paths; canvases use `octicon(ctx, "repo-16", …)`.
+- **Agents** (gh-aw deck code): `pickAgent()` once per slide for engine diversity, coloured with `agDisc(n)`/`agFg(n)`; nodes for the Copilot coding agent itself (assignee, PR author) keep `ico("copilot")`. **People:** only `assets/avatars/{mona,ducky}.jpg`, as an SVG `<image>` clipped to a circle.
 - **Travelling dot:** cache `len ||= path.getTotalLength()`, then `getPointAtLength(u * len)` each tick.
 - **Timing:** drive everything from `tick(t)` (slide clock; paused outside the slide and during tour parks). Throttle discrete changes (`if (t - last < 110) return;`). Phase tables (`PH`, `SEQ`, `STEPS`) beat nested timeouts; if you must `setTimeout`, guard with a generation counter.
 - **Typing effect:** store `{ el, text, start, n }`, and in `tick` reveal `text.slice(0, (now - start) / msPerChar)`.
@@ -163,7 +170,7 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Sound:** one `sfx` cue per meaningful event (`sfx.pop(i)` on reveal, `sfx.block`, `sfx.review` at completion); skip sounds when the slide is not `.active`.
 - **Reduced motion:** check `CracktroDeck.reducedMotion()` and render the finished state (`still()`), never `matchMedia` directly.
 - **Accessibility:** composite visuals get `role="img"` and a full `aria-label` sentence; decorative line numbers and arrows `aria-hidden`; interactive parts are real buttons.
-- **Shared vocabularies to reuse before inventing:** `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` / `mra-*` (lanes, tasks, pills, dots), `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
+- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` / `mra-*` (lanes, tasks, pills, dots), `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
 
 ## Anti-patterns
 
@@ -176,6 +183,6 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 ## From pattern to slide
 
-1. Choose the archetype; read its reference block and CSS (grep the prefix in the `styles` section).
+1. Choose the archetype; watch its gh-aw reference, then read the slide block and its CSS in gh-aw's `deck.js` (grep the prefix in the `styles` section).
 2. Pick an unused CSS prefix; write the `// <Title>: <summary>` comment, `resetIndex()`, the slide object (`group`, `id`, `notes`, `el`, `enter`, `tick`, `onNext`/`onPrev`).
 3. Add the `slides.md` section, voice clip and notes per `SKILL.md`; `node --check`, preview the `.stage` at the step carrying the message, run the tests and, for animated slides, the `perf.md` guard.
