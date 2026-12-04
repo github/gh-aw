@@ -202,6 +202,19 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 	}
 }
 
+func TestGenerateImportCheckoutAndMergeStepsRejectsWindowsRunner(t *testing.T) {
+	compiler := NewCompiler()
+	var yaml strings.Builder
+	data := &WorkflowData{
+		RunsOn:            "runs-on: windows-latest",
+		RepositoryImports: []string{"github/example@main"},
+	}
+
+	err := compiler.generateImportCheckoutAndMergeSteps(&yaml, data)
+	require.ErrorContains(t, err, "remote .github imports require a Linux runner")
+	assert.Empty(t, yaml.String())
+}
+
 // TestGenerateLegacyAgentImportCheckout tests generation of checkout steps for legacy agent imports
 // Note: The parser extracts only owner/repo from the spec, ignoring path components
 func TestGenerateLegacyAgentImportCheckout(t *testing.T) {

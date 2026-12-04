@@ -1270,12 +1270,12 @@ describe("safe_outputs_handlers", () => {
     it("should wrap staging copy failures for absolute-path files", () => {
       const srcFile = path.join(testWorkspaceDir, "copy-fail.png");
       fs.writeFileSync(srcFile, "png data");
-      const originalCopyFileSync = fs.copyFileSync;
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, mode) => {
-        if (source === srcFile) {
+      const originalOpenSync = fs.openSync;
+      const copySpy = vi.spyOn(fs, "openSync").mockImplementation((filename, ...args) => {
+        if (String(filename).endsWith(`${path.sep}copy-fail.png`)) {
           throw new Error("disk full");
         }
-        return originalCopyFileSync.call(fs, source, destination, mode);
+        return originalOpenSync.call(fs, filename, ...args);
       });
 
       try {
@@ -1389,10 +1389,10 @@ describe("safe_outputs_handlers", () => {
       fs.writeFileSync(path.join(srcDir, "chart.png"), "same chart");
       handlers.uploadArtifactHandler({ path: srcDir });
 
-      const copySpy = vi.spyOn(fs, "copyFileSync");
+      const stageSpy = vi.spyOn(fs, "mkdtempSync");
       expect(() => handlers.uploadArtifactHandler({ path: srcDir })).not.toThrow();
 
-      expect(copySpy).not.toHaveBeenCalled();
+      expect(stageSpy).not.toHaveBeenCalled();
     });
 
     it("should remove a partial directory copy so the same source can be retried", () => {
@@ -1401,9 +1401,10 @@ describe("safe_outputs_handlers", () => {
       fs.writeFileSync(path.join(srcDir, "a.png"), "first chart");
       const secondFile = path.join(srcDir, "sub", "b.png");
       fs.writeFileSync(secondFile, "second chart");
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, dest) => {
-        if (source === secondFile) throw new Error("disk full");
-        fs.writeFileSync(dest, fs.readFileSync(source));
+      const originalOpenSync = fs.openSync;
+      const copySpy = vi.spyOn(fs, "openSync").mockImplementation((filename, ...args) => {
+        if (String(filename).endsWith(`${path.sep}b.png`)) throw new Error("disk full");
+        return originalOpenSync.call(fs, filename, ...args);
       });
 
       expect(() => handlers.uploadArtifactHandler({ path: srcDir })).toThrow(/disk full/);
@@ -1627,15 +1628,16 @@ describe("safe_outputs_handlers", () => {
       fs.writeFileSync(firstFile, "complete report");
       fs.writeFileSync(secondFile, kind === "same" ? "complete report" : "");
       const stagedPath = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage", "lcov.info");
-      const originalCopy = fs.copyFileSync;
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, flags) => {
-        if (source === firstFile) {
-          fs.writeFileSync(destination, "");
+      const originalFchmod = fs.fchmodSync;
+      let overlapped = false;
+      // fchmodSync runs once the first temporary copy is fully written, before it is published.
+      const copySpy = vi.spyOn(fs, "fchmodSync").mockImplementation((fd, mode) => {
+        if (!overlapped) {
+          overlapped = true;
           handlers.uploadCodeCoverageHandler({ file: secondFile });
           expect(fs.readFileSync(stagedPath, "utf8")).toBe(kind === "same" ? "complete report" : "");
-          fs.unlinkSync(destination);
         }
-        return originalCopy.call(fs, source, destination, flags);
+        return originalFchmod.call(fs, fd, mode);
       });
 
       try {
@@ -1661,11 +1663,10 @@ describe("safe_outputs_handlers", () => {
       const stagedDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
       const failureSpy =
         failure === "copy"
-          ? vi.spyOn(fs, "copyFileSync").mockImplementation((_source, destination) => {
-              fs.writeFileSync(destination, "partial");
+          ? vi.spyOn(fs, "writeSync").mockImplementation(() => {
               throw new Error("disk full");
             })
-          : vi.spyOn(fs, "chmodSync").mockImplementation(() => {
+          : vi.spyOn(fs, "fchmodSync").mockImplementation(() => {
               throw new Error("disk full");
             });
       try {
