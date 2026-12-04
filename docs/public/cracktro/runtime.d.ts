@@ -191,9 +191,48 @@ declare namespace CracktroDeck {
     header?: Slide;
   }
 
+  /** A slide's recorded voice clip against its caption lines: `synced` (hash matches), `stale` (captions changed since recording), `missing` (no clip), `unverified` (clip present but captions not loaded, e.g. a bare static server without the generated captions.js). */
+  type VoiceStatus = "synced" | "stale" | "missing" | "unverified";
+
+  /** One row of {@link Controller.list}, in navigation order. */
+  interface SlideInfo {
+    /** 0-based position; `go(index)` opens it. */
+    index: number;
+    /** Stable `#id` link. */
+    id: string;
+    /** The heading as one readable line. */
+    heading: string;
+    group: string;
+    /** Id of the column head this example hangs under, or `null`. */
+    parent: string | null;
+    /** True for a generated band header. */
+    header: boolean;
+    voice: VoiceStatus;
+  }
+
+  /** Deck-wide voice track check from {@link Controller.voiceSync}; each list holds slide ids. */
+  interface VoiceReport {
+    /** True when every slide is `synced` and the table has no orphans. */
+    ok: boolean;
+    /** Whether caption lines were loaded (`captions`); without them clips cannot be verified. */
+    captions: boolean;
+    /** Whether this browser can play the recorded track (WebM/Opus). */
+    playable: boolean;
+    synced: string[];
+    stale: string[];
+    missing: string[];
+    unverified: string[];
+    /** Voice table ids that match no slide (renamed or removed slides). */
+    orphans: string[];
+  }
+
   interface Controller {
     slides: Slide[];
     rows: Row[];
+    /** Every slide, band headers included, in navigation order, with its id, heading and voice status. */
+    list(): SlideInfo[];
+    /** Check the recorded voice track (`voice`) against the caption lines (`captions`) for every slide, without playing audio. */
+    voiceSync(): VoiceReport;
     go(index: number): void;
     next(): void;
     prev(): void;
@@ -221,6 +260,8 @@ declare namespace CracktroDeck {
     letters(text: string, className?: string): HTMLElement;
     resetIndex(): number;
     create(config?: Config): Controller;
+    /** The controller the last `create()` returned, or `null` before one ran; scripts and tests reach the running deck here. */
+    deck(): Controller | null;
     /** The resolved family list for a type role, for canvas text (ctx.font cannot read CSS variables). */
     font(role?: "sans" | "display" | "mono"): string;
     /** True when the viewer turned animations off (Q, a link's `motion=0`) or the system asks for reduced motion; slide code checks it instead of `matchMedia`. */

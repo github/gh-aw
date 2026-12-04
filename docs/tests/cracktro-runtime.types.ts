@@ -58,3 +58,7 @@ const monoFamily: string = CracktroDeck.font("mono");
 void [skinName, skinNames, monoFamily];
 // @ts-expect-error background patterns are a fixed set
 CracktroDeck.create({ skins: { bad: { band: { pattern: "stripes" } } } });
+const listed: CracktroDeck.SlideInfo[] = controller.list();
+const report: CracktroDeck.VoiceReport = controller.voiceSync();
+const running: CracktroDeck.Controller | null = CracktroDeck.deck();
+void [listed, report, running];

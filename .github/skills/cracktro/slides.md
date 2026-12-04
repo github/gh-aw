@@ -1039,7 +1039,7 @@ accessibility, a11y, WCAG, screen reader, assistive technology, skip link, touch
 
 - How do you keep a docs site accessible while it changes every day?
 - Every day a workflow opens our docs on ten phones, tablets and desktops and files one report.
-- And then someone has to fix all of it?
+- And then someone has to fix every one of those findings?
 - Copilot picks one finding and ships a focused fix. The pull request shows the before and after.
 - Skip links, touch targets, headings and labels. Some regressed, and the next run caught them.
 - Automated checks are not conformance, though. Keep a manual audit with real assistive technology.

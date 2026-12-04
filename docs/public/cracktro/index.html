@@ -39,6 +39,12 @@
       current button has class `on`. Speaker notes: `aside#speaker-notes`.
       Band-header tiles carry `data-go="<index>"` (0-based).
 
+      Script API: `CracktroDeck.deck()` returns the running deck; `.list()`
+      enumerates slides in deck order as `{index, id, heading, group, parent,
+      header, voice}` and `.voiceSync()` checks every recorded voice clip
+      against its captions (`{ok, synced, stale, missing, unverified, orphans}`);
+      `.go(index)` opens a slide. Types: runtime.d.ts.
+
       Keys (dispatch on window): Cmd/Alt+ArrowRight/Left = next/previous slide;
       ArrowRight/Space/Enter and ArrowLeft/Backspace = in-slide steps, then
       slide; ArrowDown/ArrowUp = into/out of a column; Shift+ArrowDown/Up or
