@@ -140,6 +140,10 @@ func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
 }
 
 func collectSafeOutputsManifestTools(data *WorkflowData) []string {
+	if data.UseSamples {
+		return []string{"noop"}
+	}
+
 	tools := collectLedgerSafeOutputToolNames(data.LedgerConfig)
 	safeOutputs := data.SafeOutputs
 	if safeOutputs == nil {
