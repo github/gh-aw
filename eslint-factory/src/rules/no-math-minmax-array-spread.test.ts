@@ -116,9 +116,11 @@ describe("no-math-minmax-array-spread", () => {
         `const buf = [a, b]; Math.max(...buf); function size() { return buf.length; }`,
         `function run() { const buf = [a, b]; Math.max(...buf); buf.push(...more); }`,
         `const buf = [a, b]; Math.max(...buf); for (const x of runs) { buf.push(...x.values); }`,
+        `for (const x of runs) { const buf = [a, b]; Math.max(...buf); buf.push(...x.values); }`,
       ],
       invalid: [
         `const buf = [a, b]; for (const x of runs) { console.log(Math.max(...buf)); buf.push(...x.values); }`,
+        `for (const buf = [a, b]; running;) { Math.max(...buf); buf.push(...more); }`,
         `const buf = [a, b]; for (let i = 0; i < runs.length; i++) { Math.max(...buf); consume(buf); }`,
         `const buf = [a, b]; for (const key in runs) { Math.max(...buf); buf.length = runs[key]; }`,
         `const buf = [a, b]; while (running) { Math.max(...buf); buf[index] = value; }`,

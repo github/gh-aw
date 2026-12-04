@@ -70,8 +70,8 @@ export const noMathMinMaxArraySpreadRule = createRule({
      * Later references in a shared loop or captured function may execute before use.
      */
     function mayExecuteBeforeUse(identifier: TSESTree.Node, use: TSESTree.Node, bindingScope: TSESTree.Node): boolean {
-      for (let ancestor = identifier.parent; ancestor && ancestor !== bindingScope; ancestor = ancestor.parent) {
-        if (ancestor.type === AST_NODE_TYPES.FunctionDeclaration || ancestor.type === AST_NODE_TYPES.FunctionExpression || ancestor.type === AST_NODE_TYPES.ArrowFunctionExpression) return true;
+      for (let ancestor = identifier.parent; ancestor; ancestor = ancestor.parent) {
+        if (ancestor !== bindingScope && (ancestor.type === AST_NODE_TYPES.FunctionDeclaration || ancestor.type === AST_NODE_TYPES.FunctionExpression || ancestor.type === AST_NODE_TYPES.ArrowFunctionExpression)) return true;
         if (
           (ancestor.type === AST_NODE_TYPES.ForStatement ||
             ancestor.type === AST_NODE_TYPES.ForInStatement ||
@@ -82,6 +82,7 @@ export const noMathMinMaxArraySpreadRule = createRule({
           ancestor.range[1] >= use.range[1]
         )
           return true;
+        if (ancestor === bindingScope) break;
       }
       return false;
     }
