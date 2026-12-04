@@ -4004,6 +4004,35 @@
   .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
+  .ij { --lg: #d2a8ff; }
+  .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
+  .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
+  .ij-h { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .ij-tag { fill: #d2a8ff; font: 600 14px var(--mono); letter-spacing: .12em; }
+  .ij-f { fill: #c9d1d9; font: 500 16px var(--mono); }
+  .ij-n { fill: #9198a1; font: 500 15px var(--mono); }
+  .ij-ax { fill: #6e7681; font: 500 15px var(--mono); }
+  .ij-lim { stroke-width: 2; stroke-dasharray: 6 5; }
+  .ij-lim.c { stroke: #d2a8ff; } .ij-lim.x { stroke: #9198a1; }
+  .ij-lt { font: 600 15px var(--mono); } .ij-lt.c { fill: #d2a8ff; } .ij-lt.x { fill: #9198a1; }
+  .ij-old { fill: #db6d2826; stroke: #ffa657; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .ij-bar { fill: #db6d28; transition: fill .5s; }
+  .ij-bar.ok { fill: #4493f8; }
+  .ij-base { stroke: #3d444d; stroke-width: 2; }
+  .ij-v { fill: #f0f6fc; font: 700 46px var(--display); }
+  .ij-v.s { font-size: 38px; }
+  .ij-l { fill: #9198a1; font: 500 16px var(--mono); }
+  .ij-st { fill: #c9d1d9; font: 500 16px var(--mono); transition: fill .3s; }
+  .ij-st.on { fill: #f0f6fc; }
+  .ij-sn { fill: #6e7681; font: 700 16px var(--mono); transition: fill .3s; }
+  .ij-sn.on { fill: #d2a8ff; }
+  .ij-hl { fill: #d2a8ff1f; stroke: #d2a8ff; stroke-width: 1.5; transition: transform .45s cubic-bezier(.2,.9,.2,1); }
+  .ij-mb { fill: #d2a8ff; transform-box: fill-box; transform-origin: center bottom; transform: scaleY(0); transition: transform .9s cubic-bezier(.2,.9,.2,1); }
+  .ij-in .ij-mb { transform: scaleY(1); }
+  .ij-ms line { stroke: #9198a1; stroke-width: 1.5; stroke-dasharray: 4 5; }
+  .ij-ms text { fill: #c9d1d9; font: 600 14px var(--mono); }
+  .ij-low { opacity: 0; transition: opacity .7s; } .ij-in .ij-low { opacity: 1; }
+  .ij-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
 
   /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
   .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
@@ -17997,6 +18026,175 @@
     });
   }
 
+  // Instructions Janitor: a daily workflow keeps .github/aw instruction contracts inside the first 7,500 bytes, dedupes topics and splits long files; measured byte offsets from its latest run and its pull-request history
+  {
+    resetIndex();
+    // [file, byte where the contract ended before → after the 30 Nov 2026 run]
+    const FILES = [
+      ["safe-outputs-runtime", 27097, 2305],
+      ["debug-playbook", 24175, 4191],
+      ["safe-outputs-management", 21894, 575],
+      ["memory", 21565, 3918],
+      ["otel", 17239, 6744],
+      ["maintainer", 15928, 6939],
+      ["debug-security-review", 13980, 7467],
+      ["skills", 8244, 7376],
+    ];
+    // [value, suffix, label] counters for the latest run
+    const RUN = [
+      [27, " → 0", "files past 7,500 bytes"],
+      [2, " → 0", "files over 400 lines, split"],
+      [106, " / 106", "files pass the prefix check"],
+    ];
+    const STEPS = [
+      "read changes since the latest release",
+      "measure bytes and lines per file",
+      "pack rules and routes above the marker",
+      "move duplicates to one home plus a link",
+      "split files over 400 lines",
+      "open an [instructions] pull request",
+    ];
+    // merged [instructions] pull requests per month, Oct 2025 – Nov 2026
+    const MONTH = [2, 7, 20, 9, 15, 22, 21, 22, 20, 24, 19, 12, 24, 10];
+    // [month index, label, text-anchor]
+    const MS = [
+      [7, "topic files", "middle"],
+      [13, "byte contract", "end"],
+    ];
+    // [value, label]
+    const TOT = [
+      ["238", "pull requests opened"],
+      ["227", "merged · 11 closed"],
+      ["+5,133 −2,794", "lines merged"],
+      ["12", "median lines per PR"],
+    ];
+    const BX = 440,
+      BW = 800,
+      MAXB = 28000,
+      bx = b => BX + (b / MAXB) * BW,
+      fmt = n => n.toLocaleString("en-US");
+    let g = `<rect class="ij-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="ij-h" x="24" y="34">WHERE EACH CONTRACT ENDS · BYTES INTO THE FILE · LATEST RUN</text>`;
+    g += `<line class="ij-lim c" x1="${bx(7500)}" y1="62" x2="${bx(7500)}" y2="340"/><line class="ij-lim x" x1="${bx(8000)}" y1="62" x2="${bx(8000)}" y2="340"/>`;
+    g += `<text class="ij-lt c" x="${bx(7500) - 10}" y="56" text-anchor="end">7,500 contract</text><text class="ij-lt x" x="${bx(8000) + 10}" y="56">8,000 read by Copilot CLI</text>`;
+    FILES.forEach(([f, b, a], i) => {
+      const y = 92 + i * 32;
+      g += `<text class="ij-f" x="24" y="${y}">${f}.md</text><text class="ij-n" x="${BX - 16}" y="${y}" text-anchor="end"><tspan>${fmt(b)}</tspan> → <tspan fill="#79c0ff" font-weight="700">${fmt(a)}</tspan></text>`;
+      g += `<rect class="ij-old" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/><rect class="ij-bar" id="ijB${i}" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/>`;
+    });
+    g += `<text class="ij-ax" x="${BX}" y="352">dashed: before the run · solid: after</text>`;
+    g += `<line class="ij-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
+    RUN.forEach(([, , lab], i) => (g += `<text class="ij-v" id="ijR${i}" x="1296" y="${100 + i * 100}">0</text><text class="ij-l" x="1296" y="${128 + i * 100}">${lab}</text>`));
+
+    g += `<g class="ij-low"><rect class="ij-card" x="0" y="380" width="620" height="360" rx="16"/><text class="ij-h" x="24" y="414">EVERY DAY</text><text class="ij-tag" x="596" y="414" text-anchor="end">ILLUSTRATIVE</text>`;
+    g += `<rect class="ij-hl" id="ijHl" x="14" y="430" width="592" height="40" rx="8"/>`;
+    STEPS.forEach((s, i) => {
+      const y = 457 + i * 44;
+      g += `<text class="ij-sn" id="ijN${i}" x="30" y="${y}">${i + 1}</text><text class="ij-st" id="ijS${i}" x="60" y="${y}">${s}</text>`;
+    });
+    g += `<text class="ij-ax" x="24" y="726">nothing to fix: no pull request</text>`;
+
+    g += `<rect class="ij-card" x="640" y="380" width="560" height="360" rx="16"/><text class="ij-h" x="664" y="414">MERGED PULL REQUESTS PER MONTH</text>`;
+    const MX = 672,
+      MSTEP = 500 / MONTH.length,
+      MBASE = 690,
+      MSC = 190 / Math.max(...MONTH);
+    MS.forEach(([i, lab, an]) => {
+      const x = MX + i * MSTEP + MSTEP / 2;
+      g += `<g class="ij-ms"><line x1="${x.toFixed(1)}" y1="456" x2="${x.toFixed(1)}" y2="${MBASE}"/><text x="${(an === "end" ? x + 6 : x).toFixed(1)}" y="448" text-anchor="${an}">${lab}</text></g>`;
+    });
+    MONTH.forEach((n, i) => {
+      const hh = n * MSC;
+      g += `<rect class="ij-mb" style="transition-delay:${(i * 0.05).toFixed(2)}s" x="${(MX + i * MSTEP + 4).toFixed(1)}" y="${(MBASE - hh).toFixed(1)}" width="${(MSTEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" rx="2"/>`;
+    });
+    g += `<line class="ij-base" x1="${MX}" y1="${MBASE}" x2="${MX + 500}" y2="${MBASE}"/>`;
+    [
+      [0, "Oct 2025", "start"],
+      [MONTH.length, "Nov 2026", "end"],
+    ].forEach(([i, m, an]) => (g += `<text class="ij-ax" x="${MX + i * MSTEP}" y="${MBASE + 26}" text-anchor="${an}">${m}</text>`));
+
+    g += `<rect class="ij-card" x="1220" y="380" width="480" height="360" rx="16"/><text class="ij-h" x="1244" y="414">ALL RUNS</text>`;
+    TOT.forEach(([v, lab], i) => (g += `<text class="ij-v s" x="1244" y="${470 + i * 76}">${v}</text><text class="ij-l" x="1244" y="${494 + i * 76}">${lab}</text>`));
+    g += `</g><text class="ij-cap" x="0" y="776">MEASURED · workflow PRs 24 Oct 2025 – 30 Nov 2026 · bytes from the 30 Nov run · snapshot 3 Dec 2026 · daily loop illustrative</text>`;
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ij-svg");
+    svg.setAttribute("viewBox", "0 0 1700 790");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      bars = FILES.map((_, i) => $("ijB" + i)),
+      run = RUN.map((_, i) => $("ijR" + i)),
+      hl = $("ijHl"),
+      sn = STEPS.map((_, i) => $("ijN" + i)),
+      st = STEPS.map((_, i) => $("ijS" + i));
+    const el = h(
+      "section",
+      { class: "slide ij" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Daily workflow · keeps .github/aw instructions readable in the first 8,000 bytes"), h("h2", {}, letters("Instructions Janitor", "l-grad"))),
+      svg
+    );
+    // ms: bars start shrinking, shrink length, lower cards appear, loop step length
+    const FIX_AT = 900,
+      FIX = 2400,
+      LOW_AT = 2000,
+      STEP_MS = 1100;
+    let t0 = 0,
+      done = -1,
+      low = false,
+      step = -1;
+    const set = p => {
+      const e = 1 - (1 - p) ** 3;
+      FILES.forEach(([, b, a], i) => {
+        const v = b + (a - b) * e;
+        bars[i].setAttribute("width", (bx(v) - BX).toFixed(1));
+        const ok = v <= 7500;
+        bars[i].classList.toggle("ok", ok);
+        if (ok && i > done) {
+          done = i;
+          sfx.pop(i);
+        }
+      });
+      run.forEach((r, i) => {
+        const [n, suf] = RUN[i];
+        r.textContent = i < 2 ? (p >= 1 ? n + suf : String(n)) : Math.round(n * e) + suf;
+      });
+    };
+    const show = k => {
+      hl.style.transform = `translateY(${k * 44}px)`;
+      sn.forEach((s, i) => s.classList.toggle("on", i === k));
+      st.forEach((s, i) => s.classList.toggle("on", i === k));
+    };
+    slides.push({
+      group: "engineering",
+      notes:
+        "What: Instructions Janitor is a daily agentic workflow that tidies the instruction files under .github/aw. Copilot CLI may read only the first 8,000 bytes of a prompt file, so each file keeps its contract, meaning the objective, rules, routes and stop conditions, in the first 7,500 bytes, ending at a marker. The bars are measured from its 30 November 2026 run: 27 contracts ended past the cut, and afterwards all 106 files passed the prefix check. The six-step loop is illustrative. Since October 2025 it opened 238 pull requests and maintainers merged 227, a median of 12 changed lines each.\nWhy: Instructions drift and grow; past the cut, an agent silently loses rules.\nWhen: Use a janitor like this when agents read long guidance files you maintain by hand.",
+      enter() {
+        t0 = 0;
+        done = -1;
+        low = false;
+        step = -1;
+        svg.classList.remove("ij-in");
+        set(0);
+        show(0);
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0;
+        set(Math.min(1, Math.max(0, (e - FIX_AT) / FIX)));
+        if (!low && e >= LOW_AT) {
+          low = true;
+          svg.classList.add("ij-in");
+          sfx.compile();
+        }
+        const k = low ? Math.floor((e - LOW_AT) / STEP_MS) % STEPS.length : 0;
+        if (k !== step) {
+          step = k;
+          show(k);
+        }
+      },
+      el,
+    });
+  }
+
   // Experiments, graders & evals: each run is assigned an A/B variant, graders measure it, evals judge it, and the analysis decides
   {
     resetIndex();
@@ -29828,6 +30026,11 @@
       "dictation-prompt",
       "Create an agentic workflow … generates a dictation prompt … designed to rephrase text generated by text-to-speech recognition",
       "Create an agentic workflow that runs on workflow dispatch and generates a dictation prompt.\n\nThe prompt is designed to rephrase text generated by text-to-speech recognition and optimize it for the context of this repository.\n\n- scan the repository and extract a 100 words glossary specific to the project, on top of known technical terms for software engineering. Provide glossary in prompt (no descriptions)\n- fix ambiguous sentences by correcting the terminology to use the glossary or technical/software development.\n- rephrase the tone to create a planning Agentic prompt that will be used on GitHub copilot agentic tasks.\n\nWrite results in a pull request to .github/instructions/dictation.instructions.md",
+    ],
+    "Instructions Janitor": [
+      "instructions-janitor",
+      'Create an agentic workflow "instructions janitor" that runs daily … analyzes the documentation changes since the latest release',
+      'Create an agentic workflow "instructions janitor" that runs daily.\n\nThe goal of the agent is to maintain the github-agentic-workflows*.instructions.md file up to date.\n\nThe agent analyzes the documentation changes since the latest release and make sure that the instructions are up to date.\n\nThe agent uses the best known prompting style and strategy to provide an optimized instructions file for agents. Smaller changes are better, avoid too many examples.',
     ],
   };
   for (const s of slides) {

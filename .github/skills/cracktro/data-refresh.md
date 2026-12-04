@@ -51,6 +51,7 @@ The wizard is not a slide: refresh it with `refresh/wizard.md`.
 | Scan · Fix · Learn | `refresh/scan-fix-learn.md` |
 | CLI vs MCP | `refresh/cli-vs-mcp.md` |
 | Skills in review | `refresh/skills-in-review.md` |
+| Instructions Janitor | `refresh/instructions-janitor.md` |
 | Ponytail Reviewer | `refresh/ponytail-reviewer.md` |
 | Inlined Skills & Agents | `refresh/inlined-skills-agents.md` |
 | It’s ok to say no(op) | `refresh/its-ok-to-say-noop.md` |

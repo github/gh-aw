@@ -98,6 +98,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "workflow-maintenance":["4c9f6fc7",31.846],
   "skills":["0a28004c",20.22],
   "skills-in-review":["e9d8e7a0",19.817],
+  "instructions-janitor":["4d39f4f6",23.919],
   "experiments-graders-and-evals":["c3cea13c",21.463],
   "the-grader-catalog":["95eacc9c",24.17],
   "turn-intent-into-value":["29b4e2c3",22.597],
