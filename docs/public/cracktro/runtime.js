@@ -585,6 +585,43 @@
   body.light .shr-seg label { color: #59636e; }
   body.light .shr-seg label:has(input:checked) { color: #ffffff; background: #0969da; }
   body.light .shr-note b { color: #1f2328; }
+  /* --- break timer (Ctrl+3 or the slide map): ZoomIt-style full-screen countdown; the ring empties, then a dashed orange ring counts the overtime --- */
+  .tmr { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; --c: #4493f8;
+    background: #0d1117eb; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
+  .tmr[open] { display: flex; flex-direction: column; }
+  .tmr:focus { outline: none; }
+  .tmr::backdrop { background: transparent; }
+  .tmr.paused { --c: #9198a1; }
+  .tmr.over { --c: #ffa657; }
+  .tmr-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 24px calc(24px + var(--sb)); }
+  .tmr-dial { position: relative; width: min(60vh, 86vw); aspect-ratio: 1; display: grid; place-items: center; container-type: inline-size; }
+  .tmr-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .tmr-dial circle { fill: none; stroke-width: 3; }
+  .tmr-tr { stroke: #3d444d; }
+  .tmr-dial .tmr-tr { fill: #0d1117; }
+  .tmr-arc { stroke: var(--c); stroke-linecap: round; stroke-dasharray: 1 1; transition: stroke-dashoffset .25s linear, stroke .3s; }
+  .tmr.over .tmr-arc { stroke-dasharray: .03 .02; }
+  .tmr-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3cqi; text-align: center; }
+  .tmr-c p { margin: 0; }
+  .tmr-k { font: 600 3.4cqi/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--c); }
+  .tmr-n { font-family: var(--display); font-size: 21cqi; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); font-variant-numeric: tabular-nums; }
+  .tmr.paused .tmr-n { opacity: .55; }
+  @keyframes tmr-p { 50% { opacity: .5; } }
+  .tmr.over .tmr-n { animation: tmr-p 1.2s ease-in-out infinite; }
+  .tmr-s { font: 500 3.4cqi/1.2 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .tmr-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .tmr-b { min-width: 96px; font: 600 14px/1 var(--mono); color: #c9d1d9; background: #151b23; border: 1px solid #3d444d; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  .tmr-b:hover { color: #f0f6fc; border-color: #9198a1; }
+  .tmr-b:focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
+  .tmr-hint { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .tmr-arc { transition: none; } .tmr.over .tmr-n { animation: none; } }
+  body.light .tmr { --c: #0969da; background: #f6f8faf0; color: #1f2328; }
+  body.light .tmr.paused { --c: #59636e; }
+  body.light .tmr.over { --c: #bc4c00; }
+  body.light .tmr-tr { stroke: #d1d9e0; }
+  body.light .tmr-dial .tmr-tr { fill: #ffffff; }
+  body.light .tmr-b { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
+  body.light :is(.tmr-s, .tmr-hint) { color: #59636e; }
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
@@ -1349,7 +1386,7 @@
       else s.ink.push(g);
       paintInk();
     }
-    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || wizOpen();
+    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen();
     inkPad.addEventListener("pointerdown", e => {
       if (e.button !== 0 || inkBlocked()) return;
       inkStart(e, e.ctrlKey || e.metaKey ? (e.shiftKey ? "arrow" : "box") : inkTool);
@@ -1915,10 +1952,21 @@
         }
         return;
       }
+      if (tmr.open) {
+        // the modal timer owns the keys, even if focus fell outside it (Escape included)
+        if (!tmr.contains(target)) e.key === "Escape" ? tmr.close() : tmrKey(e);
+        return;
+      }
       if (fz.open || smp.open || shr.open || wizOpen()) return; // the search, map, share and wizard dialogs handle their own keys
       if (target.closest?.(".notes") && !["n", "N", "Escape"].includes(e.key)) return;
       if (inkKey(e)) {
         e.preventDefault();
+        return;
+      }
+      // Ctrl+3 opens the break timer, as in ZoomIt
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || e.key === "3")) {
+        e.preventDefault();
+        openTimer();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
@@ -2416,9 +2464,174 @@
     fz.addEventListener("close", () => {
       /** @type {any} */
       const active = document.activeElement;
-      active?.blur?.();
+      if (!tmr.open) active?.blur?.();
     });
     for (const t of ["touchstart", "touchend"]) fz.addEventListener(t, e => e.stopPropagation(), { passive: true });
+
+    // ---------- timer ----------
+    // ZoomIt-style break timer: Ctrl+3 (ZoomIt's key), or a length in the slide map's Break timer row, opens a
+    // full-screen countdown over the blurred deck. ↑/→ (or wheel up) add a minute, ↓/← take one off, Space pauses,
+    // R restarts, Esc or Ctrl+3 closes. At zero it chimes (sound on) and counts the overtime up beside "Time's up".
+    // Time comes from Date.now(), so a throttled tab stays exact; the interval runs only while the timer is open.
+    // The last length is remembered.
+    const TMR_KEY = "aw-timer",
+      TMR_PRESETS = [5, 10, 15, 20, 30],
+      TMR_MIN = 60000,
+      TMR_MAX = 99 * TMR_MIN;
+    let tmrMin = 10,
+      tmrTotal = TMR_MIN,
+      tmrEnd = 0,
+      tmrLeft = 0,
+      tmrPaused = false,
+      tmrRang = false,
+      tmrIv = null,
+      tmrWheel = 0;
+    try {
+      const v = Math.round(+localStorage.getItem(TMR_KEY));
+      if (v >= 1 && v <= 99) tmrMin = v;
+    } catch {}
+    const tmrRem = () => (tmrPaused ? tmrLeft : tmrEnd - Date.now());
+    const tmrFmt = ms => {
+      const s = Math.floor(ms / 1000);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+    // wall-clock end, rounded up to the minute so "back at" is never early
+    const tmrWall = t => new Date(Math.ceil(t / TMR_MIN) * TMR_MIN).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const tmrDial = h("div", { class: "tmr-dial" });
+    tmrDial.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tmr-tr" cx="50" cy="50" r="46"/><circle class="tmr-arc" cx="50" cy="50" r="46" pathLength="1"/></svg>';
+    const tmrArc = tmrDial.querySelector(".tmr-arc");
+    const tmrKind = h("p", { class: "tmr-k" }, "Break");
+    const tmrTime = h("p", { class: "tmr-n", role: "timer" });
+    const tmrSub = h("p", { class: "tmr-s", "aria-live": "polite" });
+    tmrDial.append(h("div", { class: "tmr-c" }, tmrKind, tmrTime, tmrSub));
+    const tmrBtn = (text, keys, title, fn) => h("button", { class: "tmr-b", type: "button", title, "aria-keyshortcuts": keys, onclick: fn }, text);
+    const tmrPause = tmrBtn("Pause", "Space", "Pause or resume (Space)", () => tmrToggle());
+    const tmr = h(
+      "dialog",
+      { class: "tmr", tabIndex: -1, "aria-label": "Break timer" },
+      h(
+        "div",
+        { class: "smp-bar" },
+        h("h2", { class: "smp-h" }, "Break timer"),
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmr.close() }, "Esc")
+      ),
+      h(
+        "div",
+        { class: "tmr-body" },
+        tmrDial,
+        h(
+          "div",
+          { class: "tmr-bar", role: "group", "aria-label": "Timer controls" },
+          tmrBtn("−1 min", "ArrowDown", "One minute less (↓ or ←)", () => tmrAdd(-1)),
+          tmrPause,
+          tmrBtn("Restart", "R", "Restart (R)", () => tmrStart(tmrTotal / TMR_MIN)),
+          tmrBtn("+1 min", "ArrowUp", "One minute more (↑ or →)", () => tmrAdd(1))
+        ),
+        h("p", { class: "tmr-hint" }, "↑ ↓ or the wheel: a minute more or less · Space: pause · R: restart · Esc: close")
+      )
+    );
+    document.body.append(tmr);
+    function tmrPaint() {
+      const rem = tmrRem(),
+        over = rem <= 0;
+      if (over && !tmrRang) {
+        tmrRang = true;
+        sfx.notify?.(true);
+      }
+      // the countdown rounds up (10:00 at the start, 0:00 only at zero); the overtime counts whole seconds
+      const text = over ? `+${tmrFmt(-rem)}` : tmrFmt(rem + 999),
+        sub = over ? "Time's up" : tmrPaused ? "Paused" : `Back at ${tmrWall(tmrEnd)}`;
+      if (tmrTime.textContent !== text) tmrTime.textContent = text;
+      if (tmrSub.textContent !== sub) tmrSub.textContent = sub;
+      tmrArc.style.strokeDashoffset = over ? "0" : (1 - rem / tmrTotal).toFixed(4);
+      tmr.classList.toggle("over", over);
+      tmr.classList.toggle("paused", tmrPaused && !over);
+      tmrPause.textContent = tmrPaused ? "Resume" : "Pause";
+    }
+    function tmrSet(rem) {
+      if (tmrPaused) tmrLeft = rem;
+      else tmrEnd = Date.now() + rem;
+      tmrMin = Math.max(1, Math.round(tmrTotal / TMR_MIN));
+      try {
+        localStorage.setItem(TMR_KEY, String(tmrMin));
+      } catch {}
+      tmrPaint();
+    }
+    function tmrStart(min) {
+      tmrTotal = Math.min(99, Math.max(1, Math.round(min))) * TMR_MIN;
+      tmrPaused = tmrRang = false;
+      tmrSet(tmrTotal);
+    }
+    // a minute more or less; after zero, a minute more starts a fresh one-minute countdown
+    function tmrAdd(d) {
+      let rem = tmrRem();
+      if (d > 0) {
+        if (rem <= 0) ((rem = 0), (tmrTotal = 0), (tmrRang = false));
+        tmrTotal = Math.min(TMR_MAX, tmrTotal + TMR_MIN);
+        rem = Math.min(tmrTotal, rem + TMR_MIN);
+      } else {
+        if (rem <= TMR_MIN) return;
+        rem -= TMR_MIN;
+        tmrTotal = Math.max(rem, tmrTotal - TMR_MIN);
+      }
+      tmrSet(rem);
+    }
+    function tmrToggle() {
+      if (tmrPaused) ((tmrEnd = Date.now() + tmrLeft), (tmrPaused = false));
+      else ((tmrLeft = tmrRem()), (tmrPaused = true));
+      tmrPaint();
+    }
+    function openTimer(min = tmrMin) {
+      if (EMBED || lobby) return;
+      for (const d of [fz, smp, shr]) if (d.open) d.close();
+      if (kiosk) setKiosk(false);
+      tmrStart(min);
+      if (!tmr.open) tmr.showModal();
+      // keys go to the dialog, not the first button, so Space pauses instead of pressing it
+      tmr.focus({ preventScroll: true });
+      clearInterval(tmrIv);
+      tmrIv = setInterval(tmrPaint, 250);
+    }
+    function tmrKey(e) {
+      /** @type {any} */
+      const target = e.target;
+      const k = e.key;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || k === "3")) {
+        e.preventDefault();
+        e.stopPropagation(); // else the window's Ctrl+3 reopens it
+        tmr.close();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || ((k === " " || k === "Enter") && target.closest?.("button"))) return;
+      if (k === "ArrowUp" || k === "ArrowRight") tmrAdd(1);
+      else if (k === "ArrowDown" || k === "ArrowLeft") tmrAdd(-1);
+      else if (k === " ") tmrToggle();
+      else if ((k === "r" || k === "R") && !e.repeat) tmrStart(tmrTotal / TMR_MIN);
+      else return; // Escape closes the dialog natively
+      e.preventDefault();
+    }
+    tmr.addEventListener("keydown", tmrKey);
+    tmr.addEventListener(
+      "wheel",
+      e => {
+        e.preventDefault();
+        tmrWheel += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        while (Math.abs(tmrWheel) >= 100) {
+          tmrAdd(tmrWheel < 0 ? 1 : -1);
+          tmrWheel -= Math.sign(tmrWheel) * 100;
+        }
+      },
+      { passive: false }
+    );
+    tmr.addEventListener("close", () => {
+      clearInterval(tmrIv);
+      tmrIv = null;
+      tmrWheel = 0;
+      /** @type {any} */
+      const active = document.activeElement;
+      active?.blur?.();
+    });
+    for (const t of ["touchstart", "touchend"]) tmr.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
     // ---------- slide map ----------
     // G (or the dock's map button) opens a full-screen overview: per band a header (title and slide range) above a grid of tiles,
@@ -2439,6 +2652,14 @@
       { class: "smp-row smp-tours", "--c": "#4493f8", "aria-labelledby": "smp-tours-h" },
       h("h3", { class: "smp-l", id: "smp-tours-h" }, "Tours", " ", h("small", {}, "filtered views of the deck, shareable by link")),
       smpTourList
+    );
+    // Break timer (below the tours): one button per length starts the countdown; the remembered length is pressed.
+    const smpTimerList = h("div", { class: "smp-tl", role: "group", "aria-label": "Break timer lengths" });
+    const smpTimer = h(
+      "section",
+      { class: "smp-row smp-tmr", "--c": "#4493f8", "aria-labelledby": "smp-tmr-h" },
+      h("h3", { class: "smp-l", id: "smp-tmr-h" }, "Break timer", " ", h("small", {}, "a ZoomIt-style countdown over the deck (Ctrl+3)")),
+      smpTimerList
     );
     // Keyboard manual (below the tours): a game-style controls screen, a full keyboard plus one card per group of
     // shortcuts. Each entry is [keys, action]; a key is a string whose "+" joins a chord ("Shift+Home").
@@ -2491,6 +2712,16 @@
         ],
       ],
       [
+        "Break timer",
+        [
+          [["Ctrl+3"], "Break timer on or off (or pick a length in the slide map)"],
+          [["↑", "↓"], "In the timer: a minute more or less (also → ←, or the wheel)"],
+          [["Space"], "In the timer: pause or resume"],
+          [["R"], "In the timer: restart"],
+          [["Esc"], "Close the timer"],
+        ],
+      ],
+      [
         "Slide map",
         [
           [["←", "→"], "In the map: previous or next tile, in slide order"],
@@ -2498,6 +2729,7 @@
           [["Home", "End"], "First or last tile"],
           [["Enter"], "Open the slide"],
           [["T"], "Tours"],
+          [["B"], "Break timer lengths"],
           [["D"], "Design a view"],
           [["Esc", "G"], "Close the map"],
         ],
@@ -2881,6 +3113,18 @@
           ),
         ].filter(Boolean)
       );
+      smpTimerList.replaceChildren(
+        ...[...new Set([...TMR_PRESETS, tmrMin])]
+          .sort((a, b) => a - b)
+          .map(m =>
+            h(
+              "button",
+              { class: "smp-tb", type: "button", "aria-pressed": String(m === tmrMin), title: `Start a ${m}-minute break timer (B to reach the timer, Tab, Enter)`, onclick: () => openTimer(m) },
+              h("b", {}, `${m} min`),
+              h("span", {}, `back at ${tmrWall(Date.now() + m * TMR_MIN)}`)
+            )
+          )
+      );
       if (!smpDesign) return;
       const spec = smpSpec(),
         first = slides.findIndex((s, i) => smpSel.has(i));
@@ -2963,6 +3207,7 @@
           );
         }),
         smpTours,
+        smpTimer,
         smpKeys
       );
     };
@@ -3017,8 +3262,8 @@
       const target = e.target;
       // typing a view title, or toggling a band checkbox, keeps its own keys
       if (target.matches?.("input") && e.key !== "Escape" && !(target.type === "checkbox" && e.key.startsWith("Arrow"))) return;
-      // settle the entrance so Up/Down measure final tile positions
-      for (const a of smp.getAnimations?.({ subtree: true }) || []) a.finish();
+      // settle the entrance so Up/Down measure final tile positions (finish() throws on the manual's looping gestures)
+      for (const a of smp.getAnimations?.({ subtree: true }) || []) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
       const i = smpTiles.indexOf(document.activeElement);
       let to = null;
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") to = smpTiles[Math.min(slides.length - 1, Math.max(0, (i < 0 ? cur : i) + (e.key === "ArrowRight" ? 1 : -1)))];
@@ -3029,18 +3274,18 @@
         e.preventDefault();
         smpDesignMode(false);
         return;
-      } else if (/^[tdaclTDACL]$/.test(e.key) || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
-        // map shortcuts: T tours, D design mode; in design mode A select all, C clear, L copy link, Ctrl+Enter apply
-        const k = e.key.toLowerCase();
-        const btn =
-          k === "t"
-            ? smpTourList.querySelector('[aria-pressed="true"]') || smpTourList.firstElementChild
-            : k === "d"
-              ? smpTourList.querySelector(".design")
-              : smpDesign && { a: smpDBar.children[1], c: smpDBar.children[2], l: smpCopy, enter: smpApply }[k];
+      } else if (/^[tdaclbTDACLB]$/.test(e.key) || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+        // map shortcuts: T tours, B break timer, D design mode; in design mode A select all, C clear, L copy link, Ctrl+Enter apply
+        const k = e.key.toLowerCase(),
+          list = { t: smpTourList, b: smpTimerList }[k];
+        const btn = list
+          ? list.querySelector('[aria-pressed="true"]') || list.firstElementChild
+          : k === "d"
+            ? smpTourList.querySelector(".design")
+            : smpDesign && { a: smpDBar.children[1], c: smpDBar.children[2], l: smpCopy, enter: smpApply }[k];
         if (!btn) return;
         e.preventDefault();
-        if (k === "t") (btn.focus({ preventScroll: true }), btn.scrollIntoView({ block: "nearest" }));
+        if (list) (btn.focus({ preventScroll: true }), btn.scrollIntoView({ block: "nearest" }));
         else if (!btn.disabled) btn.click();
         return;
       } else if (e.key === "Escape" || e.key === "g" || e.key === "G") {
@@ -3056,7 +3301,7 @@
       if (smpDesign) smpDesignMode(false);
       /** @type {any} */
       const active = document.activeElement;
-      active?.blur?.();
+      if (!tmr.open) active?.blur?.(); // a length button opened the timer: keep its focus
     });
     for (const t of ["touchstart", "touchend"]) smp.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
