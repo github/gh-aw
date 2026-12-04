@@ -1,6 +1,6 @@
 ---
 name: cracktro
-description: Edit, preview, and verify a standalone interactive cracktro talk deck (slides, SVG diagrams, transitions, WebAudio sound); on first use in a repository, discover its docs layout.
+description: Edit, preview, and verify a standalone interactive cracktro talk deck (slides, SVG diagrams, transitions, WebAudio sound); on first use in a repository, discover its docs layout and can generate a default deck of its agentic workflows.
 ---
 
 # Cracktro talk deck
@@ -50,6 +50,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | File | Load when |
 |---|---|
 | `setup.md` | First run in a repository (no `.github/cracktro.md`), or the docs system or deployment changed: discover and write the deck layout. |
+| `default-deck.md` | No talk yet (scaffold starter only) or asked for the default deck: research the repository, inventory and cluster its agentic workflows and Actions, mine data and evidence, design skin and synth, tell the story. |
 | `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG flows (`EDGES`/`SEQ`/`LANE`). |
 | `content-rules.md` | Adding public text, data, avatars or images; per-slide Exception bullets for measured data. |
 | `workflow-prompts.md` | Adding or refreshing a slide's `/agentic-workflows` prompt (`PROMPTS`, phone dialog); prompt mining and PR/task/session references. |
@@ -129,7 +130,8 @@ Then, from the repository root:
 
 1. Discover the layout: follow `setup.md` (docs system, static folder, Pages deployment, preview, integrations) and write `.github/cracktro.md`.
 2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts) into `deck` from the repository and ref in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF`, which also need `--trust-source`, or a local `--from PATH` override it), and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. Rerun it to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
-3. Preview per the layout's Preview entry; publish per its Before publishing entry.
+3. Default deck (optional): follow `default-deck.md` to generate a talk about this repository's agentic workflows.
+4. Preview per the layout's Preview entry; publish per its Before publishing entry.
 
 Captions, JSON-LD, the agent-guide slide index, the voice track and `talk.spec.ts` come from gh-aw's Astro docs build (`docs/src/lib/cracktro/`); port it to use them, else the layout marks them unavailable. The shared helpers `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs` name no repository.
 
