@@ -41,7 +41,7 @@ const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null, generation?: string | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
- * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
+ * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
 
 /** @param {string} at */
@@ -565,7 +565,7 @@ function applyRun(input, runs, run, options = {}) {
   }
 
   const live = run.mode === "live";
-  if (!run.observation && !live) {
+  if (!run.observation && (!live || (run.pre_selection_failure === true && !run.receipt && !run.pair))) {
     lines.push(own("no_agent"));
     return finish();
   }

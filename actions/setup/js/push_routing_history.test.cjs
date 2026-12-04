@@ -170,6 +170,8 @@ function save(remote, number, outcome, options = {}) {
     sleepFn = async () => {},
     session,
     generation = GENERATION,
+    mode = "observe",
+    exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
   return main({
@@ -178,11 +180,12 @@ function save(remote, number, outcome, options = {}) {
     env: {
       GH_AW_ROUTING_WORKFLOW: "triage",
       GH_AW_ROUTING_GENERATION: generation,
-      GH_AW_ROUTING_MODE: "observe",
+      GH_AW_ROUTING_MODE: mode,
       GH_AW_ROUTING_ENGINE: "copilot",
       GH_AW_ROUTING_GOAL: "cost",
       GH_AW_ROUTING_LEVEL: "",
       GH_AW_ROUTING_SESSION_FILE: session ?? sessionFile(`session-${number}`, outcome),
+      ...(exploreAllowed === undefined ? {} : { GH_AW_ROUTING_EXPLORE_ALLOWED: String(exploreAllowed), GH_AW_ROUTING_EXPLORE_REASON: "clear" }),
       GITHUB_RUN_ATTEMPT: attempt,
       GITHUB_WORKFLOW_REF: `octo/demo/.github/workflows/triage.lock.yml@${ref}`,
       GH_TOKEN: "test-token",
@@ -2150,5 +2153,141 @@ describe("routing history writer parity between full agent artifact and fallback
       remoteUrl: remote,
     });
     expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
+
+    // A subsequent live pre-selection failure must not overwrite last_live_role="test" with last_role="observe".
+    const preSelectionSession = path.join(root, "preselect-22.jsonl");
+    fs.writeFileSync(
+      preSelectionSession,
+      `${JSON.stringify({
+        type: "firewall.model_routing",
+        data: { stage: "failure", code: "provider_unavailable" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
+      })}\n`
+    );
+    await save(remote, 22, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: preSelectionSession });
+    expect(remoteState(remote).unexplained).toBe(0);
+    expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
+  });
+
+  it("identifies proven pre-selection routing failures in sessionEvidence while excluding untrusted, malformed, or post-selection activity", () => {
+    const routingPath = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+    const usagePath = "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl";
+    const receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl";
+    const legacyRoutingPath = "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl";
+    const legacyUsagePath = "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl";
+
+    const failureEvent = {
+      type: "firewall.model_routing",
+      data: { stage: "failure", code: "provider_unavailable" },
+      provenance: { component: "firewall", phase: "agent", path: routingPath },
+    };
+    expect(sessionEvidence([failureEvent]).preSelectionFailure).toBe(true);
+
+    // Classifier-only token usage on protected paths (by direct purpose or matching classifier request) still qualifies.
+    const withDirectClassifierUsage = [failureEvent, { type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }];
+    expect(sessionEvidence(withDirectClassifierUsage).preSelectionFailure).toBe(true);
+
+    const withLinkedClassifierUsage = [
+      { type: "firewall.model_routing", data: { stage: "classification", purpose: "routing_classification", attempt: 1 }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      { type: "firewall.model_routing", data: { stage: "request", requestId: "cls-2", purpose: "routing_classification" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      { type: "firewall.token_usage", data: { requestId: "cls-2", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } },
+      failureEvent,
+    ];
+    expect(sessionEvidence(withLinkedClassifierUsage).preSelectionFailure).toBe(true);
+    expect(
+      sessionEvidence([...withLinkedClassifierUsage, { type: "firewall.token_usage", data: { requestId: "cls-2", purpose: "agent", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }]).preSelectionFailure
+    ).toBeUndefined();
+
+    // Legacy agent-writable firewall logs cannot prove pre-selection failure or excuse classifier usage.
+    expect(sessionEvidence([{ type: "firewall.model_routing", data: { stage: "failure", code: "provider_unavailable" }, provenance: { component: "firewall", phase: "agent", path: legacyRoutingPath } }]).preSelectionFailure).toBeUndefined();
+    expect(
+      sessionEvidence([failureEvent, { type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: legacyUsagePath } }])
+        .preSelectionFailure
+    ).toBeUndefined();
+
+    const warning = data => ({ type: "session.collection_warning", data, provenance: { component: "collector", phase: "conclusion" } });
+    expect(sessionEvidence([failureEvent, warning({ path: receiptPath, code: "malformed_jsonl", line: 1 })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ code: "malformed_jsonl" })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ path: "sandbox/firewall/audit", code: "symlink_not_read" })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ path: "agent-session.jsonl", code: "malformed_jsonl", line: 1 })]).preSelectionFailure).toBe(true);
+
+    // Post-selection primary-phase failure does not qualify as pre-selection, even when it is the only routing record.
+    expect(
+      sessionEvidence([{ type: "firewall.model_routing", data: { stage: "failure", phase: "primary", code: "provider_unavailable" }, provenance: { component: "firewall", phase: "agent", path: routingPath } }]).preSelectionFailure
+    ).toBeUndefined();
+
+    // A selection, unknown routing stage, non-classifier activity, or receipt disqualifies it.
+    expect(
+      sessionEvidence([
+        failureEvent,
+        { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+    expect(sessionEvidence([failureEvent, { ...failureEvent, data: { stage: "dispatch", purpose: "routing_classification" } }]).preSelectionFailure).toBeUndefined();
+
+    expect(sessionEvidence([failureEvent, { type: "firewall.token_usage", data: { requestId: "req-1", aic: 0.5 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }]).preSelectionFailure).toBeUndefined();
+
+    expect(
+      sessionEvidence([
+        failureEvent,
+        { type: "firewall.model_routing", data: { stage: "request", requestId: "req-1", routed: "as_selected", requestedModel: "model-a" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+
+    expect(
+      sessionEvidence([
+        failureEvent,
+        {
+          type: "firewall.routing_learning",
+          data: { role: "serve", selected: PAIR },
+          provenance: { component: "firewall", phase: "agent", path: receiptPath },
+        },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+    for (const path of [receiptPath, routingPath, usagePath]) {
+      const unrecognized = { type: "firewall.event", data: {}, provenance: { component: "firewall", phase: "agent", path } };
+      expect(sessionEvidence([failureEvent, unrecognized]).preSelectionFailure, path).toBeUndefined();
+    }
+
+    expect(
+      sessionEvidence([
+        {
+          type: "firewall.model_routing",
+          data: { stage: "failure", code: "provider_unavailable" },
+          provenance: { component: "firewall", phase: "detection", path: routingPath },
+        },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+  });
+
+  it("does not increment unexplained or create an empty scope for live pre-selection routing failures", async () => {
+    const remote = bareRemote();
+    const writeSession = (number, events) => {
+      const file = path.join(root, `preselect-${number}.jsonl`);
+      fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+      return file;
+    };
+    const routingPath = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+    const usagePath = "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl";
+    const preSelectionFailure = {
+      type: "firewall.model_routing",
+      data: { stage: "failure", code: "provider_unavailable" },
+      provenance: { component: "firewall", phase: "agent", path: routingPath },
+    };
+
+    // Two startup failures (zero usage, then classifier-only usage) leave unexplained at 0 and create no scope.
+    await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: writeSession(1, [preSelectionFailure]) });
+    await save(remote, 2, null, {
+      github: fakeGitHub(remote),
+      mode: "live",
+      exploreAllowed: true,
+      session: writeSession(2, [{ type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }, preSelectionFailure]),
+    });
+    expect(remoteState(remote).unexplained).toBe(0);
+    expect(remoteState(remote).scopes).toEqual({});
+    expect(remoteRuns(remote)).toMatchObject([
+      { run: "9001", note: "no_agent", counted: false },
+      { run: "9002", note: "no_agent", counted: false },
+    ]);
   });
 });
