@@ -260,13 +260,17 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt` or `Number.parseInt` directly to `.map()`, because `.map()` passes the element index as the second callback argument and `parseInt` interprets it as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
+Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, or `window.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
+
+Computed property names are recognized when they are string literals or template literals without substitutions.
 
 ### `no-path-startswith-without-separator`
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
 
-The rule recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal whose final text ends in `/`. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a syntactic check: it does not prove that earlier `path.join()` arguments are nonempty. Backslash-only terminators warn for generic and POSIX paths because `\` is not a separator on POSIX; they are recognized for explicit `path.win32` calls.
+The rule resolves `path` and `node:path` imports and `require()` bindings, including aliases, destructured methods and separators, and `posix` and `win32` variants. It recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal ending in `/` for generic and POSIX paths, or `\` for explicit `win32` paths. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a conservative syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and it flags forward-slash terminators for `win32` even though Node normalizes them.
+
+For direct calls on a path module binding, the rule suggests appending the matching separator. The suggestion excludes the root itself and may double a separator already present at a filesystem root; handle those cases separately.
 
 ### `no-split-filter-trim-without-trim-map`
 
@@ -326,13 +330,13 @@ Disallow throwing plain object literals (`throw { ... }`). Plain objects lack a 
 - `throw new Error(...)` — `Error` constructor calls are always accepted.
 - `throw Object.assign(new Error(...), { ... })` — already in the recommended form.
 
-**JSON-RPC exemption:** Objects that match the JSON-RPC error shape `{ code: <negative integer literal>, message: <any>, data?: <any> }` are intentionally exempt. These are deliberately thrown at protocol boundaries where the receiver reads `code`, `message`, and `data` directly rather than a stack trace. Only keys from `{ code, message, data }` are allowed; extra keys, a positive `code`, a fractional `code`, or a missing `message` disqualify the exemption.
+**JSON-RPC exemption:** Objects that match the JSON-RPC error shape `{ code: <negative integer literal>, message: <any>, data?: <any> }` are intentionally exempt. At protocol boundaries, the receiver reads these fields directly instead of using a stack trace. Only plain `code`, `message`, and optional `data` keys are allowed, and `message` must appear once. Parentheses, as in `-(32602)`, are allowed; named constants, positive or fractional codes, and missing required keys do not qualify.
 
 **Safe alternatives:**
 - `throw new Error(message)` — minimal form.
 - `throw Object.assign(new Error(message), { code, ... })` — attaches extra context while preserving the stack trace.
 
-The rule provides an autofix suggestion for plain-key objects: it extracts the `message` property as the `Error` argument and collects remaining properties into `Object.assign(...)`.
+The rule suggests passing a string literal or template literal `message` to `Error` and attaching any remaining properties with `Object.assign(...)`. With no `message`, it suggests `new Error()` instead. Other message expressions (including shorthand `{ message }`) are reported without a suggestion, because `Error` could coerce the value. The rule also withholds suggestions for comments inside the literal, duplicate `message` keys, `__proto__` keys, spreads, computed keys, methods, and accessors, or when moving template interpolation could change evaluation order.
 
 ### `no-core-setoutput-non-string`
 
@@ -447,15 +451,19 @@ Why: without an abort signal, a stalled network call can block the action until 
 - `fetch(url, null);`
 - `fetch(url, undefined);`
 - `fetch(url, { method: "GET" });`
+- `const options = { method: "GET" }; fetch(url, options);`
 - `fetch(url, { signal: null });`
 - `globalThis.fetch(url, { method: "GET" });`
 
 **Not flagged:**
 - `fetch(url, { signal: AbortSignal.timeout(10_000) });`
 - `fetch(url, { signal: controller.signal });`
-- `fetch(url, options);` (options object is not statically resolved)
+- `const options = { signal }; fetch(url, options);`
+- `fetch(url, options);` (parameters and other unresolvable options are not inspected)
 - `fetch(url, { ...options });` (spread may already include `signal`)
 - `obj.fetch(url);` (only global `fetch` calls are in scope)
+
+The rule inspects same-scope `const` object initializers only when the binding has no other uses that could mutate or expose the object. Object spreads remain permissive. Choose an appropriate timeout for the request, following the `AbortSignal.timeout(...)` convention in `actions/setup/js`.
 
 ### `require-fs-io-try-catch`
 

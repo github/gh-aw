@@ -1,6 +1,6 @@
 ---
 name: cracktro-refresh-evidence
-description: Add, check or re-pin the cracktro Show evidence excerpts (bundled YAML from public gh-aw files) and keep their permalinks reproducible.
+description: Add, check or re-pin the cracktro Show evidence excerpts (bundled YAML or Markdown from public gh-aw files) and keep their permalinks reproducible.
 ---
 
 # Show evidence excerpts
@@ -11,11 +11,12 @@ Evidence is encouraged: when a slide claims something a real public gh-aw file s
 
 ## 1. Rules
 
-- Source: a public `github/gh-aw` file, usually `.github/workflows/<name>.md`. Never private repos or people.
+- Source: a public `github/gh-aw` file the test allowlists (`EVIDENCE_LINK` in `docs/tests/talk.spec.ts`): `.github/workflows/` (workflows, `shared/` imports, `.lock.yml`), `.github/aw/`, `.github/agents/` or `docs/src/content/docs/`, as `.md`, `.mdx`, `.yml` or `.yaml`. Never private repos or people. Go, JS and JSON sources stay out.
+- `kind`: `yaml` for frontmatter, config and lock-file lines; `markdown` for prompt, agent-instruction or docs prose. Both need the pinned code-view `href`.
 - Excerpt: 3 to 10 **verbatim** contiguous lines (no edits, elisions or reindenting) so `evidence.mjs` can find it again.
 - `href`: `https://github.com/github/gh-aw/blob/<40-hex>/<path>?plain=1#L<first>-L<last>`. `?plain=1` opens code view; the runtime rejects anything else.
 - `mark`: 1 to 4 absolute line numbers carrying the slide's point; `note`: one sentence on what they do.
-- Prefer the slide field `evidence: { kind: "yaml", title, file, first, lines, mark, note, href }` (top-right `.evb-slot` button). Use `CracktroDeck.evidence(cfg)` only when the demo needs the button elsewhere (Patch to PR).
+- Prefer the slide field `evidence: { kind, title, file, first, lines, mark, note, href }` (top-right `.evb-slot` button). Use `CracktroDeck.evidence(cfg)` only when the demo needs the button elsewhere (Patch to PR).
 - Captions don't change, so no voice rebuild; add `show evidence` to the slide's Keywords in `slides.md`.
 
 ## 2. Add a panel
@@ -50,5 +51,5 @@ node .github/skills/cracktro/refresh/evidence.mjs                     # confirm 
 ## 5. Validation
 
 - `node --check docs/public/cracktro/deck.js`; the check above exits 0.
-- Preview loop: open the slide, press the Evidence button, confirm highlighted lines and that the link lands on them in code view.
+- Preview loop: open the slide, press the evidence icon button, confirm highlighted lines and that the link lands on them in code view.
 - `npx playwright test tests/talk.spec.ts -g evidence` from `docs/` when the browser can run.

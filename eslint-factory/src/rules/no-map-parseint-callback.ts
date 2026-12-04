@@ -13,7 +13,7 @@ export const noMapParseIntCallbackRule = createRule({
     schema: [],
     messages: {
       noMapParseInt:
-        "Do not pass parseInt directly to .map(): the index becomes the radix, so ['1', '2', '3'].map(parseInt) returns [1, NaN, NaN]. Use a callback with radix 10. Number converts the whole string instead: Number('') is 0, Number('12px') is NaN, and Number('0x10') is 16, unlike parseInt with radix 10.",
+        "Do not pass parseInt directly to .map(), .flatMap(), or Array.from(): the index becomes the radix, so ['1', '2', '3'].map(parseInt) returns [1, NaN, NaN]. Use a callback with radix 10. Number converts the whole string instead: Number('') is 0, Number('12px') is NaN, and Number('0x10') is 16, unlike parseInt with radix 10.",
       wrapWithExplicitRadix: "Wrap parseInt in a callback that supplies radix 10.",
     },
   },
@@ -33,22 +33,31 @@ export const noMapParseIntCallbackRule = createRule({
       return false;
     }
 
+    function hasProperty(node: TSESTree.MemberExpression, name: string): boolean {
+      return node.computed
+        ? (node.property.type === "Literal" && node.property.value === name) || (node.property.type === "TemplateLiteral" && node.property.expressions.length === 0 && node.property.quasis[0].value.cooked === name)
+        : node.property.type === "Identifier" && node.property.name === name;
+    }
+
     function isParseInt(node: TSESTree.Node): boolean {
       if (node.type === "Identifier") {
         return node.name === "parseInt" && !isShadowed(node, "parseInt");
       }
-      return (
-        node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "Number" && !isShadowed(node, "Number") && node.property.type === "Identifier" && node.property.name === "parseInt"
-      );
+      return node.type === "MemberExpression" && node.object.type === "Identifier" && ["Number", "globalThis", "window"].includes(node.object.name) && !isShadowed(node, node.object.name) && hasProperty(node, "parseInt");
     }
 
     return {
       CallExpression(node) {
         const callee = node.callee;
-        if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier" || callee.property.name !== "map") {
+        if (callee.type !== "MemberExpression") {
           return;
         }
-        const arg = node.arguments[0];
+        let arg: TSESTree.CallExpressionArgument | undefined;
+        if (hasProperty(callee, "map") || hasProperty(callee, "flatMap")) {
+          arg = node.arguments[0];
+        } else if (hasProperty(callee, "from") && callee.object.type === "Identifier" && callee.object.name === "Array" && !isShadowed(callee, "Array") && node.arguments[0]?.type !== "SpreadElement") {
+          arg = node.arguments[1];
+        }
         if (arg && isParseInt(arg)) {
           context.report({
             node: arg,
