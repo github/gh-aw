@@ -27,6 +27,11 @@ func badInLogCall() {
 	log.Printf("reading from %s", "/tmp/gh-aw/awf-config.json") // want `hard-coded file path.*use constant constants\.ConfigFilePath`
 }
 
+// bad: path in a log call made through a parenthesized callee.
+func badInParenLogCall() {
+	(log.Printf)("reading from %s", "/tmp/gh-aw/awf-config.json") // want `hard-coded file path.*use constant constants\.ConfigFilePath`
+}
+
 // bad: path in fmt.Println (log correlation).
 func badInFmtPrintln() {
 	fmt.Println("/tmp/gh-aw/pre-agent-audit.txt") // want `hard-coded file path.*use constant constants\.AuditFilePath`

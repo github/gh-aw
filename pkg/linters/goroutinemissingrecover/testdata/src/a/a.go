@@ -236,3 +236,15 @@ func namedNestedRecoverDeferGoroutine() {
 		panic("oops")
 	}()
 }
+
+// parenRecoverGoroutine calls the built-in recover through a parenthesized callee — no diagnostic expected.
+func parenRecoverGoroutine() {
+	go func() {
+		defer func() {
+			if r := (recover)(); r != nil {
+				_ = r
+			}
+		}()
+		panic("oops")
+	}()
+}

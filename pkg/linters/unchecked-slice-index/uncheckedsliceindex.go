@@ -387,7 +387,7 @@ func isLenOf(pass *analysis.Pass, expr, value ast.Expr) bool {
 	if !ok || len(call.Args) != 1 || !sameExpr(pass, call.Args[0], value) { //nolint:uncheckedsliceindex // len call.Args is checked above
 		return false
 	}
-	fun, ok := call.Fun.(*ast.Ident)
+	fun, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 	if !ok {
 		return false
 	}
@@ -549,11 +549,11 @@ func terminates(pass *analysis.Pass, block *ast.BlockStmt) bool {
 	case *ast.ReturnStmt, *ast.BranchStmt:
 		return true
 	case *ast.ExprStmt:
-		call, ok := stmt.X.(*ast.CallExpr)
+		call, ok := astutil.UnwrapParenExpr(stmt.X).(*ast.CallExpr)
 		if !ok {
 			return false
 		}
-		ident, ok := call.Fun.(*ast.Ident)
+		ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
 		if !ok {
 			return false
 		}

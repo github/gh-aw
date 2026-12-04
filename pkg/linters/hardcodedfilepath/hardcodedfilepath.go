@@ -132,14 +132,14 @@ var logPrintMethods = map[string]bool{
 // isLogOrPrintCall reports whether call is a package-qualified log or print
 // function call (e.g. log.Printf, fmt.Println, logger.Infof).
 func isLogOrPrintCall(pass *analysis.Pass, call *ast.CallExpr) bool {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
+	sel, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return false
 	}
 	if !logPrintMethods[sel.Sel.Name] {
 		return false
 	}
-	ident, ok := sel.X.(*ast.Ident)
+	ident, ok := astutil.UnwrapParenExpr(sel.X).(*ast.Ident)
 	if !ok {
 		return false
 	}
