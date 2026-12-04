@@ -562,6 +562,7 @@ describe("awf_reflect.cjs", () => {
     it.each([
       ["copilot", 401, true],
       ["github", 401, true],
+      ["github_models", 401, true],
       ["openai", 401, false],
       ["copilot", 403, false],
     ])("only gives Copilot credential guidance for a Copilot 401 (%s, %i)", async (provider, status, expected) => {

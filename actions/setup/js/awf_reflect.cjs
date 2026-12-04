@@ -263,7 +263,7 @@ async function fetchModelsFromUrl(modelsUrl, timeoutMs, logger, provider) {
             // Permanent 4xx/5xx responses (e.g. 400, 401, 403) are not retried — the
             // caller falls back to treating this endpoint as having no models.
             logger(`awf-reflect: models fetch returned ${res.status} for ${modelsUrl}`);
-            if (res.status === 401 && typeof provider === "string" && isCopilotProviderName(provider)) {
+            if (res.status === 401 && typeof provider === "string" && (REFLECT_PROVIDER_ALIASES.github.has(normalizeReflectProviderName(provider)) || isCopilotProviderName(provider))) {
               logger(
                 "awf-reflect: Copilot model catalogue authentication failed. Check the configured inference credential (normally COPILOT_GITHUB_TOKEN; custom, OIDC, or organization billing configurations may differ). It may be expired, revoked, or invalid; verify the source and Copilot access, then replace or reauthorize the credential. HTTP 401 alone does not prove expiry."
               );
