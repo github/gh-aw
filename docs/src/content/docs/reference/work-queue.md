@@ -189,7 +189,7 @@ The projection is best-effort and never fails a job. It runs after dispatcher co
 - `completed` or `cancelled` Work gets a final comment and its Issue is closed, as completed or as not planned.
 - A labelled open Issue the projector created whose marked Work is absent from the ledger is commented on and closed as not planned.
 
-Each task Issue the projector created is a card: its status (`Pending`, `Running (attempt N of M)`, `Completed`, or `Cancelled`), its position in the pool (`Task N of M`), a link to the pool's board, graph, node, priority, worker profile, subject, the workflow run that submitted it, the current worker run, and its steering messages. The projector rewrites a card only when its content changes. Each configured pool with Work also gets one board Issue, `[WQ] <pool> board`, labelled with the configured label and `wq-board`. The board shows a Mermaid dependency graph (at most 60 tasks, unfinished first, and 200 edges) above a `Pending | Running | Completed` table of at most 30 cards per column, with cancelled tasks listed below. Completed tasks stay on the board until the next ledger checkpoint drops them. The dispatcher also refreshes cards and boards after each scheduled run. `gh aw work-queue graph --pool POOL` prints the same board view.
+Each task Issue the projector created is a card: its status (`Pending`, `Running (attempt N of M)`, `Completed`, or `Cancelled`), its position in the pool (`Task N of M`), a link to the pool's board, graph, node, priority, worker profile, subject, the workflow run that submitted it, the current worker run, and its steering messages. The projector rewrites a card only when its content changes. Each configured pool with Work also gets one board Issue, `[WQ] <pool> board`, labelled with the configured label and `wq-board`. The board is a `Todo | In progress | Done | Not planned` table of at most 30 cards per column. Done and Not planned tasks stay on the board until the next ledger checkpoint drops them. The dispatcher also refreshes cards and boards after each scheduled run. `gh aw work-queue graph --pool POOL` prints the same board view.
 
 Maintainers act on a task through its Issue:
 
@@ -268,7 +268,7 @@ gh aw work-queue --repo OWNER/REPO [--branch QUEUE_BRANCH] [--json] COMMAND
 | `clear [--dry-run]` | Release every open Dispatch and cancel all `available` Work; see below. |
 | `compact [--min-lines N]` | Replace the log with one checkpoint commit when it has more than N lines (default 1). Finished Work that nothing still reads is dropped from the queue state; see [Recovery](#recovery). |
 | `dispatch DISPATCHER [--dry-run] [--wait]` | Run a dispatcher workflow on the default branch; `--wait` waits for the dispatcher only. |
-| `graph [--pool POOL] [--file PATH]` | Print one pool's Mermaid dependency graph and kanban board as Markdown (default pool `default`). `--file` renders a local `work-queue.jsonl` (`-` for stdin) and needs no repository. |
+| `graph [--pool POOL] [--file PATH]` | Print one pool's kanban board as Markdown (default pool `default`). `--file` renders a local `work-queue.jsonl` (`-` for stdin) and needs no repository. |
 
 Resubmitting an existing Work ID is a no-op, so retrying a submission is safe. `release` and `cancel-work` do not stop running workflow runs: a late worker finds its Claims closed and cannot complete them.
 

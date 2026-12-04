@@ -204,7 +204,7 @@ function issueBody(work, view, config) {
 }
 
 /**
- * The board of one pool: the raw rendered view (Mermaid graph and kanban table), its
+ * The board of one pool: the raw rendered view (kanban table), its
  * digest, and the report tail (guidance, ledger link and markers).
  * @param {any} state @param {string} pool @param {{title_prefix: string}} config @param {string} repository
  */
@@ -214,7 +214,7 @@ function boardContent(state, pool, config, repository) {
   const hash = createHash("sha256").update(`${BOARD_LAYOUT}\n${title}\n${view}`).digest("hex").slice(0, 16);
   /** @type {import("./report_ast.cjs").ReportBlock[]} */
   const tail = [
-    paragraph(literal("Each task links to its Issue: comment there to steer it, close it to remove it from the queue. Completed tasks stay listed until the next ledger checkpoint.")),
+    paragraph(literal("Each task links to its Issue: comment there to steer it, close it to remove it from the queue. Done and Not planned tasks stay listed until the next ledger checkpoint.")),
     ledgerLink(repository),
     marker("gh-aw-work-queue-board", pool),
     marker("gh-aw-work-queue-render", hash),

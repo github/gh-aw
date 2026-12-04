@@ -16,9 +16,9 @@ var workGraphLog = logger.New("cli:work_command_graph")
 
 func workGraphCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "graph", Short: "Render one pool's dependency graph and kanban board as Markdown",
-		Long: "Render one pool as GitHub Markdown: a Mermaid dependency graph followed by a\n" +
-			"Pending | Running | Completed board. This is the view the work-queue board Issue shows.",
+		Use: "graph", Short: "Render one pool's kanban board as Markdown",
+		Long: "Render one pool as a GitHub Markdown table with Todo | In progress | Done | Not planned\n" +
+			"columns. This is the view the work-queue board Issue shows.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			pool, _ := cmd.Flags().GetString("pool")
