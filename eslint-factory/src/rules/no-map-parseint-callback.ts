@@ -43,7 +43,7 @@ export const noMapParseIntCallbackRule = createRule({
       if (node.type === "Identifier") {
         return node.name === "parseInt" && !isShadowed(node, "parseInt");
       }
-      return node.type === "MemberExpression" && node.object.type === "Identifier" && ["Number", "globalThis", "window"].includes(node.object.name) && !isShadowed(node, node.object.name) && hasProperty(node, "parseInt");
+      return node.type === "MemberExpression" && node.object.type === "Identifier" && ["Number", "globalThis", "window", "self"].includes(node.object.name) && !isShadowed(node, node.object.name) && hasProperty(node, "parseInt");
     }
 
     return {
