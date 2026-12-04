@@ -527,9 +527,8 @@ func TestRenderErrorBox(t *testing.T) {
 	}{
 		{
 			name:  "security advisory",
-			title: "🔴 SECURITY ADVISORIES",
+			title: "SECURITY ADVISORIES",
 			expected: []string{
-				"🔴",
 				"SECURITY ADVISORIES",
 			},
 		},
@@ -553,6 +552,11 @@ func TestRenderErrorBox(t *testing.T) {
 
 			// Join output for checking
 			fullOutput := strings.Join(output, "\n")
+
+			plainOutput := strings.Join(renderErrorBoxWithTTY(tt.title, func() bool { return false }, nil), "\n")
+			if plainOutput != "✗ "+tt.title {
+				t.Errorf("renderErrorBoxWithTTY() plain output = %q, want %q", plainOutput, "✗ "+tt.title)
+			}
 
 			// Check that title appears in output
 			for _, expected := range tt.expected {

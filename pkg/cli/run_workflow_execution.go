@@ -303,7 +303,7 @@ func applyLocalWorkflowOverrides(ctx context.Context, workflowIdOrName string, p
 func maybeRecompileWorkflowOverride(ctx context.Context, lockFilePath string, opts RunOptions) error {
 	if opts.EngineOverride == "" || opts.RepoOverride != "" {
 		if opts.EngineOverride != "" && opts.RepoOverride != "" && opts.Verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Note: Engine override ignored for remote repository workflows"))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Engine override ignored for remote repository workflows"))
 		}
 		return nil
 	}
@@ -397,7 +397,7 @@ func resolveWorkflowRunRef(opts RunOptions) string {
 		return currentBranch
 	}
 	if opts.Verbose {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Note: Could not determine current branch: %v", err)))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Could not determine current branch: %v", err)))
 	}
 	return ""
 }
@@ -489,7 +489,7 @@ func handleWorkflowRunInfo(runInfo *WorkflowRunInfo, runErr error, opts RunOptio
 		return
 	}
 	if opts.Verbose && runErr != nil {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Note: Could not get workflow run URL: %v", runErr)))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Could not get workflow run URL: %v", runErr)))
 	}
 }
 

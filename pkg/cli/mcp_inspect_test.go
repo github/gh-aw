@@ -214,7 +214,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 				},
 			},
 			expected: []string{
-				"To allow blocked tools",
+				"i To allow blocked tools",
 				"tools:\n  test-server:\n    allowed:\n      - tool1\n      - tool2\n      - tool3\n      - tool4\n",
 				"tools:",
 				"test-server:",
@@ -238,7 +238,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 				},
 			},
 			expected: []string{
-				"All tools are currently allowed",
+				"i All tools are currently allowed",
 				"tools:\n  open-server:\n    allowed:\n      - tool1  # Allow only specific tools\n      - tool2\n",
 				"To restrict tools",
 				"tools:",
@@ -260,7 +260,7 @@ func TestDisplayToolAllowanceHint(t *testing.T) {
 				},
 			},
 			expected: []string{
-				"All available tools are explicitly allowed",
+				"✓ All available tools are explicitly allowed",
 			},
 		},
 	}
