@@ -1940,6 +1940,27 @@ imports, shared components, includes, modules, reuse
 - And what does the compiler do with all those pieces?
 - It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
 
+### Workflow Maintenance {#workflow-maintenance}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows are maintained like software: upgrade the CLI, refresh agent files and apply codemods, merge workflows from their source, refresh action pins, recompile lock files, then review the diff and merge it. gh aw upgrade and gh aw update each combine several of these steps; gh aw fix, gh aw compile and git also run alone.
+
+#### Keywords
+
+lifecycle, maintenance, upgrade, update, gh aw upgrade, gh aw update, gh aw compile, gh aw fix, codemods, actions-lock.json, lock files, three-way merge, source field, action pins, git diff, version control
+
+#### Captions
+
+- Agentic workflows aren't throwaway prompts. They're software you maintain, so let's walk one repository through an upgrade.
+- First upgrade the CLI. Then gh aw upgrade refreshes agent files and applies codemods, and gh aw update merges workflows from their source.
+- And the action pins and lock files? Do I have to chase those by hand?
+- No. The CLI refreshes the pins and recompiles. You review the diff, commit Markdown and lock files together, and merge.
+
 ### Skills {#skills}
 
 #### Notes

@@ -3852,6 +3852,60 @@
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
 
+  /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
+  .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
+  .slide-head h2.wlc-h { font-size: 92px; }
+  .wlc-pane { position: absolute; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
+  .active .wlc-pane { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .wlc-term { left: 110px; top: 245px; width: 850px; height: 650px; display: flex; flex-direction: column; }
+  .wlc-tree { left: 990px; top: 245px; width: 820px; height: 370px; --d: .45s; }
+  .wlc-legend { left: 990px; top: 631px; width: 820px; height: 264px; --d: .6s; }
+  .wlc-tab { display: flex; align-items: center; gap: 14px; height: 48px; flex: none; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .wlc-tab > span:last-child { margin-left: auto; color: #9198a1; font-size: 14px; letter-spacing: .1em; }
+  .wlc-dots { display: flex; gap: 8px; } .wlc-dots i { width: 13px; height: 13px; border-radius: 99px; background: #3d444d; }
+  .wlc-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 14px 24px 18px; overflow: hidden; font: 500 19px/28px var(--mono); }
+  .wlc-l { white-space: pre; color: #c9d1d9; flex: none; overflow: hidden; text-overflow: ellipsis; }
+  .wlc-l[hidden] { display: none; }
+  .wlc-l.cmd { color: #f0f6fc; font-weight: 600; } .wlc-l.cmd b { color: var(--k); }
+  .wlc-l.out { color: #9198a1; } .wlc-l.git { color: #d2a8ff; } .wlc-l.cmt { color: #9198a1; font-style: italic; }
+  .wlc-l.old { opacity: .5; }
+  .wlc-cur { display: inline-block; width: 11px; height: 22px; vertical-align: -4px; background: var(--k); }
+  .active .wlc-cur { animation: wlc-blink 1s step-end infinite; }
+  @keyframes wlc-blink { 50% { opacity: 0; } }
+  .wlc-fs { padding: 7px 0; }
+  .wlc-f { display: flex; align-items: center; gap: 10px; height: 28px; padding-right: 20px; border-left: 3px solid transparent; font: 500 18px/1 var(--mono); color: #9198a1; transition: background .35s, color .35s, border-color .35s; }
+  .wlc-f b { font-weight: 500; white-space: nowrap; color: #c9d1d9; }
+  .wlc-f.dir b { color: #9198a1; }
+  .wlc-f em { font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #656c76; padding: 4px 7px; border: 1px solid #30363d; border-radius: 99px; }
+  .wlc-ic { width: 14px; color: #656c76; font-size: 14px; }
+  .wlc-badge { margin-left: auto; min-width: 30px; font: 700 16px/1 var(--mono); font-style: normal; text-align: center; color: var(--k); }
+  .wlc-f.was b { color: #d2a8ff; } .wlc-f.was .wlc-badge { opacity: .6; }
+  .wlc-f.now, .wlc-f.done { border-color: var(--k); background: linear-gradient(90deg, color-mix(in srgb, var(--k) 22%, transparent), transparent 85%); }
+  .wlc-f.now b, .wlc-f.done b { color: #f0f6fc; font-weight: 700; }
+  .wlc-f.done .wlc-badge { color: #f0f6fc; }
+  .wlc-g { display: flex; flex-direction: column; gap: 8px; padding: 10px 22px 6px; }
+  .wlc-g > div { display: flex; align-items: baseline; gap: 12px; }
+  .wlc-g b { font: 700 18px/1 var(--mono); color: #f0f6fc; }
+  .wlc-g small { font: 600 12px/1 var(--mono); letter-spacing: .12em; color: #9198a1; }
+  .wlc-g p { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .wlc-g p span { padding: 5px 10px; border-radius: 99px; border: 1.5px solid #3d444d; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .3s; }
+  .wlc-g.ind p span { border-style: dashed; }
+  .wlc-g p span.on { color: #0d1117; background: var(--k); border-color: var(--k); font-weight: 700; }
+  .wlc-g p span.skip { text-decoration: line-through; opacity: .55; }
+  .wlc-g p span.skip::after { content: " skipped"; font-size: 11px; letter-spacing: .06em; }
+  .wlc-rail { position: absolute; left: 110px; top: 918px; width: 1700px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; opacity: 0; }
+  .active .wlc-rail { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .75s; }
+  .wlc-step { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #3d444d; background: #0d1117e0; color: #9198a1; font: 600 18px/1 var(--sans); text-align: left; cursor: pointer; transition: all .3s; }
+  .wlc-step i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 99px; border: 1.5px solid currentColor; font: normal 700 15px/1 var(--mono); }
+  .wlc-step span { white-space: nowrap; }
+  .wlc-step:hover, .wlc-step:focus-visible { border-color: #9198a1; color: #f0f6fc; outline: none; }
+  .wlc-step.seen { color: #d2a8ff; border-color: color-mix(in srgb, var(--k) 40%, transparent); }
+  .wlc-step.on { color: #0d1117; background: var(--k); border-color: var(--k); }
+  .wlc-step.on i { background: #0d1117; color: var(--k); border-color: #0d1117; }
+  .wlc-say { position: absolute; left: 110px; top: 994px; width: 1700px; margin: 0; font: 500 24px/1.3 var(--sans); color: #c9d1d9; opacity: 0; }
+  .active .wlc-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
+  .wlc.fin .wlc-say { color: #f0f6fc; font-weight: 700; }
+
   /* --- enterprise operations: OpenTelemetry, governance, infrastructure (shared static visuals from ops-visuals.js) --- */
   .ops { --lg: #79c0ff; }
   .ops-tag { position: absolute; left: 110px; right: 110px; top: 252px; font: 500 28px/1.3 var(--sans); color: #9198a1; opacity: 0; }
@@ -16209,6 +16263,7 @@
     };
     slides.push({
       group: "engineering",
+      key: "imports",
       notes:
         "What: An illustrative example with a synthetic workflow and organisation. A Markdown file without an on: trigger is a shared component, validated but never compiled alone. Workflows import components by path or from another repository at a pinned ref, optionally with typed inputs. Fields merge by rule; permissions are only validated, never merged. The lock hashes every import, so editing one makes it stale until you recompile.\nWhy: Tools, network rules or safe outputs are written and reviewed once, then reused consistently.\nWhen: Extract a component once two workflows need the same setup.",
       enter() {
@@ -16250,6 +16305,322 @@
             status.classList.add("ok");
             sfx.notify(false);
           });
+      },
+      el,
+    });
+  }
+
+  // Workflow Maintenance: one simulated maintenance pass on a synthetic repository, step by step: upgrade the CLI, refresh agent files and apply codemods, merge source workflows, refresh pins, recompile, review the diff, commit and merge; gh aw upgrade and gh aw update combine steps, fix, compile and git run alone
+  {
+    resetIndex();
+    // [depth, name, note]; directories have no note
+    const TREE = [
+      [0, ".github/"],
+      [1, "agents/agentic-workflows.md", "agent"],
+      [1, "skills/agentic-workflows/SKILL.md", "skill"],
+      [1, "aw/actions-lock.json", "pins"],
+      [1, "aw/imports/acme-org/agentics/…", "cache"],
+      [1, "workflows/"],
+      [2, "copilot-setup-steps.yml", "setup"],
+      [2, "triage.md", "source:"],
+      [2, "triage.lock.yml", "generated"],
+      [2, "daily-docs.md", "local"],
+      [2, "daily-docs.lock.yml", "generated"],
+    ];
+    const NEW = new Set([4]);
+    // lines starting "$ " are typed commands, "# " comments, " M"/"??" git status; f = tree rows touched
+    const STEPS = [
+      {
+        t: "Upgrade the CLI",
+        lines: ["$ gh extension upgrade gh-aw", "✓ gh-aw extension upgraded"],
+        f: [],
+        say: "The CLI upgrades on its own. gh aw upgrade also checks the extension first and upgrades it if needed.",
+      },
+      {
+        t: "Update workflows",
+        lines: ["$ gh aw upgrade --no-actions --no-compile", "✓ extension current (else upgraded, then relaunched)", "✓ skill, agent and copilot-setup-steps.yml refreshed", "✓ codemods applied to workflows (= gh aw fix --write)", "· actions and compile skipped by these two flags"],
+        f: [1, 2, 6, 7, 9],
+        say: "Codemods rewrite deprecated frontmatter in every workflow; agent files follow the new CLI.",
+      },
+      {
+        t: "Update imports",
+        lines: ["$ gh aw update --no-compile", "⇄ triage.md  source: acme-org/agentics/…@v1.2.0 → v1.3.0", "✓ 3-way merge kept local edits", "✓ relative imports rewritten to owner/repo/path@ref"],
+        f: [7],
+        say: "Only workflows with a source: field update: newest release in the same major, merged with your local edits.",
+      },
+      {
+        t: "Refresh pins",
+        lines: ["✓ .github/aw/actions-lock.json: action SHAs refreshed", "✓ uses: refs bumped to the latest major", "✓ container digest pins refreshed"],
+        f: [3],
+        say: "The same update run refreshes action and container pins; --no-release-bump limits it to core actions.",
+      },
+      {
+        t: "Recompile",
+        lines: ["$ gh aw compile", "✓ remote imports cached by SHA in .github/aw/imports/", "✓ 2 workflows compiled → .lock.yml"],
+        f: [4, 8, 10],
+        say: "Compile regenerates every lock file from its Markdown and imports. Without the flags, upgrade and update do this too.",
+      },
+      {
+        t: "Review the diff",
+        lines: [
+          "$ git status --short",
+          " M .github/agents/agentic-workflows.md",
+          " M .github/aw/actions-lock.json",
+          " M .github/skills/agentic-workflows/SKILL.md",
+          " M .github/workflows/copilot-setup-steps.yml",
+          " M .github/workflows/daily-docs.lock.yml",
+          " M .github/workflows/daily-docs.md",
+          " M .github/workflows/triage.lock.yml",
+          " M .github/workflows/triage.md",
+          "?? .github/aw/imports/acme-org/",
+          "$ git diff -- .github/workflows/ .github/skills/",
+        ],
+        f: [1, 2, 3, 4, 6, 7, 8, 9, 10],
+        say: "Every change is an ordinary diff: Markdown, lock files and pins, reviewed like any other code.",
+      },
+      {
+        t: "Commit & merge",
+        lines: ['$ git add .github/ && git commit -m "Upgrade agentic workflows"', "$ gh pr create --fill", "# or in one go: gh aw upgrade --create-pull-request --auto-merge"],
+        f: [1, 2, 3, 4, 6, 7, 8, 9, 10],
+        say: "Markdown and lock files ship together in one pull request: maintained, versioned software, not disposable prompts.",
+      },
+    ];
+    const N = STEPS.length;
+    // [command, kind, chips: [label, steps lit, steps skipped]]
+    const LEGEND = [
+      [
+        "gh aw upgrade",
+        "COMBINED",
+        [
+          ["self-upgrade", [2]],
+          ["agent files", [2]],
+          ["fix --write", [2]],
+          ["actions", [], [2]],
+          ["compile", [], [2]],
+        ],
+      ],
+      [
+        "gh aw update",
+        "COMBINED",
+        [
+          ["3-way merge", [3]],
+          ["actions", [4]],
+          ["compile", [], [3, 4]],
+        ],
+      ],
+      [
+        "run alone",
+        "INDEPENDENT",
+        [
+          ["gh extension upgrade", [1]],
+          ["gh aw fix --write", [2]],
+          ["gh aw compile", [5]],
+          ["git", [6, 7]],
+        ],
+      ],
+    ];
+
+    const lines = [];
+    STEPS.forEach((s, i) =>
+      s.lines.forEach(text => {
+        const cmd = text.startsWith("$ ");
+        const body = h("span", {}, cmd ? "" : text);
+        const cls = cmd ? "cmd" : text.startsWith("# ") ? "cmt" : /^( M|\?\?) /.test(text) ? "git" : "out";
+        const el = h("div", { class: `wlc-l ${cls}`, hidden: true }, cmd ? h("b", {}, "$ ") : null, body);
+        lines.push({ el, body, step: i + 1, cmd, text: cmd ? text.slice(2) : text });
+      })
+    );
+    const cursor = h("i", { class: "wlc-cur", "aria-hidden": "true" });
+    const term = h(
+      "div",
+      { class: "wlc-pane wlc-term" },
+      h("div", { class: "wlc-tab" }, h("span", { class: "wlc-dots", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {})), "~/acme-app", h("span", {}, "SIMULATED OUTPUT")),
+      h(
+        "div",
+        { class: "wlc-body", role: "log", "aria-label": "Simulated terminal: maintenance commands and their output" },
+        lines.map(l => l.el),
+        h("div", { class: "wlc-l cmd wlc-prompt" }, h("b", {}, "$ "), cursor)
+      )
+    );
+    const prompt = term.querySelector(".wlc-prompt");
+
+    const rows = TREE.map(([d, name, note], i) =>
+      h(
+        "div",
+        { class: "wlc-f" + (note ? "" : " dir"), style: { paddingLeft: `${22 + d * 30}px` } },
+        h("span", { class: "wlc-ic", "aria-hidden": "true" }, note ? "▸" : "▾"),
+        h("b", {}, name),
+        note ? h("em", {}, note) : null,
+        h("i", { class: "wlc-badge" }, "")
+      )
+    );
+    const tree = h("div", { class: "wlc-pane wlc-tree" }, h("div", { class: "wlc-tab" }, "acme-app", h("span", {}, "SYNTHETIC REPO")), h("div", { class: "wlc-fs", role: "list", "aria-label": "Synthetic repository file tree; changed files are marked M, new files plus, committed files check" }, rows));
+    rows.forEach(r => r.setAttribute("role", "listitem"));
+
+    const chips = [];
+    const legend = h(
+      "div",
+      { class: "wlc-pane wlc-legend" },
+      h("div", { class: "wlc-tab" }, "Who does what", h("span", {}, "SOLID = ONE COMMAND · DASHED = ALONE")),
+      LEGEND.map(([cmd, kind, list]) =>
+        h(
+          "div",
+          { class: "wlc-g" + (kind === "INDEPENDENT" ? " ind" : "") },
+          h("div", {}, h("b", {}, cmd), h("small", {}, kind)),
+          h(
+            "p",
+            {},
+            list.map(([label, on, skip = []]) => {
+              const c = h("span", {}, label);
+              chips.push({ c, on, skip });
+              return c;
+            })
+          )
+        )
+      )
+    );
+
+    const rail = STEPS.map((s, i) => h("button", { class: "wlc-step", type: "button", title: `Step ${i + 1}: ${s.t} (Space)`, "aria-label": `Step ${i + 1} of ${N}: ${s.t}` }, h("i", {}, String(i + 1)), h("span", {}, s.t)));
+    const say = h("p", { class: "wlc-say", "aria-live": "polite" }, "");
+    const INTRO = "One simulated maintenance pass on a synthetic repository. Press Space to step through it.";
+
+    const CHAR = 26,
+      OUT = 170,
+      HOLD = 4200,
+      START = 1400;
+    let step = 0,
+      t0 = 0,
+      now = 0,
+      plan = [],
+      done = true,
+      doneAt = 0,
+      auto = true,
+      queued = false;
+
+    const go = (s, instant) => {
+      step = s;
+      const rm = instant || CracktroDeck.reducedMotion();
+      plan = [];
+      let at = 0;
+      for (const l of lines) {
+        l.el.classList.toggle("old", l.step < s);
+        if (l.step > s) {
+          l.el.hidden = true;
+          continue;
+        }
+        if (l.step < s || rm) {
+          l.el.hidden = false;
+          l.body.textContent = l.text;
+          continue;
+        }
+        l.el.hidden = true;
+        l.body.textContent = "";
+        const dur = l.cmd ? l.text.length * CHAR + 260 : OUT;
+        plan.push({ l, at, dur });
+        at += dur;
+      }
+      done = !plan.length;
+      queued = !done;
+      if (done) doneAt = now;
+      const cur = STEPS[s - 1];
+      const hit = new Set(cur ? cur.f : []);
+      const was = new Set(STEPS.slice(0, Math.max(0, s - 1)).flatMap(x => x.f));
+      rows.forEach((r, i) => {
+        const on = hit.has(i),
+          seen = on || was.has(i);
+        r.classList.toggle("now", on && s < N);
+        r.classList.toggle("was", seen && !on);
+        r.classList.toggle("done", on && s === N);
+        r.lastChild.textContent = !seen ? "" : s === N ? "✓" : NEW.has(i) ? "+" : "M";
+      });
+      rail.forEach((b, i) => {
+        b.classList.toggle("on", i === s - 1);
+        b.classList.toggle("seen", i < s - 1);
+        if (i === s - 1) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+      });
+      chips.forEach(({ c, on, skip }) => {
+        c.classList.toggle("on", on.includes(s));
+        c.classList.toggle("skip", skip.includes(s));
+      });
+      say.textContent = cur ? cur.say : INTRO;
+      el.classList.toggle("fin", s === N);
+    };
+    const finish = () => {
+      for (const { l } of plan) {
+        l.el.hidden = false;
+        l.body.textContent = l.text;
+      }
+      plan = [];
+      done = true;
+      doneAt = now;
+      if (step === N) sfx.notify(false);
+    };
+
+    rail.forEach((b, i) =>
+      b.addEventListener("click", () => {
+        auto = false;
+        go(i + 1, i !== step);
+      })
+    );
+
+    const el = h(
+      "section",
+      { class: "slide wlc" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Versioned software, not disposable prompts"), h("h2", { class: "wlc-h" }, letters("Workflow "), letters("Maintenance", "l-grad"))),
+      term,
+      tree,
+      legend,
+      h("nav", { class: "wlc-rail", "aria-label": "Lifecycle steps" }, rail),
+      say
+    );
+
+    slides.push({
+      group: "engineering",
+      under: "imports",
+      notes:
+        "What: A simulated maintenance pass on a synthetic repository. gh extension upgrade gh-aw updates the CLI. gh aw upgrade refreshes agent files and applies codemods, like gh aw fix --write. gh aw update three-way merges workflows that have a source: field and refreshes action pins. gh aw compile regenerates lock files. Upgrade and update also refresh pins and recompile by default; the flags shown split those phases.\nWhy: Workflows are versioned software; every change is a reviewable diff.\nWhen: After each gh-aw release: upgrade, review, commit Markdown and locks together.",
+      enter() {
+        t0 = 0;
+        auto = true;
+        go(0, true);
+      },
+      onNext() {
+        auto = false;
+        if (!done) return (finish(), true);
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1, true);
+        return true;
+      },
+      tick(t) {
+        now = t;
+        if (!t0) ((t0 = t), (doneAt = t));
+        if (queued) ((queued = false), plan.forEach(p => (p.at += t)));
+        if (!done) {
+          for (const p of plan) {
+            if (t < p.at) break;
+            const { l } = p;
+            if (l.el.hidden) {
+              l.el.hidden = false;
+              if (l.cmd) sfx.key(0.5);
+              else sfx.pop(Math.min(12, l.step * 2));
+            }
+            if (l.cmd) {
+              const n = Math.min(l.text.length, Math.floor((t - p.at) / CHAR));
+              if (l.body.textContent.length !== n) l.body.textContent = l.text.slice(0, n);
+            }
+          }
+          const last = plan[plan.length - 1];
+          if (t >= last.at + last.dur) finish();
+        }
+        prompt.hidden = !done;
+        if (auto && done && step < N && t - doneAt > (step ? HOLD : START)) go(step + 1);
       },
       el,
     });
