@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Starts a cracktro deck in the current repository, wherever this skill is installed (`gh skill install`).
 // Run from the root of your checkout:
-//   node <skill-dir>/scaffold.mjs [--dir DIR] [--title TEXT] [--from PATH] [--source OWNER/REPO] [--ref REF]
+//   node <skill-dir>/scaffold.mjs [--dir DIR] [--title TEXT] [--from PATH] [--source OWNER/REPO] [--ref REF] [--trust-source]
 // Engine files (runtime.js, runtime.d.ts, fonts) are vendored from the skill's source repository at the installed
 // ref (SKILL.md `metadata.github-repo`/`github-ref`, else github/gh-aw main), or copied from a local checkout with
-// --from; rerun to update them. Talk files (index.html, deck.js, slides.md) are written only when missing.
+// --from; rerun to update them. A --source/--ref that differs from the installed source fetches executable JS from
+// elsewhere, so it also needs --trust-source. Talk files (index.html, deck.js, slides.md) are written only when missing.
 // Paths come from the repository's deck layout, LAYOUT front matter (`deck`, `slides`, `serve`), written on first
 // run per setup.md; --dir overrides `deck` (slides.md then sits beside it). No layout and no --dir is an error:
 // the layout differs per repository, so it is discovered, never assumed.
@@ -44,6 +45,12 @@ export const installSource = skillMd => {
   const repo = field("github-repo").replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
   return { repo: /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : "github/gh-aw", ref: field("github-ref") || "main" };
 };
+
+// Error message when the requested engine source differs from the installed one without explicit trust, else "".
+export const checkSource = ({ installed, requested, trusted }) =>
+  trusted || (requested.repo === installed.repo && requested.ref === installed.ref)
+    ? ""
+    : `scaffold: ${requested.repo}@${requested.ref} is not the installed source ${installed.repo}@${installed.ref}; review it, then rerun with --trust-source to fetch engine code from it`;
 
 export const rawUrl = (repo, ref, path) => `https://raw.githubusercontent.com/${repo}/${ref.split("/").map(encodeURIComponent).join("/")}/${path}`;
 
@@ -156,13 +163,18 @@ deck.js, slides.push, authoring
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const { values: o } = parseArgs({
-    options: { dir: { type: "string" }, title: { type: "string" }, from: { type: "string" }, source: { type: "string" }, ref: { type: "string" } },
+    options: { dir: { type: "string" }, title: { type: "string" }, from: { type: "string" }, source: { type: "string" }, ref: { type: "string" }, "trust-source": { type: "boolean" } },
   });
   const here = dirname(fileURLToPath(import.meta.url));
   const skillMd = existsSync(join(here, "SKILL.md")) ? readFileSync(join(here, "SKILL.md"), "utf8") : "";
   const src = installSource(skillMd);
   const repo = o.source || src.repo;
   const ref = o.ref || src.ref;
+  const untrusted = o.from ? "" : checkSource({ installed: src, requested: { repo, ref }, trusted: o["trust-source"] });
+  if (untrusted) {
+    console.error(untrusted);
+    process.exit(1);
+  }
   const root = repoRoot();
   const layoutFile = join(root, LAYOUT);
   const layout = existsSync(layoutFile) ? readLayout(readFileSync(layoutFile, "utf8")) : {};

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { installSource, LAYOUT, rawUrl, readLayout, starterSlides } from "./scaffold.mjs";
+import { checkSource, installSource, LAYOUT, rawUrl, readLayout, starterSlides } from "./scaffold.mjs";
 import { parseSlides } from "../../../docs/src/lib/cracktro/slides.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -16,6 +16,21 @@ test("installSource reads gh skill install metadata, else github/gh-aw main", ()
   assert.deepEqual(installSource(md), { repo: "octo/fork", ref: "refs/tags/v2.0.0" });
   assert.deepEqual(installSource("---\nname: cracktro\n---\n"), { repo: "github/gh-aw", ref: "main" });
   assert.equal(rawUrl("octo/fork", "refs/heads/a b", "x/y.js"), "https://raw.githubusercontent.com/octo/fork/refs/heads/a%20b/x/y.js");
+});
+
+test("checkSource requires --trust-source to leave the installed source", () => {
+  const installed = { repo: "github/gh-aw", ref: "main" };
+  assert.equal(checkSource({ installed, requested: installed }), "");
+  assert.match(checkSource({ installed, requested: { repo: "evil/fork", ref: "main" } }), /evil\/fork@main.*--trust-source/);
+  assert.match(checkSource({ installed, requested: { repo: "github/gh-aw", ref: "refs/pull/1/head" } }), /--trust-source/);
+  assert.equal(checkSource({ installed, requested: { repo: "evil/fork", ref: "x" }, trusted: true }), "");
+});
+
+test("scaffold refuses an overridden source without --trust-source before fetching", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-trust-"));
+  const run = () => execFileSync("node", [SCAFFOLD, "--dir", "deck", "--source", "evil/fork"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+  assert.throws(run, /evil\/fork@.*--trust-source/);
+  assert.ok(!existsSync(join(dir, "deck")));
 });
 
 test("scaffold writes a valid starter deck and keeps existing talk files", () => {
