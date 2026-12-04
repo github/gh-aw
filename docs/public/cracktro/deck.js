@@ -675,6 +675,77 @@
   .gf-ship-m { fill: #ab7df8; font: 600 19px var(--mono); letter-spacing: .06em; }
   .gf-ship-t { fill: #f0f6fc; font: 600 26px var(--sans); }
   .gf-add { fill: #3fb950; } .gf-del { fill: #f85149; }
+  /* --- Continuous Web Accessibility (a11y-): measured docs-site fixes, blue accent, orange only for regressions --- */
+  .a11y { --lg: #79c0ff; }
+  .a11y .slide-head h2 { font-size: 96px; }
+  .a11y .slide-head { top: 70px; }
+  .a11y-t { display: flex; justify-content: space-between; align-items: center; gap: 16px; font: 600 17px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .a11y-ill { color: #9198a1; border: 1px dashed #6e7681; border-radius: 6px; padding: 5px 8px; }
+  .a11y-loop { position: absolute; left: 110px; top: 250px; width: 530px; }
+  .a11y-loop ol { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+  .a11y-step { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: center; padding: 7px 14px; border-radius: 12px;
+    border: 1px solid #3d444d; background: #0d1117cc; opacity: .38; transition: opacity .4s, border-color .4s, box-shadow .4s; }
+  .a11y-step.on { opacity: 1; }
+  .a11y-step.hot { border-color: #4493f8; box-shadow: 0 0 28px -6px #4493f855; }
+  .a11y-n { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font: 700 20px var(--mono); color: #79c0ff; border: 1px solid #4493f8; }
+  .a11y-step b { display: block; font: 700 22px/1.15 var(--sans); color: #f0f6fc; }
+  .a11y-step div > span { display: block; font: 400 17px/1.3 var(--sans); color: #d1d7e0; }
+  .a11y-tiers { position: absolute; left: 110px; top: 728px; width: 530px; display: grid; gap: 8px; transition: opacity .4s; }
+  .a11y-tier { padding: 7px 14px; border-radius: 10px; border: 1px solid #3d444d; background: #0d1117cc; transition: border-color .4s; }
+  .a11y-tier b { display: block; font: 600 15px/1.2 var(--mono); letter-spacing: .08em; color: #79c0ff; }
+  .a11y-tier.no b { color: #ffa657; }
+  .a11y-tier span { font: 400 16px/1.3 var(--sans); color: #d1d7e0; }
+  .a11y.la .a11y-tier { border-color: #4493f8; } .a11y.la .a11y-tier.no { border-color: #db6d28; }
+  .a11y-tl { position: absolute; left: 690px; top: 250px; width: 1120px; }
+  .a11y-key { display: flex; align-items: center; gap: 8px; letter-spacing: .04em; color: #9198a1; }
+  .a11y-key .k { width: 16px; height: 16px; border-radius: 50%; background: #4493f8; display: inline-block; }
+  .a11y-key .k.re { background: #0d1117; border: 3px dashed #ffa657; margin-left: 12px; }
+  .a11y-lanes { margin-top: 12px; display: grid; gap: 4px; }
+  .a11y-lane, .a11y-axis, .a11y-cumrow { display: grid; grid-template-columns: 330px 1fr 56px; gap: 18px; align-items: center; }
+  .a11y-lane { height: 50px; border-bottom: 1px solid #262c36; }
+  .a11y-cat b { display: block; font: 700 22px/1.1 var(--sans); color: #f0f6fc; }
+  .a11y-cat span { font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .a11y-cat i { font-style: normal; color: #79c0ff; border: 1px solid #4493f8; border-radius: 5px; padding: 1px 6px; margin-left: 4px; }
+  .a11y-cnt { font: 700 32px/1 var(--mono); color: #79c0ff; text-align: right; opacity: 0; transition: opacity .4s; }
+  .a11y.tl .a11y-cnt { opacity: 1; }
+  .a11y-track { position: relative; height: 100%; background: repeating-linear-gradient(90deg, #262c36 0 1px, transparent 1px calc(100% / 12)); }
+  .a11y-dot { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border-radius: 50%; border: 0;
+    background: #4493f8; cursor: pointer; opacity: 0; transform: scale(.2); transition: opacity .35s calc(var(--i) * 45ms), transform .35s calc(var(--i) * 45ms), box-shadow .3s; }
+  .a11y.tl .a11y-dot { opacity: 1; transform: none; }
+  .a11y-dot.re { background: #0d1117; border: 4px dashed #ffa657; }
+  .a11y.re .a11y-dot.re { box-shadow: 0 0 0 6px #db6d2855; transform: scale(1.25); }
+  .a11y.re .a11y-dot:not(.re) { opacity: .35; }
+  .a11y-dot.sel { box-shadow: 0 0 0 4px #0d1117, 0 0 0 7px #f0f6fc; }
+  .a11y-dot:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 4px; }
+  .a11y-mon { display: grid; grid-template-columns: repeat(12, 1fr); font: 500 15px/1 var(--mono); color: #9198a1; padding-top: 8px; }
+  .a11y-cumrow { margin-top: 6px; height: 60px; }
+  .a11y-cumt b { display: block; font: 700 28px/1 var(--mono); color: #79c0ff; }
+  .a11y-cumt span { font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .a11y-cum { width: 100%; height: 60px; overflow: visible; }
+  .a11y-line { fill: none; stroke: #4493f8; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.4s cubic-bezier(.4,0,.2,1); }
+  .a11y-area { fill: #4493f81f; opacity: 0; transition: opacity .8s .6s; }
+  .a11y.tl .a11y-line { stroke-dashoffset: 0; } .a11y.tl .a11y-area { opacity: 1; }
+  .a11y-cumt { opacity: 0; transition: opacity .4s .8s; } .a11y.tl .a11y-cumt { opacity: 1; }
+  .a11y-card, .a11y-last { position: absolute; top: 730px; height: 186px; box-sizing: border-box; padding: 14px 22px; border-radius: 14px;
+    border: 1px solid #3d444d; background: #0d1117e6; opacity: .3; transition: opacity .4s, border-color .4s, box-shadow .4s; }
+  .a11y-card { left: 690px; width: 600px; }
+  .a11y.ba .a11y-card { opacity: 1; border-color: #4493f8; }
+  .a11y-meta { font: 600 16px/1.3 var(--mono); letter-spacing: .04em; color: #9198a1; }
+  .a11y-ft { font: 700 26px/1.2 var(--sans); color: #f0f6fc; margin: 6px 0 10px; }
+  .a11y-ba { display: grid; grid-template-columns: 1fr 30px 1fr; gap: 10px; align-items: start; }
+  .a11y-ba b { display: block; font: 600 15px/1 var(--mono); letter-spacing: .1em; margin-bottom: 6px; }
+  .a11y-b b { color: #ffa657; } .a11y-a b { color: #79c0ff; }
+  .a11y-b s { font: 500 18px/1.3 var(--mono); color: #ffa657; text-decoration-thickness: 2px; }
+  .a11y-a span { font: 500 18px/1.3 var(--mono); color: #79c0ff; }
+  .a11y-arrow { font: 700 30px/1 var(--sans); color: #9198a1; padding-top: 18px; }
+  .a11y-last { left: 1320px; width: 490px; }
+  .a11y.la .a11y-last { opacity: 1; border-color: #4493f8; box-shadow: 0 0 36px -8px #4493f855; }
+  .a11y-big { font: 700 40px/1.1 var(--mono); color: #79c0ff; margin-top: 10px; }
+  .a11y-big span { font: 500 18px var(--sans); color: #d1d7e0; }
+  .a11y-lw { font: 500 17px/1.3 var(--mono); color: #ffa657; margin-top: 6px; }
+  .a11y-lf, .a11y-lx { font: 400 17px/1.3 var(--sans); color: #d1d7e0; margin-top: 4px; }
+  .a11y-src { position: absolute; left: 110px; right: 110px; top: 940px; font: 500 14px/1.3 var(--mono); color: #6e7681; }
+  @media (prefers-reduced-motion: reduce) { .a11y-dot, .a11y-line, .a11y-area, .a11y-step, .a11y-card, .a11y-last, .a11y-cumt, .a11y-cnt { transition: none; } }
   .fv-svg { left: 60px; top: 290px; width: 1800px; height: 680px; }
   .fv-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
   .fv-t { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
@@ -24148,6 +24219,200 @@
           h("a", { class: "gf-src", href: "https://github.com/github/gh-aw/pull/42945", target: "_blank", rel: "noopener" }, "PR #42945")
         )
       ),
+    });
+  }
+
+  // Continuous Web Accessibility: the daily multi-device docs tester reports accessibility findings on the docs website; Copilot ships one small fix at a time. The timeline, categories and latest check are mined from gh-aw's merged pull requests and report issues
+  {
+    resetIndex();
+    // measured: merged pull requests that closed a `🔍 Multi-Device Docs Testing Report` issue with an accessibility fix to the docs site, 13 Jan to 3 Dec 2026 (snapshot 4 Dec 2026)
+    // [merged, PR, lane, fix, before, after, success criteria (mapped from the PR description), regression re-fix]
+    const FIX = [
+      ["2026-01-13", 9784, 0, "Mobile touch targets", "15–16 controls under 44 px on phones", "44 × 44 px minimum", "2.5.5 AAA"],
+      ["2026-01-27", 12075, 1, "Header landmark and skip-link focus", "header links outside a named nav", "nav aria-label · visible skip-link focus", "1.3.1 A · 2.4.1 A"],
+      ["2026-03-15", 21019, 3, "Search results announced", "result updates silent", "aria-live=\"polite\" region", "4.1.3 AA"],
+      ["2026-03-23", 22463, 1, "Skip link component", "attribute-selector CSS hack", "“Skip to main content” link", "2.4.1 A"],
+      ["2026-03-25", 22891, 0, "Footer and theme-toggle targets", "19 px tall", "44 px tall", "2.5.5 AAA"],
+      ["2026-04-02", 24099, 3, "Copy buttons named", "title attribute only", "aria-label on every copy button", "4.1.2 A"],
+      ["2026-04-16", 26660, 3, "Labelled table cards and videos", "unlabelled mobile cells and videos", "data-label at build time · video titles", "1.3.1 A · 4.1.2 A"],
+      ["2026-04-20", 27342, 4, "Video fallback link text", "“here”", "“Download {title}” · caption track", "2.4.4 A · 1.2.2 A"],
+      ["2026-04-21", 27583, 5, "High contrast and forced colours", "no prefers-contrast handling", "stronger focus · forced-colors rules", "1.4.11 AA · 2.4.7 AA"],
+      ["2026-04-26", 28618, 1, "Skip-link target", "#_top", "#main-content", "2.4.1 A"],
+      ["2026-04-27", 28786, 0, "Mobile table-cell targets", "24 px", "44 px · regression test", "2.5.5 AAA"],
+      ["2026-07-13", 45224, 1, "Skip-link target restored", "home-page target missing", "#starlight__main · regression test", "2.4.1 A", 1],
+      ["2026-08-22", 54748, 3, "Logo home link named", "no name on mobile", "aria-label · decorative alt=\"\"", "4.1.2 A · 2.4.4 A"],
+      ["2026-10-31", 73533, 4, "Decorative logos hidden", "logo SVGs announced", "hidden from assistive tech", "1.1.1 A"],
+      ["2026-11-04", 74795, 2, "One page-level heading", "several visible <h1>", "one <h1> · hero <h2>", "1.3.1 A"],
+      ["2026-11-15", 78010, 2, "Hero title promoted", "hero title not the <h1>", "hero title is the <h1>", "1.3.1 A", 1],
+      ["2026-12-03", 83759, 2, "One page-level heading again", "multiple <h1>", "one <h1> · alternates <h2>", "1.3.1 A", 1],
+    ];
+    // [category, success criteria, levels]
+    const LANES = [
+      ["Touch targets", "2.5.5 Target Size", "AAA"],
+      ["Skip link & landmarks", "2.4.1 Bypass Blocks · 1.3.1", "A"],
+      ["Headings", "1.3.1 Info and Relationships", "A"],
+      ["Names, labels & status", "4.1.2 · 4.1.3", "A · AA"],
+      ["Images & media", "1.1.1 · 1.2.2 · 2.4.4", "A"],
+      ["Contrast & focus", "1.4.11 · 2.4.7", "AA"],
+    ];
+    // illustrative loop; each detail names the real mechanism of `daily-multi-device-docs-tester`
+    const LOOP = [
+      ["Inspect", "Playwright on the built docs, ten viewports"],
+      ["Detect & prioritize", "one report: critical · warning · passed"],
+      ["Fix", "assigned to Copilot: one focused PR"],
+      ["Validate", "docs build, Playwright checks, review"],
+      ["Show before → after", "the PR quotes the finding and the change"],
+      ["Repeat", "tomorrow's run catches regressions"],
+    ];
+    const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const Y0 = Date.UTC(2026, 0, 1),
+      YD = Date.UTC(2027, 0, 1) - Y0;
+    const pos = d => (Date.parse(d + "T00:00:00Z") - Y0) / YD;
+    const day = d => {
+      const [y, m, n] = d.split("-");
+      return `${+n} ${MON[m - 1]} ${y}`;
+    };
+    const rows = LOOP.map(([t, d], i) => h("li", { class: "a11y-step" }, h("span", { class: "a11y-n", "aria-hidden": "true" }, String(i + 1)), h("div", {}, h("b", {}, t), h("span", {}, d))));
+    const loop = h("div", { class: "a11y-loop", role: "group", "aria-label": "Daily accessibility loop, illustrative" }, h("div", { class: "a11y-t" }, h("span", {}, "DAILY LOOP"), h("span", { class: "a11y-ill" }, "ILLUSTRATIVE")), h("ol", {}, ...rows));
+    const tiers = h(
+      "div",
+      { class: "a11y-tiers", role: "list", "aria-label": "Automated checks, tested criteria and conformance are different claims" },
+      h("div", { class: "a11y-tier", role: "listitem" }, h("b", {}, "✓ AUTOMATED CHECKS"), h("span", {}, "agent Playwright checklist, not an axe or Lighthouse score")),
+      h("div", { class: "a11y-tier", role: "listitem" }, h("b", {}, "✓ WCAG CRITERIA TOUCHED"), h("span", {}, "10 criteria: 6 A · 3 AA · 1 AAA, mapped from PR text")),
+      h("div", { class: "a11y-tier no", role: "listitem" }, h("b", {}, "✕ FORMAL CONFORMANCE"), h("span", {}, "not claimed: needs a manual audit with assistive tech"))
+    );
+    const dots = [];
+    const lanes = LANES.map(([name, sc, lv], li) => {
+      const track = h("div", { class: "a11y-track" });
+      const n = FIX.filter(f => f[2] === li).length;
+      const lane = h(
+        "div",
+        { class: "a11y-lane", role: "listitem" },
+        h("div", { class: "a11y-cat" }, h("b", {}, name), h("span", {}, sc, " ", h("i", {}, lv))),
+        track,
+        h("div", { class: "a11y-cnt", "aria-label": `${n} fixes` }, String(n))
+      );
+      FIX.forEach((f, i) => {
+        if (f[2] !== li) return;
+        const b = h("button", {
+          class: "a11y-dot" + (f[7] ? " re" : ""),
+          type: "button",
+          style: `left:${(pos(f[0]) * 100).toFixed(2)}%;--i:${i}`,
+          "aria-label": `PR ${f[1]}, merged ${day(f[0])}: ${f[3]}${f[7] ? ", re-fix after a regression" : ""}`,
+        });
+        b.addEventListener("click", () => card(i));
+        b.addEventListener("focus", () => card(i));
+        dots.push(b);
+        track.append(b);
+      });
+      return lane;
+    });
+    let path = "M0 100",
+      cum = 0;
+    for (const f of FIX) {
+      const x = (pos(f[0]) * 1000).toFixed(1);
+      path += ` H${x} V${(100 - (++cum / FIX.length) * 92).toFixed(1)}`;
+    }
+    path += " H1000";
+    const cumSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    cumSvg.setAttribute("class", "a11y-cum");
+    cumSvg.setAttribute("viewBox", "0 0 1000 100");
+    cumSvg.setAttribute("preserveAspectRatio", "none");
+    cumSvg.setAttribute("aria-hidden", "true");
+    cumSvg.innerHTML = `<path class="a11y-area" d="${path} V100 Z"/><path class="a11y-line" d="${path}" pathLength="1"/>`;
+    const tl = h(
+      "div",
+      { class: "a11y-tl" },
+      h("div", { class: "a11y-t" }, h("span", {}, "MEASURED · ", FIX.length, " ACCESSIBILITY FIXES MERGED · 2026"), h("span", { class: "a11y-key" }, h("i", { class: "k" }), "fix ", h("i", { class: "k re" }), "↺ re-fix after a regression")),
+      h(
+        "div",
+        { class: "a11y-lanes", role: "list", "aria-label": "Accessibility fixes by category and merge date. Focus a dot for its before and after" },
+        ...lanes
+      ),
+      h("div", { class: "a11y-axis", "aria-hidden": "true" }, h("div", {}), h("div", { class: "a11y-mon" }, ...MON.map(m => h("span", {}, m))), h("div", {})),
+      h("div", { class: "a11y-cumrow" }, h("div", { class: "a11y-cumt" }, h("b", {}, "0 → ", String(FIX.length)), h("span", {}, "cumulative fixes, not a compliance score")), cumSvg, h("div", {}))
+    );
+    const cMeta = h("div", { class: "a11y-meta" }),
+      cTitle = h("div", { class: "a11y-ft" }),
+      cBefore = h("s", {}),
+      cAfter = h("span", {});
+    const cardEl = h(
+      "div",
+      { class: "a11y-card", role: "status", "aria-live": "polite" },
+      cMeta,
+      cTitle,
+      h("div", { class: "a11y-ba" }, h("div", { class: "a11y-b" }, h("b", {}, "BEFORE"), cBefore), h("div", { class: "a11y-arrow", "aria-hidden": "true" }, "→"), h("div", { class: "a11y-a" }, h("b", {}, "AFTER"), cAfter))
+    );
+    const last = h(
+      "div",
+      { class: "a11y-last" },
+      h("div", { class: "a11y-t" }, h("span", {}, "LATEST AUTOMATED CHECK · 3 DEC 2026")),
+      h("div", { class: "a11y-big" }, "10 / 10 ", h("span", {}, "viewports passed")),
+      h("div", { class: "a11y-lw" }, "0 critical · 1 warning: multiple <h1>"),
+      h("div", { class: "a11y-lf" }, "fixed the same day in PR #83759"),
+      h("div", { class: "a11y-lx" }, "all tested controls named · decorative SVGs alt=\"\"")
+    );
+    let cur = -1;
+    function card(i) {
+      cur = i;
+      const [d, pr, li, fix, before, after, sc, re] = FIX[i];
+      cMeta.textContent = `PR #${pr} · ${day(d)} · ${LANES[li][0]} · ${sc}${re ? " · ↺ re-fix" : ""}`;
+      cTitle.textContent = fix;
+      cBefore.textContent = before;
+      cAfter.textContent = after;
+      dots.forEach(b => b.classList.toggle("sel", b.getAttribute("aria-label").startsWith(`PR ${pr},`)));
+    }
+    const el = h(
+      "section",
+      { class: "slide a11y" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Daily improver · the gh-aw docs website · WCAG"), h("h2", {}, letters("Continuous Web "), letters("Accessibility", "l-grad"))),
+      loop,
+      tiers,
+      tl,
+      cardEl,
+      last,
+      h(
+        "div",
+        { class: "a11y-src" },
+        "MEASURED · merged PRs closing Multi-Device Docs Testing Report issues · 13 Jan–3 Dec 2026 · snapshot 4 Dec 2026 · loop illustrative · .github/workflows/daily-multi-device-docs-tester.md"
+      )
+    );
+    const STEPS = 8,
+      PICK = { 5: 9, 6: 9, 7: 11, 8: 16 };
+    let st = 0;
+    const show = s => {
+      st = s;
+      rows.forEach((r, i) => {
+        r.classList.toggle("on", s >= 1 && (s >= 6 || i < s));
+        r.classList.toggle("hot", s >= 1 && s <= 6 && i === s - 1);
+      });
+      el.classList.toggle("ba", s >= 5);
+      el.classList.toggle("tl", s >= 6);
+      el.classList.toggle("re", s === 7);
+      el.classList.toggle("la", s >= 8);
+      for (const b of dots) b.tabIndex = s >= 6 ? 0 : -1;
+      card(PICK[s] ?? 9);
+    };
+    slides.push({
+      group: "process",
+      under: "improvers",
+      notes:
+        "What: The loop on the left is illustrative. Every day the Multi-Device Docs Tester builds the docs site, drives Playwright across ten phone, tablet and desktop viewports and files one severity report with accessibility findings; Copilot fixes it and a maintainer merges. Press → to walk the loop. The timeline is measured: 17 merged accessibility fixes that closed those reports, 13 Jan to 3 Dec 2026, by category; success criteria are mapped from the pull request descriptions. The skip link and the page heading regressed and were fixed again. Reports are agent checklists, not axe or Lighthouse scores, so there is no score trend; the line counts fixes. The latest report, 3 Dec 2026, passed all ten viewports with one warning, multiple h1, fixed that day.\nWhy: Accessibility drifts as a site changes; a daily check catches drift while the fix is still one small, reviewable pull request.\nWhen: Point it at any site with a preview build. Automated checks do not establish WCAG conformance, so keep manual audits with assistive technology.",
+      enter(dir) {
+        show(dir < 0 ? STEPS : 0);
+      },
+      onNext() {
+        if (st >= STEPS) return false;
+        show(st + 1);
+        sfx.pop(st);
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1);
+        return true;
+      },
+      el,
     });
   }
 

@@ -998,6 +998,29 @@ Go, golang, dependencies, modules, releases, upgrades
 - So it reads release notes so the team does not have to?
 - Exactly, and it files review issues that Copilot then turns into fixes. Upgrades stop piling up.
 
+### Continuous Web Accessibility {#continuous-web-accessibility}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily workflow tests the docs website across devices for accessibility, and Copilot ships one small, validated fix at a time; automated checks track progress but do not establish WCAG conformance.
+
+#### Keywords
+
+accessibility, a11y, WCAG, screen reader, assistive technology, skip link, touch targets, target size, headings, ARIA, accessible names, contrast, forced colors, Playwright, multi-device, docs website, daily improver
+
+#### Captions
+
+- How do you keep a docs site accessible while it changes every day?
+- Every day a workflow opens our docs on ten phones, tablets and desktops and files one report.
+- And then someone has to fix all of it?
+- Copilot picks one finding and ships a focused fix. The pull request shows the before and after.
+- Skip links, touch targets, headings and labels. Some regressed, and the next run caught them.
+- Automated checks are not conformance, though. Keep a manual audit with real assistive technology.
+
 ### Merge fast, unslop daily {#merge-fast-unslop-daily}
 
 #### Notes
