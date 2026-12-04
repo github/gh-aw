@@ -1610,7 +1610,7 @@ Bring your own key separates the workflow, engine, model, provider endpoint, cre
 
 #### Keywords
 
-BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, Azure OpenAI, contoso-llm, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference
+BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, Azure OpenAI, Azure Foundry, Azure AI Foundry, FOUNDRY_API_KEY, contoso-llm, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference
 
 #### Captions
 
