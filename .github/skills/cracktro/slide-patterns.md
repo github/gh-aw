@@ -8,7 +8,7 @@ Every reference slide, prefix and helper below comes from the **GitHub Agentic W
 
 - Watch it: https://github.github.com/gh-aw/cracktro/ ; open a reference as `https://github.github.com/gh-aw/cracktro/#<id>` (→/Space steps through it).
 - Read it: `docs/public/cracktro/deck.js` in https://github.com/github/gh-aw (slide list `.github/skills/cracktro/slides.md`). Grep for the `// <Title>:` comment or the anchor in backticks; never read the file whole.
-- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()`, `CracktroDeck.reducedMotion()` and the agentic workflow kit `CracktroDeck.aw` (engines, Octicons, flow nodes and the base `fm-` CSS) come from `runtime.js` and exist in every deck. Everything else named here (`octicon`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`xsv`/`tp-`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
+- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()`, `CracktroDeck.reducedMotion()` and the agentic workflow kit `CracktroDeck.aw` (engines, Octicons, flow nodes, processes, concept slides and the base `fm-`/`cn-` CSS) come from `runtime.js` and exist in every deck. Everything else named here (`octicon`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`xsv`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
 - Inside gh-aw, the reference slides are also your local `slides.md` rows; link them as `#<id>`.
 
 ## What every strong slide shares
@@ -171,7 +171,7 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Sound:** one `sfx` cue per meaningful event (`sfx.pop(i)` on reveal, `sfx.block`, `sfx.review` at completion); skip sounds when the slide is not `.active`.
 - **Reduced motion:** check `CracktroDeck.reducedMotion()` and render the finished state (`still()`), never `matchMedia` directly.
 - **Accessibility:** composite visuals get `role="img"` and a full `aria-label` sentence; decorative line numbers and arrows `aria-hidden`; interactive parts are real buttons.
-- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` (runtime base: lanes, wires, tasks, pills, outputs, dots) / `mra-*`, `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
+- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` (runtime base: lanes, wires, tasks, pills, outputs, dots) / `mra-*`, `xsv` / `xcap` (staged enterprise SVG and caption), `cn-l`/`cn-r`/`cn-lo`/`cn-ro` (runtime horizontal enter/exit keyframes), `du-grow` (bar growth).
 
 ## Anti-patterns
 

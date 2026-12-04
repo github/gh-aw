@@ -1918,7 +1918,10 @@ test.describe("reusable runtime", () => {
           return (e as Error).message;
         }
       };
-      const svg = aw.svg({ viewBox: "0 0 400 200", label: "Flow" }, aw.arrows("t") + aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }) + aw.contributor({ x: 60, y: 150, w: 220 }) + aw.wire({ d: "M0 0H10", color: "b", prefix: "t" }));
+      const svg = aw.svg(
+        { viewBox: "0 0 400 200", label: "Flow" },
+        aw.arrows("t") + aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }) + aw.contributor({ x: 60, y: 150, w: 220 }) + aw.wire({ d: "M0 0H10", color: "b", prefix: "t" })
+      );
       document.body.append(svg);
       return {
         same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
@@ -1952,17 +1955,35 @@ test.describe("reusable runtime", () => {
       const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
       const svg = aw.svg(
         { viewBox: "0 0 800 300" },
-        aw.lanes([[0, 400, "AGENTS"], [400, 800, "PEOPLE"]], { id: "pL", width: 800, height: 300 }) +
+        aw.lanes(
+          [
+            [0, 400, "AGENTS"],
+            [400, 800, "PEOPLE"],
+          ],
+          { id: "pL", width: 800, height: 300 }
+        ) +
           aw.arrows("p") +
-          aw.edges([["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80], ["e2", "M300 100H600", "b", null]], { prefix: "p" }) +
-          aw.agent({ id: "n0", x: 100, y: 100 }) + aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }) + aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }) +
+          aw.edges(
+            [
+              ["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80],
+              ["e2", "M300 100H600", "b", null],
+            ],
+            { prefix: "p" }
+          ) +
+          aw.agent({ id: "n0", x: 100, y: 100 }) +
+          aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }) +
+          aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }) +
           `<circle class="fm-dot" r="9"/>`
       );
       document.body.append(svg);
       const log: string[] = [];
       const flow = aw.process({
         svg,
-        seq: [["e1", "n1"], [null, "n1", 500], ["e2", "n2"]],
+        seq: [
+          ["e1", "n1"],
+          [null, "n1", 500],
+          ["e2", "n2"],
+        ],
         start: 100,
         step: 1000,
         hold: 400,
@@ -1992,7 +2013,14 @@ test.describe("reusable runtime", () => {
         tspans: svg.querySelectorAll("#e1 + .mra-l tspan").length,
         unlabelled: svg.querySelector("#e2")?.nextElementSibling?.classList.contains("mra-l"),
         marker: svg.querySelector("#e2")?.getAttribute("marker-end"),
-        timeline: aw.timeline([["a", "x"], [null, "y", 500]], 100, 1000),
+        timeline: aw.timeline(
+          [
+            ["a", "x"],
+            [null, "y", 500],
+          ],
+          100,
+          1000
+        ),
         cycle: flow.cycle,
         s,
         wrapped,
@@ -2015,6 +2043,75 @@ test.describe("reusable runtime", () => {
     expect(got.flying).toEqual({ hot: true, fill: "#4493f8", dot: "1" });
     expect(got.landed).toEqual({ hot: false, dot: "0" });
     expect(got.log).toEqual(["pop 0", "pop 0", "arrive 0 n1", "stage 1", "pop 0", "pop 2", "arrive 2 n2", "cue", "fly 3"]);
+    expect(errors).toEqual([]);
+  });
+
+  test("builds concept slides (aw.concept, aw.conceptTheme, aw.tiles, aw.race)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const log: string[] = [];
+      const tiles = aw.tiles({ n: 3, glyphs: ["pr"], rand: () => 0 });
+      const split = aw.concept({ group: "g", kicker: "K", problem: "P", answer: "A", visual: tiles });
+      const race = aw.race({ slow: { label: "slow", ms: 1000 }, fast: { label: "fast", ms: 250 }, max: 3, delay: 1100, rest: 500, onSlow: () => log.push("slow"), onFast: (n: number) => log.push(`fast ${n}`) });
+      const center = aw.concept({
+        group: "g",
+        layout: "center",
+        cls: "x",
+        kicker: "K",
+        problem: "P",
+        answer: ["A", "B"],
+        visual: race,
+        mascot: "m.png",
+        enter(this: unknown, d: number) {
+          log.push(`enter ${d} ${this === center}`);
+        },
+        tick: (t: number) => log.push(`tick ${t}`),
+      });
+      const kids = (el: Element) => [...el.children].map(e => e.className).join();
+      const trays = () => [...race.el.querySelectorAll(".cn-tray")].map(e => e.children.length).join();
+      const fills = () => [...race.el.querySelectorAll(".cn-pill i")].map(e => (e as HTMLElement).style.width).join();
+      center.enter(1);
+      center.tick(10);
+      center.tick(1760);
+      const mid = { trays: trays(), fills: fills() };
+      center.tick(2120);
+      const lap = { trays: trays(), fills: fills() };
+      center.tick(2615);
+      const rested = trays();
+      center.tick(2700);
+      center.enter(-1);
+      tiles.tick(200);
+      return {
+        split: { cls: split.el.className, slide: kids(split.el), copy: kids(split.el.firstElementChild!), group: split.group },
+        center: { cls: center.el.className, slide: kids(center.el), copy: kids(center.el.firstElementChild!), go: [...center.el.querySelectorAll(".cn-go")].map(e => e.textContent).join() },
+        mascot: center.el.querySelector(".cn-mascot image")?.getAttribute("href"),
+        labels: [...race.el.querySelectorAll(".cn-pill span")].map(e => e.textContent).join(),
+        tiles: {
+          count: tiles.el.children.length,
+          n: tiles.el.style.getPropertyValue("--n"),
+          glyphs: tiles.el.querySelectorAll(".cn-tile.g.grey svg").length,
+          last: (tiles.el.lastElementChild as HTMLElement).style.getPropertyValue("--i"),
+          flipped: tiles.el.firstElementChild!.classList.contains("flip"),
+        },
+        mid,
+        lap,
+        rested,
+        reset: { trays: trays(), fills: fills() },
+        log,
+        theme: aw.conceptTheme({ ang: 1, music: "m" }),
+      };
+    });
+    expect(got.split).toEqual({ cls: "slide cn cn-split", slide: "cn-copy,cn-tiles cn-vis", copy: "kicker,cn-stop,cn-go", group: "g" });
+    expect(got.center).toEqual({ cls: "slide cn cn-center x", slide: "cn-copy,cn-mascot", copy: "kicker,cn-stop,cn-vs cn-vis,cn-go,cn-go", go: "A,B" });
+    expect(got).toMatchObject({ mascot: "m.png", labels: "slow,fast", tiles: { count: 9, n: "3", glyphs: 9, last: "4", flipped: true } });
+    expect(got.mid).toEqual({ trays: "0,2", fills: "65%,60%" });
+    expect(got.lap).toEqual({ trays: "1,3", fills: "100%,100%" });
+    expect(got.rested).toBe("0,0");
+    expect(got.reset).toEqual({ trays: "0,0", fills: "0px,0px" });
+    expect(got.log).toEqual(["enter 1 true", "tick 10", "fast 1", "fast 2", "tick 1760", "fast 3", "slow", "tick 2120", "tick 2615", "tick 2700", "enter -1 true"]);
+    expect(got.theme).toMatchObject({ light: true, grid: [200, 209, 218, 0, 0], ang: 1, music: "m", prog: [0] });
     expect(errors).toEqual([]);
   });
 

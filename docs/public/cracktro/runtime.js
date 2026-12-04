@@ -264,6 +264,12 @@
     star: [
       "M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.327.668A.75.75 0 0 1 12 .25Z",
     ],
+    branch: [
+      "M15 4.75a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM2.5 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM5.75 6.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 6.5Zm0 14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 21Zm12.5-14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 18.25 6.5Z",
+      "M5.75 16.75A.75.75 0 0 1 5 16V8a.75.75 0 0 1 1.5 0v8a.75.75 0 0 1-.75.75Z",
+      "M17.5 8.75v-1H19v1a3.75 3.75 0 0 1-3.75 3.75h-7a1.75 1.75 0 0 0-1.75 1.75H5A3.25 3.25 0 0 1 8.25 11h7a2.25 2.25 0 0 0 2.25-2.25Z",
+    ],
+    check: ["M21.03 5.72a.75.75 0 0 1 0 1.06l-11.5 11.5a.747.747 0 0 1-1.072-.012l-5.5-5.75a.75.75 0 1 1 1.084-1.036l4.97 5.195L19.97 5.72a.75.75 0 0 1 1.06 0Z"],
   };
   const AW_GRID = { merge: 16 };
   const awEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -521,6 +527,166 @@
     };
     return cues;
   };
+  // Concept slides: one idea of the talk as a manifesto (a kicker, a neutral problem line, the largest green answer
+  // line(s) and one live visual), entering and leaving horizontally on a light, gridless band (conceptTheme). Layout
+  // "split" puts the copy left and a 770px visual square right; "center" stacks the copy with the visual between the
+  // problem and answer lines. A visual is an element or { el, reset?, tick? }: concept() resets it on enter and ticks it.
+  /** @param {Partial<CracktroDeck.Theme>} [o] @returns {CracktroDeck.Theme} */
+  const awConceptTheme = (o = {}) => ({
+    light: true,
+    base: [200, 209, 218],
+    pal: ["#000000", "#000000", "#000000", "#000000"],
+    grid: [200, 209, 218, 0, 0],
+    ang: 0,
+    cell: 32,
+    accent: ["#56d364", "#2ea043", "#aff5b4", "#4493f8"],
+    prog: [0],
+    ...o,
+  });
+  /** @param {CracktroDeck.AwConceptOptions} o @returns {CracktroDeck.Slide} */
+  const awConcept = o => {
+    const { kicker, problem, answer, layout = "split", visual, mascot, cls, enter, tick, ...rest } = o;
+    /** @type {CracktroDeck.AwVisual | null} */
+    const vis = !visual ? null : visual instanceof Element ? { el: visual } : visual;
+    if (vis) vis.el.classList.add("cn-vis");
+    const copy = h(
+      "div",
+      { class: "cn-copy" },
+      h("div", { class: "kicker" }, kicker),
+      h("h2", { class: "cn-stop" }, problem),
+      layout === "center" && vis ? vis.el : null,
+      [answer].flat().map(a => h("h2", { class: "cn-go" }, a))
+    );
+    let lean = null;
+    if (mascot) {
+      const m = typeof mascot === "string" ? { href: mascot } : mascot;
+      const { width = 411, height = 565, rotate = 14 } = m;
+      lean = h("div", { class: "cn-mascot", "aria-hidden": "true" });
+      lean.innerHTML = `<svg viewBox="0 0 ${width} ${height}"><image href="${awEsc(m.href)}" width="${width}" height="${height}" transform="rotate(${rotate} 120 ${height})"/></svg>`;
+    }
+    /** @type {CracktroDeck.Slide} */
+    const slide = {
+      ...rest,
+      el: h("section", { class: `slide cn cn-${layout}${cls ? " " + cls : ""}` }, copy, layout === "center" || !vis ? null : vis.el, lean),
+      enter(dir) {
+        if (vis && vis.reset) vis.reset();
+        if (enter) enter.call(slide, dir);
+      },
+      tick(t) {
+        if (vis && vis.tick) vis.tick(t);
+        if (tick) tick.call(slide, t);
+      },
+    };
+    return slide;
+  };
+  // Tiles: an n×n board of green swatches and code glyphs (text, or aw.icons names) where `flips` random tiles turn
+  // over every `every` ms and land as a glyph with probability `mix`, the factory turning code into features.
+  /** @param {CracktroDeck.AwTilesOptions} [o] @returns {CracktroDeck.AwVisual} */
+  const awTiles = (o = {}) => {
+    const {
+      n = 7,
+      glyphs = ["=", "(", ")", "<", "{", "}", "/>", "pr", "branch", "check"],
+      palette = ["#aff5b4", "#7ee787", "#3fb950", "#3fb950", "#2ea043", "#238636", "#30363d", "#161b22", "#0d1117"],
+      mix = 0.2,
+      grey = 0.3,
+      flips = 2,
+      every = 110,
+      rand = Math.random,
+    } = o;
+    const pick = (/** @type {readonly any[]} */ a) => a[(rand() * a.length) | 0];
+    /** @type {HTMLElement[]} */
+    const tiles = [];
+    const paint = (/** @type {HTMLElement} */ c, /** @type {boolean} */ glyph) => {
+      if (glyph) {
+        const g = pick(glyphs);
+        c.className = "cn-tile g" + (rand() < grey ? " grey" : "");
+        c.style.background = "";
+        c.innerHTML = AW_ICONS[g] ? awIconSvg(g) : `<b>${awEsc(g)}</b>`;
+      } else {
+        c.className = "cn-tile";
+        c.innerHTML = "";
+        c.style.background = pick(palette);
+      }
+    };
+    const el = h("div", { class: "cn-tiles", "--n": n });
+    for (let i = 0; i < n * n; i++) {
+      const c = h("div", { class: "cn-tile", "--i": (i % n) + Math.floor(i / n) });
+      paint(c, rand() < mix);
+      el.append(c);
+      tiles.push(c);
+    }
+    let last = 0;
+    return {
+      el,
+      reset: () => void (last = 0),
+      tick(t) {
+        if (t - last < every) return;
+        last = t;
+        for (let k = 0; k < flips; k++) {
+          const c = pick(tiles);
+          c.classList.add("flip");
+          setTimeout(() => {
+            paint(c, rand() < mix);
+            c.classList.add("flop");
+            setTimeout(() => c.classList.remove("flop"), 260);
+          }, 200);
+        }
+      },
+    };
+  };
+  // Race: two labelled pills, blue "slow" vs green "fast", fill side by side; each fast lap drops an icon into its tray
+  // (onFast(count), up to max) and the one slow lap drops one at the end (onSlow), then both reset after `rest` ms.
+  /** @param {CracktroDeck.AwRaceOptions} o @returns {CracktroDeck.AwVisual} */
+  const awRace = o => {
+    const { slow, fast, max = 30, delay = 1100, rest = 1600, sep = "VS", icon = "merge", onSlow, onFast } = o;
+    const mark = awIconSvg(icon);
+    const lane = (/** @type {string} */ cls, /** @type {string} */ label) => {
+      const fill = h("i"),
+        tray = h("div", { class: "cn-tray" });
+      return { fill, tray, el: h("div", { class: `cn-lane ${cls}` }, h("div", { class: "cn-pill" }, fill, h("span", {}, label)), tray) };
+    };
+    const a = lane("cn-slow", slow.label),
+      b = lane("cn-fast", fast.label);
+    let t0 = 0,
+      nA = 0,
+      nB = 0;
+    return {
+      el: h("div", { class: "cn-vs" }, a.el, h("b", {}, sep), b.el),
+      reset() {
+        t0 = 0;
+        nA = nB = 0;
+        for (const l of [a, b]) {
+          l.tray.replaceChildren();
+          l.fill.style.width = "0";
+        }
+      },
+      tick(t) {
+        if (!t0) t0 = t + delay;
+        const e = t - t0;
+        if (e < 0) return;
+        const loop = e % (slow.ms + rest);
+        if (loop < 30 && (nA || nB)) {
+          nA = nB = 0;
+          a.tray.replaceChildren();
+          b.tray.replaceChildren();
+        }
+        const ls = Math.min(loop, slow.ms);
+        a.fill.style.width = `${(ls / slow.ms) * 100}%`;
+        b.fill.style.width = `${ls >= slow.ms ? 100 : ((ls % fast.ms) / fast.ms) * 100}%`;
+        const f = Math.min(max, Math.floor(ls / fast.ms));
+        while (nB < f) {
+          b.tray.insertAdjacentHTML("beforeend", mark);
+          if (onFast) onFast(++nB);
+          else nB++;
+        }
+        if (loop >= slow.ms && !nA) {
+          a.tray.insertAdjacentHTML("beforeend", mark);
+          nA = 1;
+          if (onSlow) onSlow();
+        }
+      },
+    };
+  };
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
@@ -556,6 +722,10 @@
     timeline: awTimeline,
     process: awProcess,
     cues: awCues,
+    concept: awConcept,
+    conceptTheme: awConceptTheme,
+    tiles: awTiles,
+    race: awRace,
   });
 
   // ---------- synth ----------
@@ -1712,6 +1882,81 @@
   .fm-wire.hot + .mra-l { opacity: 1; }
   .mra-lane { transition: fill .4s; } .mra-lane.on { fill: #f0f6fc; }
   @keyframes fm-pop { from { transform: scale(.4); } }
+  /* concept slides (CracktroDeck.aw.concept): neutral problem line, green answer line(s), one live visual; light bands via body.light */
+  .cn-copy h2 { margin: 0; letter-spacing: -.02em; }
+  .cn-stop { color: #f0f6fc; } .cn-go { color: #3fb950; }
+  .cn-split .cn-copy { position: absolute; left: 110px; top: 150px; width: 860px; }
+  .cn-split .cn-copy h2 { font-variation-settings: "wght" 560, "wdth" var(--wdth); }
+  .cn-split .cn-stop { margin-top: 30px; font-size: 80px; line-height: 1.04; }
+  .cn-split .cn-go { margin-top: 44px; font-size: 100px; line-height: 1.02; }
+  .cn-split .cn-vis { position: absolute; left: 1050px; top: 110px; width: 770px; height: 770px; border-radius: 36px; overflow: hidden;
+    box-shadow: 0 30px 120px #0008, 0 0 0 1px #ffffff14; }
+  .cn-center { display: grid; place-items: center; }
+  .cn-center .cn-copy { position: absolute; left: 160px; right: 160px; top: 150px; text-align: center; }
+  .cn-center .cn-copy h2 { font-variation-settings: "wght" 520, "wdth" var(--wdth); }
+  .cn-center .cn-stop { margin-top: 26px; font-size: 76px; line-height: 1.1; }
+  .cn-center .cn-go { font-size: 112px; line-height: 1.04; }
+  .cn-center .cn-vis { margin: 64px 0 60px; }
+  .cn-tiles { display: grid; grid-template: repeat(var(--n), 1fr) / repeat(var(--n), 1fr); }
+  .cn-tile { display: grid; place-items: center; transition: background .3s, transform .2s ease-in; color: #0d1117; background: #f6f8fa; }
+  .active .cn-tile { animation: cn-tile .6s cubic-bezier(.3,1.5,.4,1) both calc(var(--i) * 45ms + 300ms); }
+  .cn-tile.g { background: #f6f8fa; } .cn-tile.g.grey { background: #d0d7de; }
+  .cn-tile b { font: 700 38px/1 var(--mono); }
+  .cn-tile svg { width: 38px; height: 38px; fill: #0d1117; }
+  .cn-tile.flip { transform: rotateY(90deg); }
+  .cn-tile.flop { transform: rotateY(0); transition: transform .26s cubic-bezier(.3,1.6,.4,1); }
+  .cn-vs { display: flex; justify-content: center; align-items: flex-start; gap: 70px; }
+  .cn-vs > b { font: 500 40px/86px var(--mono); color: #8b949e; }
+  .cn-lane { width: 400px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .cn-pill { position: relative; overflow: hidden; width: 100%; height: 86px; border: 2px solid var(--c); border-radius: 43px; color: var(--c);
+    font: 500 38px/82px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+  .cn-pill i { position: absolute; inset: 0; width: 0; background: var(--c); opacity: .22; }
+  .cn-pill span { position: relative; }
+  .cn-tray { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 52px; width: 100%; }
+  .cn-tray svg { width: 30px; height: 30px; fill: var(--c); animation: cn-pop .35s cubic-bezier(.3,1.6,.4,1) both; }
+  .cn-slow { --c: #4493f8; } .cn-fast { --c: #3fb950; }
+  .cn-mascot { position: absolute; left: 0; bottom: 0; width: 440px; height: 900px; overflow: hidden; pointer-events: none; }
+  .cn-mascot svg { position: absolute; left: -240px; bottom: -80px; width: 480px; height: 660px; overflow: visible; }
+  body.light .cn-stop { color: #1f2328; } body.light .cn-go { color: #116329; }
+  body.light .cn-split .cn-vis { box-shadow: 0 30px 90px #1f232826, 0 0 0 1px #1f23281f; }
+  body.light .cn-vs > b { color: #424a53; }
+  body.light .cn-slow { --c: #0550ae; } body.light .cn-fast { --c: #116329; }
+  body.light .cn-pill i { opacity: .14; }
+  /* horizontal motion only: no vertical band push or fade for the slide itself; split copy enters left and the visual right,
+     centred copy alternates sides (the visual's first child left, last right, a <b> separator pops); all leave the way they came */
+  .slide.cn:is(.up-in, .down-in, .leaving) { animation: none; }
+  .slide.cn.fadeout { opacity: 1; }
+  .slide.cn-split.active .cn-copy > * { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .slide.cn-split.active .cn-copy > :nth-child(2) { animation-delay: .12s; }
+  .slide.cn-split.active .cn-copy > :nth-child(3) { animation-delay: .24s; }
+  .slide.cn-split.active .cn-copy > :nth-child(n+4) { animation-delay: .36s; }
+  .slide.cn-split.active .cn-vis { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both .1s; }
+  .slide.cn-split:is(.fadeout, .leaving) .cn-copy > * { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .slide.cn-split:is(.fadeout, .leaving) .cn-vis { animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center.active .cn-copy > :nth-child(odd):not(.cn-vs), .cn-center.active .cn-vs > :first-child { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .cn-center.active .cn-copy > :nth-child(even):not(.cn-vs), .cn-center.active .cn-vs > :last-child { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both; }
+  .cn-center.active .cn-copy > :nth-child(2) { animation-delay: .15s !important; }
+  .cn-center.active .cn-copy > .cn-vis:not(.cn-vs), .cn-center.active .cn-vs > * { animation-delay: .45s !important; }
+  .cn-center.active .cn-vs > b { animation: cn-vs .5s cubic-bezier(.3,1.6,.4,1) both 1.05s !important; }
+  .cn-center.active .cn-copy > :nth-child(4) { animation-delay: .8s !important; }
+  .cn-center.active .cn-copy > :nth-child(5) { animation-delay: .95s !important; }
+  .cn-center.active .cn-copy > :nth-child(n+6) { animation-delay: 1.1s !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-copy > :nth-child(odd):not(.cn-vs), .cn-center:is(.fadeout, .leaving) .cn-vs > :first-child {
+    animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-copy > :nth-child(even):not(.cn-vs), .cn-center:is(.fadeout, .leaving) .cn-vs > :last-child {
+    animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-vs > b { animation: cn-vso .25s ease-in both !important; }
+  .cn.active .cn-mascot svg { animation: cn-l 1s cubic-bezier(.2,.9,.25,1) both .3s, cn-bob 3.2s ease-in-out infinite 1.3s; }
+  .cn:is(.fadeout, .leaving) .cn-mascot svg { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  @keyframes cn-l { from { opacity: 0; transform: translateX(-1500px); } }
+  @keyframes cn-r { from { opacity: 0; transform: translateX(1500px); } }
+  @keyframes cn-lo { to { opacity: 0; transform: translateX(-1500px); } }
+  @keyframes cn-ro { to { opacity: 0; transform: translateX(1500px); } }
+  @keyframes cn-vs { from { opacity: 0; transform: scale(0); } }
+  @keyframes cn-vso { to { opacity: 0; transform: scale(0); } }
+  @keyframes cn-pop { from { transform: scale(0); } }
+  @keyframes cn-bob { 50% { transform: translateY(-14px); } }
+  @keyframes cn-tile { from { transform: scale(0) rotate(-20deg); } }
   `;
 
   // ---------- create ----------

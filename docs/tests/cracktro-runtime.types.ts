@@ -126,3 +126,11 @@ flight(200, "hfE1", 900, "#ab7df8", 1);
 void [lanes, edges, proc.cycle, aw.ease(0.5), aw.timeline([["hfE1", "t1"]], 900, 1000).end];
 // @ts-expect-error a step needs its edge and node
 aw.process({ svg: flow, seq: [["hfE1"]] });
+const tiles: CracktroDeck.AwVisual = aw.tiles({ n: 5, glyphs: ["{", "pr"], rand: () => 0.5 });
+const race = aw.race({ slow: { label: "1h review", ms: 7200 }, fast: { label: "30sec skim", ms: 400 }, onFast: n => void n });
+const concept: CracktroDeck.Slide = aw.concept({ group: "mindset", kicker: "K", problem: "P", answer: "A", visual: tiles, notes: "n" });
+aw.concept({ group: "trust", layout: "center", kicker: "K", problem: "P", answer: ["A", "B"], visual: race, mascot: { href: "m.png", rotate: 10 } });
+const conceptTheme: CracktroDeck.Theme = aw.conceptTheme({ ang: Math.PI / 8, music: "trust" });
+void [concept, conceptTheme];
+// @ts-expect-error a concept layout is split or center
+aw.concept({ group: "g", kicker: "K", problem: "P", answer: "A", layout: "grid" });

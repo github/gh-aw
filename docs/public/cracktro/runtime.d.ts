@@ -517,6 +517,63 @@ declare namespace CracktroDeck {
     play(u: number): void;
   }
 
+  /** A live visual for a concept slide: an element, reset on enter and ticked each frame. */
+  interface AwVisual {
+    el: HTMLElement;
+    reset?(): void;
+    tick?(time: number): void;
+  }
+
+  /** A concept slide: a kicker, a neutral problem line, the green answer line(s) and one live visual, moving horizontally. */
+  interface AwConceptOptions extends Partial<Omit<Slide, "el">> {
+    group: string;
+    kicker: string;
+    problem: string;
+    answer: string | readonly string[];
+    /** `split` (default): copy left, a 770px visual square right; `center`: the visual between problem and answer. */
+    layout?: "split" | "center";
+    visual?: HTMLElement | AwVisual;
+    /** A full-body mascot leaning in from the bottom left: an image path, or its size and lean (default 411x565, 14°). */
+    mascot?: string | { href: string; width?: number; height?: number; rotate?: number };
+    /** Extra classes on the slide section. */
+    cls?: string;
+  }
+
+  interface AwTilesOptions {
+    /** Board size (n×n, default 7). */
+    n?: number;
+    /** Glyphs: `aw.icons` names render as icons, anything else as mono text. */
+    glyphs?: readonly string[];
+    /** Swatch colours. */
+    palette?: readonly string[];
+    /** Chance a tile lands as a glyph (default 0.2) and a glyph tile is grey (default 0.3). */
+    mix?: number;
+    grey?: number;
+    /** Tiles flipped every `every` ms (default 2 per 110 ms). */
+    flips?: number;
+    every?: number;
+    /** Random source (default Math.random), for deterministic boards. */
+    rand?(): number;
+  }
+
+  interface AwRaceOptions {
+    /** The blue lane: one lap of `ms` lands one mark. */
+    slow: { label: string; ms: number };
+    /** The green lane: each lap of `ms` lands a mark, up to `max`. */
+    fast: { label: string; ms: number };
+    max?: number;
+    /** Wait before the first lap (default 1100 ms) and pause after the slow lap (default 1600 ms). */
+    delay?: number;
+    rest?: number;
+    /** Separator between the lanes (default "VS"). */
+    sep?: string;
+    /** Mark icon (default "merge"). */
+    icon?: string;
+    onSlow?(): void;
+    /** Called with the fast lane's count after each fast mark. */
+    onFast?(count: number): void;
+  }
+
   /**
    * `CracktroDeck.aw`: helpers for drawing GitHub Agentic Workflows. Builders return SVG markup strings for an
    * `<svg>`'s innerHTML (or `svg()`), styled by the runtime's base `fm-*` classes, which a deck's CSS may override.
@@ -588,6 +645,14 @@ declare namespace CracktroDeck {
     process(o: AwProcessOptions): AwProcess;
     /** A scripted process: cues and dot flights a slide schedules per cycle and plays each frame. */
     cues(o: AwCuesOptions): AwCues;
+    /** A concept slide (`.cn`), ready for `slides.push`; it resets and ticks its visual before the slide's own hooks. */
+    concept(o: AwConceptOptions): Slide;
+    /** A light, gridless concept band theme (soft grey, black glows); override `ang`, `accent`, `music` and the rest. */
+    conceptTheme(o?: Partial<Theme>): Theme;
+    /** A board of green swatches and code glyphs flipping over: code turning into features. */
+    tiles(o?: AwTilesOptions): AwVisual;
+    /** Two lanes racing: one slow lap against many fast ones, each landing a mark in its tray. */
+    race(o: AwRaceOptions): AwVisual;
   }
 
   interface API {

@@ -275,79 +275,6 @@
   .hap-disc.h { stroke: #4493f8; stroke-width: 3; }
   .hap-node.on .hap-disc { stroke: var(--c); filter: drop-shadow(0 0 12px #79c0ff55); }
   .hap-node.on .hap-disc.h { stroke: #4493f8; filter: drop-shadow(0 0 16px #4493f855); }
-  .fmm-copy { position: absolute; left: 110px; top: 150px; width: 860px; }
-  .fmm-copy h2 { margin: 0; font-variation-settings: "wght" 560, "wdth" var(--wdth); letter-spacing: -.02em; }
-  .fmm-stop { margin-top: 30px !important; font-size: 80px; line-height: 1.04; color: #f0f6fc; }
-  .fmm-go { margin-top: 44px !important; font-size: 100px; line-height: 1.02; }
-  .fmm-go { color: #3fb950; }
-  .fmm-grid { position: absolute; left: 1050px; top: 110px; width: 770px; height: 770px; display: grid; grid-template: repeat(7, 1fr) / repeat(7, 1fr);
-    border-radius: 36px; overflow: hidden; box-shadow: 0 30px 120px #0008, 0 0 0 1px #ffffff14; }
-  .fmm-cell { display: grid; place-items: center; transition: background .3s, transform .2s ease-in; color: #0d1117; background: #f6f8fa; }
-  .active .fmm-cell { animation: fmm-in .6s cubic-bezier(.3,1.5,.4,1) both calc(var(--i) * 45ms + 300ms); }
-  .fmm-cell.g { background: #f6f8fa; } .fmm-cell.g.grey { background: #d0d7de; }
-  .fmm-cell b { font: 700 38px/1 var(--mono); }
-  .fmm-cell svg { width: 38px; height: 38px; fill: #0d1117; }
-  .fmm-cell.flip { transform: rotateY(90deg); }
-  .fmm-cell.flop { transform: rotateY(0); transition: transform .26s cubic-bezier(.3,1.6,.4,1); }
-  @keyframes fmm-in { from { transform: scale(0) rotate(-20deg); } }
-  /* factory mindset: copy slides in from the left, the grid from the right; both leave the way they came */
-  .slide.fmm.active .fmm-copy > * { animation: tp-l .9s cubic-bezier(.2,.9,.25,1) both; }
-  .slide.fmm.active .fmm-copy > :nth-child(2) { animation-delay: .12s; } .slide.fmm.active .fmm-copy > :nth-child(3) { animation-delay: .24s; }
-  .slide.fmm.active .fmm-grid { animation: tp-r .9s cubic-bezier(.2,.9,.25,1) both .1s; }
-  .slide.fmm.up-in, .slide.fmm.down-in, .slide.fmm.leaving { animation: none; }
-  .slide.fmm.fadeout { opacity: 1; }
-  .slide.fmm:is(.fadeout, .leaving) .fmm-copy > * { animation: tp-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
-  .slide.fmm:is(.fadeout, .leaving) .fmm-grid { animation: tp-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
-  .tp { display: grid; place-items: center; }
-  .tp-copy { position: absolute; left: 160px; right: 160px; top: 150px; text-align: center; }
-  .tp-copy h2 { margin: 0; font-variation-settings: "wght" 520, "wdth" var(--wdth); letter-spacing: -.02em; }
-  .tp-q { margin-top: 26px !important; font-size: 76px; line-height: 1.1; color: #f0f6fc; }
-  .tp-vs { display: flex; justify-content: center; align-items: flex-start; gap: 70px; margin: 64px 0 60px; }
-  .tp-vs > b { font: 500 40px/86px var(--mono); color: #8b949e; }
-  .tp-lane { width: 400px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-  .tp-pill { position: relative; overflow: hidden; width: 100%; height: 86px; border: 2px solid var(--c); border-radius: 43px; color: var(--c);
-    font: 500 38px/82px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
-  .tp-pill i { position: absolute; inset: 0; width: 0; background: var(--c); opacity: .22; }
-  .tp-pill span { position: relative; }
-  .tp-tray { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 52px; width: 100%; }
-  .tp-tray svg { width: 30px; height: 30px; fill: var(--c); animation: tp-pop .35s cubic-bezier(.3,1.6,.4,1) both; }
-  .tp-blue { --c: #4493f8; } .tp-green { --c: #3fb950; }
-  .tp-go { font-size: 112px !important; line-height: 1.04; color: #3fb950; }
-  /* light concept bands (THEME light): dark text and chrome on soft grey */
-  body.light .fmm-stop, body.light .tp-q { color: #1f2328; }
-  body.light .fmm-go, body.light .tp-go { color: #116329; }
-  body.light .fmm-grid { box-shadow: 0 30px 90px #1f232826, 0 0 0 1px #1f23281f; }
-  body.light .fmm-cell, body.light .fmm-cell.g { background: #f6f8fa; }
-  body.light .tp-vs > b { color: #424a53; }
-  body.light .tp-blue { --c: #0550ae; } body.light .tp-green { --c: #116329; }
-  body.light .tp-pill i { opacity: .14; }
-  .active .tp-copy > :nth-child(odd):not(.tp-vs), .active .tp-vs > :first-child { animation: tp-l .9s cubic-bezier(.2,.9,.25,1) both; }
-  .active .tp-copy > :nth-child(even):not(.tp-vs), .active .tp-vs > :last-child { animation: tp-r .9s cubic-bezier(.2,.9,.25,1) both; }
-  .active .tp-copy > :nth-child(2) { animation-delay: .15s !important; }
-  .active .tp-vs > * { animation-delay: .45s !important; }
-  .active .tp-vs > b { animation: tp-vs .5s cubic-bezier(.3,1.6,.4,1) both 1.05s !important; }
-  .active .tp-copy > :nth-child(4) { animation-delay: .8s !important; } .active .tp-copy > :nth-child(5) { animation-delay: .95s !important; }
-  @keyframes tp-l { from { opacity: 0; transform: translateX(-1500px); } }
-  @keyframes tp-r { from { opacity: 0; transform: translateX(1500px); } }
-  @keyframes tp-vs { from { opacity: 0; transform: scale(0); } }
-  /* enter and exit horizontally only: no vertical band push or fade for the slide itself; its text splits back out to the sides */
-  .slide.tp.up-in, .slide.tp.down-in, .slide.tp.leaving { animation: none; }
-  .slide.tp.fadeout { opacity: 1; }
-  .tp:is(.fadeout, .leaving) .tp-copy > :nth-child(odd):not(.tp-vs), .tp:is(.fadeout, .leaving) .tp-vs > :first-child {
-    animation: tp-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
-  .tp:is(.fadeout, .leaving) .tp-copy > :nth-child(even):not(.tp-vs), .tp:is(.fadeout, .leaving) .tp-vs > :last-child {
-    animation: tp-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
-  .tp:is(.fadeout, .leaving) .tp-vs > b { animation: tp-vso .25s ease-in both !important; }
-  @keyframes tp-lo { to { opacity: 0; transform: translateX(-1500px); } }
-  @keyframes tp-ro { to { opacity: 0; transform: translateX(1500px); } }
-  @keyframes tp-vso { to { opacity: 0; transform: scale(0); } }
-  @keyframes tp-pop { from { transform: scale(0); } }
-  /* Mona leans in from the left edge to watch the race; she slides in and out with the copy */
-  .tp-mona { position: absolute; left: 0; bottom: 0; width: 440px; height: 900px; overflow: hidden; pointer-events: none; }
-  .tp-mona svg { position: absolute; left: -240px; bottom: -80px; width: 480px; height: 660px; overflow: visible; }
-  .active .tp-mona svg { animation: tp-l 1s cubic-bezier(.2,.9,.25,1) both .3s, tp-bob 3.2s ease-in-out infinite 1.3s; }
-  .tp:is(.fadeout, .leaving) .tp-mona svg { animation: tp-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
-  @keyframes tp-bob { 50% { transform: translateY(-14px); } }
   /* guide style (gd-): explainer examples under Turn Intent to Workflows (dark only; add body.light overrides if a guide slide moves to a light band); title block top-left, one board that loops a process, a mono caption */
   .gd-head { position: absolute; left: 110px; top: 100px; width: 1700px; }
   .gd-head h2 { margin: 18px 0 0; font-size: 72px; line-height: 1.04; font-variation-settings: "wght" 560, "wdth" var(--wdth); letter-spacing: -.02em; color: #f0f6fc; }
@@ -365,14 +292,14 @@
   .gd-wire.on { stroke: #4493f8; stroke-width: 5; stroke-dasharray: 14 10; animation: gd-flow .6s linear infinite; }
   @keyframes gd-flow { to { stroke-dashoffset: -24; } }
   .gd-ok { color: #4493f8; } .gd-bad { color: #ffa657; }
-  .slide.gd.active .gd-head > * { animation: tp-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .slide.gd.active .gd-head > * { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
   .slide.gd.active .gd-head > :nth-child(2) { animation-delay: .12s; } .slide.gd.active .gd-head > :nth-child(3) { animation-delay: .24s; }
-  .slide.gd.active .gd-board { animation: tp-r .9s cubic-bezier(.2,.9,.25,1) both .1s; }
-  .slide.gd.active .gd-cap { animation: tp-l .9s cubic-bezier(.2,.9,.25,1) both .36s; }
+  .slide.gd.active .gd-board { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both .1s; }
+  .slide.gd.active .gd-cap { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both .36s; }
   .slide.gd.up-in, .slide.gd.down-in, .slide.gd.leaving { animation: none; }
   .slide.gd.fadeout { opacity: 1; }
-  .slide.gd:is(.fadeout, .leaving) :is(.gd-head > *, .gd-cap) { animation: tp-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
-  .slide.gd:is(.fadeout, .leaving) .gd-board { animation: tp-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .slide.gd:is(.fadeout, .leaving) :is(.gd-head > *, .gd-cap) { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .slide.gd:is(.fadeout, .leaving) .gd-board { animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
   /* guide: /agentic-workflows router */
   .gdr-ask { position: absolute; left: 50px; top: 146px; width: 520px; height: 238px; padding: 30px 32px; border: 2px solid #30363d; border-radius: 26px 26px 26px 6px;
     background: #0d1117; font-size: 36px; line-height: 1.28; font-variation-settings: "wght" 500, "wdth" var(--wdth); }
@@ -8766,69 +8693,17 @@
   // The factory mindset: engineer processes, not code
   {
     resetIndex();
-    const PAL = ["#aff5b4", "#7ee787", "#3fb950", "#3fb950", "#2ea043", "#238636", "#30363d", "#161b22", "#0d1117"];
-    const GLY = ["=", "(", ")", "<", "{", "}", "/>", "pr", "branch", "check"];
-    const SVGI = {
-      pr: '<svg viewBox="0 0 24 24"><path d="M16 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm-14.5 0a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM4.75 3a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 3Zm0 14.5a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 17.5Zm14.5 0a1.75 1.75 0 1 0 .001 3.501 1.75 1.75 0 0 0-.001-3.501Z"/><path d="M13.405 1.72a.75.75 0 0 1 0 1.06L12.185 4h4.065A3.75 3.75 0 0 1 20 7.75v8.75a.75.75 0 0 1-1.5 0V7.75a2.250 2.25 0 0 0-2.25-2.25h-4.064l1.22 1.22a.75.75 0 0 1-1.061 1.06l-2.5-2.5a.75.75 0 0 1 0-1.06l2.5-2.5a.75.75 0 0 1 1.06 0ZM4.75 7.25A.75.75 0 0 1 5.5 8v8A.75.75 0 0 1 4 16V8a.75.75 0 0 1 .75-.75Z"/></svg>',
-      branch:
-        '<svg viewBox="0 0 24 24"><path d="M15 4.75a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM2.5 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM5.75 6.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 6.5Zm0 14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 21Zm12.5-14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 18.25 6.5Z"/><path d="M5.750 16.75A.75.75 0 0 1 5 16V8a.75.75 0 0 1 1.5 0v8a.75.75 0 0 1-.75.75Z"/><path d="M17.5 8.75v-1H19v1a3.75 3.75 0 0 1-3.75 3.75h-7a1.75 1.75 0 0 0-1.75 1.75H5A3.25 3.25 0 0 1 8.25 11h7a2.25 2.25 0 0 0 2.25-2.25Z"/></svg>',
-      check: '<svg viewBox="0 0 24 24"><path d="M21.03 5.72a.75.75 0 0 1 0 1.06l-11.5 11.5a.747.747 0 0 1-1.072-.012l-5.5-5.75a.75.75 0 1 1 1.084-1.036l4.970 5.195L19.97 5.72a.75.75 0 0 1 1.06 0Z"/></svg>',
-    };
-    const N = 7,
-      cells = [];
-    const grid = h("div", { class: "fmm-grid" });
-    const paint = (c, glyph) => {
-      if (glyph) {
-        const g = GLY[(Math.random() * GLY.length) | 0];
-        c.className = "fmm-cell g" + (Math.random() < 0.3 ? " grey" : "");
-        c.style.background = "";
-        c.innerHTML = SVGI[g] || `<b>${g}</b>`;
-      } else {
-        c.className = "fmm-cell";
-        c.innerHTML = "";
-        c.style.background = PAL[(Math.random() * PAL.length) | 0];
-      }
-    };
-    for (let i = 0; i < N * N; i++) {
-      const c = h("div", { class: "fmm-cell", "--i": (i % N) + Math.floor(i / N) });
-      paint(c, Math.random() < 0.2);
-      grid.append(c);
-      cells.push(c);
-    }
-    let last = 0;
-    slides.push({
-      group: "mindset",
-      notes:
-        "What: A concept slide: the problem, manually translating intent into code, and the answer, engineering processes that produce trusted features.\nWhy: When agents write much of the code, leverage moves to the process around them: recurring maintenance, documentation, testing and review that run without someone hand-holding each change.\nWhen: Adopt this framing once a task recurs: design the factory and let the factory build the software. The next band shows concrete processes.",
-      enter() {
-        last = 0;
-      },
-      tick(t) {
-        if (t - last < 110) return;
-        last = t;
-        for (let k = 0; k < 2; k++) {
-          const c = cells[(Math.random() * cells.length) | 0];
-          c.classList.add("flip");
-          setTimeout(() => {
-            paint(c, Math.random() < 0.22);
-            c.classList.add("flop");
-            setTimeout(() => c.classList.remove("flop"), 260);
-          }, 200);
-        }
-      },
-      el: h(
-        "section",
-        { class: "slide fmm" },
-        h(
-          "div",
-          { class: "fmm-copy" },
-          h("div", { class: "kicker" }, "The factory mindset"),
-          h("h2", { class: "fmm-stop" }, "Stop manually translating intent into code."),
-          h("h2", { class: "fmm-go" }, "Engineer processes that create trusted features.")
-        ),
-        grid
-      ),
-    });
+    slides.push(
+      aw.concept({
+        group: "mindset",
+        notes:
+          "What: A concept slide: the problem, manually translating intent into code, and the answer, engineering processes that produce trusted features.\nWhy: When agents write much of the code, leverage moves to the process around them: recurring maintenance, documentation, testing and review that run without someone hand-holding each change.\nWhen: Adopt this framing once a task recurs: design the factory and let the factory build the software. The next band shows concrete processes.",
+        kicker: "The factory mindset",
+        problem: "Stop manually translating intent into code.",
+        answer: "Engineer processes that create trusted features.",
+        visual: aw.tiles(),
+      })
+    );
   }
 
 
@@ -10947,69 +10822,24 @@
   {
     pickAgent();
     resetIndex();
-    const MERGE = `<svg viewBox="0 0 16 16"><path d="${OCTI.merge[0]}"/></svg>`;
-    const lane = (cls, label) => {
-      const fill = h("i"),
-        tray = h("div", { class: "tp-tray" });
-      return { fill, tray, el: h("div", { class: `tp-lane ${cls}` }, h("div", { class: "tp-pill" }, fill, h("span", {}, label)), tray) };
-    };
-    const slow = lane("tp-blue", "1h review"),
-      fast = lane("tp-green", "30sec skim");
-    const SLOW = 7200,
-      FAST = 400,
-      MAX = 30;
-    let t0 = 0,
-      nSlow = 0,
-      nFast = 0;
-    const merge = tray => tray.insertAdjacentHTML("beforeend", MERGE);
-    slides.push({
-      group: "trust",
-      notes:
-        "What: An illustrative race: a one-hour human review on the left lands one change, while a thirty-second skim on the right lands dozens, because checks, agent reviewers, tests and safe outputs already did the deep work.\nWhy: If every pull request needs a deep human review, you do not trust your process, and adding reviewers does not scale. Improve the process until a skim is enough.\nWhen: Ask this when review becomes your bottleneck: which checks would let you skim this change with confidence?",
-      enter() {
-        t0 = 0;
-        nSlow = nFast = 0;
-        for (const l of [slow, fast]) {
-          l.tray.replaceChildren();
-          l.fill.style.width = "0";
-        }
-      },
-      tick(t) {
-        if (!t0) t0 = t + 1100;
-        const e = t - t0;
-        if (e < 0) return;
-        const loop = e % (SLOW + 1600);
-        if (loop < 30 && (nSlow || nFast)) {
-          nSlow = nFast = 0;
-          slow.tray.replaceChildren();
-          fast.tray.replaceChildren();
-        }
-        const ls = Math.min(loop, SLOW);
-        slow.fill.style.width = `${(ls / SLOW) * 100}%`;
-        fast.fill.style.width = `${ls >= SLOW ? 100 : ((ls % FAST) / FAST) * 100}%`;
-        const f = Math.min(MAX, Math.floor(ls / FAST));
-        while (nFast < f) (merge(fast.tray), nFast++, nFast % 3 || sfx.pop(nFast % 8));
-        if (loop >= SLOW && !nSlow) (merge(slow.tray), (nSlow = 1), sfx.step());
-      },
-      el: h(
-        "section",
-        { class: "slide tp" },
-        h(
-          "div",
-          { class: "tp-copy" },
-          h("div", { class: "kicker" }, "Trust the process"),
-          h("h2", { class: "tp-q" }, "If every PR needs deep human review, you don\u2019t trust your process."),
-          h("div", { class: "tp-vs" }, slow.el, h("b", {}, "VS"), fast.el),
-          h("h2", { class: "tp-go" }, "Improve your process."),
-          h("h2", { class: "tp-go" }, "Accelerate your factory.")
-        ),
-        (() => {
-          const m = h("div", { class: "tp-mona", "aria-hidden": "true" });
-          m.innerHTML = '<svg viewBox="0 0 411 565"><image href="assets/avatars/mona-full.png" width="411" height="565" transform="rotate(14 120 565)"/></svg>';
-          return m;
-        })()
-      ),
-    });
+    slides.push(
+      aw.concept({
+        group: "trust",
+        notes:
+          "What: An illustrative race: a one-hour human review on the left lands one change, while a thirty-second skim on the right lands dozens, because checks, agent reviewers, tests and safe outputs already did the deep work.\nWhy: If every pull request needs a deep human review, you do not trust your process, and adding reviewers does not scale. Improve the process until a skim is enough.\nWhen: Ask this when review becomes your bottleneck: which checks would let you skim this change with confidence?",
+        layout: "center",
+        kicker: "Trust the process",
+        problem: "If every PR needs deep human review, you don\u2019t trust your process.",
+        visual: aw.race({
+          slow: { label: "1h review", ms: 7200 },
+          fast: { label: "30sec skim", ms: 400 },
+          onFast: n => n % 3 || sfx.pop(n % 8),
+          onSlow: () => sfx.step(),
+        }),
+        answer: ["Improve your process.", "Accelerate your factory."],
+        mascot: "assets/avatars/mona-full.png",
+      })
+    );
   }
 
   // Cost management: guard, measure, optimize (+ model routing)
@@ -31583,17 +31413,7 @@
       prog: [0, -2, 1, -1, 3],
     },
     // Factory mindset: a concept slide, plain soft grey with no grid (light), rhythmic machinery.
-    mindset: {
-      light: true,
-      base: [200, 209, 218],
-      pal: ["#000000", "#000000", "#000000", "#000000"],
-      grid: [200, 209, 218, 0, 0],
-      ang: -Math.PI / 12,
-      cell: 32,
-      accent: ["#ffa657", "#bd561d", "#ffdfb6", "#f0883e"],
-      music: "factory",
-      prog: [0],
-    },
+    mindset: aw.conceptTheme({ ang: -Math.PI / 12, accent: ["#ffa657", "#bd561d", "#ffdfb6", "#f0883e"], music: "factory" }),
     // Human agent processes: dark blueprint blue, straight grid, a looping sequencer over a heartbeat.
     process: {
       base: [3, 10, 24],
@@ -31606,7 +31426,7 @@
       prog: [0, -4, 5, -2, 3, -5],
     },
     // Trust the process: a concept slide, plain soft grey with no grid (light), one heavy review bell against quick merge blips.
-    trust: { light: true, base: [200, 209, 218], pal: ["#000000", "#000000", "#000000", "#000000"], grid: [200, 209, 218, 0, 0], ang: Math.PI / 8, cell: 32, accent: ["#56d364", "#2ea043", "#aff5b4", "#4493f8"], music: "trust", prog: [0] },
+    trust: aw.conceptTheme({ ang: Math.PI / 8, accent: ["#56d364", "#2ea043", "#aff5b4", "#4493f8"], music: "trust" }),
     // FinOps: gray base, gold grid turned 45° the other way (-π/4), coins.
     cost: { base: [13, 17, 23], pal: ["#7d5200", "#4a3000", "#9e6a03", "#2b1d00"], grid: [255, 196, 40, 0.08, 0.2], ang: -Math.PI / 4, cell: 32, accent: ["#e3b341", "#9e6a03", "#f8e3a1", "#d29922"], music: "cost", prog: [0, 2, 4, -3] },
     // Agentic Engineering: Copilot purple, grid tilted 30°, an engine rev.

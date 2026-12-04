@@ -37,7 +37,7 @@ Neutral canvas and text, one blue accent; orange only for an error or a problem,
 
 ## Motion
 
-Reuse the concept keyframes (`tp-l`, `tp-r`, `tp-lo`, `tp-ro`): the title block enters from the left (staggered `.12s`), the board from the right (`.1s`), the caption last (`.36s`); exits mirror them. Slide-level `up-in`/`down-in`/`leaving` animations are disabled, as in the concept style. Active state changes use `.25s` colour transitions; never animate layout per frame.
+Reuse the runtime's concept keyframes (`cn-l`, `cn-r`, `cn-lo`, `cn-ro`): the title block enters from the left (staggered `.12s`), the board from the right (`.1s`), the caption last (`.36s`); exits mirror them. Slide-level `up-in`/`down-in`/`leaving` animations are disabled, as in the concept style. Active state changes use `.25s` colour transitions; never animate layout per frame.
 
 ## Checklist
 
