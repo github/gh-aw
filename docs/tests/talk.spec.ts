@@ -825,16 +825,17 @@ test("generates the kiosk closed captions from slides.md, in deck order, as one 
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
+  const voiceSetup = ".github/skills/cracktro-voice/SKILL.md#setup-once-per-machine";
+  const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
-  // stale entries mean captions or voice.json changed: node .github/skills/cracktro-voice/voice.mjs build
+  // stale entries mean captions or voice.json changed; see .github/skills/cracktro-voice/SKILL.md#setup-once-per-machine, then run:
+  // node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
-  const missing = Object.values(refs)
-    .filter(ref => ref.sha === "missing")
-    .map(ref => ref.file);
-  expect(missing, "persona reference clips missing: node .github/skills/cracktro-voice/voice.mjs voices").toEqual([]);
+  const missing = Object.values(refs).filter(ref => ref.sha === "missing").map(ref => ref.file);
+  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro-voice/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();

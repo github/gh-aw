@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.126
+**Version**: 1.0.127
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.126` | Unreleased |
+| `1.0.60`–`1.0.127` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -1032,7 +1032,7 @@ This is a CTR-006 data-transport boundary. No new `CTR-*` rule or compliance-tes
 
 ### 7.16 Local-Only MCP and Pre-Agent Proxy Access
 
-The pre-agent DIFC proxy and the built-in HTTP MCP servers serve runner-local, non-browser clients. In host-network mode the DIFC proxy MUST listen on `127.0.0.1`; in bridge mode the listener stays container-internal and the host port MUST remain published on loopback only. The HTTP MCP server runner MUST reject any request carrying an `Origin` header with `403` before MCP routing and MUST NOT emit wildcard CORS headers. Originless health checks and API-key-authenticated MCP requests remain supported. The AWF CLI proxy and MCP Scripts listeners are unchanged because container clients still need to reach them; narrowing those binds requires a supported private route.
+The pre-agent DIFC proxy and the built-in HTTP MCP servers serve runner-local, non-browser clients. In host-network mode the DIFC proxy MUST listen on `127.0.0.1`. In bridge mode the AWF CLI proxy MUST use Docker bridge networking, publish host port `18443` on `127.0.0.1`, and use only a validated concrete IPv4 Docker bridge gateway discovered from `docker network inspect bridge`; gateway discovery or publication failures MUST fail closed. In isolation mode the AWF CLI proxy MUST remain loopback-only. The HTTP MCP server runner MUST bind loopback and non-internal IPv4 addresses on `docker0`, while preserving the existing request handler, authentication, and timeout behavior. It MUST reject any request carrying an `Origin` header with `403` before MCP routing and MUST NOT emit wildcard CORS headers. Originless health checks and API-key-authenticated MCP requests remain supported.
 
 Generated MCP logs reports can contain sensitive workflow data and MUST be stored in an owner-only cache (fresh `0700` directory, exclusively created `0600` files, fail closed on unsafe paths and unsupported platforms). The legacy cache is neither read nor migrated.
 
@@ -1041,6 +1041,8 @@ Generated MCP logs reports can contain sensitive workflow data and MUST be store
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
 | Loopback-only host-network DIFC proxy | `actions/setup/sh/start_difc_proxy.sh`: `PROXY_LISTEN` | Static Docker-argument inspection in both network modes (no automated test) |
+| AWF CLI proxy bridge publication and gateway validation | `actions/setup/sh/start_cli_proxy.sh` | Static inspection of Docker bridge-mode arguments, loopback publication, concrete IPv4 gateway validation, and fail-closed error paths; no live Docker networking evidence claimed |
+| MCP Scripts listener binding | `actions/setup/js/mcp_http_server_runner.cjs` | `actions/setup/js/mcp_http_server_runner.test.cjs` host-resolution and loopback coverage; no live Docker networking evidence claimed |
 | Origin rejection and no wildcard CORS | `actions/setup/js/mcp_http_server_runner.cjs` | `actions/setup/js/mcp_http_server_runner.test.cjs` |
 | Owner-private MCP logs report cache | `pkg/cli/mcp_logs_report_cache_unix.go`, `pkg/cli/mcp_logs_report_cache_other.go` | `pkg/cli/mcp_logs_guardrail_cache_test.go` |
 | OTLP default opt-out | `pkg/workflow/observability_otlp.go`: `isOTLPDisabled`, `injectOTLPConfig` | `TestCompileOTLPOptOut`, `TestNormalizeFrontmatterConfigOTLPDisabled` in `pkg/workflow/observability_otlp_test.go` |
@@ -1079,7 +1081,7 @@ The compiler MUST distinguish these modes: `observe` records ordinary picks only
 - Reject any `tools.repo-memory` branch equal to or inside `memory/adaptive-routing`, so the agent can never edit its own record.
 - Grant `contents: write` only to the writer job, never to the agent or other jobs; the writer job also receives `actions: read`, MUST depend on `activation`, `agent`, and `conclusion`, and MUST NOT run when the agent was skipped. The agent job receives only the read permissions its trusted pre-AWF `prepare_routing_history` step needs: `contents: read`, plus `actions: read` when learning is live or the workflow's concurrency is overlapping. The compiler MUST NOT widen an explicit denial of either.
 - Emit the routing identity fields (workflow ID, definition hash, mode, engine, and goal) only as fixed, quoted compiler-derived values. Other runtime bindings, including a dynamically selected routing level, token/session-file bindings, and sub-agent declarations, are outside this requirement. The verdict MUST come from the unified session artifact, not from agent-written files.
-- Reject explicit use for the tested ineligible cases: a fixed or non-routed primary model, `workflow_call`, and workflows without a `conclusion` job (such as `tools.comment-memory` without `safe-outputs`). A repository default silently skips those ineligible cases. Routing learning does not require `tools.repo-memory`, and workflows that do not opt in compile unchanged.
+- Reject explicit use for the tested ineligible cases: a fixed or non-routed primary model, `workflow_call`, workflows without a `conclusion` job (such as `tools.comment-memory` without `safe-outputs`), and workflows triggered only by excluded pull-request events (`pull_request`, `pull_request_review`, or `pull_request_review_comment`). A repository default silently skips all these ineligible cases. For a workflow that combines one or more excluded pull-request events with another trigger, explicit opt-in MUST compile with a warning that runs for the excluded events will be skipped; a repository default MUST NOT emit that warning and applies only to eligible runs. `pull_request_target` is not an excluded event and remains eligible. Routing learning does not require `tools.repo-memory`, and workflows that do not opt in compile unchanged.
 - `gh aw compile --dry-run` is an explicit compiler preview mode. It MUST validate `model-routing.learning` and check workflow eligibility without mutating the parsed `WorkflowData`. The emitted dry-run workflow MUST omit the compiler-managed `push_routing_history` job and its associated `contents: write` and `actions: read` permissions. A dry-run compilation MUST NOT charge the run as unsaved.
 - For a real run, when the agent has started and an existing `push_routing_history` writer concludes with anything other than success, including skipped or cancelled conclusions, a confirmed missing save MUST be recorded as `unsaved`. A job failure after its write landed is not a missing save. The dry-run omission does not weaken this real-run accounting requirement.
 - On an empty history, the first writer records its own run and sets `reconciled_through` to its own run number with `unresolved_runs: []` without scanning pre-opt-in runs (`first_write_run` is removed and any legacy `first_write_run`, `unresolved_run_ids`, or `unresolved_lookup_cursor` fields are stripped on write). To prevent an out-of-order earlier run from running a live test after a higher-numbered first writer has established coverage, `prepare_routing_history` MUST deny live exploration whenever `run_number <= reconciled_through` unless `run_number` is listed in `unresolved_runs`. Once history exists, missing-save reconciliation checks at most 2 unfiltered pages (200 runs) per save invocation; gaps beyond 200 runs leave `reconciled_through` unchanged, and aged-out `unresolved_runs` entries stay pending, pausing live exploration until `gh aw routing reset <workflow>`.
