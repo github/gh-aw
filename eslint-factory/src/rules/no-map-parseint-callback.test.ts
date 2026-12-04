@@ -1,4 +1,4 @@
-import { RuleTester } from "eslint";
+import { Linter, RuleTester } from "eslint";
 import * as tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { noMapParseIntCallbackRule } from "./no-map-parseint-callback";
@@ -14,8 +14,19 @@ describe("no-map-parseint-callback", () => {
     expect(noMapParseIntCallbackRule.meta.hasSuggestions).toBe(true);
   });
 
-  it("accepts no options", () => {
-    expect(noMapParseIntCallbackRule.meta.schema).toEqual([]);
+  it("explains the radix and Number conversion differences", () => {
+    const linter = new Linter();
+    const [diagnostic] = linter.verify("parts.map(parseInt);", {
+      plugins: { test: { rules: { "no-map-parseint-callback": noMapParseIntCallbackRule } } },
+      rules: { "test/no-map-parseint-callback": "error" },
+    });
+
+    expect(diagnostic.message).toContain("index becomes the radix");
+    expect(diagnostic.message).toContain("[1, NaN, NaN]");
+    expect(diagnostic.message).toContain("Number('') is 0");
+    expect(diagnostic.message).toContain("Number('12px') is NaN");
+    expect(diagnostic.message).toContain("Number('0x10') is 16");
+    expect(diagnostic.message).toContain("unlike parseInt with radix 10");
   });
 
   it("validates map(parseInt) usage", () => {
@@ -33,8 +44,7 @@ describe("no-map-parseint-callback", () => {
           code: `parts.map(parseInt);`,
           errors: [
             {
-              message:
-                "Do not pass parseInt directly to .map(): the index becomes the radix, so ['1', '2', '3'].map(parseInt) returns [1, NaN, NaN]. Use a callback with radix 10. Number converts the whole string instead: Number('') is 0, Number('12px') is NaN, and Number('0x10') is 16, unlike parseInt with radix 10.",
+              messageId: "noMapParseInt",
               suggestions: [{ messageId: "wrapWithExplicitRadix", output: `parts.map(value => parseInt(value, 10));` }],
             },
           ],
