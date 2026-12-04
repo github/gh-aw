@@ -5,7 +5,8 @@
       "id": "sandboxed-run-steps",
       "name": "Sandboxed run steps",
       "compiler_warning": "sandboxed run steps",
-      "docs": ["/reference/steps-jobs/", "/reference/network/"]
+      "docs": ["/reference/steps-jobs/", "/reference/network/"],
+      "cracktro": [{ "slide": "Sandboxed Steps", "badge": "sandboxed run steps" }]
     },
     {
       "id": "agy-engine",
