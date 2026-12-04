@@ -118,7 +118,8 @@ The dock's arrow and box tools (or Ctrl+2) draw ZoomIt-style annotations on the 
 you press and the drag pulls its tail. Without draw mode, Ctrl+drag draws a box and Ctrl+Shift+drag an arrow. In draw
 mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erases. Drawings stay on their slide as you
 navigate; the eraser button or Esc clears them.
-Ctrl+3 (ZoomIt's break timer key), or a length in the slide map's Break timer row (B jumps there), shows a
+Ctrl+3 (ZoomIt's break timer key), the Break timer button in the slide map's top bar, or a length in its Break
+timer row (B jumps there) shows a
 full-screen countdown ring over the deck with the time you are back. Up/Down (or Right/Left, or the wheel) add or
 take off a minute, Space pauses, R restarts, and Esc or Ctrl+3 closes it. At zero it chimes (with sound on) and
 counts the overtime up beside "Time's up"; the deck remembers the last length.

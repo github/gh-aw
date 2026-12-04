@@ -3135,7 +3135,13 @@
     const smp = h(
       "dialog",
       { class: "smp", "aria-label": "Slide map" },
-      h("div", { class: "smp-bar" }, smpHead, h("button", { class: "fz-x", type: "button", "aria-label": "Close slide map (Esc)", "aria-keyshortcuts": "Escape G", title: "Close slide map (Esc or G)", onclick: () => smp.close() }, "Esc")),
+      h(
+        "div",
+        { class: "smp-bar" },
+        smpHead,
+        h("button", { class: "fz-x", type: "button", "aria-keyshortcuts": "Control+3", title: "Start a break timer at the last length (Ctrl+3; B picks another length)", onclick: () => openTimer() }, "Break timer"),
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close slide map (Esc)", "aria-keyshortcuts": "Escape G", title: "Close slide map (Esc or G)", onclick: () => smp.close() }, "Esc")
+      ),
       smpBody,
       smpDBar
     );

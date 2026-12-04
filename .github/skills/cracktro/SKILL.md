@@ -110,7 +110,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 | `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`../cracktro-theme/SKILL.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
 | runtime.js `create`, `navigation`, `search`, `slide map`, `animated background` | Rows, headers, chrome; `go()`, keys, dots, notes, hash; `fz-` search; map; `THEME` canvas grid. |
 | runtime.js `ink` | ZoomIt-style arrows/boxes: per-slide SVG in stage units (`s.ink`), dock `.drb` buttons, Ctrl+2/Ctrl+drag keys, Esc clears. |
-| runtime.js `timer` | ZoomIt-style break timer `dialog.tmr`: Ctrl+3 or the slide map's Break timer row (B); Date-based countdown, interval only while open, length in localStorage `aw-timer`. |
+| runtime.js `timer` | ZoomIt-style break timer `dialog.tmr`: Ctrl+3 or the slide map's top-bar button and Break timer row (B); Date-based countdown, interval only while open, length in localStorage `aw-timer`. |
 
 The stage is a fixed 1920x1080 frame (`W`/`H`) scaled to the window.
 

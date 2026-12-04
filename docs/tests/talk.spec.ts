@@ -1473,6 +1473,10 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await expect(timer).toBeHidden();
   await page.keyboard.press("g");
   await expect(lengths.getByRole("button", { name: /^6 min/ })).toHaveAttribute("aria-pressed", "true");
+  // the map's top bar starts it at the remembered length too
+  await page.locator("dialog.smp .smp-bar").getByRole("button", { name: "Break timer" }).click();
+  await expect(time).toHaveText("6:00");
+  await expect(timer).toBeFocused();
 });
 
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {
