@@ -200,9 +200,10 @@ function extractRetryAfterHeader(res) {
  * @param {string} modelsUrl - URL of the models endpoint on the api-proxy
  * @param {number} timeoutMs - Request timeout in milliseconds
  * @param {(msg: string) => void} logger
+ * @param {string} [provider]
  * @returns {Promise<string[]|null>}
  */
-async function fetchModelsFromUrl(modelsUrl, timeoutMs, logger) {
+async function fetchModelsFromUrl(modelsUrl, timeoutMs, logger, provider) {
   const requestUrl = rewriteAPIProxyURLForHostBridge(modelsUrl);
   let isInitialProbeDelayed = false;
   try {
@@ -262,6 +263,11 @@ async function fetchModelsFromUrl(modelsUrl, timeoutMs, logger) {
             // Permanent 4xx/5xx responses (e.g. 400, 401, 403) are not retried — the
             // caller falls back to treating this endpoint as having no models.
             logger(`awf-reflect: models fetch returned ${res.status} for ${modelsUrl}`);
+            if (res.status === 401 && typeof provider === "string" && isCopilotProviderName(provider)) {
+              logger(
+                "awf-reflect: Copilot model catalogue authentication failed. Check the configured inference credential (normally COPILOT_GITHUB_TOKEN; custom, OIDC, or organization billing configurations may differ). It may be expired, revoked, or invalid; verify the source and Copilot access, then replace or reauthorize the credential. HTTP 401 alone does not prove expiry."
+              );
+            }
             return null;
           }
           const json = await res.json();
@@ -319,7 +325,7 @@ async function enrichReflectModels(reflectData, timeoutMs, logger) {
   const fetches = endpoints
     .filter(ep => ep && ep.configured && ep.models === null && ep.models_url)
     .map(async ep => {
-      const models = await fetchModelsFromUrl(ep.models_url, timeoutMs, logger);
+      const models = await fetchModelsFromUrl(ep.models_url, timeoutMs, logger, ep.provider);
       if (models) {
         ep.models = models;
       }

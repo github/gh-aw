@@ -559,6 +559,30 @@ describe("awf_reflect.cjs", () => {
       expect(logs.some(l => l.includes("models fetch error"))).toBe(true);
     });
 
+    it.each([
+      ["copilot", 401, true],
+      ["github", 401, true],
+      ["openai", 401, false],
+      ["copilot", 403, false],
+    ])("only gives Copilot credential guidance for a Copilot 401 (%s, %i)", async (provider, status, expected) => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false, status });
+      vi.stubGlobal("fetch", fetchMock);
+      const reflectData = { endpoints: [{ provider, configured: true, models: null, models_url: "http://api-proxy:10002/models" }] };
+      const logs = [];
+      await enrichReflectModels(reflectData, 500, msg => logs.push(msg));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(reflectData.endpoints[0].models).toBeNull();
+      expect(logs.some(line => line.includes(`models fetch returned ${status}`))).toBe(true);
+      const guidance = logs.find(line => line.includes("Copilot model catalogue authentication failed"));
+      expect(Boolean(guidance)).toBe(expected);
+      if (expected) {
+        expect(guidance).toContain("COPILOT_GITHUB_TOKEN");
+        expect(guidance).toContain("expired, revoked, or invalid");
+        expect(guidance).toContain("does not prove expiry");
+        expect(guidance).toContain("replace or reauthorize");
+      }
+    });
+
     it("handles empty endpoints array", async () => {
       const reflectData = { endpoints: [] };
       const logger = () => {};
