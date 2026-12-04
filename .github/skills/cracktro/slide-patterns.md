@@ -1,0 +1,181 @@
+# Slide patterns: layouts that work
+
+An inspiration catalog distilled from gh-aw's `deck.js`. Load it before designing a new slide or reworking a weak one: pick the archetype that fits the message, open its reference slide, then reuse the technique, not the content. House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
+
+Find reference code by grepping `deck.js` for the `// <Title>:` comment or the anchor shown in backticks (line numbers drift; never read the file whole). Link slides as `#<id>` from `slides.md`.
+
+## What every strong slide shares
+
+- **One message, one visual.** The heading states the takeaway; one board, diagram or chart proves it. Supporting copy is a single sentence or a short fact list, never a paragraph wall.
+- **The artefact is on screen.** Real-looking YAML, Markdown, terminals, PRs, issues and diffs beat boxes labelled "workflow". The audience connects config to consequence.
+- **Motion carries meaning.** A moving dot is a hand-off, a lit node is "active now", a dimmed line is "not this step", a strike-out is "rejected". Nothing moves for decoration.
+- **Stepped, then looping.** Presenter steps (→/Space) for the argument; an idle loop so a parked slide is still alive. `enter(dir)` resets everything; going back (`dir < 0`) lands on the last step.
+- **Honest labels.** A mono caption or tag says `ILLUSTRATIVE · …` or `MEASURED · snapshot …`; a Show evidence button links the real file (`refresh/evidence.md`).
+- **Fixed geometry.** Everything is absolutely positioned on the 1920×1080 stage: titles from `left: 110px; top: 80px` (`.slide-head`), content between ~`top: 300px` and ~`960px`, captions near `top: 972–1006px`, `110px` side margins.
+
+## Pick an archetype
+
+| Message | Archetype | References (`#id` · prefix) |
+|---|---|---|
+| "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx` |
+| "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so` |
+| "One entry point picks the right path" | Router / hub fan-out | `#agentic-workflows-router` `gdr`, `#model-routing` `mr`, `#adaptive-routing` `ar` |
+| "Agents and people hand work to each other" | Swimlane hand-off loop | `#event-driven-hand-offs`, `#daily-improvers`, `#terminal-stylist`, `#delight` (`polishLoop`) |
+| "Data crosses a trust boundary only here" | Boundary map with travelling packets | `#zero-secret-agents` `zs`, `#memory-with-a-history` `mhl`, `#distributed-tracing` `dtr`, `#github-app-permissions` |
+| "An attack is tried and stopped" | Scenario console | `#agentic-attacks` `atk`, `#integrity-filtering` `igf` |
+| "Layers protect a core" | Physical metaphor on canvas | `#supply-chain-hardening` `ch-slide`, `#safety-and-control` `sec` |
+| "This line triggers this rule and this fix" | Trace across panels | `#actions-linting` `awl` |
+| "Outcomes improve together over time" | Animated dashboard | `#turn-workflow-to-value` `tv` |
+| "Here is what the data shows" | Measured chart that animates into evidence | `#fuzzy-schedules` `fzs`, `#week-of-daily-runs` `fzw`, `#continuous-web-accessibility` `a11y`, `#how-prs-land` |
+| "The old way vs the new way" | Side-by-side race / strike-out | `#merge-fast-unslop-daily`, `#its-ok-to-noop` `nop`, Trust the process `tp` |
+| "This scales to a fleet" | Dense canvas grid | `#hyperscale-agentics` `hyp`, `#aw-maintenance` `mnt` |
+| "A large reference, toured" | Data-driven catalog with lenses | `#the-grader-catalog` `gcat` |
+| "Explore it yourself" | Clickable explorer | `#for-pms` `pm`, `#continuous-web-accessibility`, `#work-queue-modeled` |
+| "Three related facets" | Static figure + fact list series | `#opentelemetry`, `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "A turning-point idea" | Concept manifesto | `concept-style.md` |
+| "How to use a tool" | Guide board | `guide-style.md` |
+
+## Archetypes
+
+### Code ↔ consequence split
+
+- **Layout:** file panel left (tab with filename, numbered lines, syntax spans), resulting run/diagram right; optional footer strip (`gha-foot`) tying it to gh-aw.
+- **Mechanics:** tag each code line *and* each diagram part with `data-s="<stages>"` (space-separated, so one line can light several stages). One `show(s)` toggles `.focus` on the slide and `.hl` on matching parts; CSS dims everything else.
+- **Why:** the eye jumps between cause and effect with no narration needed.
+
+```js
+const parts = [...el.querySelectorAll("[data-s]")];
+const show = s => { stage = s; el.classList.toggle("focus", s > 0);
+  for (const p of parts) p.classList.toggle("hl", p.dataset.s.split(" ").includes(String(s))); };
+// enter(dir) { show(dir < 0 ? LAST : 0); }  onNext: if (stage >= LAST) return false; show(stage + 1); return true;
+```
+```css
+.x.focus :is(.x-ln, .x-box) { opacity: .35; }  .x.focus :is(.x-ln.hl, .x-box.hl) { opacity: 1; }
+```
+
+### Transform pipeline
+
+- **Layout:** 3–4 stages left → right (prompt → Markdown → lock file → result) or authored vs compiled files side by side (`nz`), with chips naming each fix.
+- **Mechanics:** a fix table (`FIXES`: source line, output line, chip) drives synchronized highlights; typed text for the input stage; a phase table for timing.
+- **Why:** shows the compiler or agent as a visible transformation, not a black box.
+
+### Router / hub fan-out
+
+- **Layout:** request bubble left, hub with numbered steps centre, stacked destination rows right, curved SVG wires between.
+- **Mechanics:** a loop types a request, advances `stage`, lights one route (`.gd-wire.on`: blue flowing dash). Adaptive variants add one column per run and update per-model success counts.
+- **Why:** turns "it picks the right X" into a spatial choice the audience watches happen.
+
+### Swimlane hand-off loop
+
+- **Layout:** 2–3 labelled lanes (schedule · agents · people), octicon nodes and pills, a measured stats strip or before/after card beside it. 1800×600 SVG.
+- **Mechanics:** `EDGES`/`SEQ`/`LANE` (see `mechanics.md`); a dot travels each edge with `getPointAtLength`, arriving lights the node and lane. Reuse `polishLoop(cfg)` (grep `const polishLoop`) when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
+- **Why:** asynchronous collaboration becomes a visible relay; the flipping card ties the loop to one shipped change.
+
+### Boundary map with travelling packets
+
+- **Layout:** one SVG (`viewBox 0 0 1700 700`) with zones (VM, host, firewall, destinations) as rounded regions; wires cross boundaries only at gates.
+- **Mechanics:** reuse the enterprise helpers (grep `const xStage`): parts carry `data-s` (step lit) and optional `data-e` (step it goes dark); `<path data-p="k">` spawns a packet that travels to arrive at step `k`. `xStage(svg, n, every, hold, onStep)` returns `{ enter, tick }`; escape text with `xEsc`. `.xsv [data-s]` rests at `.2` opacity, `.on` is 1, `.on.now` gets a soft glow in `--hc`.
+- **Why:** where data may and may not flow is the whole security argument; showing it moving makes it stick.
+
+### Scenario console
+
+- **Layout:** scenario strip (selectable), a terminal (`header` with three dots + title), a defence-layer list that stamps BLOCKED/CAUGHT, standards chips (OWASP).
+- **Mechanics:** a per-scenario event plan (`in` untrusted input, `cmd` typed command, `blk` block at a layer). Typing is driven from `tick` using `CracktroDeck.now()`; delayed callbacks capture a generation counter so a scenario switch or tour jump cannot land stale effects:
+
+```js
+const g = gen; setTimeout(() => { if (g !== gen) return; /* stamp the layer */ }, PK);
+```
+- **Why:** attacker intent and the exact layer that stops it appear in one frame.
+
+### Physical metaphor on canvas
+
+- **Layout:** a protected core (lock file) centre, concentric rotating dashed rings for defence layers, attacks flying in, file cards flanking, per-layer hit counters in a legend.
+- **Mechanics:** canvas redrawn in `tick`; **bake static glows into offscreen sprites once** (`bake(w, h, paint)`), never `shadowBlur` per frame (`perf.md`). Use `font(role)` for canvas text.
+- **Why:** "defence in depth" becomes a memorable picture rather than a list.
+
+### Trace across panels
+
+- **Layout:** sources left, a rule card centre (fields: rule, severity, targets, why, fix), diagnostics right, footer cards.
+- **Mechanics:** `focus(k)` fills the rule card and draws one SVG wire (stage-sized `viewBox 0 0 1920 1080` overlay) from the source line through the rule to the diagnostic; restart a CSS animation with `classList.remove(c); void el.offsetWidth; classList.add(c)`.
+- **Why:** static analysis reads as a traceable path from code to fix.
+
+### Animated dashboard
+
+- **Layout:** 4 KPI tiles over 3 aligned chart panels sharing one time axis, a week counter, a caption.
+- **Mechanics:** **one progress variable** drives clip widths, cursor dots, guide lines, KPI numbers and the counter; `onNext` skips to the end if the presenter is ahead; `.done` lands at the finish with one `sfx` cue.
+
+```js
+const p = clamp(((t - t0) / 1000 - START) / DUR), w = (1 - (1 - p) ** 2) * (N - 1), x = xs(w);
+clips.forEach(r => r.setAttribute("width", x + 12));
+onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) * 1000); return true; }
+```
+- **Why:** several outcomes advancing in lockstep read as one story.
+
+### Measured chart that animates into evidence
+
+- **Patterns:** a hypothetical state morphs into measured data (`fzs`: every workflow at `0 0 * * *` spikes, then eases to its real hashed time); a heat map with an hour playhead revealing columns and summing totals (`fzw`); bars that grow with a stagger; a timeline whose dots are buttons (`a11y`).
+- **Mechanics:** custom SVG on a wide `viewBox`, `ease = u => u < .5 ? 2*u*u : 1 - (-2*u + 2) ** 2 / 2`; CSS bar growth:
+
+```css
+.x-b { transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); }
+.active .x-b { animation: du-grow .6s cubic-bezier(.3,1.3,.4,1) forwards; animation-delay: calc(.6s + var(--i) * 60ms); }
+```
+- **Rules:** label measured vs illustrative parts separately; add a `content-rules.md` Exception and a `refresh/<slug>.md` (`data-refresh.md`); tabular figures for numbers; regressions get a dashed orange outline, not colour alone.
+
+### Side-by-side race / strike-out
+
+- **Layout:** two lanes (slow/old vs fast/new) on one cycle (`CYC`), each with its own timing constants; or four cases where the invented output is struck out and the honest alternative lit (`nop`).
+- **Mechanics:** one cycle clock, per-lane offsets; rejected items get `text-decoration: line-through` + muted or orange colour + a text label.
+- **Why:** contrast persuades faster than a list of benefits. Pair blue vs orange (or blue vs green with labels), never red vs green.
+
+### Dense canvas grid
+
+- **Layout:** a central field of small cells (repos), telemetry sinks and outcome cards around it, a return lane closing the loop, a scale ruler stating what one cell stands for.
+- **Mechanics:** per-cell state in typed arrays (`Uint8Array(MAX * MAX)`), waves sweep cells per phase, particles report to sinks, counters accumulate.
+- **Why:** fleet scale is felt spatially; the ruler keeps it honest.
+
+### Data-driven catalog with lenses
+
+- **Layout:** category columns of compact cards; lens buttons (`aria-pressed`) highlight subsets; one card expands to detail.
+- **Mechanics:** data arrays define entries and taxonomy; a `STEPS` table `[lens, openedId]` turns → presses into a guided tour; lens state on `section.dataset.lens` so CSS does the filtering.
+- **Why:** a dense reference stays browsable and still has a narrative.
+
+### Clickable explorer
+
+- **Mechanics:** real `<button type="button">`s built with `h()` (`onclick` attr or `addEventListener`), `aria-pressed` kept in sync, keyboard equivalent through `onNext`/`onKey` (Space/Backspace switch tabs) so presenters never need the mouse; also react on `focus`.
+- **Why:** invites the audience to explore after the talk without breaking the presenter flow.
+
+### Static figure + fact list series
+
+- **Layout:** SVG figure one side, kicker, heading, tag, 3–5 staggered fact rows (`--i`) and one operator note; several slides share the frame and a data object (`window.AW_OPS_VISUALS` from `ops-visuals.js`, also used on the docs landing page).
+- **Why:** comparable facets read as a set; no animation needed when the diagram already explains.
+
+## Technique cookbook
+
+- **Build DOM** with `h(tag, attrs, ...kids)`; set CSS variables through attrs (`{ "--i": 3 }`) for staggers.
+- **Build SVG** as a markup string assigned to `svg.innerHTML` (`h()` creates HTML only), then query nodes by id. Prefix ids per slide (`${P}Lane0`) so several instances can coexist. Escape text (`xEsc`).
+- **Icons:** a local `ico(name, x, y, size, fill)` emitting `<g transform="translate(...) scale(size / grid)">` from `OCTI` paths; canvases use `octicon(ctx, "repo-16", …)`.
+- **Agents:** `pickAgent()` once per slide for engine diversity, coloured with `agDisc(n)`/`agFg(n)`; nodes for the Copilot coding agent itself (assignee, PR author) keep `ico("copilot")`. **People:** only `assets/avatars/{mona,ducky}.jpg`, as an SVG `<image>` clipped to a circle.
+- **Travelling dot:** cache `len ||= path.getTotalLength()`, then `getPointAtLength(u * len)` each tick.
+- **Timing:** drive everything from `tick(t)` (slide clock; paused outside the slide and during tour parks). Throttle discrete changes (`if (t - last < 110) return;`). Phase tables (`PH`, `SEQ`, `STEPS`) beat nested timeouts; if you must `setTimeout`, guard with a generation counter.
+- **Typing effect:** store `{ el, text, start, n }`, and in `tick` reveal `text.slice(0, (now - start) / msPerChar)`.
+- **Restart a CSS animation:** remove the class, read `offsetWidth`, add it back.
+- **Sound:** one `sfx` cue per meaningful event (`sfx.pop(i)` on reveal, `sfx.block`, `sfx.review` at completion); skip sounds when the slide is not `.active`.
+- **Reduced motion:** check `CracktroDeck.reducedMotion()` and render the finished state (`still()`), never `matchMedia` directly.
+- **Accessibility:** composite visuals get `role="img"` and a full `aria-label` sentence; decorative line numbers and arrows `aria-hidden`; interactive parts are real buttons.
+- **Shared vocabularies to reuse before inventing:** `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` / `mra-*` (lanes, tasks, pills, dots), `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
+
+## Anti-patterns
+
+- Bullet lists or paragraphs as the main visual; more than one idea per slide.
+- Multiple accent hues, rainbow gradients, red/green opposites (`brand.md`).
+- Looping `box-shadow`/`filter` animations, per-frame canvas `shadowBlur`, per-frame layout changes, unbounded timers (`perf.md`).
+- Numbers without an `ILLUSTRATIVE`/`MEASURED` label, or measured data without a refresh path.
+- Real people, handles or avatars; copying another slide's content instead of its technique.
+- Hard-coded stage positions computed from `getBoundingClientRect` without converting from the scaled stage (draw overlays in a `viewBox 0 0 1920 1080` SVG instead).
+
+## From pattern to slide
+
+1. Choose the archetype; read its reference block and CSS (grep the prefix in the `styles` section).
+2. Pick an unused CSS prefix; write the `// <Title>: <summary>` comment, `resetIndex()`, the slide object (`group`, `id`, `notes`, `el`, `enter`, `tick`, `onNext`/`onPrev`).
+3. Add the `slides.md` section, voice clip and notes per `SKILL.md`; `node --check`, preview the `.stage` at the step carrying the message, run the tests and, for animated slides, the `perf.md` guard.

@@ -58,6 +58,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `brand.md` | Any colour, gradient, glow, title or font change; brand/Primer palette, semantic hues, regularization pass. |
 | `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
+| `slide-patterns.md` | Designing a new slide or reworking a weak one: proven layout archetypes with reference slides, step engines, visual techniques and shared builders (`polishLoop`, `xStage`, `data-s` focus) to reuse. |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
 | `../cracktro-voice/SKILL.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
 | `../cracktro-theme/SKILL.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
