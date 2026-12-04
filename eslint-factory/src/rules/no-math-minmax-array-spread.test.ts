@@ -108,6 +108,31 @@ describe("no-math-minmax-array-spread", () => {
     });
   });
 
+  it("invalid: later loop and closure references can mutate bounded arrays before use", () => {
+    cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
+      valid: [
+        `const buf = [a, b]; Math.max(...buf); buf.push(...more);`,
+        `const buf = [a, b]; for (const x of runs) { Math.max(...buf); if (buf.length) log(x); }`,
+        `const buf = [a, b]; Math.max(...buf); function size() { return buf.length; }`,
+        `function run() { const buf = [a, b]; Math.max(...buf); buf.push(...more); }`,
+        `const buf = [a, b]; Math.max(...buf); for (const x of runs) { buf.push(...x.values); }`,
+      ],
+      invalid: [
+        `const buf = [a, b]; for (const x of runs) { console.log(Math.max(...buf)); buf.push(...x.values); }`,
+        `const buf = [a, b]; for (let i = 0; i < runs.length; i++) { Math.max(...buf); consume(buf); }`,
+        `const buf = [a, b]; for (const key in runs) { Math.max(...buf); buf.length = runs[key]; }`,
+        `const buf = [a, b]; while (running) { Math.max(...buf); buf[index] = value; }`,
+        `const buf = [a, b]; do { Math.max(...buf); buf.length++; } while (running);`,
+        `const buf = [a, b]; grow(); Math.max(...buf); function grow() { buf.push(...more); }`,
+        `function grow() { buf.push(...more); } const buf = [a, b]; grow(); Math.max(...buf);`,
+        `const buf = [a, b]; const grow = () => { buf.push(...more); }; grow(); Math.max(...buf);`,
+        `const buf = [a, b]; run(); function run() { grow(); Math.max(...buf); } function grow() { consume(buf); }`,
+        `const buf = [a, b]; Math.max(...buf); register(function () { buf.length = count; });`,
+        `function run() { const buf = [a, b]; grow(); Math.max(...buf); function grow() { buf.push(...more); } }`,
+      ].map(code => ({ code, errors: [{ messageId: "noMathMinMaxArraySpread" }] })),
+    });
+  });
+
   it("valid: a shadowed Math binding is ignored", () => {
     cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
       valid: [

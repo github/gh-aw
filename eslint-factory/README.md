@@ -252,6 +252,8 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 - Calls where `Math` is shadowed by a local declaration.
 - Destructured aliases such as `const { max } = Math; max(...values)`.
 
+**Bounded-array heuristic:** `const` arrays initialized from fixed-size literals, optionally through `filter` or `slice`, are accepted only when no potentially mutating or escaping reference is found before use. References in shared loops or functions capturing the binding are checked regardless of source order; plain `.length` reads remain allowed. This is a conservative syntactic check, not control-flow or call-graph analysis: even an uncalled closure or a non-mutating method can cause a report. Straight-line references after use are ignored, and the rule does not model custom array methods or iterators.
+
 **Safe alternative:**
 - `values.reduce((a, b) => Math.max(a, b), -Infinity)` / `values.reduce((a, b) => Math.min(a, b), Infinity)` — folds the array without expanding it into arguments, using the same identity value `Math.max()` / `Math.min()` return on an empty array so the empty-input result matches the spread form instead of throwing.
 - For calls with fixed arguments or multiple spreads, reduce each array separately, then combine the results and fixed arguments with the same Math method. Preserve the original argument evaluation and iteration order when rewriting calls with side effects.
