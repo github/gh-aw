@@ -51,7 +51,7 @@ export const requireMkdirSyncTryCatchRule = createRule({
       CallExpression(node) {
         const methodName = resolveFsSyncMethod(node);
         if (methodName !== "mkdirSync") return;
-        if (isInsideTryBlock(sourceCode, node)) return;
+        if (isInsideTryBlock(sourceCode, node, { functionDeclarationBoundary: true })) return;
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
         const stmt = findEnclosingStatement(sourceCode, node);

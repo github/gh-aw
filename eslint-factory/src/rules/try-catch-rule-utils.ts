@@ -70,14 +70,18 @@ export function isDeferredCallback(funcNode: TSESTree.Node): boolean {
   return false;
 }
 
-export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree.Node, options: { callbackBoundary?: boolean } = {}): boolean {
+export function isInsideTryBlock(sourceCode: TSESLint.SourceCode, node: TSESTree.Node, options: { callbackBoundary?: boolean; functionDeclarationBoundary?: boolean } = {}): boolean {
   const ancestors = sourceCode.getAncestors(node);
   let crossedDeferredBoundary = false;
 
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const ancestor = ancestors[i];
 
-    if (isDeferredCallback(ancestor) || (options.callbackBoundary && isFunctionExpressionLike(ancestor) && (ancestor.async || (ancestor.parent?.type === AST_NODE_TYPES.NewExpression && ancestor.parent.arguments.includes(ancestor))))) {
+    if (
+      isDeferredCallback(ancestor) ||
+      (options.functionDeclarationBoundary && ancestor.type === AST_NODE_TYPES.FunctionDeclaration) ||
+      (options.callbackBoundary && isFunctionExpressionLike(ancestor) && (ancestor.async || (ancestor.parent?.type === AST_NODE_TYPES.NewExpression && ancestor.parent.arguments.includes(ancestor))))
+    ) {
       crossedDeferredBoundary = true;
     }
 
