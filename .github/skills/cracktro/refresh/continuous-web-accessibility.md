@@ -11,8 +11,8 @@ Recompute with `continuous-web-accessibility.mjs`, curate the candidates by hand
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/daily-multi-device-docs-tester.md` | gh-aw | Inspect, detect and prioritize: Playwright on 10 viewports, one report issue with Accessibility Findings | `🔍 Multi-Device Doc…` issues; the latest report's overview and accessibility section |
-| Copilot coding agent (not a workflow) | gh-aw | Fix, validate and open the PR with before → after | Merged PRs that close a report, change the docs site and fix an accessibility finding |
+| `.github/workflows/daily-multi-device-docs-tester.md` | `$REPO` | Inspect, detect and prioritize: Playwright on 10 viewports, one report issue with Accessibility Findings | `🔍 Multi-Device Doc…` issues; the latest report's overview and accessibility section |
+| Copilot coding agent (not a workflow) | `$REPO` | Fix, validate and open the PR with before → after | Merged PRs that close a report, change the docs site and fix an accessibility finding |
 
 ## 1. Slide
 

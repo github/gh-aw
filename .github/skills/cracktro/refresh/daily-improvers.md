@@ -11,8 +11,8 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/duplicate-code-detector.md` | gh-aw | Detector: files duplicate-code issues | `[duplicate-code]` issues by github-actions |
-| Copilot coding agent (not a workflow) | gh-aw | Fixer: assigned the issues | Copilot assignment (timeline event or current assignee) and merged closing PRs |
+| `.github/workflows/duplicate-code-detector.md` | `$REPO` | Detector: files duplicate-code issues | `[duplicate-code]` issues by github-actions |
+| Copilot coding agent (not a workflow) | `$REPO` | Fixer: assigned the issues | Copilot assignment (timeline event or current assignee) and merged closing PRs |
 
 ## 1. Slide
 
@@ -35,7 +35,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 ## 3. Sources
 
-- GitHub issue search on `github/gh-aw`: issues with title prefix `[duplicate-code]` authored by `app/github-actions` (the detector's safe outputs).
+- GitHub issue search on `$REPO`: issues with title prefix `[duplicate-code]` authored by `app/github-actions` (the detector's safe outputs).
 - Each issue's timeline: `AssignedEvent` (Copilot) and `ClosedEvent.closer` (merged PR and its `mergedAt`, author).
 - Each issue's current `assignees` (some issues were assigned to Copilot at creation and have no event; for example #4615).
 
@@ -50,7 +50,7 @@ node .github/skills/cracktro/refresh/daily-improvers.mjs 2025-10-07 2026-10-26
 Per month it runs this GraphQL search (≤1,000 hits per query, hence monthly paging) and keeps titles that start with `[duplicate-code]`:
 
 ```text
-repo:github/gh-aw is:issue in:title "[duplicate-code]" author:app/github-actions created:<a>..<b>
+repo:$REPO is:issue in:title "[duplicate-code]" author:app/github-actions created:<a>..<b>
 ```
 
 Definitions:

@@ -11,8 +11,8 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide | Signal mined |
 |---|---|---|---|
-| `.github/workflows/mattpocock-skills-reviewer.md` | github/gh-aw | skills reviewer on ready for review | reviews with footer `🧠 *Reviewed using Matt Pocock`; inline comments tagged `**[/skill]**` |
-| same workflow, run artifacts | github/gh-aw | OTel panel | `skill.*` events in `usage/aw_session.jsonl` (the unified session that `send_otlp_session_logs.cjs` exports as OTLP logs, attribute `gh-aw.session.event_type`) |
+| `.github/workflows/mattpocock-skills-reviewer.md` | `$REPO` | skills reviewer on ready for review | reviews with footer `🧠 *Reviewed using Matt Pocock`; inline comments tagged `**[/skill]**` |
+| same workflow, run artifacts | `$REPO` | OTel panel | `skill.*` events in `usage/aw_session.jsonl` (the unified session that `send_otlp_session_logs.cjs` exports as OTLP logs, attribute `gh-aw.session.event_type`) |
 
 ## 1. Slide
 
@@ -60,7 +60,8 @@ node .github/skills/cracktro/refresh/skills-in-review.mjs 2026-05-04 END > /tmp/
 OTel skill events (downloads artifacts; stops at the local storage limit, ~430 runs):
 
 ```bash
-gh aw logs mattpocock-skills-reviewer --repo github/gh-aw --start-date S --end-date E -c 600 --json -o /tmp/sirlogs/out > /tmp/sirlogs/runs.json
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+gh aw logs mattpocock-skills-reviewer --repo "$REPO" --start-date S --end-date E -c 600 --json -o /tmp/sirlogs/out > /tmp/sirlogs/runs.json
 cd /tmp/sirlogs/out
 ls -d run-*/usage/aw_session.jsonl | wc -l                                   # run sessions (419)
 grep -l '"type":"skill.inventory"' run-*/usage/aw_session.jsonl | wc -l     # 418

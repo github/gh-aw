@@ -11,7 +11,7 @@ Plan only. Recompute, then edit `docs/public/cracktro/deck.js` per the `cracktro
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/daily-work-queue-formal-verification.md` | gh-aw | Model checker: daily TLC matrix (FairDAGGitHub, QueueOrdering) | run conclusions and `work-queue-formal-*/result.json` artifacts |
+| `.github/workflows/daily-work-queue-formal-verification.md` | `$REPO` | Model checker: daily TLC matrix (FairDAGGitHub, QueueOrdering) | run conclusions and `work-queue-formal-*/result.json` artifacts |
 
 ## 1. Slide
 
@@ -34,7 +34,7 @@ Plan only. Recompute, then edit `docs/public/cracktro/deck.js` per the `cracktro
 
 ## 3. Sources
 
-- Repo `github/gh-aw`, folder `specs/work-queue` (`*.tla`, `*.cfg`, `verification-*.json`, `README.md`).
+- Repo `$REPO`, folder `specs/work-queue` (`*.tla`, `*.cfg`, `verification-*.json`, `README.md`).
 - Workflow `.github/workflows/daily-work-queue-formal-verification.md` (daily matrix FairDAGGitHub + QueueOrdering; artifacts only, no issues).
 - Artifacts `work-queue-formal-<Config>-<run>-<attempt>/result.json`.
 
@@ -45,11 +45,12 @@ One-shot (read-only; prints JSON): `bash .github/skills/cracktro/refresh/spec-mo
 Manual equivalents, from `specs/work-queue`:
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 ls *.tla | wc -l; ls *.cfg | wc -l; ls Broken*.cfg | wc -l; ls *Witness*.cfg | wc -l   # 16 218 99 55
 git log --since=2026-10-02 --format=%s -- . | grep -oE '\(#[0-9]+\)$' | sort -u | wc -l  # 35
-gh api --paginate "repos/github/gh-aw/actions/workflows/daily-work-queue-formal-verification.lock.yml/runs?per_page=100" \
+gh api --paginate "repos/$REPO/actions/workflows/daily-work-queue-formal-verification.lock.yml/runs?per_page=100" \
   --jq '.workflow_runs[] | [.id,.conclusion,.created_at] | @tsv'                         # 43 runs: 15 success, 28 failure
-gh run download <last-success-id> -R github/gh-aw -D "$(mktemp -d)" -p 'work-queue-formal-*'
+gh run download <last-success-id> -R "$REPO" -D "$(mktemp -d)" -p 'work-queue-formal-*'
 jq '{config,status,exhausted,elapsed_seconds,depth,final_counts,latest_progress}' */result.json
 jq '.results[] | select(.config=="BrokenCAS" or .config=="WeakOrderingWitness")' verification-*.json
 ```

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Read-only data pull for the cracktro "It's ok to say no(op)" slide (nop- measured rows).
-# Lists completed agentic runs (.lock.yml, success|failure) in github/gh-aw for a UTC date window,
+# Lists completed agentic runs (.lock.yml, success|failure) in the current repository for a UTC date window,
 # saves `gh aw audit <id> --json --artifacts agent` per run, then aggregates only those audit JSONs
 # (noops, missing_tools, missing_data, report_incomplete). Prints one JSON object on stdout.
 # Usage: its-ok-to-say-noop.sh START END [JOBS]   (UTC dates, inclusive; default 8 parallel audits)
-# Env: GH_AW (audit command, default "gh aw"), REPO (default github/gh-aw),
+# Env: GH_AW (audit command, default "gh aw"), REPO (default: the current repository, see repo.sh),
 #      OUT (private audit cache dir you own; default a fresh mktemp dir, so pass OUT to reuse audits on rerun),
 #      SAMPLE (runs to audit, evenly spaced over the window by run ID; default 1000, 0 = all),
 #      ALLOW_PARTIAL (1 = print results even when some audits failed; default fails).
 set -euo pipefail
 START="${1:?START date YYYY-MM-DD}"; END="${2:?END date YYYY-MM-DD}"; JOBS="${3:-8}"
-REPO="${REPO:-github/gh-aw}"
+. "$(dirname "${BASH_SOURCE[0]}")/repo.sh" # REPO from context (env, gh, origin)
 GH_AW="${GH_AW:-gh aw}"
 SAMPLE="${SAMPLE:-1000}"
 umask 077

@@ -21,7 +21,14 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+// The checkout being voiced: git top level of the working directory, never this file's install location.
+const ROOT = (() => {
+  try {
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return process.cwd();
+  }
+})();
 const PUBLIC = join(ROOT, "docs/public");
 const VOICE_DIR = join(PUBLIC, "cracktro/voice");
 const TABLE = join(VOICE_DIR, "index.js");
