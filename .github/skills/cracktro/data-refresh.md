@@ -59,6 +59,7 @@ The wizard is not a slide: refresh it with `refresh/wizard.md`.
 | Token efficiency is security | `refresh/token-efficiency-is-security.md` |
 | From Delivery to Value | `refresh/from-delivery-to-value.md` |
 | Deliver · Accept · Attribute | `refresh/deliver-accept-attribute.md` |
+| Continuous Web Accessibility | `refresh/continuous-web-accessibility.md` |
 | Instrument · Debug · Repeat | embedded below: "Refresh: Instrument · Debug · Repeat" |
 
 ## Refresh: Instrument · Debug · Repeat
