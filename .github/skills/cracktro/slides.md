@@ -85,7 +85,7 @@ A workflow is a YAML file in .github/workflows that names a trigger and jobs. Ea
 
 #### Keywords
 
-GitHub Actions, workflow, ci.yml, .github/workflows, trigger, event, on, pull_request, job, jobs, runs-on, runner, ubuntu-latest, steps, uses, run, actions/checkout, YAML, parallel jobs, pull request check, logs
+GitHub Actions, workflow, ci.yml, .github/workflows, trigger, event, on, pull_request, job, jobs, runs-on, runner, ubuntu-latest, steps, uses, run, actions/checkout, YAML, parallel jobs, pull request check, logs, show evidence
 
 #### Captions
 
@@ -107,7 +107,7 @@ Agentic steps run inside the GitHub Actions pipelines teams already use, on the 
 
 #### Keywords
 
-pipeline, CI, CD, runners, checks, logs, continuous integration
+pipeline, CI, CD, runners, checks, logs, continuous integration, show evidence
 
 #### Captions
 
@@ -187,7 +187,7 @@ Describe a job in plain language, an agent writes the Markdown workflow, and gh 
 
 #### Keywords
 
-compile, lock file, gh aw compile, natural language, authoring, create workflow
+compile, lock file, gh aw compile, natural language, authoring, create workflow, show evidence
 
 #### Captions
 
@@ -208,7 +208,7 @@ The /agentic-workflows agent is a router: it reads a plain-language request, pic
 
 #### Keywords
 
-agentic-workflows agent, router, dispatcher, slash command, intent, create workflow, update workflow, debug workflow, token optimization, upgrade, report, shared workflow, guides, prompts
+agentic-workflows agent, router, dispatcher, slash command, intent, create workflow, update workflow, debug workflow, token optimization, upgrade, report, shared workflow, guides, prompts, show evidence
 
 #### Captions
 
@@ -583,7 +583,7 @@ Experimental: single-use, isolated enclave agents read private repositories and 
 
 #### Keywords
 
-private repos, enclave, data leak, schema, isolation, experimental
+private repos, enclave, data leak, schema, isolation, experimental, show evidence
 
 #### Captions
 
@@ -1490,7 +1490,7 @@ As a run nears its AI-credit or time budget, the firewall's API proxy appends a 
 
 #### Keywords
 
-budget notice, API proxy, time limit, credits, context, hard stop
+budget notice, API proxy, time limit, credits, context, hard stop, show evidence
 
 #### Captions
 
@@ -1990,7 +1990,7 @@ Experimental: a non-agentic job builds a search index and the agent gets read-on
 
 #### Keywords
 
-search index, retrieval, tokens, query, experimental
+search index, retrieval, tokens, query, experimental, show evidence
 
 #### Captions
 
@@ -2269,7 +2269,7 @@ Agentic workflows export OpenTelemetry traces to collectors you run, configured 
 
 #### Keywords
 
-OTel, OTLP, traces, telemetry, observability, collector
+OTel, OTLP, traces, telemetry, observability, collector, show evidence
 
 #### Captions
 
@@ -2353,7 +2353,7 @@ A GitHub App installed on selected repositories mints short-lived scoped tokens,
 
 #### Keywords
 
-GitHub App, tokens, installation token, scoped, permissions, least privilege
+GitHub App, tokens, installation token, scoped, permissions, least privilege, show evidence
 
 #### Captions
 
@@ -2395,7 +2395,7 @@ Experimental: a deployment-owned broker verifies a job's OIDC identity and retur
 
 #### Keywords
 
-OIDC, credentials, broker, short-lived, secrets, identity
+OIDC, credentials, broker, short-lived, secrets, identity, show evidence
 
 #### Captions
 
@@ -2416,7 +2416,7 @@ Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational 
 
 #### Keywords
 
-SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation
+SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation, show evidence
 
 #### Captions
 
@@ -2537,7 +2537,7 @@ Research prototype: at enterprise scale every agent run reports into telemetry, 
 
 #### Keywords
 
-scale, fleet, telemetry, operations database, data lake
+scale, fleet, telemetry, operations database, data lake, show evidence
 
 #### Captions
 
@@ -2621,7 +2621,7 @@ Research prototype: with opt-in, redacted run sessions land in an immutable, que
 
 #### Keywords
 
-data lake, sessions, redaction, analytics, storage
+data lake, sessions, redaction, analytics, storage, show evidence
 
 #### Captions
 
@@ -2768,7 +2768,7 @@ Choose your own workflow: a gamebook wizard walks through a goal, a pattern, a t
 
 #### Keywords
 
-wizard, workflow wizard, gamebook, choose your own adventure, workflow generator, getting started, prompt, W key, quest, pattern, trigger, schedule, safe outputs, engine, agentic-workflows
+wizard, workflow wizard, gamebook, choose your own adventure, workflow generator, getting started, prompt, W key, quest, pattern, trigger, schedule, safe outputs, engine, agentic-workflows, show evidence
 
 #### Captions
 

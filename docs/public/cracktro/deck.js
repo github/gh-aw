@@ -2397,6 +2397,7 @@
   .ix-shared { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; }
   .ix-shared b { color: #79c0ff; font-weight: 600; }
   .ix-shared i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; white-space: nowrap; }
+  .ix-evb { position: absolute; right: 110px; top: 214px; z-index: 5; }
 
   /* --- precision checkout: a synthetic monorepo narrowed by fetch-depth, sparse-checkout, ref/fetch and path; simulated metrics --- */
   .pck { --lg: #d2a8ff; --pk: #ab7df8; }
@@ -3321,6 +3322,7 @@
   .bst-fill { position: absolute; left: 4px; right: 4px; bottom: 4px; border-radius: 11px; background: var(--c); box-shadow: 0 0 34px -4px var(--c); transition: background .6s, box-shadow .6s, opacity .6s; }
   .bst-mt.r .bst-fill { animation: bstPulse 1.1s ease-in-out infinite; }
   .bst-foot { position: absolute; left: 110px; top: 1034px; margin: 0; font: 500 16px/1 var(--sans); color: #e6edf3; }
+  .bst-evb { position: absolute; left: 110px; top: 326px; z-index: 5; }
   /* the loop: the finished run fades out before the slide restarts from an empty session */
   .bst-msgs, .bst-pin { transition: opacity .6s; }
   .bst-out .bst-msgs, .bst-out .bst-pin, .bst-out .bst-aud, .bst-out .bst-fill { opacity: 0; }
@@ -4614,6 +4616,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real plain Actions workflow",
+        file: ".github/workflows/agent-local-settings-security.yml",
+        first: 6,
+        lines: [
+          "  pull_request:",
+          "    types: [opened, synchronize, reopened, ready_for_review]",
+          "  workflow_dispatch:",
+          "",
+          "permissions:",
+          "  contents: read",
+          "",
+          "jobs:",
+          "  check-agent-local-settings:",
+          "    runs-on: ubuntu-latest",
+        ],
+        mark: [6, 13, 15],
+        note: "A plain GitHub Actions workflow in this repository: it triggers on pull requests, and its one job runs on an ubuntu-latest runner.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15",
+      },
       id: "actions-basics",
       notes:
         "What: An illustrative ci.yml beside the run it produces; the repository and jobs are synthetic. Press → to walk the five parts: the pull_request trigger, the workflow, two jobs each on its own runner, their ordered steps, and the checks named workflow / job.\nWhy: A workflow is a YAML file in .github/workflows that names triggers and jobs. When an event matches, GitHub starts a run; jobs run in parallel by default, each on a fresh runner, and its steps run top to bottom. The pull request shows one check per job, with step logs one click away.\nWhen: Use this model when you open a failed check or need to find where automation is defined. gh-aw compiles its Markdown workflows into Actions workflow YAML, so its agent jobs run in this same system.",
@@ -4821,6 +4844,26 @@
     const gaLen = p => GA_RUNS[p][5].reduce((a, j) => a + j[3], 0) + GA_HOLD[p];
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real agent job in a compiled lock file",
+        file: ".github/workflows/go-fan.lock.yml",
+        first: 580,
+        lines: [
+          "  agent:",
+          "    name: agent",
+          "    needs: activation",
+          "    if: >",
+          "      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'",
+          "    runs-on: ubuntu-latest",
+          "    # Permissions for the agent job (workflow permissions default to none).",
+          "    permissions:",
+          "      contents: read",
+        ],
+        mark: [580, 582, 585],
+        note: "In a compiled lock file the agent is an ordinary Actions job: it waits for the activation job and runs on a standard ubuntu-latest runner with read-only permissions.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588",
+      },
       key: "continuous-ai",
       enter() {
         gaT0 = CracktroDeck.now();
@@ -5436,6 +5479,20 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real compiled lock file header",
+        file: ".github/workflows/go-fan.lock.yml",
+        first: 20,
+        lines: [
+          "# To update this file, edit the corresponding .md file and run:",
+          "#   gh aw compile",
+          "# Not all edits will cause changes to this file.",
+        ],
+        mark: [20, 21],
+        note: "Every lock file gh aw compile writes says where it came from: edit the Markdown workflow, then recompile; the YAML itself is generated.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22",
+      },
       id: "turn-intent-to-workflow",
       key: "intent",
       notes:
@@ -5991,6 +6048,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "markdown",
+        title: "The real routing agent",
+        file: ".github/agents/agentic-workflows.md",
+        first: 1,
+        lines: [
+          "---",
+          "name: Agentic Workflows",
+          "description: Routes GitHub Agentic Workflows tasks to focused authoring, debugging, and reference guidance.",
+          "disable-model-invocation: true",
+          "---",
+          "",
+          "# GitHub Agentic Workflows Agent",
+          "",
+          "Dispatch gh-aw tasks to the matching prompt or reference. Load only what the task",
+          "needs; follow its instructions and the target repository's `.github/aw/instructions.md`",
+        ],
+        mark: [3, 9],
+        note: "The repository's agentic-workflows agent is a router: it dispatches each gh-aw task to the matching prompt or reference and loads only what that task needs.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/agents/agentic-workflows.md?plain=1#L1-L10",
+      },
       under: "intent",
       id: "agentic-workflows-router",
       notes:
@@ -12475,6 +12553,23 @@
       q = STEPS[s].slice();
       done = null;
     };
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "The real token-steering setting",
+      file: "docs/src/content/docs/reference/frontmatter-full.md",
+      first: 2937,
+      lines: [
+        "    # Enable or disable AWF budget notices, which warn the agent when the run's AI",
+        "    # credits or time are nearly spent. Notices are on by default; set to false to",
+        "    # turn them off. Steering never changes the provider or model.",
+        "    # (optional)",
+        "    token-steering: true",
+      ],
+      mark: [2937, 2938, 2941],
+      note: "The full front matter reference documents sandbox.agent.token-steering: AWF budget notices that warn the agent when AI credits or time are nearly spent, on by default.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/frontmatter-full.md?plain=1#L2937-L2941",
+    });
+    evb.classList.add("bst-evb");
     const root = h(
       "section",
       { class: "slide bst" },
@@ -12483,6 +12578,7 @@
       cv,
       meter,
       fly,
+      evb,
       h("p", { class: "bst-foot" }, "Illustrative: synthetic run and numbers. Notices are on by default; sandbox.agent.token-steering: false turns them off.")
     );
     const jump = s => {
@@ -17498,6 +17594,24 @@
     const cache = h("div", { class: "ix-cache" }, h("i", {}, "ACTIONS CACHE"), cyl, h("div", { class: "n" }, "index.sqlite"), h("div", { class: "k" }, "key: qmd-docs"), ioSave, ioRestore);
     const shared = h("div", { class: "ix-shared", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "SHARED AGENTIC WORKFLOW"), h("span", {}, h("b", {}, "imports"), ": [shared/qmd.md] adds both jobs · one cache key links them, run after run"));
     const repo = repoWidget(1112365301, "qmd", 31177, "ix-rw");
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "The documented indexing job",
+      file: "docs/src/content/docs/experimental/qmd.md",
+      first: 69,
+      lines: [
+        "jobs:",
+        "  indexing:",
+        "    runs-on: ubuntu-latest",
+        "    permissions:",
+        "      contents: read",
+        "    restore-memory: true",
+      ],
+      mark: [70, 73],
+      note: "The documented QMD example builds the index in a plain custom job, the only job granted contents: read; the consuming agent runs with checkout off and only queries it.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74",
+    });
+    evb.classList.add("ix-evb");
     const el = h(
       "section",
       { class: "slide ix" },
@@ -17507,7 +17621,8 @@
       cache,
       agt,
       shared,
-      repo.el
+      repo.el,
+      evb
     );
     // ms into the cycle when each indexing step, the handoff and each agent step light up
     const IDX_AT = [700, 1500, 2300, 3100],
@@ -21012,6 +21127,20 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "markdown",
+        title: "The documented enclaves contract",
+        file: "docs/src/content/docs/experimental/enclaves.md",
+        first: 6,
+        lines: [
+          "The top-level `enclaves` array enables finite-disclosure access to approved private repositories. The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries present on the `awf-enclave` MCP route. Omit the array to disable enclaves.",
+          "",
+          "Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.",
+        ],
+        mark: [6, 8],
+        note: "The enclaves reference: a top-level enclaves array grants finite-disclosure access to approved private repositories, and enclaves require AWF network isolation.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8",
+      },
       experimental: "enclaves",
       notes:
         "What: Experimental, an illustrative flow with a synthetic issue, project and date. A public issue asks about an internal integration. The public agent never reads the private repository; a trusted broker launches a single-use, read-only enclave agent there. Its output gate drops free text: only schema values leave, here six answers within an eight-bit budget. Then the enclave is destroyed.\nWhy: In the real GitLost attack, a public issue made a privileged agent leak private contents. Enclaves bound what crosses to public.\nWhen: Consider them when public answers depend on private repositories.",
@@ -21872,6 +22001,27 @@
   for (const s of [
     {
       key: "observability",
+      evidence: {
+        kind: "markdown",
+        title: "Documented organisation-wide OTLP defaults",
+        file: "docs/src/content/docs/reference/open-telemetry.mdx",
+        first: 101,
+        lines: [
+          "### Organization-wide defaults",
+          "",
+          "When a workflow does not configure `observability.otlp` (in its own frontmatter or through an import), the compiler falls back to a default OTLP configuration read from the GitHub Actions environment:",
+          "",
+          "| Name | Kind | Purpose |",
+          "| --- | --- | --- |",
+          "| `GH_AW_DEFAULT_OTLP_ENDPOINT` | Secret or variable | OTLP endpoint URL used when no endpoint is configured in frontmatter |",
+          "| `GH_AW_DEFAULT_OTLP_HEADERS` | Secret | Exporter headers (`key=value` pairs, comma-separated) sent to that endpoint |",
+          "",
+          "Because these values are resolved at run time, setting defaults at the repository or organization level enables telemetry for agentic workflows that have not opted out.",
+        ],
+        mark: [103, 107, 110],
+        note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
+      },
       color: "#4493f8",
       kicker: "Observability",
       head: [["OpenTelemetry", "l-grad"]],
@@ -22046,6 +22196,23 @@
     );
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "yaml",
+        title: "A real shared GitHub App import",
+        file: ".github/workflows/shared/app-config.md",
+        first: 1,
+        lines: [
+          "---",
+          "safe-outputs:",
+          "  github-app:",
+          "    client-id: ${{ vars.APP_ID }}",
+          "    private-key: ${{ secrets.APP_PRIVATE_KEY }}",
+          "---",
+        ],
+        mark: [2, 3],
+        note: "This shared import sets safe-outputs.github-app, so the importing workflow's safe-output jobs mint a GitHub App installation token from these credentials and use it for their writes.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6",
+      },
       notes:
         "What: A synthetic, illustrative org with one GitHub App on selected repositories. gh-aw mints a short-lived installation token at job start and revokes it at job end, even on failure. The agent's token is read-only; the safe-outputs job gets a separate write token. A pull request in api succeeds; a comment in web is refused because the token covers api only.\nWhy: Personal tokens can be longer-lived and broader than job-scoped installation tokens. A write needs installation, token, job permission and an allowed repository.\nWhen: Use an App whenever a workflow works outside its own repository.",
       enter() {
@@ -22209,6 +22376,25 @@
     );
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "The documented broker exchange",
+        file: "docs/src/content/docs/experimental/token-broker.md",
+        first: 54,
+        lines: [
+          "    Job->>OIDC: Request identity with broker URL as audience",
+          "    OIDC-->>Job: Signed OIDC JWT",
+          "    Job->>Broker: POST token_type and oidc_token",
+          "    Note over Broker: Verify identity and authorize<br/>execution and capability",
+          "    Broker->>API: Issue credential under enrolled policy",
+          "    API-->>Broker: Credential and expiry",
+          "    Broker-->>Job: token and expires_at",
+          "    Job->>API: Use credential for authorized operations",
+        ],
+        mark: [54, 57, 60],
+        note: "The documented exchange: the job sends a signed OIDC token with the broker as audience; the broker verifies and authorizes it, then returns a credential with its expiry.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61",
+      },
       experimental: "deployment-owned broker",
       notes:
         "What: Experimental, with synthetic claims and illustrative timing. A job presents GitHub's OpenID Connect (OIDC) token to a broker you deploy; it verifies signature, issuer, expiry and run claims, then returns a short-lived credential, revoked in a post-step. gh-aw ships the client; workflows opt in with token-broker.\nWhy: Per-job credentials bound to verified identity replace stored secrets. Any failure fails the job, with no fallback.\nWhen: Consider it if you can run a broker. It covers threat-detection and evals inference only; main-agent inference stays blocked until the firewall gains a renewable credential provider.",
@@ -22291,6 +22477,21 @@
     );
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "The documented SSDF toolchain inventories",
+        file: "docs/src/content/docs/reference/ssdf.md",
+        first: 91,
+        lines: [
+          "gh-aw generates machine-readable inventories of the agentic toolchain in",
+          "CycloneDX 1.7 JSON. These support toolchain evidence (PO.3.3), release integrity",
+          "information (PS.2.1), component provenance (PS.3.2), and component maintenance",
+          "(PW.4.1, PW.4.4); they are not SBOMs for the software an agent produces.",
+        ],
+        mark: [91, 92, 94],
+        note: "The SSDF reference: gh-aw writes CycloneDX 1.7 inventories of the agentic toolchain that support SSDF evidence tasks, and says they are not SBOMs for the software an agent produces.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L94",
+      },
       id: "agentic-sbom",
       notes:
         "What: Illustrative components and run. gh aw compile --sbom writes a CycloneDX 1.7 software bill of materials (SBOM) beside each lock file, listing the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256. Anything it cannot resolve stays marked incomplete. gh aw audit then writes a run's operational BOM (OBOM) of what was observed, linked back by BOM-Link.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence, not signatures, attestations or conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and review audits on a schedule.",
@@ -22416,6 +22617,26 @@
     };
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "A real shared OTLP import",
+        file: ".github/workflows/shared/otlp.md",
+        first: 6,
+        lines: [
+          "observability:",
+          "  otlp:",
+          "    endpoint:",
+          "      - url: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}",
+          "        headers:",
+          "          Authorization: ${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}",
+          "      - url: ${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}",
+          "        headers:",
+          "          Authorization: ${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}",
+        ],
+        mark: [6, 9, 12],
+        note: "The telemetry leg already ships: this shared import sends each importing workflow's spans to two OTLP backends, with endpoints and headers kept in secrets; the operations database and lake remain a prototype.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14",
+      },
       notes:
         "What: Illustrative and simulated: counts, telemetry, costs and percentages are synthetic, and each square stands for more repositories as the grid scales to a million. Runs report into OpenTelemetry, an operations database and a session data lake kept on premises. Central Agentic Ops, the gh cao research prototype, reads that data and sends cost, upgrade and fix campaigns across the fleet in waves; drift keeps reappearing and the next wave fixes it.\nWhy: At that scale nobody reads individual runs. The falling cost per fix is an illustrative goal, not a measured result.\nWhen: Think this way once you operate agents across many organisations.",
       enter() {
@@ -23549,6 +23770,24 @@
     };
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "markdown",
+        title: "The specified redaction boundary",
+        file: "docs/src/content/docs/specs/unified-agent-session-specification.md",
+        first: 515,
+        lines: [
+          "**T-UAS-060 — Publication boundary.** Both persisted canonical agent events and",
+          "the unified session MUST apply the artifact secret/add-mask policy before JSON",
+          "serialization. Redaction MUST process decoded string values, including native",
+          "IDs and nested structured payloads, without mutating internal traces. Private",
+          "correlation-key exemptions used by display renderers MUST NOT exempt persisted",
+          "artifact fields. Registered masks from agent stdio MUST apply even when a native",
+          "session file is preferred.",
+        ],
+        mark: [515, 516, 517],
+        note: "The data lake itself is a research prototype; this excerpt shows the redaction rule the unified session specification sets for persisted session artifacts before JSON serialization.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521",
+      },
       notes:
         "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops out-of-scope repositories and redacts sensitive fields; the rest becomes immutable Parquet partitions, published atomically so readers see complete snapshots.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in and minimized. The dashboard's PostgreSQL store stays separate, with no automatic join.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
       enter() {
@@ -31919,7 +32158,7 @@
       ["tl", "tr", "bl", "br"].map(c => h("i", { class: `cyo-c ${c}`, "aria-hidden": "true" })),
       h("div", { class: "cyo-book", "aria-hidden": "true" }, h("i"), h("i"), h("i")),
       h("p", { class: "cyo-k" }, "A GitHub Agentic Workflows adventure"),
-      h("h1", {}, h("span", { class: "line" }, "Choose your own"), h("span", { class: "line" }, "workflow")),
+      h("h1", {}, h("span", { class: "line" }, "Choose your own "), h("span", { class: "line" }, "workflow")),
       h("p", { class: "cyo-l" }, "Pick a quest, the hour it wakes, what it may write and the agent at its side. The last page is a prompt that builds the workflow."),
       trail,
       go
@@ -31928,6 +32167,22 @@
       len = 0;
     slides.push({
       group: "adventure",
+      evidence: {
+        kind: "markdown",
+        title: "The real guide the prompt loads",
+        file: ".github/aw/create-agentic-workflow.md",
+        first: 6,
+        lines: [
+          "# GitHub Agentic Workflow Designer & Creator",
+          "",
+          "Create one `.github/workflows/<workflow-id>.md` and compile it with",
+          "`gh aw compile <workflow-id>`. Evaluation is recommendations only; do not",
+          "create/edit without an explicit implementation request.",
+        ],
+        mark: [8, 9],
+        note: "The wizard's final prompt points your agent at this create guide, which writes one Markdown workflow and compiles it with gh aw compile.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/aw/create-agentic-workflow.md?plain=1#L6-L10",
+      },
       id: "choose-your-own-workflow",
       notes:
         "What: The workflow wizard as a gamebook: seven short chapters choose a goal, a pattern, a trigger, the outputs it may write, extras and the engine, then the last page is a prompt that asks your agent to build the workflow.\nWhy: A blank page is the hardest part of a first workflow; the wizard turns patterns seen across many repositories into a few choices, each with sensible guardrails already set.\nWhen: Press W or Enter here, or the book button in the toolbar, at the end of a talk or whenever someone asks where to start. Copy the prompt into an agent in the repository you want to automate.",
