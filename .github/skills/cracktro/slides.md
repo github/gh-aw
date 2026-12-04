@@ -2579,7 +2579,7 @@ Research prototype: a campaign dispatcher and its workers import one shared cont
 
 #### Keywords
 
-dispatcher, orchestrator, worker, shared control, imports, dispatch-workflow, campaign anatomy, EU CRA, Cyber Resilience Act
+dispatcher, orchestrator, worker, shared control, imports, dispatch-workflow, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
 
 #### Captions
 
@@ -2600,7 +2600,7 @@ Research prototype: maintenance loops keep a fleet of agentic workflows healthy 
 
 #### Keywords
 
-maintenance, upgrades, lock files, drift, failures, tokens
+maintenance, upgrades, lock files, drift, failures, tokens, show evidence
 
 #### Captions
 
@@ -2642,7 +2642,7 @@ Research prototype: agents query operations data through a constrained dashboard
 
 #### Keywords
 
-dashboard, query language, MCP, operations, costliest workflows
+dashboard, query language, MCP, operations, costliest workflows, show evidence
 
 #### Captions
 

@@ -22563,6 +22563,23 @@
       skip = false;
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "Real dispatcher: only the listed worker, once per run",
+        file: ".github/workflows/code-scanning-dispatcher.md",
+        first: 45,
+        lines: [
+          "safe-outputs:",
+          "  github-token: ${{ secrets.GITHUB_TOKEN }}",
+          "  dispatch-workflow:",
+          "    workflows: [code-scanning-fixer-worker]",
+          "    target-ref: ${{ github.event.repository.default_branch }}",
+          "    max: 1",
+        ],
+        mark: [47, 48, 50],
+        note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign pair on the slide is the illustrative gh cao prototype.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
+      },
       notes:
         "What: An illustrative, condensed pair from the EU CRA campaign in gh cao, a research prototype whose interfaces may change. The dispatcher and each worker import the same shared control component with a different role; the dispatcher may only dispatch the listed workers, each worker gets one target repository and files one advisory issue. Only the mission stays in each prompt.\nWhy: Admission, credentials, caps and reporting live in one reviewed file, so campaign authors write short prompts and cannot widen authority.\nWhen: Use this shape when one campaign fans out over many repositories.",
       enter() {
@@ -22686,6 +22703,23 @@
     const count = () => (healthy.textContent = String(tiles.filter(p => p.kind === "ok").length));
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "Real failure triage: duplicates folded into one issue",
+        file: ".github/workflows/aw-failure-investigator.md",
+        first: 50,
+        lines: [
+          "  close-issue:",
+          "    target: \"*\"",
+          "    required-labels: [agentic-workflows]",
+          "    required-title-prefix: \"[aw]\"",
+          "    state-reason: duplicate",
+          "    max: 100",
+        ],
+        mark: [50, 53, 54],
+        note: "gh-aw's own failure investigator closes repeated [aw] failure issues as duplicates of the open tracking issue, so each root cause stays one issue; the fleet and its other loops on the slide are the illustrative gh cao prototype.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
+      },
       notes:
         "What: An illustrative, simulated fleet with synthetic names and counts; gh cao is a research prototype. Amber tiles show why they need attention: an old gh-aw version, a lock file drifted from its Markdown, failing runs, or heavy token use. Four loops sweep them: an atomic version bump and recompile, a drift check, a failure investigator filing one issue per root cause, and a token optimizer.\nWhy: Dozens of workflows decay quietly, and hand-editing lock files doesn't scale.\nWhen: Consider it once you maintain agentic workflows in many repositories.",
       enter() {
@@ -23020,6 +23054,22 @@
     };
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "Real optimizer: one costly workflow per weekday",
+        file: ".github/workflows/agentic-token-optimizer.md",
+        first: 2,
+        lines: [
+          "description: Daily optimizer that identifies a high-AIC agentic workflow, audits its runs, and recommends efficiency improvements including inline sub-agent refactors when warranted",
+          "on:",
+          "  schedule:",
+          "    - cron: \"daily around 14:00 on weekdays\"",
+          "  workflow_dispatch:",
+        ],
+        mark: [2, 5],
+        note: "gh-aw's own token optimizer picks a high-AIC workflow from its run data each weekday and recommends fixes; the Dashboard Language and gh cao MCP server on the slide are the illustrative research prototype.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
+      },
       notes:
         "What: An illustrative, simulated query with synthetic names and AI Credit numbers; gh cao is a research prototype. Dashboard Language is a small YAML query language that cannot run SQL, scripts or network requests, so answers stay deterministic and reviewable. A read-only, loopback MCP server exposes the queries, and results report completeness and freshness. Here it ranks workflows by spend, and audit smells point to fixes.\nWhy: Agents and people can query operations data without database access.\nWhen: Use it when an agent should choose what to optimise from fleet data.",
       enter() {

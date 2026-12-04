@@ -939,6 +939,9 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
   ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
   ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69"],
+  ["Dispatcher & worker", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
+  ["Ops data for Agents", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
