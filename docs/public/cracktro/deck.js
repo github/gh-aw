@@ -2172,6 +2172,56 @@
   .uas-ln.gr .ev { fill: #79c0ff; } .uas-ln.gr .src { fill: #79c0ff; }
   .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #8957e533; }
   .uas .sfl-row.mc-find text { font-size: 16px; } .uas .sfl-row .ok { fill: #79c0ff; } .uas .sfl-row .k { fill: #9198a1; }
+  /* --- agl: An Agent Is a Loop (engine, conversation, cloud LLM; cached / uncached / output tokens; illustrative ledger) --- */
+  .agl { --lg: #d2a8ff; }
+  .agl-svg { position: absolute; left: 110px; top: 300px; width: 1700px; height: 740px; overflow: visible; font-family: var(--sans); }
+  .agl-zone { fill: #0d1117b3; stroke: #30363d; stroke-width: 2; }
+  .agl-llm { transition: stroke .3s; } .agl-llm.on { stroke: #ab7df8; stroke-width: 3; }
+  .agl-zt { fill: #9198a1; font: 700 16px var(--mono); letter-spacing: .14em; }
+  .agl-cloud { fill: #ab7df826; stroke: #d2a8ff; stroke-width: 3; }
+  .agl-st { fill: #f0f6fc; font: 600 24px var(--mono); } .agl-sub { fill: #9198a1; font: 500 18px var(--sans); }
+  .agl-cl rect { fill: transparent; transition: fill .3s; } .agl-cl text { fill: #8b949e; font: 500 17px var(--mono); transition: fill .3s; }
+  .agl-cl.hot rect { fill: #8957e540; } .agl-cl.hot text { fill: #f0f6fc; }
+  .agl-tool { fill: #161b22; stroke: #ab7df8; stroke-width: 2; } .agl-tt { fill: #d2a8ff; font: 600 18px var(--mono); text-anchor: middle; }
+  .agl-term { fill: #010409; stroke: #30363d; stroke-width: 2; } .agl-tl { fill: #c9d1d9; font: 500 16px var(--mono); }
+  .agl-row { opacity: 0; transition: opacity .4s; } .agl-row.on { opacity: 1; }
+  .agl-row .bg { fill: #161b22; stroke: #484f58; stroke-width: 2; transition: stroke .3s; } .agl-row .sw { fill: #484f58; }
+  .agl-row .ro { fill: #9198a1; font: 700 15px var(--mono); letter-spacing: .1em; } .agl-row .tx { fill: #e6edf3; font: 500 17px var(--mono); }
+  .agl-row .tk { fill: #c9d1d9; font: 600 16px var(--mono); text-anchor: end; } .agl-row .tg { fill: #9198a1; }
+  .agl-row.s-c .bg { stroke: #4493f8; } .agl-row.s-c .sw { fill: url(#agl-hatch); } .agl-row.s-c .tg { fill: #79c0ff; }
+  .agl-row.s-u .bg { stroke: #db6d28; } .agl-row.s-u .sw { fill: #db6d28; } .agl-row.s-u .tg { fill: #ffa657; }
+  .agl-row.s-o .bg { stroke: #ab7df8; stroke-dasharray: 8 6; } .agl-row.s-o .sw { fill: #ab7df8; } .agl-row.s-o .tg { fill: #d2a8ff; }
+  .agl-row.s-p .bg { stroke-dasharray: 4 6; }
+  .agl-strip { transition: opacity .3s; } .agl-strip.off { opacity: 0; }
+  .agl-rq { fill: #c9d1d9; font: 500 17px var(--mono); text-anchor: end; }
+  .agl-track { fill: #0d1117; stroke: #30363d; stroke-width: 2; }
+  .agl .sg { transition: x .4s, width .4s; } .agl .sg.c { fill: url(#agl-hatch); stroke: #4493f8; stroke-width: 2; }
+  .agl .sg.u { fill: #db6d28; } .agl .sg.o { fill: #ab7df833; stroke: #d2a8ff; stroke-width: 3; stroke-dasharray: 8 5; }
+  .agl-lg { font: 600 17px var(--mono); } .agl-lg .c { fill: #79c0ff; } .agl-lg .u { fill: #ffa657; } .agl-lg .o { fill: #d2a8ff; } .agl-lg .m { fill: #8b949e; }
+  .agl-w { fill: none; stroke: #484f58; stroke-width: 3; stroke-dasharray: 6 8; transition: stroke .3s; } .agl-w.hot { stroke: #ab7df8; stroke-dasharray: none; }
+  .agl-dot { fill: #d2a8ff; opacity: 0; }
+  .agl-led { position: absolute; left: 1220px; top: 510px; width: 590px; box-sizing: border-box; padding: 18px 22px; border: 2px solid #30363d; border-radius: 18px; background: #0d1117e6; color: #e6edf3; }
+  .agl-lh { display: flex; justify-content: space-between; align-items: baseline; font: 600 15px var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .agl-lh b { font: 700 18px var(--mono); color: #f0f6fc; letter-spacing: .12em; text-transform: uppercase; }
+  .agl-tb { width: 100%; margin-top: 8px; border-collapse: collapse; font: 500 19px var(--mono); }
+  .agl-tb th, .agl-tb td { padding: 5px 4px; text-align: left; font-weight: 500; } .agl-tb thead th { font-size: 14px; color: #8b949e; letter-spacing: .08em; text-transform: uppercase; }
+  .agl-tb .r, .agl-tb .n { text-align: right; } .agl-tb td.r { color: #8b949e; }
+  .agl-tb .sw { display: inline-block; width: 14px; height: 14px; margin-right: 10px; border-radius: 3px; vertical-align: -1px; }
+  .agl-tb .k-c .sw { background: repeating-linear-gradient(45deg, #79c0ff 0 3px, #4493f833 3px 7px); border: 1px solid #4493f8; } .agl-tb .k-c th { color: #79c0ff; }
+  .agl-tb .k-u .sw { background: #db6d28; } .agl-tb .k-u th { color: #ffa657; }
+  .agl-tb .k-o .sw { border: 2px dashed #d2a8ff; } .agl-tb .k-o th { color: #d2a8ff; }
+  .agl-tb .k-req th, .agl-tb .k-req td { border-top: 1px solid #30363d; color: #f0f6fc; font-weight: 700; }
+  .agl-tb .k-cold th, .agl-tb .k-cold td { color: #8b949e; font-size: 16px; }
+  .agl-tb .k-tot th, .agl-tb .k-tot td { border-top: 1px solid #30363d; color: #d2a8ff; font-weight: 700; font-size: 22px; }
+  .agl-tg { display: flex; gap: 12px; margin-top: 10px; }
+  .agl-btn { flex: 1; padding: 8px 10px; border: 2px solid #30363d; border-radius: 10px; background: #161b22; color: #e6edf3; font: 600 16px var(--mono); cursor: pointer; text-align: left; }
+  .agl-btn:hover, .agl-btn:focus-visible { border-color: #ab7df8; outline: none; }
+  .agl-btn kbd { display: inline-block; margin-right: 8px; padding: 1px 7px; border: 1px solid #484f58; border-radius: 5px; color: #d2a8ff; font: inherit; }
+  .agl-ls { margin: 10px 0 0; min-height: 52px; font: 500 18px/1.4 var(--sans); color: #c9d1d9; }
+  .agl-cav { position: absolute; left: 110px; top: 862px; width: 1040px; box-sizing: border-box; padding: 14px 22px; border: 2px solid #ab7df8; border-left-width: 8px; border-radius: 16px; background: #0d1117f2; font: 500 22px/1.35 var(--sans); color: #e6edf3; opacity: 0; transition: opacity .4s; }
+  .agl-cav.on { opacity: 1; } .agl-cav b { color: #d2a8ff; }
+  .agl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .agl-chips span { padding: 3px 11px; border: 1px solid #484f58; border-radius: 999px; font: 600 15px var(--mono); color: #c9d1d9; }
+  /* --- /agl --- */
   /* Fuzzy schedules: a fixed-cron spike scatters into hashed daily times; All You Can Eat serves one plate at a time */
   .fzs { --lg: #d2a8ff; }
   .fzs-lbl { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .14em; }
@@ -3569,6 +3619,55 @@
   .ae-tag em { font-style: normal; color: var(--ec); }
   .active .ae-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
 
+  /* --- Bring your own key --- */
+  .byok { --a: #d2a8ff; --lg: #d2a8ff; --cr: #79c0ff; --no: #ffa657; }
+  .byok-tabs { position: absolute; left: 110px; top: 262px; width: 820px; display: flex; gap: 12px; }
+  .byok-tab { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 74px; padding: 0 12px; border-radius: 14px; background: #161b22; border: 2px solid #3d444d; color: #9198a1; text-align: left; cursor: pointer; transition: border-color .3s, box-shadow .3s, color .3s; }
+  .byok-tab i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid currentColor; font: normal 700 16px/1 var(--mono); }
+  .byok-tab b { display: block; font: 700 20px/1.1 var(--sans); color: #c9d1d9; white-space: nowrap; }
+  .byok-tab em { display: block; margin-top: 6px; font: normal 500 12px/1 var(--mono); white-space: nowrap; }
+  .byok-tab.on { border-color: var(--a); color: var(--a); box-shadow: 0 0 34px -8px var(--a); }
+  .byok-tab.on b { color: #f0f6fc; }
+  .byok-tab:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 3px; }
+  .byok-ed { position: absolute; left: 110px; top: 356px; width: 820px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .byok-bar { display: flex; align-items: center; height: 46px; padding: 0 20px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; }
+  .byok-bar span { margin-left: auto; color: #9198a1; font-size: 15px; letter-spacing: .12em; }
+  .byok-code { padding: 12px 0 14px; font: 500 18px/30px var(--mono); }
+  .byok-ln { display: flex; white-space: pre; transition: background .35s, opacity .35s; }
+  .byok-ln .no { width: 50px; padding-right: 18px; text-align: right; color: #656c76; flex: none; }
+  .byok-ln.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--a) 24%, transparent), transparent 92%); box-shadow: inset 4px 0 0 var(--a); }
+  .byok-ref { color: var(--a); }
+  .byok-cmd { padding: 12px 20px; border-top: 1px solid #3d444d; background: #151b23; font: 500 18px/1 var(--mono); color: #c9d1d9; white-space: pre; }
+  .byok-cmd:empty { display: none; }
+  .byok-note { position: absolute; left: 110px; top: 892px; width: 820px; font: 500 16px/1.4 var(--mono); letter-spacing: .04em; color: #9198a1; }
+  .byok-layers { position: absolute; left: 990px; top: 262px; width: 820px; display: grid; gap: 8px; }
+  .byok-ly { display: grid; grid-template-columns: 40px 196px 1fr; align-items: center; gap: 14px; height: 64px; padding: 0 18px; border-radius: 12px; background: #161b22; border: 2px solid #30363d; opacity: .22; transition: opacity .4s, border-color .4s, box-shadow .4s; }
+  .byok-ly.on { opacity: 1; }
+  .byok-ly.hot { border-color: var(--a); box-shadow: 0 0 34px -10px var(--a), inset 0 0 26px -16px var(--a); }
+  .byok-ly > i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #30363d; font: normal 700 16px/1 var(--mono); color: #f0f6fc; }
+  .byok-ly.hot > i { background: var(--a); color: #0d1117; }
+  .byok-ly > small { font: 600 15px/1.15 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
+  .byok-ly b { display: block; font: 700 23px/1.1 var(--sans); color: #f0f6fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .byok-ly em { display: block; margin-top: 5px; font: normal 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .byok-path { position: absolute; left: 990px; top: 708px; width: 820px; height: 206px; opacity: 0; transform: translateY(14px); transition: opacity .5s, transform .5s; }
+  .byok.path .byok-path { opacity: 1; transform: none; }
+  .byok-path svg { position: absolute; inset: 0; overflow: visible; }
+  .byok-path .flow { fill: none; stroke: var(--cr); stroke-width: 3; stroke-dasharray: 10 8; animation: byok-flow .8s linear infinite; }
+  .byok-path .deny { fill: none; stroke: var(--no); stroke-width: 3; stroke-dasharray: 4 7; }
+  @keyframes byok-flow { to { stroke-dashoffset: -18; } }
+  .byok-nd { position: absolute; top: 0; width: 180px; height: 76px; padding: 12px 14px; border-radius: 12px; background: #0d1117; border: 2px solid var(--cr); }
+  .byok-nd b { display: block; font: 700 19px/1.1 var(--sans); color: #f0f6fc; white-space: nowrap; }
+  .byok-nd em { display: block; margin-top: 6px; font: normal 500 13px/1.15 var(--mono); color: var(--cr); }
+  .byok-nd.px { background: color-mix(in srgb, var(--cr) 14%, #0d1117); box-shadow: 0 0 30px -8px var(--cr); }
+  .byok-ag { position: absolute; left: 400px; top: 128px; width: 232px; height: 74px; padding: 11px 14px; border-radius: 12px; background: #0d1117; border: 2px dashed var(--no); }
+  .byok-ag b { display: block; font: 700 19px/1.1 var(--sans); color: #f0f6fc; }
+  .byok-ag em { display: block; margin-top: 6px; font: normal 600 13px/1.15 var(--mono); color: var(--no); }
+  .byok-pay { position: absolute; left: 0; top: 132px; width: 390px; font: 500 15px/1.4 var(--mono); color: #9198a1; }
+  .byok-pay b { color: #f0f6fc; font-weight: 600; }
+  .byok-tag { position: absolute; left: 110px; top: 966px; width: 1700px; text-align: center; font: 600 30px/1 var(--sans); color: #f0f6fc; opacity: 0; transition: opacity .5s; }
+  .byok-tag em { font-style: normal; color: var(--a); }
+  .byok.paid .byok-tag { opacity: 1; }
+
   /* --- MCP through the gateway --- */
   .mgw { --a: #d2a8ff; --a2: #ab7df8; --ok: #79c0ff; --no: #ffa657; --lg: #d2a8ff; }
   .mgw-ed, .mgw-sb, .mgw-gw, .mgw-srv, .mgw-log { opacity: 0; }
@@ -3851,6 +3950,60 @@
   .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
+
+  /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
+  .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
+  .slide-head h2.wlc-h { font-size: 92px; }
+  .wlc-pane { position: absolute; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
+  .active .wlc-pane { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .wlc-term { left: 110px; top: 245px; width: 850px; height: 650px; display: flex; flex-direction: column; }
+  .wlc-tree { left: 990px; top: 245px; width: 820px; height: 370px; --d: .45s; }
+  .wlc-legend { left: 990px; top: 631px; width: 820px; height: 264px; --d: .6s; }
+  .wlc-tab { display: flex; align-items: center; gap: 14px; height: 48px; flex: none; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .wlc-tab > span:last-child { margin-left: auto; color: #9198a1; font-size: 14px; letter-spacing: .1em; }
+  .wlc-dots { display: flex; gap: 8px; } .wlc-dots i { width: 13px; height: 13px; border-radius: 99px; background: #3d444d; }
+  .wlc-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 14px 24px 18px; overflow: hidden; font: 500 19px/28px var(--mono); }
+  .wlc-l { white-space: pre; color: #c9d1d9; flex: none; overflow: hidden; text-overflow: ellipsis; }
+  .wlc-l[hidden] { display: none; }
+  .wlc-l.cmd { color: #f0f6fc; font-weight: 600; } .wlc-l.cmd b { color: var(--k); }
+  .wlc-l.out { color: #9198a1; } .wlc-l.git { color: #d2a8ff; } .wlc-l.cmt { color: #9198a1; font-style: italic; }
+  .wlc-l.old { opacity: .5; }
+  .wlc-cur { display: inline-block; width: 11px; height: 22px; vertical-align: -4px; background: var(--k); }
+  .active .wlc-cur { animation: wlc-blink 1s step-end infinite; }
+  @keyframes wlc-blink { 50% { opacity: 0; } }
+  .wlc-fs { padding: 7px 0; }
+  .wlc-f { display: flex; align-items: center; gap: 10px; height: 28px; padding-right: 20px; border-left: 3px solid transparent; font: 500 18px/1 var(--mono); color: #9198a1; transition: background .35s, color .35s, border-color .35s; }
+  .wlc-f b { font-weight: 500; white-space: nowrap; color: #c9d1d9; }
+  .wlc-f.dir b { color: #9198a1; }
+  .wlc-f em { font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #656c76; padding: 4px 7px; border: 1px solid #30363d; border-radius: 99px; }
+  .wlc-ic { width: 14px; color: #656c76; font-size: 14px; }
+  .wlc-badge { margin-left: auto; min-width: 30px; font: 700 16px/1 var(--mono); font-style: normal; text-align: center; color: var(--k); }
+  .wlc-f.was b { color: #d2a8ff; } .wlc-f.was .wlc-badge { opacity: .6; }
+  .wlc-f.now, .wlc-f.done { border-color: var(--k); background: linear-gradient(90deg, color-mix(in srgb, var(--k) 22%, transparent), transparent 85%); }
+  .wlc-f.now b, .wlc-f.done b { color: #f0f6fc; font-weight: 700; }
+  .wlc-f.done .wlc-badge { color: #f0f6fc; }
+  .wlc-g { display: flex; flex-direction: column; gap: 8px; padding: 10px 22px 6px; }
+  .wlc-g > div { display: flex; align-items: baseline; gap: 12px; }
+  .wlc-g b { font: 700 18px/1 var(--mono); color: #f0f6fc; }
+  .wlc-g small { font: 600 12px/1 var(--mono); letter-spacing: .12em; color: #9198a1; }
+  .wlc-g p { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .wlc-g p span { padding: 5px 10px; border-radius: 99px; border: 1.5px solid #3d444d; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .3s; }
+  .wlc-g.ind p span { border-style: dashed; }
+  .wlc-g p span.on { color: #0d1117; background: var(--k); border-color: var(--k); font-weight: 700; }
+  .wlc-g p span.skip { text-decoration: line-through; opacity: .55; }
+  .wlc-g p span.skip::after { content: " skipped"; font-size: 11px; letter-spacing: .06em; }
+  .wlc-rail { position: absolute; left: 110px; top: 918px; width: 1700px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; opacity: 0; }
+  .active .wlc-rail { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .75s; }
+  .wlc-step { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #3d444d; background: #0d1117e0; color: #9198a1; font: 600 18px/1 var(--sans); text-align: left; cursor: pointer; transition: all .3s; }
+  .wlc-step i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 99px; border: 1.5px solid currentColor; font: normal 700 15px/1 var(--mono); }
+  .wlc-step span { white-space: nowrap; }
+  .wlc-step:hover, .wlc-step:focus-visible { border-color: #9198a1; color: #f0f6fc; outline: none; }
+  .wlc-step.seen { color: #d2a8ff; border-color: color-mix(in srgb, var(--k) 40%, transparent); }
+  .wlc-step.on { color: #0d1117; background: var(--k); border-color: var(--k); }
+  .wlc-step.on i { background: #0d1117; color: var(--k); border-color: #0d1117; }
+  .wlc-say { position: absolute; left: 110px; top: 994px; width: 1700px; margin: 0; font: 500 24px/1.3 var(--sans); color: #c9d1d9; opacity: 0; }
+  .active .wlc-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
+  .wlc.fin .wlc-say { color: #f0f6fc; font-weight: 700; }
 
   /* --- enterprise operations: OpenTelemetry, governance, infrastructure (shared static visuals from ops-visuals.js) --- */
   .ops { --lg: #79c0ff; }
@@ -13548,11 +13701,309 @@
           else mark(lines[i]);
         }
       },
+      key: "uas",
       el: h(
         "section",
         { class: "slide uas" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "usage/aw_session.jsonl · one record per run · every engine"), h("h2", {}, letters("Unified "), letters("Agent Session", "l-grad"))),
         svg
+      ),
+    });
+  }
+
+  // An Agent Is a Loop: a stepped, simulated run of the foundational engine loop (one bash tool) with prompt caching and an illustrative cost ledger
+  {
+    resetIndex();
+    const VW = 1700,
+      VH = 740;
+    // Illustrative prices per 1M tokens; real prices vary by provider and model.
+    const RATE = { c: 0.3, u: 3, o: 15 };
+    let hit = true,
+      verbose = true,
+      step = 0;
+    const LAST = 10;
+    const tokOf = i => [1800, 40, 60, verbose ? 6000 : 600, 50, 300, 220][i];
+    const ROWS = [
+      ["system", () => "system prompt + tool definition: bash(command)"],
+      ["user", () => "Why does CI fail?"],
+      ["assistant", () => (verbose ? "calls bash: go test ./..." : "calls bash: go test ./... | grep -A3 FAIL")],
+      ["tool", () => (verbose ? "bash result: the full test log (verbose)" : "bash result: only the FAIL lines (filtered)")],
+      ["assistant", () => "calls bash: go test -run TestParse ./parser"],
+      ["tool", () => "bash result: parse_test.go:42: want 3, got 2"],
+      ["assistant", () => "final answer: the parser drops the last field"],
+    ];
+    // per step: visible rows, current request (0 = none yet), whether its reply has arrived, highlighted loop lines, dot paths
+    const VIS = [2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7];
+    const REQ = [0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3];
+    const GOT = [0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1];
+    const HOT = [[0], [2], [3], [5], [6], [2], [3], [5, 6], [2], [3, 4], []];
+    const FLY = [["toC"], ["send"], ["back"], ["toE"], ["toC"], ["send"], ["back"], ["toE", "toC"], ["send"], ["back"], []];
+    const IN_END = [0, 2, 4, 6],
+      OUT_ROW = [0, 2, 4, 6];
+    const sum = n => Array.from({ length: n }, (_, i) => tokOf(i)).reduce((a, b) => a + b, 0);
+    const bill = (r, got) => {
+      const c = hit && r > 1 ? sum(IN_END[r - 1]) : 0,
+        u = sum(IN_END[r]) - c,
+        o = got ? tokOf(OUT_ROW[r]) : 0;
+      return { c, u, o, cost: (c * RATE.c + u * RATE.u + o * RATE.o) / 1e6, cold: ((c + u) * RATE.u + o * RATE.o) / 1e6 };
+    };
+    const n = v => v.toLocaleString("en-US");
+    const usd = v => "$" + v.toFixed(4);
+    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    const CODE = ["msgs = [system, user]", "loop:", "  reply = llm(msgs, tools=[bash])", "  msgs.append(reply)", "  if no tool call: break", "  out = bash(reply.command)", "  msgs.append(tool_result(out))"];
+    let g = `<defs><pattern id="agl-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><rect width="10" height="10" fill="#4493f833"/><line x1="0" y1="0" x2="0" y2="10" stroke="#79c0ff" stroke-width="4"/></pattern></defs>`;
+    // three regions: local engine, conversation, cloud LLM
+    g += `<rect class="agl-zone" x="0" y="0" width="400" height="560" rx="18"/><text class="agl-zt" x="22" y="34">AGENT ENGINE · LOCAL</text>`;
+    g += `<rect class="agl-zone" x="460" y="0" width="580" height="560" rx="18"/><text class="agl-zt" x="482" y="34">CONVERSATION · RESENT EVERY REQUEST</text>`;
+    g += `<rect class="agl-zone agl-llm" x="1110" y="0" width="590" height="180" rx="18"/><text class="agl-zt" x="1132" y="34">LLM · CLOUD</text>`;
+    g += `<path class="agl-cloud" d="M1172 128h-14a22 22 0 0 1 0-44 30 30 0 0 1 56-10 24 24 0 0 1 34 22 16 16 0 0 1-2 32z"/>`;
+    g += `<text class="agl-st" x="1280" y="92">idle</text><text class="agl-sub" x="1280" y="128">stateless: it sees only what each request sends</text>`;
+    CODE.forEach((l, i) => (g += `<g class="agl-cl"><rect x="12" y="${54 + i * 36}" width="376" height="32" rx="6"/><text x="24" y="${76 + i * 36}" xml:space="preserve">${esc(l)}</text></g>`));
+    g += `<rect class="agl-tool" x="22" y="318" width="356" height="40" rx="20"/><text class="agl-tt" x="200" y="345">only tool: bash(command)</text>`;
+    g += `<rect class="agl-term" x="22" y="374" width="356" height="170" rx="10"/>`;
+    for (let i = 0; i < 5; i++) g += `<text class="agl-tl" x="36" y="${404 + i * 30}"></text>`;
+    ROWS.forEach((_, i) => {
+      const y = 50 + i * 72;
+      g += `<g class="agl-row" transform="translate(480,${y})"><rect class="bg" width="540" height="64" rx="10"/><rect class="sw" width="12" height="64" rx="4"/><text class="ro" x="28" y="26"></text><text class="tx" x="28" y="52"></text><text class="tk" x="526" y="26"></text></g>`;
+    });
+    // request strip: this request's input split into cached and uncached, then generated output
+    g += `<g class="agl-strip"><text class="agl-zt" x="0" y="602">THIS REQUEST</text><text class="agl-rq" x="1040" y="602"></text>`;
+    g += `<rect class="agl-track" x="0" y="620" width="1040" height="44" rx="8"/><rect class="sg c" y="620" height="44"/><rect class="sg u" y="620" height="44"/><rect class="sg o" y="620" height="44"/>`;
+    g += `<text class="agl-lg" x="0" y="700"><tspan class="c">▧ cached input</tspan><tspan class="u" dx="28">■ uncached input</tspan><tspan class="o" dx="28">▭ output</tspan><tspan class="m" dx="28">bar width = tokens</tspan></text></g>`;
+    const WIRES = {
+      send: "M1040 240 C1076 240 1074 92 1110 92",
+      back: "M1110 140 C1080 140 1070 330 1040 330",
+      toE: "M460 300 C432 300 424 338 400 338",
+      toC: "M400 120 C430 120 436 150 460 150",
+    };
+    Object.entries(WIRES).forEach(([k, d]) => (g += `<path class="agl-w agl-w-${k}" d="${d}"/>`));
+    g += `<circle class="agl-dot" r="9" cx="0" cy="0"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "agl-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Simulated agent loop: a local engine, a conversation that grows each turn, and a cloud LLM, with the current request split into cached input, uncached input and output tokens.");
+    svg.innerHTML = g;
+    const $ = s => svg.querySelector(s),
+      $$ = s => [...svg.querySelectorAll(s)];
+    const rows = $$(".agl-row"),
+      codeLines = $$(".agl-cl"),
+      termLines = $$(".agl-tl"),
+      segs = { c: $(".sg.c"), u: $(".sg.u"), o: $(".sg.o") },
+      wires = Object.fromEntries(Object.keys(WIRES).map(k => [k, $(`.agl-w-${k}`)])),
+      dot = $(".agl-dot"),
+      status = $(".agl-st"),
+      rqLabel = $(".agl-rq"),
+      llm = $(".agl-llm"),
+      strip = $(".agl-strip");
+
+    const cell = cls => h("td", { class: cls });
+    const led = {};
+    const lrow = (k, label, rate) => {
+      led[k] = { t: cell("n"), c: cell("n") };
+      return h("tr", { class: "k-" + k }, h("th", { scope: "row" }, h("i", { class: "sw", "aria-hidden": "true" }), label), h("td", { class: "n r" }, rate), led[k].t, led[k].c);
+    };
+    const reqCost = cell("n"),
+      coldCost = cell("n"),
+      totCost = cell("n"),
+      reqName = h("th", { scope: "row", colspan: "3" });
+    const lesson = h("p", { class: "agl-ls", "aria-live": "polite" });
+    const hitBtn = h("button", { class: "agl-btn", type: "button", "aria-keyshortcuts": "H", title: "Assume a cache hit or a miss (H)", onclick: () => toggle("hit") });
+    const logBtn = h("button", { class: "agl-btn", type: "button", "aria-keyshortcuts": "L", title: "Verbose or filtered bash output (L)", onclick: () => toggle("log") });
+    const ledger = h(
+      "div",
+      { class: "agl-led", role: "region", "aria-label": "Cost ledger, illustrative pricing" },
+      h("div", { class: "agl-lh" }, h("b", {}, "Cost ledger"), h("span", {}, "illustrative · USD per 1M tokens")),
+      h(
+        "table",
+        { class: "agl-tb" },
+        h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", { class: "r" }, "rate"), h("th", { class: "r" }, "tokens"), h("th", { class: "r" }, "cost"))),
+        h(
+          "tbody",
+          {},
+          lrow("c", "Cached input", "$0.30"),
+          lrow("u", "Uncached input", "$3.00"),
+          lrow("o", "Output", "$15.00"),
+          h("tr", { class: "k-req" }, reqName, reqCost),
+          h("tr", { class: "k-cold" }, h("th", { scope: "row", colspan: "3" }, "same request if the cache misses"), coldCost),
+          h("tr", { class: "k-tot" }, h("th", { scope: "row", colspan: "3" }, "Session total"), totCost)
+        )
+      ),
+      h("div", { class: "agl-tg" }, hitBtn, logBtn),
+      lesson
+    );
+    const caveat = h(
+      "div",
+      { class: "agl-cav" },
+      h("b", {}, "Foundations only."),
+      " Modern agent engines go far beyond this loop:",
+      h(
+        "div",
+        { class: "agl-chips" },
+        ...["context management", "compaction", "permissions", "hooks", "recovery", "subagents", "orchestration"].map(t => h("span", {}, t))
+      )
+    );
+
+    const TERM = () =>
+      step < 3
+        ? ["$ _", "waiting for a tool call…"]
+        : step < 7
+          ? verbose
+            ? ["$ go test ./...", "ok    ./cli       1.2s", "ok    ./workflow  3.4s", "--- FAIL: TestParse", "… hundreds more lines → 6,000 tok"]
+            : ["$ go test ./... | grep -A3 FAIL", "--- FAIL: TestParse", "parse_test.go:42: want 3, got 2", "→ 600 tok"]
+          : ["$ go test -run TestParse ./parser", "=== RUN   TestParse", "parse_test.go:42: want 3, got 2", "--- FAIL: TestParse", "→ 300 tok"];
+    const LESSON = r => {
+      const b = r ? bill(r, GOT[step]) : null,
+        log = n(tokOf(3));
+      return [
+        "The engine builds the conversation locally. Nothing has been sent yet.",
+        "Request 1 is cold: nothing is cached yet, so every input token bills at the full rate. The tool definitions travel with every request.",
+        "The reply is a bash tool call, not an answer. Output tokens cost the most per token.",
+        "Bash runs here, on the local machine. The model never executes anything itself.",
+        verbose ? `The verbose log adds ${log} tokens that every later request resends.` : `Filtered output adds only ${log} tokens to every later request.`,
+        hit ? "If the prefix matches exactly and the cache entry is still live, it bills at the cached rate; only the new tail pays full price." : "Cache miss: the whole conversation bills at the full input rate again.",
+        "Another tool call, so the loop goes round again.",
+        "Second round: run bash locally and append the result.",
+        `Each request resends everything. With no cache hit this one costs ${usd(b ? b.cold : 0)}. Hits are likely, never guaranteed.`,
+        "No tool call this time: the loop ends with the final answer.",
+        "Shorter tool output shrinks every later request; caching discounts the repeated prefix when it hits.",
+      ][step];
+    };
+    const STATUS = r =>
+      [
+        "idle",
+        `reading ${n(sum(IN_END[r]))} tokens…`,
+        "replied: a bash tool call",
+        "idle: awaiting next request",
+        "idle: awaiting next request",
+        `reading ${n(sum(IN_END[r]))} tokens…`,
+        "replied: a bash tool call",
+        "idle: awaiting next request",
+        `reading ${n(sum(IN_END[r]))} tokens…`,
+        "final answer: no tool call",
+        "final answer: no tool call",
+      ][step];
+    const TAG = { c: "cached", u: "uncached input", o: "output", p: "not sent yet", d: "draft" };
+
+    let fly = [],
+      fly0 = 0;
+    const render = instant => {
+      const r = REQ[step],
+        got = GOT[step],
+        b = r ? bill(r, got) : { c: 0, u: 0, o: 0, cost: 0, cold: 0 },
+        cEnd = hit && r > 1 ? IN_END[r - 1] : 0;
+      rows.forEach((el, i) => {
+        const st = i >= VIS[step] ? "" : !r ? "d" : i < cEnd ? "c" : i < IN_END[r] ? "u" : i === OUT_ROW[r] && got ? "o" : "p";
+        el.setAttribute("class", `agl-row${st ? " on s-" + st : ""}`);
+        el.querySelector(".ro").textContent = ROWS[i][0].toUpperCase();
+        el.querySelector(".tx").textContent = ROWS[i][1]();
+        el.querySelector(".tk").innerHTML = `${TAG[st] ? `<tspan class="tg">${TAG[st]} · </tspan>` : ""}${n(tokOf(i))} tok`;
+      });
+      codeLines.forEach((el, i) => el.classList.toggle("hot", HOT[step].includes(i)));
+      TERM().forEach((t, i) => (termLines[i].textContent = t));
+      for (let i = TERM().length; i < termLines.length; i++) termLines[i].textContent = "";
+      const px = 1040 / 8470;
+      let x = 0;
+      for (const k of ["c", "u", "o"]) {
+        const w = b[k] * px;
+        if (k === "o" && w) x += 8;
+        segs[k].setAttribute("x", x);
+        segs[k].setAttribute("width", w);
+        x += w;
+      }
+      rqLabel.textContent = r ? `request ${r} of 3 · ${n(b.c)} cached · ${n(b.u)} uncached · ${got ? n(b.o) : "…"} output` : "nothing sent yet";
+      status.textContent = STATUS(r);
+      llm.classList.toggle("on", [1, 5, 8].includes(step));
+      for (const k of ["c", "u", "o"]) {
+        led[k].t.textContent = r ? n(b[k]) : "—";
+        led[k].c.textContent = r && (k !== "o" || got) ? usd((b[k] * RATE[k]) / 1e6) : "—";
+      }
+      reqName.textContent = r ? `Request ${r} of 3${got ? "" : " (reply pending)"}` : "Request";
+      reqCost.textContent = r ? usd(b.cost) : "—";
+      coldCost.textContent = r ? usd(b.cold) : "—";
+      let tot = b.cost;
+      for (let k = 1; k < r; k++) tot += bill(k, 1).cost;
+      totCost.textContent = usd(tot);
+      hitBtn.setAttribute("aria-pressed", String(hit));
+      hitBtn.innerHTML = `<kbd>H</kbd> cache: ${hit ? "hit" : "miss"}`;
+      logBtn.setAttribute("aria-pressed", String(verbose));
+      logBtn.innerHTML = `<kbd>L</kbd> output: ${verbose ? "verbose" : "filtered"}`;
+      lesson.textContent = LESSON(r);
+      caveat.classList.toggle("on", step === LAST);
+      strip.classList.toggle("off", step === LAST);
+      Object.values(wires).forEach(w => w.classList.remove("hot"));
+      fly = instant || CracktroDeck.reducedMotion() ? [] : FLY[step];
+      fly0 = CracktroDeck.now();
+      dot.style.opacity = 0;
+      if (!fly.length) FLY[step].forEach(k => wires[k].classList.add("hot"));
+    };
+    const toggle = which => {
+      if (which === "hit") hit = !hit;
+      else verbose = !verbose;
+      sfx.pop(which === "hit" ? 3 : 5);
+      render(true);
+    };
+    const go = (s, instant) => {
+      step = s;
+      render(instant);
+    };
+    slides.push({
+      group: "engineering",
+      under: "uas",
+      id: "agent-is-a-loop",
+      notes:
+        "What: A simulated run of the foundational agent loop with one tool, bash. The local engine sends the conversation plus tool definitions to a stateless cloud LLM, runs each bash call locally, appends the result and resends, until a reply has no tool call. Prices are illustrative.\nWhy: Every request resends the whole history, so a verbose tool result is paid again on each later turn. Prompt caching bills a matching prefix at a lower rate when it hits; hits are never guaranteed, and some providers charge extra to write the cache.\nWhen: Use it before cost or context discussions. Press H to flip cache hit or miss and L for verbose or filtered output; real engines add context management, compaction, permissions, hooks, recovery and subagents.",
+      enter(dir) {
+        hit = true;
+        verbose = true;
+        go(dir < 0 ? LAST : 0, dir < 0);
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        go(step + 1);
+        sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        go(step - 1, true);
+        return true;
+      },
+      onKey(e) {
+        if (e.repeat) return false;
+        const k = e.key.toLowerCase();
+        if (k !== "h" && k !== "l") return false;
+        toggle(k === "h" ? "hit" : "log");
+        return true;
+      },
+      tick(t) {
+        if (!fly.length) return;
+        const D = 650,
+          e = t - fly0,
+          i = Math.floor(e / D);
+        Object.values(wires).forEach(w => w.classList.remove("hot"));
+        if (i >= fly.length) {
+          fly.forEach(k => wires[k].classList.add("hot"));
+          fly = [];
+          dot.style.opacity = 0;
+          return;
+        }
+        const w = wires[fly[i]],
+          f = Math.min(1, (e - i * D) / (D * 0.85)),
+          q = w.getPointAtLength(w.getTotalLength() * (f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2));
+        w.classList.add("hot");
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+      },
+      el: h(
+        "section",
+        { class: "slide agl" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Simulated run · one tool: bash · illustrative pricing"), h("h2", {}, letters("An Agent Is "), letters("a Loop", "l-grad"))),
+        svg,
+        ledger,
+        caveat
       ),
     });
   }
@@ -14036,6 +14487,7 @@
     };
     slides.push({
       group: "engineering",
+      key: "providers",
       notes:
         "What: One synthetic workflow switched between coding agents and model providers by changing two front-matter lines: engine (copilot, claude, codex or pi) and model-provider (github, anthropic or openai). Token counts are simulated.\nWhy: The compiler keeps the same guardrails whichever agent runs: the runner and lock file, the network firewall, and a sandbox with no secrets and only read-only tokens. Changing vendor doesn't mean rewriting your automation.\nWhen: Use it to compare agents on one task or follow your provider policy; not every engine runs on every provider, so check the engines reference for availability.",
       enter() {
@@ -14079,6 +14531,246 @@
           }
         }
         drawToks(t, dt);
+      },
+      el,
+    });
+  }
+
+  // Bring your own key: one workflow, six separable layers (orchestration, engine, model, provider endpoint, credential, billing);
+  // four compiler-verified configs show where the credential is configured, that only the AWF API proxy holds it, and who pays for inference
+  {
+    resetIndex();
+    const K = "#79c0ff",
+      G = "#a5d6ff";
+    const LAYERS = ["Orchestration", "Agent engine", "Model", "Provider · endpoint", "Credential", "Inference billing"];
+    const ORCH = ["triage.md → triage.lock.yml", "gh aw compile · one GitHub Actions job"];
+    // Each example compiles with `gh aw compile --strict`; line tags name the layers a line sets.
+    const CFG = [
+      {
+        tab: ["GitHub", "copilot-requests"],
+        lines: [
+          ["on: issues", [0]],
+          ["model: sonnet", [2]],
+          ["permissions:", []],
+          ["  contents: read", []],
+          ["  copilot-requests: write", [4, 5]],
+          ["engine: copilot", [1, 3]],
+        ],
+        cmd: "",
+        ly: [
+          ["copilot", "Copilot CLI"],
+          ["sonnet", "alias resolved from the live model catalog"],
+          ["GitHub Copilot inference", "model-provider: github (the default)"],
+          ["github.token", "copilot-requests: write · no PAT stored"],
+          ["Your organization · AI Credits", "org policy allows Copilot CLI billed to the org"],
+        ],
+        src: ["GitHub token", "copilot-requests"],
+        px: "holds the token",
+        dst: ["Copilot API", "model-provider: github"],
+        where: ["the workflow permissions", "the org Copilot billing policy"],
+      },
+      {
+        tab: ["Anthropic", "ANTHROPIC_API_KEY"],
+        lines: [
+          ["on: issues", [0]],
+          ["model: sonnet", [2]],
+          ["engine:", []],
+          ["  id: claude", [1]],
+          ["  model-provider: anthropic", [3]],
+        ],
+        cmd: "$ gh aw secrets set ANTHROPIC_API_KEY",
+        ly: [
+          ["claude", "Claude Code"],
+          ["sonnet", "alias resolved from the live model catalog"],
+          ["Anthropic API", "model-provider: anthropic"],
+          ["secrets.ANTHROPIC_API_KEY", "a repository Actions secret"],
+          ["Your Anthropic account", "the account that issued the key"],
+        ],
+        src: ["Repo secret", "ANTHROPIC_API_KEY"],
+        px: "holds the key",
+        dst: ["Anthropic API", "your account"],
+        where: ["repository Actions secrets", "your Anthropic Console"],
+      },
+      {
+        tab: ["Router", "OpenAI-compatible"],
+        lines: [
+          ["on: issues", [0]],
+          ["engine:", []],
+          ["  id: copilot", [1]],
+          ["  model: gpt-5.4", [2]],
+          ["  env:", []],
+          ["    COPILOT_PROVIDER_BASE_URL: https://myrouter.example.com/v1", [3]],
+          ["    COPILOT_PROVIDER_API_KEY: ${{ secrets.MYROUTER_API_KEY }}", [4, 5]],
+          ["    COPILOT_PROVIDER_WIRE_MODEL: team-default", [2]],
+        ],
+        cmd: "$ gh aw secrets set MYROUTER_API_KEY",
+        ly: [
+          ["copilot · BYOK mode", "on when COPILOT_PROVIDER_BASE_URL is set"],
+          ["gpt-5.4", "sent to the router as its alias team-default"],
+          ["myrouter (fictitious)", "any OpenAI-compatible gateway or server"],
+          ["secrets.MYROUTER_API_KEY", "BASE_URL, API_KEY, BEARER_TOKEN may be secrets"],
+          ["Whoever runs the router", "and the upstream accounts it calls"],
+        ],
+        src: ["Repo secrets", "MYROUTER_API_KEY"],
+        px: "holds the key",
+        dst: ["myrouter", "literal host · auto-allowed"],
+        where: ["repository Actions secrets", "your myrouter gateway"],
+      },
+      {
+        tab: ["Keyless", "OIDC · Anthropic"],
+        lines: [
+          ["on: issues", [0]],
+          ["permissions:", []],
+          ["  id-token: write", [4]],
+          ["engine:", []],
+          ["  id: claude", [1]],
+          ["  auth:", [4]],
+          ["    type: github-oidc", [4]],
+          ["    provider: anthropic", [3]],
+          ["    federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}", [4]],
+          ["    organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}", [5]],
+          ["    service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}", [4, 5]],
+          ["    workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}", [5]],
+        ],
+        cmd: "",
+        ly: [
+          ["claude", "Claude Code"],
+          ["engine default", "add model: to pin one"],
+          ["Anthropic API", "provider: anthropic"],
+          ["GitHub OIDC → short-lived token", "id-token: write · no stored key"],
+          ["Your Anthropic organization", "the federated service account"],
+        ],
+        src: ["GitHub OIDC", "id-token: write"],
+        px: "trades OIDC for a short-lived token",
+        dst: ["Anthropic API", "your organization"],
+        where: ["repository Actions variables", "an Anthropic federation rule"],
+      },
+    ];
+    const yaml = s => {
+      const m = /^(\s*)([\w-]+:)( ?)(.*)$/.exec(s);
+      if (!m) return [h("span", { style: { color: G } }, s)];
+      const [, ind, k, sp, v] = m;
+      return [ind, h("span", { style: { color: K } }, k), sp, v ? h("span", v.includes("${{") ? { class: "byok-ref" } : { style: { color: G } }, v) : ""].filter(Boolean);
+    };
+    let cfg = 0,
+      rev = 0,
+      built = -1,
+      lineEls = [];
+    const tabs = CFG.map((c, i) =>
+      h(
+        "button",
+        { class: "byok-tab", type: "button", "aria-pressed": "false", "aria-keyshortcuts": "Space Backspace", title: `${c.tab[0]}: ${c.tab[1]} (Space/Backspace step through providers)`, onclick: () => (pick(i), sfx.step()) },
+        h("i", {}, String(i + 1)),
+        h("div", {}, h("b", {}, c.tab[0]), h("em", {}, c.tab[1]))
+      )
+    );
+    const code = h("div", { class: "byok-code" });
+    const cmd = h("div", { class: "byok-cmd" });
+    const rows = LAYERS.map((name, i) => {
+      const b = h("b"),
+        em = h("em");
+      return { el: h("div", { class: "byok-ly" }, h("i", {}, String(i + 1)), h("small", {}, name), h("div", {}, b, em)), b, em };
+    });
+    const node = (cls, x) => {
+      const b = h("b"),
+        em = h("em");
+      return { el: h("div", { class: "byok-nd" + cls, style: { left: `${x}px` } }, b, em), b, em };
+    };
+    const nSrc = node("", 0),
+      nJob = node("", 213),
+      nPx = node(" px", 426),
+      nDst = node("", 639);
+    nJob.b.textContent = "Actions job";
+    nJob.em.textContent = "AWF step env only";
+    nPx.b.textContent = "AWF API proxy";
+    const pay = h("div", { class: "byok-pay" });
+    const path = h(
+      "div",
+      { class: "byok-path", role: "img", "aria-label": "Credential path: source, Actions job, AWF API proxy, provider. The agent container gets no real credential." },
+      nSrc.el,
+      nJob.el,
+      nPx.el,
+      nDst.el,
+      h("div", { class: "byok-ag" }, h("b", {}, "Agent container"), h("em", {}, "✕ no real credential · calls go via the proxy")),
+      pay
+    );
+    path.insertAdjacentHTML(
+      "afterbegin",
+      '<svg viewBox="0 0 820 210" width="820" height="210" aria-hidden="true">' +
+        [180, 393, 606].map(x => `<path class="flow" d="M${x + 2} 43 H${x + 30}"/><path class="flow" style="stroke-dasharray:none" d="M${x + 22} 35 L${x + 31} 43 L${x + 22} 51"/>`).join("") +
+        '<path class="deny" d="M516 126 V92"/><path class="deny" style="stroke-dasharray:none" d="M508 100 L516 90 L524 100"/></svg>'
+    );
+    const el = h(
+      "section",
+      { class: "slide byok" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "BYOK · engine.env · engine.auth · AWF API proxy · who pays"), h("h2", {}, letters("Bring your own "), letters("key", "l-grad"))),
+      h("div", { class: "byok-tabs", role: "group", "aria-label": "Provider examples" }, tabs),
+      h("div", { class: "byok-ed" }, h("div", { class: "byok-bar" }, "triage.md", h("span", {}, "SYNTHETIC")), code, cmd),
+      h("div", { class: "byok-note" }, "Synthetic workflows · each compiles with gh aw compile --strict", h("br"), "Secrets shown only as references, never values"),
+      h("div", { class: "byok-layers" }, rows.map(r => r.el)),
+      path,
+      h("div", { class: "byok-tag" }, "Your ", h("em", {}, "key"), ", your ", h("em", {}, "endpoint"), ", your ", h("em", {}, "bill"), ". The agent never holds the credential.")
+    );
+    function render() {
+      const c = CFG[cfg];
+      const focus = cfg === 0 ? [rev] : [3, 4];
+      const hot = l => l <= rev && focus.includes(l);
+      tabs.forEach((t, j) => (t.classList.toggle("on", j === cfg), t.setAttribute("aria-pressed", String(j === cfg))));
+      if (built !== cfg) {
+        built = cfg;
+        lineEls = c.lines.map(([s, ls], i) => [h("div", { class: "byok-ln" }, h("span", { class: "no" }, String(i + 1)), h("span", {}, yaml(s))), ls]);
+        code.replaceChildren(...lineEls.map(([e]) => e));
+        cmd.textContent = c.cmd;
+        nSrc.b.textContent = c.src[0];
+        nSrc.em.textContent = c.src[1];
+        nPx.em.textContent = c.px;
+        nDst.b.textContent = c.dst[0];
+        nDst.em.textContent = c.dst[1];
+        pay.replaceChildren("Configured in: ", h("b", {}, c.where[0]), " + ", h("b", {}, c.where[1]), h("br"), "Actions minutes: the repository owner");
+      }
+      lineEls.forEach(([e, ls]) => e.classList.toggle("hot", ls.some(hot)));
+      cmd.classList.toggle("hot", hot(4));
+      rows.forEach((r, j) => {
+        const [v, sub] = j ? c.ly[j - 1] : ORCH;
+        r.b.textContent = v;
+        r.em.textContent = sub;
+        r.el.classList.toggle("on", j <= rev);
+        r.el.classList.toggle("hot", hot(j));
+      });
+      el.classList.toggle("path", rev >= 4);
+      el.classList.toggle("paid", rev >= 5);
+    }
+    function pick(i) {
+      cfg = i;
+      rev = 5;
+      render();
+    }
+    slides.push({
+      group: "engineering",
+      under: "providers",
+      notes:
+        "What: Four synthetic triage workflows, each compiled with gh aw compile --strict, split one run into six layers: workflow, engine, model, provider endpoint, credential and billing. Press right to reveal each layer, then switch providers. The Router tab uses myrouter, a fictitious vendor-neutral OpenAI-compatible gateway on the reserved example.com domain; a literal base URL is added to the AWF allow-list automatically. Credentials live in repository secrets, variables or OIDC; the AWF API proxy holds them, never the agent container.\nWhy: You can use your own provider account and keep the same guardrails.\nWhen: Use BYOK when policy, data residency or an existing contract decides who serves and pays for inference.",
+      enter(dir) {
+        cfg = dir < 0 ? CFG.length - 1 : 0;
+        rev = dir < 0 ? 5 : 0;
+        built = -1;
+        render();
+      },
+      onNext() {
+        if (cfg === 0 && rev < 5) rev++;
+        else if (cfg < CFG.length - 1) cfg++;
+        else return false;
+        render();
+        sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (cfg > 0) cfg--;
+        else if (rev > 0) rev--;
+        else return false;
+        render();
+        sfx.step();
+        return true;
       },
       el,
     });
@@ -16209,6 +16901,7 @@
     };
     slides.push({
       group: "engineering",
+      key: "imports",
       notes:
         "What: An illustrative example with a synthetic workflow and organisation. A Markdown file without an on: trigger is a shared component, validated but never compiled alone. Workflows import components by path or from another repository at a pinned ref, optionally with typed inputs. Fields merge by rule; permissions are only validated, never merged. The lock hashes every import, so editing one makes it stale until you recompile.\nWhy: Tools, network rules or safe outputs are written and reviewed once, then reused consistently.\nWhen: Extract a component once two workflows need the same setup.",
       enter() {
@@ -16250,6 +16943,322 @@
             status.classList.add("ok");
             sfx.notify(false);
           });
+      },
+      el,
+    });
+  }
+
+  // Workflow Maintenance: one simulated maintenance pass on a synthetic repository, step by step: upgrade the CLI, refresh agent files and apply codemods, merge source workflows, refresh pins, recompile, review the diff, commit and merge; gh aw upgrade and gh aw update combine steps, fix, compile and git run alone
+  {
+    resetIndex();
+    // [depth, name, note]; directories have no note
+    const TREE = [
+      [0, ".github/"],
+      [1, "agents/agentic-workflows.md", "agent"],
+      [1, "skills/agentic-workflows/SKILL.md", "skill"],
+      [1, "aw/actions-lock.json", "pins"],
+      [1, "aw/imports/acme-org/agentics/…", "cache"],
+      [1, "workflows/"],
+      [2, "copilot-setup-steps.yml", "setup"],
+      [2, "triage.md", "source:"],
+      [2, "triage.lock.yml", "generated"],
+      [2, "daily-docs.md", "local"],
+      [2, "daily-docs.lock.yml", "generated"],
+    ];
+    const NEW = new Set([4]);
+    // lines starting "$ " are typed commands, "# " comments, " M"/"??" git status; f = tree rows touched
+    const STEPS = [
+      {
+        t: "Upgrade the CLI",
+        lines: ["$ gh extension upgrade gh-aw", "✓ gh-aw extension upgraded"],
+        f: [],
+        say: "The CLI upgrades on its own. gh aw upgrade also checks the extension first and upgrades it if needed.",
+      },
+      {
+        t: "Update workflows",
+        lines: ["$ gh aw upgrade --no-actions --no-compile", "✓ extension current (else upgraded, then relaunched)", "✓ skill, agent and copilot-setup-steps.yml refreshed", "✓ codemods applied to workflows (= gh aw fix --write)", "· actions and compile skipped by these two flags"],
+        f: [1, 2, 6, 7, 9],
+        say: "Codemods rewrite deprecated frontmatter in every workflow; agent files follow the new CLI.",
+      },
+      {
+        t: "Update imports",
+        lines: ["$ gh aw update --no-compile", "⇄ triage.md  source: acme-org/agentics/…@v1.2.0 → v1.3.0", "✓ 3-way merge kept local edits", "✓ relative imports rewritten to owner/repo/path@ref"],
+        f: [7],
+        say: "Only workflows with a source: field update: newest release in the same major, merged with your local edits.",
+      },
+      {
+        t: "Refresh pins",
+        lines: ["✓ .github/aw/actions-lock.json: action SHAs refreshed", "✓ uses: refs bumped to the latest major", "✓ container digest pins refreshed"],
+        f: [3],
+        say: "The same update run refreshes action and container pins; --no-release-bump limits it to core actions.",
+      },
+      {
+        t: "Recompile",
+        lines: ["$ gh aw compile", "✓ remote imports cached by SHA in .github/aw/imports/", "✓ 2 workflows compiled → .lock.yml"],
+        f: [4, 8, 10],
+        say: "Compile regenerates every lock file from its Markdown and imports. Without the flags, upgrade and update do this too.",
+      },
+      {
+        t: "Review the diff",
+        lines: [
+          "$ git status --short",
+          " M .github/agents/agentic-workflows.md",
+          " M .github/aw/actions-lock.json",
+          " M .github/skills/agentic-workflows/SKILL.md",
+          " M .github/workflows/copilot-setup-steps.yml",
+          " M .github/workflows/daily-docs.lock.yml",
+          " M .github/workflows/daily-docs.md",
+          " M .github/workflows/triage.lock.yml",
+          " M .github/workflows/triage.md",
+          "?? .github/aw/imports/acme-org/",
+          "$ git diff -- .github/workflows/ .github/skills/",
+        ],
+        f: [1, 2, 3, 4, 6, 7, 8, 9, 10],
+        say: "Every change is an ordinary diff: Markdown, lock files and pins, reviewed like any other code.",
+      },
+      {
+        t: "Commit & merge",
+        lines: ['$ git add .github/ && git commit -m "Upgrade agentic workflows"', "$ gh pr create --fill", "# or in one go: gh aw upgrade --create-pull-request --auto-merge"],
+        f: [1, 2, 3, 4, 6, 7, 8, 9, 10],
+        say: "Markdown and lock files ship together in one pull request: maintained, versioned software, not disposable prompts.",
+      },
+    ];
+    const N = STEPS.length;
+    // [command, kind, chips: [label, steps lit, steps skipped]]
+    const LEGEND = [
+      [
+        "gh aw upgrade",
+        "COMBINED",
+        [
+          ["self-upgrade", [2]],
+          ["agent files", [2]],
+          ["fix --write", [2]],
+          ["actions", [], [2]],
+          ["compile", [], [2]],
+        ],
+      ],
+      [
+        "gh aw update",
+        "COMBINED",
+        [
+          ["3-way merge", [3]],
+          ["actions", [4]],
+          ["compile", [], [3, 4]],
+        ],
+      ],
+      [
+        "run alone",
+        "INDEPENDENT",
+        [
+          ["gh extension upgrade", [1]],
+          ["gh aw fix --write", [2]],
+          ["gh aw compile", [5]],
+          ["git", [6, 7]],
+        ],
+      ],
+    ];
+
+    const lines = [];
+    STEPS.forEach((s, i) =>
+      s.lines.forEach(text => {
+        const cmd = text.startsWith("$ ");
+        const body = h("span", {}, cmd ? "" : text);
+        const cls = cmd ? "cmd" : text.startsWith("# ") ? "cmt" : /^( M|\?\?) /.test(text) ? "git" : "out";
+        const el = h("div", { class: `wlc-l ${cls}`, hidden: true }, cmd ? h("b", {}, "$ ") : null, body);
+        lines.push({ el, body, step: i + 1, cmd, text: cmd ? text.slice(2) : text });
+      })
+    );
+    const cursor = h("i", { class: "wlc-cur", "aria-hidden": "true" });
+    const term = h(
+      "div",
+      { class: "wlc-pane wlc-term" },
+      h("div", { class: "wlc-tab" }, h("span", { class: "wlc-dots", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {})), "~/acme-app", h("span", {}, "SIMULATED OUTPUT")),
+      h(
+        "div",
+        { class: "wlc-body", role: "log", "aria-label": "Simulated terminal: maintenance commands and their output" },
+        lines.map(l => l.el),
+        h("div", { class: "wlc-l cmd wlc-prompt" }, h("b", {}, "$ "), cursor)
+      )
+    );
+    const prompt = term.querySelector(".wlc-prompt");
+
+    const rows = TREE.map(([d, name, note], i) =>
+      h(
+        "div",
+        { class: "wlc-f" + (note ? "" : " dir"), style: { paddingLeft: `${22 + d * 30}px` } },
+        h("span", { class: "wlc-ic", "aria-hidden": "true" }, note ? "▸" : "▾"),
+        h("b", {}, name),
+        note ? h("em", {}, note) : null,
+        h("i", { class: "wlc-badge" }, "")
+      )
+    );
+    const tree = h("div", { class: "wlc-pane wlc-tree" }, h("div", { class: "wlc-tab" }, "acme-app", h("span", {}, "SYNTHETIC REPO")), h("div", { class: "wlc-fs", role: "list", "aria-label": "Synthetic repository file tree; changed files are marked M, new files plus, committed files check" }, rows));
+    rows.forEach(r => r.setAttribute("role", "listitem"));
+
+    const chips = [];
+    const legend = h(
+      "div",
+      { class: "wlc-pane wlc-legend" },
+      h("div", { class: "wlc-tab" }, "Who does what", h("span", {}, "SOLID = ONE COMMAND · DASHED = ALONE")),
+      LEGEND.map(([cmd, kind, list]) =>
+        h(
+          "div",
+          { class: "wlc-g" + (kind === "INDEPENDENT" ? " ind" : "") },
+          h("div", {}, h("b", {}, cmd), h("small", {}, kind)),
+          h(
+            "p",
+            {},
+            list.map(([label, on, skip = []]) => {
+              const c = h("span", {}, label);
+              chips.push({ c, on, skip });
+              return c;
+            })
+          )
+        )
+      )
+    );
+
+    const rail = STEPS.map((s, i) => h("button", { class: "wlc-step", type: "button", title: `Step ${i + 1}: ${s.t} (Space)`, "aria-label": `Step ${i + 1} of ${N}: ${s.t}` }, h("i", {}, String(i + 1)), h("span", {}, s.t)));
+    const say = h("p", { class: "wlc-say", "aria-live": "polite" }, "");
+    const INTRO = "One simulated maintenance pass on a synthetic repository. Press Space to step through it.";
+
+    const CHAR = 26,
+      OUT = 170,
+      HOLD = 4200,
+      START = 1400;
+    let step = 0,
+      t0 = 0,
+      now = 0,
+      plan = [],
+      done = true,
+      doneAt = 0,
+      auto = true,
+      queued = false;
+
+    const go = (s, instant) => {
+      step = s;
+      const rm = instant || CracktroDeck.reducedMotion();
+      plan = [];
+      let at = 0;
+      for (const l of lines) {
+        l.el.classList.toggle("old", l.step < s);
+        if (l.step > s) {
+          l.el.hidden = true;
+          continue;
+        }
+        if (l.step < s || rm) {
+          l.el.hidden = false;
+          l.body.textContent = l.text;
+          continue;
+        }
+        l.el.hidden = true;
+        l.body.textContent = "";
+        const dur = l.cmd ? l.text.length * CHAR + 260 : OUT;
+        plan.push({ l, at, dur });
+        at += dur;
+      }
+      done = !plan.length;
+      queued = !done;
+      if (done) doneAt = now;
+      const cur = STEPS[s - 1];
+      const hit = new Set(cur ? cur.f : []);
+      const was = new Set(STEPS.slice(0, Math.max(0, s - 1)).flatMap(x => x.f));
+      rows.forEach((r, i) => {
+        const on = hit.has(i),
+          seen = on || was.has(i);
+        r.classList.toggle("now", on && s < N);
+        r.classList.toggle("was", seen && !on);
+        r.classList.toggle("done", on && s === N);
+        r.lastChild.textContent = !seen ? "" : s === N ? "✓" : NEW.has(i) ? "+" : "M";
+      });
+      rail.forEach((b, i) => {
+        b.classList.toggle("on", i === s - 1);
+        b.classList.toggle("seen", i < s - 1);
+        if (i === s - 1) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+      });
+      chips.forEach(({ c, on, skip }) => {
+        c.classList.toggle("on", on.includes(s));
+        c.classList.toggle("skip", skip.includes(s));
+      });
+      say.textContent = cur ? cur.say : INTRO;
+      el.classList.toggle("fin", s === N);
+    };
+    const finish = () => {
+      for (const { l } of plan) {
+        l.el.hidden = false;
+        l.body.textContent = l.text;
+      }
+      plan = [];
+      done = true;
+      doneAt = now;
+      if (step === N) sfx.notify(false);
+    };
+
+    rail.forEach((b, i) =>
+      b.addEventListener("click", () => {
+        auto = false;
+        go(i + 1, i !== step);
+      })
+    );
+
+    const el = h(
+      "section",
+      { class: "slide wlc" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Versioned software, not disposable prompts"), h("h2", { class: "wlc-h" }, letters("Workflow "), letters("Maintenance", "l-grad"))),
+      term,
+      tree,
+      legend,
+      h("nav", { class: "wlc-rail", "aria-label": "Lifecycle steps" }, rail),
+      say
+    );
+
+    slides.push({
+      group: "engineering",
+      under: "imports",
+      notes:
+        "What: A simulated maintenance pass on a synthetic repository. gh extension upgrade gh-aw updates the CLI. gh aw upgrade refreshes agent files and applies codemods, like gh aw fix --write. gh aw update three-way merges workflows that have a source: field and refreshes action pins. gh aw compile regenerates lock files. Upgrade and update also refresh pins and recompile by default; the flags shown split those phases.\nWhy: Workflows are versioned software; every change is a reviewable diff.\nWhen: After each gh-aw release: upgrade, review, commit Markdown and locks together.",
+      enter() {
+        t0 = 0;
+        auto = true;
+        go(0, true);
+      },
+      onNext() {
+        auto = false;
+        if (!done) return (finish(), true);
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1, true);
+        return true;
+      },
+      tick(t) {
+        now = t;
+        if (!t0) ((t0 = t), (doneAt = t));
+        if (queued) ((queued = false), plan.forEach(p => (p.at += t)));
+        if (!done) {
+          for (const p of plan) {
+            if (t < p.at) break;
+            const { l } = p;
+            if (l.el.hidden) {
+              l.el.hidden = false;
+              if (l.cmd) sfx.key(0.5);
+              else sfx.pop(Math.min(12, l.step * 2));
+            }
+            if (l.cmd) {
+              const n = Math.min(l.text.length, Math.floor((t - p.at) / CHAR));
+              if (l.body.textContent.length !== n) l.body.textContent = l.text.slice(0, n);
+            }
+          }
+          const last = plan[plan.length - 1];
+          if (t >= last.at + last.dur) finish();
+        }
+        prompt.hidden = !done;
+        if (auto && done && step < N && t - doneAt > (step ? HOLD : START)) go(step + 1);
       },
       el,
     });

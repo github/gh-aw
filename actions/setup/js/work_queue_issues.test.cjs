@@ -5,7 +5,7 @@ import { issueBody } from "./work_queue_issue_messages.cjs";
 import { redactReport } from "./report_redaction.cjs";
 import { renderSizedReport } from "./report_size.cjs";
 import { checkpointCommit, replayTransactions } from "./work_queue_replay.cjs";
-import { bind, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, reconciler, submit, work } from "./work_queue_test_helpers.cjs";
+import { bind, commit, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, producer, reconciler, submit, work } from "./work_queue_test_helpers.cjs";
 
 const context = { repo: { owner: "owner", repo: "repo" }, serverUrl: "https://github.example", workflow: "Queue projector", runId: 100, runAttempt: 2 };
 const runUrl = "https://github.example/owner/repo/actions/runs/100/attempts/2";
@@ -31,9 +31,24 @@ const policy = {
 // Account ids: the projector token's principal and an untrusted user.
 const PROJECTOR = 9;
 const STRANGER = 666;
+// The issue statuses of a repository with native issue statuses, in display order.
+const STATUSES = [
+  { id: 2, name: "Backlog", category: "backlog" },
+  { id: 3, name: "Todo", category: "planned" },
+  { id: 4, name: "In progress", category: "started" },
+  { id: 8, name: "In review", category: "started" },
+  { id: 5, name: "Done", category: "completed" },
+  { id: 6, name: "Not planned", category: "not_planned" },
+  { id: 7, name: "Duplicate", category: "duplicate" },
+];
+const OPEN_CATEGORIES = new Set(["backlog", "planned", "started"]);
 
-/** In-memory Issues REST API on top of the fake queue client; `as(id, write)` writes as another account. */
-function fakeIssues(githubClient) {
+/**
+ * In-memory Issues REST API on top of the fake queue client; `as(id, write)` writes as another account.
+ * With `statuses`, the repository has native issue statuses: Issues carry a `status` and the
+ * planning-statuses and status PATCH routes are served.
+ */
+function fakeIssues(githubClient, { statuses = false } = {}) {
   const issues = new Map();
   let nextId = 1000;
   let nextComment = 5000;
@@ -49,7 +64,18 @@ function fakeIssues(githubClient) {
       writer = previous;
     }
   };
-  const view = issue => ({ id: issue.id, number: issue.number, title: issue.title, body: issue.body, state: issue.state, user: issue.user, labels: issue.labels.map(name => ({ name })), comments: issue.comments.length });
+  const view = issue => ({
+    id: issue.id,
+    number: issue.number,
+    title: issue.title,
+    body: issue.body,
+    state: issue.state,
+    state_reason: issue.state_reason ?? null,
+    ...(issue.status ? { status: issue.status } : {}),
+    user: issue.user,
+    labels: issue.labels.map(name => ({ name })),
+    comments: issue.comments.length,
+  });
   const find = number => {
     const issue = issues.get(number);
     if (!issue) throw Object.assign(new Error("Not Found"), { status: 404 });
@@ -62,14 +88,19 @@ function fakeIssues(githubClient) {
     create: async ({ title, body, labels }) => {
       writes.count++;
       // The projector runs with the Actions bot token; planted Issues come from a user.
-      const issue = { id: nextId++, number: issues.size + 1, title, body, labels, state: "open", user: { id: writer, type: writer === PROJECTOR ? "Bot" : "User" }, comments: [] };
+      const issue = { id: nextId++, number: issues.size + 1, title, body, labels, state: "open", user: { id: writer, type: writer === PROJECTOR ? "Bot" : "User" }, comments: [], ...(statuses ? { status: STATUSES[0] } : {}) };
       issues.set(issue.number, issue);
       return { data: view(issue) };
     },
     get: async ({ issue_number }) => ({ data: view(find(issue_number)) }),
-    update: async ({ issue_number, title, body, state }) => {
+    update: async ({ issue_number, title, body, state, state_reason }) => {
       writes.count++;
       const issue = find(issue_number);
+      // GitHub ignores state_reason unless the state changes.
+      if (state === "closed" && issue.state === "open") {
+        issue.state_reason = state_reason ?? "completed";
+        if (statuses) issue.status = STATUSES.find(status => status.category === issue.state_reason);
+      }
       Object.assign(issue, title === undefined ? {} : { title }, body === undefined ? {} : { body }, state === undefined ? {} : { state });
       return { data: view(issue) };
     },
@@ -87,12 +118,27 @@ function fakeIssues(githubClient) {
         .map(view),
     }),
   };
+  if (statuses) {
+    githubClient.request = async (route, parameters) => {
+      if (route === "GET /repos/{owner}/{repo}/planning-statuses") return { data: STATUSES };
+      if (route === "PATCH /repos/{owner}/{repo}/issues/{issue_number}") {
+        writes.count++;
+        const issue = find(parameters.issue_number);
+        const status = STATUSES.find(candidate => candidate.name === parameters.status);
+        if (!status) throw Object.assign(new Error("Validation Failed"), { status: 422 });
+        const open = OPEN_CATEGORIES.has(status.category);
+        Object.assign(issue, { status, state: open ? "open" : "closed", state_reason: open ? null : status.category });
+        return { data: view(issue) };
+      }
+      throw new Error(`Unexpected request: ${route}`);
+    };
+  }
   return { issues, as, writes };
 }
 
-function setup(works = [work("a")]) {
+function setup(works = [work("a")], options = {}) {
   const queue = fakeQueueGitHub(ledgerText(submit([], works)));
-  const { issues, as, writes } = fakeIssues(queue.githubClient);
+  const { issues, as, writes } = fakeIssues(queue.githubClient, options);
   const log = () =>
     queue
       .contents()
@@ -387,5 +433,49 @@ describe("projectIssues", () => {
     expect(await project({ policy: projectPolicy })).toMatchObject({ created: 0, commented: 1, closed: 1, warnings: [] });
     expect(card("a").state).toBe("closed");
     expect(issues.size).toBe(before);
+  });
+
+  it("moves a card through the issue statuses of its Work, by category", async () => {
+    const { queue, log, writes, project, claimAndBind, card } = setup(undefined, { statuses: true });
+    await project();
+    expect(card().status.name).toBe("Todo");
+    const before = writes.count;
+    expect(await project()).toEqual(NONE);
+    expect(writes.count).toBe(before);
+
+    const { dispatchId } = claimAndBind();
+    await project();
+    expect(card().status.name).toBe("In progress");
+    await queue.githubClient.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", { ...context.repo, issue_number: card().number, status: "In review" });
+    expect(await project()).toEqual(NONE);
+    expect(card().status.name).toBe("In review");
+
+    queue.install(ledgerText(finish(log(), dispatchId)));
+    expect((await project()).warnings).toEqual([]);
+    expect(card()).toMatchObject({ state: "closed", state_reason: "completed", status: { name: "Done" } });
+  });
+
+  it("settles the card of cancelled Work in Not planned after a maintainer closed it as completed", async () => {
+    const { queue, as, log, project, card } = setup(undefined, { statuses: true });
+    const id = work("a").work_id;
+    await project();
+    await as(STRANGER, () => queue.githubClient.rest.issues.update({ ...context.repo, issue_number: card().number, state: "closed" }));
+    expect(card().status.name).toBe("Done");
+    queue.install(ledgerText(commit(log(), producer, "cancel_work", { work_ids: [id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: id, reason: "operator" }])));
+    expect((await project()).warnings).toEqual([]);
+    expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned", status: { name: "Not planned" } });
+    expect(card().body).toContain("**Cancelled**");
+  });
+
+  it("closes Issues with the outcome as the reason where issue statuses are unavailable", async () => {
+    const { issues, queue, log, project, card } = setup();
+    const id = work("a").work_id;
+    await project();
+    queue.install(ledgerText(commit(log(), producer, "cancel_work", { work_ids: [id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: id, reason: "operator" }])));
+    const orphan = (await queue.githubClient.rest.issues.create({ title: "old", body: "<!-- gh-aw-work-queue-issue:w_gone -->", labels: ["work"] })).data;
+    expect((await project()).warnings).toEqual([]);
+    expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned" });
+    expect(issues.get(orphan.number)).toMatchObject({ state: "closed", state_reason: "not_planned" });
+    for (const issue of issues.values()) expect(issue.status).toBeUndefined();
   });
 });

@@ -1039,7 +1039,7 @@ accessibility, a11y, WCAG, screen reader, assistive technology, skip link, touch
 
 - How do you keep a docs site accessible while it changes every day?
 - Every day a workflow opens our docs on ten phones, tablets and desktops and files one report.
-- And then someone has to fix all of it?
+- And then someone has to fix every one of those findings?
 - Copilot picks one finding and ships a focused fix. The pull request shows the before and after.
 - Skip links, touch targets, headings and labels. Some regressed, and the next run caught them.
 - Automated checks are not conformance, though. Keep a manual audit with real assistive technology.
@@ -1625,6 +1625,27 @@ UAS, unified agent session, unified agentic session, multi-agent, multi-engine, 
 - And what reads that file?
 - Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
 
+### An Agent Is a Loop {#agent-is-a-loop}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+At its core an agent engine is a loop: it sends the whole conversation and tool definitions to a stateless cloud model, runs each requested tool call locally, appends the result and resends until the model answers without a tool call, so verbose tool output is paid again on every later request and prompt caching can discount the repeated prefix when it hits, while modern engines layer context management, compaction, permissions, hooks, recovery and subagents on top.
+
+#### Keywords
+
+agent loop, agentic loop, engine loop, tool calling, tool use, function calling, bash tool, conversation history, context window, stateless LLM, prompt caching, cache hit, cache miss, cached input tokens, uncached input tokens, output tokens, token cost, cost ledger, illustrative pricing, verbose tool output, context management, compaction, subagents
+
+#### Captions
+
+- Strip an agent down and you find a loop: send the conversation to the model, run the bash command it asks for, append the result, send again.
+- The model is stateless, so every request resends the whole history, and a long tool log is paid for again on every later turn.
+- So what makes that affordable?
+- Prompt caching bills a matching prefix at a lower rate when it hits, though hits are never guaranteed, and real engines add compaction, permissions, hooks and subagents on top.
+
 ### Agents that debug agents {#agents-that-debug-agents}
 
 #### Notes
@@ -1666,6 +1687,27 @@ engines, Copilot, Claude, Codex, Gemini, models, providers
 - One Markdown workflow switches its coding agent and model provider with just two front matter lines.
 - And the safety guardrails? Do they survive the switch?
 - They stay exactly the same. Any agent, any provider, one set of guardrails.
+
+### Bring your own key {#bring-your-own-key}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Bring your own key separates the workflow, engine, model, provider endpoint, credential and bill: keys stay in repository secrets or keyless OIDC, only the AWF API proxy holds them, and the provider account behind the credential pays for inference.
+
+#### Keywords
+
+BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, COPILOT_PROVIDER_WIRE_MODEL, OpenAI-compatible, router, gateway, LLM gateway, vendor-neutral, myrouter, MYROUTER_API_KEY, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference
+
+#### Captions
+
+- Can we run agentic workflows on our own model provider and our own contract?
+- Yes. The workflow, engine and model stay separate from the provider endpoint, the credential and the bill.
+- So where does the key live, and does the agent ever see it?
+- It lives in repository secrets or comes from keyless OIDC. Only the API proxy holds it, and the account behind the key pays.
 
 ### MCP through the gateway {#mcp-through-the-gateway}
 
@@ -1939,6 +1981,27 @@ imports, shared components, includes, modules, reuse
 - Right. Shared Markdown components are written and reviewed once, then imported by path or from another repository at a ref.
 - And what does the compiler do with all those pieces?
 - It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
+
+### Workflow Maintenance {#workflow-maintenance}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows are maintained like software: upgrade the CLI, refresh agent files and apply codemods, merge workflows from their source, refresh action pins, recompile lock files, then review the diff and merge it. gh aw upgrade and gh aw update each combine several of these steps; gh aw fix, gh aw compile and git also run alone.
+
+#### Keywords
+
+lifecycle, maintenance, upgrade, update, gh aw upgrade, gh aw update, gh aw compile, gh aw fix, codemods, actions-lock.json, lock files, three-way merge, source field, action pins, git diff, version control
+
+#### Captions
+
+- Agentic workflows aren't throwaway prompts. They're software you maintain, so let's walk one repository through an upgrade.
+- First upgrade the CLI. Then gh aw upgrade refreshes agent files and applies codemods, and gh aw update merges workflows from their source.
+- And the action pins and lock files? Do I have to chase those by hand?
+- No. The CLI refreshes the pins and recompiles. You review the diff, commit Markdown and lock files together, and merge.
 
 ### Skills {#skills}
 

@@ -6,6 +6,7 @@ const { renderSizedReport } = require("./report_size.cjs");
 const { MAX_COMMENT_LENGTH } = require("./comment_limit_helpers.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
 const { appendReportExecutionProvenance } = require("./execution_provenance.cjs");
+const { PLANNING_STATUS_HEADERS, listPlanningStatuses } = require("./planning_status.cjs");
 
 // Comment-marker idempotence only inspects the most recent comments of an Issue.
 const RECENT_COMMENTS = 30;
@@ -51,12 +52,12 @@ async function createIssue(githubClient, repo, { title, body, label, workflowNam
 /**
  * Rewrite a projector-authored Issue (title and report body, optionally its state).
  * @param {any} githubClient @param {{owner: string, repo: string}} repo @param {number} number
- * @param {{title: string, body: import("./report_ast.cjs").ReportBlock[], state?: "open" | "closed", workflowName: string}} issue
+ * @param {{title: string, body: import("./report_ast.cjs").ReportBlock[], state?: "open" | "closed", stateReason?: "completed" | "not_planned", workflowName: string}} issue
  */
-async function updateIssue(githubClient, repo, number, { title, body, state, workflowName }) {
+async function updateIssue(githubClient, repo, number, { title, body, state, stateReason, workflowName }) {
   const report = appendReportExecutionProvenance(buildIssueReport(title, body, { agentTainted: false }), workflowName, "");
   const rendered = renderIssueParameters({ ...repo, title }, report);
-  const { data } = await githubClient.rest.issues.update({ ...repo, issue_number: number, title: rendered.title, body: rendered.body, ...(state ? { state } : {}) });
+  const { data } = await githubClient.rest.issues.update({ ...repo, issue_number: number, title: rendered.title, body: rendered.body, ...(state ? { state } : {}), ...(stateReason ? { state_reason: stateReason } : {}) });
   return data;
 }
 
@@ -85,9 +86,28 @@ async function addComment(githubClient, repo, number, children, workflowName) {
   return data;
 }
 
-/** @param {any} githubClient @param {{owner: string, repo: string}} repo @param {number} number */
-async function closeIssue(githubClient, repo, number) {
-  await githubClient.rest.issues.update({ ...repo, issue_number: number, state: "closed" });
+/** @param {any} githubClient @param {{owner: string, repo: string}} repo @param {number} number @param {"completed" | "not_planned"} [reason] */
+async function closeIssue(githubClient, repo, number, reason = undefined) {
+  await githubClient.rest.issues.update({ ...repo, issue_number: number, state: "closed", ...(reason ? { state_reason: reason } : {}) });
+}
+
+/**
+ * Status name per category (the first in display order) of a repository with issue statuses.
+ * @param {any} githubClient @param {{owner: string, repo: string}} repo
+ * @returns {Promise<Map<string, string>>}
+ */
+async function statusNames(githubClient, repo) {
+  const names = new Map();
+  for (const status of await listPlanningStatuses(githubClient, repo.owner, repo.repo)) {
+    if (typeof status?.name === "string" && typeof status.category === "string" && !names.has(status.category)) names.set(status.category, status.name);
+  }
+  return names;
+}
+
+/** Set the native status of an Issue by name. @param {any} githubClient @param {{owner: string, repo: string}} repo @param {number} number @param {string} name */
+async function setIssueStatus(githubClient, repo, number, name) {
+  const { data } = await githubClient.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", { ...repo, issue_number: number, headers: PLANNING_STATUS_HEADERS, status: name });
+  return data;
 }
 
 /** @param {any} githubClient @param {{owner: string, repo: string}} repo @param {number} number */
@@ -125,4 +145,4 @@ async function listLabelledOpenIssues(githubClient, repo, label) {
   return issues;
 }
 
-module.exports = { RECENT_COMMENTS, addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, updateIssue, writeBoard, writerId };
+module.exports = { RECENT_COMMENTS, addComment, closeIssue, createIssue, getIssue, issueResource, listLabelledOpenIssues, recentComments, repositoryId, setIssueStatus, statusNames, updateIssue, writeBoard, writerId };

@@ -906,6 +906,19 @@ test("keeps the recorded voice track in sync with slides.md and voice.json", () 
   }
 });
 
+test("lists every slide and reports the voice track in sync at runtime", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/");
+  const { list, sync } = await page.evaluate(() => {
+    const deck = CracktroDeck.deck()!;
+    return { list: deck.list(), sync: deck.voiceSync() };
+  });
+  expect(list.map(s => s.id)).toEqual(SLIDES.map(slide => slide.id));
+  expect(list.map(s => s.index)).toEqual(SLIDES.map((_, i) => i));
+  expect(list.every(s => s.voice === "synced")).toBe(true);
+  expect(sync).toMatchObject({ ok: true, captions: true, stale: [], missing: [], unverified: [], orphans: [] });
+  expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
+});
+
 test("publishes a social card for link previews", async ({ page, request }) => {
   await page.goto("/gh-aw/cracktro/");
   const image = "https://github.github.com/gh-aw/cracktro/og-image.png";
@@ -928,7 +941,9 @@ test("publishes synthetic examples without profile assets or private source refe
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
   expect(source.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
-  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
+  // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
+  const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
+  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
