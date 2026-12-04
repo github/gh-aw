@@ -87,7 +87,7 @@ completed attempt that did not succeed, whose evidence is missing or
 unreadable, or whose granted Claims have no worker still pending or running.
 Dispatch is FIFO, so a tick may claim Work admitted by any earlier smoke
 dispatcher run. `dispatcher` is that maintenance run attempt; `queue.claims`
-lists the Claims it granted (one up to the pool concurrency of three), each
+lists the Claims it granted (one up to the pool concurrency of two), each
 with its own terminal state, cancellation reason and bound worker attempt;
 `workers` contains only those bound attempts. The run conclusion covers every
 job of that maintenance run. `healthy` is the trusted verdict over these
