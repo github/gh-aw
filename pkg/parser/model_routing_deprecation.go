@@ -4,7 +4,7 @@ import "fmt"
 
 const (
 	RemovedCostSpeedReason     = "cost-speed model routing is no longer supported"
-	RemovedCostSpeedSuggestion = "Choose a cost level explicitly with model: router, router/economy, router/balanced, or router/robust (or set goal: cost with mode economy, balanced, robust, or auto). The retired cost-speed goal is not an alias for cost."
+	RemovedCostSpeedSuggestion = "Choose a cost level explicitly: replace the nested routing block with model: router, router/economy, router/balanced, or router/robust, preserving any effective shortlist in top-level model-routing.allowed-models. To keep the nested block, set goal: cost and choose mode economy, balanced, robust, or auto. The retired cost-speed goal is not an alias for cost."
 )
 
 func legacyModelRouting(frontmatter map[string]any) (string, any) {

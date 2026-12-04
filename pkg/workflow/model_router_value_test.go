@@ -376,6 +376,16 @@ func TestCompileRejectsCostSpeedGoal(t *testing.T) {
 			},
 			wantField: "engine.model-routing.goal",
 		},
+		{
+			name:     "nested body include outside .github/workflows",
+			mainPath: "main.md",
+			files: map[string]string{
+				"main.md":                 routerValueBase + oldPin + costEngine + "---\n@include shared/outer.md\nReport.\n",
+				"shared/outer.md":         "Shared prompt.\n@include routing/route.md\n",
+				"shared/routing/route.md": "---\n" + costSpeedEngine + "---\n",
+			},
+			wantField: "engine.model-routing.goal",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -389,6 +399,7 @@ func TestCompileRejectsCostSpeedGoal(t *testing.T) {
 			require.ErrorContains(t, err, tc.wantField)
 			require.ErrorContains(t, err, "cost-speed model routing is no longer supported")
 			require.ErrorContains(t, err, "model: router")
+			require.ErrorContains(t, err, "top-level model-routing.allowed-models")
 			require.ErrorContains(t, err, "not an alias for cost")
 		})
 	}
