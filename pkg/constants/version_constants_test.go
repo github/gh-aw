@@ -30,7 +30,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"OpenAI WIF", AWFOpenAIWIFMinVersion, "v0.29.21"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
-		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.5.16"},
+		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.5.17"},
 	}
 
 	for _, tt := range tests {
