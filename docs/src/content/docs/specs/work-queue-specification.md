@@ -204,9 +204,9 @@ Compatibility: a reader that predates this section rejects a `finish` commit car
 
 ### 8.3 Steering
 
-`WorkSteer` records a maintainer instruction posted as a comment on the Work's backing Issue. The projector publishes it only for a comment by a GitHub `User` with `write`, `maintain`, or `admin` permission. The worker assignment copies `steering` beside the payload, so it reaches the next Claim of the Work; an already running worker keeps its immutable snapshot. Continuation successors do not inherit steering. Steering never changes ownership, eligibility, or attempts.
+`WorkSteer` records a maintainer instruction posted as a comment on the Work's tracking Issue. The projector publishes it only for a comment by a GitHub `User` with `write`, `maintain`, or `admin` permission. The worker assignment copies `steering` beside the payload, so it reaches the next Claim of the Work; an already running worker keeps its immutable snapshot. Continuation successors do not inherit steering. Steering never changes ownership, eligibility, or attempts.
 
-Compatibility: a version 4 reader that predates this section rejects an `issue_link` commit carrying `WorkSteer`. Every reader of a shared ledger (workers, dispatchers, maintenance, and the operator CLI) MUST be upgraded before the projector records the first steering message. Ledgers without these fields replay identically.
+Compatibility: a reader that predates this section rejects a `tracker_link` commit carrying `WorkSteer`. Every reader of a shared ledger (workers, dispatchers, maintenance, and the operator CLI) MUST be upgraded before the projector records the first steering message. Ledgers without these fields replay identically.
 
 ## 9. Configuration
 

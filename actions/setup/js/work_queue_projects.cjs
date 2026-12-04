@@ -7,7 +7,7 @@ const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 const { fifoCompare } = require("./work_queue_scheduler.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
 const { repositoryId } = require("./work_queue_issue_api.cjs");
-const { cardBody, cardTitle, workQueueFooter } = require("./work_queue_issue_messages.cjs");
+const { projectCardBody, projectCardTitle, workQueueFooter } = require("./work_queue_issue_messages.cjs");
 const { addCard, createBoard, deleteCard, ensureColumns, findBoard, lookupItems, repositoryNodes, setCardBody, setStatus } = require("./work_queue_project_api.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { MAX_COMMENT_LENGTH } = require("./comment_limit_helpers.cjs");
@@ -68,6 +68,8 @@ function pendingTransition(state, work) {
 async function projectCards({ githubClient, projectClient = undefined, context, core: coreApi = undefined, policy, pools = undefined, transitionsOnly = false, branch = undefined }) {
   /** @type {string[]} */
   const warnings = [];
+  /** @type {string[]} */
+  const synced = [];
   const result = { created: 0, moved: 0, cancelled: 0, warnings };
   /** @param {string} text */
   const warn = text => {
@@ -135,6 +137,7 @@ async function projectCards({ githubClient, projectClient = undefined, context, 
         continue;
       }
       const target = board;
+      synced.push(`#${target.number} ${pool}`);
       const options = { running, done, cancelled };
       /** @param {any} work */
       const onBoard = work => cardTracked(work) && work.tracker.number === String(target.number);
@@ -187,7 +190,7 @@ async function projectCards({ githubClient, projectClient = undefined, context, 
           if (item) {
             await setStatus(projectClient, target, item.id, optionId);
             const run = dispatch ? (dispatch.state === "bound" && dispatch.run ? dispatch.run : dispatch.launch) : undefined;
-            if (item.draftId) await setCardBody(projectClient, item.draftId, render(cardBody(work, repository, run ? { run } : {})));
+            if (item.draftId) await setCardBody(projectClient, item.draftId, render(projectCardBody(work, repository, run ? { run } : {})));
             result.moved++;
           }
           const update = item ? optionId : UNTRACKED;
@@ -203,7 +206,7 @@ async function projectCards({ githubClient, projectClient = undefined, context, 
       const untracked = works.filter(work => (work.state === "available" || work.state === "claimed") && !work.tracker).slice(0, Math.max(0, MAX_PROJECTED_CARDS - transitions.length));
       for (const work of untracked) {
         try {
-          const item = await addCard(projectClient, target, { title: cardTitle(work), body: render(cardBody(work, repository)) });
+          const item = await addCard(projectClient, target, { title: projectCardTitle(work), body: render(projectCardBody(work, repository)) });
           result.created++;
           await setStatus(projectClient, target, item.id, pending);
           const tracker = { kind: "project_item", host: expectedGitHubHost(), repository, repository_id: await localRepoId(), resource_id: item.id, number: String(target.number) };
@@ -215,6 +218,7 @@ async function projectCards({ githubClient, projectClient = undefined, context, 
         }
       }
     }
+    if (synced.length) coreApi?.info?.(`Work queue project boards ${synced.join(", ")}: ${result.created} created, ${result.moved} moved, ${result.cancelled} cancelled`);
   } catch (error) {
     warn(`Work queue project projection failed: ${message(error)}`);
   }

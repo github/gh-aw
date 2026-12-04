@@ -74,7 +74,7 @@ describe("cancel_work_queue_closed_issue", () => {
     expect(result).toEqual({ status: "cancelled", committed: true });
     expect(queue.state.writes).toBe(1);
     const item = state.works.get(work("a").work_id);
-    expect(item).toMatchObject({ state: "cancelled", cancellation_reason: "related_issue_closed" });
+    expect(item).toMatchObject({ state: "cancelled", cancellation_reason: "tracker_closed" });
     expect(state.dispatches.get(dispatchId).state).toBe("closed");
     expect([...state.claims.values()].find(claim => claim.dispatch_id === dispatchId)).toMatchObject({ state: "cancelled", cancellation_reason: "operator" });
   });

@@ -154,7 +154,7 @@ function validateObservation(operation) {
 function validateOperation(operation) {
   if (!operation || typeof operation !== "object" || Array.isArray(operation) || typeof operation.kind !== "string" || !Object.hasOwn(OP_FIELDS, operation.kind)) throw queueError("request_invalid", "unknown queue operation");
   closed(operation, OP_FIELDS[operation.kind][0], OP_FIELDS[operation.kind][1], operation.kind, "request_invalid");
-  for (const field of ["work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "update_id", "prior_tip"]) if (Object.hasOwn(operation, field)) identity(operation[field], field);
+  for (const field of ["work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "update_id", "prior_tip"]) if (Object.hasOwn(operation, field)) identity(operation[field], field);
   switch (operation.kind) {
     case "Work":
       validateWork(operation);

@@ -33,7 +33,7 @@ var opFields = map[string]operationFields{
 	"WorkSteer":         {[]string{"kind", "work_id", "comment_id", "message"}, nil},
 }
 
-var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "update_id", "prior_tip"}
+var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "update_id", "prior_tip"}
 
 func validateObservationValue(operation object) error {
 	resource, err := validateResourceValue(operation["resource"])

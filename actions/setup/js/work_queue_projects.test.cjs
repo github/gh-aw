@@ -127,7 +127,8 @@ function setup(works = [work("a")]) {
       .map(line => JSON.parse(line));
   const state = () => replayTransactions(log());
   const warning = vi.fn();
-  const project = (overrides = {}) => projectCards({ githubClient: queue.githubClient, projectClient: board.client, context, core: { warning }, policy, pools: ["default"], ...overrides });
+  const info = vi.fn();
+  const project = (overrides = {}) => projectCards({ githubClient: queue.githubClient, projectClient: board.client, context, core: { warning, info }, policy, pools: ["default"], ...overrides });
   /** @param {string} key */
   const tracked = key => state().works.get(work(key).work_id);
   /** Claim Work and record its launch; returns the Dispatch id. */
@@ -137,7 +138,7 @@ function setup(works = [work("a")]) {
     queue.install(ledgerText(launch(claimed, dispatchId)));
     return dispatchId;
   };
-  return { queue, board, log, state, project, tracked, claim, warning };
+  return { queue, board, log, state, project, tracked, claim, warning, info };
 }
 
 describe("projectCards", () => {
@@ -156,9 +157,10 @@ describe("projectCards", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("creates the pool board with its columns and links one Pending card per Work", async () => {
-    const { board, project, tracked } = setup();
+    const { board, project, tracked, info } = setup();
     const result = await project();
     expect(result).toMatchObject({ created: 1, warnings: [] });
+    expect(info).toHaveBeenCalledWith("Work queue project boards #1 default: 1 created, 0 moved, 0 cancelled");
     expect(board.projects).toHaveLength(1);
     const [created] = board.projects;
     expect(created).toMatchObject({ title: projectTitle("default"), ownerId: "O_owner", repositoryId: "R_repo", views: [{ name: "Board", layout: "BOARD_LAYOUT" }] });

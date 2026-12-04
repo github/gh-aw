@@ -5,7 +5,7 @@ const { readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 
 /**
  * Trusted Issue event entry point of the generated work queue event workflow: a closed
- * backing Issue cancels its Work, a maintainer comment steers it. When either committed,
+ * tracking Issue cancels its Work, a maintainer comment steers it. When either committed,
  * the Issue projection runs so the card, board and terminal comment follow at once.
  * @param {{githubClient?: any, context?: any, core?: any, branch?: string}} [options]
  */

@@ -95,7 +95,7 @@ func TestMaintenanceWorkQueueDispatchIssuesPermission(t *testing.T) {
 		generated, err := buildMaintenanceWorkflowYAML(context.Background(), buildMaintenanceWorkflowYAMLOptions{
 			cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
 			actionMode: ActionModeDev, version: "dev", defaultBranch: "main",
-			hasWorkQueue: true, workQueuePolicy: `{"version":4}`, workQueueIssues: mirroring,
+			hasWorkQueue: true, workQueuePolicy: `{"version":5}`, workQueueIssues: mirroring,
 			workQueueDispatchers: []workQueueDispatcher{{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"}},
 		})
 		require.NoError(t, err)

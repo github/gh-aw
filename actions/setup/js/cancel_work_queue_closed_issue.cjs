@@ -46,7 +46,7 @@ async function main(options = {}) {
     return { status: work.state };
   }
   // Re-read the live Issue on every publication attempt: a delayed or rerun close event
-  // must not cancel Work after the backing Issue was reopened (or replaced).
+  // must not cancel Work after the tracking Issue was reopened (or replaced).
   const stillClosed = async () => {
     if (await issueStillClosed(githubClient, context, issue.number, issueId)) return true;
     coreApi?.info(`Issue #${issue.number} is no longer closed; Work ${work.work_id} stays ${work.state}`);

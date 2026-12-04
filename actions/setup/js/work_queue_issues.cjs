@@ -114,14 +114,14 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     }
 
     // Cards and boards are rewritten in place, so only Issues the projector (or the Actions
-    // bot whose token it may run with) authored qualify; a user-supplied backing Issue never does.
+    // bot whose token it may run with) authored qualify; a user-supplied tracking Issue never does.
     /** @param {any} issue */
     const automated = async issue => issue.user?.type === "Bot" || (await byProjector(issue.user?.id));
     /** @type {Map<string, any>} */
     const cards = new Map();
     for (const issue of labelled) {
       const workId = markedWorkId(issue.body);
-      if (workId && !cards.has(workId) && current.works.get(workId)?.backing_issue?.resource_id === String(issue.id) && (await automated(issue))) cards.set(workId, issue);
+      if (workId && !cards.has(workId) && current.works.get(workId)?.tracker?.resource_id === String(issue.id) && (await automated(issue))) cards.set(workId, issue);
     }
 
     const configured = Object.keys(policy.pools).sort();
@@ -158,7 +158,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       else result.updated++;
     };
     for (const pool of configured) {
-      if (boards.has(pool) || ![...current.works.values()].some(work => work.pool === pool)) continue;
+      if (boards.has(pool) || policy.pools[pool].mode === "project" || ![...current.works.values()].some(work => work.pool === pool)) continue;
       try {
         await publishBoard(pool, undefined);
       } catch (error) {
@@ -249,7 +249,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     for (const work of works) {
       const run = projection(work);
       if (!run) continue;
-      // The REST calls address this repository by Issue number, so a backing Issue of another
+      // The REST calls address this repository by Issue number, so a tracking Issue of another
       // repository is skipped (without spending the per-run budget), never resolved locally.
       if (work.tracker && work.tracker.repository_id !== (await localRepoId())) {
         coreApi?.info(`Work ${work.work_id}: tracking Issue ${work.tracker.repository}#${work.tracker.number} is in another repository and is not projected`);

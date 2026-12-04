@@ -292,9 +292,9 @@ function steeringLedger() {
   const s = h.work("s");
   const t = h.work("t");
   const steer = (work, comment_id, message) => ({ kind: "WorkSteer", work_id: work.work_id, comment_id, message });
-  const link = operations => h.commit(log, h.projector, "issue_link", { operations }, operations);
+  const link = operations => h.commit(log, h.projector, "tracker_link", { operations }, operations);
   let log = h.submit([], [s, t]);
-  log = link([{ kind: "IssueLink", work_id: s.work_id, resource: BACKING }, steer(s, "IC_10", "Only touch Go files")]);
+  log = link([{ kind: "TrackerLink", work_id: s.work_id, tracker: BACKING }, steer(s, "IC_10", "Only touch Go files")]);
   const step = h.dispatchNext(log, NEXT_PARAMETERS, dispatcherRun("301"));
   log = step.log;
   const claimed = replayTransactions(log);
@@ -311,17 +311,18 @@ function steeringLedger() {
   const state = replayTransactions(log);
   const checkpoint = checkpointCommit(state, h.reconciler, 1);
   let full = log;
-  for (let index = 20; index <= 25; index++) full = h.commit(full, h.projector, "issue_link", { operations: [steer(s, `IC_${index}`, `Note ${index}`)] }, [steer(s, `IC_${index}`, `Note ${index}`)]);
+  for (let index = 20; index <= 25; index++) full = h.commit(full, h.projector, "tracker_link", { operations: [steer(s, `IC_${index}`, `Note ${index}`)] }, [steer(s, `IC_${index}`, `Note ${index}`)]);
   const ninth = [steer(s, "IC_26", "Note 26")];
-  const linked = operations => raw(log, h.projector, "issue_link", { operations }, operations);
+  const linked = operations => raw(log, h.projector, "tracker_link", { operations }, operations);
   const cases = [
     { name: "steer of terminal Work", prefix: log, commit: linked([steer(t, "IC_12", "Too late")]), code: "work_terminal" },
-    { name: "steer by a producer", prefix: log, commit: raw(log, h.producer, "issue_link", { operations: [steer(s, "IC_13", "Not mine")] }, [steer(s, "IC_13", "Not mine")]), code: "unauthorized_operation" },
+    { name: "steer by a producer", prefix: log, commit: raw(log, h.producer, "tracker_link", { operations: [steer(s, "IC_13", "Not mine")] }, [steer(s, "IC_13", "Not mine")]), code: "unauthorized_operation" },
     { name: "steer inside cancel_work", prefix: log, commit: raw(log, h.producer, "cancel_work", { work_ids: [s.work_id], reason: "operator" }, [steer(s, "IC_14", "Wrong request")]), code: "request_invalid" },
     { name: "blank steer message", prefix: log, commit: linked([steer(s, "IC_15", "  \n")]), code: "request_invalid" },
     { name: "oversized Unicode steer message", prefix: log, commit: linked([steer(s, "IC_16", "é".repeat(512))]), code: "resource_limit" },
-    { name: "ninth steering message", prefix: full, commit: raw(full, h.projector, "issue_link", { operations: ninth }, ninth), code: "resource_limit" },
+    { name: "ninth steering message", prefix: full, commit: raw(full, h.projector, "tracker_link", { operations: ninth }, ninth), code: "resource_limit" },
     { name: "steer of missing Work", prefix: log, commit: linked([steer(h.work("zz"), "IC_17", "Nobody home")]), code: "work_missing" },
+    { name: "steer with an empty comment ID", prefix: log, commit: linked([steer(s, "", "No comment")]), code: "ledger_invalid" },
   ];
   return {
     commits: log,
